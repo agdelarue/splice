@@ -1,0 +1,13 @@
+flowchart LR
+    W["Running<br/>verify · implement"] --> G{"Required<br/>gates pass?"}
+    G -->|"no"| W
+    G -->|"evidence only"| EV["Verdict on<br/>issue"]
+    G -->|"repo change"| PR["PR<br/>Merging"]
+    PR --> CI{"CI gate"}
+    CI -->|"red: repair"| PR
+    CI -->|"green"| PM{"premerge<br/>base = main?"}
+    PM -->|"moved: update"| PR
+    PM -->|"yes"| MG["Squash<br/>merge"]
+    MG --> DN["Closed ·<br/>Completed"]
+    EV --> DN
+    DN --> RP["Report to<br/>Assistant"]

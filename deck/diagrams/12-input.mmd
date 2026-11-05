@@ -1,0 +1,11 @@
+sequenceDiagram
+    actor You
+    participant PA as Project Assistant
+    participant DL as Delivery Lead
+    DL->>DL: decision needed (scope? approach?)
+    DL->>DL: lane → Needs input
+    DL->>PA: "#35;42 needs input → Lead link"
+    DL->>You: native question (in Lead chat)
+    PA-->>You: "#35;42 needs you → link"
+    You->>DL: answer in that chat
+    DL->>DL: lane → Merging / Running, continue

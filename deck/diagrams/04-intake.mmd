@@ -1,0 +1,14 @@
+flowchart TB
+    Q["Request or idea"] --> F{"Frame it"}
+    F -->|"defect"| D["Fix scope, no debate"]
+    F -->|"real choice"| O["2–3 outcome options<br/>+ recommendation"]
+    F -->|"same outcome exists"| E["Amend / resume<br/>existing issue"]
+    O --> Y(["You decide"])
+    D --> C["Work contract<br/>8 sections + gates"]
+    Y --> C
+    C --> V["sdlc_contract.py check"]
+    V --> S{"Selected?"}
+    S -->|"yes"| R["agent-ready + Ready"]
+    S -->|"not yet"| N["Not ready / backlog"]
+    classDef human fill:#fff4d6,stroke:#c99a1a
+    class Y human

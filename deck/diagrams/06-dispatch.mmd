@@ -1,0 +1,9 @@
+flowchart TB
+    R["Ready issue"] --> E{"Eligible?"}
+    E -->|"no"| W["Wait"]
+    E -->|"yes"| O{"Owned?"}
+    O -->|"yes"| X["Report owner"]
+    O -->|"no"| T["agent-taken<br/>+ read back"]
+    T --> C["create_session<br/>worktree: true"]
+    C --> B["Bind branch<br/>→ issue"]
+    B --> K["Lead link<br/>to you"]

@@ -1,0 +1,5 @@
+flowchart LR
+    X["Exact main<br/>commit X"] --> RC["Reachable<br/>from main?"]
+    RC --> FULL["Full CI on X<br/>all suites"]
+    FULL -->|"CI gate ✔"| PUB["Tag X +<br/>publish"]
+    FULL -->|"✘"| STOP["No<br/>publication"]

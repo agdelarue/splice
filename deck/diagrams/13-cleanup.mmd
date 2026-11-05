@@ -1,0 +1,12 @@
+flowchart LR
+    N["Worktree<br/>created"] -->|"post-checkout"| SW["Sweep<br/>locked"]
+    SW --> M{"Maps to<br/>issue?"}
+    M -->|"yes"| D{"Issue<br/>done?"}
+    D -->|"yes"| SF{"Clean,<br/>tips match?"}
+    SF -->|"yes"| RM["Remove branch ·<br/>worktree · config"]
+    RM --> RT["Retire<br/>Lead chat"]
+    M -->|"no"| K["Keep +<br/>reason"]
+    D -->|"no"| K
+    SF -->|"no"| K
+    classDef keep fill:#fdf3e1,stroke:#c99a1a
+    class K keep

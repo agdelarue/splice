@@ -1,0 +1,14 @@
+flowchart TD
+    M[/"Milestone v2.1"/] -.-> P["#40 Parent: reporting exports<br/>combined acceptance gates"]
+    P --> A["#41 Export service"]
+    P --> B["#42 CSV download UI"]
+    P --> C["#43 PDF download UI"]
+    P --> V["#44 Verify combined outcome"]
+    A -.->|"blocks: technical"| B
+    A -.->|"blocks: technical"| C
+    B -.->|"blocks"| V
+    C -.->|"blocks"| V
+    classDef parent fill:#f1ecfb,stroke:#7a5bc7
+    classDef verify fill:#eef7ee,stroke:#3c8d40
+    class P parent
+    class V verify

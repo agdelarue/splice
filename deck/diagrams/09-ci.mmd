@@ -1,0 +1,13 @@
+flowchart LR
+    PR["pull_request"] --> SC["CI scope<br/>classify full diff"]
+    SC -->|"docs/ only"| GATE
+    SC -->|"src/ changed"| U["unit"]
+    SC -->|"web/ changed"| E["e2e"]
+    SC -->|"unmapped path"| ALL["every PR suite"]
+    U --> GATE
+    E --> GATE
+    ALL --> GATE
+    GATE{{"CI gate<br/>always runs<br/>all selected jobs green?"}}
+    GATE -->|"required check"| RS["Ruleset: PR + CI gate<br/>+ up to date + squash"]
+    classDef gate fill:#eef7ee,stroke:#3c8d40,stroke-width:2px
+    class GATE gate

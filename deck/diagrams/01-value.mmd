@@ -1,0 +1,13 @@
+flowchart TB
+    H(["You"]) <-->|"intent · decisions · answers"| A["Project Assistant"]
+    A -->|"records work"| G[("GitHub: issues · Project · PRs · CI")]
+    A -->|"dispatches"| L1["Delivery Lead #12"]
+    A -->|"dispatches"| L2["Delivery Lead #13"]
+    L1 -->|"PR → CI gate → merge"| G
+    L2 -->|"evidence + verdict"| G
+    L1 -.->|"done, with evidence"| A
+    L2 -.->|"needs input"| A
+    classDef human fill:#fff4d6,stroke:#c99a1a,color:#3b2f00
+    classDef gh fill:#eef7ee,stroke:#3c8d40
+    class H human
+    class G gh

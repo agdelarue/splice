@@ -45,6 +45,8 @@ flowchart LR
 - [Process](docs/process.md): lanes, intake, dispatch, delivery, completion, cleanup and rework.
 - [Work Contract](docs/work-contract.md): the eight issue sections and gate rows.
 - [CI](docs/ci.md): diff-scoped suites, the aggregate gate, premerge and releases.
+- [Presentation deck](DECK.md): the whole solution as Marp slides (`make deck` exports HTML; diagram
+  sources live in `deck/diagrams/`, re-rendered with `make deck-diagrams`).
 
 ## Design choices
 

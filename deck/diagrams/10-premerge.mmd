@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant DL as Delivery Lead
+    participant GH as GitHub
+    DL->>GH: run R for PR head H
+    GH-->>DL: run name "CI pr H base B"
+    DL->>GH: current main head?
+    alt B == main and CI gate success and PR closes only #35;N
+        DL->>GH: record ci-premerge on issue
+        DL->>GH: squash merge
+    else main moved or stale head
+        DL->>GH: update branch → fresh CI
+    end
