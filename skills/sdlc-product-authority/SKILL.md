@@ -1,5 +1,5 @@
 ---
-name: product-authority
+name: sdlc-product-authority
 description: "Conventions for a repository's product authority documents: constitution (why the product exists and its principles), PRDs (durable product intent) and specs (current desired state). Use when authoring or reviewing these documents, or when code and documents disagree."
 ---
 
@@ -23,7 +23,7 @@ prerequisite for an issue. Issues and PRs own execution state; documents never b
 - Code is implementation evidence, not desired behavior. When code and spec disagree, do not paper over the gap
   with retries, compatibility branches, aliases or heuristics the spec does not authorize.
   - Minor, already-specified mismatch: fix it in the current task with tests proving the spec.
-  - Major mismatch, product change, or a spec that looks wrong: stop, frame it (`problem-framing`) and get the
+  - Major mismatch, product change, or a spec that looks wrong: stop, frame it (`sdlc-problem-framing`) and get the
     owner's decision; update the authority before implementing.
 - Reviewers treat unaddressed code/spec drift as a finding.
 - Do not create standalone decision logs. Record decisions directly in the authority they change.

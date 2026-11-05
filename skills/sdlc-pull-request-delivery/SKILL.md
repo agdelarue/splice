@@ -1,5 +1,5 @@
 ---
-name: pull-request-delivery
+name: sdlc-pull-request-delivery
 description: "Open the closing PR, supervise hosted CI with gh run watch, repair failures on the same branch, run the premerge check against the current default branch, squash-merge with an authored message, and validate or publish an exact release commit. Use when a Delivery Lead has repository changes to integrate."
 ---
 
@@ -71,7 +71,7 @@ the default branch directly, bypass required reviews or checks, or answer native
 human review remains a visible Needs input wait.
 
 After the merge, verify the issue closed through the PR and the merge commit is on the default branch, then
-complete per the `delivery-lead` skill.
+complete per the `sdlc-delivery-lead` skill.
 
 ## Release validation (optional)
 

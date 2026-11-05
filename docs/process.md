@@ -55,7 +55,7 @@ Labels: `agent-intake` marks new contracts from the form, `agent-ready` marks ap
 
 ## 1. Intake (Project Assistant)
 
-1. Frame the request (`problem-framing`): is it a decision, a defect or a new outcome? What does the user
+1. Frame the request (`sdlc-problem-framing`): is it a decision, a defect or a new outcome? What does the user
    experience? What is the smallest sufficient change?
 2. Search for an existing issue with the same outcome. Rework stays on its issue.
 3. Write the [work contract](work-contract.md) and validate it with `sdlc_contract.py`.
@@ -74,7 +74,7 @@ For each executable Ready issue whose blockers are accepted:
 2. Add `agent-taken` and read it back.
 3. Snapshot `git worktree list --porcelain` in the primary checkout.
 4. Native `create_session` in the current session with `worktree: true` and the prompt
-   `Load the delivery-lead skill and follow it as your role definition. Deliver <issue URL>. Originating Project
+   `Load the sdlc-delivery-lead skill and follow it as your role definition. Deliver <issue URL>. Originating Project
    Assistant: <link>`.
 5. Snapshot the worktree list again and bind the new branch:
    `git config branch.<branch>.agentic-sdlc-issue <N>`. If the result is ambiguous, skip the binding and report it.
@@ -87,7 +87,7 @@ parents never dispatch. Failed creation clears the reservation only once it is c
 
 1. Validate the contract, prerequisites, ownership and the worktree's base. Set **Running**.
 2. Do the work. Use Task Agents only for bounded help, and integrate their results yourself.
-3. Evaluate every required gate against the exact candidate (`delivery-gates`).
+3. Evaluate every required gate against the exact candidate (`sdlc-delivery-gates`).
 4. Evidence-only work: record criterion-level evidence and the verdict on the issue, close it and set
    **Completed**.
 5. Repository changes: open the closing PR non-interactively and set **Merging**. Watch CI with `gh run watch`,

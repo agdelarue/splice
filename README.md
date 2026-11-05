@@ -13,7 +13,7 @@ GitHub-hosted runners. There is no extra service, scheduler or database.
 | Component | Contents |
 |---|---|
 | Agents | `Project Assistant`, `Delivery Lead`, `Task Agent` (`com.github.copilot/agents/`) |
-| Skills | `delivery-lead`, `github-issues`, `delivery-gates`, `pull-request-delivery`, `supporting-tasks`, `problem-framing`, `product-authority`, `local-command`, `sdlc-setup` (`skills/`) |
+| Skills | `sdlc-delivery-lead`, `sdlc-github-issues`, `sdlc-delivery-gates`, `sdlc-pull-request-delivery`, `sdlc-supporting-tasks`, `sdlc-problem-framing`, `sdlc-product-authority`, `sdlc-local-command`, `sdlc-setup` (`skills/`) |
 | Repository kit | Installed into each repository by `sdlc-setup`: work-contract issue form, CI with a stable `CI gate`, exact-commit release workflow, PR template, Copilot instructions block, and stdlib-only scripts for contracts, lanes, CI scope/premerge and cleanup |
 | GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset |
 
@@ -51,7 +51,7 @@ flowchart LR
 - **Visible sessions, not hidden subagents.** Leads are native chats you can open and answer in. Questions and
   permission prompts are never answered automatically.
 - **Roles as skills.** Native session creation cannot select an agent, so the Lead's role lives in the
-  `delivery-lead` skill and the Assistant's launch prompt loads it. The `Delivery Lead` agent is a thin entry
+  `sdlc-delivery-lead` skill and the Assistant's launch prompt loads it. The `Delivery Lead` agent is a thin entry
   point to the same skill.
 - **Vendored, versioned kit.** CI cannot read an installed plugin, so the scripts are copied into
   `.github/agentic-sdlc/` and marked managed. Upgrades replace managed files and never touch your configuration.

@@ -1,5 +1,5 @@
 ---
-name: supporting-tasks
+name: sdlc-supporting-tasks
 description: "How a Project Assistant or Delivery Lead delegates a bounded supporting assignment to a Task Agent (native subagent or related chat), including independent parallel work, and how results are received."
 ---
 

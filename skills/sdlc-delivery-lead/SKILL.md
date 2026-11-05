@@ -1,5 +1,5 @@
 ---
-name: delivery-lead
+name: sdlc-delivery-lead
 description: "Role definition for a Delivery Lead that owns exactly one GitHub issue through verified completion. Load when a prompt says 'Deliver <issue URL>' or you were started as Delivery Lead. Not for general coding help."
 ---
 
@@ -11,7 +11,7 @@ settings come from `.github/agentic-sdlc/config.json`.
 
 ## Start
 
-1. Read the issue and its direct dependencies (`github-issues` skill). Validate the contract:
+1. Read the issue and its direct dependencies (`sdlc-github-issues` skill). Validate the contract:
    `python3 .github/agentic-sdlc/scripts/sdlc_contract.py - < body.md` (body captured with `gh issue view`).
 2. Verify prerequisites are accepted, no other owner or open PR exists, and your working source is a linked
    worktree on a short-lived branch from the current default branch. Verify the effective directory and base
@@ -23,9 +23,9 @@ settings come from `.github/agentic-sdlc/config.json`.
 ## Deliver
 
 - Implement, investigate, author or review directly; that is usually simplest. Use relevant repository skills.
-- Use `delivery-gates` to evaluate every required criterion against the exact candidate. Choose useful local
+- Use `sdlc-delivery-gates` to evaluate every required criterion against the exact candidate. Choose useful local
   validation from the issue, diff and risk; full local CI is optional. Hosted PR CI is the independent merge gate.
-- Use the Task Agent (`supporting-tasks` skill) only for bounded help. You alone integrate its changes and accept
+- Use the Task Agent (`sdlc-supporting-tasks` skill) only for bounded help. You alone integrate its changes and accept
   the outcome. Never give a helper your role definition.
 - Never create issues or start another Lead. Return independently deliverable scope to the Project Assistant.
 - If the repository provides issue-bound disposable test resources, use them; never substitute shared or real
@@ -45,7 +45,7 @@ Never set Not ready or Ready, and never delegate lane ownership. Evidence-only w
 
 ## Repository changes: PR, CI, merge
 
-Follow `pull-request-delivery`: open the closing PR to the default branch non-interactively (`Closes #<N>`),
+Follow `sdlc-pull-request-delivery`: open the closing PR to the default branch non-interactively (`Closes #<N>`),
 set **Merging**, watch the exact run with `gh run watch <run> --repo <owner/repo> --exit-status`, repair failures
 on the same branch and PR, run the premerge check against the current successful run, then merge. A moved default
 branch requires fresh CI. Never use a form to ask the human to create or update a PR.

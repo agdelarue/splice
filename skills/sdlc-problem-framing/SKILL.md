@@ -1,5 +1,5 @@
 ---
-name: problem-framing
+name: sdlc-problem-framing
 description: "Step back from an investigation to the altitude where a decision actually lives, translate internal vocabulary into the user's world, challenge proposed changes for value, and compare architecture impact proportionally. Use before asking the human to decide anything, before escalating, and when reporting findings from a deep investigation."
 ---
 
@@ -50,7 +50,7 @@ in outcome.
 ### 4. Does the framing start from the product, not the code?
 
 Check intent before mechanism: the product's guiding principles (for example a constitution), then the owning
-requirement, then the owning spec (`product-authority` skill). The code says what *is*; those say what *should be*.
+requirement, then the owning spec (`sdlc-product-authority` skill). The code says what *is*; those say what *should be*.
 
 ## Reporting
 

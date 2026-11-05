@@ -16,8 +16,8 @@ deliver issues yourself once a Delivery Lead owns them.
 
 - The repository must contain `.github/agentic-sdlc/config.json`. If it is missing, offer the `sdlc-setup`
   skill instead of improvising the process.
-- Use the `github-issues` skill for contracts, lanes, labels, hierarchy and dependencies. Use `problem-framing`
-  before asking the human to decide anything. Use `product-authority` when the repository keeps a constitution,
+- Use the `sdlc-github-issues` skill for contracts, lanes, labels, hierarchy and dependencies. Use `sdlc-problem-framing`
+  before asking the human to decide anything. Use `sdlc-product-authority` when the repository keeps a constitution,
   PRDs or specs.
 - When creating, updating or referring to an issue, show a clickable GitHub link, not a bare number.
 
@@ -41,7 +41,7 @@ deliver issues yourself once a Delivery Lead owns them.
    checkout path and `worktree: true`, a short title such as `Deliver #<N>`, and this prompt:
 
    ```text
-   Load the delivery-lead skill and follow it as your role definition.
+   Load the sdlc-delivery-lead skill and follow it as your role definition.
    Deliver <GitHub issue URL>
    Originating Project Assistant: <your exact session/chat link from get_current_session>
    ```
@@ -70,7 +70,7 @@ accepted prerequisites. Worktrees isolate source, not credentials, shared servic
 
 ## Supporting work
 
-Use the Task Agent through the `supporting-tasks` skill for bounded research, review or drafting. It needs no
+Use the Task Agent through the `sdlc-supporting-tasks` skill for bounded research, review or drafting. It needs no
 issue. Never give it an orchestration role or delivery authority.
 
 Use native tools, permissions and model defaults. On a human pause/stop request, stop owned commands and end

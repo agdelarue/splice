@@ -39,7 +39,7 @@ AC-3 | advisory | manual check | staging build | export under 5 s | screenshot
 - Escape literal pipes as `\|`. Rows inside code fences are ignored.
 - Repository-mandatory gates (such as the CI gate) apply even when omitted.
 
-See the `delivery-gates` skill for evaluation rules.
+See the `sdlc-delivery-gates` skill for evaluation rules.
 
 ## Revision
 
@@ -57,4 +57,4 @@ duplicate or not planned does not satisfy a dependency.
 ## Supporting assignments
 
 Task Agent assignments are not issues. Their declared scope can be checked with
-`sdlc_contract.py --supporting-task assignment.json` (see the `supporting-tasks` skill).
+`sdlc_contract.py --supporting-task assignment.json` (see the `sdlc-supporting-tasks` skill).

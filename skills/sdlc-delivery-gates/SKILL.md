@@ -1,5 +1,5 @@
 ---
-name: delivery-gates
+name: sdlc-delivery-gates
 description: "Define and evaluate criterion-level acceptance gates for an issue: evaluators, pass rules, exact-subject evidence, independent judgment, rework and evidence reuse. Use when writing the Gates section of a work contract or deciding whether a candidate is delivery-ready."
 ---
 

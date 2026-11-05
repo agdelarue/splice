@@ -1,5 +1,5 @@
 ---
-name: local-command
+name: sdlc-local-command
 description: "Use before running local shell commands, builds, tests or OS-sensitive scripts during delivery. Keeps execution shell-aware, non-interactive, bounded and safe for shared machines and real data."
 ---
 
