@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""Prepare GitHub for agentic-sdlc: agent labels, a Project with the six delivery lanes, and a default-branch
+ruleset requiring the CI gate. Every subcommand previews unless --apply."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+CONFIG = Path(".github/agentic-sdlc/config.json")
+LANES = (
+    ("Not ready", "GRAY", "Details or approval unresolved"),
+    ("Ready", "BLUE", "Defined, approved and selected"),
+    ("Running", "YELLOW", "Owning Delivery Lead executing; no PR yet"),
+    ("Needs input", "RED", "Genuine human wait or blocker"),
+    ("Merging", "PURPLE", "PR open: CI, repair, merge"),
+    ("Completed", "GREEN", "Outcome and required gates verified"),
+)
+LABELS = {
+    "intake": ("ededed", "New work contract awaiting Project Assistant intake"),
+    "ready": ("0e8a16", "Approved and selected for agent delivery"),
+    "taken": ("fbca04", "Reserved: a Delivery Lead was or is being started"),
+}
+RULESET_NAME = "agentic-sdlc default branch"
+GITHUB_ACTIONS_APP_ID = 15368
+
+
+class SetupError(RuntimeError):
+    """GitHub could not be prepared safely."""
+
+
+def gh(*args: str, data: dict[str, Any] | None = None, cwd: Path | None = None) -> Any:
+    result = subprocess.run(
+        ["gh", *args],
+        input=json.dumps(data) if data is not None else None,
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    if result.returncode:
+        raise SetupError(f"gh {' '.join(args[:2])} failed: {(result.stderr or result.stdout).strip()}")
+    return json.loads(result.stdout) if result.stdout.strip() else {}
+
+
+def graphql(query: str, **variables: Any) -> dict[str, Any]:
+    response = gh("api", "graphql", "--input", "-", data={"query": query, "variables": variables})
+    if response.get("errors"):
+        raise SetupError(f"GraphQL errors: {response['errors']}")
+    return dict(response["data"])
+
+
+def repo_of(target: Path) -> str:
+    return str(gh("repo", "view", "--json", "nameWithOwner", cwd=target)["nameWithOwner"])
+
+
+def load_config(target: Path) -> dict[str, Any]:
+    path = target / CONFIG
+    if not path.is_file():
+        raise SetupError(f"{CONFIG} is missing; run install.py files --apply first")
+    return dict(json.loads(path.read_text(encoding="utf-8")))
+
+
+def labels(target: Path, *, apply: bool) -> int:
+    repo = repo_of(target)
+    names = load_config(target).get("labels", {})
+    existing = {label["name"] for label in gh("label", "list", "--repo", repo, "--limit", "200", "--json", "name")}
+    for key, (color, description) in LABELS.items():
+        name = names.get(key, f"agent-{key}")
+        action = "update" if name in existing else "create"
+        if apply:
+            gh("label", "create", name, "--repo", repo, "--color", color, "--description", description, "--force")
+        print(json.dumps({"label": name, "action": action, "applied": apply}))
+    return 0
+
+
+OWNER = """query($login:String!){repositoryOwner(login:$login){__typename id}}"""
+FIELDS = """id number url title field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}"""
+
+
+def _project(login: str, kind: str, number: int) -> dict[str, Any]:
+    root = "user" if kind == "User" else "organization"
+    data = graphql(
+        f"query($login:String!,$number:Int!){{{root}(login:$login){{projectV2(number:$number){{{FIELDS}}}}}}}",
+        login=login,
+        number=number,
+    )
+    project = (data.get(root) or {}).get("projectV2")
+    if project is None:
+        raise SetupError(f"Project {number} not found for {login}")
+    return dict(project)
+
+
+def project(target: Path, *, apply: bool, number: int | None, title: str, replace: bool, new: bool = False) -> int:
+    repo = repo_of(target)
+    login = repo.split("/", 1)[0]
+    owner = graphql(OWNER, login=login)["repositoryOwner"]
+    repository_id = gh("api", f"repos/{repo}")["node_id"]
+    created = False
+    recorded = load_config(target).get("project")
+    if number is None and isinstance(recorded, dict) and recorded.get("number"):
+        if new:
+            print(json.dumps({"project": recorded.get("url"), "action": "replace-recorded", "applied": apply}))
+        else:
+            number = int(recorded["number"])
+    if number is None:
+        if not apply:
+            print(json.dumps({"project": title, "action": "create", "owner": login, "applied": False}))
+            print(json.dumps({"statusOptions": [lane for lane, _, _ in LANES], "action": "set", "applied": False}))
+            return 0
+        made = graphql(
+            """mutation($owner:ID!,$title:String!,$repo:ID!){createProjectV2(input:{ownerId:$owner,title:$title,
+            repositoryId:$repo}){projectV2{number}}}""",
+            owner=owner["id"],
+            title=title,
+            repo=repository_id,
+        )
+        number = int(made["createProjectV2"]["projectV2"]["number"])
+        created = True
+    current = _project(login, owner["__typename"], number)
+    field = current.get("field")
+    if not field:
+        raise SetupError("The Project has no single-select Status field")
+    names = [option["name"] for option in field["options"]]
+    wanted = [lane for lane, _, _ in LANES]
+    if names != wanted:
+        if not (created or replace):
+            print(
+                json.dumps(
+                    {
+                        "project": current["url"],
+                        "statusOptions": names,
+                        "action": "blocked",
+                        "reason": "Status options differ; rerun with --replace-status-options to replace them "
+                        "(existing item statuses using removed options are cleared)",
+                    }
+                )
+            )
+            return 1
+        if apply:
+            graphql(
+                """mutation($field:ID!,$options:[ProjectV2SingleSelectFieldOptionInput!]){updateProjectV2Field(
+                input:{fieldId:$field,singleSelectOptions:$options}){
+                projectV2Field{... on ProjectV2SingleSelectField{id}}}}""",
+                field=field["id"],
+                options=[{"name": lane, "color": color, "description": text} for lane, color, text in LANES],
+            )
+            current = _project(login, owner["__typename"], number)
+    print(json.dumps({"project": current["url"], "action": "created" if created else "use", "applied": apply}))
+    if not apply:
+        print(
+            json.dumps({"statusOptions": wanted, "action": "set" if names != wanted else "unchanged", "applied": False})
+        )
+        return 0
+    if not created:
+        graphql(
+            """mutation($project:ID!,$repo:ID!){linkProjectV2ToRepository(input:{projectId:$project,repositoryId:$repo})
+            {repository{id}}}""",
+            project=current["id"],
+            repo=repository_id,
+        )
+    options = {option["name"]: option["id"] for option in current["field"]["options"]}
+    if [name for name in options] != wanted:
+        raise SetupError(f"Status options readback mismatch: {list(options)}")
+    config = load_config(target)
+    config["project"] = {
+        "owner": login,
+        "number": number,
+        "id": current["id"],
+        "url": current["url"],
+        "statusField": {"id": current["field"]["id"], "options": options},
+    }
+    (target / CONFIG).write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({"config": str(CONFIG), "action": "project recorded", "applied": True}))
+    return 0
+
+
+def ruleset(target: Path, *, apply: bool) -> int:
+    repo = repo_of(target)
+    gate = load_config(target).get("ci", {}).get("gateJob", "CI gate")
+    body = {
+        "name": RULESET_NAME,
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+        "rules": [
+            {"type": "deletion"},
+            {"type": "non_fast_forward"},
+            {
+                "type": "pull_request",
+                "parameters": {
+                    "required_approving_review_count": 0,
+                    "dismiss_stale_reviews_on_push": False,
+                    "require_code_owner_review": False,
+                    "require_last_push_approval": False,
+                    "required_review_thread_resolution": False,
+                    "allowed_merge_methods": ["squash"],
+                },
+            },
+            {
+                "type": "required_status_checks",
+                "parameters": {
+                    "strict_required_status_checks_policy": True,
+                    "required_status_checks": [{"context": gate, "integration_id": GITHUB_ACTIONS_APP_ID}],
+                },
+            },
+        ],
+    }
+    existing = [item for item in gh("api", f"repos/{repo}/rulesets") if item.get("name") == RULESET_NAME]
+    action = "update" if existing else "create"
+    if apply:
+        if existing:
+            gh("api", f"repos/{repo}/rulesets/{existing[0]['id']}", "--method", "PUT", "--input", "-", data=body)
+        else:
+            gh("api", f"repos/{repo}/rulesets", "--method", "POST", "--input", "-", data=body)
+    print(json.dumps({"ruleset": RULESET_NAME, "requiredCheck": gate, "action": action, "applied": apply}))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("labels", "project", "ruleset"):
+        command = sub.add_parser(name)
+        command.add_argument("--target", type=Path, default=Path.cwd())
+        command.add_argument("--apply", action="store_true")
+        if name == "project":
+            command.add_argument("--number", type=int, help="Use this existing Project instead of creating one")
+            command.add_argument("--title", default="Agentic delivery")
+            command.add_argument("--replace-status-options", action="store_true")
+            command.add_argument("--new", action="store_true", help="Create a new Project even if one is recorded")
+    args = parser.parse_args(argv)
+    try:
+        target = args.target.resolve()
+        if args.command == "labels":
+            return labels(target, apply=args.apply)
+        if args.command == "project":
+            return project(
+                target,
+                apply=args.apply,
+                number=args.number,
+                title=args.title,
+                replace=args.replace_status_options,
+                new=args.new,
+            )
+        return ruleset(target, apply=args.apply)
+    except (SetupError, OSError, ValueError, KeyError) as error:
+        print(json.dumps({"error": str(error)}))
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

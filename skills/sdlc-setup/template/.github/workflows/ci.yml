@@ -1,0 +1,79 @@
+name: CI
+# The run name records the immutable PR candidate and tested base; premerge checks read it.
+run-name: "CI ${{ github.event.pull_request.number || 'release' }} ${{ github.event.pull_request.head.sha || inputs.ref }} ${{ github.event.pull_request.base.sha || 'release' }}"
+
+on:
+  pull_request:
+    branches: [{{DEFAULT_BRANCH}}]
+  workflow_call:
+    inputs:
+      ref:
+        description: Exact default-branch commit selected for full release validation
+        required: true
+        type: string
+    outputs:
+      validated_commit:
+        description: Exact candidate whose applicable checks all succeeded
+        value: ${{ jobs.gate.outputs.candidate }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }}-${{ inputs.ref || github.ref }}"
+  cancel-in-progress: ${{ inputs.ref == '' }}
+
+jobs:
+  scope:
+    name: CI scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+      suites: ${{ steps.scope.outputs.suites }}
+      areas: ${{ steps.scope.outputs.areas }}
+      candidate: ${{ steps.scope.outputs.candidate }}
+      base: ${{ steps.scope.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Classify the complete PR diff or exact release candidate
+        id: scope
+        env:
+          CI_RELEASE_REF: ${{ inputs.ref }}
+        run: python3 .github/agentic-sdlc/scripts/sdlc_ci.py scope --ref "$CI_RELEASE_REF"
+
+  # Suite "checks" (see .github/agentic-sdlc/config.json). Add jobs per suite, list them in the
+  # config and in the gate's needs; the gate refuses configured jobs it does not depend on.
+  test:
+    name: Tests
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'checks')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+{{TEST_SETUP}}
+      - name: Run tests
+        run: {{TEST_COMMAND}}
+
+  gate:
+    name: CI gate
+    if: always()
+    needs: [scope, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      candidate: ${{ needs.scope.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Require every applicable check
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+        run: python3 .github/agentic-sdlc/scripts/sdlc_ci.py aggregate

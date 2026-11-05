@@ -1,0 +1,215 @@
+from __future__ import annotations
+
+import copy
+import fcntl
+import os
+from collections.abc import Iterable, Sequence
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from conftest import run_git
+from sdlc_clean import LOCK_NAME, Issue, PullRequest, Sweep, done_reason
+from sdlc_common import DEFAULTS
+
+REPO = "octo/app"
+
+
+def issue(number: int = 7, state: str = "CLOSED", lane: str | None = "Completed", reason: str = "COMPLETED") -> Issue:
+    return Issue(number, state, reason, lane, lane is not None, REPO)
+
+
+class FakeGitHub:
+    def __init__(self, pulls: dict[str, list[PullRequest]] | None = None, issues: dict[int, Issue] | None = None):
+        self.pulls = pulls or {}
+        self.known = issues or {}
+
+    def protected_patterns(self) -> tuple[str, ...]:
+        return ("main",)
+
+    def merged_pulls(self, branches: Sequence[str]) -> dict[str, list[PullRequest]]:
+        return {branch: self.pulls.get(branch, []) for branch in branches}
+
+    def issues(self, numbers: Iterable[int]) -> dict[int, Issue]:
+        return {number: self.known[number] for number in numbers if number in self.known}
+
+
+def worktree(repo: Path, branch: str = "agents/issue-7", *, push: bool = True) -> tuple[Path, str]:
+    path = repo.parent / branch.replace("/", "-")
+    run_git(repo, "worktree", "add", "-b", branch, str(path))
+    (path / "change.txt").write_text("work\n")
+    run_git(path, "add", ".")
+    run_git(path, "commit", "-m", "work")
+    if push:
+        run_git(path, "push", "-u", "origin", branch)
+    return path, run_git(path, "rev-parse", "HEAD")
+
+
+def sweep(repo: Path, github: FakeGitHub, **kwargs: Any) -> tuple[int, list[dict[str, Any]]]:
+    records: list[dict[str, Any]] = []
+    code = Sweep(
+        repo,
+        github,
+        config=copy.deepcopy(DEFAULTS),
+        processes=lambda _path: [],
+        emit=records.append,
+        repository=REPO,
+        **kwargs,
+    ).run()
+    return code, records
+
+
+def by_branch(records: list[dict[str, Any]], branch: str) -> dict[str, Any]:
+    return next(record for record in records if record.get("branch") == f"refs/heads/{branch}")
+
+
+def branches(repo: Path) -> set[str]:
+    return set(run_git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/").split())
+
+
+def remote_branches(repo: Path) -> str:
+    return run_git(repo, "ls-remote", "--heads", "origin")
+
+
+def test_done_rules() -> None:
+    assert done_reason(issue()) is None
+    assert done_reason(issue(lane=None)) is None
+    assert done_reason(issue(lane="Running", reason="NOT_PLANNED")) is None
+    assert "open" in done_reason(issue(state="OPEN"))
+    assert "Merging" in done_reason(issue(lane="Merging"))
+
+
+def test_preview_is_read_only_then_apply_removes_merged_delivery(repo: Path) -> None:
+    path, tip = worktree(repo)
+    github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(),))]})
+    code, records = sweep(repo, github)
+    assert code == 0
+    assert by_branch(records, "agents/issue-7")["result"] == "would-remove"
+    assert by_branch(records, "main")["reason"] == "primary checkout"
+    assert path.is_dir() and "agents/issue-7" in branches(repo)
+    assert records[-1]["retire-lead-chats"][0]["issues"] == [7]
+
+    code, records = sweep(repo, github, apply=True)
+    assert code == 0
+    assert by_branch(records, "agents/issue-7")["result"] == "removed"
+    assert not path.exists()
+    assert "agents/issue-7" not in branches(repo)
+    assert "agents/issue-7" not in remote_branches(repo)
+
+
+@pytest.mark.parametrize(
+    ("state", "lane", "reason"),
+    [("OPEN", None, "open"), ("CLOSED", "Merging", "Project lane is Merging")],
+)
+def test_unfinished_issues_are_retained(repo: Path, state: str, lane: str | None, reason: str) -> None:
+    path, tip = worktree(repo)
+    github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(state=state, lane=lane),))]})
+    _, records = sweep(repo, github, apply=True)
+    assert reason in by_branch(records, "agents/issue-7")["reason"]
+    assert path.is_dir()
+
+
+def test_dirty_worktree_and_moved_tip_are_retained(repo: Path) -> None:
+    path, tip = worktree(repo)
+    github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(),))]})
+    (path / "scratch.txt").write_text("unsaved\n")
+    _, records = sweep(repo, github, apply=True)
+    assert by_branch(records, "agents/issue-7")["reason"] == "worktree has uncommitted or untracked changes"
+    (path / "scratch.txt").unlink()
+    moved = FakeGitHub({"agents/issue-7": [PullRequest(5, "f" * 40, (issue(),))]})
+    _, records = sweep(repo, moved, apply=True)
+    assert by_branch(records, "agents/issue-7")["reason"] == "local branch tip differs from the merged PR head"
+    assert path.is_dir()
+
+
+def test_remote_ahead_of_merged_head_is_retained(repo: Path) -> None:
+    path, tip = worktree(repo)
+    (path / "more.txt").write_text("later\n")
+    run_git(path, "add", ".")
+    run_git(path, "commit", "-m", "later")
+    run_git(path, "push")
+    run_git(path, "reset", "--hard", tip)
+    github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(),))]})
+    _, records = sweep(repo, github, apply=True)
+    assert by_branch(records, "agents/issue-7")["reason"] == "remote branch tip differs from the merged PR head"
+
+
+def test_bound_evidence_only_branch_is_removed_with_its_config(repo: Path) -> None:
+    path, _ = worktree(repo, push=False)
+    run_git(repo, "config", "branch.agents/issue-7.agentic-sdlc-issue", "7")
+    github = FakeGitHub(issues={7: issue()})
+    _, records = sweep(repo, github, apply=True)
+    record = by_branch(records, "agents/issue-7")
+    assert record["result"] == "removed" and record["config"] == "branch.agents/issue-7"
+    assert not path.exists()
+    assert run_git(repo, "config", "--local", "--list").count("agents/issue-7") == 0
+
+
+def test_unbound_branch_without_merged_pr_is_unmapped(repo: Path) -> None:
+    path, _ = worktree(repo)
+    _, records = sweep(repo, FakeGitHub(), apply=True)
+    assert by_branch(records, "agents/issue-7")["result"] == "unmapped"
+    assert path.is_dir()
+
+
+def test_binding_conflicting_with_merged_pr_is_retained(repo: Path) -> None:
+    path, tip = worktree(repo)
+    run_git(repo, "config", "branch.agents/issue-7.agentic-sdlc-issue", "8")
+    github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(),))]}, {8: issue(8)})
+    _, records = sweep(repo, github, apply=True)
+    assert "conflicts" in by_branch(records, "agents/issue-7")["reason"]
+    assert path.is_dir()
+
+
+def test_orphan_agent_config_is_removed_but_other_config_kept(repo: Path) -> None:
+    run_git(repo, "config", "branch.agents/gone.agentic-sdlc-issue", "3")
+    run_git(repo, "config", "branch.feature/gone.agentic-sdlc-issue", "4")
+    _, records = sweep(repo, FakeGitHub(), apply=True)
+    assert {"config": "branch.agents/gone", "issues": [3], "result": "removed"} in records
+    config = run_git(repo, "config", "--local", "--list")
+    assert "branch.agents/gone" not in config and "branch.feature/gone" in config
+
+
+def test_issue_filter_limits_output_and_actions(repo: Path) -> None:
+    path, tip = worktree(repo)
+    github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(),))]})
+    _, records = sweep(repo, github, apply=True, issue=99)
+    assert all(record.get("branch") is None for record in records)
+    assert path.is_dir()
+
+
+def test_concurrent_apply_is_skipped(repo: Path) -> None:
+    common = Path(run_git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    handle = os.open(common / LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        code, records = sweep(repo, FakeGitHub(), apply=True)
+    finally:
+        os.close(handle)
+    assert code == 0 and records == [{"result": "skipped", "reason": "another delivery sweep is running"}]
+
+
+def test_github_unavailable_fails_before_any_action(repo: Path) -> None:
+    from sdlc_clean import SweepError
+
+    class Down(FakeGitHub):
+        def protected_patterns(self) -> tuple[str, ...]:
+            raise SweepError("offline")
+
+    path, _ = worktree(repo)
+    code, records = sweep(repo, Down(), apply=True)
+    assert code == 1 and records[0]["result"] == "failed"
+    assert path.is_dir()
+
+
+def test_sweep_from_subdirectory_uses_repository_config_and_fails_closed_without_it(repo: Path) -> None:
+    from sdlc_common import BlockedError
+
+    (repo / "sub").mkdir()
+    with pytest.raises(BlockedError, match="config.json is missing"):
+        Sweep(repo / "sub", FakeGitHub(), repository=REPO)
+    kit = repo / ".github/agentic-sdlc"
+    kit.mkdir(parents=True)
+    (kit / "config.json").write_text('{"schemaVersion": 1, "project": {"id": "PVT_x"}}\n')
+    assert Sweep(repo / "sub", FakeGitHub(), repository=REPO).config["project"]["id"] == "PVT_x"

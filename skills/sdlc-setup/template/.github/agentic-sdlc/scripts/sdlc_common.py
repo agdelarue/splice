@@ -1,0 +1,173 @@
+"""Shared helpers for the agentic-sdlc repository kit: configuration, repository identity and GitHub access."""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+from typing import Any
+
+CONFIG_PATH = Path(".github/agentic-sdlc/config.json")
+LANES = ("Not ready", "Ready", "Running", "Needs input", "Merging", "Completed")
+RECORD_PREFIX = "agentic-sdlc-record"
+
+DEFAULTS: dict[str, Any] = {
+    "schemaVersion": 1,
+    "defaultBranch": "main",
+    "branchPrefix": "agents/",
+    "issueBindingKey": "agentic-sdlc-issue",
+    "labels": {"intake": "agent-intake", "ready": "agent-ready", "taken": "agent-taken"},
+    "project": None,
+    "ci": {
+        "workflow": ".github/workflows/ci.yml",
+        "gateJob": "CI gate",
+        "alwaysJobs": ["scope"],
+        "suites": {"checks": ["test"]},
+        "releaseOnlySuites": [],
+        "areas": {"docs": [], "full": ["*"]},
+        "areaRules": [
+            {"area": "full", "paths": [".github/workflows/", ".github/agentic-sdlc/"]},
+            {"area": "docs", "paths": ["docs/", "*.md", "LICENSE"]},
+        ],
+    },
+}
+
+
+class BlockedError(RuntimeError):
+    """A precondition failed; nothing was changed on the caller's behalf beyond what is reported."""
+
+
+def git(*args: str, cwd: Path | None = None) -> str:
+    result = subprocess.run(["git", *args], cwd=cwd, check=False, text=True, capture_output=True, timeout=60)
+    if result.returncode:
+        raise BlockedError(f"git {args[0]} failed: {(result.stderr or result.stdout).strip()}")
+    return result.stdout.strip()
+
+
+def repo_root(cwd: Path | None = None) -> Path:
+    return Path(git("rev-parse", "--show-toplevel", cwd=cwd))
+
+
+def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    merged = copy.deepcopy(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _merge(merged[key], value)
+        else:
+            merged[key] = copy.deepcopy(value)
+    return merged
+
+
+def load_config(root: Path | None = None, *, required: bool = False) -> dict[str, Any]:
+    """Return the repository configuration merged over defaults."""
+    path = (root if root is not None else repo_root()) / CONFIG_PATH
+    if not path.is_file():
+        if required:
+            raise BlockedError(f"{CONFIG_PATH} is missing; install the repository kit with the sdlc-setup skill")
+        return copy.deepcopy(DEFAULTS)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("schemaVersion") != 1:
+        raise BlockedError(f"{CONFIG_PATH} must be a JSON object with schemaVersion 1")
+    return _merge(DEFAULTS, data)
+
+
+def origin_repository(url: str) -> str:
+    match = re.fullmatch(
+        r"(?:git@github\.com:|ssh://git@github\.com/|https://github\.com/)([\w.-]+/[\w.-]+?)(?:\.git)?/?", url.strip()
+    )
+    if match is None:
+        raise BlockedError("An unambiguous GitHub origin repository is required")
+    return match[1]
+
+
+def repository(cwd: Path | None = None) -> str:
+    """owner/name from GitHub Actions, otherwise from the origin remote; never from issue or PR text."""
+    value = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if value:
+        return value
+    return origin_repository(git("remote", "get-url", "origin", cwd=cwd))
+
+
+def commit(value: str) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{40}", value):
+        raise BlockedError("An exact lowercase 40-character commit SHA is required")
+    return value
+
+
+def record_marker(key: str) -> str:
+    if not re.fullmatch(r"[a-z0-9][a-z0-9:._-]*", key):
+        raise BlockedError("Record keys use lowercase letters, digits and : . _ -")
+    return f"<!-- {RECORD_PREFIX}:{key} -->"
+
+
+class Gh:
+    """Thin authenticated `gh api` wrapper; failures raise instead of returning partial success."""
+
+    def __init__(self, repo: str) -> None:
+        self.repo = repo
+        self.owner, self.name = repo.split("/", 1)
+
+    def api(self, path: str, data: dict[str, Any] | None = None, *, method: str | None = None) -> Any:
+        args = ["gh", "api", path, "--method", method or ("POST" if data is not None else "GET")]
+        if data is not None:
+            args += ["--input", "-"]
+        result = subprocess.run(
+            args,
+            input=json.dumps(data) if data is not None else None,
+            text=True,
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+        if result.returncode:
+            detail = (result.stderr or result.stdout).strip().splitlines()[:1]
+            raise BlockedError(f"GitHub {path} failed (exit {result.returncode}): {' '.join(detail)}")
+        response = json.loads(result.stdout) if result.stdout.strip() else {}
+        if isinstance(response, dict) and response.get("errors"):
+            raise BlockedError(f"GitHub returned errors for {path}: {response['errors']}")
+        return response
+
+    def graphql(self, query: str, **variables: Any) -> dict[str, Any]:
+        return dict(self.api("graphql", {"query": query, "variables": variables})["data"])
+
+    def comments(self, number: int) -> list[dict[str, Any]]:
+        found: list[dict[str, Any]] = []
+        page = 1
+        while True:
+            batch = self.api(f"repos/{self.repo}/issues/{number}/comments?per_page=100&page={page}")
+            found.extend(batch)
+            if len(batch) < 100:
+                return found
+            page += 1
+
+    def _records(self, number: int, key: str) -> list[dict[str, Any]]:
+        marker = record_marker(key)
+        return [c for c in self.comments(number) if (c.get("body") or "").startswith(marker + "\n")]
+
+    def read_record(self, number: int, key: str) -> dict[str, Any] | None:
+        matches = self._records(number, key)
+        if len(matches) > 1:
+            raise BlockedError(f"Duplicate {key} records on issue #{number}; reconcile them first")
+        if not matches:
+            return None
+        body = matches[0]["body"]
+        match = re.search(r"```json\n(.*)\n```", body, flags=re.DOTALL)
+        if match is None:
+            raise BlockedError(f"Unreadable {key} record on issue #{number}")
+        return dict(json.loads(match[1]))
+
+    def record(self, number: int, key: str, value: dict[str, Any]) -> None:
+        """Create or replace one keyed JSON record comment on an issue."""
+        body = f"{record_marker(key)}\n```json\n{json.dumps(value, sort_keys=True, indent=2)}\n```\n"
+        matches = self._records(number, key)
+        if len(matches) > 1:
+            raise BlockedError(f"Duplicate {key} records on issue #{number}; reconcile them first")
+        if matches:
+            self.api(f"repos/{self.repo}/issues/comments/{matches[0]['id']}", {"body": body}, method="PATCH")
+        else:
+            self.api(f"repos/{self.repo}/issues/{number}/comments", {"body": body})
+        if self.read_record(number, key) != json.loads(json.dumps(value)):
+            raise BlockedError(f"{key} record on issue #{number} was not confirmed by readback")

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "defaultBranch": "{{DEFAULT_BRANCH}}",
+  "branchPrefix": "agents/",
+  "issueBindingKey": "agentic-sdlc-issue",
+  "labels": {
+    "intake": "agent-intake",
+    "ready": "agent-ready",
+    "taken": "agent-taken"
+  },
+  "project": null,
+  "ci": {
+    "workflow": ".github/workflows/ci.yml",
+    "gateJob": "CI gate",
+    "alwaysJobs": ["scope"],
+    "suites": {
+      "checks": ["test"]
+    },
+    "releaseOnlySuites": [],
+    "areas": {
+      "docs": [],
+      "full": ["*"]
+    },
+    "areaRules": [
+      {"area": "full", "paths": [".github/workflows/", ".github/agentic-sdlc/"]},
+      {"area": "docs", "paths": ["docs/", "*.md", "LICENSE"]}
+    ]
+  }
+}

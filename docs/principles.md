@@ -1,0 +1,79 @@
+# Principles
+
+These principles govern every role, skill and script in this plugin. When a procedure is unclear, decide by
+these.
+
+## 1. GitHub is the system of record
+
+Issues are the delivery contracts. Native parent/sub-issues, blocking relationships, milestones, pull requests,
+checks and comments hold scope, ordering, release membership, evidence and acceptance. There are no epic or story
+files, no local ledgers and no shadow task database. Planning documents describe intent; they never track status.
+
+## 2. One owner, one writer
+
+Each selected issue has exactly one owning **Delivery Lead**, one source worktree and branch, and one writer at a
+time. Ownership is never inferred from titles, elapsed time or similar files, and never transferred silently. An
+ended turn does not release it.
+
+## 3. Separated authority
+
+| Role | May | May not |
+|---|---|---|
+| Human | Decide intent, approve scope, answer native questions and permissions, accept outcomes that need a human decision. | Be answered for by an agent. |
+| Project Assistant | Frame work, create issue contracts and dependencies, mark Not ready/Ready, start Leads, relay outcomes. | Change a Lead's lanes, labels or closure; edit a Lead's source; manage its process. |
+| Delivery Lead | Own one issue: implement, validate, open its PR, supervise CI, merge, write Running/Needs input/Merging/Completed, close it. | Create issues, start Leads, close any other issue, hand its role to a helper. |
+| Task Agent | Return one bounded contribution. | Own delivery, write lanes, open or merge PRs, delegate, answer for the human. |
+
+Reading a fact never grants authority to write it. Observers notify owners; they never repair another owner's
+state. Skills supply expertise, not authority. Role instructions describe intended behavior; only actual native
+controls (permissions, rulesets, required checks) enforce it.
+
+## 4. Supervised, visible, interactive
+
+Delivery is supervised by a human through the Project Assistant. Every Lead runs in a visible native session the
+human can open, inspect and answer in. Questions and permissions stay in the owning conversation, and nothing
+answers them automatically. There is no background scheduler or unattended launcher.
+
+## 5. Evidence before conclusions
+
+Ground claims in inspected source, governing documents, reproducible checks or authoritative documentation.
+Separate facts, hypotheses, proposals and unknowns. Justify numbers with measurements or policy. Do not confuse
+configuration with observation, or correlation with cause. Test a hypothesis before scaling the remedy. Withdraw
+disproved claims where they were made.
+
+## 6. Acceptance is gated, not narrated
+
+Each required criterion has an evaluator, inputs, a pass rule fixed in advance, and evidence tied to the exact
+candidate. A completion claim is a submission, not acceptance. Missing, failed, stale, skipped or inconclusive
+required evidence blocks completion. A builder's confidence never replaces an oracle, and an oracle is never
+weakened to pass the attempt that weakened it.
+
+## 7. Integration is protected by GitHub
+
+Repository changes reach the default branch only through a PR. Hosted CI selects suites from the full diff, and
+one stable `CI gate` check is the merge contract. The Lead proves the passing run tested the current default
+branch before merging. Releases pin an exact commit and validate it with full CI before tagging.
+
+## 8. Intent has a home
+
+Product intent, requirements and specs (when a repository keeps them) are the source of desired behavior. Code is
+implementation evidence. When they disagree, fix minor drift with tests or escalate material drift, rather than
+adding compatibility branches or heuristics no authority approved. Decisions update the document they change;
+there are no standalone decision logs.
+
+## 9. Real data is not scratch space
+
+Agents treat real user data and shared environments as read-only without explicit, typed human confirmation.
+Tests and synthetic data use disposable resources. Secrets and real customer or account identifiers never enter
+the repository, issues or PRs.
+
+## 10. Prefer the smallest sufficient change
+
+Remove obsolete paths before adding flags, aliases or recovery heuristics. Larger architecture needs an outcome
+the user values. Approval covers the option presented; material growth returns to framing.
+
+## 11. Bounded effort, honest reporting
+
+Commands run with justified deadlines. Observation windows are not execution deadlines. After three failed
+attempts at the same objective, stop and ask. Report what was attempted, completed, verified and unknown;
+unmeasurable quantities stay blank with a reason instead of being estimated.

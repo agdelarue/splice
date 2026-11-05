@@ -1,0 +1,136 @@
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from conftest import ROOT
+
+NAME = re.compile(r"^[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$")
+
+
+def frontmatter(path: Path) -> dict[str, str]:
+    text = path.read_text(encoding="utf-8")
+    match = re.match(r"^---\n(.*?)\n---\n", text, flags=re.DOTALL)
+    assert match, f"{path} has no frontmatter"
+    values = {}
+    for line in match[1].splitlines():
+        key, _, value = line.partition(":")
+        values[key.strip()] = value.strip().strip('"')
+    return values
+
+
+def test_manifest_follows_agent_plugins_1_0() -> None:
+    manifest = json.loads((ROOT / "plugin.json").read_text())
+    assert manifest["$schema"] == "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
+    allowed = {
+        "$schema",
+        "name",
+        "version",
+        "description",
+        "author",
+        "homepage",
+        "repository",
+        "license",
+        "keywords",
+        "extensions",
+    }
+    assert set(manifest) <= allowed
+    assert NAME.match(manifest["name"]) and "--" not in manifest["name"]
+    marketplace = json.loads((ROOT / ".github/plugin/marketplace.json").read_text())
+    entry = marketplace["plugins"][0]
+    assert entry["name"] == manifest["name"] == marketplace["name"]
+    assert entry["version"] == manifest["version"] == marketplace["metadata"]["version"]
+
+
+def test_skills_are_discoverable() -> None:
+    skills = sorted(path for path in (ROOT / "skills").iterdir() if path.is_dir())
+    assert skills
+    for skill in skills:
+        meta = frontmatter(skill / "SKILL.md")
+        assert meta["name"] == skill.name
+        assert 40 <= len(meta["description"]) <= 1024
+
+
+def test_agents_reference_existing_agents_and_skills() -> None:
+    agents = {path: frontmatter(path) for path in (ROOT / "com.github.copilot/agents").glob("*.agent.md")}
+    names = {meta["name"] for meta in agents.values()}
+    assert names == {"Project Assistant", "Delivery Lead", "Task Agent"}
+    skills = {path.name for path in (ROOT / "skills").iterdir()}
+    for path, meta in agents.items():
+        listed = [item.strip() for item in meta.get("agents", "[]").strip("[]").split(",") if item.strip()]
+        assert set(listed) <= names
+        assert "Delivery Lead" not in listed, "Leads start as visible native sessions, not opaque subagents"
+        for skill in re.findall(r"`([a-z][a-z-]+)` skill", path.read_text()):
+            assert skill in skills, f"{path.name} references unknown skill {skill}"
+    for skill_file in (ROOT / "skills").glob("*/SKILL.md"):
+        for skill in re.findall(r"`([a-z][a-z-]+)` skill", skill_file.read_text()):
+            assert skill in skills, f"{skill_file} references unknown skill {skill}"
+
+
+def test_relative_markdown_links_resolve() -> None:
+    for doc in ROOT.rglob("*.md"):
+        if ".git" in doc.parts:
+            continue
+        for target in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", doc.read_text()):
+            if re.match(r"[a-z]+:", target):
+                continue
+            assert (doc.parent / target).exists(), f"{doc.relative_to(ROOT)} -> {target}"
+
+
+def tracked_files() -> list[Path]:
+    output = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return [ROOT / line for line in output.splitlines() if (ROOT / line).is_file()]
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [r"(?i)\blevels\b", r"\bLEVELS_", r"(?i)\bbroker", r"\bIBKR\b", r"(?i)\bTimescale", r"(?i)impeccable"],
+)
+def test_no_source_application_traces(pattern: str) -> None:
+    offenders = [
+        str(path.relative_to(ROOT))
+        for path in tracked_files()
+        if path.name != "test_plugin.py" and re.search(pattern, path.read_text(errors="ignore"))
+    ]
+    assert offenders == []
+
+
+def test_text_files_end_with_one_newline() -> None:
+    for path in tracked_files():
+        data = path.read_bytes()
+        if not data or b"\0" in data:
+            continue
+        assert data.endswith(b"\n") and not data.endswith(b"\n\n"), path.relative_to(ROOT)
+
+
+def test_project_setup_reuses_recorded_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import github_setup
+
+    kit = tmp_path / ".github/agentic-sdlc"
+    kit.mkdir(parents=True)
+    (kit / "config.json").write_text(json.dumps({"schemaVersion": 1, "project": {"number": 4, "url": "u"}}))
+    calls: list[str] = []
+    monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
+    monkeypatch.setattr(github_setup, "gh", lambda *args, **_kw: {"node_id": "R_1"})
+
+    def graphql(query: str, **variables: object) -> dict:
+        calls.append(query.split("(", 1)[0].split("{", 1)[0].strip())
+        if "repositoryOwner" in query:
+            return {"repositoryOwner": {"__typename": "User", "id": "U_1"}}
+        lanes = [{"id": f"o{i}", "name": lane} for i, (lane, _, _) in enumerate(github_setup.LANES)]
+        project = {"id": "P_4", "number": 4, "url": "u", "field": {"id": "F", "options": lanes}}
+        return {"user": {"projectV2": project}}
+
+    monkeypatch.setattr(github_setup, "graphql", graphql)
+    assert github_setup.project(tmp_path, apply=False, number=None, title="t", replace=False) == 0
+    assert not any(call.startswith("mutation") for call in calls)

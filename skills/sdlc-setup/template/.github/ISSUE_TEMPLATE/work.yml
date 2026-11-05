@@ -1,0 +1,85 @@
+name: Work contract
+description: Define bounded, verifiable work for an agent-delivered issue.
+labels:
+  - agent-intake
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this contract for research, requirements/spec authoring, delivery planning, investigation, review or implementation.
+        The Project Assistant validates readiness; submitting an issue is not an approval.
+        Use native parent/sub-issue, blocking and milestone fields for grouping, ordering and release membership.
+        Ready means defined, approved and selected, including grouping outcomes and dependency-blocked work.
+        Passive grouping parents do not dispatch; an assigned final verification waits for accepted prerequisites.
+        Evidence-only verification, investigation or review needs criterion-level proof, not an artificial PR or CI run.
+        Do not include credentials, personal data, real customer/account identifiers or private session tokens.
+  - type: textarea
+    id: work
+    attributes:
+      label: Work
+      description: State the outcome, why it matters, the requested artifact and its output location.
+    validations:
+      required: true
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: Boundaries
+      description: Included/excluded work, allowed paths, operations and environments, and constraints.
+    validations:
+      required: true
+  - type: textarea
+    id: verifiable_outcome
+    attributes:
+      label: Verifiable outcome
+      description: Observable acceptance criteria, including preservation/failure behavior and expected output shape.
+    validations:
+      required: true
+  - type: textarea
+    id: gates
+    attributes:
+      label: Gates
+      description: |
+        For each criterion, define the check/oracle, pass rule, applicable input/environment and required evidence.
+        Prefer existing deterministic tools/tests; use an independent judge rubric or human decision where needed.
+        State required versus advisory. "Run tests" or a builder's confidence is not a gate definition.
+        Use six pipe-separated cells per gate, outside code fences. Escape literal pipes as \|.
+        Multiple evaluators for one criterion use separate rows; each criterion/evaluator pair is unique.
+        A Markdown table may use the header Criterion | Consequence | Evaluator | Subject/inputs | Pass rule | Evidence.
+      placeholder: |
+        AC-1 | required | check/tool/skill or independent judge | subject/inputs | pass rule | evidence
+    validations:
+      required: true
+  - type: textarea
+    id: references_and_dependencies
+    attributes:
+      label: References and dependencies
+      description: |
+        Link applicable document revisions/requirement IDs, decisions, parent criteria and blocking issues, or state none.
+        For each blocker, state whether it is a technical prerequisite or intentional sequencing and why.
+        Also set the native parent/blocking relationships and milestone; body links do not replace them.
+    validations:
+      required: true
+  - type: input
+    id: pr_target
+    attributes:
+      label: PR target
+      description: Repository changes target the default branch; evidence-only work needs no PR.
+      value: {{DEFAULT_BRANCH}}
+    validations:
+      required: true
+  - type: textarea
+    id: native_execution_policy
+    attributes:
+      label: Native execution policy
+      description: |
+        Name the approved profile/default policy and any requested native limits, with units and scope.
+        Do not claim time/token hard caps the harness cannot enforce. State explicitly if no extra limit is requested.
+    validations:
+      required: true
+  - type: textarea
+    id: escalation
+    attributes:
+      label: Escalation
+      description: Identify the decision owner and when execution must stop or request human input.
+    validations:
+      required: true

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "agentic-sdlc",
+  "version": "0.1.0",
+  "description": "Supervised agentic delivery on GitHub: a Project Assistant frames issue contracts and dispatches Delivery Leads, each owning one issue through PR, hosted CI, merge and verified completion.",
+  "author": {
+    "name": "agdelarue"
+  },
+  "repository": "https://github.com/agdelarue/agentic-sdlc",
+  "keywords": ["sdlc", "delivery", "github-issues", "agents", "ci"]
+}

@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "agentic-sdlc": {
+      "source": {
+        "source": "github",
+        "repo": "{{PLUGIN_REPOSITORY}}"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "agentic-sdlc@agentic-sdlc": true
+  }
+}
