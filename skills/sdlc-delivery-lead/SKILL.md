@@ -18,7 +18,6 @@ settings come from `.github/agentic-sdlc/config.json`.
    before editing. Keep one owner and one writer.
 3. Set **Running** when assigned execution starts and no PR exists:
    `python3 .github/agentic-sdlc/scripts/sdlc_status.py set --issue <N> --status Running`.
-4. Record the work-period start time for timing (see Timing).
 
 ## Deliver
 
@@ -73,13 +72,6 @@ Keep the originating Assistant link and your own exact chat link (with any `?cha
   wait you did not open. Never answer permission prompts yourself.
 - After verified delivery, send the Assistant an explicit completion message with the outcome and issue/PR
   evidence links. Do not rely on automatic turn callbacks, polling or observers.
-
-## Timing
-
-Publish timing on the issue as a keyed comment at each cut, stop, failure or rework round: explicit work-period
-start/end timestamps, elapsed time per period and cumulative, and CI elapsed time from actual GitHub run attempt
-start/end timestamps (count overlapping runs once; never sum job durations). Active work time, tokens and AI
-credits stay blank with a brief "not measurable natively" note; do not estimate them.
 
 ## Limits
 

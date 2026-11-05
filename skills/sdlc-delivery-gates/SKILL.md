@@ -68,5 +68,5 @@ Optionally evaluate declared results with `evaluate_gates` / `evaluate_completio
 
 A completion claim is a submission. If a higher-level review finds original criteria unmet, record the verdict on
 the same issue (reopen it if needed), resume the original owner, reuse the open PR when possible, invalidate
-affected claims and rerun the current gates. Preserve earlier findings and timing. A genuinely new outcome is a
+affected claims and rerun the current gates. Preserve earlier findings. A genuinely new outcome is a
 new issue, not disguised rework.

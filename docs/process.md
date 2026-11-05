@@ -97,12 +97,6 @@ parents never dispatch. Failed creation clears the reservation only once it is c
 When a human decision is needed: set **Needs input**, message the Assistant with the Lead link, then immediately
 open the native question. The human answers in the Lead's conversation.
 
-### Timing
-
-At each cut, stop or rework round, the Lead appends a keyed timing comment with explicit work-period
-timestamps, elapsed time and CI elapsed time from actual run attempt timestamps (overlaps counted once). Active
-work time, tokens and AI credits stay blank as not natively measurable.
-
 ## 4. Completion and relay (Project Assistant)
 
 The Assistant trusts the Lead's verified report, tells the human, and retires the Lead chat with a native action
