@@ -28,7 +28,8 @@ membership, not readiness. Closed as duplicate or not planned does not prove an 
 ## Create or amend work (Project Assistant only)
 
 Only the Project Assistant creates issue contracts and their decomposition. Delivery Leads return independent
-scope to the Assistant; Task Agents never create, assign or close issues.
+scope to the Assistant. Bigger exploratory work (a deep investigation, a review, a mockup) is framed as its own
+issue; evidence-only issues close without a PR.
 
 1. Search for the same outcome first. Rework stays on its issue/PR. Split only independently deliverable outcomes.
    Follow-ups must stand alone: problem, consequence, proposed outcome and source trace.

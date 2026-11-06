@@ -21,11 +21,11 @@ ended turn does not release it.
 |---|---|---|
 | Human | Decide intent, approve scope, answer native questions and permissions, accept outcomes that need a human decision. | Be answered for by an agent. |
 | Project Assistant | Frame work, create issue contracts and dependencies, mark Not ready/Ready, start Leads, relay outcomes. | Change a Lead's lanes, labels or closure; edit a Lead's source; manage its process. |
-| Delivery Lead | Own one issue: implement, validate, open its PR, supervise CI, merge, write Running/Needs input/Merging/Completed, close it. | Create issues, start Leads, close any other issue, hand its role to a helper. |
-| Task Agent | Return one bounded contribution. | Own delivery, write lanes, open or merge PRs, delegate, answer for the human. |
+| Delivery Lead | Own one issue: implement, validate, open its PR, supervise CI, merge, write Running/Needs input/Merging/Completed, close it. | Create issues, start Leads, close any other issue. |
 
-Project Assistant and Task Agent are custom agents. Delivery Lead is a role: a standard agent session that loads
-the `sdlc-delivery-lead` skill when the Assistant starts it.
+Project Assistant is a custom agent. Delivery Lead is a role: a standard agent session that loads the
+`sdlc-delivery-lead` skill when the Assistant starts it. How a Lead uses its harness's tooling is the Lead's
+choice.
 
 Reading a fact never grants authority to write it. Observers notify owners; they never repair another owner's
 state. Skills supply expertise, not authority. Role instructions describe intended behavior; only actual native
@@ -36,6 +36,9 @@ controls (permissions, rulesets, required checks) enforce it.
 Delivery is supervised by a human through the Project Assistant. Every Lead runs in a visible native session the
 human can open, inspect and answer in. Questions and permissions stay in the owning conversation, and nothing
 answers them automatically. There is no background scheduler or unattended launcher.
+
+The Project Assistant stays available to the human at all times. It uses no sub-agents, does bounded checks
+itself in short steps, and turns bigger exploratory work into an issue for a Lead.
 
 ## 5. Evidence before conclusions
 

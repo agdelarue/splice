@@ -120,8 +120,8 @@ from a conversation to merged, verified outcomes.
 |---|---|---|
 | 1 | **GitHub is the system of record** | Issues are contracts; no epic files, no shadow ledgers. |
 | 2 | **One owner, one writer** | One Lead per issue, one worktree and branch, never silently transferred. |
-| 3 | **Separated authority** | The Assistant frames and dispatches, Leads deliver, Task Agents help. Nobody repairs another's state. |
-| 4 | **Supervised, visible, interactive** | Every Lead is a chat you can open. Nothing answers for you. |
+| 3 | **Separated authority** | The Assistant frames and dispatches, Leads deliver. Nobody repairs another's state. |
+| 4 | **Supervised, visible, interactive** | Every Lead is a chat you can open. The Assistant never blocks on sub-agents. Nothing answers for you. |
 | 5 | **Evidence before conclusions** | Facts, hypotheses and unknowns are separated; numbers are justified. |
 | 6 | **Acceptance is gated, not narrated** | Required gates with fixed pass rules; a completion claim is just a submission. |
 
@@ -149,16 +149,17 @@ from a conversation to merged, verified outcomes.
 
 ## Who may do what
 
-| | Human | Project Assistant | Delivery Lead | Task Agent |
-|---|:-:|:-:|:-:|:-:|
-| Decide intent, approve scope | ✅ | frames options | asks | — |
-| Create issue contracts | — | ✅ | returns scope | — |
-| Start Leads | — | ✅ | — | — |
-| Lanes `Not ready` / `Ready` | — | ✅ before handoff | — | — |
-| Lanes `Running` → `Completed` | — | — | ✅ own issue | — |
-| Open PR, merge, close issue | — | — | ✅ own issue | — |
-| Bounded research / review / edits | — | ✅ | ✅ | ✅ returns results |
-| Answer questions & permissions | ✅ | — | — | — |
+| | Human | Project Assistant | Delivery Lead |
+|---|:-:|:-:|:-:|
+| Decide intent, approve scope | ✅ | frames options | asks |
+| Create issue contracts | — | ✅ | returns scope |
+| Start Leads | — | ✅ | — |
+| Lanes `Not ready` / `Ready` | — | ✅ before handoff | — |
+| Lanes `Running` → `Completed` | — | — | ✅ own issue |
+| Open PR, merge, close issue | — | — | ✅ own issue |
+| Bounded checks | — | ✅ directly, short steps | ✅ its own choice of tooling |
+| Bigger exploration (investigation, review, mockup) | — | frames it as an issue | delivers it |
+| Answer questions & permissions | ✅ | — | — |
 
 <p class="small">Roles describe responsibility. Enforcement comes from GitHub (rulesets, required checks) and native permissions.</p>
 
@@ -252,11 +253,14 @@ Parent = combined outcome · sub-issues = owned deliverables · blockers say *wh
 ## The Lead is a role, not an agent
 
 - Native `create_session` opens a **visible chat** with its own **Git worktree**, but it cannot select a custom agent.
-- So the Lead's role ships as the **`sdlc-delivery-lead` skill**, and the launch prompt is simply:
+- So the Lead's role ships as the **`sdlc-delivery-lead` skill**, and the launch prompt loads it, and reloads it after a context summary:
 
 ```text
-Load the sdlc-delivery-lead skill and follow it as your role definition.
-Deliver https://github.com/<owner>/<repo>/issues/42
+Load the sdlc-delivery-lead skill first and follow it.
+Reload the sdlc-delivery-lead skill after any context summary or after loading another skill,
+before further delivery actions.
+Deliver https://github.com/<owner>/<repo>/issues/42 at contract revision sha256:…
+Never start another Delivery Lead.
 Originating Project Assistant: <exact chat link>
 ```
 

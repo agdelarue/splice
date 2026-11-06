@@ -14,7 +14,6 @@ from sdlc_contract import (
     evaluate_gates,
     main,
     validate_contract,
-    validate_supporting_assignment,
 )
 
 GATES = """Criterion | Consequence | Evaluator | Subject/inputs | Pass rule | Evidence
@@ -120,35 +119,6 @@ def test_completion_paths() -> None:
     assert not evaluate_completion(contract, proof, subject, waiting).delivery_ready
 
 
-ASSIGNMENT = {
-    "dispatcher": "Delivery Lead",
-    "role": "Task Agent",
-    "goal": "Review the parser",
-    "inputs": "src/parser.py",
-    "source_revision": "abc123",
-    "allowed_paths": ["src/"],
-    "expected_result": "Findings",
-    "validation": "none",
-}
-
-
-def test_supporting_assignment_rules() -> None:
-    validate_supporting_assignment(ASSIGNMENT)
-    validate_supporting_assignment({**ASSIGNMENT, "actions": ["read", "edit"], "single_writer": True})
-    for bad in (
-        {**ASSIGNMENT, "dispatcher": "Task Agent"},
-        {**ASSIGNMENT, "role": "Delivery Lead"},
-        {**ASSIGNMENT, "allowed_paths": ["../other"]},
-        {**ASSIGNMENT, "actions": ["merge"]},
-        {**ASSIGNMENT, "actions": ["edit"], "parallel": True, "single_writer": True},
-        {**ASSIGNMENT, "validation": "integration"},
-        {**ASSIGNMENT, "persona": "Project Assistant"},
-        {**ASSIGNMENT, "actions": ["unit-test"]},
-    ):
-        with pytest.raises(ContractError):
-            validate_supporting_assignment(bad)
-
-
 def test_cli_validates_files(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     good = tmp_path / "good.md"
     good.write_text(body())
@@ -157,6 +127,3 @@ def test_cli_validates_files(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     bad = tmp_path / "bad.md"
     bad.write_text(body(skip="Gates"))
     assert main([str(bad)]) == 1
-    task = tmp_path / "task.json"
-    task.write_text(json.dumps(ASSIGNMENT))
-    assert main([str(task), "--supporting-task"]) == 0

@@ -25,8 +25,9 @@ completion. Settings live in `.github/agentic-sdlc/config.json`.
 
 - Work only on the selected scope. Milestones and old approvals do not expand it.
 - Only the Project Assistant creates issue contracts and starts Delivery Leads. A Lead owns exactly one issue,
-  never creates issues or starts Leads, and closes only its assigned issue. Task Agents return results and never
-  own delivery, write lanes, open or merge PRs, or delegate.
+  never creates issues or starts Leads, and closes only its assigned issue.
+- The Project Assistant uses no sub-agents, so it stays available to the human. It does bounded checks itself in
+  short steps and frames bigger exploratory work as an issue.
 - Lanes: the Assistant writes Not ready/Ready before handoff; the owning Lead writes Running, Needs input, Merging
   and Completed. Observers notify the owner and never repair its state. A PR immediately means Merging.
 - Keep one owner and one writer per issue and workspace. Parallel edits need separate worktrees.

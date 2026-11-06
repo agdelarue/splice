@@ -1,9 +1,8 @@
-flowchart TB
+flowchart LR
     H(["Human<br/>intent · approval · answers"])
     subgraph Agents
-        A["Project Assistant agent<br/>frame · contract · dispatch · relay"]
-        L["Agent skilled as Delivery Lead<br/>one per issue · build · validate · PR · CI · merge · close"]
-        T["Task Agent<br/>bounded research · review · edits"]
+        A["Project Assistant agent<br/>frame · contract · dispatch · relay<br/>no sub-agents, always available"]
+        L["Agent skilled as Delivery Lead<br/>one per issue · build · validate<br/>PR · CI · merge · close"]
     end
     subgraph GitHub
         I["Issues = contracts"]
@@ -13,8 +12,6 @@ flowchart TB
     H <--> A
     A -->|"creates / Ready"| I
     A -->|"Deliver issue"| L
-    A -.->|"bounded help"| T
-    L -.->|"bounded help"| T
     L -->|"Running → Completed"| P
     L --> R
     H <-.->|"answers in Lead chat"| L

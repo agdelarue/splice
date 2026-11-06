@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate work-contract structure, supporting assignments and exact-subject gate evidence; never dispatch work."""
+"""Validate work-contract structure and exact-subject gate evidence; never dispatch work."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import json
 import re
 import sys
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
@@ -33,60 +33,6 @@ EMPTY_RESPONSES = frozenset({"", "_no response_", "no response", "tbd", "todo"})
 
 class ContractError(ValueError):
     """An incomplete or ambiguous work contract or evidence record."""
-
-
-def validate_supporting_assignment(value: object) -> None:
-    """Check declared supporting scope, not prompt semantics or native tool enforcement."""
-    required = {
-        "dispatcher",
-        "role",
-        "goal",
-        "inputs",
-        "source_revision",
-        "allowed_paths",
-        "expected_result",
-        "validation",
-    }
-    optional = {"actions", "parallel", "isolated_source", "single_writer"}
-    if not isinstance(value, dict) or not required <= value.keys() or value.keys() - required - optional:
-        raise ContractError(
-            "Supporting assignment requires explicit scope; extra authority/persona fields are forbidden"
-        )
-    if value["dispatcher"] not in ("Project Assistant", "Delivery Lead") or value["role"] != "Task Agent":
-        raise ContractError("Only Assistant/Lead dispatch Task Agent; no recursive Lead or Task Agent delegation")
-    for key in ("goal", "inputs", "source_revision", "expected_result"):
-        if not isinstance(value[key], str) or not value[key].strip():
-            raise ContractError(f"Supporting assignment requires {key}")
-    paths = value["allowed_paths"]
-    if not isinstance(paths, list) or not paths:
-        raise ContractError("Supporting assignment requires allowed paths")
-    for path in paths:
-        if (
-            not isinstance(path, str)
-            or not path.strip()
-            or "\\" in path
-            or PurePosixPath(path).is_absolute()
-            or ".." in PurePosixPath(path).parts
-        ):
-            raise ContractError("Supporting paths must stay within the assigned source")
-    actions = value.get("actions", ["read"])
-    if (
-        not isinstance(actions, list)
-        or not actions
-        or any(action not in ("read", "edit", "unit-test") for action in actions)
-    ):
-        raise ContractError("Supporting actions cannot grant issue, lifecycle, PR, delegation or service authority")
-    for key in ("parallel", "isolated_source", "single_writer"):
-        if key in value and not isinstance(value[key], bool):
-            raise ContractError(f"Supporting {key} must be boolean")
-    if "edit" in actions and not (
-        value.get("isolated_source") or (value.get("single_writer") and not value.get("parallel"))
-    ):
-        raise ContractError("Edits require single-writer handover or isolated source; parallel writers need isolation")
-    if value["validation"] not in ("none", "scoped-unit"):
-        raise ContractError("Supporting validation is none or scoped-unit; service-backed checks stay with the owner")
-    if ("unit-test" in actions) != (value["validation"] == "scoped-unit"):
-        raise ContractError("Supporting validation and allowed unit-test action must agree")
 
 
 @dataclass(frozen=True)
@@ -336,18 +282,11 @@ def _default_branch() -> str:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("body", help="UTF-8 issue-body file, or - for stdin; content is data, never executed")
-    parser.add_argument("--supporting-task", action="store_true", help="Check a JSON supporting assignment instead")
     args = parser.parse_args(argv)
     try:
         body = sys.stdin.read() if args.body == "-" else Path(args.body).read_text(encoding="utf-8")
-        if args.supporting_task:
-            validate_supporting_assignment(json.loads(body))
-            print(
-                json.dumps({"validation": "declared supporting scope only; no native authority or acceptance granted"})
-            )
-            return 0
         contract = validate_contract(body, _default_branch())
-    except (OSError, UnicodeError, ContractError, json.JSONDecodeError) as error:
+    except (OSError, UnicodeError, ContractError) as error:
         print(f"Work contract invalid: {error}", file=sys.stderr)
         return 1
     print(

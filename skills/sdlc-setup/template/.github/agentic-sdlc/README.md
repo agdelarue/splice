@@ -14,7 +14,7 @@ Scripts (Python 3.11+ standard library, `git` and authenticated `gh`):
 
 | Script | Use |
 |---|---|
-| `sdlc_contract.py BODY\|-` | Validate a work-contract issue body; `--supporting-task FILE` validates a Task Agent assignment. |
+| `sdlc_contract.py BODY\|-` | Validate a work-contract issue body and report its contract revision. |
 | `sdlc_status.py get\|set --issue N [--status LANE]` | Read or write the issue's Project lane with readback. |
 | `sdlc_ci.py scope\|aggregate` | Used by CI: select suites from the diff; fail the gate unless every selected job succeeded. |
 | `sdlc_ci.py premerge --issue N --pr P --run R` | Prove the current head passed the gate against the current default branch; records `ci-premerge`. |

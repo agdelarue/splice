@@ -58,7 +58,7 @@ def test_skills_are_discoverable() -> None:
 def test_agents_reference_existing_agents_and_skills() -> None:
     agents = {path: frontmatter(path) for path in (ROOT / "com.github.copilot/agents").glob("*.agent.md")}
     names = {meta["name"] for meta in agents.values()}
-    assert names == {"Project Assistant", "Task Agent"}
+    assert names == {"Project Assistant"}
     skills = {path.name for path in (ROOT / "skills").iterdir()}
     for path, meta in agents.items():
         listed = [item.strip() for item in meta.get("agents", "[]").strip("[]").split(",") if item.strip()]
@@ -149,3 +149,21 @@ def test_work_contract_doc_examples_validate() -> None:
     assert len(tables) == 3
     for table in tables:
         assert validate_contract(full.replace(gates, table.strip())).gates
+
+
+def test_no_task_agent_role_or_supporting_tasks() -> None:
+    pattern = re.compile(r"task[ -]agent|supporting[ -]tasks?", re.IGNORECASE)
+    offenders = [
+        str(path.relative_to(ROOT))
+        for path in tracked_files()
+        if path.name != "test_plugin.py" and pattern.search(path.read_text(errors="ignore"))
+    ]
+    assert offenders == []
+
+
+def test_assistant_uses_no_sub_agents() -> None:
+    agent = ROOT / "com.github.copilot/agents/project-assistant.agent.md"
+    meta = frontmatter(agent)
+    assert meta["agents"] == "[]"
+    assert "agent," not in meta["tools"].replace(" ", "") + ","
+    assert "Use no sub-agents" in agent.read_text()

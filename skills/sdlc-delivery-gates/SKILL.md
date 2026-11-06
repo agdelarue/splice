@@ -16,7 +16,7 @@ The contract's Gates section has one row per criterion/evaluator pair, six pipe-
 ```text
 Criterion | Consequence | Evaluator | Subject/inputs | Pass rule | Evidence
 AC-1 | required | hard: tests/test_export.py | candidate head, default branch base | new tests fail before and pass after; suite green | CI run link + test names
-AC-2 | required | agentic: read-only Task Agent review | PR diff at head SHA | no unaddressed correctness finding | review verdict comment
+AC-2 | required | agentic: independent review issue | PR diff at head SHA | no unaddressed correctness finding | review verdict comment
 AC-3 | required | human: product owner | sample export | explicit approval | answer in Lead chat
 AC-4 | advisory | hard: benchmark on staging | release candidate | export completes under 5 s for the sample file | benchmark output
 ```
@@ -52,7 +52,6 @@ Optionally evaluate declared results with `evaluate_gates` / `evaluate_completio
 
 - The issue-owning Lead chooses local validation from the issue, diff and risk, and records rationale and results.
   Full local CI is optional. PR CI on GitHub Actions is the merge gate.
-- Supporting helpers run only scoped unit checks.
 - Rework reruns failed or invalidated checks and reuses unaffected exact-input evidence.
 - Documentation-only changes use document checks, not full application CI.
 

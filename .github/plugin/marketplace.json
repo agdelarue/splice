@@ -5,13 +5,13 @@
   },
   "metadata": {
     "description": "Agentic SDLC plugin for GitHub-native supervised delivery",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "plugins": [
     {
       "name": "agentic-sdlc",
-      "description": "Project Assistant, Delivery Lead and Task Agent roles with GitHub issue contracts, a GitHub Actions CI gate and a safe delivery-resource sweep.",
-      "version": "0.1.0",
+      "description": "Project Assistant agent and Delivery Lead role with GitHub issue contracts, a GitHub Actions CI gate and a safe delivery-resource sweep.",
+      "version": "0.2.0",
       "source": "./"
     }
   ]

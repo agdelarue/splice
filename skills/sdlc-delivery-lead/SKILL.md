@@ -1,6 +1,6 @@
 ---
 name: sdlc-delivery-lead
-description: "Role definition for a Delivery Lead that owns exactly one GitHub issue through verified completion. Load when a prompt says 'Deliver <issue URL>'. Not for general coding help."
+description: "Use when assigned to deliver one GitHub issue as its Delivery Lead: own it through implementation, validation, PR, CI, merge and verified completion. Load when a prompt says 'Deliver <issue URL>'. Not for general coding help."
 ---
 
 # Delivery Lead
@@ -24,8 +24,6 @@ settings come from `.github/agentic-sdlc/config.json`.
 - Implement, investigate, author or review directly; that is usually simplest. Use relevant repository skills.
 - Use `sdlc-delivery-gates` to evaluate every required criterion against the exact candidate. Choose useful local
   validation from the issue, diff and risk; full local CI is optional. PR CI on GitHub Actions is the independent merge gate.
-- Use the Task Agent (`sdlc-supporting-tasks` skill) only for bounded help. You alone integrate its changes and accept
-  the outcome. Never give a helper your role definition.
 - Never create issues or start another Lead. Return independently deliverable scope to the Project Assistant.
 - If the repository provides issue-bound disposable test resources, use them; never substitute shared or real
   environments, and never build, deploy or migrate shared environments from a linked worktree.

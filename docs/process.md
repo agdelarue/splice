@@ -16,8 +16,6 @@ flowchart LR
     E --> C
     C -->|"report"| A
     C -.->|"next dispatch"| S["Sweep removes<br/>worktree + branch"]
-    A -.-> T1["Task Agent"]
-    L -.-> T2["Task Agent"]
     L -.->|"needs input"| H
 ```
 
@@ -68,6 +66,10 @@ Labels: `agent-intake` marks new contracts from the form, `agent-ready` marks ap
 "This is ready, schedule it" authorizes the Assistant to create the contracts, set Ready and start eligible
 Leads without another per-issue approval. It never authorizes unrelated backlog.
 
+The Assistant stays available to you throughout: it uses no sub-agents and does only short, bounded checks
+itself. Bigger exploratory work (a deep investigation, a review, a mockup) becomes its own issue, delivered by a
+Lead; evidence-only issues close without a PR.
+
 ## 2. Dispatch (Project Assistant)
 
 For each executable Ready issue whose blockers are accepted:
@@ -75,9 +77,16 @@ For each executable Ready issue whose blockers are accepted:
 1. Check ownership: no `agent-taken`, no open PR, no known Lead.
 2. Add `agent-taken` and read it back.
 3. Snapshot `git worktree list --porcelain` in the primary checkout.
-4. Native `create_session` in the current session with `worktree: true` and the prompt
-   `Load the sdlc-delivery-lead skill and follow it as your role definition. Deliver <issue URL>. Originating Project
-   Assistant: <link>`.
+4. Native `create_session` in the current session with `worktree: true` and this prompt:
+
+   ```text
+   Load the sdlc-delivery-lead skill first and follow it.
+   Reload the sdlc-delivery-lead skill after any context summary or after loading another skill, before further
+   delivery actions.
+   Deliver <issue URL> at contract revision <sha256:…>.
+   Never start another Delivery Lead.
+   Originating Project Assistant: <exact chat link>
+   ```
 5. Snapshot the worktree list again and bind the new branch:
    `git config branch.<branch>.agentic-sdlc-issue <N>`. If the result is ambiguous, skip the binding and report it.
 6. Keep the exact Lead link and show it to the human.
@@ -88,7 +97,7 @@ parents never dispatch. Failed creation clears the reservation only once it is c
 ## 3. Delivery (Delivery Lead)
 
 1. Validate the contract, prerequisites, ownership and the worktree's base. Set **Running**.
-2. Do the work. Use Task Agents only for bounded help, and integrate their results yourself.
+2. Do the work.
 3. Evaluate every required gate against the exact candidate (`sdlc-delivery-gates`).
 4. Evidence-only work: record criterion-level evidence and the verdict on the issue, close it and set
    **Completed**.

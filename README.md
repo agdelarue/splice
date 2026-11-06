@@ -3,7 +3,8 @@
 A GitHub Copilot agent plugin for **supervised agentic delivery on GitHub**. You talk to one **Project
 Assistant**. It turns your requests into GitHub issue contracts and starts one **Delivery Lead** per selected
 issue, each in its own visible chat and Git worktree. A Lead owns its issue end to end: implementation, validation,
-the closing PR, CI on GitHub Actions, merge and verified completion. **Task Agents** handle bounded side work.
+the closing PR, CI on GitHub Actions, merge and verified completion. The Assistant itself uses no sub-agents, so
+it is always available to you.
 
 **What it solves**
 
@@ -22,12 +23,8 @@ the closing PR, CI on GitHub Actions, merge and verified completion. **Task Agen
 flowchart LR
     H["You"] <--> A["Project Assistant<br/>agent"]
     A -->|"issue contract, Ready"| I["GitHub issue"]
-    A -.->|"bounded help"| T1["Task Agent"]
-    T1 -.->|"results"| A
     A -->|"Deliver issue"| L1["Agent skilled as<br/>Delivery Lead #1"]
     A -->|"Deliver issue"| L2["Agent skilled as<br/>Delivery Lead #2"]
-    L1 -.->|"bounded help"| T2["Task Agent"]
-    T2 -.->|"results"| L1
     L1 --> P1["PR -> CI gate -> merge"]
     L2 --> E2["evidence-only verdict"]
     P1 & E2 -->|"completion report"| A
@@ -57,9 +54,9 @@ Learn more:
 
 | Component | Contents |
 |---|---|
-| Agents | `Project Assistant`, `Task Agent` (`com.github.copilot/agents/`) |
+| Agent | `Project Assistant` (`com.github.copilot/agents/`) |
 | Role | **Delivery Lead**: a standard agent session that loads the `sdlc-delivery-lead` skill |
-| Skills | `sdlc-delivery-lead`, `sdlc-github-issues`, `sdlc-delivery-gates`, `sdlc-pull-request-delivery`, `sdlc-supporting-tasks`, `sdlc-problem-framing`, `sdlc-product-authority`, `sdlc-local-command`, `sdlc-setup` (`skills/`) |
+| Skills | `sdlc-delivery-lead`, `sdlc-github-issues`, `sdlc-delivery-gates`, `sdlc-pull-request-delivery`, `sdlc-problem-framing`, `sdlc-product-authority`, `sdlc-local-command`, `sdlc-setup` (`skills/`) |
 | Repository kit | Installed into each repository by `sdlc-setup`: work-contract issue form, CI with a stable `CI gate`, exact-commit release workflow, PR template, Copilot instructions block, and stdlib-only scripts for contracts, lanes, CI scope/premerge and cleanup |
 | GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset |
 
@@ -85,14 +82,13 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 | | Decomposition and ordering | — | Sub-issues and blocked-by dependencies |
 | | Release scope | — | Milestones |
 | **Orchestration and parallelism** | Delegation to owners | `create_session`: one visible chat per Lead | — |
-| | Supporting work | Subagents (Task Agent) | — |
 | | Coordination | `send_message`, `get_session_context`, `list_sessions` | — |
 | | Status and ownership | — | Project Status field; labels |
 | **Isolation** | Source isolation | Per-session Git worktree | One branch per issue |
 | | Execution safety | Tool permissions, approval prompts, sandboxing where available | Least-privilege workflow tokens |
 | **Execution** | Making changes | Edit, search and terminal tools; GitHub MCP tools | `gh` CLI, REST and GraphQL APIs |
 | **Agentic gates** (judgment) | Criterion evaluation | The Lead evaluates each required gate on the exact candidate | Evidence recorded on the issue |
-| | Independent review | Read-only subagent judges against a rubric | Verdict comment |
+| | Independent review | A separate Lead session delivers an evidence-only review issue | Review issue with verdict comment |
 | | Human decision | Native question when the contract requires one | — |
 | **Hard gates** (enforced) | Automated checks | The Lead watches the run (`gh run watch`) | GitHub Actions on your runners; required `CI gate` check |
 | | Merge protection | — | Ruleset: PR required, up-to-date branch, squash only, no force push |
@@ -108,7 +104,7 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 
 | Category | What the plugin adds |
 |---|---|
-| **Human control** | Role authority (Assistant, Lead, Task Agent); `sdlc-problem-framing` turns choices into outcome-shaped decisions |
+| **Human control** | Role authority (Assistant, Lead); an Assistant that never blocks on sub-agents; `sdlc-problem-framing` turns choices into outcome-shaped decisions |
 | **Memory and context** | The eight-section work contract; managed instructions block; keyed records such as `ci-premerge` |
 | **Planning** | `sdlc_contract.py` structure check; readiness and dependency rules in `sdlc-github-issues` |
 | **Orchestration and parallelism** | Dispatch procedure (reserve, start the Lead, bind its branch); lane writer rules; `sdlc_status.py` with readback |
@@ -121,8 +117,9 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 
 ### Design choices
 
-- **Visible sessions, not hidden subagents.** Leads are native chats you can open and answer in. Questions and
-  permission prompts are never answered automatically.
+- **Visible sessions, not hidden sub-agents.** Leads are native chats you can open and answer in. The Assistant
+  uses no sub-agents, so it never stops listening to you while background work runs. Bigger exploratory work
+  becomes an issue for a Lead. Questions and permission prompts are never answered automatically.
 - **The Lead is a role, not an agent.** Native session creation cannot select a custom agent, so a Delivery
   Lead is a standard agent session whose launch prompt loads the `sdlc-delivery-lead` skill. There is deliberately
   no Delivery Lead agent: one definition, no picker entry that could drift from it.

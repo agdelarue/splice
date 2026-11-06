@@ -50,7 +50,7 @@ the strongest evaluator that can actually decide it.
 |---|---|---|---|
 | **Decided by** | A deterministic tool: same input, same result | An independent agent in a separate read-only context, applying a rubric fixed in advance | A named person |
 | **Use for** | Behavior, regressions, types, formats, structure, CI status | Qualities no tool measures: clarity, completeness, design fit, research coverage | Intent, taste, risk acceptance, approval |
-| **Evaluator examples** | Tests, linters, type checker, schema or link checker, `sdlc_contract.py`, the `CI gate` | Read-only Task Agent review, rubric-based assessment | Product owner, maintainer, security reviewer |
+| **Evaluator examples** | Tests, linters, type checker, schema or link checker, `sdlc_contract.py`, the `CI gate` | Independent review issue delivered by its own Lead, rubric-based assessment | Product owner, maintainer, security reviewer |
 | **Evidence** | Run or check link for the candidate | Verdict per criterion: pass, fail or inconclusive, with cited evidence and uncertainty | Recorded answer in the Lead chat or a comment |
 | **Enforced by** | GitHub required checks and rulesets where configured | The Lead's acceptance rules | The native question; nothing proceeds without it |
 
@@ -189,8 +189,3 @@ issues and passive grouping parents can be Ready. Blocked issues do not dispatch
 accepted, and grouping parents never dispatch. A predecessor is accepted only when its contracted result has
 current gate evidence and, for repository changes, a PR merged to the default branch. An issue closed as
 duplicate or not planned does not satisfy a dependency.
-
-## Supporting assignments
-
-Task Agent assignments are not issues. Their declared scope can be checked with
-`sdlc_contract.py --supporting-task assignment.json` (see the `sdlc-supporting-tasks` skill).

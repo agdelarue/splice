@@ -31,8 +31,7 @@ description: "Use before running local shell commands, builds, tests or OS-sensi
 
 Real user data and shared environments are read-only to agents. Read-only diagnostics are fine. Writing,
 resetting, migrating or deleting real data or shared environments requires explicit, typed human confirmation.
-Synthetic or benchmark data goes to disposable test resources you control. When delegating, name the exact
-disposable resource the helper may use.
+Synthetic or benchmark data goes to disposable test resources you control.
 
 ## Failure ceiling
 
