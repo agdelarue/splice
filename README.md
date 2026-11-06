@@ -33,12 +33,12 @@ Details: [Installation](docs/installation.md).
 
 ```mermaid
 flowchart LR
-    H["You"] <--> A["Project Assistant"]
+    H["You"] <--> A["Project Assistant<br/>agent"]
     A -->|"issue contract, Ready"| I["GitHub issue"]
     A -.->|"bounded help"| T1["Task Agent"]
     T1 -.->|"results"| A
-    A -->|"Deliver issue"| L1["Delivery Lead #1"]
-    A -->|"Deliver issue"| L2["Delivery Lead #2"]
+    A -->|"Deliver issue"| L1["Agent skilled as<br/>Delivery Lead #1"]
+    A -->|"Deliver issue"| L2["Agent skilled as<br/>Delivery Lead #2"]
     L1 -.->|"bounded help"| T2["Task Agent"]
     T2 -.->|"results"| L1
     L1 --> P1["PR -> CI gate -> merge"]

@@ -1,8 +1,8 @@
 flowchart TB
-    H(["You"]) <-->|"intent · decisions · answers"| A["Project Assistant"]
+    H(["You"]) <-->|"intent · decisions · answers"| A["Project Assistant agent"]
     A -->|"records work"| G[("GitHub: issues · Project · PRs · CI")]
-    A -->|"dispatches"| L1["Delivery Lead #12"]
-    A -->|"dispatches"| L2["Delivery Lead #13"]
+    A -->|"dispatches"| L1["Agent skilled as<br/>Delivery Lead #12"]
+    A -->|"dispatches"| L2["Agent skilled as<br/>Delivery Lead #13"]
     L1 -->|"PR → CI gate → merge"| G
     L2 -->|"evidence + verdict"| G
     L1 -.->|"done, with evidence"| A
