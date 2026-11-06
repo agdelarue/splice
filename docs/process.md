@@ -104,11 +104,115 @@ or asks the human to archive it. It does not re-run acceptance or write lanes.
 
 ## 5. Resource cleanup
 
-Nobody cleans up by hand. The local `post-checkout` hook starts `sdlc_clean.py --apply` from the primary checkout
-whenever a linked worktree is created. The sweep removes worktrees and branches of **done** issues only (closed
-and Completed, closed as not planned, or closed and not on the Project). It retains anything that is dirty,
-locked, protected, unmapped, open, or whose local or remote tip differs from the merged PR head. Run it without
-`--apply` to preview.
+Every Lead works in its own linked worktree on its own `agents/…` branch. Nobody removes those by hand: a guarded
+sweep (`.github/agentic-sdlc/scripts/sdlc_clean.py`) removes them once their issue is done. Agents never clean up.
+
+### When it runs
+
+The `install.py git-hook` step installs a local `post-checkout` hook in the primary checkout. Git runs it whenever
+a linked worktree is created, which happens at every dispatch. The hook starts the sweep in the background from
+the primary checkout and returns immediately, so dispatch is never delayed or failed by it.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant PA as Project Assistant
+    participant Git as Git (primary checkout)
+    participant Hook as post-checkout hook
+    participant Sweep as sdlc_clean.py --apply
+    participant GH as GitHub
+    PA->>Git: dispatch issue 41: create worktree agents/…41
+    Git->>Hook: worktree created
+    Hook-)Sweep: start in background, log to .git/agentic-sdlc-clean.log
+    Sweep->>GH: issue 41 is open
+    Note over Sweep: nothing to remove yet
+    Note over PA,GH: Lead 41 delivers: PR merged, issue closed, lane Completed
+    PA->>Git: dispatch issue 42: create worktree agents/…42
+    Git->>Hook: worktree created
+    Hook-)Sweep: start in background
+    Sweep->>GH: issue 41 is closed and Completed
+    Sweep->>Git: remove remote branch, worktree, local branch, config of 41
+    Sweep-->>PA: Lead chat for issue 41 can be retired
+```
+
+Removal is therefore one dispatch behind delivery. To clean up immediately, or to see what would happen, run it
+yourself from the primary checkout:
+
+```bash
+python3 .github/agentic-sdlc/scripts/sdlc_clean.py               # preview: JSON line per target, changes nothing
+python3 .github/agentic-sdlc/scripts/sdlc_clean.py --apply       # remove eligible targets
+python3 .github/agentic-sdlc/scripts/sdlc_clean.py --issue 41    # limit to one issue
+```
+
+Only one applying sweep runs at a time (a lock in the Git directory); a concurrent one reports
+`another delivery sweep is running` and exits. If GitHub cannot be queried, the sweep stops before touching
+anything.
+
+### What it considers, and when an issue counts as done
+
+Targets are every worktree plus every local branch that is not checked out. Each is mapped to its issue, never
+by guessing from the branch name:
+
+```mermaid
+flowchart TD
+    T["Target: worktree or local branch"] --> P{"Primary checkout, default /<br/>release-* / protected branch,<br/>or the worktree running the sweep?"}
+    P -->|"yes"| K1["Keep"]
+    P -->|"no"| MP{"Merged PR from this branch?"}
+    MP -->|"yes"| TIP{"Local tip = merged PR head?"}
+    TIP -->|"no: work added after merge"| K2["Keep"]
+    TIP -->|"yes"| PI["Issues the PR closes"]
+    MP -->|"no"| BD{"Branch bound to an issue?<br/>branch.X.agentic-sdlc-issue"}
+    BD -->|"no"| U["Unmapped: keep"]
+    BD -->|"yes"| BI["Bound issue<br/>(evidence-only work)"]
+    PI --> CF{"Binding agrees with the PR?"}
+    CF -->|"no"| K3["Keep: conflict"]
+    CF -->|"yes"| DONE
+    BI --> DONE{"Issue done?"}
+    DONE -->|"closed + lane Completed"| E["Eligible"]
+    DONE -->|"closed as not planned"| E
+    DONE -->|"closed, not on the Project"| E
+    DONE -->|"open, or closed in another lane"| K4["Keep"]
+    classDef keep fill:#fdf3e1,stroke:#c99a1a
+    classDef ok fill:#eef7ee,stroke:#3c8d40
+    class K1,K2,K3,K4,U keep
+    class E ok
+```
+
+The binding is written by the Project Assistant at dispatch
+(`git config branch.<branch>.agentic-sdlc-issue <N>`). A missing binding is safe: the branch is mapped through its
+merged PR, or kept as unmapped.
+
+### Safety checks and removal order
+
+An eligible target is still kept if removing it could lose work or disturb something in use:
+
+```mermaid
+flowchart TD
+    E["Eligible target"] --> L{"Worktree locked?"}
+    L -->|"yes"| K["Keep, with reason"]
+    L -->|"no"| D{"Uncommitted or untracked changes?"}
+    D -->|"yes"| K
+    D -->|"no"| H{"An installed Git hook runs<br/>from inside this worktree?"}
+    H -->|"yes"| K
+    H -->|"no"| R{"Remote branch tip differs from<br/>the merged PR head / local tip?"}
+    R -->|"yes"| K
+    R -->|"no"| A{"--apply?"}
+    A -->|"no"| W["Report would-remove"]
+    A -->|"yes"| S1["1 · Delete remote branch<br/>(lease on the expected tip)"]
+    S1 --> S2["2 · git worktree remove<br/>(never forced)"]
+    S2 --> S3["3 · Delete local branch<br/>(only if still at the expected tip)"]
+    S3 --> S4["4 · Drop tracking ref and<br/>branch config"]
+    S4 --> RT["Report removed + Lead chat to retire"]
+    classDef keep fill:#fdf3e1,stroke:#c99a1a
+    class K keep
+```
+
+- The local branch is deleted last, so a sweep interrupted midway leaves a target the next sweep still finds.
+  Any failure reports `partial` with what remains and exits nonzero.
+- Processes still running inside a removed worktree are listed in the report; they are never signaled.
+- Afterwards, leftover `branch.agents/*` config entries whose branch no longer exists are removed too.
+- Each target produces one JSON line with `result` (`would-remove`, `removed`, `skipped`, `unmapped`, `partial`)
+  and a `reason`. The final line lists the Lead chats to retire, which the Assistant archives or asks you to.
 
 ## Rework, steering and restarts
 

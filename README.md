@@ -12,7 +12,8 @@ GitHub-hosted runners. There is no extra service, scheduler or database.
 
 | Component | Contents |
 |---|---|
-| Agents | `Project Assistant`, `Delivery Lead`, `Task Agent` (`com.github.copilot/agents/`) |
+| Agents | `Project Assistant`, `Task Agent` (`com.github.copilot/agents/`) |
+| Role | **Delivery Lead**: a standard agent session that loads the `sdlc-delivery-lead` skill |
 | Skills | `sdlc-delivery-lead`, `sdlc-github-issues`, `sdlc-delivery-gates`, `sdlc-pull-request-delivery`, `sdlc-supporting-tasks`, `sdlc-problem-framing`, `sdlc-product-authority`, `sdlc-local-command`, `sdlc-setup` (`skills/`) |
 | Repository kit | Installed into each repository by `sdlc-setup`: work-contract issue form, CI with a stable `CI gate`, exact-commit release workflow, PR template, Copilot instructions block, and stdlib-only scripts for contracts, lanes, CI scope/premerge and cleanup |
 | GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset |
@@ -34,8 +35,12 @@ Details: [Installation](docs/installation.md).
 flowchart LR
     H["You"] <--> A["Project Assistant"]
     A -->|"issue contract, Ready"| I["GitHub issue"]
-    A -->|"Deliver <issue>"| L1["Delivery Lead #1"]
-    A -->|"Deliver <issue>"| L2["Delivery Lead #2"]
+    A -.->|"bounded help"| T1["Task Agent"]
+    T1 -.->|"results"| A
+    A -->|"Deliver issue"| L1["Delivery Lead #1"]
+    A -->|"Deliver issue"| L2["Delivery Lead #2"]
+    L1 -.->|"bounded help"| T2["Task Agent"]
+    T2 -.->|"results"| L1
     L1 --> P1["PR -> CI gate -> merge"]
     L2 --> E2["evidence-only verdict"]
     P1 & E2 -->|"completion report"| A
@@ -52,11 +57,13 @@ flowchart LR
 
 - **Visible sessions, not hidden subagents.** Leads are native chats you can open and answer in. Questions and
   permission prompts are never answered automatically.
-- **Roles as skills.** Native session creation cannot select an agent, so the Lead's role lives in the
-  `sdlc-delivery-lead` skill and the Assistant's launch prompt loads it. The `Delivery Lead` agent is a thin entry
-  point to the same skill.
-- **Vendored, versioned kit.** CI cannot read an installed plugin, so the scripts are copied into
-  `.github/agentic-sdlc/` and marked managed. Upgrades replace managed files and never touch your configuration.
+- **The Lead is a role, not an agent.** Native session creation cannot select a custom agent, so a Delivery
+  Lead is a standard agent session whose launch prompt loads the `sdlc-delivery-lead` skill. There is deliberately
+  no Delivery Lead agent: one definition, no picker entry that could drift from it.
+- **Vendored, versioned kit.** GitHub Actions only sees the repository, so the CI script (`sdlc_ci.py`) must live
+  there. The contract, lane and cleanup scripts are copied alongside it so agents, the git hook and humans share
+  stable paths and one version per repository. Upgrades replace these managed files and never touch your
+  configuration.
 - **No hooks in the plugin.** Enforcement comes from GitHub (required checks, rulesets) and native permissions,
   not from tool-call hooks that only look like enforcement.
 

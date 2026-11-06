@@ -24,6 +24,9 @@ ended turn does not release it.
 | Delivery Lead | Own one issue: implement, validate, open its PR, supervise CI, merge, write Running/Needs input/Merging/Completed, close it. | Create issues, start Leads, close any other issue, hand its role to a helper. |
 | Task Agent | Return one bounded contribution. | Own delivery, write lanes, open or merge PRs, delegate, answer for the human. |
 
+Project Assistant and Task Agent are custom agents. Delivery Lead is a role: a standard agent session that loads
+the `sdlc-delivery-lead` skill when the Assistant starts it.
+
 Reading a fact never grants authority to write it. Observers notify owners; they never repair another owner's
 state. Skills supply expertise, not authority. Role instructions describe intended behavior; only actual native
 controls (permissions, rulesets, required checks) enforce it.

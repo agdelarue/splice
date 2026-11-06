@@ -20,7 +20,7 @@ style: |
   th { background: #e8f0fe; }
   code { font-size: 0.85em; }
   blockquote { border-left: 6px solid #3b6fd8; color: #3a4252; font-size: 26px; }
-  img[alt~="diagram"] { display: block; margin: 0 auto; max-width: 100%; max-height: 400px; }
+  img[alt~="diagram"] { display: block; margin: 0 auto; max-width: 100%; max-height: 400px; background: #ffffff; padding: 10px; border-radius: 10px; }
   img[alt~="tall"] { max-height: 560px; }
   section.lead { background: linear-gradient(135deg, #1d2a4a 0%, #3b6fd8 100%); color: #ffffff; }
   section.lead h1, section.lead h2, section.lead strong { color: #ffffff; }
@@ -249,7 +249,7 @@ Parent = combined outcome · sub-issues = owned deliverables · blockers say *wh
 
 ---
 
-## Why a skill, not a picked agent
+## The Lead is a role, not an agent
 
 - Native `create_session` opens a **visible chat** with its own **Git worktree**, but it cannot select a custom agent.
 - So the Lead's role ships as the **`sdlc-delivery-lead` skill**, and the launch prompt is simply:
@@ -260,7 +260,7 @@ Deliver https://github.com/<owner>/<repo>/issues/42
 Originating Project Assistant: <exact chat link>
 ```
 
-- One source of truth, loadable anywhere the plugin is enabled. The `Delivery Lead` agent in the picker just points to the same skill.
+- So a Delivery Lead is a **role, not an agent**: a standard agent session that loads the skill. One definition, nothing to drift.
 - You can open the Lead chat at any time, read its full history and answer its questions there.
 
 ---
@@ -354,7 +354,15 @@ Questions arrive **in context**, in the Lead's own chat; the Assistant only poin
 
 ---
 
-## 5 · Cleanup that runs itself
+## 5 · Cleanup that runs itself: when
+
+![diagram](deck/diagrams/16-cleanup-lifecycle.svg)
+
+Every dispatch creates a worktree, which triggers a background sweep. Finished work is removed one dispatch later, and never by an agent.
+
+---
+
+## 5 · Cleanup that runs itself: what
 
 ![diagram](deck/diagrams/13-cleanup.svg)
 

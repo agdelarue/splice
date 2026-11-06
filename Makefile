@@ -16,7 +16,7 @@ test:
 # Re-render deck diagrams (deck/diagrams/*.mmd -> .svg); needs Node.js for npx.
 deck-diagrams:
 	for f in deck/diagrams/*.mmd; do \
-		npx -y @mermaid-js/mermaid-cli@11 -c deck/mermaid.json -b transparent -i "$$f" -o "$${f%.mmd}.svg" || exit 1; \
+		npx -y @mermaid-js/mermaid-cli@11 -c deck/mermaid.json -b white -i "$$f" -o "$${f%.mmd}.svg" || exit 1; \
 		printf '\n' >> "$${f%.mmd}.svg"; \
 	done
 

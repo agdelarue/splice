@@ -21,7 +21,7 @@ Pick one:
 
 The repository is private; installers need read access to it.
 
-Check that **Project Assistant**, **Delivery Lead** and **Task Agent** appear in the agent picker, and that the
+Check that **Project Assistant** and **Task Agent** appear in the agent picker, and that the
 `sdlc-setup` skill is listed.
 
 ## 2. Bootstrap a repository

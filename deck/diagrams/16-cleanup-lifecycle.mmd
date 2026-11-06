@@ -1,0 +1,19 @@
+sequenceDiagram
+    autonumber
+    participant PA as Project Assistant
+    participant Git as Git (primary checkout)
+    participant Hook as post-checkout hook
+    participant Sweep as sdlc_clean.py --apply
+    participant GH as GitHub
+    PA->>Git: dispatch issue 41: create worktree agents/…41
+    Git->>Hook: worktree created
+    Hook-)Sweep: start in background
+    Sweep->>GH: issue 41 is open
+    Note over Sweep: nothing to remove yet
+    Note over PA,GH: Lead 41 delivers: PR merged, issue closed, lane Completed
+    PA->>Git: dispatch issue 42: create worktree agents/…42
+    Git->>Hook: worktree created
+    Hook-)Sweep: start in background
+    Sweep->>GH: issue 41 is closed and Completed
+    Sweep->>Git: remove remote branch, worktree, local branch, config of 41
+    Sweep-->>PA: Lead chat for issue 41 can be retired

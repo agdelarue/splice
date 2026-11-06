@@ -58,12 +58,12 @@ def test_skills_are_discoverable() -> None:
 def test_agents_reference_existing_agents_and_skills() -> None:
     agents = {path: frontmatter(path) for path in (ROOT / "com.github.copilot/agents").glob("*.agent.md")}
     names = {meta["name"] for meta in agents.values()}
-    assert names == {"Project Assistant", "Delivery Lead", "Task Agent"}
+    assert names == {"Project Assistant", "Task Agent"}
     skills = {path.name for path in (ROOT / "skills").iterdir()}
     for path, meta in agents.items():
         listed = [item.strip() for item in meta.get("agents", "[]").strip("[]").split(",") if item.strip()]
         assert set(listed) <= names
-        assert "Delivery Lead" not in listed, "Leads start as visible native sessions, not opaque subagents"
+        assert "Delivery Lead" not in listed, "Delivery Lead is a skill-defined role, not an agent"
         for skill in re.findall(r"`([a-z][a-z-]+)` skill", path.read_text()):
             assert skill in skills, f"{path.name} references unknown skill {skill}"
     for skill_file in (ROOT / "skills").glob("*/SKILL.md"):

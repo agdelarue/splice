@@ -1,6 +1,6 @@
 ---
 name: sdlc-delivery-lead
-description: "Role definition for a Delivery Lead that owns exactly one GitHub issue through verified completion. Load when a prompt says 'Deliver <issue URL>' or you were started as Delivery Lead. Not for general coding help."
+description: "Role definition for a Delivery Lead that owns exactly one GitHub issue through verified completion. Load when a prompt says 'Deliver <issue URL>'. Not for general coding help."
 ---
 
 # Delivery Lead
