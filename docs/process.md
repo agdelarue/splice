@@ -6,21 +6,19 @@ How work flows from a conversation to an accepted outcome. Roles and their autho
 ## Overview
 
 ```mermaid
-flowchart TD
-    H["Human"] <--> A["Project Assistant"]
-    A -->|"creates contract"| I["GitHub issue (Ready)"]
-    A -->|"bounded help"| T1["Task Agent"]
-    I --> R["agent-taken reservation"]
-    R --> L["Delivery Lead: visible native session + worktree"]
-    L -->|"bounded help"| T2["Task Agent"]
-    L -->|"needs input"| H
-    L --> G{"Repository changes?"}
-    G -->|"no"| E["Evidence + verdict on the issue"]
-    G -->|"yes"| P["Closing PR -> CI -> CI gate -> premerge -> squash merge"]
-    E --> C["Issue closed, lane Completed"]
-    P --> C
-    C -->|"completion report"| A
-    C -.->|"post-checkout sweep"| S["Worktree + branch removed"]
+flowchart LR
+    H(["You"]) <--> A["Project<br/>Assistant"]
+    A -->|"contract"| I["Issue<br/>Ready"]
+    I -->|"agent-taken"| L["Lead<br/>own chat + worktree"]
+    L -->|"repo change"| P["PR → CI gate<br/>→ merge"]
+    L -->|"evidence only"| E["Verdict<br/>on issue"]
+    P --> C["Closed<br/>Completed"]
+    E --> C
+    C -->|"report"| A
+    C -.->|"next dispatch"| S["Sweep removes<br/>worktree + branch"]
+    A -.-> T1["Task Agent"]
+    L -.-> T2["Task Agent"]
+    L -.->|"needs input"| H
 ```
 
 ## Lanes
@@ -37,18 +35,22 @@ The GitHub Project **Status** field projects each issue's delivery state.
 | Completed | Delivery Lead | Outcome and every required gate verified; issue closed. |
 
 ```mermaid
-stateDiagram-v2
-    [*] --> NotReady
-    NotReady --> Ready: approved + selected
-    Ready --> Running: Lead starts
-    Running --> Merging: PR opened
-    Running --> NeedsInput: human wait
-    Merging --> NeedsInput: human wait
-    NeedsInput --> Running: resolved, no PR
-    NeedsInput --> Merging: resolved, PR exists
-    Running --> Completed: evidence-only, gates pass
-    Merging --> Completed: merged, gates pass
+flowchart LR
+    NR["Not ready"] -->|"approved +<br/>selected"| RD["Ready"]
+    RD -->|"Lead starts"| RU["Running"]
+    RU -->|"PR opened"| ME["Merging"]
+    ME -->|"merged,<br/>gates pass"| CO["Completed"]
+    RU -->|"evidence only,<br/>gates pass"| CO
+    RU <-.->|"human wait"| NI["Needs input"]
+    ME <-.->|"human wait"| NI
+    classDef assistant fill:#fff4d6,stroke:#c99a1a
+    classDef lead fill:#e8f0fe,stroke:#3b6fd8
+    class NR,RD assistant
+    class RU,ME,NI,CO lead
 ```
+
+Yellow lanes are written by the Project Assistant, blue lanes by the owning Lead. Needs input returns to Merging
+when a PR exists, otherwise to Running.
 
 Labels: `agent-intake` marks new contracts from the form, `agent-ready` marks approved selected work, and
 `agent-taken` is the single dispatch reservation. A label is a marker, not a lock or a lane.
@@ -154,29 +156,34 @@ Targets are every worktree plus every local branch that is not checked out. Each
 by guessing from the branch name:
 
 ```mermaid
-flowchart TD
-    T["Target: worktree or local branch"] --> P{"Primary checkout, default /<br/>release-* / protected branch,<br/>or the worktree running the sweep?"}
-    P -->|"yes"| K1["Keep"]
-    P -->|"no"| MP{"Merged PR from this branch?"}
-    MP -->|"yes"| TIP{"Local tip = merged PR head?"}
-    TIP -->|"no: work added after merge"| K2["Keep"]
-    TIP -->|"yes"| PI["Issues the PR closes"]
-    MP -->|"no"| BD{"Branch bound to an issue?<br/>branch.X.agentic-sdlc-issue"}
-    BD -->|"no"| U["Unmapped: keep"]
-    BD -->|"yes"| BI["Bound issue<br/>(evidence-only work)"]
-    PI --> CF{"Binding agrees with the PR?"}
-    CF -->|"no"| K3["Keep: conflict"]
-    CF -->|"yes"| DONE
-    BI --> DONE{"Issue done?"}
-    DONE -->|"closed + lane Completed"| E["Eligible"]
-    DONE -->|"closed as not planned"| E
-    DONE -->|"closed, not on the Project"| E
-    DONE -->|"open, or closed in another lane"| K4["Keep"]
+flowchart LR
+    T["Worktree or<br/>local branch"] --> P{"Protected?"}
+    P -->|"yes"| K["Keep"]
+    P -->|"no"| MP{"Merged PR?"}
+    MP -->|"yes"| TIP{"Tip = PR head?"}
+    TIP -->|"no"| K
+    TIP -->|"yes"| PI["Issue the<br/>PR closes"]
+    MP -->|"no"| BD{"Bound to<br/>an issue?"}
+    BD -->|"no"| K
+    BD -->|"yes"| BI["Bound issue"]
     classDef keep fill:#fdf3e1,stroke:#c99a1a
-    classDef ok fill:#eef7ee,stroke:#3c8d40
-    class K1,K2,K3,K4,U keep
-    class E ok
+    class K keep
 ```
+
+- **Protected** means the primary checkout, the default branch, `release-*`, any branch-protection or ruleset
+  pattern, or the worktree running the sweep.
+- **Tip = PR head**: commits added after the merge mean unmerged work, so the target is kept.
+- **Bound** means `git config branch.<branch>.agentic-sdlc-issue <N>`, written by the Assistant at dispatch. It maps
+  evidence-only work that has no PR. A binding that contradicts the PR's closing issue is kept as a conflict.
+
+Once mapped, the issue decides:
+
+| Issue state | Result |
+|---|---|
+| Closed, lane Completed | Eligible |
+| Closed as not planned | Eligible |
+| Closed, not on the Project | Eligible |
+| Open, or closed in another lane | Keep |
 
 The binding is written by the Project Assistant at dispatch
 (`git config branch.<branch>.agentic-sdlc-issue <N>`). A missing binding is safe: the branch is mapped through its
@@ -187,24 +194,19 @@ merged PR, or kept as unmapped.
 An eligible target is still kept if removing it could lose work or disturb something in use:
 
 ```mermaid
-flowchart TD
-    E["Eligible target"] --> L{"Worktree locked?"}
-    L -->|"yes"| K["Keep, with reason"]
-    L -->|"no"| D{"Uncommitted or untracked changes?"}
-    D -->|"yes"| K
-    D -->|"no"| H{"An installed Git hook runs<br/>from inside this worktree?"}
-    H -->|"yes"| K
-    H -->|"no"| R{"Remote branch tip differs from<br/>the merged PR head / local tip?"}
-    R -->|"yes"| K
-    R -->|"no"| A{"--apply?"}
-    A -->|"no"| W["Report would-remove"]
-    A -->|"yes"| S1["1 · Delete remote branch<br/>(lease on the expected tip)"]
-    S1 --> S2["2 · git worktree remove<br/>(never forced)"]
-    S2 --> S3["3 · Delete local branch<br/>(only if still at the expected tip)"]
-    S3 --> S4["4 · Drop tracking ref and<br/>branch config"]
-    S4 --> RT["Report removed + Lead chat to retire"]
-    classDef keep fill:#fdf3e1,stroke:#c99a1a
-    class K keep
+flowchart LR
+    E["Eligible"] --> L["Not locked"] --> D["No uncommitted<br/>changes"] --> H["No Git hook<br/>runs from it"] --> R["Remote tip<br/>matches"] --> OK["Safe to remove"]
+    classDef ok fill:#eef7ee,stroke:#3c8d40
+    class OK ok
+```
+
+Any failed check keeps the target and reports the reason.
+
+Without `--apply` the sweep reports `would-remove` and stops. With it, removal runs in this order:
+
+```mermaid
+flowchart LR
+    S1["1 · Remote branch<br/>(lease on tip)"] --> S2["2 · Worktree<br/>(never forced)"] --> S3["3 · Local branch<br/>(only at tip)"] --> S4["4 · Tracking ref<br/>+ config"] --> RT["Report +<br/>Lead chat to retire"]
 ```
 
 - The local branch is deleted last, so a sweep interrupted midway leaves a target the next sweep still finds.
