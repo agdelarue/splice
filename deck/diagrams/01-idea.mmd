@@ -1,0 +1,10 @@
+flowchart LR
+    Y(["You"]) <-->|"intent · decisions"| A["Project<br/>Assistant"]
+    A -->|"records"| I["GitHub<br/>issues"]
+    A -->|"dispatches"| L["Delivery Leads<br/>in parallel"]
+    L -->|"PR · CI · merge"| O["Verified<br/>outcomes"]
+    O -.->|"reported back"| Y
+    classDef you fill:#fff4d6,stroke:#c99a1a
+    classDef ok fill:#eef7ee,stroke:#3c8d40
+    class Y you
+    class O ok

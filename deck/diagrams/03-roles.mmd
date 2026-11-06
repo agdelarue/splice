@@ -1,0 +1,7 @@
+flowchart LR
+    Y(["You<br/>intent · decisions"]) <--> A["Project Assistant<br/>frames · records · dispatches"]
+    A -->|"Deliver issue"| L["Delivery Lead<br/>owns one issue end to end"]
+    L -->|"completion report"| A
+    L -.->|"questions, in its own chat"| Y
+    classDef you fill:#fff4d6,stroke:#c99a1a
+    class Y you

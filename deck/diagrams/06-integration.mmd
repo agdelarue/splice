@@ -1,0 +1,9 @@
+flowchart LR
+    P["Draft PR<br/>queued"] --> T["Wait for<br/>CI turn"] --> R["Ready<br/>CI runs"] --> G{"CI gate"}
+    G -->|"green"| M["Premerge<br/>→ merge"]
+    G -->|"red"| F["Free the turn,<br/>repair"]
+    F --> T
+    classDef ok fill:#eef7ee,stroke:#3c8d40
+    classDef rework fill:#fdf3e1,stroke:#c99a1a
+    class M ok
+    class F rework

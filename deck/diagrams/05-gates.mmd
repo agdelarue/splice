@@ -1,0 +1,9 @@
+flowchart LR
+    C["Acceptance<br/>criteria"] --> H["Hard gates<br/>tests · CI gate"]
+    C --> A["Agentic gates<br/>independent review"]
+    C --> U["Human gates<br/>your decision"]
+    H --> D["Done"]
+    A --> D
+    U --> D
+    classDef ok fill:#eef7ee,stroke:#3c8d40
+    class D ok
