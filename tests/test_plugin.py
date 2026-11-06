@@ -134,3 +134,18 @@ def test_project_setup_reuses_recorded_project(tmp_path: Path, monkeypatch: pyte
     monkeypatch.setattr(github_setup, "graphql", graphql)
     assert github_setup.project(tmp_path, apply=False, number=None, title="t", replace=False) == 0
     assert not any(call.startswith("mutation") for call in calls)
+
+
+def test_work_contract_doc_examples_validate() -> None:
+    from sdlc_contract import validate_contract
+
+    doc = (ROOT / "docs/work-contract.md").read_text()
+    full = re.search(r"### A feature, in full\n\n```markdown\n(.*?)```", doc, flags=re.DOTALL)[1]
+    assert len(validate_contract(full).gates) == 5
+    gates = re.search(r"### Gates\n\n(.*?)\n\n### References", full, flags=re.DOTALL)[1]
+    tables = re.findall(
+        r"(?m)^### (?:Documentation or spec|Investigation, no repository change|Research)\n\n((?:\|.*\n)+)", doc
+    )
+    assert len(tables) == 3
+    for table in tables:
+        assert validate_contract(full.replace(gates, table.strip())).gates

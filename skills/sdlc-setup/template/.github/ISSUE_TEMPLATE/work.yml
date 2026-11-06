@@ -40,13 +40,16 @@ body:
       label: Gates
       description: |
         For each criterion, define the check/oracle, pass rule, applicable input/environment and required evidence.
-        Prefer existing deterministic tools/tests; use an independent judge rubric or human decision where needed.
+        Prefer hard gates (deterministic tools/tests); use agentic gates (independent read-only review against a rubric)
+        or human gates (a named decision owner) for what tools cannot decide. Start the Evaluator with hard:, agentic: or human:.
         State required versus advisory. "Run tests" or a builder's confidence is not a gate definition.
         Use six pipe-separated cells per gate, outside code fences. Escape literal pipes as \|.
         Multiple evaluators for one criterion use separate rows; each criterion/evaluator pair is unique.
         A Markdown table may use the header Criterion | Consequence | Evaluator | Subject/inputs | Pass rule | Evidence.
       placeholder: |
-        AC-1 | required | check/tool/skill or independent judge | subject/inputs | pass rule | evidence
+        AC-1 | required | hard: tests/test_feature.py | candidate head | new tests fail before, pass after | CI run link
+        AC-2 | required | agentic: read-only review | PR diff at head | no unresolved finding | verdict comment
+        AC-3 | required | human: product owner | sample output | explicit approval | answer in Lead chat
     validations:
       required: true
   - type: textarea

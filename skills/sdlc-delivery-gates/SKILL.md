@@ -15,16 +15,17 @@ The contract's Gates section has one row per criterion/evaluator pair, six pipe-
 
 ```text
 Criterion | Consequence | Evaluator | Subject/inputs | Pass rule | Evidence
-AC-1 | required | unit tests in tests/test_export.py | candidate head, default branch base | new tests fail before and pass after; suite green | CI run link + test names
-AC-2 | required | independent review (read-only Task Agent) | PR diff at head SHA | no unaddressed correctness finding | review verdict comment
-AC-3 | advisory | manual smoke on staging | release candidate | export completes under 5 s for the sample file | screenshot + timing
+AC-1 | required | hard: tests/test_export.py | candidate head, default branch base | new tests fail before and pass after; suite green | CI run link + test names
+AC-2 | required | agentic: read-only Task Agent review | PR diff at head SHA | no unaddressed correctness finding | review verdict comment
+AC-3 | required | human: product owner | sample export | explicit approval | answer in Lead chat
+AC-4 | advisory | hard: benchmark on staging | release candidate | export completes under 5 s for the sample file | benchmark output
 ```
 
 | Element | Meaning |
 |---|---|
 | Criterion | Observable outcome or preservation rule, and when it applies. Repository-mandatory gates apply even if omitted. |
 | Consequence | `required` or `advisory`. Failed, missing, inconclusive, canceled, timed-out or skipped required evidence blocks. |
-| Evaluator | Existing test, tool, fixture, review skill, independent judge, or required human decision. Prefer deterministic proof. |
+| Evaluator | Kind first: `hard:` (deterministic test or tool), `agentic:` (independent read-only judge with a fixed rubric) or `human:` (named decision owner). Prefer hard gates. |
 | Subject/inputs | Contract revision, candidate head, base, environment, fixtures and rubric needed to reproduce the check. |
 | Pass rule | Threshold, expected shape, invariant or rubric fixed before assessment. |
 | Evidence | Inspectable run result, artifact, verdict or recorded decision tied to the subject. |
