@@ -65,47 +65,59 @@ Learn more:
 
 ## How it's built
 
-Each SDLC responsibility is delegated to a native capability of the GitHub Copilot harness or GitHub. The plugin
-contributes only the process layer that binds them together.
+Running an SDLC with agents, at a high degree of automation and in parallel, takes more than a capable model. It
+needs human control points, memory that outlives a chat, isolated workspaces, gates that cannot be talked past,
+and clean-up of everything left behind. Nearly all of it already exists natively in the GitHub Copilot harness
+and in GitHub. The plugin assembles those capabilities and adds only a thin process layer.
 
 ### Native capability map
 
-| Responsibility | GitHub Copilot harness | GitHub |
-|---|---|---|
-| Conversation with the human | Chat with the Project Assistant custom agent | — |
-| Session memory and context | Built-in sessions: history, compaction, resume | — |
-| Durable record of the work | — | Issues created from the work-contract issue form |
-| Breakdown and ordering | — | Sub-issues and blocked-by dependencies |
-| Release membership | — | Milestones |
-| Delivery status | — | Project Status field with six lanes |
-| Selection and dispatch reservation | — | Labels: `agent-ready`, `agent-taken` |
-| Role definitions | Custom agents and on-demand skills | — |
-| Parallel delegation | `create_session`: one visible chat per Lead | — |
-| Workspace isolation | Per-session Git worktree (`worktree: true`) | One branch per issue |
-| Supporting help | Subagents for Task Agents | — |
-| Coordination between agents | `send_message`, `get_session_context`, `list_sessions` | — |
-| Human questions and permissions | Native question tool, permission prompts, notifications | — |
-| Repository conventions | Custom instructions (`copilot-instructions.md`) | — |
-| Doing the work | Built-in edit, search and terminal tools; GitHub MCP tools | `gh` CLI, REST and GraphQL APIs |
-| Change proposal and review | — | Pull requests with closing keywords (`Closes #N`) |
-| Local validation | Terminal runs the repository's own tests | — |
-| CI validation | Lead watches the run (`gh run watch`) | GitHub Actions on your CI runners, the `CI gate` check |
-| Merge protection | — | Ruleset: PR required, `CI gate`, up-to-date branch, squash only, no force push |
-| Evidence and audit trail | Session transcripts | Issue comments, PR checks, commit history |
-| Releases | — | Manually started workflow, exact-commit tags, Releases with generated notes |
-| Cleanup of finished work | — | Issue state and Project lane decide what is done (worktrees removed by a local Git hook) |
-| Model and usage limits | Model selection and harness-enforced limits | — |
-| Distribution of the process | Agent plugins: install, update, marketplace | Private repository hosts the plugin; `.github/copilot/settings.json` recommends it |
+| Category | Responsibility | GitHub Copilot harness | GitHub |
+|---|---|---|---|
+| **Human control** | Conversation and intent | Chat with the Project Assistant agent | — |
+| | Decisions and permissions | Native question tool and permission prompts, answered only by you | — |
+| | Attention and steering | Notifications; any Lead chat can be opened, read and answered | — |
+| **Memory and context** | Working memory | Sessions with history, compaction and resume | — |
+| | Durable work memory | — | Issues: contract, comments, keyed evidence records |
+| | Project knowledge | Custom instructions; skills loaded on demand | Product and spec documents versioned in the repository |
+| | Focused context per task | Each Lead starts a fresh session from its issue link | — |
+| **Planning** | Work contract | — | Issue forms |
+| | Decomposition and ordering | — | Sub-issues and blocked-by dependencies |
+| | Release scope | — | Milestones |
+| **Orchestration and parallelism** | Delegation to owners | `create_session`: one visible chat per Lead | — |
+| | Supporting work | Subagents (Task Agent) | — |
+| | Coordination | `send_message`, `get_session_context`, `list_sessions` | — |
+| | Status and ownership | — | Project Status field; labels |
+| **Isolation** | Source isolation | Per-session Git worktree | One branch per issue |
+| | Execution safety | Tool permissions, approval prompts, sandboxing where available | Least-privilege workflow tokens |
+| **Execution** | Making changes | Edit, search and terminal tools; GitHub MCP tools | `gh` CLI, REST and GraphQL APIs |
+| **Agentic gates** (judgment) | Criterion evaluation | The Lead evaluates each required gate on the exact candidate | Evidence recorded on the issue |
+| | Independent review | Read-only subagent judges against a rubric | Verdict comment |
+| | Human decision | Native question when the contract requires one | — |
+| **Hard gates** (enforced) | Automated checks | The Lead watches the run (`gh run watch`) | GitHub Actions on your runners; required `CI gate` check |
+| | Merge protection | — | Ruleset: PR required, up-to-date branch, squash only, no force push |
+| **Integration and release** | Change proposal | — | Pull requests with closing keywords (`Closes #N`) |
+| | Merge | — | Squash merge |
+| | Release | — | Manually started workflow, exact-commit tags, Releases with generated notes |
+| **Lifecycle hygiene** | Knowing what is done | — | Issue state and Project lane |
+| | Removing finished work | — | Remote branch deletion (worktrees removed locally by a Git hook) |
+| **Limits** | Model and usage | Model selection; harness-enforced limits | Workflow timeouts and concurrency groups |
+| **Distribution** | Packaging and updates | Agent plugins, marketplaces, plugin updates | Plugin repository; `.github/copilot/settings.json` recommends it |
 
 ### Process layer
 
-| Layer | Adds |
+| Category | What the plugin adds |
 |---|---|
-| 2 agents + 9 skills | Who may do what, the lane rules, how to frame decisions, gate and deliver |
-| Issue form + `config.json` | The work-contract shape and the repository's CI suites, labels and Project IDs |
-| `ci.yml` / `release.yml` | Diff-scoped suites, the stable `CI gate`, exact-commit releases |
-| 4 small scripts | Contract check, lane write with readback, CI scope/gate/premerge/release, guarded cleanup |
-| Instructions block | Shared rules every agent in the repository follows |
+| **Human control** | Role authority (Assistant, Lead, Task Agent); `sdlc-problem-framing` turns choices into outcome-shaped decisions |
+| **Memory and context** | The eight-section work contract; managed instructions block; keyed records such as `ci-premerge` |
+| **Planning** | `sdlc_contract.py` structure check; readiness and dependency rules in `sdlc-github-issues` |
+| **Orchestration and parallelism** | Dispatch procedure (reserve, start the Lead, bind its branch); lane writer rules; `sdlc_status.py` with readback |
+| **Isolation** | One owner and one writer per issue; real-data and shared-environment rules |
+| **Agentic gates** | `sdlc-delivery-gates`: gate rows, exact-subject evidence, independent judgment, no weakening mid-attempt |
+| **Hard gates** | `ci.yml` scope → suites → `CI gate` (`sdlc_ci.py`); premerge check against the current default branch; ruleset setup |
+| **Integration and release** | `sdlc-pull-request-delivery` procedure; `release.yml` exact-commit validation and publication |
+| **Lifecycle hygiene** | `sdlc_clean.py` guarded sweep, triggered by a `post-checkout` hook |
+| **Distribution** | `sdlc-setup`: installer, GitHub setup and readiness check |
 
 ### Design choices
 
