@@ -8,6 +8,48 @@ hosted CI, merge and verified completion. **Task Agents** handle bounded side wo
 Everything runs on what you already have: VS Code with Copilot, GitHub issues, Projects, rulesets and Actions on
 GitHub-hosted runners. There is no extra service, scheduler or database.
 
+## Built on what's already there
+
+Almost every SDLC responsibility is already covered by a native feature of the Copilot harness or GitHub. The
+plugin only adds a thin layer of process on top.
+
+| Responsibility | GitHub Copilot harness | GitHub |
+|---|---|---|
+| Conversation with the human | Chat with the Project Assistant custom agent | — |
+| Session memory and context | Built-in sessions: history, compaction, resume | — |
+| Durable record of the work | — | Issues created from the work-contract issue form |
+| Breakdown and ordering | — | Sub-issues and blocked-by dependencies |
+| Release membership | — | Milestones |
+| Delivery status | — | Project Status field with six lanes |
+| Selection and dispatch reservation | — | Labels: `agent-ready`, `agent-taken` |
+| Role definitions | Custom agents and on-demand skills | — |
+| Parallel delegation | `create_session`: one visible chat per Lead | — |
+| Workspace isolation | Per-session Git worktree (`worktree: true`) | One branch per issue |
+| Supporting help | Subagents for Task Agents | — |
+| Coordination between agents | `send_message`, `get_session_context`, `list_sessions` | — |
+| Human questions and permissions | Native question tool, permission prompts, notifications | — |
+| Repository conventions | Custom instructions (`copilot-instructions.md`) | — |
+| Doing the work | Built-in edit, search and terminal tools; GitHub MCP tools | `gh` CLI, REST and GraphQL APIs |
+| Change proposal and review | — | Pull requests with closing keywords (`Closes #N`) |
+| Local validation | Terminal runs the repository's own tests | — |
+| Hosted validation | Lead watches the run (`gh run watch`) | Actions on hosted runners, the `CI gate` check |
+| Merge protection | — | Ruleset: PR required, `CI gate`, up-to-date branch, squash only, no force push |
+| Evidence and audit trail | Session transcripts | Issue comments, PR checks, commit history |
+| Releases | — | Manually started workflow, exact-commit tags, Releases with generated notes |
+| Cleanup of finished work | — | Issue state and Project lane decide what is done (worktrees removed by a local Git hook) |
+| Model and usage limits | Model selection and harness-enforced limits | — |
+| Distribution of the process | Agent plugins: install, update, marketplace | Private repository hosts the plugin; `.github/copilot/settings.json` recommends it |
+
+The thin layer on top:
+
+| Layer | Adds |
+|---|---|
+| 2 agents + 9 skills | Who may do what, the lane rules, how to frame decisions, gate and deliver |
+| Issue form + `config.json` | The work-contract shape and the repository's CI suites, labels and Project IDs |
+| `ci.yml` / `release.yml` | Diff-scoped suites, the stable `CI gate`, exact-commit releases |
+| 4 small scripts | Contract check, lane write with readback, CI scope/gate/premerge/release, guarded cleanup |
+| Instructions block | Shared rules every agent in the repository follows |
+
 ## What you get
 
 | Component | Contents |
