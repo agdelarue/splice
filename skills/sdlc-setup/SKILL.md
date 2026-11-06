@@ -21,7 +21,7 @@ python3 <skill-dir>/scripts/install.py files --target <repo> --apply
 | Kind | Files | Behavior |
 |---|---|---|
 | managed | `.github/agentic-sdlc/{scripts/,hooks/,README.md,VERSION}` | Created or replaced on every apply. |
-| seeded | `config.json`, `workflows/ci.yml`, `workflows/release.yml`, `ISSUE_TEMPLATE/work.yml`, `pull_request_template.md`, `copilot/settings.json` | Created only when absent; existing files are kept. |
+| seeded | `config.json`, `workflows/ci.yml`, `workflows/nightly.yml`, `workflows/release.yml`, `ISSUE_TEMPLATE/work.yml`, `pull_request_template.md`, `copilot/settings.json` | Created only when absent; existing files are kept. |
 | block | `.github/copilot-instructions.md` | Only the `agentic-sdlc:begin`/`end` block is inserted or replaced. |
 
 The default branch comes from `origin/HEAD` (override `--default-branch`). The CI test command is inferred from
@@ -43,7 +43,8 @@ python3 <skill-dir>/scripts/github_setup.py project --target <repo> [--number N 
 python3 <skill-dir>/scripts/github_setup.py ruleset --target <repo> [--apply]
 ```
 
-- `labels`: creates or updates `agent-intake`, `agent-ready`, `agent-taken`.
+- `labels`: creates or updates `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci` and
+  `nightly-ci-failure`.
 - `project`: reuses the Project recorded in `config.json`, uses `--number`, or creates one (`--new` forces a new
   one); it is linked to the repository, sets its Status options to the six
   lanes, and records IDs in `config.json`. An existing Project with other Status options needs

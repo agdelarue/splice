@@ -41,6 +41,10 @@ completion. Settings live in `.github/agentic-sdlc/config.json`.
   Never push directly to the default branch or bypass required checks or reviews.
 - CI on GitHub Actions selects suites from the full diff; the stable `CI gate` check is the merge gate. Before merging, the
   Lead runs `sdlc_ci.py premerge` against the current successful run.
+- PR CI is queued: one non-draft PR to the default branch at a time. Leads open PRs as drafts labeled
+  `queued-for-ci`, wait with `sdlc_ci.py wait-turn` and mark ready only with `sdlc_ci.py mark-ready`.
+- Issue comments carry only amendments, decisions, blockers and final evidence; queue status, timing and
+  progress stay in the Lead's chat.
 - PR bodies have Summary and Changes authored from the diff. No raw terminal output, secrets or personal data.
 
 ### Safety and hygiene

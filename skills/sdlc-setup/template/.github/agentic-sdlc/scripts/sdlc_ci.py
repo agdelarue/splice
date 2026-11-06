@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PR scope selection, the aggregate CI gate, premerge proof and exact-commit release controls."""
+"""CI scope and gate, the PR CI queue, premerge proof, nightly failure triage and exact-commit releases."""
 
 from __future__ import annotations
 
@@ -10,11 +10,21 @@ import os
 import re
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from sdlc_common import BlockedError, Gh, commit, load_config, repository
+
+# Matches gh run watch's default refresh cadence; this is not a stuck-PR timer.
+QUEUE_REFRESH_SECONDS = 3
+# Gap between the two consecutive reads that must agree before a turn is granted or kept.
+STABLE_READ_SECONDS = 5
+# Bound for GitHub to register a pushed head and finish its draft CI run. Provisional; tune from observed lag.
+HEAD_WAIT_SECONDS = 120
+NIGHTLY_FAILURE_TITLE = "[CI] Nightly full CI failed"
+FAILED_JOB_CONCLUSIONS = frozenset({"failure", "timed_out"})
 
 
 class CiConfig:
@@ -23,6 +33,10 @@ class CiConfig:
     def __init__(self, config: dict[str, Any]) -> None:
         ci = config["ci"]
         self.default_branch = str(config["defaultBranch"])
+        labels = config["labels"]
+        self.queue_label = str(labels["queued"])
+        self.nightly_label = str(labels["nightlyFailure"])
+        self.intake_label = str(labels["intake"])
         self.workflow = str(ci["workflow"])
         self.gate_job = str(ci["gateJob"])
         self.always_jobs = tuple(ci["alwaysJobs"])
@@ -173,6 +187,176 @@ def aggregate(needs: dict[str, Any], ci: CiConfig) -> None:
         raise BlockedError(f"Required CI jobs did not succeed: {', '.join(failed)}")
 
 
+def queue_pulls(github: Gh, ci: CiConfig) -> list[dict[str, Any]]:
+    """Every open PR to the default branch, oldest first by first-opened time (PR number breaks ties)."""
+    pulls: list[dict[str, Any]] = []
+    cursor = None
+    while True:
+        page = github.graphql(
+            """query($owner:String!,$name:String!,$base:String!,$cursor:String){
+              repository(owner:$owner,name:$name){
+              pullRequests(first:100,after:$cursor,baseRefName:$base,states:OPEN,orderBy:{field:CREATED_AT,direction:ASC}){
+              nodes{number isDraft createdAt labels(first:100){nodes{name} pageInfo{hasNextPage}}}
+              pageInfo{hasNextPage endCursor}}}}""",
+            owner=github.owner,
+            name=github.name,
+            base=ci.default_branch,
+            cursor=cursor,
+        )["repository"]["pullRequests"]
+        if any(pr["labels"]["pageInfo"]["hasNextPage"] for pr in page["nodes"]):
+            raise BlockedError("Incomplete PR label readback; queue eligibility is unknown")
+        pulls.extend(page["nodes"])
+        if not page["pageInfo"]["hasNextPage"]:
+            break
+        next_cursor = page["pageInfo"]["endCursor"]
+        if not next_cursor or next_cursor == cursor:
+            raise BlockedError("Incomplete PR pagination; queue eligibility is unknown")
+        cursor = next_cursor
+    return sorted(pulls, key=queue_age)
+
+
+def queue_age(pr: dict[str, Any]) -> tuple[str, int]:
+    return pr["createdAt"], pr["number"]
+
+
+def queued(pr: dict[str, Any], ci: CiConfig) -> bool:
+    return any(label["name"] == ci.queue_label for label in pr["labels"]["nodes"])
+
+
+def queue_blocker(github: Gh, ci: CiConfig, pr_number: int) -> int | None:
+    """Read the whole queue once: a non-draft holder blocks first, then the oldest labeled draft."""
+    if pr_number <= 0:
+        raise BlockedError("A positive PR number is required")
+    ordered = queue_pulls(github, ci)
+    own = next((pr for pr in ordered if pr["number"] == pr_number), None)
+    if own is None or not own["isDraft"] or not queued(own, ci):
+        raise BlockedError(f"PR #{pr_number} must be an open draft to {ci.default_branch} labeled {ci.queue_label}")
+    holders = [pr for pr in ordered if not pr["isDraft"]]
+    if holders:
+        return int(holders[0]["number"])
+    first = int(next(pr for pr in ordered if pr["isDraft"] and queued(pr, ci))["number"])
+    return None if first == pr_number else first
+
+
+def stable_blocker(github: Gh, ci: CiConfig, pr_number: int) -> int | None:
+    """None only when two consecutive reads, STABLE_READ_SECONDS apart, both find the turn free for this PR."""
+    blocker = queue_blocker(github, ci, pr_number)
+    if blocker is not None:
+        return blocker
+    time.sleep(STABLE_READ_SECONDS)
+    return queue_blocker(github, ci, pr_number)
+
+
+def wait_turn(github: Gh, ci: CiConfig, pr_number: int) -> dict[str, Any]:
+    """Read-only: report each change of blocker and return once this PR holds the turn."""
+    previous = None
+    while (blocker := stable_blocker(github, ci, pr_number)) is not None:
+        if blocker != previous:
+            print(f"waiting for PR #{blocker}", flush=True)
+            previous = blocker
+        time.sleep(QUEUE_REFRESH_SECONDS)
+    return {"state": "turn", "pr": pr_number}
+
+
+def pr_head(github: Gh, pr_number: int) -> dict[str, Any]:
+    item = github.graphql(
+        """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){
+        pullRequest(number:$number){number createdAt headRefOid}}}""",
+        owner=github.owner,
+        name=github.name,
+        number=pr_number,
+    )["repository"]["pullRequest"]
+    if item is None:
+        raise BlockedError(f"PR #{pr_number} was not found")
+    return dict(item)
+
+
+def head_runs(github: Gh, ci: CiConfig, pr_number: int, head: str) -> list[dict[str, Any]]:
+    """This PR's CI runs for the head, identified by the immutable run name `CI <pr> <head> <base>`."""
+    runs = github.api(f"repos/{github.repo}/actions/runs?event=pull_request&head_sha={head}&per_page=100")
+    return [
+        run
+        for run in runs["workflow_runs"]
+        if run["path"].split("@", 1)[0] == ci.workflow
+        and run.get("display_title", "").startswith(f"CI {pr_number} {head} ")
+    ]
+
+
+def settled_head(github: Gh, ci: CiConfig, pr_number: int, head: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Wait, bounded, until the PR head is the pushed SHA and that head's draft CI runs are recorded and finished."""
+    commit(head)
+    deadline = time.monotonic() + HEAD_WAIT_SECONDS
+    while True:
+        pr = pr_head(github, pr_number)
+        # A finished draft run for this head makes the ready run the newest in the PR's concurrency group.
+        runs = head_runs(github, ci, pr_number, head) if pr["headRefOid"] == head else []
+        if runs and all(run["status"] == "completed" for run in runs):
+            return pr, runs
+        if time.monotonic() >= deadline:
+            raise BlockedError(
+                f"PR #{pr_number} head is {pr['headRefOid']}, not the pushed {head}, or its CI runs for that head are "
+                f"missing or unfinished after {HEAD_WAIT_SECONDS}s; not marked ready"
+            )
+        time.sleep(QUEUE_REFRESH_SECONDS)
+
+
+def older_holder(github: Gh, ci: CiConfig, pr_number: int, age: tuple[str, int], deadline: float) -> int | None:
+    """An older open non-draft PR besides this one, from a queue read that already shows this PR ready."""
+    while True:
+        pulls = queue_pulls(github, ci)
+        if any(pr["number"] == pr_number and not pr["isDraft"] for pr in pulls):
+            holders = [pr for pr in pulls if pr["number"] != pr_number and not pr["isDraft"] and queue_age(pr) < age]
+            return int(holders[0]["number"]) if holders else None
+        if time.monotonic() >= deadline:
+            raise BlockedError(f"Queue reads did not show PR #{pr_number} ready within {HEAD_WAIT_SECONDS}s")
+        time.sleep(QUEUE_REFRESH_SECONDS)
+
+
+def mark_ready(github: Gh, ci: CiConfig, pr_number: int, head: str) -> dict[str, Any]:
+    """The only ready transition: pushed head settled, turn re-checked, ready, then yield to an older holder."""
+    pr, runs = settled_head(github, ci, pr_number, head)
+    if (blocker := stable_blocker(github, ci, pr_number)) is not None:
+        print(f"waiting for PR #{blocker}", flush=True)
+        return {"state": "waiting", "pr": pr_number, "blocker": blocker}
+    if (current := pr_head(github, pr_number)["headRefOid"]) != head:
+        raise BlockedError(f"PR #{pr_number} head moved to {current} during the turn check; not marked ready")
+    known = {run["id"] for run in runs}
+    github.set_draft(pr_number, False)
+    try:
+        deadline = time.monotonic() + HEAD_WAIT_SECONDS
+        blocker = older_holder(github, ci, pr_number, queue_age(pr), deadline)
+        if blocker is None:
+            time.sleep(STABLE_READ_SECONDS)
+            blocker = older_holder(github, ci, pr_number, queue_age(pr), deadline)
+    # Any failure after marking ready must still release the turn before it is reported.
+    except Exception as error:
+        yield_turn(github, ci, pr_number, head, known)
+        raise BlockedError(f"{error}; PR #{pr_number} returned to draft and its ready run cancelled") from error
+    if blocker is None:
+        return {"state": "ready", "pr": pr_number, "head": head}
+    cancelled = yield_turn(github, ci, pr_number, head, known)
+    print(f"waiting for PR #{blocker}", flush=True)
+    return {"state": "yielded", "pr": pr_number, "blocker": blocker, "cancelled": cancelled}
+
+
+def yield_turn(github: Gh, ci: CiConfig, pr_number: int, head: str, known: set[int]) -> list[int]:
+    """Return to draft, keeping the label, and cancel the ready run so it cannot overlap the holder's CI."""
+    github.set_draft(pr_number, True)
+    deadline = time.monotonic() + HEAD_WAIT_SECONDS
+    while not (started := [run for run in head_runs(github, ci, pr_number, head) if run["id"] not in known]):
+        if time.monotonic() >= deadline:
+            raise BlockedError(
+                f"PR #{pr_number} returned to draft, but its ready run did not appear within {HEAD_WAIT_SECONDS}s"
+            )
+        time.sleep(QUEUE_REFRESH_SECONDS)
+    cancelled = []
+    for run in started:
+        if run["status"] != "completed":
+            github.api(f"repos/{github.repo}/actions/runs/{run['id']}/cancel", {})
+            cancelled.append(int(run["id"]))
+    return cancelled
+
+
 def git_output(*args: str) -> str:
     return subprocess.run(["git", *args], check=True, text=True, capture_output=True, timeout=60).stdout.strip()
 
@@ -263,6 +447,69 @@ def release_candidate(github: Gh, ci: CiConfig, sha: str, tag: str) -> str:
     return sha
 
 
+def daily_candidate(github: Gh, ci: CiConfig, sha: str, workflow: str) -> str:
+    """The default branch head for the nightly run, or "" when the last successful nightly run already covered it."""
+    commit(sha)
+    comparison = github.api(f"repos/{github.repo}/compare/{sha}...{ci.default_branch}")
+    if comparison["status"] not in {"ahead", "identical"}:
+        raise BlockedError(f"Nightly candidate is not reachable from {ci.default_branch}")
+    runs = github.api(
+        f"repos/{github.repo}/actions/workflows/{workflow}/runs?branch={ci.default_branch}&status=success&per_page=1"
+    )
+    latest = runs.get("workflow_runs", [])
+    return "" if latest and latest[0].get("head_sha") == sha else sha
+
+
+def _pages(github: Gh, path: str, key: str | None = None) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    page = 1
+    while True:
+        response = github.api(f"{path}{'&' if '?' in path else '?'}per_page=100&page={page}")
+        batch = response[key] if key else response
+        items += batch
+        if len(batch) < 100:
+            return items
+        page += 1
+
+
+def nightly_failure(github: Gh, ci: CiConfig, sha: str, run_id: int, attempt: int) -> dict[str, Any]:
+    """Open the nightly-failure triage issue, or comment on the open one, for a failed nightly run attempt."""
+    commit(sha)
+    jobs = _pages(github, f"repos/{github.repo}/actions/runs/{run_id}/attempts/{attempt}/jobs", "jobs")
+    failed = sorted(job["name"] for job in jobs if job.get("conclusion") in FAILED_JOB_CONCLUSIONS)
+    details = "\n".join(
+        [
+            f"- Run: https://github.com/{github.repo}/actions/runs/{run_id} (attempt {attempt})",
+            f"- Tested commit: `{sha}`",
+            "- Failed jobs:",
+            *(f"  - `{name}`" for name in failed or ["none reported by the jobs API"]),
+        ]
+    )
+    issues = _pages(
+        github, f"repos/{github.repo}/issues?labels={ci.nightly_label}&state=open&sort=created&direction=asc"
+    )
+    existing = [issue for issue in issues if "pull_request" not in issue]
+    if existing:
+        issue = existing[0]
+        github.api(f"repos/{github.repo}/issues/{issue['number']}/comments", {"body": f"Failed again.\n\n{details}\n"})
+        return {"state": "commented", "issue": issue["html_url"], "failedJobs": failed}
+    labels = {label["name"] for label in _pages(github, f"repos/{github.repo}/labels")}
+    if ci.nightly_label not in labels:
+        github.api(
+            f"repos/{github.repo}/labels",
+            {"name": ci.nightly_label, "color": "b60205", "description": "Failed nightly full CI run to triage"},
+        )
+    body = (
+        "The nightly full CI run failed. Triage: fix a runner or infrastructure fault directly; "
+        f"turn a real regression into a work contract for a Delivery Lead.\n\n{details}\n"
+    )
+    created = github.api(
+        f"repos/{github.repo}/issues",
+        {"title": NIGHTLY_FAILURE_TITLE, "body": body, "labels": [ci.nightly_label, "bug", ci.intake_label]},
+    )
+    return {"state": "created", "issue": created["html_url"], "failedJobs": failed}
+
+
 def publish_release(github: Gh, ci: CiConfig, sha: str, validated: str, tag: str) -> dict[str, Any]:
     if not tag or commit(sha) != commit(validated):
         raise BlockedError("Publication requires a tag and the exact successful full-CI candidate")
@@ -300,13 +547,28 @@ def _output(values: dict[str, str]) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("scope", "aggregate", "premerge", "release-candidate", "publish"))
-    parser.add_argument("--ref", default="", help="Exact release commit (scope, release-candidate, publish)")
+    parser.add_argument(
+        "action",
+        choices=(
+            "scope",
+            "aggregate",
+            "wait-turn",
+            "mark-ready",
+            "premerge",
+            "daily-candidate",
+            "nightly-failure",
+            "release-candidate",
+            "publish",
+        ),
+    )
+    parser.add_argument("--ref", default="", help="Exact commit: pushed PR head (mark-ready) or tested/release commit")
     parser.add_argument("--tag", default="")
     parser.add_argument("--validated-ref", default="")
     parser.add_argument("--issue", type=int, help="Assigned issue (premerge)")
     parser.add_argument("--pr", type=int)
-    parser.add_argument("--run", type=int, help="Workflow run id (premerge)")
+    parser.add_argument("--run", type=int, help="Workflow run id (premerge, nightly-failure)")
+    parser.add_argument("--attempt", type=int, default=1, help="Run attempt (nightly-failure)")
+    parser.add_argument("--workflow", default="nightly.yml", help="Nightly workflow file name (daily-candidate)")
     args = parser.parse_args(argv)
     try:
         config = load_config(required=True)
@@ -326,6 +588,24 @@ def main(argv: list[str] | None = None) -> int:
             _output(result)
         elif args.action == "publish":
             result = publish_release(Gh(repository()), ci, args.ref, args.validated_ref, args.tag)
+        elif args.action == "daily-candidate":
+            result = {"candidate": daily_candidate(Gh(repository()), ci, args.ref, args.workflow)}
+            _output(result)
+        elif args.action == "nightly-failure":
+            if args.run is None:
+                raise BlockedError("nightly-failure requires the failed --run")
+            result = nightly_failure(Gh(repository()), ci, args.ref, args.run, args.attempt)
+        elif args.action == "wait-turn":
+            if args.pr is None:
+                raise BlockedError("wait-turn requires the queued draft --pr")
+            result = wait_turn(Gh(repository()), ci, args.pr)
+        elif args.action == "mark-ready":
+            if args.pr is None:
+                raise BlockedError("mark-ready requires the queued draft --pr and the pushed --ref")
+            result = mark_ready(Gh(repository()), ci, args.pr, args.ref)
+            if result["state"] != "ready":
+                print(json.dumps(result, sort_keys=True))
+                return 3
         else:
             if args.pr is None or args.run is None or args.issue is None:
                 raise BlockedError("premerge requires --issue, --pr and --run")

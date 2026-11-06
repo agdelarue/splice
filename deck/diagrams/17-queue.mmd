@@ -1,0 +1,14 @@
+flowchart LR
+    O["Draft PR<br/>+ queued-for-ci"] --> W["wait-turn"]
+    W -->|"PR ahead"| W
+    W -->|"turn"| U["Merge main,<br/>push"]
+    U --> M["mark-ready"]
+    M -->|"waiting / yielded"| W
+    M -->|"ready"| C{"CI gate"}
+    C -->|"green"| P["premerge → merge<br/>→ unlabel"]
+    C -->|"red"| R["Unlabel → draft<br/>repair → relabel"]
+    R --> W
+    classDef ok fill:#eef7ee,stroke:#3c8d40
+    classDef rework fill:#fdf3e1,stroke:#c99a1a
+    class P ok
+    class R rework

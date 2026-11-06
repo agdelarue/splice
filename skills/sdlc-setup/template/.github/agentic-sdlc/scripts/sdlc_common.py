@@ -19,7 +19,13 @@ DEFAULTS: dict[str, Any] = {
     "defaultBranch": "main",
     "branchPrefix": "agents/",
     "issueBindingKey": "agentic-sdlc-issue",
-    "labels": {"intake": "agent-intake", "ready": "agent-ready", "taken": "agent-taken"},
+    "labels": {
+        "intake": "agent-intake",
+        "ready": "agent-ready",
+        "taken": "agent-taken",
+        "queued": "queued-for-ci",
+        "nightlyFailure": "nightly-ci-failure",
+    },
     "project": None,
     "ci": {
         "workflow": ".github/workflows/ci.yml",
@@ -132,6 +138,14 @@ class Gh:
 
     def graphql(self, query: str, **variables: Any) -> dict[str, Any]:
         return dict(self.api("graphql", {"query": query, "variables": variables})["data"])
+
+    def set_draft(self, number: int, draft: bool) -> None:
+        """Mark a PR draft or ready for review with the native `gh pr ready` command."""
+        args = ["gh", "pr", "ready", str(number), "--repo", self.repo, *(["--undo"] if draft else [])]
+        result = subprocess.run(args, text=True, capture_output=True, timeout=60, check=False)
+        if result.returncode:
+            state = "draft" if draft else "ready"
+            raise BlockedError(f"Marking PR #{number} {state} failed (exit {result.returncode}); state is unconfirmed")
 
     def comments(self, number: int) -> list[dict[str, Any]]:
         found: list[dict[str, Any]] = []

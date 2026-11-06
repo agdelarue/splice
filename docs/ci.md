@@ -3,11 +3,43 @@
 The kit uses ordinary GitHub Actions with no custom actions or external services. It works on any runner: the
 template defaults to `runs-on: ubuntu-latest`; change `runs-on` to use self-hosted or larger runners.
 
+## PR CI queue
+
+Only one open PR to the default branch runs CI at a time, so PR runs never overlap or compete for runners.
+Ready-to-validate PRs wait as **drafts labeled `queued-for-ci`**, oldest first. Draft events allocate no CI jobs;
+marking a PR ready starts its checks.
+
+```mermaid
+flowchart LR
+    O["Open PR as draft<br/>+ queued-for-ci"] --> W["wait-turn<br/>read-only"]
+    W -->|"PR ahead"| W
+    W -->|"your turn"| U["Merge default<br/>branch, push"]
+    U --> M["mark-ready"]
+    M -->|"waiting / yielded"| W
+    M -->|"ready"| C["CI runs"]
+    C -->|"green"| P["premerge →<br/>merge → unlabel"]
+    C -->|"red"| R["Unlabel, back to draft,<br/>repair, relabel"]
+    R --> W
+```
+
+| Rule | Detail |
+|---|---|
+| Who holds the turn | Any open non-draft PR to the default branch, regardless of age or label. Otherwise the oldest draft labeled `queued-for-ci`, by first-opened time (PR number breaks ties). Unlabeled drafts are outside the queue. |
+| Waiting | `sdlc_ci.py wait-turn --pr N` only reads GitHub. It prints `waiting for PR #X` when the PR ahead changes and returns when two reads a few seconds apart both grant the turn. |
+| Becoming ready | Only `sdlc_ci.py mark-ready --pr N --ref SHA`. It waits, bounded, for GitHub to show the pushed head and its finished draft run; re-checks the turn; marks ready; then checks twice that no older PR went non-draft. If one did, it returns to draft (label kept), cancels its own ready run and reports `yielded` (exit 3). Any failure after marking ready also returns to draft. |
+| CI red | The Lead removes the label **before** returning to draft, freeing the turn during rework, and relabels when the fix is ready. Its first-opened age is kept. |
+| Done | After merge, or if the PR closes unmerged, the label is removed. It is the only queue artifact on GitHub. |
+| Stuck holder | The human resumes its Lead or returns that PR to draft. Offline runners pause the line. No stuck-PR timer, priority override or docs-only bypass. |
+
+The queue is cooperative: it relies on Leads following it, not on a GitHub lock. A human who marks a PR ready
+directly takes the turn, and queued PRs wait behind it. Nightly and release validation call `ci.yml` directly and
+never queue.
+
 ## Pipeline
 
 ```mermaid
 flowchart LR
-    PR["pull_request to default branch"] --> S["CI scope: classify full base...head diff"]
+    PR["non-draft PR to default branch"] --> S["CI scope: classify full base...head diff"]
     S --> J1["suite jobs (if selected)"]
     S --> J2["..."]
     J1 --> G["CI gate (always runs)"]
@@ -17,9 +49,10 @@ flowchart LR
 
 | Job | Behavior |
 |---|---|
+| Triggers | `pull_request` types `opened`, `synchronize`, `reopened`, `ready_for_review`. On drafts, `scope` and `CI gate` skip, so every dependent job skips without allocating a runner. |
 | `CI scope` | `sdlc_ci.py scope` maps every changed path (both sides of renames) to an area and outputs the selected suites, candidate and base. |
 | Suite jobs | Run when their suite is selected: `if: contains(fromJSON(needs.scope.outputs.suites), '<suite>')`. |
-| `CI gate` | `if: always()`. `sdlc_ci.py aggregate` fails unless `scope` and every job of every selected suite succeeded. A selected job that was skipped, canceled, failed or missing blocks. It also fails if a configured job is not in its `needs`. |
+| `CI gate` | `if: always()` on non-drafts. `sdlc_ci.py aggregate` fails unless `scope` and every job of every selected suite succeeded. A selected job that was skipped, canceled, failed or missing blocks. It also fails if a configured job is not in its `needs`. |
 
 Protect the default branch with the single required check **CI gate**. Individual jobs come and go with scope;
 the gate's name stays stable.
@@ -78,6 +111,16 @@ the issue. A moved default branch means updating the branch and waiting for fres
    notes. An existing tag on another commit is never moved.
 
 Later merges never retarget a selected candidate.
+
+## Nightly full CI
+
+`nightly.yml` runs once a day on the default branch head, skipping a commit that the last successful nightly run
+already covered (`daily-candidate`). It calls `ci.yml` with every suite, including release-only ones.
+
+A failed nightly run (never a successful, skipped or cancelled one) opens `[CI] Nightly full CI failed`, labeled
+`nightly-ci-failure`, `bug` and `agent-intake`, with the run link, tested commit and failed jobs. If that issue is
+already open, it adds a comment instead. Only that final job has `issues: write`. Triage: fix runner or
+infrastructure faults directly; turn a real regression into a work contract for a Lead.
 
 ## Why not label-based skips
 

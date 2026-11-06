@@ -6,7 +6,9 @@
   "labels": {
     "intake": "agent-intake",
     "ready": "agent-ready",
-    "taken": "agent-taken"
+    "taken": "agent-taken",
+    "queued": "queued-for-ci",
+    "nightlyFailure": "nightly-ci-failure"
   },
   "project": null,
   "ci": {

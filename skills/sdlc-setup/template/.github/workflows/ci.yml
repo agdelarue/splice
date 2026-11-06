@@ -5,6 +5,8 @@ run-name: "CI ${{ github.event.pull_request.number || 'release' }} ${{ github.ev
 on:
   pull_request:
     branches: [{{DEFAULT_BRANCH}}]
+    # Drafts wait in the PR CI queue; ready_for_review starts the checks.
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
     inputs:
       ref:
@@ -26,6 +28,8 @@ concurrency:
 jobs:
   scope:
     name: CI scope
+    # Draft events allocate no CI jobs: scope and gate skip, so every dependent job skips too.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -63,7 +67,7 @@ jobs:
 
   gate:
     name: CI gate
-    if: always()
+    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     needs: [scope, test]
     runs-on: ubuntu-latest
     timeout-minutes: 5

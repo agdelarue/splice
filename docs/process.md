@@ -101,9 +101,15 @@ parents never dispatch. Failed creation clears the reservation only once it is c
 3. Evaluate every required gate against the exact candidate (`sdlc-delivery-gates`).
 4. Evidence-only work: record criterion-level evidence and the verdict on the issue, close it and set
    **Completed**.
-5. Repository changes: open the closing PR non-interactively and set **Merging**. Watch CI with `gh run watch`,
-   repair on the same branch, run `sdlc_ci.py premerge`, squash-merge, verify closure and set **Completed**.
-6. Send the Assistant an explicit completion report with evidence links.
+5. Repository changes: open the closing PR as a draft labeled `queued-for-ci` and set **Merging**. Wait for the
+   turn in the [PR CI queue](ci.md#pr-ci-queue), mark ready with `sdlc_ci.py mark-ready`, watch CI with
+   `gh run watch`, and on red release the turn and repair on the same branch. On green, run `sdlc_ci.py premerge`,
+   squash-merge, remove the label, verify closure and set **Completed**.
+6. Send the Assistant an explicit completion report with evidence links, then rename the Lead chat to
+   `DONE #<issue>` as the very last step, so you know it can be deleted.
+
+Queue status lines, timing and progress stay in the Lead's chat. The issue receives only amendments, decisions,
+blockers, Needs-input context and the final acceptance evidence.
 
 When a human decision is needed: set **Needs input**, message the Assistant with the Lead link, then immediately
 open the native question. The human answers in the Lead's conversation.

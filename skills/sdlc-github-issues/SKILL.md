@@ -22,8 +22,16 @@ gh api repos/owner/repo/issues/123/dependencies/blocked_by
 python3 .github/agentic-sdlc/scripts/sdlc_status.py get --issue 123
 ```
 
-Read the selected issue before its history; fetch specific comments only when needed. A milestone is release
-membership, not readiness. Closed as duplicate or not planned does not prove an outcome was delivered.
+Read the selected issue before its history; fetch a specific amendment, decision or evidence comment only when
+needed. A milestone is release membership, not readiness. Closed as duplicate or not planned does not prove an
+outcome was delivered.
+
+## What goes on an issue
+
+Issue comments are limited to contract amendments, decisions and blockers, Needs-input context and final
+acceptance evidence: criterion verdicts with PR, CI run and premerge links. Execution timing and sequence (CI
+queue waits, turns and order, work periods, durations, progress narration) stay in the Lead's chat and
+completion message, never on issues.
 
 ## Create or amend work (Project Assistant only)
 

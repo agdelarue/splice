@@ -1,47 +1,98 @@
 ---
 name: sdlc-pull-request-delivery
-description: "Open the closing PR, supervise CI on GitHub Actions with gh run watch, repair failures on the same branch, run the premerge check against the current default branch, squash-merge with an authored message, and validate or publish an exact release commit. Use when a Delivery Lead has repository changes to integrate."
+description: "Open the closing PR as a queued draft, wait for its turn in the PR CI queue, mark it ready, supervise CI with gh run watch, repair failures on the same branch, run the premerge check, squash-merge with an authored message, and validate or publish an exact release commit. Use when a Delivery Lead has repository changes to integrate."
 ---
 
 # Pull Request Delivery
 
-Settings come from `.github/agentic-sdlc/config.json` (`defaultBranch`, `ci.workflow`, `ci.gateJob`). Derive
+Settings come from `.github/agentic-sdlc/config.json` (`defaultBranch`, `labels.queued`, `ci.workflow`, `ci.gateJob`). Derive
 `owner/repo` from `git remote get-url origin`.
 
-## Open the PR
+## Open the PR as a queued draft
 
 - Commit on your issue branch. Commit messages: conventional type and a short imperative subject; no pasted
   terminal output, secrets or personal identifiers.
-- Create the PR yourself, non-interactively. Never use a form to ask the human to create or update it:
+- Create the PR yourself, non-interactively, **as a draft labeled `queued-for-ci`** (label from
+  `labels.queued` in the config). Never use a form to ask the human to create or update it:
 
   ```bash
-  gh pr create --repo owner/repo --base <defaultBranch> --head <branch> \
-    --title "<concise outcome>" --body-file /tmp/pr-body.md
+  gh pr create --repo owner/repo --base <defaultBranch> --head <branch> --draft \
+    --label queued-for-ci --title "<concise outcome>" --body-file /tmp/pr-body.md
   ```
 
   The body has **Summary** and **Changes** authored from the actual diff (not concatenated commit messages) and
   `Closes #<N>` for exactly your assigned issue. For a merge that intentionally must not close it yet, use
   `Refs #<N>` on its own line.
-- Immediately set **Merging**:
+- Immediately set **Merging**; draft waiting and rework never return the issue to Running:
   `python3 .github/agentic-sdlc/scripts/sdlc_status.py set --issue <N> --status Merging`.
-- A draft PR is fine early. Mark it ready only after the required delivery gates pass.
 
-## Supervise CI
+## PR CI queue
 
-CI on GitHub Actions classifies the full base-to-head diff into suites, and the stable `CI gate` job fails if any selected
-job is missing, failed, canceled or skipped. No label can waive it.
+Only one open PR to the default branch is non-draft at a time, so CI runs never overlap. Ready-to-validate PRs
+wait as labeled drafts, oldest first by first-opened time. Unlabeled drafts are outside the queue; any non-draft
+PR holds the turn regardless of age or label. Draft events allocate no CI jobs. Nightly and release validation
+are separate and never queue.
 
-```bash
-gh run list --repo owner/repo --workflow ci.yml --branch <branch> --limit 1 --json databaseId,headSha,status
-gh run watch <run-id> --repo owner/repo --exit-status
-```
+1. **Wait for your turn** (read-only):
 
-- Watch the run for the current head only, within your owning session. Completion returns to you; there is no
-  separate repair persona or observer.
-- On failure, read the failed job logs (`gh run view <run-id> --repo owner/repo --log-failed`), fix on the same
-  branch and PR, push, and watch the new run. Ignore results for obsolete heads.
-- A watch window expiring is not permission to cancel a healthy run. Diagnose suspected hangs from evidence, not
-  elapsed time.
+   ```bash
+   python3 .github/agentic-sdlc/scripts/sdlc_ci.py wait-turn --pr <PR>
+   ```
+
+   It prints `waiting for PR #X` whenever the PR ahead changes, and returns when two reads a few seconds apart
+   both show no non-draft PR and yours as the oldest labeled draft. Post a status line (below) for each change.
+2. **On your turn**, merge the current default branch into your branch, finish any resulting corrections while
+   still draft, push, then mark ready **only** through:
+
+   ```bash
+   python3 .github/agentic-sdlc/scripts/sdlc_ci.py mark-ready --pr <PR> --ref "$(git rev-parse HEAD)"
+   ```
+
+   Never run `gh pr ready` directly. It waits, bounded, until GitHub shows the pushed head and its finished draft
+   run, re-checks the turn, marks ready, then checks twice that no older PR went non-draft meanwhile.
+
+   | Exit | Meaning | Next |
+   |---|---|---|
+   | 0 `ready` | Your CI is starting | Find the current-head run and watch it |
+   | 3 `waiting` | Turn lost before marking ready; still draft | Back to step 1 |
+   | 3 `yielded` | An older PR went non-draft; back to draft, label kept, your ready run cancelled | Back to step 1 |
+   | 2 | Clear failure, such as the head never registering; left or returned to draft | Read the message; retry or ask |
+
+3. **Watch the run** for the current head only, in your own session:
+
+   ```bash
+   gh run list --repo owner/repo --workflow ci.yml --branch <branch> --limit 1 --json databaseId,headSha,status
+   gh run watch <run-id> --repo owner/repo --exit-status
+   ```
+
+   CI classifies the full base-to-head diff into suites; the stable `CI gate` fails if any selected job is
+   missing, failed, canceled or skipped. No label can waive it. A watch window expiring is not permission to
+   cancel a healthy run.
+4. **CI red**: remove `queued-for-ci` **first**, then return the PR to draft (`gh pr ready <PR> --undo`). That
+   frees the turn at once. Read the failed logs (`gh run view <run-id> --log-failed`), repair on the same branch
+   and PR, then add the label back and return to step 1. Your first-opened age is kept.
+5. **Stale or cancelled run** (not a CI failure): cancel any of your runs still in progress, return to draft with
+   the label kept, and rerun `mark-ready` for the current head.
+6. **CI green**: run premerge (below), merge, then remove `queued-for-ci`. A PR that closes unmerged also loses
+   the label; no closed PR keeps it.
+
+Never change another PR. A stopped holder is resolved by the human resuming its Lead or returning that PR to
+draft; offline runners pause the line. There are no stuck-PR timers, priority overrides or docs-only bypasses.
+
+### Status lines in your chat
+
+Post one line on every queue state change, in your chat only, never on the issue:
+
+| State change | Chat line |
+|---|---|
+| Opened or rework ready, PR ahead | `PR #N: draft, waiting for CI turn behind PR #X.` |
+| Opened or rework ready, nobody ahead | `PR #N: draft, waiting for CI turn; no PR ahead.` |
+| Turn starts | `PR #N: ready, in CI (run R).` |
+| CI red | `PR #N: CI failed, back to draft, rework starting.` |
+| CI green | `PR #N: CI passed, merging.` |
+| Merged | `PR #N: merged.` |
+
+Acceptance evidence cites the passing current-head CI run and the premerge result, never queue order or waits.
 
 ## Premerge
 
@@ -55,7 +106,7 @@ It checks that the PR is open, not a draft and same-repository; that the run is 
 and its recorded base equals the current default branch head; that the `CI gate` succeeded; that the PR closes only
 the assigned issue (or carries `Refs #N`); and that the issue contract validates. It then records a keyed
 `ci-premerge` comment on the issue. If the default branch moved, update the branch (merge or rebase per
-repository policy), wait for fresh CI and rerun premerge.
+repository policy), push, and take the queue again from step 2 (`mark-ready`) for fresh CI, then rerun premerge.
 
 ## Merge
 

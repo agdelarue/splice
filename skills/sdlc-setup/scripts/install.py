@@ -35,6 +35,7 @@ SEEDED = (
     KIT / "config.json",
     Path(".github/workflows/ci.yml"),
     Path(".github/workflows/release.yml"),
+    Path(".github/workflows/nightly.yml"),
     Path(".github/ISSUE_TEMPLATE/work.yml"),
     Path(".github/pull_request_template.md"),
     Path(".github/copilot/settings.json"),
@@ -281,7 +282,8 @@ def doctor(target: Path) -> int:
             timeout=30,
             check=False,
         )
-        wanted = set((config.get("labels") or {"a": "agent-intake", "b": "agent-ready", "c": "agent-taken"}).values())
+        defaults = ("agent-intake", "agent-ready", "agent-taken", "queued-for-ci", "nightly-ci-failure")
+        wanted = set((config.get("labels") or dict(enumerate(defaults))).values())
         present = {label["name"] for label in json.loads(labels.stdout or "[]")} if labels.returncode == 0 else set()
         missing = sorted(wanted - present)
         checks.append(("labels", not missing, "present" if not missing else f"missing: {', '.join(missing)}"))

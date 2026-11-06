@@ -1,0 +1,61 @@
+name: Nightly full CI
+
+on:
+  schedule:
+    # Once a day; adjust to your quiet hours (UTC).
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-full-ci
+  cancel-in-progress: false
+
+jobs:
+  select:
+    if: github.ref == 'refs/heads/{{DEFAULT_BRANCH}}'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      candidate: ${{ steps.select.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Select the default branch head unless the last successful nightly run covered it
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ github.sha }}
+        run: python3 .github/agentic-sdlc/scripts/sdlc_ci.py daily-candidate --ref "$CANDIDATE" --workflow nightly.yml
+  validate:
+    needs: select
+    if: needs.select.outputs.candidate != ''
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.select.outputs.candidate }}
+  report-failure:
+    name: Report nightly failure
+    needs: [select, validate]
+    # Failed runs only; never on success, skip or cancellation.
+    if: failure() && !cancelled()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Open or update the nightly failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED: ${{ needs.select.outputs.candidate || github.sha }}
+        run: >-
+          python3 .github/agentic-sdlc/scripts/sdlc_ci.py nightly-failure
+          --ref "$TESTED" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"

@@ -53,7 +53,7 @@ from a conversation to merged, verified outcomes.
 - Requests live in chat history, then vanish
 - One agent juggles several changes in one checkout
 - "Done" means the model stopped talking
-- CI is optional, merges race, `main` drifts
+- CI is optional, runs overlap, merges race, `main` drifts
 - Questions get answered by guesswork
 - Stale branches and worktrees pile up
 
@@ -334,6 +334,14 @@ Rework stays on the **same issue** and resumes the **same owner**; a new outcome
 
 ---
 
+## PR CI queue: one PR in CI at a time
+
+![diagram](deck/diagrams/17-queue.svg)
+
+Ready-to-validate PRs wait as **drafts labeled `queued-for-ci`**, oldest first; drafts allocate no CI jobs. `mark-ready` is the only way in, and yields if an older PR got there first. On red, the Lead frees the turn **before** repairing. Queue status stays in the Lead's chat, never on the issue.
+
+---
+
 ## Premerge: tested against the main you merge into
 
 ![diagram](deck/diagrams/10-premerge.svg)
@@ -377,6 +385,8 @@ Previews by default · one sweep at a time · stops if GitHub is unreachable · 
 ## Releases: exact commits, full validation
 
 ![diagram](deck/diagrams/14-release.svg)
+
+A nightly run validates the latest `main` with every suite; a failure opens a triage issue.
 
 `gh workflow run release.yml -f commit=<sha> -f tag=v1.2.3` · later merges never retarget X · an empty tag validates only · existing tags never move.
 

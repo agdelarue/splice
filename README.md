@@ -13,7 +13,7 @@ it is always available to you.
 | Requests live in chat history and get lost | Every piece of work is a recorded GitHub issue contract |
 | One agent juggles several changes in one checkout | One owner, one worktree and one branch per issue, in parallel |
 | "Done" means the model stopped talking | Done means the required gates passed, with evidence |
-| CI is optional and merges race | A stable `CI gate` and a premerge check against the current default branch |
+| CI is optional, runs overlap and merges race | A PR CI queue (one PR in CI at a time), a stable `CI gate` and a premerge check against the current default branch |
 | You chase agents for status | The Assistant reports outcomes; Leads ask you only for real decisions |
 | Stale branches and worktrees pile up | A guarded sweep removes finished work automatically |
 
@@ -57,7 +57,7 @@ Learn more:
 | Agent | `Project Assistant` (`com.github.copilot/agents/`) |
 | Role | **Delivery Lead**: a standard agent session that loads the `sdlc-delivery-lead` skill |
 | Skills | `sdlc-delivery-lead`, `sdlc-github-issues`, `sdlc-delivery-gates`, `sdlc-pull-request-delivery`, `sdlc-problem-framing`, `sdlc-product-authority`, `sdlc-local-command`, `sdlc-setup` (`skills/`) |
-| Repository kit | Installed into each repository by `sdlc-setup`: work-contract issue form, CI with a stable `CI gate`, exact-commit release workflow, PR template, Copilot instructions block, and stdlib-only scripts for contracts, lanes, CI scope/premerge and cleanup |
+| Repository kit | Installed into each repository by `sdlc-setup`: work-contract issue form, CI with a stable `CI gate` and a PR queue, nightly full CI with failure triage, exact-commit release workflow, PR template, Copilot instructions block, and stdlib-only scripts for contracts, lanes, CI scope/premerge and cleanup |
 | GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset |
 
 ## How it's built
@@ -84,6 +84,7 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 | **Orchestration and parallelism** | Delegation to owners | `create_session`: one visible chat per Lead | — |
 | | Coordination | `send_message`, `get_session_context`, `list_sessions` | — |
 | | Status and ownership | — | Project Status field; labels |
+| | Serialized PR CI | — | Draft PRs (no CI jobs) and the `queued-for-ci` label; `ready_for_review` starts checks |
 | **Isolation** | Source isolation | Per-session Git worktree | One branch per issue |
 | | Execution safety | Tool permissions, approval prompts, sandboxing where available | Least-privilege workflow tokens |
 | **Execution** | Making changes | Edit, search and terminal tools; GitHub MCP tools | `gh` CLI, REST and GraphQL APIs |
@@ -95,6 +96,7 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 | **Integration and release** | Change proposal | — | Pull requests with closing keywords (`Closes #N`) |
 | | Merge | — | Squash merge |
 | | Release | — | Manually started workflow, exact-commit tags, Releases with generated notes |
+| | Nightly full validation | — | Scheduled workflow; failures open a triage issue |
 | **Lifecycle hygiene** | Knowing what is done | — | Issue state and Project lane |
 | | Removing finished work | — | Remote branch deletion (worktrees removed locally by a Git hook) |
 | **Limits** | Model and usage | Model selection; harness-enforced limits | Workflow timeouts and concurrency groups |
@@ -105,14 +107,14 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 | Category | What the plugin adds |
 |---|---|
 | **Human control** | Role authority (Assistant, Lead); an Assistant that never blocks on sub-agents; `sdlc-problem-framing` turns choices into outcome-shaped decisions |
-| **Memory and context** | The eight-section work contract; managed instructions block; keyed records such as `ci-premerge` |
+| **Memory and context** | The eight-section work contract; managed instructions block; keyed records such as `ci-premerge`; issues hold decisions and evidence, chats hold timing and progress |
 | **Planning** | `sdlc_contract.py` structure check; readiness and dependency rules in `sdlc-github-issues` |
-| **Orchestration and parallelism** | Dispatch procedure (reserve, start the Lead, bind its branch); lane writer rules; `sdlc_status.py` with readback |
+| **Orchestration and parallelism** | Dispatch procedure (reserve, start the Lead, bind its branch); lane writer rules; `sdlc_status.py` with readback; PR CI queue (`sdlc_ci.py wait-turn` / `mark-ready`) |
 | **Isolation** | One owner and one writer per issue; real-data and shared-environment rules |
 | **Agentic gates** | `sdlc-delivery-gates`: gate rows, exact-subject evidence, independent judgment, no weakening mid-attempt |
 | **Hard gates** | `ci.yml` scope → suites → `CI gate` (`sdlc_ci.py`); premerge check against the current default branch; ruleset setup |
-| **Integration and release** | `sdlc-pull-request-delivery` procedure; `release.yml` exact-commit validation and publication |
-| **Lifecycle hygiene** | `sdlc_clean.py` guarded sweep, triggered by a `post-checkout` hook |
+| **Integration and release** | `sdlc-pull-request-delivery` procedure; `release.yml` exact-commit validation and publication; `nightly.yml` with failure triage |
+| **Lifecycle hygiene** | `sdlc_clean.py` guarded sweep, triggered by a `post-checkout` hook; finished Lead chats renamed `DONE #<issue>` |
 | **Distribution** | `sdlc-setup`: installer, GitHub setup and readiness check |
 
 ### Design choices

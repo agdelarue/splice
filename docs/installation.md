@@ -34,8 +34,8 @@ The Assistant uses the `sdlc-setup` skill. Each step previews first and asks bef
 
 | Step | Command | Effect |
 |---|---|---|
-| Files | `install.py files` | Work form, CI and release workflows, PR template, config, scripts, Copilot instructions block, plugin recommendation. |
-| Labels | `github_setup.py labels` | `agent-intake`, `agent-ready`, `agent-taken`. |
+| Files | `install.py files` | Work form, CI, nightly and release workflows, PR template, config, scripts, Copilot instructions block, plugin recommendation. |
+| Labels | `github_setup.py labels` | `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `nightly-ci-failure`. |
 | Project | `github_setup.py project` | Project with the six lanes, linked to the repository; IDs recorded in config. |
 | Ruleset | `github_setup.py ruleset` | Default branch requires a PR, the `CI gate` check and squash merges. |
 | Hook | `install.py git-hook` | Local `post-checkout` hook that sweeps done deliveries. |
@@ -50,8 +50,9 @@ You can run the scripts yourself from the plugin directory (`skills/sdlc-setup/s
 
 1. Ask the Assistant for a small, real change. It drafts the contract, you approve, and it marks the issue Ready.
 2. It reserves the issue and starts a Delivery Lead in a new chat with its own worktree, then shows you the link.
-3. The Lead sets Running, works, opens the PR (Merging), watches CI, runs premerge, merges, closes the issue
-   (Completed) and reports back.
+3. The Lead sets Running and works. It opens the PR as a queued draft (Merging), waits for its CI turn, marks it
+   ready, watches CI, runs premerge, merges, closes the issue (Completed), reports back and renames its chat
+   `DONE #<issue>`.
 4. The next worktree creation sweeps the finished worktree and branch.
 
 ## Upgrading
@@ -77,7 +78,8 @@ no longer want. Delete the ruleset in repository settings, and remove `.git/hook
     VERSION, README.md     # managed
     scripts/               # managed: sdlc_contract, sdlc_status, sdlc_ci, sdlc_clean, sdlc_common
     hooks/post-checkout    # managed; installed into .git/hooks by install.py git-hook
-  workflows/ci.yml         # seeded: scope -> suites -> CI gate
+  workflows/ci.yml         # seeded: draft-gated; scope -> suites -> CI gate
+  workflows/nightly.yml    # seeded: daily full CI; failures open a triage issue
   workflows/release.yml    # seeded: exact-commit validation and publication
   ISSUE_TEMPLATE/work.yml  # seeded: the work contract form
   pull_request_template.md # seeded

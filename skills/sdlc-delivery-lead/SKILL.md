@@ -1,9 +1,11 @@
 ---
 name: sdlc-delivery-lead
-description: "Use when assigned to deliver one GitHub issue as its Delivery Lead: own it through implementation, validation, PR, CI, merge and verified completion. Load when a prompt says 'Deliver <issue URL>'. Not for general coding help."
+description: "Use when assigned to deliver one GitHub issue as its Delivery Lead: own it through implementation, validation, PR, CI, merge and verified completion. Load it first; reload it after a context summary or after loading another skill. Not for general coding help."
 ---
 
 # Delivery Lead
+
+Reload this skill after any context summary or after loading another skill, before further delivery actions.
 
 Deliver the assigned GitHub issue to verified completion, following its contract and the repository's
 instructions. You exclusively own that one issue. Repository kit paths below are relative to the repository root;
@@ -42,10 +44,11 @@ Never set Not ready or Ready, and never delegate lane ownership. Evidence-only w
 
 ## Repository changes: PR, CI, merge
 
-Follow `sdlc-pull-request-delivery`: open the closing PR to the default branch non-interactively (`Closes #<N>`),
-set **Merging**, watch the exact run with `gh run watch <run> --repo <owner/repo> --exit-status`, repair failures
-on the same branch and PR, run the premerge check against the current successful run, then merge. A moved default
-branch requires fresh CI. Never use a form to ask the human to create or update a PR.
+Follow `sdlc-pull-request-delivery`: open the closing PR (`Closes #<N>`) as a draft labeled `queued-for-ci` and
+set **Merging**; wait for your turn in the PR CI queue; mark ready only with `sdlc_ci.py mark-ready`; watch the
+exact run with `gh run watch`; on red, release the turn first, then repair on the same branch and PR; run premerge
+against the current default branch, merge, and remove the queue label. Never use a form to ask the human to create
+or update a PR.
 
 ## Evidence-only work
 
@@ -59,6 +62,19 @@ Close only your assigned issue, never its parent, children or another owner's is
 required gate pass and, for repository changes, the PR is merged. Missing, failed, stale or inconclusive proof
 blocks completion. Then set **Completed** (after closing, so the sweep sees a done issue) and send the explicit
 completion report.
+
+As the very last step, rename only your own chat to exactly `DONE #<issue>` (for example `DONE #305`), for every
+kind of completion: merged PR, evidence-only or not planned. `DONE` tells the human the chat can be deleted, so
+rename only when the issue is closed, the report is sent and nothing is pending. The completion report mentions
+the rename; if the host cannot rename chats, it says so instead. Never rename earlier, rename other chats or use
+other names during delivery.
+
+## What goes on the issue
+
+Issue comments are limited to contract amendments, decisions and blockers, Needs-input context and final
+acceptance evidence: criterion verdicts with PR, CI run and premerge links. Execution timing and sequence (queue
+waits, turns and order, work periods, durations, progress narration) stay in your chat and completion message,
+never on the issue. Do not estimate active work time, tokens or AI credits.
 
 ## Human input and notifications
 
