@@ -8,10 +8,12 @@ hosted CI, merge and verified completion. **Task Agents** handle bounded side wo
 Everything runs on what you already have: VS Code with Copilot, GitHub issues, Projects, rulesets and Actions on
 GitHub-hosted runners. There is no extra service, scheduler or database.
 
-## Built on what's already there
+## Architecture: native capabilities, thin process layer
 
-Almost every SDLC responsibility is already covered by a native feature of the Copilot harness or GitHub. The
-plugin only adds a thin layer of process on top.
+Each SDLC responsibility is delegated to a native capability of the GitHub Copilot harness or GitHub. The plugin
+contributes only the process layer that binds them together.
+
+### Native capability map
 
 | Responsibility | GitHub Copilot harness | GitHub |
 |---|---|---|
@@ -40,7 +42,7 @@ plugin only adds a thin layer of process on top.
 | Model and usage limits | Model selection and harness-enforced limits | — |
 | Distribution of the process | Agent plugins: install, update, marketplace | Private repository hosts the plugin; `.github/copilot/settings.json` recommends it |
 
-The thin layer on top:
+### Process layer
 
 | Layer | Adds |
 |---|---|
