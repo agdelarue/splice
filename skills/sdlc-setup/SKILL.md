@@ -1,6 +1,6 @@
 ---
 name: sdlc-setup
-description: "Install, upgrade or verify the agentic-sdlc repository kit in a Git repository: work-contract form, hosted CI with the CI gate, release workflow, delivery scripts, managed Copilot instructions, agent labels, the delivery-lane Project, the default-branch ruleset and the local cleanup hook. Use when a repository lacks .github/agentic-sdlc/config.json, when upgrading the plugin, or when asked to set up agentic delivery."
+description: "Install, upgrade or verify the agentic-sdlc repository kit in a Git repository: work-contract form, CI on GitHub Actions with the CI gate, release workflow, delivery scripts, managed Copilot instructions, agent labels, the delivery-lane Project, the default-branch ruleset and the local cleanup hook. Use when a repository lacks .github/agentic-sdlc/config.json, when upgrading the plugin, or when asked to set up agentic delivery."
 ---
 
 # SDLC Setup

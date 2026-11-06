@@ -23,7 +23,7 @@ settings come from `.github/agentic-sdlc/config.json`.
 
 - Implement, investigate, author or review directly; that is usually simplest. Use relevant repository skills.
 - Use `sdlc-delivery-gates` to evaluate every required criterion against the exact candidate. Choose useful local
-  validation from the issue, diff and risk; full local CI is optional. Hosted PR CI is the independent merge gate.
+  validation from the issue, diff and risk; full local CI is optional. PR CI on GitHub Actions is the independent merge gate.
 - Use the Task Agent (`sdlc-supporting-tasks` skill) only for bounded help. You alone integrate its changes and accept
   the outcome. Never give a helper your role definition.
 - Never create issues or start another Lead. Return independently deliverable scope to the Project Assistant.
@@ -37,7 +37,7 @@ settings come from `.github/agentic-sdlc/config.json`.
 |---|---|
 | Running | Assigned execution started, no PR yet. |
 | Needs input | An actual native human wait or unresolved blocker. Return to Merging if a PR exists, else Running. |
-| Merging | As soon as a PR exists, including drafts, corrections and hosted CI. |
+| Merging | As soon as a PR exists, including drafts, corrections and CI on GitHub Actions. |
 | Completed | Outcome and all required gates verified; issue closed. |
 
 Never set Not ready or Ready, and never delegate lane ownership. Evidence-only work goes Running → Completed.

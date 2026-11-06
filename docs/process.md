@@ -16,7 +16,7 @@ flowchart TD
     L -->|"needs input"| H
     L --> G{"Repository changes?"}
     G -->|"no"| E["Evidence + verdict on the issue"]
-    G -->|"yes"| P["Closing PR -> hosted CI -> CI gate -> premerge -> squash merge"]
+    G -->|"yes"| P["Closing PR -> CI -> CI gate -> premerge -> squash merge"]
     E --> C["Issue closed, lane Completed"]
     P --> C
     C -->|"completion report"| A

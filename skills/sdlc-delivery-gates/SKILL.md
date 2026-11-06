@@ -50,7 +50,7 @@ Optionally evaluate declared results with `evaluate_gates` / `evaluate_completio
 ## Validation ownership
 
 - The issue-owning Lead chooses local validation from the issue, diff and risk, and records rationale and results.
-  Full local CI is optional. Hosted PR CI is the merge gate.
+  Full local CI is optional. PR CI on GitHub Actions is the merge gate.
 - Supporting helpers run only scoped unit checks.
 - Rework reruns failed or invalidated checks and reuses unaffected exact-input evidence.
 - Documentation-only changes use document checks, not full application CI.

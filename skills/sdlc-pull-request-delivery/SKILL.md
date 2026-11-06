@@ -1,6 +1,6 @@
 ---
 name: sdlc-pull-request-delivery
-description: "Open the closing PR, supervise hosted CI with gh run watch, repair failures on the same branch, run the premerge check against the current default branch, squash-merge with an authored message, and validate or publish an exact release commit. Use when a Delivery Lead has repository changes to integrate."
+description: "Open the closing PR, supervise CI on GitHub Actions with gh run watch, repair failures on the same branch, run the premerge check against the current default branch, squash-merge with an authored message, and validate or publish an exact release commit. Use when a Delivery Lead has repository changes to integrate."
 ---
 
 # Pull Request Delivery
@@ -28,7 +28,7 @@ Settings come from `.github/agentic-sdlc/config.json` (`defaultBranch`, `ci.work
 
 ## Supervise CI
 
-Hosted CI classifies the full base-to-head diff into suites, and the stable `CI gate` job fails if any selected
+CI on GitHub Actions classifies the full base-to-head diff into suites, and the stable `CI gate` job fails if any selected
 job is missing, failed, canceled or skipped. No label can waive it.
 
 ```bash

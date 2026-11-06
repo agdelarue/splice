@@ -3,10 +3,10 @@
 A GitHub Copilot agent plugin for **supervised agentic delivery on GitHub**. You talk to a **Project Assistant**.
 It turns requests into GitHub issue contracts and starts one **Delivery Lead** per selected issue, each in its
 own visible chat and Git worktree. A Lead owns its issue end to end: implementation, validation, the closing PR,
-hosted CI, merge and verified completion. **Task Agents** handle bounded side work for either.
+CI on GitHub Actions, merge and verified completion. **Task Agents** handle bounded side work for either.
 
-Everything runs on what you already have: VS Code with Copilot, GitHub issues, Projects, rulesets and Actions on
-GitHub-hosted runners. There is no extra service, scheduler or database.
+Everything runs on what you already have: VS Code with Copilot, GitHub issues, Projects, rulesets and GitHub Actions
+on whichever runners you use. There is no extra service, scheduler or database.
 
 ## Architecture: native capabilities, thin process layer
 
@@ -34,7 +34,7 @@ contributes only the process layer that binds them together.
 | Doing the work | Built-in edit, search and terminal tools; GitHub MCP tools | `gh` CLI, REST and GraphQL APIs |
 | Change proposal and review | — | Pull requests with closing keywords (`Closes #N`) |
 | Local validation | Terminal runs the repository's own tests | — |
-| Hosted validation | Lead watches the run (`gh run watch`) | Actions on hosted runners, the `CI gate` check |
+| CI validation | Lead watches the run (`gh run watch`) | GitHub Actions on your CI runners, the `CI gate` check |
 | Merge protection | — | Ruleset: PR required, `CI gate`, up-to-date branch, squash only, no force push |
 | Evidence and audit trail | Session transcripts | Issue comments, PR checks, commit history |
 | Releases | — | Manually started workflow, exact-commit tags, Releases with generated notes |

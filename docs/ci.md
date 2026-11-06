@@ -1,7 +1,7 @@
 # CI
 
-The kit uses ordinary GitHub Actions on GitHub-hosted `ubuntu-latest` runners. There are no self-hosted runners,
-custom actions or external services.
+The kit uses ordinary GitHub Actions with no custom actions or external services. It works on any runner: the
+template defaults to `runs-on: ubuntu-latest`; change `runs-on` to use self-hosted or larger runners.
 
 ## Pipeline
 

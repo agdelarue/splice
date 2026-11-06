@@ -10,7 +10,7 @@
   "plugins": [
     {
       "name": "agentic-sdlc",
-      "description": "Project Assistant, Delivery Lead and Task Agent roles with GitHub issue contracts, hosted CI gates and a safe delivery-resource sweep.",
+      "description": "Project Assistant, Delivery Lead and Task Agent roles with GitHub issue contracts, a GitHub Actions CI gate and a safe delivery-resource sweep.",
       "version": "0.1.0",
       "source": "./"
     }

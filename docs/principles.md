@@ -53,7 +53,7 @@ weakened to pass the attempt that weakened it.
 
 ## 7. Integration is protected by GitHub
 
-Repository changes reach the default branch only through a PR. Hosted CI selects suites from the full diff, and
+Repository changes reach the default branch only through a PR. CI on GitHub Actions selects suites from the full diff, and
 one stable `CI gate` check is the merge contract. The Lead proves the passing run tested the current default
 branch before merging. Releases pin an exact commit and validate it with full CI before tagging.
 

@@ -320,7 +320,7 @@ Rework stays on the **same issue** and resumes the **same owner**; a new outcome
 
 ---
 
-## 4 · Continuous integration on GitHub-hosted runners
+## 4 · Continuous integration on GitHub Actions
 
 ![diagram](deck/diagrams/09-ci.svg)
 

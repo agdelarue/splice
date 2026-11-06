@@ -2,7 +2,7 @@
 ## Agentic Delivery
 
 This repository uses the agentic-sdlc process. The Project Assistant frames work as GitHub issue contracts and
-starts one Delivery Lead per selected issue; each Lead owns its issue through PR, hosted CI, merge and verified
+starts one Delivery Lead per selected issue; each Lead owns its issue through PR, CI on GitHub Actions, merge and verified
 completion. Settings live in `.github/agentic-sdlc/config.json`.
 
 ### Grounded engineering
@@ -38,7 +38,7 @@ completion. Settings live in `.github/agentic-sdlc/config.json`.
 
 - Repository changes go through a closing PR to the default branch, created non-interactively by the owning Lead.
   Never push directly to the default branch or bypass required checks or reviews.
-- Hosted CI selects suites from the full diff; the stable `CI gate` check is the merge gate. Before merging, the
+- CI on GitHub Actions selects suites from the full diff; the stable `CI gate` check is the merge gate. Before merging, the
   Lead runs `sdlc_ci.py premerge` against the current successful run.
 - PR bodies have Summary and Changes authored from the diff. No raw terminal output, secrets or personal data.
 
