@@ -1,0 +1,8 @@
+flowchart LR
+    W["New worktree<br/>next dispatch"] --> S["Sweep<br/>background"] --> D{"Issue done and<br/>work merged?"}
+    D -->|"yes"| R["Remove branch<br/>+ worktree"]
+    D -->|"no"| K["Keep it,<br/>with a reason"]
+    classDef ok fill:#eef7ee,stroke:#3c8d40
+    classDef keep fill:#fdf3e1,stroke:#c99a1a
+    class R ok
+    class K keep

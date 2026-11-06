@@ -32,6 +32,17 @@ style: |
   section.lead p, section.lead li { color: #dfe7fb; }
   .kicker { color: #7a8396; font-size: 17px; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: -10px; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 18px; }
+  .stats div { background: #f3f7ff; border-radius: 12px; padding: 14px 20px; font-size: 21px; color: #3a4252; }
+  .stats b { display: block; font-size: 54px; color: #3b6fd8; line-height: 1.1; }
+  .board { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 10px 0 18px; }
+  .board div { background: #f4f6fb; border-radius: 10px; padding: 10px; min-height: 150px; font-size: 17px; }
+  .board b { display: block; font-size: 16px; color: #5b6578; text-transform: uppercase; margin-bottom: 8px; }
+  .board span { display: block; background: #ffffff; border: 1px solid #c9d5f2; border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; }
+  .board span.you { background: #fff4d6; border-color: #c99a1a; }
+  .board span.ok { background: #eef7ee; border-color: #3c8d40; }
+  .board small { display: block; color: #7a8396; font-size: 14px; margin-top: 2px; }
+  pre { font-size: 21px; line-height: 1.35; }
 ---
 
 <!-- _class: lead -->
@@ -93,6 +104,21 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 
 ---
 
+<p class="kicker">At a glance</p>
+
+## What you get
+
+<div class="stats">
+<div><b>1</b>assistant to talk to, always available</div>
+<div><b>1</b>Lead per issue, as many in parallel as you need</div>
+<div><b>6</b>lanes on one board show where everything stands</div>
+<div><b>3</b>kinds of gates define done: hard, agentic, human</div>
+<div><b>1</b>required check guards <code>main</code></div>
+<div><b>0</b>new services to run, host or pay for</div>
+</div>
+
+---
+
 <p class="kicker">The promise</p>
 
 ## Nothing new to run, host or trust
@@ -142,18 +168,77 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 
 ---
 
+<style scoped>img[alt~="diagram"] { max-height: 110px; }</style>
+
 <p class="kicker">Process</p>
 
-## Always know where everything stands
+## From request to done, in five stages
 
 ![diagram](deck/diagrams/04-lifecycle.svg)
 
+| Stage | Who | What happens |
+|---|---|---|
+| **Contract** | Assistant + you | The request is framed, written as an issue contract and approved by you |
+| **Dispatch** | Assistant | The issue is reserved; a Lead starts in its own chat and Git worktree |
+| **Build** | Lead | Implements, then evaluates every required gate on the exact candidate |
+| **Integrate** | Lead | Queued PR, CI gate, premerge against current `main`, squash merge |
+| **Done** | Lead | Closes the issue, reports to the Assistant, renames its chat `DONE #N` |
+
+---
+
+<p class="kicker">Process</p>
+
+## Every change starts as a contract
+
+<div class="cols">
+<div>
+
+```text
+### Work
+Users can export a report as CSV.
+
+### Verifiable outcome
+AC-1  Every visible column, in order
+AC-2  Commas and quotes round-trip
+AC-3  Product owner accepts names
+
+### Gates
+AC-1 | required | hard: test_csv_export
+AC-2 | required | hard: test_csv_escaping
+AC-3 | required | human: product owner
+```
+
+</div>
 <div class="why">
 
 **Why it matters**
-- Status lives on a **GitHub Project board** (Not ready, Ready, Running, Needs input, Merging, Completed), not in chat scrollback.
-- **Needs input** shows you at a glance which issues are waiting on you.
-- Finished worktrees and branches are **swept away automatically**: no clutter to clean up.
+- You approve **once, up front**: scope, boundaries and what "done" means.
+- The Lead knows **exactly when it is finished**, so no gold-plating and no early stops.
+- Eight standard sections, **checked automatically**. Any later edit changes the contract's fingerprint, so stale evidence is caught.
+- It lives on the issue, so it **outlives every chat**.
+
+</div>
+</div>
+
+---
+
+<p class="kicker">Process</p>
+
+<style scoped>img[alt~="diagram"] { max-height: 190px; } table { font-size: 20px; }</style>
+
+## Done means proven, not claimed
+
+![diagram](deck/diagrams/05-gates.svg)
+
+| Gate | Decided by | Example |
+|---|---|---|
+| **Hard** | A deterministic tool | New tests fail before the change and pass after; `CI gate` green |
+| **Agentic** | An independent reviewer with a fixed rubric | "No unresolved correctness finding in the diff" |
+| **Human** | A named person | Product owner approves the column names |
+
+<div class="why">
+
+**Why it matters**: agents tend to report success early. Hard gates **cannot be talked past**, review is never done by the builder, and **you weigh in only where the judgment is yours**.
 
 </div>
 
@@ -161,17 +246,53 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 
 <p class="kicker">Process</p>
 
-## Done means proven, not claimed
+## Your board: everything in flight, at a glance
 
-![diagram](deck/diagrams/05-gates.svg)
+<div class="board">
+<div><b>Not ready</b><span>#47 Dark mode<small>needs details</small></span></div>
+<div><b>Ready</b><span>#42 CSV button<small>waits for #41</small></span></div>
+<div><b>Running</b><span>#45 Settings page</span><span>#48 Audit log</span></div>
+<div><b>Needs input</b><span class="you">#46 Pricing copy<small>waiting on you</small></span></div>
+<div><b>Merging</b><span>#41 Export service<small>in CI</small></span><span>#49 Docs<small>queued</small></span></div>
+<div><b>Completed</b><span class="ok">#39 Login fix</span><span class="ok">#40 Timeouts</span></div>
+</div>
 
 <div class="why">
 
 **Why it matters**
-- Agents tend to report success early. **Hard gates** (tests, CI) cannot be talked past.
-- **Independent review** catches what tests miss, without the builder grading its own work.
-- **You only weigh in where the judgment is genuinely yours.** Everything else is checked for you.
+- One GitHub Project board answers **"what's happening?"** without asking anyone.
+- **Needs input** is your to-do list; everything else is moving without you.
+- Each lane has **one writer**: the Assistant before handoff, the owning Lead after. No conflicting updates.
 
+</div>
+
+---
+
+<p class="kicker">Process</p>
+
+## You decide. Nothing decides for you.
+
+![diagram](deck/diagrams/09-input.svg)
+
+<div class="cols">
+<div>
+
+**A decision, as it reaches you**
+
+> **Large reports take 40 s to export.**
+> **A. Stream the file**: starts instantly, small change.
+> **B. Background job + email**: handles huge reports, more moving parts.
+> **I'd take A**: it fixes what users feel today.
+
+</div>
+<div class="why">
+
+**Why it matters**
+- You get **outcomes and a recommendation**, not internal jargon or vague questions.
+- Questions open **in the Lead's chat**, with its full context.
+- Permission prompts and decisions are **never auto-approved**.
+
+</div>
 </div>
 
 ---
@@ -209,6 +330,23 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 <div class="why">
 
 **Why not GitHub's merge queue?** It exists only for organization repositories, and private ones need Enterprise Cloud. **This queue works on any repository**, including personal private ones, with labels and drafts you already have.
+
+</div>
+
+---
+
+<p class="kicker">Process</p>
+
+## A repository that maintains itself
+
+![diagram](deck/diagrams/10-upkeep.svg)
+
+<div class="why">
+
+**Why it matters**
+- Finished worktrees and branches **disappear on their own**. Nothing unmerged, uncommitted or still open is ever deleted.
+- A **nightly full CI run** catches what scoped PR runs skipped, and opens a triage issue when it fails.
+- Finished Lead chats are renamed **`DONE #N`**, so you know which ones to delete.
 
 </div>
 

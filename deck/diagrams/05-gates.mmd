@@ -1,9 +1,13 @@
+---
+config:
+  flowchart:
+    rankSpacing: 30
+    nodeSpacing: 12
+    padding: 6
+---
 flowchart LR
-    C["Acceptance<br/>criteria"] --> H["Hard gates<br/>tests · CI gate"]
-    C --> A["Agentic gates<br/>independent review"]
-    C --> U["Human gates<br/>your decision"]
-    H --> D["Done"]
-    A --> D
-    U --> D
+    C["Acceptance<br/>criteria"] --> H["Hard<br/>tests · CI gate"] --> D["Done"]
+    C --> A["Agentic<br/>independent review"] --> D
+    C --> U["Human<br/>your decision"] --> D
     classDef ok fill:#eef7ee,stroke:#3c8d40
     class D ok
