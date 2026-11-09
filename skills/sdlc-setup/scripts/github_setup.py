@@ -24,8 +24,8 @@ LABELS = {
     "intake": ("ededed", "New work contract awaiting Project Assistant intake"),
     "ready": ("0e8a16", "Approved and selected for agent delivery"),
     "taken": ("fbca04", "Reserved: a Delivery Lead was or is being started"),
-    "queued": ("1d76db", "Draft PR waiting for its turn in the PR CI queue"),
-    "nightlyFailure": ("b60205", "Failed nightly full CI run to triage"),
+    "queued": ("1d76db", "Proven PR in the delivery queue; only the queue step adds or removes it"),
+    "fullFailure": ("b60205", "Full CI failed on the default branch; contract for the fix"),
 }
 RULESET_NAME = "agentic-sdlc default branch"
 GITHUB_ACTIONS_APP_ID = 15368
@@ -73,9 +73,7 @@ def labels(target: Path, *, apply: bool) -> int:
     names = load_config(target).get("labels", {})
     existing = {label["name"] for label in gh("label", "list", "--repo", repo, "--limit", "200", "--json", "name")}
     for key, (color, description) in LABELS.items():
-        name = names.get(
-            key, {"queued": "queued-for-ci", "nightlyFailure": "nightly-ci-failure"}.get(key, f"agent-{key}")
-        )
+        name = names.get(key, {"queued": "queued-for-ci", "fullFailure": "ci-full-failure"}.get(key, f"agent-{key}"))
         action = "update" if name in existing else "create"
         if apply:
             gh("label", "create", name, "--repo", repo, "--color", color, "--description", description, "--force")

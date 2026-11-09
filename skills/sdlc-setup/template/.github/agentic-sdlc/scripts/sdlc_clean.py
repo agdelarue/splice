@@ -191,6 +191,8 @@ class GitHub(Protocol):
 
     def issues(self, numbers: Iterable[int]) -> dict[int, Issue]: ...
 
+    def contains(self, ancestor: str, descendant: str) -> bool: ...
+
 
 class GhClient:
     def __init__(self, repository: str, project_id: str | None) -> None:
@@ -284,6 +286,21 @@ class GhClient:
                     if node["headRefName"] == branch and not node["isCrossRepository"]
                 ]
         return found
+
+    def contains(self, ancestor: str, descendant: str) -> bool:
+        """Whether GitHub has `ancestor` in the history of `descendant`; an unknown commit is not contained."""
+        result = subprocess.run(
+            ["gh", "api", f"repos/{self.repository}/compare/{ancestor}...{descendant}", "--jq", ".status"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+        if result.returncode:
+            if "404" in result.stderr or "Not Found" in result.stderr or "No commit found" in result.stderr:
+                return False
+            raise SweepError(f"GitHub compare unavailable: {result.stderr.strip()}")
+        return result.stdout.strip() in {"ahead", "identical"}
 
     def issues(self, numbers: Iterable[int]) -> dict[int, Issue]:
         selected = sorted(set(numbers))
@@ -396,7 +413,6 @@ class Sweep:
             candidates = sorted(
                 {target.branch for target in targets if target.branch and not self._protected(target.branch, protected)}
             )
-            pulls = self.github.merged_pulls(candidates)
             numbers = set()
             for branch in candidates:
                 try:
@@ -405,6 +421,8 @@ class Sweep:
                     continue
                 if number is not None:
                     numbers.add(number)
+            # Queued work is pushed to the remote branch named after its issue number.
+            pulls = self.github.merged_pulls(sorted(set(candidates) | {str(number) for number in numbers}))
             self.bound = self.github.issues(numbers) if numbers else {}
         except SweepError as error:
             self.emit({"result": "failed", "reason": f"GitHub mapping unavailable: {error}"})
@@ -468,11 +486,18 @@ class Sweep:
             bound = binding(self.sections.get(target.branch, {}), self.binding_key)
         except SweepError as error:
             return report("unmapped", f"branch.{target.branch}.{error}")
-        merged = pulls.get(target.branch, [])
+        remote_branch = str(bound) if bound is not None and pulls.get(str(bound)) else target.branch
+        if self._protected(remote_branch, protected):
+            return report("skipped", "protected remote branch")
+        merged = pulls.get(remote_branch, [])
         pull: PullRequest | None = None
         if merged:
-            matching = [pull for pull in merged if pull.head == tip]
             record["prs"] = [pull.number for pull in merged]
+            try:
+                # The queue step may merge the default branch into the PR on GitHub, past the local tip.
+                matching = [pull for pull in merged if pull.head == tip or self.github.contains(tip, pull.head)]
+            except SweepError as error:
+                return report("skipped", f"merged PR history unavailable: {error}")
             if not matching:
                 issues = {issue.number for pull in merged for issue in pull.issues}
                 issues |= {bound} if bound is not None else set()
@@ -527,22 +552,31 @@ class Sweep:
                 reason = f"installed Git hooks {hooks} run from this worktree; reinstall them from the primary checkout"
                 return report("skipped", reason)
         try:
-            remote = self.git.remote_tip(target.branch)
+            remote = self.git.remote_tip(remote_branch)
         except SweepError as error:
             return report("skipped", f"remote branch state unavailable: {error}")
-        if remote is not None and remote != tip:
+        remote_expected = pull.head if pull else tip
+        if remote is not None and remote != remote_expected:
             anchor = "the merged PR head" if pull else "the local branch tip"
             return report("skipped", f"remote branch tip differs from {anchor}")
         config = target.branch.startswith(self.git.branch_prefix) and target.branch in self.sections
         plan: dict[str, Any] = {
-            "remote": f"{REMOTE}/{target.branch}" if remote else None,
+            "remote": f"{REMOTE}/{remote_branch}" if remote else None,
             "config": f"branch.{target.branch}" if config else None,
         }
         retire = {"issues": record["issues"], "worktree": record["worktree"], "branch": record["branch"]}
         if not self.apply:
             self.retire.append(retire)
             return report("would-remove", **plan)
-        remaining = self._remove(target.branch, worktree, tip, remote, config=config)
+        remaining = self._remove(
+            target.branch,
+            worktree,
+            tip,
+            remote,
+            config=config,
+            remote_branch=remote_branch,
+            remote_head=remote_expected,
+        )
         if remaining:
             self.failed = True
             return report("partial", "; ".join(remaining), **plan)
@@ -550,16 +584,25 @@ class Sweep:
         return report("removed", **plan)
 
     def _remove(
-        self, branch: str, worktree: Worktree | None, head: str, remote: str | None, *, config: bool
+        self,
+        branch: str,
+        worktree: Worktree | None,
+        head: str,
+        remote: str | None,
+        *,
+        config: bool,
+        remote_branch: str,
+        remote_head: str,
     ) -> list[str]:
         # The local branch is the discovery anchor, so it is deleted last to keep every retry able to find the target.
         local = f"refs/heads/{branch}"
         if remote is not None:
             try:
-                self.git.run("push", f"--force-with-lease={local}:{head}", REMOTE, f":{local}")
+                remote_ref = f"refs/heads/{remote_branch}"
+                self.git.run("push", f"--force-with-lease={remote_ref}:{remote_head}", REMOTE, f":{remote_ref}")
             except SweepError as error:
                 kept = [f"worktree {worktree.path}"] if worktree is not None else []
-                return [f"{REMOTE}/{branch}: {error}", *kept, local]
+                return [f"{REMOTE}/{remote_branch}: {error}", *kept, local]
         if worktree is not None:
             try:
                 self.git.run("worktree", "remove", worktree.path)
@@ -569,7 +612,7 @@ class Sweep:
             self.git.run("update-ref", "-d", local, head)
         except SweepError as error:
             return [f"{local}: {error}"]
-        self.git.run("update-ref", "-d", f"refs/remotes/{REMOTE}/{branch}", check=False)
+        self.git.run("update-ref", "-d", f"refs/remotes/{REMOTE}/{remote_branch}", check=False)
         # `update-ref -d` keeps the branch's config section; an unremoved one is retried as an orphan.
         if config:
             try:

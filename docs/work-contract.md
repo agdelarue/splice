@@ -1,14 +1,15 @@
 # Work Contract
 
 Every delivered issue is a work contract created from `.github/ISSUE_TEMPLATE/work.yml`. Programmatic issues
-follow the same structure and are validated with:
+follow the same structure. The Project Assistant validates the exact body before approval:
 
 ```bash
-gh issue view 42 --json body --jq .body > /tmp/body.md
-python3 .github/agentic-sdlc/scripts/sdlc_contract.py /tmp/body.md
+python3 .github/agentic-sdlc/scripts/assistant.py --issue 42 validate                # the issue body
+python3 .github/agentic-sdlc/scripts/assistant.py --issue 42 validate --body new.md  # a candidate or amendment
 ```
 
-The checker proves structure only. It grants no approval, readiness or acceptance.
+Validation proves structure and refuses gates the lifecycle cannot honor. It grants no approval, readiness or
+acceptance: `approve` needs your recorded approval of that exact revision.
 
 ## Sections
 
@@ -28,8 +29,8 @@ All eight sections are required, under consistent `##` or `###` headings.
 ## Definition of done
 
 The **Gates** section is the contract's definition of done. It is written and approved before work starts, and
-the owning Lead may not weaken it during the attempt. An issue is done when every **required** gate passes for the
-exact candidate, together with the repository's mandatory gates.
+the owning Lead cannot weaken it: changing it is an `amend` with your approval. The Lead proves every **required**
+gate before it can `queue` or `complete`, and the queue step then adds the always-on integration gates.
 
 ```mermaid
 flowchart LR
@@ -49,10 +50,10 @@ the strongest evaluator that can actually decide it.
 | | Hard gate | Agentic gate | Human gate |
 |---|---|---|---|
 | **Decided by** | A deterministic tool: same input, same result | An independent agent in a separate read-only context, applying a rubric fixed in advance | A named person |
-| **Use for** | Behavior, regressions, types, formats, structure, CI status | Qualities no tool measures: clarity, completeness, design fit, research coverage | Intent, taste, risk acceptance, approval |
-| **Evaluator examples** | Tests, linters, type checker, schema or link checker, `sdlc_contract.py`, the `CI gate` | Independent review issue delivered by its own Lead, rubric-based assessment | Product owner, maintainer, security reviewer |
-| **Evidence** | Run or check link for the candidate | Verdict per criterion: pass, fail or inconclusive, with cited evidence and uncertainty | Recorded answer in the Lead chat or a comment |
-| **Enforced by** | GitHub required checks and rulesets where configured | The Lead's acceptance rules | The native question; nothing proceeds without it |
+| **Use for** | Behavior, regressions, types, formats, structure | Qualities no tool measures: clarity, completeness, design fit, research coverage | Intent, taste, risk acceptance, approval |
+| **Evaluator examples** | Local tests, linters, type checker, schema or link checker, reproduction scripts | Independent review issue delivered by its own Lead, rubric-based assessment | Product owner, maintainer, security reviewer |
+| **Evidence** | Command output for the exact candidate, recorded with `proof-plan --results` | Verdict per criterion: pass, fail or inconclusive, with cited evidence and uncertainty | Recorded answer in the Lead chat or a comment |
+| **Enforced by** | `queue` and `complete` refuse without current passing proof | Same: a verdict per criterion, recorded | The native question, and `resume` refuses without the answer |
 
 Rules between them:
 
@@ -73,13 +74,17 @@ text; the prefix makes the mix of gates visible at a glance.
 | `required` | Must pass for the issue to be done. At least one gate must be required. |
 | `advisory` | Reported with its result. Never blocks, never silently becomes required. |
 
-### Always-on gates
+### Workflow-owned gates
 
-These apply to every repository change even when a contract omits them, because GitHub enforces them:
+These apply to every repository change and are enforced by the queue step and GitHub, never by the contract:
 
-- the `CI gate` required check, on the suites the diff selects;
-- the premerge check that the passing run tested the current default branch;
+- the `CI gate` required check, on the fast-gate suites the diff selects;
+- premerge: the green run tested the exact head on the current default branch, against the approved revision;
 - the default-branch ruleset: PR required, branch up to date, squash only.
+
+`validate` refuses a contract whose required gates name CI, the fast gate, premerge or the merged state as their
+evaluator, subject, pass rule or evidence (`invalid-contract`). It also refuses any required criterion that can
+only be proven after merge (`post-merge-evidence`): put a live post-merge check in a separate evidence-only issue.
 
 ### Row format
 
@@ -93,7 +98,7 @@ A Markdown table with that header works too.
 | Evaluator | Kind and the tool, rubric or person that decides. |
 | Subject/inputs | What is evaluated: candidate head, base, environment, fixtures, rubric. |
 | Pass rule | The threshold, expected result or rubric outcome, fixed in advance. |
-| Evidence | What will be recorded: run link, verdict comment, decision. |
+| Evidence | What will be recorded: command output, verdict, decision link. |
 
 - Each criterion/evaluator pair is unique; one criterion can have several evaluators in separate rows.
 - Escape literal pipes as `\|`. Rows inside code fences are ignored.
@@ -124,8 +129,8 @@ In scope: `src/reports/`, `web/reports/`. Out of scope: PDF export, scheduling. 
 
 | Criterion | Consequence | Evaluator | Subject/inputs | Pass rule | Evidence |
 |---|---|---|---|---|---|
-| AC-1 | required | hard: tests/test_csv_export.py | candidate head vs default base | new tests fail before the change and pass after | CI run link |
-| AC-2 | required | hard: tests/test_csv_escaping.py | escaping fixtures | all fixtures round-trip byte for byte | CI run link |
+| AC-1 | required | hard: tests/test_csv_export.py | candidate head vs default base | new tests fail before the change and pass after | test output |
+| AC-2 | required | hard: tests/test_csv_escaping.py | escaping fixtures | all fixtures round-trip byte for byte | test output |
 | AC-3 | required | agentic: read-only UX review | screenshots at candidate head | no rubric item rated "unclear" | verdict comment |
 | AC-4 | required | human: product owner | sample export file | explicit approval | answer in Lead chat |
 | AC-5 | advisory | hard: benchmark script | 10k-row report | export under 2 s | benchmark output |
@@ -154,7 +159,7 @@ owns the naming decision.
 
 | Criterion | Consequence | Evaluator | Subject/inputs | Pass rule | Evidence |
 |---|---|---|---|---|---|
-| AC-1 | required | hard: markdown and link checker | changed docs | zero broken links or lint errors | CI run link |
+| AC-1 | required | hard: markdown and link checker | changed docs | zero broken links or lint errors | checker output |
 | AC-2 | required | agentic: completeness rubric | spec vs requirement R-1…R-9 | every requirement mapped to a normative statement | verdict comment |
 | AC-3 | required | human: architecture owner | final spec text | approved as current desired state | review approval |
 
@@ -166,7 +171,7 @@ owns the naming decision.
 | AC-2 | required | agentic: independent read-only review | root-cause write-up and logs | cause explains every observation; alternatives ruled out | verdict comment |
 | AC-3 | advisory | human: maintainer | proposed fix options | preferred option chosen | comment |
 
-Evidence-only work closes with criterion-level evidence and a verdict on the issue, without a PR.
+Evidence-only work closes with `lead.py complete`: criterion-level evidence and a verdict on the issue, no PR.
 
 ### Research
 
@@ -175,16 +180,18 @@ Evidence-only work closes with criterion-level evidence and a verdict on the iss
 | AC-1 | required | agentic: source-coverage rubric | report draft | every claim cited; contradictions and uncertainty disclosed | verdict comment |
 | AC-2 | required | human: requester | report summary | question answered well enough to decide | comment |
 
-See the `sdlc-delivery-gates` skill for how the Lead evaluates and records gates.
+The Lead records its plan and verdicts with `lead.py proof-plan` (see the `sdlc-delivery-workflow` reference).
 
 ## Revision
 
-The checker reports `contract_revision` as the SHA-256 of the body. Evidence and premerge records cite it.
-Changing the contract after work starts invalidates the evidence that depended on the old revision.
+`validate` reports the revision: `sha256:` of the exact UTF-8 body. Approval, the Lead's acknowledgement, proof
+and premerge all cite it. `amend` replaces the body only with an approved new digest and invalidates the proof of
+the affected criteria; any other edit to the body makes every later command refuse with `revision-mismatch`.
 
 ## Ready
 
-Ready means defined, approved and selected: the `agent-ready` label plus Project **Ready**. Dependency-blocked
+Ready means defined, approved and selected: an approval checkpoint for the current revision, written by
+`approve`, which also sets Project **Ready** and the `agent-ready` label. Dependency-blocked
 issues and passive grouping parents can be Ready. Blocked issues do not dispatch until their blockers are
 accepted, and grouping parents never dispatch. A predecessor is accepted only when its contracted result has
 current gate evidence and, for repository changes, a PR merged to the default branch. An issue closed as

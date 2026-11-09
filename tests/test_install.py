@@ -58,7 +58,7 @@ def test_existing_files_are_kept_and_instructions_block_upserted(
     (repo / ".github/copilot-instructions.md").write_text("# House rules\n\nBe kind.\n")
     records = run(repo, capsys, "--apply")
     ci = next(r for r in records if r.get("path") == ".github/workflows/ci.yml")
-    assert ci["action"] == "keep" and "no agentic-sdlc gate" in ci["note"]
+    assert ci["action"] == "keep" and "the agentic-sdlc CI gate job" in ci["note"]
     assert (workflows / "ci.yml").read_text() == "name: Existing\n"
     text = (repo / ".github/copilot-instructions.md").read_text()
     assert text.startswith("# House rules\n\nBe kind.\n\n<!-- agentic-sdlc:begin")
@@ -154,5 +154,59 @@ def test_rendered_yaml_templates_parse_for_any_command(
     workflow = yaml.safe_load((repo / ".github/workflows/ci.yml").read_text())
     step = workflow["jobs"]["test"]["steps"][-1]["run"]
     assert step == (command or 'echo "Set the test command in .github/workflows/ci.yml (job: test)" && exit 1')
-    for path in (".github/workflows/release.yml", ".github/ISSUE_TEMPLATE/work.yml"):
+    for path in (
+        ".github/workflows/full-ci.yml",
+        ".github/workflows/full-ci-failure.yml",
+        ".github/workflows/bless.yml",
+        ".github/ISSUE_TEMPLATE/work.yml",
+    ):
         assert yaml.safe_load((repo / path).read_text())
+
+
+def test_upgrade_removes_retired_scripts_and_flags_superseded_workflows(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    scripts = repo / ".github/agentic-sdlc/scripts"
+    scripts.mkdir(parents=True)
+    (scripts / "sdlc_contract.py").write_text("old\n")
+    workflows = repo / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "nightly.yml").write_text("name: Nightly\n")
+    records = run(repo, capsys, "--apply")
+    retired = next(r for r in records if r.get("path", "").endswith("sdlc_contract.py"))
+    assert retired["action"] == "remove" and retired["applied"]
+    assert not (scripts / "sdlc_contract.py").exists()
+    superseded = next(r for r in records if r.get("path") == ".github/workflows/nightly.yml")
+    assert superseded["action"] == "keep" and "full-ci.yml" in superseded["note"]
+    assert (workflows / "nightly.yml").exists()
+
+
+def test_managed_files_cover_the_whole_kit_except_config() -> None:
+    names = {str(path) for path in install.MANAGED}
+    assert ".github/agentic-sdlc/config.json" not in names
+    assert ".github/agentic-sdlc/scripts/sdlc_ci.py" in names
+    assert ".github/agentic-sdlc/hooks/post-checkout" in names
+
+
+def test_upgrade_flags_an_incompatible_ci_workflow_and_missing_trusted_authors(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    workflows = repo / ".github/workflows"
+    workflows.mkdir(parents=True)
+    old_ci = (
+        'run-name: "CI ${{ github.event.pull_request.number }}"\n'
+        "jobs:\n  gate:\n    run: python3 x/sdlc_ci.py aggregate\n"
+    )
+    (workflows / "ci.yml").write_text(old_ci)
+    kit = repo / ".github/agentic-sdlc"
+    kit.mkdir(parents=True)
+    (kit / "config.json").write_text('{"schemaVersion": 1, "labels": {"nightlyFailure": "nightly-ci-failure"}}\n')
+    records = run(repo, capsys)
+    ci = next(r for r in records if r.get("path") == ".github/workflows/ci.yml")
+    assert "run-name" in ci["note"] and "suites" in ci["note"] and "CI gate job" not in ci["note"]
+    config = next(r for r in records if r.get("path") == ".github/agentic-sdlc/config.json")
+    assert "trustedAuthors" in config["note"]
+
+
+def test_template_ci_workflow_is_compatible() -> None:
+    assert install.ci_problems((TEMPLATE / ".github/workflows/ci.yml").read_text()) == []

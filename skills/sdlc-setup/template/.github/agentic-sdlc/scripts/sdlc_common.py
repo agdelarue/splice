@@ -24,15 +24,25 @@ DEFAULTS: dict[str, Any] = {
         "ready": "agent-ready",
         "taken": "agent-taken",
         "queued": "queued-for-ci",
-        "nightlyFailure": "nightly-ci-failure",
+        "fullFailure": "ci-full-failure",
     },
     "project": None,
+    "delivery": {
+        # GitHub logins whose checkpoint comments and statuses the engine trusts. Empty: the repository owner.
+        "trustedAuthors": [],
+        # Commit status contexts: <prefix>/queue, <prefix>/slot, <prefix>/premerge.
+        "statusPrefix": "agentic-sdlc/delivery",
+    },
     "ci": {
         "workflow": ".github/workflows/ci.yml",
+        "fullWorkflow": ".github/workflows/full-ci.yml",
         "gateJob": "CI gate",
         "alwaysJobs": ["scope"],
         "suites": {"checks": ["test"]},
-        "releaseOnlySuites": [],
+        # Suites that run only in full runs on the default branch, never in the PR fast gate.
+        "fullOnlySuites": [],
+        # A full run validates the default branch head at most once per this many hours.
+        "fullRunIntervalHours": 4,
         "areas": {"docs": [], "full": ["*"]},
         "areaRules": [
             {"area": "full", "paths": [".github/workflows/", ".github/agentic-sdlc/"]},

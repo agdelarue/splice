@@ -26,6 +26,7 @@ description: "Use before running local shell commands, builds, tests or OS-sensi
   harness's completion notifications instead of sleep or poll loops.
 - Diagnose a suspected hang from process, test or stack evidence, not elapsed time or quiet logs.
 - A unit test that blocks on real I/O is a defect to fix, not a budget to raise.
+- Waiting for another PR's CI turn or a queue is not an execution and has no deadline.
 
 ## Real data
 
@@ -33,7 +34,14 @@ Real user data and shared environments are read-only to agents. Read-only diagno
 resetting, migrating or deleting real data or shared environments requires explicit, typed human confirmation.
 Synthetic or benchmark data goes to disposable test resources you control.
 
-## Failure ceiling
+## Persist without repeating
 
-After three failed attempts at the same operational objective, stop and escalate with sanitized errors, completed
-work and the decision needed. Changing the tool or wrapper does not reset the count.
+Count failed attempts per unresolved cause, not per objective: a diagnosed and fixed failure followed by a different
+one is progress. After three failed attempts at the same cause, stop retrying it, reframe with
+`sdlc-problem-framing`, list competing hypotheses with discriminating checks, and continue with a materially
+different approach. Post a one-line chat note at each reframing. Changing the tool, context or wrapper does not
+reset the count.
+
+Escalate to the human only when no approach can meet the requirements within the contract's boundaries, or when a
+fix needs a boundary (scope, authority, product intent, safety, real data) to change. Safety conflicts stop you
+immediately.

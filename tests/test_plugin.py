@@ -76,7 +76,7 @@ def test_relative_markdown_links_resolve() -> None:
         if ".git" in doc.parts:
             continue
         for target in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", doc.read_text()):
-            if re.match(r"[a-z]+:", target):
+            if re.match(r"[a-z]+:", target) or target.startswith("{"):
                 continue
             assert (doc.parent / target).exists(), f"{doc.relative_to(ROOT)} -> {target}"
 
@@ -137,7 +137,7 @@ def test_project_setup_reuses_recorded_project(tmp_path: Path, monkeypatch: pyte
 
 
 def test_work_contract_doc_examples_validate() -> None:
-    from sdlc_contract import validate_contract
+    from delivery.contract import validate_contract
 
     doc = (ROOT / "docs/work-contract.md").read_text()
     full = re.search(r"### A feature, in full\n\n```markdown\n(.*?)```", doc, flags=re.DOTALL)[1]
@@ -166,4 +166,27 @@ def test_assistant_uses_no_sub_agents() -> None:
     meta = frontmatter(agent)
     assert meta["agents"] == "[]"
     assert "agent," not in meta["tools"].replace(" ", "") + ","
-    assert "Use no sub-agents" in agent.read_text()
+    assert "Load sdlc-project-assistant first." in agent.read_text()
+    assert "use no sub-agents" in (ROOT / "skills/sdlc-project-assistant/SKILL.md").read_text()
+
+
+def test_role_definitions_stay_thin() -> None:
+    for path, limit in (
+        (ROOT / "com.github.copilot/agents/project-assistant.agent.md", 2),
+        (ROOT / "skills/sdlc-delivery-lead/SKILL.md", 12),
+        (ROOT / "skills/sdlc-project-assistant/SKILL.md", 12),
+        (ROOT / "skills/sdlc-delivery-workflow/SKILL.md", 6),
+    ):
+        body = path.read_text().split("---\n", 2)[2]
+        assert len([line for line in body.splitlines() if line.strip()]) <= limit, path
+
+
+def test_every_kit_script_named_in_skills_and_docs_exists() -> None:
+    from conftest import TEMPLATE
+
+    texts = [path.read_text() for path in (*ROOT.glob("skills/*/SKILL.md"), *ROOT.glob("skills/*/references/*.md"))]
+    texts += [path.read_text() for path in (*ROOT.glob("docs/*.md"), ROOT / "README.md")]
+    named = {match for text in texts for match in re.findall(r"\.github/agentic-sdlc/scripts/[\w/]+\.py", text)}
+    assert named
+    for script in named:
+        assert (TEMPLATE / script).is_file(), script

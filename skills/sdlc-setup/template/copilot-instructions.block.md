@@ -24,28 +24,33 @@ completion. Settings live in `.github/agentic-sdlc/config.json`.
 ### Roles and ownership
 
 - Work only on the selected scope. Milestones and old approvals do not expand it.
-- Only the Project Assistant creates issue contracts and starts Delivery Leads. A Lead owns exactly one issue,
-  never creates issues or starts Leads, and closes only its assigned issue.
+- Follow your assigned role, not other roles' procedures. The Project Assistant owns contracts only; a Delivery
+  Lead owns one assigned issue's implementation, proof and delivery. Neither steers or repairs the other.
+- Only the Project Assistant writes contracts and starts Leads. A Lead never edits contracts, creates issues or
+  starts Leads; on a contract problem it pauses and notifies the Assistant.
 - The Project Assistant uses no sub-agents, so it stays available to the human. It does bounded checks itself in
   short steps and frames bigger exploratory work as an issue.
-- Lanes: the Assistant writes Not ready/Ready before handoff; the owning Lead writes Running, Needs input, Merging
-  and Completed. Observers notify the owner and never repair its state. A PR immediately means Merging.
+- Lanes change only through the lifecycle CLIs in `.github/agentic-sdlc/scripts/` (`assistant.py`, `lead.py`) and
+  the queue step they run, which owns everything inside Merging. Never write lanes, queue labels or PR draft state
+  by hand. Use `status.py` and execute only the commands it allows. An ended turn never resets work to Ready.
 - Keep one owner and one writer per issue and workspace. Parallel edits need separate worktrees.
 - Ask the human through native questions when blocked; never answer permission prompts on their behalf.
-- After three failed attempts at the same objective, stop and ask with the evidence and decision needed.
-- On a pause or stop request, stop owned watch commands and end the turn, preserving source and remote CI.
+- Persist without repeating: after three failed attempts at the same cause, reframe and try a materially
+  different approach; escalate only when no approach fits the contract's boundaries.
+- On a pause or stop request, `pause`, stop owned watch commands and end the turn, preserving source and remote CI.
 
 ### Pull requests and CI
 
-- Repository changes go through a closing PR to the default branch, created non-interactively by the owning Lead.
-  Never push directly to the default branch or bypass required checks or reviews.
-- CI on GitHub Actions selects suites from the full diff; the stable `CI gate` check is the merge gate. Before merging, the
-  Lead runs `sdlc_ci.py premerge` against the current successful run.
-- PR CI is queued: one non-draft PR to the default branch at a time. Leads open PRs as drafts labeled
-  `queued-for-ci`, wait with `sdlc_ci.py wait-turn` and mark ready only with `sdlc_ci.py mark-ready`.
-- Issue comments carry only amendments, decisions, blockers and final evidence; queue status, timing and
-  progress stay in the Lead's chat.
-- PR bodies have Summary and Changes authored from the diff. No raw terminal output, secrets or personal data.
+- Repository changes reach the default branch only through the delivery queue: the Lead proves its criteria
+  locally, then `lead.py queue` submits the proven head. The queue step runs CI, premerge and merge. Never push to
+  the default branch, mark a PR ready, merge, or bypass required checks by hand.
+- One PR is in CI at a time; draft PRs start no CI jobs. PR CI runs the fast gate the diff selects, and the
+  stable `CI gate` check is the merge gate. Full CI runs on the default branch and tags previews.
+- CI, premerge and merge are workflow-owned gates, never contract criteria. Every required criterion is proven
+  before `queue`; post-merge checks belong to a separate evidence-only issue.
+- Issue comments carry only lifecycle checkpoints, amendments, decisions and blockers; timing and progress stay in
+  the Lead's chat.
+- Commit messages and PR text are authored from the diff. No raw terminal output, secrets or personal data.
 
 ### Safety and hygiene
 

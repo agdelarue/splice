@@ -68,8 +68,8 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 - Work lives in chat history and gets lost
 - One agent juggles several changes at once
 - "Done" means the model stopped talking
+- Long procedures are followed loosely
 - CI runs collide, merges race, `main` breaks
-- You chase agents for status
 
 </div>
 <div>
@@ -79,8 +79,8 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 - Re-explaining context, again and again
 - Untangling edits that stepped on each other
 - Re-checking work that was "finished"
+- Process drift you only notice later
 - Fixing a broken `main` instead of building
-- Your attention, all day, on supervision
 
 </div>
 </div>
@@ -162,7 +162,30 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 **Why it matters**
 - The Assistant runs **no background sub-agents**, so it is never stuck while you wait. You can steer it at any moment.
 - Each Lead **owns one issue end to end**: nothing gets lost between hand-offs, and you know who to ask.
-- The Lead role is **a skill any chat can load**, so it works reliably from one definition.
+- Each role is **a few lines of skill plus a CLI**: the rules live in code, not in long prompts.
+
+</div>
+
+---
+
+<style scoped>img[alt~="diagram"] { max-height: 120px; } table { font-size: 20px; } .why { font-size: 20px; }</style>
+
+<p class="kicker">Principles</p>
+
+## Commands, not procedures: hard gates for agents too
+
+![diagram](deck/diagrams/11-commands.svg)
+
+| Command | Refuses unless |
+|---|---|
+| `approve` | The contract is valid and your approval of its exact revision is recorded |
+| `start` | This chat was dispatched for this issue, in its bound worktree |
+| `queue` | The head is clean and every required criterion has current passing proof |
+| `merge` (code) | CI is green on the exact head with current `main` merged in, and premerge passes |
+
+<div class="why">
+
+**Why it matters**: agents drift from long instructions. Here every step is a command that **checks before it acts**, so the process holds even when an agent does not, and you can always ask `status` what is allowed next.
 
 </div>
 
@@ -178,11 +201,11 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 
 | Stage | Who | What happens |
 |---|---|---|
-| **Contract** | Assistant + you | The request is framed, written as an issue contract and approved by you |
-| **Dispatch** | Assistant | The issue is reserved; a Lead starts in its own chat and Git worktree |
-| **Build** | Lead | Implements, then evaluates every required gate on the exact candidate |
-| **Integrate** | Lead | Queued PR, CI gate, premerge against current `main`, squash merge |
-| **Done** | Lead | Closes the issue, reports to the Assistant, renames its chat `DONE #N` |
+| **Contract** | Assistant + you | Framed, written as an issue contract, validated; your approval recorded on its exact revision |
+| **Dispatch** | Assistant | Reserved; a Lead starts in its own chat and worktree, bound to the issue |
+| **Build** | Lead | Implements, then records proof of every required criterion |
+| **Integrate** | Code | Queue step: one PR in CI, premerge against current `main`, merge |
+| **Done** | Code + Lead | Issue closed; the Lead reports to the Assistant and renames its chat `DONE #N` |
 
 ---
 
@@ -232,13 +255,13 @@ AC-3 | required | human: product owner
 
 | Gate | Decided by | Example |
 |---|---|---|
-| **Hard** | A deterministic tool | New tests fail before the change and pass after; `CI gate` green |
+| **Hard** | A deterministic local tool | New tests fail before the change and pass after |
 | **Agentic** | An independent reviewer with a fixed rubric | "No unresolved correctness finding in the diff" |
 | **Human** | A named person | Product owner approves the column names |
 
 <div class="why">
 
-**Why it matters**: agents tend to report success early. Hard gates **cannot be talked past**, review is never done by the builder, and **you weigh in only where the judgment is yours**.
+**Why it matters**: agents tend to report success early. `queue` **refuses until every required criterion is proven**, review is never done by the builder, and **you weigh in only where the judgment is yours**. CI, premerge and merge are added by code on every change.
 
 </div>
 
@@ -262,7 +285,7 @@ AC-3 | required | human: product owner
 **Why it matters**
 - One GitHub Project board answers **"what's happening?"** without asking anyone.
 - **Needs input** is your to-do list; everything else is moving without you.
-- Each lane has **one writer**: the Assistant before handoff, the owning Lead after. No conflicting updates.
+- Lanes change **only through commands** that check the facts first. Nobody edits the board by hand.
 
 </div>
 
@@ -299,7 +322,7 @@ AC-3 | required | human: product owner
 
 <p class="kicker">Process</p>
 
-## Parallel work, single-file CI
+## Parallel work, single-file CI, run by code
 
 ![diagram](deck/diagrams/06-integration.svg)
 
@@ -307,8 +330,9 @@ AC-3 | required | human: product owner
 
 **Why it matters**
 - Leads code **in parallel**; only the final validation runs **one PR at a time**.
-- Waiting PRs sit as drafts, so they **use no runners** until their turn.
-- On a red run the Lead **frees the turn first**, so one failure never blocks everyone else.
+- Once queued, **code owns the rest**: promotion, CI, premerge, merge, release. No Lead ever holds the line.
+- Only proven work enters: a **stamp written by `queue`** authorizes a PR; a hand-added label is removed.
+- A red run is **released back to its Lead** and the next PR starts at once. Waiting PRs use no runners.
 
 </div>
 
@@ -345,7 +369,8 @@ AC-3 | required | human: product owner
 
 **Why it matters**
 - Finished worktrees and branches **disappear on their own**. Nothing unmerged, uncommitted or still open is ever deleted.
-- A **nightly full CI run** catches what scoped PR runs skipped, and opens a triage issue when it fails.
+- **Full CI on `main`** runs every suite and tags each green commit as a preview; blessing one releases it without rerunning tests.
+- A full-run failure **files a fix contract**; two failures in a row **freeze ordinary merges** until it is fixed.
 - Finished Lead chats are renamed **`DONE #N`**, so you know which ones to delete.
 
 </div>

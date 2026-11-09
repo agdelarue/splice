@@ -1,30 +1,54 @@
 #!/usr/bin/env python3
-"""CI scope and gate, the PR CI queue, premerge proof, nightly failure triage and exact-commit releases."""
+"""CI scope and gate, scheduled full runs that tag previews, preview blessing and full-run failure contracts."""
 
 from __future__ import annotations
 
 import argparse
 import fnmatch
+import html
 import json
 import os
 import re
 import subprocess
 import sys
-import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
-from sdlc_common import BlockedError, Gh, commit, load_config, repository
+from sdlc_common import BlockedError, Gh, commit, git, load_config, repository
 
-# Matches gh run watch's default refresh cadence; this is not a stuck-PR timer.
-QUEUE_REFRESH_SECONDS = 3
-# Gap between the two consecutive reads that must agree before a turn is granted or kept.
-STABLE_READ_SECONDS = 5
-# Bound for GitHub to register a pushed head and finish its draft CI run. Provisional; tune from observed lag.
-HEAD_WAIT_SECONDS = 120
-NIGHTLY_FAILURE_TITLE = "[CI] Nightly full CI failed"
+FULL_TITLE = re.compile(r"Full CI ([0-9a-f]{40})")
+FULL_AUTOMATIC_EVENTS = frozenset({"push", "schedule"})
+FULL_EVENTS = FULL_AUTOMATIC_EVENTS | {"workflow_dispatch"}
+# Runs created this long before a history window are still read: an automatic run may wait in its concurrency
+# group behind a running full validation before its select job starts.
+FULL_LOOKBACK = timedelta(days=1)
+VALIDATE_PREFIX = "validate / "
+SELECT_JOB = "select"
+PREVIEW_TAG = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-preview\.([1-9]\d*)")
+RELEASE_TAG = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
+FIRST_VERSION = (0, 1, 0)
+BUMPS = ("minor", "major", "patch")
+# Recorded on a release tag by bless; the version later previews count toward. Absent means minor.
+NEXT_BUMP_LINE = re.compile(r"^Next version bump: (major|minor|patch)$", re.M)
+TAGS_QUERY = """query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name){
+  refs(refPrefix:"refs/tags/",first:100,after:$cursor){nodes{name target{__typename oid
+  ... on Tag{message target{__typename oid}}}} pageInfo{hasNextPage endCursor}}}}"""
 FAILED_JOB_CONCLUSIONS = frozenset({"failure", "timed_out"})
+FAILURE_TEMPLATE = Path(__file__).resolve().parent.parent / "full-ci-failure.md"
+CONTRACT_HEADINGS = (
+    "Work",
+    "Boundaries",
+    "Verifiable outcome",
+    "Gates",
+    "References and dependencies",
+    "PR target",
+    "Native execution policy",
+    "Escalation",
+)
+# Keeps the failure contract well under GitHub's issue body limit.
+CANDIDATE_LIMIT = 50
 
 
 class CiConfig:
@@ -34,24 +58,29 @@ class CiConfig:
         ci = config["ci"]
         self.default_branch = str(config["defaultBranch"])
         labels = config["labels"]
-        self.queue_label = str(labels["queued"])
-        self.nightly_label = str(labels["nightlyFailure"])
         self.intake_label = str(labels["intake"])
+        self.full_failure_label = str(labels["fullFailure"])
         self.workflow = str(ci["workflow"])
+        self.full_workflow = str(ci["fullWorkflow"])
         self.gate_job = str(ci["gateJob"])
         self.always_jobs = tuple(ci["alwaysJobs"])
         self.suites: dict[str, tuple[str, ...]] = {name: tuple(jobs) for name, jobs in ci["suites"].items()}
-        release_only = set(ci.get("releaseOnlySuites", []))
+        full_only = set(ci["fullOnlySuites"])
         if not self.suites or any(not jobs for jobs in self.suites.values()):
             raise BlockedError("ci.suites must map each suite name to at least one job")
-        if release_only - self.suites.keys():
-            raise BlockedError("ci.releaseOnlySuites names an unknown suite")
-        self.pr_suites = tuple(suite for suite in self.suites if suite not in release_only)
+        if full_only - self.suites.keys():
+            raise BlockedError("ci.fullOnlySuites names an unknown suite")
+        self.full_only = tuple(suite for suite in self.suites if suite in full_only)
+        self.pr_suites = tuple(suite for suite in self.suites if suite not in full_only)
+        hours = ci["fullRunIntervalHours"]
+        if isinstance(hours, bool) or not isinstance(hours, int | float) or hours <= 0:
+            raise BlockedError("ci.fullRunIntervalHours must be a positive number")
+        self.full_interval = timedelta(hours=hours)
         self.areas: dict[str, tuple[str, ...]] = {}
         for area, suites in ci["areas"].items():
             expanded = self.pr_suites if "*" in suites else tuple(suites)
             if set(expanded) - set(self.pr_suites):
-                raise BlockedError(f"ci.areas.{area} names an unknown or release-only suite")
+                raise BlockedError(f"ci.areas.{area} names an unknown or full-only suite")
             self.areas[area] = expanded
         self.rules: tuple[tuple[str, tuple[str, ...]], ...] = tuple(
             (str(rule["area"]), tuple(rule["paths"])) for rule in ci["areaRules"]
@@ -63,6 +92,15 @@ class CiConfig:
     @property
     def all_jobs(self) -> frozenset[str]:
         return frozenset({*self.always_jobs, *(job for jobs in self.suites.values() for job in jobs)})
+
+    @property
+    def full_workflow_file(self) -> str:
+        return Path(self.full_workflow).name
+
+    @property
+    def validate_gate(self) -> str:
+        """The CI gate's job name inside a full run, which calls the CI workflow as job `validate`."""
+        return VALIDATE_PREFIX + self.gate_job
 
 
 def changed_paths(raw: str) -> list[str]:
@@ -114,40 +152,76 @@ def select_suites(paths: list[str], ci: CiConfig) -> dict[str, Any]:
     return {"areas": by_area, "suites": [suite for suite in ci.pr_suites if suite in selected]}
 
 
-def scope(event: dict[str, Any], release_ref: str, ci: CiConfig) -> dict[str, str]:
-    if release_ref:
-        target = commit(release_ref)
-        if git_output("cat-file", "-t", target) != "commit":
-            raise BlockedError("Release candidate is not a commit")
-        git_output("merge-base", "--is-ancestor", target, f"origin/{ci.default_branch}")
-        return {
-            "mode": "release",
-            "suites": json.dumps(list(ci.suites)),
-            "areas": "[]",
-            "candidate": target,
-            "base": "",
-            "summary": f"### CI scope: release\n\nSuites: {', '.join(ci.suites)}\n",
-        }
-    pr = event.get("pull_request")
-    if not isinstance(pr, dict) or pr["base"]["ref"] != ci.default_branch:
-        raise BlockedError(f"Expected a {ci.default_branch}-targeted PR or an explicit release commit")
-    base, head = commit(pr["base"]["sha"]), commit(pr["head"]["sha"])
+def exact_suites(value: str, ci: CiConfig) -> list[str]:
+    """Every suite, full-only ones included, or an explicit distinct comma-separated subset (a targeted run)."""
+    if not value:
+        return list(ci.suites)
+    requested = [suite.strip() for suite in value.split(",")]
+    if any(suite not in ci.suites for suite in requested) or len(set(requested)) != len(requested):
+        raise BlockedError(f"Suites must be distinct comma-separated names from: {', '.join(ci.suites)}")
+    return [suite for suite in ci.suites if suite in requested]
+
+
+def git_output(*args: str) -> str:
+    return subprocess.run(["git", *args], check=True, text=True, capture_output=True, timeout=60).stdout.strip()
+
+
+def _diff_paths(base: str, head: str, *, merge_base: bool) -> list[str]:
+    spec = [f"{base}...{head}"] if merge_base else [base, head]
     raw = subprocess.run(
-        ["git", "diff", "--name-status", "-z", "--find-renames", f"{base}...{head}", "--"],
+        ["git", "diff", "--name-status", "-z", "--find-renames", *spec, "--"],
         check=True,
         capture_output=True,
         text=True,
         timeout=60,
     ).stdout
-    selection = select_suites(changed_paths(raw), ci)
-    suites = selection["suites"]
-    mode = "full" if suites == list(ci.pr_suites) else "scoped" if suites else "docs"
+    return changed_paths(raw)
+
+
+def is_ancestor(ancestor: str, descendant: str) -> bool:
+    result = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", ancestor, descendant], capture_output=True, text=True, timeout=60
+    )
+    if result.returncode not in {0, 1}:
+        raise BlockedError(f"Ancestry of {ancestor} is unknown: {result.stderr.strip()}")
+    return result.returncode == 0
+
+
+def scope(event: dict[str, Any], ref: str, ci: CiConfig, suites: str = "") -> dict[str, str]:
+    """Exact-commit runs (`ref`) select every suite or an explicit subset; a PR selects only PR suites."""
+    if ref:
+        target = commit(ref)
+        if git_output("cat-file", "-t", target) != "commit":
+            raise BlockedError("Exact CI candidate is not a commit")
+        if not is_ancestor(target, f"origin/{ci.default_branch}"):
+            raise BlockedError(f"Exact CI candidate is not reachable from {ci.default_branch}")
+        selected = exact_suites(suites, ci)
+        mode = "targeted" if suites else "exact"
+        return {
+            "mode": mode,
+            "suites": json.dumps(selected),
+            "areas": "[]",
+            "candidate": target,
+            "base": "",
+            "targeted": "true" if suites else "false",
+            "summary": f"### CI scope: {mode}\n\nCommit: `{target}`\n\nSuites: {', '.join(selected)}\n",
+        }
+    if suites:
+        raise BlockedError("Suite overrides require an exact-commit run")
+    pr = event.get("pull_request")
+    if not isinstance(pr, dict) or pr["base"]["ref"] != ci.default_branch:
+        raise BlockedError(f"Expected a {ci.default_branch}-targeted PR or an exact commit")
+    base, head = commit(pr["base"]["sha"]), commit(pr["head"]["sha"])
+    selection = select_suites(_diff_paths(base, head, merge_base=True), ci)
+    selected = selection["suites"]
+    mode = "full" if selected and selected == list(ci.pr_suites) else "scoped" if selected else "docs"
     return {
         "mode": mode,
-        "suites": json.dumps(suites),
+        "suites": json.dumps(selected),
         "areas": json.dumps(sorted(selection["areas"])),
         "candidate": head,
         "base": base,
+        "targeted": "false",
         "summary": scope_summary(selection, mode, ci),
     }
 
@@ -158,9 +232,10 @@ def scope_summary(selection: dict[str, Any], mode: str, ci: CiConfig) -> str:
         "",
         f"Suites: {', '.join(selection['suites']) or 'none (always-run checks only)'}",
         "",
-        "| Area | Files | Suites | Examples |",
-        "|---|---|---|---|",
     ]
+    if ci.full_only:
+        lines += [f"Full runs only: {', '.join(ci.full_only)}", ""]
+    lines += ["| Area | Files | Suites | Examples |", "|---|---|---|---|"]
     for area, paths in sorted(selection["areas"].items()):
         suites = ", ".join(ci.areas.get(area, ci.pr_suites)) or "-"
         examples = ", ".join(f"`{path}`" for path in paths[:3]) + (", ..." if len(paths) > 3 else "")
@@ -187,277 +262,13 @@ def aggregate(needs: dict[str, Any], ci: CiConfig) -> None:
         raise BlockedError(f"Required CI jobs did not succeed: {', '.join(failed)}")
 
 
-def queue_pulls(github: Gh, ci: CiConfig) -> list[dict[str, Any]]:
-    """Every open PR to the default branch, oldest first by first-opened time (PR number breaks ties)."""
-    pulls: list[dict[str, Any]] = []
-    cursor = None
-    while True:
-        page = github.graphql(
-            """query($owner:String!,$name:String!,$base:String!,$cursor:String){
-              repository(owner:$owner,name:$name){
-              pullRequests(first:100,after:$cursor,baseRefName:$base,states:OPEN,orderBy:{field:CREATED_AT,direction:ASC}){
-              nodes{number isDraft createdAt labels(first:100){nodes{name} pageInfo{hasNextPage}}}
-              pageInfo{hasNextPage endCursor}}}}""",
-            owner=github.owner,
-            name=github.name,
-            base=ci.default_branch,
-            cursor=cursor,
-        )["repository"]["pullRequests"]
-        if any(pr["labels"]["pageInfo"]["hasNextPage"] for pr in page["nodes"]):
-            raise BlockedError("Incomplete PR label readback; queue eligibility is unknown")
-        pulls.extend(page["nodes"])
-        if not page["pageInfo"]["hasNextPage"]:
-            break
-        next_cursor = page["pageInfo"]["endCursor"]
-        if not next_cursor or next_cursor == cursor:
-            raise BlockedError("Incomplete PR pagination; queue eligibility is unknown")
-        cursor = next_cursor
-    return sorted(pulls, key=queue_age)
-
-
-def queue_age(pr: dict[str, Any]) -> tuple[str, int]:
-    return pr["createdAt"], pr["number"]
-
-
-def queued(pr: dict[str, Any], ci: CiConfig) -> bool:
-    return any(label["name"] == ci.queue_label for label in pr["labels"]["nodes"])
-
-
-def queue_blocker(github: Gh, ci: CiConfig, pr_number: int) -> int | None:
-    """Read the whole queue once: a non-draft holder blocks first, then the oldest labeled draft."""
-    if pr_number <= 0:
-        raise BlockedError("A positive PR number is required")
-    ordered = queue_pulls(github, ci)
-    own = next((pr for pr in ordered if pr["number"] == pr_number), None)
-    if own is None or not own["isDraft"] or not queued(own, ci):
-        raise BlockedError(f"PR #{pr_number} must be an open draft to {ci.default_branch} labeled {ci.queue_label}")
-    holders = [pr for pr in ordered if not pr["isDraft"]]
-    if holders:
-        return int(holders[0]["number"])
-    first = int(next(pr for pr in ordered if pr["isDraft"] and queued(pr, ci))["number"])
-    return None if first == pr_number else first
-
-
-def stable_blocker(github: Gh, ci: CiConfig, pr_number: int) -> int | None:
-    """None only when two consecutive reads, STABLE_READ_SECONDS apart, both find the turn free for this PR."""
-    blocker = queue_blocker(github, ci, pr_number)
-    if blocker is not None:
-        return blocker
-    time.sleep(STABLE_READ_SECONDS)
-    return queue_blocker(github, ci, pr_number)
-
-
-def wait_turn(github: Gh, ci: CiConfig, pr_number: int) -> dict[str, Any]:
-    """Read-only: report each change of blocker and return once this PR holds the turn."""
-    previous = None
-    while (blocker := stable_blocker(github, ci, pr_number)) is not None:
-        if blocker != previous:
-            print(f"waiting for PR #{blocker}", flush=True)
-            previous = blocker
-        time.sleep(QUEUE_REFRESH_SECONDS)
-    return {"state": "turn", "pr": pr_number}
-
-
-def pr_head(github: Gh, pr_number: int) -> dict[str, Any]:
-    item = github.graphql(
-        """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){
-        pullRequest(number:$number){number createdAt headRefOid}}}""",
-        owner=github.owner,
-        name=github.name,
-        number=pr_number,
-    )["repository"]["pullRequest"]
-    if item is None:
-        raise BlockedError(f"PR #{pr_number} was not found")
-    return dict(item)
-
-
-def head_runs(github: Gh, ci: CiConfig, pr_number: int, head: str) -> list[dict[str, Any]]:
-    """This PR's CI runs for the head, identified by the immutable run name `CI <pr> <head> <base>`."""
-    runs = github.api(f"repos/{github.repo}/actions/runs?event=pull_request&head_sha={head}&per_page=100")
-    return [
-        run
-        for run in runs["workflow_runs"]
-        if run["path"].split("@", 1)[0] == ci.workflow
-        and run.get("display_title", "").startswith(f"CI {pr_number} {head} ")
-    ]
-
-
-def settled_head(github: Gh, ci: CiConfig, pr_number: int, head: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Wait, bounded, until the PR head is the pushed SHA and that head's draft CI runs are recorded and finished."""
-    commit(head)
-    deadline = time.monotonic() + HEAD_WAIT_SECONDS
-    while True:
-        pr = pr_head(github, pr_number)
-        # A finished draft run for this head makes the ready run the newest in the PR's concurrency group.
-        runs = head_runs(github, ci, pr_number, head) if pr["headRefOid"] == head else []
-        if runs and all(run["status"] == "completed" for run in runs):
-            return pr, runs
-        if time.monotonic() >= deadline:
-            raise BlockedError(
-                f"PR #{pr_number} head is {pr['headRefOid']}, not the pushed {head}, or its CI runs for that head are "
-                f"missing or unfinished after {HEAD_WAIT_SECONDS}s; not marked ready"
-            )
-        time.sleep(QUEUE_REFRESH_SECONDS)
-
-
-def older_holder(github: Gh, ci: CiConfig, pr_number: int, age: tuple[str, int], deadline: float) -> int | None:
-    """An older open non-draft PR besides this one, from a queue read that already shows this PR ready."""
-    while True:
-        pulls = queue_pulls(github, ci)
-        if any(pr["number"] == pr_number and not pr["isDraft"] for pr in pulls):
-            holders = [pr for pr in pulls if pr["number"] != pr_number and not pr["isDraft"] and queue_age(pr) < age]
-            return int(holders[0]["number"]) if holders else None
-        if time.monotonic() >= deadline:
-            raise BlockedError(f"Queue reads did not show PR #{pr_number} ready within {HEAD_WAIT_SECONDS}s")
-        time.sleep(QUEUE_REFRESH_SECONDS)
-
-
-def mark_ready(github: Gh, ci: CiConfig, pr_number: int, head: str) -> dict[str, Any]:
-    """The only ready transition: pushed head settled, turn re-checked, ready, then yield to an older holder."""
-    pr, runs = settled_head(github, ci, pr_number, head)
-    if (blocker := stable_blocker(github, ci, pr_number)) is not None:
-        print(f"waiting for PR #{blocker}", flush=True)
-        return {"state": "waiting", "pr": pr_number, "blocker": blocker}
-    if (current := pr_head(github, pr_number)["headRefOid"]) != head:
-        raise BlockedError(f"PR #{pr_number} head moved to {current} during the turn check; not marked ready")
-    known = {run["id"] for run in runs}
-    github.set_draft(pr_number, False)
-    try:
-        deadline = time.monotonic() + HEAD_WAIT_SECONDS
-        blocker = older_holder(github, ci, pr_number, queue_age(pr), deadline)
-        if blocker is None:
-            time.sleep(STABLE_READ_SECONDS)
-            blocker = older_holder(github, ci, pr_number, queue_age(pr), deadline)
-    # Any failure after marking ready must still release the turn before it is reported.
-    except Exception as error:
-        yield_turn(github, ci, pr_number, head, known)
-        raise BlockedError(f"{error}; PR #{pr_number} returned to draft and its ready run cancelled") from error
-    if blocker is None:
-        return {"state": "ready", "pr": pr_number, "head": head}
-    cancelled = yield_turn(github, ci, pr_number, head, known)
-    print(f"waiting for PR #{blocker}", flush=True)
-    return {"state": "yielded", "pr": pr_number, "blocker": blocker, "cancelled": cancelled}
-
-
-def yield_turn(github: Gh, ci: CiConfig, pr_number: int, head: str, known: set[int]) -> list[int]:
-    """Return to draft, keeping the label, and cancel the ready run so it cannot overlap the holder's CI."""
-    github.set_draft(pr_number, True)
-    deadline = time.monotonic() + HEAD_WAIT_SECONDS
-    while not (started := [run for run in head_runs(github, ci, pr_number, head) if run["id"] not in known]):
-        if time.monotonic() >= deadline:
-            raise BlockedError(
-                f"PR #{pr_number} returned to draft, but its ready run did not appear within {HEAD_WAIT_SECONDS}s"
-            )
-        time.sleep(QUEUE_REFRESH_SECONDS)
-    cancelled = []
-    for run in started:
-        if run["status"] != "completed":
-            github.api(f"repos/{github.repo}/actions/runs/{run['id']}/cancel", {})
-            cancelled.append(int(run["id"]))
-    return cancelled
-
-
-def git_output(*args: str) -> str:
-    return subprocess.run(["git", *args], check=True, text=True, capture_output=True, timeout=60).stdout.strip()
-
-
-def run_subject(run: dict[str, Any], pr_number: int) -> tuple[str, str]:
-    """Candidate and tested base recorded in the immutable run name `CI <pr> <head> <base>`."""
-    match = re.fullmatch(rf"CI {pr_number} ([a-f0-9]{{40}}) ([a-f0-9]{{40}})", run.get("display_title", ""))
-    if match is None or match[1] != run.get("head_sha"):
-        raise BlockedError("CI run has no matching immutable candidate/base subject")
-    return match[1], match[2]
-
-
-def pr_run(github: Gh, ci: CiConfig, pr_number: int, run_id: int) -> tuple[dict[str, Any], dict[str, Any]]:
-    pr = github.api(f"repos/{github.repo}/pulls/{pr_number}")
-    run = github.api(f"repos/{github.repo}/actions/runs/{run_id}")
-    if (
-        pr["base"]["repo"]["full_name"].lower() != github.repo.lower()
-        or pr["base"]["ref"] != ci.default_branch
-        or (pr["head"]["repo"] or {}).get("full_name", "").lower() != github.repo.lower()
-        or run["event"] != "pull_request"
-        or run["path"].split("@", 1)[0] != ci.workflow
-        or run.get("head_branch") != pr["head"]["ref"]
-    ):
-        raise BlockedError("Run is not this repository's PR CI for this pull request")
-    run_subject(run, pr_number)
-    return pr, run
-
-
-def references_issue(github: Gh, issue: int, pr_number: int) -> bool:
-    """True when the PR closes exactly the issue, or names it with a canonical `Refs #N` line."""
-    data = github.graphql(
-        """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){
-        pullRequest(number:$number){body closingIssuesReferences(first:20){
-        nodes{number repository{nameWithOwner}}}}}}""",
-        owner=github.owner,
-        name=github.name,
-        number=pr_number,
-    )["repository"]["pullRequest"]
-    refs = data["closingIssuesReferences"]["nodes"]
-    if refs:
-        if (
-            len(refs) != 1
-            or refs[0]["number"] != issue
-            or refs[0]["repository"]["nameWithOwner"].lower() != github.repo.lower()
-        ):
-            raise BlockedError("A PR may close only its assigned issue, never a parent, child or another issue")
-        return True
-    return re.search(rf"(?m)^Refs #{issue}(?=[\s.]|$)", data.get("body") or "") is not None
-
-
-def premerge(github: Gh, ci: CiConfig, pr_number: int, run_id: int) -> dict[str, str]:
-    pr, run = pr_run(github, ci, pr_number, run_id)
-    tip = github.api(f"repos/{github.repo}/git/ref/heads/{ci.default_branch}")["object"]["sha"]
-    candidate, tested_base = run_subject(run, pr_number)
-    jobs = github.api(f"repos/{github.repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
-    gates = [job for job in jobs["jobs"] if job["name"] == ci.gate_job]
-    if (
-        pr["state"] != "open"
-        or pr["draft"]
-        or pr["head"]["sha"] != run["head_sha"]
-        or candidate != pr["head"]["sha"]
-        or tested_base != tip
-        or run["status"] != "completed"
-        or run["conclusion"] != "success"
-        or jobs["total_count"] != len(jobs["jobs"])
-        or len(gates) != 1
-        or gates[0]["conclusion"] != "success"
-    ):
-        raise BlockedError(
-            "Merge requires an open ready PR whose current head passed the CI gate against the current "
-            f"{ci.default_branch}; update the branch and rerun CI if {ci.default_branch} moved"
-        )
-    return {"candidate": commit(pr["head"]["sha"]), "testedBase": commit(tip)}
-
-
 def _tag(tag: str) -> str:
-    if tag and (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", tag) or ".." in tag or tag.endswith((".", ".lock"))):
-        raise BlockedError("Release tag must be a simple immutable tag name")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", tag) or ".." in tag or tag.endswith((".", ".lock")):
+        raise BlockedError("Tag must be a simple immutable tag name")
     return tag
 
 
-def release_candidate(github: Gh, ci: CiConfig, sha: str, tag: str) -> str:
-    commit(sha)
-    _tag(tag)
-    comparison = github.api(f"repos/{github.repo}/compare/{sha}...{ci.default_branch}")
-    if comparison["status"] not in {"ahead", "identical"}:
-        raise BlockedError(f"Selected release commit is not reachable from {ci.default_branch}")
-    return sha
-
-
-def daily_candidate(github: Gh, ci: CiConfig, sha: str, workflow: str) -> str:
-    """The default branch head for the nightly run, or "" when the last successful nightly run already covered it."""
-    commit(sha)
-    comparison = github.api(f"repos/{github.repo}/compare/{sha}...{ci.default_branch}")
-    if comparison["status"] not in {"ahead", "identical"}:
-        raise BlockedError(f"Nightly candidate is not reachable from {ci.default_branch}")
-    runs = github.api(
-        f"repos/{github.repo}/actions/workflows/{workflow}/runs?branch={ci.default_branch}&status=success&per_page=1"
-    )
-    latest = runs.get("workflow_runs", [])
-    return "" if latest and latest[0].get("head_sha") == sha else sha
+# Run helpers.
 
 
 def _pages(github: Gh, path: str, key: str | None = None) -> list[dict[str, Any]]:
@@ -472,110 +283,617 @@ def _pages(github: Gh, path: str, key: str | None = None) -> list[dict[str, Any]
         page += 1
 
 
-def nightly_failure(github: Gh, ci: CiConfig, sha: str, run_id: int, attempt: int) -> dict[str, Any]:
-    """Open the nightly-failure triage issue, or comment on the open one, for a failed nightly run attempt."""
+def _utc(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def run_url(github: Gh, run_id: int) -> str:
+    return f"https://github.com/{github.repo}/actions/runs/{run_id}"
+
+
+def run_jobs(github: Gh, run_id: int, attempt: int | None = None) -> list[dict[str, Any]]:
+    """One attempt's jobs, or the latest attempt of each job."""
+    path = f"repos/{github.repo}/actions/runs/{run_id}/" + (
+        f"attempts/{attempt}/jobs" if attempt is not None else "jobs?filter=latest"
+    )
+    return _pages(github, path, "jobs")
+
+
+def full_subject(github: Gh, ci: CiConfig, run: dict[str, Any], events: frozenset[str]) -> bool:
+    """Whether a run is this repository's full workflow on the default branch, for one of the events."""
+    return (
+        str(run.get("path", "")).split("@", 1)[0] == ci.full_workflow
+        and str((run.get("repository") or {}).get("full_name", "")).lower() == github.repo.lower()
+        and run.get("head_branch") == ci.default_branch
+        and run.get("event") in events
+    )
+
+
+def validation_started(jobs: list[dict[str, Any]]) -> bool:
+    """Whether the run's validate call started: runs whose select found nothing to test have no such job."""
+    return any(job["name"].startswith(VALIDATE_PREFIX) and job.get("conclusion") != "skipped" for job in jobs)
+
+
+def main_ancestor(github: Gh, ci: CiConfig, sha: str) -> str:
     commit(sha)
-    jobs = _pages(github, f"repos/{github.repo}/actions/runs/{run_id}/attempts/{attempt}/jobs", "jobs")
-    failed = sorted(job["name"] for job in jobs if job.get("conclusion") in FAILED_JOB_CONCLUSIONS)
-    details = "\n".join(
-        [
-            f"- Run: https://github.com/{github.repo}/actions/runs/{run_id} (attempt {attempt})",
-            f"- Tested commit: `{sha}`",
-            "- Failed jobs:",
-            *(f"  - `{name}`" for name in failed or ["none reported by the jobs API"]),
-        ]
+    comparison = github.api(f"repos/{github.repo}/compare/{sha}...{quote(ci.default_branch, safe='')}")
+    if comparison["status"] not in {"ahead", "identical"}:
+        raise BlockedError(f"Commit {sha} is not reachable from {ci.default_branch}")
+    return sha
+
+
+# Full runs: selection and the merge freeze.
+
+
+def full_runs(github: Gh, ci: CiConfig, created_since: datetime) -> list[dict[str, Any]]:
+    """Full-workflow runs on the default branch created at or after `created_since`, newest first, deduplicated."""
+    created = quote(f">={created_since.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}", safe="")
+    path = (
+        f"repos/{github.repo}/actions/workflows/{ci.full_workflow_file}/runs"
+        f"?branch={quote(ci.default_branch, safe='')}&created={created}"
     )
-    issues = _pages(
-        github, f"repos/{github.repo}/issues?labels={ci.nightly_label}&state=open&sort=created&direction=asc"
+    seen: set[int] = set()
+    runs = []
+    # A run created during the scan shifts later pages; its repeat is skipped.
+    for run in _pages(github, path, "workflow_runs"):
+        if run["id"] not in seen:
+            seen.add(run["id"])
+            runs.append(run)
+    return runs
+
+
+def full_candidate(
+    github: Gh,
+    ci: CiConfig,
+    sha: str,
+    run_id: int,
+    event_name: str,
+    event: dict[str, Any],
+    now: datetime | None = None,
+) -> dict[str, str]:
+    """The commit this full run validates, or an empty candidate when it has nothing to do.
+
+    A dispatch validates its exact commit, with an optional targeted suite subset. An automatic run (a push to the
+    default branch or the hourly tick) validates the default-branch head unless it is no longer the head, an
+    untargeted full run already tested it (successfully or not), or the last started untargeted full run started
+    less than the interval ago; the next push or hourly tick then picks it up. It never waits for the mark.
+    """
+    commit(sha)
+    if run_id <= 0:
+        raise BlockedError("A positive full CI run id is required")
+    if event_name == "workflow_dispatch":
+        suites = str((event.get("inputs") or {}).get("suites") or "")
+        exact_suites(suites, ci)
+        main_ancestor(github, ci, sha)
+        return {"candidate": sha, "suites": suites}
+    if event_name == "push":
+        if event.get("ref") != f"refs/heads/{ci.default_branch}" or event.get("after") != sha:
+            raise BlockedError(f"Full CI push is not the pushed {ci.default_branch} head")
+    elif event_name != "schedule":
+        raise BlockedError(f"Unknown full CI event {event_name!r}")
+    comparison = github.api(f"repos/{github.repo}/compare/{sha}...{quote(ci.default_branch, safe='')}")
+    if comparison["status"] not in {"ahead", "identical"}:
+        raise BlockedError(f"Full CI candidate is not reachable from {ci.default_branch}")
+    if comparison["status"] != "identical":
+        return {"candidate": "", "suites": "", "reason": f"{sha} is no longer the {ci.default_branch} head"}
+    now = now or datetime.now(UTC)
+    committed = _utc(github.api(f"repos/{github.repo}/commits/{sha}")["commit"]["committer"]["date"])
+    window = now - ci.full_interval
+    runs = [
+        run
+        for run in full_runs(github, ci, min(committed, window) - FULL_LOOKBACK)
+        if run["id"] != run_id
+        and run.get("conclusion") != "cancelled"
+        and full_subject(github, ci, run, FULL_EVENTS)
+        and FULL_TITLE.fullmatch(str(run.get("display_title", "")))
+    ]
+    jobs: dict[int, list[dict[str, Any]]] = {}
+
+    def jobs_of(run: dict[str, Any]) -> list[dict[str, Any]]:
+        if run["id"] not in jobs:
+            jobs[run["id"]] = run_jobs(github, run["id"])
+        return jobs[run["id"]]
+
+    for run in runs:
+        if run["display_title"] == f"Full CI {sha}" and validation_started(jobs_of(run)):
+            return {"candidate": "", "suites": "", "reason": f"full run {run['id']} already tested {sha}"}
+    for run in runs:
+        if run.get("status") == "completed" and _utc(run["updated_at"]) < window:
+            continue
+        if not validation_started(jobs_of(run)):
+            continue
+        select = next((job for job in jobs_of(run) if job["name"] == SELECT_JOB and job.get("completed_at")), None)
+        if select is not None and _utc(select["completed_at"]) >= window:
+            return {
+                "candidate": "",
+                "suites": "",
+                "reason": f"full run {run['id']} started at {select['completed_at']}, within the interval",
+            }
+    return {"candidate": sha, "suites": ""}
+
+
+def full_failure_freeze(github: Gh, issues: list[dict[str, Any]], ci: CiConfig) -> dict[str, Any] | None:
+    """The open full-failure issue that freezes ordinary merges, if any.
+
+    `issues` are the open full-failure issues, oldest first. Merges freeze when the two most recent completed
+    automatic full runs that validated (or failed) on the default branch both failed and the latest finished after
+    an issue was filed; that issue is returned. Dispatched runs are diagnosis, not the failure cycle.
+    """
+    if not issues:
+        return None
+    try:
+        latest_failure: datetime | None = None
+        seen: set[int] = set()
+        path = (
+            f"repos/{github.repo}/actions/workflows/{ci.full_workflow_file}/runs"
+            f"?branch={quote(ci.default_branch, safe='')}&status=completed"
+        )
+        page = 1
+        while True:
+            runs = github.api(f"{path}&per_page=100&page={page}")["workflow_runs"]
+            for run in runs:
+                if run["id"] in seen:
+                    raise BlockedError("Duplicate full run readback; the merge freeze is unknown")
+                seen.add(run["id"])
+                if run["event"] == "workflow_dispatch":
+                    continue
+                if (
+                    run["event"] not in FULL_AUTOMATIC_EVENTS
+                    or run["head_branch"] != ci.default_branch
+                    or run["status"] != "completed"
+                ):
+                    raise BlockedError("Unexpected full run subject; the merge freeze is unknown")
+                if run["conclusion"] in {"skipped", "cancelled"}:
+                    continue
+                if run["conclusion"] == "success":
+                    if not validation_started(run_jobs(github, run["id"])):
+                        continue
+                    return None
+                if run["conclusion"] != "failure":
+                    raise BlockedError("Unknown full run conclusion; the merge freeze is unknown")
+                if latest_failure is None:
+                    latest_failure = _utc(run["updated_at"])
+                    continue
+                frozen = next((issue for issue in issues if latest_failure > _utc(issue["createdAt"])), None)
+                return None if frozen is None else {"number": int(frozen["number"]), "createdAt": frozen["createdAt"]}
+            if len(runs) < 100:
+                return None
+            page += 1
+    except (KeyError, TypeError, ValueError) as error:
+        raise BlockedError(f"Full run history is unreadable: {error}") from error
+
+
+# Previews and releases.
+
+
+def version_name(version: tuple[int, int, int]) -> str:
+    return "v{}.{}.{}".format(*version)
+
+
+def bump_version(version: tuple[int, int, int], bump: str) -> tuple[int, int, int]:
+    major, minor, patch = version
+    if bump == "major":
+        return major + 1, 0, 0
+    if bump == "minor":
+        return major, minor + 1, 0
+    if bump == "patch":
+        return major, minor, patch + 1
+    raise BlockedError(f"Version bump must be one of {', '.join(BUMPS)}")
+
+
+def version_tags(github: Gh) -> list[dict[str, Any]]:
+    """Every release (vX.Y.Z) and preview (vX.Y.Z-preview.N) tag with its commit and annotation."""
+    tags: list[dict[str, Any]] = []
+    cursor = None
+    while True:
+        refs = github.graphql(TAGS_QUERY, owner=github.owner, name=github.name, cursor=cursor)["repository"]["refs"]
+        for node in refs["nodes"]:
+            match = PREVIEW_TAG.fullmatch(node["name"]) or RELEASE_TAG.fullmatch(node["name"])
+            if match is None:
+                continue
+            target = node["target"]
+            annotated = target["__typename"] == "Tag"
+            pointed = target["target"] if annotated else target
+            if pointed["__typename"] != "Commit":
+                raise BlockedError(f"Version tag {node['name']} does not point to a commit")
+            groups = match.groups()
+            tags.append(
+                {
+                    "name": node["name"],
+                    "version": (int(groups[0]), int(groups[1]), int(groups[2])),
+                    "preview": int(groups[3]) if len(groups) > 3 else None,
+                    "commit": pointed["oid"],
+                    "annotated": annotated,
+                    "message": (target.get("message") or "") if annotated else "",
+                }
+            )
+        if not refs["pageInfo"]["hasNextPage"]:
+            return tags
+        next_cursor = refs["pageInfo"]["endCursor"]
+        if not next_cursor or next_cursor == cursor:
+            raise BlockedError("Incomplete tag pagination")
+        cursor = next_cursor
+
+
+def next_version(tags: list[dict[str, Any]]) -> tuple[int, int, int]:
+    """The version after the newest release, by the bump recorded when it was blessed (minor if none); 0.1.0 first."""
+    releases = [tag for tag in tags if tag["preview"] is None]
+    if not releases:
+        return FIRST_VERSION
+    newest = max(releases, key=lambda tag: tag["version"])
+    match = NEXT_BUMP_LINE.search(newest["message"])
+    return bump_version(newest["version"], match[1] if match else "minor")
+
+
+def latest_preview(tags: list[dict[str, Any]]) -> dict[str, Any] | None:
+    previews = [tag for tag in tags if tag["preview"] is not None]
+    return max(previews, key=lambda tag: (tag["version"], tag["preview"])) if previews else None
+
+
+def create_tag(github: Gh, name: str, sha: str, message: str) -> None:
+    """Create a new annotated tag; GitHub refuses an existing ref of that name, so a tag is never moved."""
+    _tag(name)
+    created = github.api(
+        f"repos/{github.repo}/git/tags", {"tag": name, "message": message, "object": sha, "type": "commit"}
     )
-    existing = [issue for issue in issues if "pull_request" not in issue]
+    github.api(f"repos/{github.repo}/git/refs", {"ref": f"refs/tags/{name}", "sha": created["sha"]})
+    readback = [tag for tag in version_tags(github) if tag["name"] == name]
+    if len(readback) != 1 or readback[0]["commit"] != sha or not readback[0]["annotated"]:
+        raise BlockedError(f"Tag {name} readback does not match commit {sha}")
+
+
+def full_validation_jobs(github: Gh, ci: CiConfig, sha: str, run_id: int, attempt: int) -> list[dict[str, Any]]:
+    """Jobs of this attempt, verified as a successful untargeted full validation of the exact commit."""
+    run = github.api(f"repos/{github.repo}/actions/runs/{run_id}")
+    if (
+        not full_subject(github, ci, run, FULL_EVENTS)
+        or run.get("run_attempt") != attempt
+        or run.get("status") not in {"in_progress", "completed"}
+        or run.get("conclusion") not in {None, "success"}
+        or run.get("display_title") != f"Full CI {sha}"
+    ):
+        raise BlockedError("Preview tagging requires this repository's untargeted full run of the exact commit")
+    jobs = run_jobs(github, run_id, attempt)
+    gates = [job for job in jobs if job["name"] == ci.validate_gate]
+    if len(gates) != 1 or gates[0].get("conclusion") != "success":
+        raise BlockedError("Preview tagging requires a successful exact-commit CI gate")
+    # The tagging job itself is still running; the completed validation gate is the verdict available now.
+    if any(job.get("conclusion") in {"failure", "cancelled", "timed_out"} for job in jobs):
+        raise BlockedError("A failed or cancelled attempt cannot create a preview")
+    return jobs
+
+
+def preview_tag(github: Gh, ci: CiConfig, sha: str, validated: str, run_id: int, attempt: int) -> dict[str, Any]:
+    """Tag a green untargeted full validation as the next preview, once per commit."""
+    if commit(sha) != commit(validated):
+        raise BlockedError("Preview tagging requires the exact validated commit")
+    full_validation_jobs(github, ci, sha, run_id, attempt)
+    main_ancestor(github, ci, sha)
+    tags = version_tags(github)
+    existing = [tag for tag in tags if tag["preview"] is not None and tag["commit"] == sha]
     if existing:
-        issue = existing[0]
-        github.api(f"repos/{github.repo}/issues/{issue['number']}/comments", {"body": f"Failed again.\n\n{details}\n"})
-        return {"state": "commented", "issue": issue["html_url"], "failedJobs": failed}
+        return {"state": "exists", "tag": existing[0]["name"], "commit": sha}
+    version = next_version(tags)
+    number = 1 + max(
+        (tag["preview"] for tag in tags if tag["preview"] is not None and tag["version"] == version), default=0
+    )
+    name = f"{version_name(version)}-preview.{number}"
+    create_tag(
+        github,
+        name,
+        sha,
+        f"Preview {name}\n\nCommit: {sha}\nFull CI run: {run_url(github, run_id)}\nAttempt: {attempt}\n",
+    )
+    return {"state": "created", "tag": name, "commit": sha}
+
+
+def full_run_line(github: Gh) -> re.Pattern[str]:
+    return re.compile(rf"^Full CI run: https://github\.com/{re.escape(github.repo)}/actions/runs/(\d+)$", re.M)
+
+
+def bless_subject(github: Gh, ci: CiConfig, preview: str, tags: list[dict[str, Any]]) -> dict[str, Any]:
+    """The preview's commit, its recorded full run and the release version it becomes."""
+    found = [tag for tag in tags if tag["name"] == preview]
+    if len(found) != 1 or not found[0]["annotated"] or found[0]["preview"] is None:
+        raise BlockedError(f"Preview {preview} is not an existing annotated preview tag")
+    tag = found[0]
+    sha = tag["commit"]
+    recorded = full_run_line(github).search(tag["message"])
+    if recorded is None:
+        raise BlockedError(f"Preview {preview} records no full CI run")
+    main_ancestor(github, ci, sha)
+    version = version_name(tag["version"])
+    released = [item for item in tags if item["name"] == version]
+    if released and released[0]["commit"] != sha:
+        raise BlockedError(f"{version} already exists at another commit")
+    if not released and tag["version"] != next_version(tags):
+        raise BlockedError(f"{preview} is not a preview of the next version {version_name(next_version(tags))}")
+    return {"preview": preview, "commit": sha, "version": version, "run": int(recorded[1]), "released": bool(released)}
+
+
+def every_suite_passed(jobs: list[dict[str, Any]], ci: CiConfig) -> bool:
+    """Whether the validation gate passed and every validation job succeeded.
+
+    An untargeted full run selects every suite, full-only ones included, and its gate requires every job of every
+    suite; no validation job of such a run may be skipped, failed or missing a conclusion.
+    """
+    validation = [job for job in jobs if job["name"].startswith(VALIDATE_PREFIX)]
+    gates = [job for job in validation if job["name"] == ci.validate_gate]
+    if len(gates) != 1 or len(validation) < 2:
+        return False
+    return all(job.get("conclusion") == "success" for job in validation)
+
+
+def preview_qualifies(github: Gh, ci: CiConfig, subject: dict[str, Any]) -> bool:
+    """Whether the preview's own full run validated its commit untargeted and passed every suite."""
+    run = github.api(f"repos/{github.repo}/actions/runs/{subject['run']}")
+    if (
+        not full_subject(github, ci, run, FULL_EVENTS)
+        or run.get("display_title") != f"Full CI {subject['commit']}"
+        or run.get("status") != "completed"
+        or run.get("conclusion") != "success"
+    ):
+        return False
+    return every_suite_passed(run_jobs(github, subject["run"]), ci)
+
+
+def newest_qualifying_preview(github: Gh, ci: CiConfig, tags: list[dict[str, Any]], refused: str) -> str | None:
+    previews = sorted(
+        (tag for tag in tags if tag["preview"] is not None and tag["name"] != refused),
+        key=lambda tag: (tag["version"], tag["preview"]),
+        reverse=True,
+    )
+    for tag in previews:
+        try:
+            subject = bless_subject(github, ci, tag["name"], tags)
+        except BlockedError:
+            continue
+        if preview_qualifies(github, ci, subject):
+            return str(tag["name"])
+    return None
+
+
+def qualified_subject(github: Gh, ci: CiConfig, preview: str) -> dict[str, Any]:
+    """A preview whose own full run passed every suite; blessing runs nothing and refuses any other preview."""
+    if PREVIEW_TAG.fullmatch(preview) is None:
+        raise BlockedError("Bless requires a preview tag named vX.Y.Z-preview.N")
+    tags = version_tags(github)
+    subject = bless_subject(github, ci, preview, tags)
+    if preview_qualifies(github, ci, subject):
+        return subject
+    newest = newest_qualifying_preview(github, ci, tags, preview)
+    hint = f"the newest preview that qualifies is {newest}" if newest else "no preview qualifies yet"
+    raise BlockedError(
+        f"Preview {preview} cannot be blessed: its full CI run did not pass every suite, full-only suites "
+        f"included; {hint}"
+    )
+
+
+def bless_candidate(github: Gh, ci: CiConfig, preview: str) -> dict[str, str]:
+    subject = qualified_subject(github, ci, preview)
+    return {"candidate": subject["commit"], "version": subject["version"]}
+
+
+def bless(github: Gh, ci: CiConfig, preview: str, bump: str, run_id: int) -> dict[str, Any]:
+    """Tag a qualified preview's exact commit as its release version and publish the GitHub Release."""
+    bump_version(FIRST_VERSION, bump)
+    if run_id <= 0:
+        raise BlockedError("A positive bless run id is required")
+    subject = qualified_subject(github, ci, preview)
+    version, sha = subject["version"], subject["commit"]
+    if not subject["released"]:
+        create_tag(
+            github,
+            version,
+            sha,
+            f"Release {version}\n\nCommit: {sha}\nPreview: {preview}\nNext version bump: {bump}\n"
+            f"Bless run: {run_url(github, run_id)}\n",
+        )
+    existing = [
+        release for release in _pages(github, f"repos/{github.repo}/releases") if release["tag_name"] == version
+    ]
+    published = (
+        existing[0]
+        if existing
+        else github.api(
+            f"repos/{github.repo}/releases", {"tag_name": version, "name": version, "generate_release_notes": True}
+        )
+    )
+    return {"state": "blessed", "version": version, "commit": sha, "preview": preview, "url": published["html_url"]}
+
+
+# Full-run failure contracts.
+
+
+def issue_text(value: str) -> str:
+    """Render an external name as one inert Markdown line, never as contract structure or mentions."""
+    text = re.sub(r"([\\`*_{}\[\]()#+.!|~<>-])", r"\\\1", " ".join(str(value).split()))
+    return html.escape(text, quote=True).replace("@", "&#64;")
+
+
+def failure_candidates(github: Gh, ci: CiConfig, base: str, head: str) -> tuple[int, list[str]]:
+    """First-parent commits in base..head with the PR suites their diffs select and their merged PRs."""
+    if not is_ancestor(base, head):
+        raise BlockedError(f"{base} is not an ancestor of {head}; the range is not a forward range")
+    commits = git("rev-list", "--first-parent", "--reverse", f"{base}..{head}").split()
+    lines = []
+    for sha in commits[-CANDIDATE_LIMIT:]:
+        commit(sha)
+        parent = git("rev-parse", f"{sha}^1")
+        suites = select_suites(_diff_paths(parent, sha, merge_base=False), ci)["suites"]
+        pulls = _pages(github, f"repos/{github.repo}/commits/{sha}/pulls")
+        merged = [pr for pr in pulls if pr.get("merge_commit_sha") == sha and pr["base"]["ref"] == ci.default_branch]
+        links = ", ".join(f"#{int(pr['number'])}" for pr in merged) or "no associated pull request"
+        lines.append(f"- `{sha}` ({links}); suites: {', '.join(suites) or 'none'}")
+    if len(commits) > CANDIDATE_LIMIT:
+        lines.insert(0, f"- {len(commits) - CANDIDATE_LIMIT} older commits omitted; see the range.")
+    return len(commits), lines
+
+
+def full_failure(
+    github: Gh, ci: CiConfig, head: str, run_id: int, attempt: int, template: Path = FAILURE_TEMPLATE
+) -> dict[str, Any]:
+    """File the full-failure contract, or comment on the open one, for a failed automatic full run attempt."""
+    commit(head)
+    if run_id <= 0 or attempt <= 0:
+        raise BlockedError("A positive full CI run and attempt are required")
+    run = github.api(f"repos/{github.repo}/actions/runs/{run_id}")
+    if not full_subject(github, ci, run, FULL_AUTOMATIC_EVENTS) or run.get("head_sha") != head:
+        raise BlockedError(f"Failure reporting requires this repository's automatic {ci.default_branch} full run")
+    if run.get("run_attempt") != attempt or run.get("status") != "completed" or run.get("conclusion") != "failure":
+        return {"state": "ignored", "run": run_id, "attempt": attempt}
+    errors: list[str] = []
+    # Unreadable evidence is named in the report; it never suppresses it.
+    try:
+        failed = sorted(
+            job["name"] for job in run_jobs(github, run_id, attempt) if job.get("conclusion") in FAILED_JOB_CONCLUSIONS
+        )
+        failures = [f"- {issue_text(name)}" for name in failed] or [
+            "- No failed job reported by the jobs API; inspect the linked run."
+        ]
+    except (BlockedError, KeyError, TypeError) as error:
+        errors.append(f"failed jobs: {error}")
+        failures = [f"- Failed jobs unavailable: {issue_text(str(error))}. Inspect the linked run."]
+    base: str | None = None
+    try:
+        preview = latest_preview(version_tags(github))
+        if preview is None:
+            base = commit(git("rev-parse", f"{head}^1"))
+            baseline = "No preview exists yet, so the range is the failed commit only."
+        else:
+            base = commit(preview["commit"])
+            baseline = f"The newest preview is `{preview['name']}` at `{base}`."
+    except (BlockedError, KeyError, TypeError) as error:
+        errors.append(f"newest preview: {error}")
+        baseline = "The newest preview could not be read, so the range is unknown."
+    count: int | None = None
+    candidates = ["- Unknown: the range could not be established. Inspect the linked run."]
+    if base is not None:
+        try:
+            count, candidates = failure_candidates(github, ci, base, head)
+        except (BlockedError, KeyError, TypeError, subprocess.SubprocessError) as error:
+            errors.append(f"candidate commits: {error}")
+            candidates = [f"- Candidates unavailable: {issue_text(str(error))}. Inspect the range."]
+    span = (
+        "unknown"
+        if base is None
+        else f"`{base}..{head}`" + (f" ({count} first-parent commits)" if count is not None else "")
+    )
+    url = run_url(github, run_id)
+    issues = [
+        issue
+        for issue in _pages(
+            github,
+            f"repos/{github.repo}/issues?labels={quote(ci.full_failure_label, safe='')}"
+            "&state=open&sort=created&direction=asc",
+        )
+        if "pull_request" not in issue
+    ]
+    degraded = {"evidence": "; ".join(errors)} if errors else {}
+    if issues:
+        details = "\n".join(
+            [
+                "Full CI failed again.",
+                "",
+                f"- Run: {url} (attempt {attempt})",
+                f"- Tested commit: `{head}`",
+                f"- Range: {span}",
+                "",
+                "**Failed jobs:**",
+                *failures,
+                "",
+                "**Candidate commits:**",
+                *(candidates or ["- None in the range."]),
+            ]
+        )
+        github.api(f"repos/{github.repo}/issues/{issues[0]['number']}/comments", {"body": details + "\n"})
+        return {"state": "commented", "issue": issues[0]["html_url"], **degraded}
+    body = template.read_text(encoding="utf-8").format(
+        default_branch=ci.default_branch,
+        run_id=run_id,
+        run_url=url,
+        attempt=attempt,
+        head=head,
+        baseline=baseline,
+        range=span,
+        failures="\n".join(failures),
+        candidates="\n".join(candidates or ["- None in the range."]),
+        label=ci.full_failure_label,
+    )
+    missing = [heading for heading in CONTRACT_HEADINGS if f"\n### {heading}\n" not in f"\n{body}"]
+    if missing:
+        raise BlockedError(f"The failure contract template lacks sections: {', '.join(missing)}")
     labels = {label["name"] for label in _pages(github, f"repos/{github.repo}/labels")}
-    if ci.nightly_label not in labels:
+    if ci.full_failure_label not in labels:
         github.api(
             f"repos/{github.repo}/labels",
-            {"name": ci.nightly_label, "color": "b60205", "description": "Failed nightly full CI run to triage"},
+            {"name": ci.full_failure_label, "color": "b60205", "description": "Failed full CI run to fix"},
         )
-    body = (
-        "The nightly full CI run failed. Triage: fix a runner or infrastructure fault directly; "
-        f"turn a real regression into a work contract for a Delivery Lead.\n\n{details}\n"
-    )
     created = github.api(
         f"repos/{github.repo}/issues",
-        {"title": NIGHTLY_FAILURE_TITLE, "body": body, "labels": [ci.nightly_label, "bug", ci.intake_label]},
+        {
+            "title": f"[CI] Full CI failed on {ci.default_branch}",
+            "body": body,
+            "labels": [ci.full_failure_label, ci.intake_label],
+        },
     )
-    return {"state": "created", "issue": created["html_url"], "failedJobs": failed}
+    return {"state": "created", "issue": created["html_url"], **degraded}
 
 
-def publish_release(github: Gh, ci: CiConfig, sha: str, validated: str, tag: str) -> dict[str, Any]:
-    if not tag or commit(sha) != commit(validated):
-        raise BlockedError("Publication requires a tag and the exact successful full-CI candidate")
-    release_candidate(github, ci, sha, tag)
-    refs = github.api(f"repos/{github.repo}/git/matching-refs/tags/{tag}")
-    matching = [ref for ref in refs if ref["ref"] == f"refs/tags/{tag}"]
-    if len(matching) > 1 or (
-        matching and (matching[0]["object"].get("type") != "commit" or matching[0]["object"].get("sha") != sha)
-    ):
-        raise BlockedError("Existing release tag does not point directly to the validated commit")
-    page = 1
-    while True:
-        releases = github.api(f"repos/{github.repo}/releases?per_page=100&page={page}")
-        existing = [release for release in releases if release["tag_name"] == tag]
-        if existing:
-            if not matching:
-                raise BlockedError("Existing release has no verified exact-commit tag")
-            return {"state": "already-published", "candidate": sha, "url": existing[0]["html_url"]}
-        if len(releases) < 100:
-            break
-        page += 1
-    if not matching:
-        github.api(f"repos/{github.repo}/git/refs", {"ref": f"refs/tags/{tag}", "sha": sha})
-    published = github.api(
-        f"repos/{github.repo}/releases",
-        {"tag_name": tag, "target_commitish": sha, "name": tag, "generate_release_notes": True},
-    )
-    return {"state": "published", "candidate": sha, "url": published["html_url"]}
+# Command line.
+
+# Actions whose failure must be visible on the run itself, not only in its log.
+ANNOTATED_ACTIONS = {
+    "full-candidate": "Full CI selection failed; no validation started",
+    "preview-tag": "Preview tagging failed",
+    "bless-candidate": "Preview cannot be blessed",
+    "bless": "Bless failed",
+    "full-failure": "Full CI run {run} failed and was not reported",
+}
+
+
+def annotate(level: str, title: str, message: str) -> None:
+    """Surface a message as a workflow annotation and, in GitHub Actions, in the job summary."""
+    text = " ".join(message.split()).replace("%", "%25")
+    heading = title.replace("%", "%25").replace(",", "%2C").replace(":", "%3A")
+    print(f"::{level} title={heading}::{text}", flush=True)
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(summary).open("a", encoding="utf-8") as output:
+            output.write(f"### {title}\n\n{' '.join(message.split())}\n")
 
 
 def _output(values: dict[str, str]) -> None:
-    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
-        output.write("".join(f"{key}={value}\n" for key, value in values.items()))
+    if path := os.environ.get("GITHUB_OUTPUT"):
+        with Path(path).open("a", encoding="utf-8") as output:
+            output.write("".join(f"{key}={value}\n" for key, value in values.items()))
+
+
+def _event() -> dict[str, Any]:
+    path = os.environ.get("GITHUB_EVENT_PATH")
+    return dict(json.loads(Path(path).read_text(encoding="utf-8"))) if path else {}
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=(
-            "scope",
-            "aggregate",
-            "wait-turn",
-            "mark-ready",
-            "premerge",
-            "daily-candidate",
-            "nightly-failure",
-            "release-candidate",
-            "publish",
-        ),
+        choices=("scope", "aggregate", "full-candidate", "preview-tag", "bless-candidate", "bless", "full-failure"),
     )
-    parser.add_argument("--ref", default="", help="Exact commit: pushed PR head (mark-ready) or tested/release commit")
-    parser.add_argument("--tag", default="")
-    parser.add_argument("--validated-ref", default="")
-    parser.add_argument("--issue", type=int, help="Assigned issue (premerge)")
-    parser.add_argument("--pr", type=int)
-    parser.add_argument("--run", type=int, help="Workflow run id (premerge, nightly-failure)")
-    parser.add_argument("--attempt", type=int, default=1, help="Run attempt (nightly-failure)")
-    parser.add_argument("--workflow", default="nightly.yml", help="Nightly workflow file name (daily-candidate)")
+    parser.add_argument("--ref", default="", help="Exact commit: tested, candidate or failed head")
+    parser.add_argument("--suites", default="", help="Comma-separated suite subset for a targeted exact run (scope)")
+    parser.add_argument("--validated-ref", default="", help="Commit the CI gate validated (preview-tag)")
+    parser.add_argument("--run", type=int, help="Workflow run id")
+    parser.add_argument("--attempt", type=int, default=1, help="Workflow run attempt")
+    parser.add_argument("--tag", default="", help="Preview tag vX.Y.Z-preview.N (bless-candidate, bless)")
+    parser.add_argument("--bump", default="minor", choices=BUMPS, help="Version later previews count toward (bless)")
     args = parser.parse_args(argv)
     try:
-        config = load_config(required=True)
-        ci = CiConfig(config)
+        ci = CiConfig(load_config(required=True))
         if args.action == "scope":
-            result: dict[str, Any] = scope(json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()), args.ref, ci)
+            result: dict[str, Any] = scope(_event(), args.ref, ci, args.suites)
             summary = result.pop("summary", "")
+            if "GITHUB_OUTPUT" not in os.environ:
+                raise BlockedError("scope runs in GitHub Actions and writes GITHUB_OUTPUT")
             _output(result)
             if summary and os.environ.get("GITHUB_STEP_SUMMARY"):
                 with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as step_summary:
@@ -583,55 +901,29 @@ def main(argv: list[str] | None = None) -> int:
         elif args.action == "aggregate":
             aggregate(json.loads(os.environ["CI_NEEDS"]), ci)
             result = {"state": "passed"}
-        elif args.action == "release-candidate":
-            result = {"candidate": release_candidate(Gh(repository()), ci, args.ref, args.tag)}
+        elif args.run is None and args.action in {"full-candidate", "preview-tag", "bless", "full-failure"}:
+            raise BlockedError(f"{args.action} requires --run")
+        elif args.action == "full-candidate":
+            event_name = os.environ.get("GITHUB_EVENT_NAME", "")
+            result = full_candidate(Gh(repository()), ci, args.ref, args.run, event_name, _event())
+            _output({"candidate": result["candidate"], "suites": result["suites"]})
+        elif args.action == "preview-tag":
+            result = preview_tag(Gh(repository()), ci, args.ref, args.validated_ref, args.run, args.attempt)
+            _output({"tag": result["tag"]})
+        elif args.action == "bless-candidate":
+            result = bless_candidate(Gh(repository()), ci, args.tag)
             _output(result)
-        elif args.action == "publish":
-            result = publish_release(Gh(repository()), ci, args.ref, args.validated_ref, args.tag)
-        elif args.action == "daily-candidate":
-            result = {"candidate": daily_candidate(Gh(repository()), ci, args.ref, args.workflow)}
-            _output(result)
-        elif args.action == "nightly-failure":
-            if args.run is None:
-                raise BlockedError("nightly-failure requires the failed --run")
-            result = nightly_failure(Gh(repository()), ci, args.ref, args.run, args.attempt)
-        elif args.action == "wait-turn":
-            if args.pr is None:
-                raise BlockedError("wait-turn requires the queued draft --pr")
-            result = wait_turn(Gh(repository()), ci, args.pr)
-        elif args.action == "mark-ready":
-            if args.pr is None:
-                raise BlockedError("mark-ready requires the queued draft --pr and the pushed --ref")
-            result = mark_ready(Gh(repository()), ci, args.pr, args.ref)
-            if result["state"] != "ready":
-                print(json.dumps(result, sort_keys=True))
-                return 3
+        elif args.action == "bless":
+            result = bless(Gh(repository()), ci, args.tag, args.bump, args.run)
         else:
-            if args.pr is None or args.run is None or args.issue is None:
-                raise BlockedError("premerge requires --issue, --pr and --run")
-            from sdlc_contract import ContractError, validate_contract
-
-            github = Gh(repository())
-            result = premerge(github, ci, args.pr, args.run)
-            issue = github.api(f"repos/{github.repo}/issues/{args.issue}")
-            try:
-                contract = validate_contract(issue.get("body") or "", ci.default_branch)
-            except ContractError as error:
-                raise BlockedError(f"Issue #{args.issue} contract is invalid: {error}") from error
-            if not references_issue(github, args.issue, args.pr):
-                raise BlockedError("The PR neither closes nor canonically references (Refs #N) the assigned issue")
-            record = {
-                **result,
-                "pr": args.pr,
-                "run": args.run,
-                "contract": contract.revision,
-                "observedAt": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            }
-            github.record(args.issue, "ci-premerge", record)
-            result = record
+            result = full_failure(Gh(repository()), ci, args.ref, args.run, args.attempt)
+            if "evidence" in result:
+                annotate("warning", "Full CI failure reported without full evidence", result["evidence"])
         print(json.dumps(result, sort_keys=True))
         return 0
     except (BlockedError, KeyError, ValueError, OSError, subprocess.SubprocessError) as error:
+        if args.action in ANNOTATED_ACTIONS:
+            annotate("error", ANNOTATED_ACTIONS[args.action].format(run=args.run), str(error))
         print(json.dumps({"blocked": str(error)}))
         print(f"BLOCKED: {error}", file=sys.stderr)
         return 2

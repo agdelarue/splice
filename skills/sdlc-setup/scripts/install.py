@@ -22,24 +22,64 @@ BLOCK_END = "<!-- agentic-sdlc:end -->"
 HOOK_MARKER = "agentic-sdlc-clean-hook"
 
 # Managed files are replaced on every apply; seeded files are written only when absent.
-MANAGED = (
-    KIT / "README.md",
-    KIT / "hooks/post-checkout",
-    KIT / "scripts/sdlc_common.py",
-    KIT / "scripts/sdlc_contract.py",
-    KIT / "scripts/sdlc_ci.py",
-    KIT / "scripts/sdlc_status.py",
-    KIT / "scripts/sdlc_clean.py",
-)
 SEEDED = (
     KIT / "config.json",
     Path(".github/workflows/ci.yml"),
-    Path(".github/workflows/release.yml"),
-    Path(".github/workflows/nightly.yml"),
+    Path(".github/workflows/full-ci.yml"),
+    Path(".github/workflows/full-ci-failure.yml"),
+    Path(".github/workflows/bless.yml"),
     Path(".github/ISSUE_TEMPLATE/work.yml"),
     Path(".github/pull_request_template.md"),
     Path(".github/copilot/settings.json"),
 )
+# Managed files earlier kit versions installed and this version no longer ships; upgrades delete them.
+RETIRED = (
+    KIT / "scripts/sdlc_contract.py",
+    KIT / "scripts/sdlc_status.py",
+)
+# Seeded workflows earlier versions installed; they are yours, so upgrades only point them out.
+SUPERSEDED = {
+    Path(".github/workflows/nightly.yml"): ".github/workflows/full-ci.yml",
+    Path(".github/workflows/release.yml"): ".github/workflows/bless.yml",
+}
+
+
+DEFAULT_LABELS = {
+    "intake": "agent-intake",
+    "ready": "agent-ready",
+    "taken": "agent-taken",
+    "queued": "queued-for-ci",
+    "fullFailure": "ci-full-failure",
+}
+# The delivery engine validates the PR CI run name, and full CI calls ci.yml with a `suites` input.
+CI_RUN_NAME = "format('#{0} · PR {1} · {2}/{3}'"
+
+
+def ci_problems(text: str) -> list[str]:
+    """What an existing ci.yml lacks for this kit version; empty when it is compatible."""
+    problems = []
+    if "sdlc_ci.py aggregate" not in text:
+        problems.append("the agentic-sdlc CI gate job")
+    if CI_RUN_NAME not in text:
+        problems.append("the run-name `#<issue> · PR <pr> · <head>/<base>` the queue step validates")
+    if not re.search(r"(?m)^\s+suites:\s*$", text):
+        problems.append("the workflow_call `suites` input full CI passes")
+    return problems
+
+
+def managed_files() -> tuple[Path, ...]:
+    """Every kit file except the seeded config: replaced on each apply."""
+    root = TEMPLATE / KIT
+    return tuple(
+        sorted(
+            KIT / path.relative_to(root)
+            for path in root.rglob("*")
+            if path.is_file() and "__pycache__" not in path.parts and path.name != "config.json"
+        )
+    )
+
+
+MANAGED = managed_files()
 INSTRUCTIONS = Path(".github/copilot-instructions.md")
 
 
@@ -80,6 +120,16 @@ def default_branch(target: Path) -> str:
     if head.startswith("origin/"):
         return head.removeprefix("origin/")
     return git(target, "branch", "--show-current", check=False) or "main"
+
+
+def trusted_author() -> str:
+    """The authenticated GitHub login as a JSON string list item, or nothing when unavailable."""
+    try:
+        result = subprocess.run(["gh", "api", "user", "--jq", ".login"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    login = result.stdout.strip()
+    return json.dumps(login) if result.returncode == 0 and re.fullmatch(r"[A-Za-z0-9-]+", login) else ""
 
 
 def _steps(*lines: str) -> str:
@@ -145,7 +195,7 @@ def plan_files(target: Path, values: dict[str, str]) -> list[dict[str, Any]]:
     managed.append((KIT / "VERSION", version))
     for path, content in managed:
         current = target / path
-        executable = path.suffix in {"", ".py"} and path.name != "sdlc_common.py" and path.name != "VERSION"
+        executable = content.startswith("#!")
         if not current.exists():
             state = "create"
         elif current.read_text(encoding="utf-8") != content:
@@ -158,13 +208,24 @@ def plan_files(target: Path, values: dict[str, str]) -> list[dict[str, Any]]:
         content = render((TEMPLATE / path).read_text(encoding="utf-8"), values)
         state = "keep" if current.exists() else "create"
         action: dict[str, Any] = {"path": str(path), "kind": "seeded", "action": state, "content": content}
-        if (
-            state == "keep"
-            and path.name == "ci.yml"
-            and "sdlc_ci.py aggregate" not in current.read_text(encoding="utf-8")
-        ):
-            action["note"] = "existing CI has no agentic-sdlc gate; merge the scope and CI gate jobs from the template"
+        problems = ci_problems(current.read_text(encoding="utf-8")) if state == "keep" and path.name == "ci.yml" else []
+        if problems:
+            action["note"] = f"existing ci.yml lacks {'; '.join(problems)}: copy them from the template"
+        if state == "keep" and path.name == "config.json":
+            existing = json.loads(current.read_text(encoding="utf-8"))
+            if not (existing.get("delivery") or {}).get("trustedAuthors"):
+                action["note"] = (
+                    "config.json has no delivery.trustedAuthors: add the gh logins that run the lifecycle CLIs "
+                    "(otherwise only the repository owner is trusted)"
+                )
         actions.append(action)
+    for path in RETIRED:
+        if (target / path).exists():
+            actions.append({"path": str(path), "kind": "retired", "action": "remove", "content": ""})
+    for path, successor in SUPERSEDED.items():
+        if (target / path).exists():
+            note = f"superseded by {successor}; remove it once you have adopted the new workflow"
+            actions.append({"path": str(path), "kind": "seeded", "action": "keep", "content": "", "note": note})
     block = (TEMPLATE / "copilot-instructions.block.md").read_text(encoding="utf-8")
     current_text = (target / INSTRUCTIONS).read_text(encoding="utf-8") if (target / INSTRUCTIONS).exists() else ""
     updated = upsert_block(current_text, block)
@@ -175,6 +236,9 @@ def plan_files(target: Path, values: dict[str, str]) -> list[dict[str, Any]]:
 
 def apply_files(target: Path, actions: list[dict[str, Any]]) -> None:
     for action in actions:
+        if action["action"] == "remove":
+            (target / action["path"]).unlink()
+            continue
         if action["action"] not in {"create", "update"}:
             continue
         path = target / action["path"]
@@ -189,6 +253,7 @@ def files(target: Path, *, apply: bool, branch: str | None, test_command: str | 
     kind, setup, command = detect_tests(root)
     values = {
         "DEFAULT_BRANCH": branch or default_branch(root),
+        "TRUSTED_AUTHORS": trusted_author(),
         "PLUGIN_REPOSITORY": plugin_repository(),
         "TEST_SETUP": setup,
         # A JSON string is a valid YAML double-quoted scalar, so any command renders safely.
@@ -199,7 +264,7 @@ def files(target: Path, *, apply: bool, branch: str | None, test_command: str | 
         apply_files(root, actions)
     for action in actions:
         shown = {key: value for key, value in action.items() if key not in {"content", "exec"}}
-        print(json.dumps({**shown, "applied": apply and action["action"] in {"create", "update"}}))
+        print(json.dumps({**shown, "applied": apply and action["action"] in {"create", "update", "remove"}}))
     print(
         json.dumps(
             {
@@ -260,8 +325,16 @@ def doctor(target: Path) -> int:
     ]
     checks.append(("managed-files", not stale, "current" if not stale else f"differ: {', '.join(stale)}"))
     ci = root / ".github/workflows/ci.yml"
-    gate = ci.exists() and "sdlc_ci.py aggregate" in ci.read_text(encoding="utf-8")
-    checks.append(("ci-gate", gate, "CI gate job present" if gate else "ci.yml lacks the aggregate gate"))
+    problems = ci_problems(ci.read_text(encoding="utf-8")) if ci.exists() else ["the whole workflow"]
+    checks.append(("ci-workflow", not problems, "compatible" if not problems else f"lacks {'; '.join(problems)}"))
+    authors = (config.get("delivery") or {}).get("trustedAuthors") or []
+    checks.append(
+        (
+            "trusted-authors",
+            bool(authors),
+            ", ".join(authors) if authors else "delivery.trustedAuthors is empty: add the gh logins that run the CLIs",
+        )
+    )
     instructions = root / INSTRUCTIONS
     block = instructions.exists() and BLOCK_BEGIN in instructions.read_text(encoding="utf-8")
     checks.append(("instructions", block, "managed block present" if block else "block missing"))
@@ -282,8 +355,8 @@ def doctor(target: Path) -> int:
             timeout=30,
             check=False,
         )
-        defaults = ("agent-intake", "agent-ready", "agent-taken", "queued-for-ci", "nightly-ci-failure")
-        wanted = set((config.get("labels") or dict(enumerate(defaults))).values())
+        configured = config.get("labels") or {}
+        wanted = {configured.get(key, default) for key, default in DEFAULT_LABELS.items()}
         present = {label["name"] for label in json.loads(labels.stdout or "[]")} if labels.returncode == 0 else set()
         missing = sorted(wanted - present)
         checks.append(("labels", not missing, "present" if not missing else f"missing: {', '.join(missing)}"))

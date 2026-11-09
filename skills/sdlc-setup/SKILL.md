@@ -1,6 +1,6 @@
 ---
 name: sdlc-setup
-description: "Install, upgrade or verify the agentic-sdlc repository kit in a Git repository: work-contract form, CI on GitHub Actions with the CI gate, release workflow, delivery scripts, managed Copilot instructions, agent labels, the delivery-lane Project, the default-branch ruleset and the local cleanup hook. Use when a repository lacks .github/agentic-sdlc/config.json, when upgrading the plugin, or when asked to set up agentic delivery."
+description: "Install, upgrade or verify the agentic-sdlc repository kit in a Git repository: work-contract form, lifecycle CLIs, PR fast-gate CI, full CI with previews, bless and failure reporting, managed Copilot instructions, agent labels, the delivery-lane Project, the default-branch ruleset and the local cleanup hook. Use when a repository lacks .github/agentic-sdlc/config.json, when upgrading the plugin, or when asked to set up agentic delivery."
 ---
 
 # SDLC Setup
@@ -20,11 +20,13 @@ python3 <skill-dir>/scripts/install.py files --target <repo> --apply
 
 | Kind | Files | Behavior |
 |---|---|---|
-| managed | `.github/agentic-sdlc/{scripts/,hooks/,README.md,VERSION}` | Created or replaced on every apply. |
-| seeded | `config.json`, `workflows/ci.yml`, `workflows/nightly.yml`, `workflows/release.yml`, `ISSUE_TEMPLATE/work.yml`, `pull_request_template.md`, `copilot/settings.json` | Created only when absent; existing files are kept. |
+| managed | `.github/agentic-sdlc/{scripts/,hooks/,full-ci-failure.md,README.md,VERSION}` | Created or replaced on every apply; scripts a newer kit retired are removed. |
+| seeded | `config.json`, `workflows/ci.yml`, `workflows/full-ci.yml`, `workflows/full-ci-failure.yml`, `workflows/bless.yml`, `ISSUE_TEMPLATE/work.yml`, `pull_request_template.md`, `copilot/settings.json` | Created only when absent; existing files are kept. |
 | block | `.github/copilot-instructions.md` | Only the `agentic-sdlc:begin`/`end` block is inserted or replaced. |
 
-The default branch comes from `origin/HEAD` (override `--default-branch`). The CI test command is inferred from
+The default branch comes from `origin/HEAD` (override `--default-branch`). `delivery.trustedAuthors` in the
+config is set to your authenticated `gh` login: the engine trusts only checkpoints and statuses written by these
+accounts. Add teammates' logins if several people run the CLIs. The CI test command is inferred from
 `package.json`, `uv.lock`, `go.mod`, `Cargo.toml` or a Makefile `test` target (override `--test-command`). With no
 match the test job fails with a message until configured: CI must never pass silently.
 
@@ -44,8 +46,8 @@ python3 <skill-dir>/scripts/github_setup.py ruleset --target <repo> [--apply]
 ```
 
 - `labels`: creates or updates `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci` and
-  `nightly-ci-failure`.
-- `project`: reuses the Project recorded in `config.json`, uses `--number`, or creates one (`--new` forces a new
+  `ci-full-failure`.
+- `project` (required: the lifecycle reads and writes its Status lanes): reuses the Project recorded in `config.json`, uses `--number`, or creates one (`--new` forces a new
   one); it is linked to the repository, sets its Status options to the six
   lanes, and records IDs in `config.json`. An existing Project with other Status options needs
   `--replace-status-options`; that clears statuses that used removed options, so confirm with the human first.
@@ -72,14 +74,23 @@ is chained as `post-checkout.legacy`. Preview the sweep at any time:
 python3 <skill-dir>/scripts/install.py doctor --target <repo>
 ```
 
-All checks should report `ok: true`. Then confirm with a real but small issue: the Assistant creates a contract,
-marks it Ready and dispatches a Lead. The Lead's PR shows `CI scope` and `CI gate`, and the issue ends Completed.
+All checks should report `ok: true`. Then confirm with a real but small issue: the Assistant writes and validates
+a contract, records your approval and dispatches a Lead. The Lead proves its criteria and queues; the queue step
+runs the PR through `CI scope` and `CI gate`, merges, and the issue ends Completed.
 
 ## Upgrade
 
 After updating the plugin, rerun `install.py files` (preview, then apply). Managed files and the instructions
-block update; your config and seeded files are untouched. Compare the template for any new seeded content worth
-adopting.
+block update, and retired scripts are removed; your config and seeded files are untouched, so the preview flags
+what they need:
+
+- `ci.yml` lacking the run-name `#<issue> · PR <pr> · <head>/<base>`, the `suites` input or the gate job: copy them from
+  the template. The queue step cannot merge, and full CI cannot call `ci.yml`, until it is updated.
+- `config.json` without `delivery.trustedAuthors`: add the `gh` logins that run the lifecycle CLIs.
+- Superseded workflows (`nightly.yml` → `full-ci.yml`, `release.yml` → `bless.yml`): adopt the new ones and delete
+  the old.
+
+Then run `doctor`; it checks the same things. Other missing config keys use their defaults.
 
 ## Recommend the plugin to collaborators
 

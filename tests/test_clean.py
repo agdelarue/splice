@@ -24,6 +24,7 @@ class FakeGitHub:
     def __init__(self, pulls: dict[str, list[PullRequest]] | None = None, issues: dict[int, Issue] | None = None):
         self.pulls = pulls or {}
         self.known = issues or {}
+        self.contained: set[tuple[str, str]] = set()
 
     def protected_patterns(self) -> tuple[str, ...]:
         return ("main",)
@@ -33,6 +34,9 @@ class FakeGitHub:
 
     def issues(self, numbers: Iterable[int]) -> dict[int, Issue]:
         return {number: self.known[number] for number in numbers if number in self.known}
+
+    def contains(self, ancestor: str, descendant: str) -> bool:
+        return (ancestor, descendant) in self.contained
 
 
 def worktree(repo: Path, branch: str = "agents/issue-7", *, push: bool = True) -> tuple[Path, str]:
@@ -213,3 +217,63 @@ def test_sweep_from_subdirectory_uses_repository_config_and_fails_closed_without
     kit.mkdir(parents=True)
     (kit / "config.json").write_text('{"schemaVersion": 1, "project": {"id": "PVT_x"}}\n')
     assert Sweep(repo / "sub", FakeGitHub(), repository=REPO).config["project"]["id"] == "PVT_x"
+
+
+def test_bound_branch_queued_as_issue_number_removes_remote_issue_branch(repo: Path) -> None:
+    path, tip = worktree(repo, push=False)
+    run_git(path, "push", "origin", "HEAD:refs/heads/7")
+    run_git(repo, "config", "branch.agents/issue-7.agentic-sdlc-issue", "7")
+    github = FakeGitHub({"7": [PullRequest(5, tip, (issue(),))]}, {7: issue()})
+    code, records = sweep(repo, github, apply=True)
+    record = by_branch(records, "agents/issue-7")
+    assert code == 0 and record["result"] == "removed" and record["remote"] == "origin/7" and record["pr"] == 5
+    assert not path.exists()
+    assert "refs/heads/7" not in remote_branches(repo)
+    assert "agents/issue-7" not in branches(repo)
+
+
+def test_bound_issue_branch_with_newer_remote_commit_is_retained(repo: Path) -> None:
+    path, tip = worktree(repo, push=False)
+    run_git(path, "push", "origin", "HEAD:refs/heads/7")
+    (path / "late.txt").write_text("late\n")
+    run_git(path, "add", ".")
+    run_git(path, "commit", "-m", "late")
+    run_git(path, "push", "origin", "HEAD:refs/heads/7")
+    run_git(path, "reset", "--hard", tip)
+    run_git(repo, "config", "branch.agents/issue-7.agentic-sdlc-issue", "7")
+    github = FakeGitHub({"7": [PullRequest(5, tip, (issue(),))]}, {7: issue()})
+    _, records = sweep(repo, github, apply=True)
+    assert by_branch(records, "agents/issue-7")["reason"] == "remote branch tip differs from the merged PR head"
+    assert path.is_dir()
+
+
+def test_merged_pr_head_ahead_of_local_tip_after_default_branch_merge_is_removed(repo: Path) -> None:
+    path, tip = worktree(repo, push=False)
+    run_git(repo, "commit", "--allow-empty", "-m", "main moved")
+    run_git(repo, "push", "origin", "main")
+    run_git(path, "fetch", "origin", "main")
+    run_git(path, "merge", "--no-edit", "origin/main")
+    merged_head = run_git(path, "rev-parse", "HEAD")
+    run_git(path, "push", "origin", "HEAD:refs/heads/7")
+    run_git(path, "reset", "--hard", tip)
+    run_git(repo, "config", "branch.agents/issue-7.agentic-sdlc-issue", "7")
+    github = FakeGitHub({"7": [PullRequest(5, merged_head, (issue(),))]}, {7: issue()})
+    github.contained.add((tip, merged_head))
+    _, records = sweep(repo, github, apply=True)
+    record = by_branch(records, "agents/issue-7")
+    assert record["result"] == "removed" and record["pr"] == 5 and record["remote"] == "origin/7"
+    assert "refs/heads/7" not in remote_branches(repo)
+    assert not path.exists() and "agents/issue-7" not in branches(repo)
+
+
+def test_local_commits_not_in_the_merged_pr_are_retained(repo: Path) -> None:
+    path, tip = worktree(repo, push=False)
+    run_git(path, "push", "origin", "HEAD:refs/heads/7")
+    (path / "unpushed.txt").write_text("local only\n")
+    run_git(path, "add", ".")
+    run_git(path, "commit", "-m", "local only")
+    run_git(repo, "config", "branch.agents/issue-7.agentic-sdlc-issue", "7")
+    github = FakeGitHub({"7": [PullRequest(5, tip, (issue(),))]}, {7: issue()})
+    _, records = sweep(repo, github, apply=True)
+    assert by_branch(records, "agents/issue-7")["reason"] == "local branch tip differs from the merged PR head"
+    assert path.is_dir()

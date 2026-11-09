@@ -20,16 +20,21 @@ ended turn does not release it.
 | Role | May | May not |
 |---|---|---|
 | Human | Decide intent, approve scope, answer native questions and permissions, accept outcomes that need a human decision. | Be answered for by an agent. |
-| Project Assistant | Frame work, create issue contracts and dependencies, mark Not ready/Ready, start Leads, relay outcomes. | Change a Lead's lanes, labels or closure; edit a Lead's source; manage its process. |
-| Delivery Lead | Own one issue: implement, validate, open its PR, supervise CI, merge, write Running/Needs input/Merging/Completed, close it. | Create issues, start Leads, close any other issue. |
+| Project Assistant | Own contracts: write, validate, record approval, dispatch Leads, amend, shelve; relay outcomes. | Touch delivery code, branches, PRs, CI or the queue; steer a running Lead. |
+| Delivery Lead | Own one issue: implement, prove every criterion, submit proven work, pause on problems, complete evidence-only work. | Edit contracts, create issues, start Leads; promote, merge or release PRs. |
+| Queue step (code) | Everything inside Merging: the CI turn, the current default branch, premerge, merge, release. | Approve contracts, rework code, make human decisions. |
 
 Project Assistant is a custom agent. Delivery Lead is a role: a standard agent session that loads the
 `sdlc-delivery-lead` skill when the Assistant starts it. How a Lead uses its harness's tooling is the Lead's
 choice.
 
-Reading a fact never grants authority to write it. Observers notify owners; they never repair another owner's
-state. Skills supply expertise, not authority. Role instructions describe intended behavior; only actual native
-controls (permissions, rulesets, required checks) enforce it.
+Authority is enforced by commands, not instructions. Every lane change goes through the lifecycle CLIs, which check
+the role's context (the Assistant in the primary checkout, a Lead only in its bound worktree), the exact contract
+revision and the observed state before writing, then verify what they wrote. Reading a fact never grants authority
+to write it, and no command silently repairs another role's state.
+
+This is consistency, not security isolation: one GitHub account and a full checkout still expose raw tools and
+editable config. Native permissions, rulesets and required checks are the real enforcement.
 
 ## 4. Supervised, visible, interactive
 
@@ -50,15 +55,16 @@ disproved claims where they were made.
 ## 6. Acceptance is gated, not narrated
 
 Each required criterion has an evaluator, inputs, a pass rule fixed in advance, and evidence tied to the exact
-candidate. A completion claim is a submission, not acceptance. Missing, failed, stale, skipped or inconclusive
-required evidence blocks completion. A builder's confidence never replaces an oracle, and an oracle is never
-weakened to pass the attempt that weakened it.
+candidate. The Lead records a proof plan and its verdicts; `queue` and `complete` refuse without current passing
+proof of every required criterion, and proof goes stale when the contract or the PR's own diff changes. A builder's
+confidence never replaces an oracle, and an oracle is never weakened to pass the attempt that weakened it.
 
 ## 7. Integration is protected by GitHub
 
-Repository changes reach the default branch only through a PR. CI on GitHub Actions selects suites from the full diff, and
-one stable `CI gate` check is the merge contract. The Lead proves the passing run tested the current default
-branch before merging. Releases pin an exact commit and validate it with full CI before tagging.
+Repository changes reach the default branch only through the delivery queue: one PR in CI at a time, a fast gate
+the diff selects, one stable `CI gate` check and a premerge that proves the green run tested the current default
+branch. Full CI on the default branch runs every suite and tags each green commit as a preview; a release blesses a
+preview without rerunning tests.
 
 ## 8. Intent has a home
 

@@ -6,7 +6,8 @@
   harness. The Project Assistant needs the native session tools (`create_session`, `send_message`,
   `get_current_session`, `list_sessions`, `get_session_context`).
 - `git`, Python 3.11+, and the GitHub CLI authenticated with `repo` and `project` scopes
-  (`gh auth refresh -s project`).
+  (`gh auth refresh -s project`). The lifecycle CLIs act with this login; it must be listed in
+  `delivery.trustedAuthors` (setup adds yours).
 - A GitHub repository with an `origin` remote. Rulesets on private repositories require a plan that supports
   them.
 
@@ -34,8 +35,8 @@ The Assistant uses the `sdlc-setup` skill. Each step previews first and asks bef
 
 | Step | Command | Effect |
 |---|---|---|
-| Files | `install.py files` | Work form, CI, nightly and release workflows, PR template, config, scripts, Copilot instructions block, plugin recommendation. |
-| Labels | `github_setup.py labels` | `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `nightly-ci-failure`. |
+| Files | `install.py files` | Work form, PR CI, full CI, failure reporter and bless workflows, lifecycle CLIs, PR template, config, scripts, Copilot instructions block, plugin recommendation. |
+| Labels | `github_setup.py labels` | `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `ci-full-failure`. |
 | Project | `github_setup.py project` | Project with the six lanes, linked to the repository; IDs recorded in config. |
 | Ruleset | `github_setup.py ruleset` | Default branch requires a PR, the `CI gate` check and squash merges. |
 | Hook | `install.py git-hook` | Local `post-checkout` hook that sweeps done deliveries. |
@@ -48,12 +49,16 @@ You can run the scripts yourself from the plugin directory (`skills/sdlc-setup/s
 
 ## 3. First delivery
 
-1. Ask the Assistant for a small, real change. It drafts the contract, you approve, and it marks the issue Ready.
-2. It reserves the issue and starts a Delivery Lead in a new chat with its own worktree, then shows you the link.
-3. The Lead sets Running and works. It opens the PR as a queued draft (Merging), waits for its CI turn, marks it
-   ready, watches CI, runs premerge, merges, closes the issue (Completed), reports back and renames its chat
-   `DONE #<issue>`.
+1. Ask the Assistant for a small, real change. It writes and validates the contract, you approve in chat, and
+   `approve` records that approval and moves the issue to Ready.
+2. It dispatches a Delivery Lead in a new chat with its own worktree, bound to the issue, and shows you the link.
+3. The Lead runs `start`, implements, records its proof plan and passing results, then `queue`. Its `watch` runs
+   the queue step: promotion, fast-gate CI, premerge, merge and closure (Completed). It reports back and renames
+   its chat `DONE #<issue>`.
 4. The next worktree creation sweeps the finished worktree and branch.
+
+At any point, `python3 .github/agentic-sdlc/scripts/status.py --issue N --role assistant` shows the lane, whether
+the state is consistent and what may happen next.
 
 ## Upgrading
 
@@ -76,11 +81,14 @@ no longer want. Delete the ruleset in repository settings, and remove `.git/hook
   agentic-sdlc/
     config.json            # yours
     VERSION, README.md     # managed
-    scripts/               # managed: sdlc_contract, sdlc_status, sdlc_ci, sdlc_clean, sdlc_common
+    full-ci-failure.md     # managed: the failure contract template
+    scripts/               # managed: assistant.py, lead.py, status.py, delivery/ engine,
+                           #          sdlc_ci.py, sdlc_clean.py, sdlc_common.py
     hooks/post-checkout    # managed; installed into .git/hooks by install.py git-hook
-  workflows/ci.yml         # seeded: draft-gated; scope -> suites -> CI gate
-  workflows/nightly.yml    # seeded: daily full CI; failures open a triage issue
-  workflows/release.yml    # seeded: exact-commit validation and publication
+  workflows/ci.yml         # seeded: PR fast gate, draft-gated; scope -> suites -> CI gate
+  workflows/full-ci.yml    # seeded: full CI on the default branch; tags previews
+  workflows/full-ci-failure.yml  # seeded: files the failure contract
+  workflows/bless.yml      # seeded: releases a qualifying preview
   ISSUE_TEMPLATE/work.yml  # seeded: the work contract form
   pull_request_template.md # seeded
   copilot/settings.json    # seeded: recommends this plugin to collaborators

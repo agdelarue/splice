@@ -1,0 +1,619 @@
+"""In-memory GitHub and Git for delivery-lifecycle tests: issues, checkpoints, lanes, PRs, statuses and CI runs.
+
+The fake models the GitHub behaviours the queue relies on: ready-for-review starts a PR CI run for the exact head
+(draft events start none), a push to a non-draft PR starts a run and cancels older ones of that PR, cancellation can
+lag, merges auto-close closing issues. Every actor is the human's own account, as with the local CLI queue; runs
+started while a queue step holds the lock are recorded as the queue's authorized runs. Every write is logged; tests
+can crash after any write and check invariants after every side effect.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import re
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any
+
+import sdlc_common
+from delivery.github import (
+    LANES,
+    Comment,
+    Freeze,
+    Issue,
+    MergeConflictError,
+    Pull,
+    Run,
+    Settings,
+    Status,
+    UnavailableError,
+    Worktree,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
+REPOSITORY = "example-owner/example-repo"
+REPO_URL = f"https://github.com/{REPOSITORY}"
+OWNER_LOGIN = "example-owner"
+# Not "main", so every default-branch read and write is proven to come from configuration.
+DEFAULT_BRANCH = "trunk"
+
+
+def sample_config(**overrides: Any) -> dict[str, Any]:
+    """The kit's default configuration with a resolved delivery Project, as the setup project step records it."""
+    config = copy.deepcopy(sdlc_common.DEFAULTS)
+    config["defaultBranch"] = DEFAULT_BRANCH
+    config["project"] = {
+        "owner": OWNER_LOGIN,
+        "number": 1,
+        "id": "PVT_project",
+        "url": f"https://github.com/users/{OWNER_LOGIN}/projects/1",
+        "statusField": {
+            "id": "PVTSSF_status",
+            "options": {lane: f"option-{index}" for index, lane in enumerate(LANES)},
+        },
+    }
+    config.update(overrides)
+    return config
+
+
+def sample_settings(config: dict[str, Any] | None = None) -> Settings:
+    return Settings.from_config(config or sample_config(), REPOSITORY)
+
+
+SETTINGS = sample_settings()
+QUEUE_CONTEXT, SLOT_CONTEXT, PREMERGE_CONTEXT = SETTINGS.queue_context, SETTINGS.slot_context, SETTINGS.premerge_context
+QUEUE_LABEL, READY_LABEL, TAKEN_LABEL = SETTINGS.queue_label, SETTINGS.ready_label, SETTINGS.taken_label
+BINDING_KEY = SETTINGS.binding_key
+
+
+class Objects:
+    """A tiny commit graph: each commit maps paths to contents; merges are honest three-way merges."""
+
+    def __init__(self) -> None:
+        self.commits: dict[str, tuple[tuple[str, ...], dict[str, str]]] = {}
+        self.config: dict[str, list[str]] = {}
+
+    def commit(self, parents: tuple[str, ...], files: dict[str, str]) -> str:
+        digest = hashlib.sha1(repr((parents, sorted(files.items()))).encode()).hexdigest()
+        self.commits[digest] = (parents, dict(files))
+        return digest
+
+    def files(self, sha: str) -> dict[str, str]:
+        return dict(self.commits[sha][1])
+
+    def ancestors(self, sha: str) -> list[str]:
+        seen: list[str] = []
+        queue = [sha]
+        while queue:
+            current = queue.pop(0)
+            if current in seen:
+                continue
+            seen.append(current)
+            queue.extend(self.commits[current][0])
+        return seen
+
+    def merge_base(self, first: str, second: str) -> str | None:
+        mine = set(self.ancestors(first))
+        return next((sha for sha in self.ancestors(second) if sha in mine), None)
+
+    def merged(self, first: str, second: str) -> dict[str, str] | None:
+        base = self.merge_base(first, second)
+        base_files = self.files(base) if base else {}
+        ours, theirs = self.files(first), self.files(second)
+        result: dict[str, str] = {}
+        for path in set(base_files) | set(ours) | set(theirs):
+            old, a, b = base_files.get(path), ours.get(path), theirs.get(path)
+            if a == b:
+                value = a
+            elif a == old:
+                value = b
+            elif b == old:
+                value = a
+            else:
+                return None
+            if value is not None:
+                result[path] = value
+        return result
+
+    def tree(self, files: dict[str, str]) -> str:
+        return hashlib.sha1(repr(sorted(files.items())).encode()).hexdigest()
+
+
+@dataclass
+class FakeRepo:
+    """One checkout (primary or linked worktree) over shared objects and common config."""
+
+    objects: Objects
+    top: str
+    gitdir: str
+    common: str = "/repo/.git"
+    trees: list[Worktree] = field(default_factory=list)
+    current_branch: str | None = None
+    head: str = ""
+    is_dirty: bool = False
+    remote: str = f"{REPO_URL}.git"
+    fetched: list[tuple[str, ...]] = field(default_factory=list)
+    on_push: Callable[[str, str], None] | None = None
+
+    def toplevel(self) -> str:
+        return self.top
+
+    def git_dir(self) -> str:
+        return self.gitdir
+
+    def common_dir(self) -> str:
+        return self.common
+
+    def worktrees(self) -> list[Worktree]:
+        return list(self.trees)
+
+    def branch(self) -> str | None:
+        return self.current_branch
+
+    def config_values(self, key: str) -> list[str]:
+        return list(self.objects.config.get(key, []))
+
+    def set_config(self, key: str, value: str, *, cwd: str | None = None) -> None:
+        del cwd
+        self.objects.config[key] = [value]
+
+    def remote_url(self) -> str:
+        return self.remote
+
+    def dirty(self) -> bool:
+        return self.is_dirty
+
+    def rev_parse(self, ref: str) -> str:
+        return self.head if ref == "HEAD" else ref
+
+    def fetch(self, *refs: str) -> None:
+        self.fetched.append(refs)
+
+    def push(self, branch: str) -> None:
+        assert self.on_push is not None
+        self.on_push(branch, self.head)
+
+    def merge_base(self, first: str, second: str) -> str | None:
+        return self.objects.merge_base(self.rev_parse(first), self.rev_parse(second))
+
+    def is_ancestor(self, ancestor: str, descendant: str) -> bool:
+        return ancestor in self.objects.ancestors(descendant)
+
+    def parents(self, sha: str) -> tuple[str, ...]:
+        return self.objects.commits[sha][0]
+
+    def tree(self, sha: str) -> str:
+        return self.objects.tree(self.objects.files(sha))
+
+    def merge_tree(self, first: str, second: str) -> str | None:
+        files = self.objects.merged(first, second)
+        return None if files is None else self.objects.tree(files)
+
+    def changed_paths(self, base: str, tip: str) -> list[str]:
+        old, new = self.objects.files(base), self.objects.files(tip)
+        return sorted(path for path in set(old) | set(new) if old.get(path) != new.get(path))
+
+    def diff_digest(self, base: str, tip: str) -> str:
+        old, new = self.objects.files(base), self.objects.files(tip)
+        changes = sorted((p, old.get(p), new.get(p)) for p in set(old) | set(new) if old.get(p) != new.get(p))
+        return "sha256:" + hashlib.sha256(repr(changes).encode()).hexdigest()
+
+    # Test helpers: commit in this worktree, and merge the default branch into it like `git merge origin/trunk`.
+    def edit(self, **files: str) -> str:
+        content = self.objects.files(self.head)
+        content.update({path.replace("__", "/"): value for path, value in files.items()})
+        self.head = self.objects.commit((self.head,), content)
+        return self.head
+
+    def merge_main(self, main: str) -> str:
+        files = self.objects.merged(self.head, main)
+        assert files is not None, "conflicting main merge"
+        self.head = self.objects.commit((self.head, main), files)
+        return self.head
+
+
+@dataclass
+class FakeIssue:
+    number: int
+    title: str
+    body: str
+    state: str = "open"
+    labels: set[str] = field(default_factory=set)
+    lane: str | None = None
+    blocked_by: tuple[int, ...] = ()
+
+
+@dataclass
+class FakePull:
+    number: int
+    head_ref: str
+    head_sha: str
+    title: str
+    body: str
+    created_at: str
+    draft: bool = True
+    state: str = "open"
+    labels: set[str] = field(default_factory=set)
+    closing: tuple[int, ...] = ()
+    merge_commit: str | None = None
+    base_ref: str = DEFAULT_BRANCH
+
+
+class FakeGitHub:
+    """Implements the engine's GitHub protocol in memory."""
+
+    def __init__(self, objects: Objects, main: str, settings: Settings | None = None) -> None:
+        self.settings = settings or sample_settings()
+        self.objects = objects
+        self.branches: dict[str, str] = {DEFAULT_BRANCH: main}
+        self.issues: dict[int, FakeIssue] = {}
+        self.pulls: dict[int, FakePull] = {}
+        self.comments_by_issue: dict[int, list[Comment]] = {}
+        self.status_by_sha: dict[str, dict[str, Status]] = {}
+        self.run_list: list[Run] = []
+        self.failures: set[int] = set()
+        self.frozen: Freeze | None = None
+        self.number = 400
+        self.comment_id = 1000
+        self.run_id = 9000
+        self.clock = 0
+        self.author = OWNER_LOGIN
+        self.login = OWNER_LOGIN
+        self.in_step = False
+        self.queue_runs: set[int] = set()
+        self.cancel_lag = False
+        self.lagging: set[int] = set()
+        self.log: list[tuple[str, Any]] = []
+        self.crash_after: int | None = None
+        self.unavailable_reads: set[str] = set()
+        self.after_write: list[Callable[[FakeGitHub], None]] = []
+        self.no_ci: set[int] = set()  # PRs for which GitHub creates no run (skip marker, dropped event)
+
+    # Helpers ------------------------------------------------------------------------------------------------
+
+    def tick(self, seconds: int = 1) -> str:
+        self.clock += seconds
+        moment = datetime(2026, 11, 9, tzinfo=UTC) + timedelta(seconds=self.clock)
+        return moment.isoformat().replace("+00:00", "Z")
+
+    def next_number(self) -> int:
+        self.number += 1
+        return self.number
+
+    @contextmanager
+    def acting(self, author: str) -> Iterator[None]:
+        previous, self.author = self.author, author
+        try:
+            yield
+        finally:
+            self.author = previous
+
+    @contextmanager
+    def stepping(self) -> Iterator[None]:
+        """A queue step holding the host lock: the runs it starts are the queue's authorized runs."""
+        assert not self.in_step, "two queue steps overlapped"
+        self.in_step = True
+        try:
+            yield
+        finally:
+            self.in_step = False
+
+    def wrote(self, name: str, detail: Any) -> None:
+        self.log.append((name, detail))
+        for check in self.after_write:
+            check(self)
+        if self.crash_after is not None:
+            self.crash_after -= 1
+            if self.crash_after < 0:
+                self.crash_after = None
+                raise UnavailableError(f"injected crash after {name}")
+
+    def read(self, name: str) -> None:
+        if name in self.unavailable_reads:
+            raise UnavailableError(f"injected unavailable read: {name}")
+
+    def add_issue(self, title: str, body: str, *, lane: str = "Not ready", **extra: Any) -> int:
+        number = self.next_number()
+        self.issues[number] = FakeIssue(number, title, body, lane=lane, **extra)
+        self.comments_by_issue[number] = []
+        return number
+
+    def push(self, branch: str, sha: str) -> None:
+        """A user push: a non-draft PR on this branch starts an (unauthorized) run and cancels its older runs."""
+        self.branches[branch] = sha
+        for pull in self.pulls.values():
+            if pull.head_ref == branch and pull.state == "open":
+                pull.head_sha = sha
+                if not pull.draft:
+                    self.start_run(pull, self.author)
+        self.wrote("push", (branch, sha))
+
+    def start_run(self, pull: FakePull, actor: str) -> Run | None:
+        if pull.number in self.no_ci:
+            return None
+        for index, run in enumerate(self.run_list):
+            if run.pr == pull.number and run.status != "completed":
+                self.run_list[index] = replace(run, status="completed", conclusion="cancelled")
+        self.run_id += 1
+        run = Run(
+            id=self.run_id,
+            url=f"{REPO_URL}/actions/runs/{self.run_id}",
+            head_sha=pull.head_sha,
+            status="in_progress",
+            conclusion=None,
+            actor=actor,
+            event="pull_request",
+            path=self.settings.ci_workflow,
+            title=f"#{pull.head_ref} · PR {pull.number} · {pull.head_sha}/{self.branches[DEFAULT_BRANCH]}",
+            pr=pull.number,
+            created_at=self.tick(),
+        )
+        self.run_list.append(run)
+        if self.in_step:
+            self.queue_runs.add(run.id)
+        return run
+
+    def finish(self, pr: int, conclusion: str = "success", *, gate: str | None = None) -> Run:
+        """Complete the PR's latest unfinished run."""
+        index = max(i for i, run in enumerate(self.run_list) if run.pr == pr and run.status != "completed")
+        run = replace(
+            self.run_list[index],
+            status="completed",
+            conclusion=conclusion,
+            gate=gate if gate is not None else ("success" if conclusion == "success" else "failure"),
+        )
+        self.run_list[index] = run
+        return run
+
+    def settle_cancellations(self) -> None:
+        for index, run in enumerate(self.run_list):
+            if run.id in self.lagging:
+                self.run_list[index] = replace(run, status="completed", conclusion="cancelled")
+        self.lagging.clear()
+
+    def advance_main(self, **files: str) -> str:
+        main = self.branches[DEFAULT_BRANCH]
+        content = self.objects.files(main)
+        content.update({path.replace("__", "/"): value for path, value in files.items()})
+        self.branches[DEFAULT_BRANCH] = self.objects.commit((main,), content)
+        return self.branches[DEFAULT_BRANCH]
+
+    def pull_paths(self, pull: FakePull) -> list[str]:
+        base = self.objects.merge_base(self.branches[DEFAULT_BRANCH], pull.head_sha)
+        old = self.objects.files(base) if base else {}
+        new = self.objects.files(pull.head_sha)
+        return sorted(p for p in set(old) | set(new) if old.get(p) != new.get(p))
+
+    def records(self, issue: int) -> list[dict[str, Any]]:
+        import json
+
+        return [
+            json.loads(comment.body.split("```json\n", 1)[1].rsplit("\n```", 1)[0])
+            for comment in self.comments_by_issue[issue]
+            if comment.body.startswith("<!-- agentic-sdlc-delivery:v1 -->")
+        ]
+
+    def authorized_ci(self) -> set[int]:
+        return {run.pr for run in self.run_list if run.status != "completed" and run.id in self.queue_runs and run.pr}
+
+    def finish_active(self, conclusion: str = "success") -> None:
+        """Complete every unfinished PR CI run, as hosted CI eventually does."""
+        for pr in {run.pr for run in self.run_list if run.status != "completed" and run.pr}:
+            self.finish(pr, conclusion)
+
+    # Reads --------------------------------------------------------------------------------------------------
+
+    def viewer(self) -> str:
+        self.read("viewer")
+        return self.login
+
+    def issue(self, number: int) -> Issue:
+        self.read("issue")
+        item = self.issues[number]
+        return Issue(
+            item.number,
+            f"{REPO_URL}/issues/{number}",
+            item.title,
+            item.body,
+            item.state,
+            frozenset(item.labels),
+            item.lane,
+            tuple(n for n in item.blocked_by if self.issues.get(n, FakeIssue(0, "", "")).state == "open"),
+        )
+
+    def comments(self, number: int) -> list[Comment]:
+        self.read("comments")
+        return list(self.comments_by_issue[number])
+
+    def _pull(self, item: FakePull) -> Pull:
+        return Pull(
+            item.number,
+            f"{REPO_URL}/pull/{item.number}",
+            item.state,
+            item.draft,
+            item.head_ref,
+            item.head_sha,
+            item.base_ref,
+            item.created_at,
+            frozenset(item.labels),
+            item.closing,
+            item.body,
+            item.merge_commit,
+        )
+
+    def open_pulls(self) -> list[Pull]:
+        self.read("open_pulls")
+        return [self._pull(item) for item in self.pulls.values() if item.state == "open"]
+
+    def pull(self, number: int) -> Pull:
+        self.read("pull")
+        return self._pull(self.pulls[number])
+
+    def branch_pulls(self, branch: str) -> list[Pull]:
+        return [self._pull(item) for item in self.pulls.values() if item.head_ref == branch]
+
+    def pull_files(self, number: int) -> list[str]:
+        return self.pull_paths(self.pulls[number])
+
+    def statuses(self, sha: str) -> dict[str, Status]:
+        self.read("statuses")
+        return dict(self.status_by_sha.get(sha, {}))
+
+    def runs(self, sha: str) -> list[Run]:
+        self.read("runs")
+        return [run for run in self.run_list if run.head_sha == sha]
+
+    def run(self, run_id: int) -> Run:
+        self.read("runs")
+        return next(run for run in self.run_list if run.id == run_id)
+
+    def active_runs(self) -> list[Run]:
+        self.read("runs")
+        return [run for run in self.run_list if run.status != "completed"]
+
+    def main_sha(self) -> str:
+        return self.branches[DEFAULT_BRANCH]
+
+    def branch_head(self, branch: str) -> str | None:
+        return self.branches.get(branch)
+
+    def commit_tree(self, sha: str) -> str:
+        return self.objects.tree(self.objects.files(sha))
+
+    def lane_issues(self, lane: str) -> list[int]:
+        self.read("lanes")
+        return [number for number, item in self.issues.items() if item.lane == lane]
+
+    def failure_issues(self) -> set[int]:
+        return {n for n in self.failures if self.issues.get(n) is None or self.issues[n].state == "open"}
+
+    def freeze(self) -> Freeze | None:
+        return self.frozen
+
+    # Writes -------------------------------------------------------------------------------------------------
+
+    def comment(self, number: int, body: str) -> Comment:
+        self.comment_id += 1
+        comment = Comment(
+            self.comment_id,
+            f"{REPO_URL}/issues/{number}#issuecomment-{self.comment_id}",
+            body,
+            self.author,
+            self.tick(),
+        )
+        self.comments_by_issue[number].append(comment)
+        self.wrote("comment", (number, self.comment_id))
+        return comment
+
+    def edit_body(self, number: int, body: str) -> None:
+        self.issues[number].body = body
+        self.wrote("edit_body", number)
+
+    def set_lane(self, number: int, lane: str) -> None:
+        self.issues[number].lane = lane
+        self.wrote("lane", (number, lane))
+
+    def add_label(self, number: int, label: str) -> None:
+        target = self.pulls.get(number) or self.issues[number]
+        target.labels.add(label)
+        self.wrote("add_label", (number, label))
+
+    def remove_label(self, number: int, label: str) -> None:
+        target = self.pulls.get(number) or self.issues[number]
+        target.labels.discard(label)
+        self.wrote("remove_label", (number, label))
+
+    def set_status(self, sha: str, context: str, state: str, description: str, target_url: str) -> None:
+        self.status_by_sha.setdefault(sha, {})[context] = Status(
+            context, state, description, target_url, self.author, self.tick()
+        )
+        self.wrote("status", (sha, context, state))
+
+    def create_pull(self, branch: str, title: str, body: str) -> Pull:
+        number = self.next_number()
+        closing = tuple(int(n) for n in re.findall(r"(?im)^closes #(\d+)", body))
+        self.pulls[number] = FakePull(number, branch, self.branches[branch], title, body, self.tick(), closing=closing)
+        self.wrote("create_pull", number)
+        return self.pull(number)
+
+    def set_draft(self, number: int, draft: bool) -> None:
+        pull = self.pulls[number]
+        was = pull.draft
+        pull.draft = draft
+        if was and not draft:
+            self.start_run(pull, self.author)
+        self.wrote("draft" if draft else "ready", number)
+
+    def cancel_run(self, run_id: int) -> None:
+        for index, run in enumerate(self.run_list):
+            if run.id == run_id and run.status != "completed":
+                if self.cancel_lag:
+                    self.lagging.add(run_id)
+                else:
+                    self.run_list[index] = replace(run, status="completed", conclusion="cancelled")
+        self.wrote("cancel", run_id)
+
+    def update_branch(self, number: int, expected_head: str) -> str:
+        pull = self.pulls[number]
+        if pull.head_sha != expected_head:
+            raise UnavailableError("head moved")
+        files = self.objects.merged(pull.head_sha, self.branches[DEFAULT_BRANCH])
+        if files is None:
+            raise MergeConflictError("merge conflict")
+        new = self.objects.commit((pull.head_sha, self.branches[DEFAULT_BRANCH]), files)
+        self.branches[pull.head_ref] = new
+        pull.head_sha = new
+        if not pull.draft:
+            self.start_run(pull, self.author)
+        self.wrote("update_branch", (number, new))
+        return new
+
+    def merge(self, number: int, head: str) -> str:
+        pull = self.pulls[number]
+        if pull.head_sha != head or pull.draft or pull.state != "open":
+            raise UnavailableError("not mergeable")
+        files = self.objects.merged(head, self.branches[DEFAULT_BRANCH])
+        assert files is not None
+        main = self.objects.commit((self.branches[DEFAULT_BRANCH],), files)
+        self.branches[DEFAULT_BRANCH] = main
+        pull.state, pull.merge_commit = "merged", main
+        for issue in pull.closing:
+            self.issues[issue].state = "closed"
+        self.wrote("merge", (number, main))
+        return main
+
+    def close_issue(self, number: int) -> None:
+        self.issues[number].state = "closed"
+        self.wrote("close", number)
+
+
+def lead_checkout(
+    objects: Objects, issue: int, head: str, branch: str | None = None, *, bind: bool = False
+) -> FakeRepo:
+    """A linked worktree for the issue; dispatch binds it unless `bind` pre-binds it."""
+    branch = branch or f"agents/issue-{issue}"
+    top = f"/repo.worktrees/{branch.rsplit('/', 1)[-1]}"
+    if bind:
+        objects.config[f"branch.{branch}.{BINDING_KEY}"] = [str(issue)]
+    return FakeRepo(
+        objects,
+        top=top,
+        gitdir=f"/repo/.git/worktrees/{branch.rsplit('/', 1)[-1]}",
+        trees=[Worktree("/repo", DEFAULT_BRANCH), Worktree(top, branch)],
+        current_branch=branch,
+        head=head,
+    )
+
+
+def primary_checkout(objects: Objects, trees: list[Worktree] | None = None) -> FakeRepo:
+    return FakeRepo(
+        objects,
+        top="/repo",
+        gitdir="/repo/.git",
+        trees=trees or [Worktree("/repo", DEFAULT_BRANCH)],
+        current_branch=DEFAULT_BRANCH,
+    )

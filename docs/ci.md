@@ -1,63 +1,64 @@
 # CI
 
 The kit uses ordinary GitHub Actions with no custom actions or external services. It works on any runner: the
-template defaults to `runs-on: ubuntu-latest`; change `runs-on` to use self-hosted or larger runners.
+templates default to `runs-on: ubuntu-latest`; change `runs-on` to use self-hosted or larger runners.
+
+Two kinds of validation, each with one job:
+
+| | PR fast gate | Full CI |
+|---|---|---|
+| Runs on | One promoted PR at a time | The default branch head, at most once per interval |
+| Runs | The fast suites the PR's diff selects | Every suite, including full-only ones |
+| Decides | Whether the PR may merge (`CI gate`) | Whether the commit becomes a preview you can release |
+| Waits for the other | Never | Never |
 
 ## PR CI queue
 
-Only one open PR to the default branch runs CI at a time, so PR runs never overlap or compete for runners.
-Ready-to-validate PRs wait as **drafts labeled `queued-for-ci`**, oldest first. Draft events allocate no CI jobs;
-marking a PR ready starts its checks.
+Only one open PR to the default branch runs CI at a time. The queue is code inside the lifecycle CLIs, not a
+workflow and not an agent procedure: every mutating `assistant.py`/`lead.py` command first runs one queue step with
+your authenticated `gh`, under a host-wide lock, and `lead.py watch` repeats them.
 
 ```mermaid
 flowchart LR
-    O["Open PR as draft<br/>+ queued-for-ci"] --> W["wait-turn<br/>read-only"]
-    W -->|"PR ahead"| W
-    W -->|"your turn"| U["Merge default<br/>branch, push"]
-    U --> M["mark-ready"]
-    M -->|"waiting / yielded"| W
-    M -->|"ready"| C["CI runs"]
-    C -->|"green"| P["premerge →<br/>merge → unlabel"]
-    C -->|"red"| R["Unlabel, back to draft,<br/>repair, relabel"]
-    R --> W
+    Q["Lead: queue<br/>(proven head)"] --> W["Stamped draft PR<br/>waiting"]
+    W -->|"slot free,<br/>oldest first"| P["Promote: merge default<br/>branch, mark ready"]
+    P --> C{"CI gate"}
+    C -->|"green"| M["Premerge, merge,<br/>close issue"]
+    C -->|"red / cancelled"| R["Release: draft,<br/>back to Running"]
 ```
 
 | Rule | Detail |
 |---|---|
-| Who holds the turn | Any open non-draft PR to the default branch, regardless of age or label. Otherwise the oldest draft labeled `queued-for-ci`, by first-opened time (PR number breaks ties). Unlabeled drafts are outside the queue. |
-| Waiting | `sdlc_ci.py wait-turn --pr N` only reads GitHub. It prints `waiting for PR #X` when the PR ahead changes and returns when two reads a few seconds apart both grant the turn. |
-| Becoming ready | Only `sdlc_ci.py mark-ready --pr N --ref SHA`. It waits, bounded, for GitHub to show the pushed head and its finished draft run; re-checks the turn; marks ready; then checks twice that no older PR went non-draft. If one did, it returns to draft (label kept), cancels its own ready run and reports `yielded` (exit 3). Any failure after marking ready also returns to draft. |
-| CI red | The Lead removes the label **before** returning to draft, freeing the turn during rework, and relabels when the fix is ready. Its first-opened age is kept. |
-| Done | After merge, or if the PR closes unmerged, the label is removed. It is the only queue artifact on GitHub. |
-| Stuck holder | The human resumes its Lead or returns that PR to draft. Offline runners pause the line. No stuck-PR timer, priority override or docs-only bypass. |
+| Entry | Only a current-head `queue` stamp (a commit status written by the engine, naming its checkpoint) authorizes promotion. A hand-added `queued-for-ci` label is removed; a non-draft PR without a reservation has its run cancelled and is drafted. |
+| Order | Fixes for an open full-CI failure first, then the oldest first-opened PR (PR number breaks ties). Rework keeps the PR's age but leaves the line until queued again. |
+| Promotion | Merges the current default branch into the PR without changing its own diff, pushes, reserves the slot (`<prefix>/slot` status) and marks the PR ready, which starts the fast gate. |
+| Settlement | Green: premerge checks the exact head, base, contract revision and run subject, then merges and closes the issue. Red, cancelled, a conflict, a premerge refusal or a pause: the PR is released to Running with the evidence, and the next PR is promoted in the same step. |
+| Proof | Proof binds to the PR's own diff. A clean merge of the default branch keeps it valid; only fresh CI is needed. |
+| Freeze | With an open full-CI failure issue and two consecutive failed full runs, the latest after the issue, ordinary promotions freeze; failure fixes proceed. |
+| Waiting | Progress happens on the next CLI command or `watch`. An absent run is pending, not failed; offline runners pause the line. No stuck-PR timer. |
 
-The queue is cooperative: it relies on Leads following it, not on a GitHub lock. A human who marks a PR ready
-directly takes the turn, and queued PRs wait behind it. Nightly and release validation call `ci.yml` directly and
-never queue.
+The PR CI run name records the tested subject: `#<issue> · PR <pr> · <full head sha>/<full base sha>`, with the
+issue taken from the head branch, which `queue` names exactly after the issue number.
 
-## Pipeline
+## PR fast gate
 
 ```mermaid
 flowchart LR
-    PR["non-draft PR to default branch"] --> S["CI scope: classify full base...head diff"]
-    S --> J1["suite jobs (if selected)"]
-    S --> J2["..."]
-    J1 --> G["CI gate (always runs)"]
-    J2 --> G
+    PR["Promoted PR"] --> S["CI scope: classify<br/>the full diff"]
+    S --> J["Selected fast<br/>suite jobs"]
+    J --> G["CI gate<br/>(always runs)"]
     S --> G
 ```
 
 | Job | Behavior |
 |---|---|
 | Triggers | `pull_request` types `opened`, `synchronize`, `reopened`, `ready_for_review`. On drafts, `scope` and `CI gate` skip, so every dependent job skips without allocating a runner. |
-| `CI scope` | `sdlc_ci.py scope` maps every changed path (both sides of renames) to an area and outputs the selected suites, candidate and base. |
+| `CI scope` | `sdlc_ci.py scope` maps every changed path (both sides of renames) to an area and outputs the selected suites, candidate and base. A PR never selects full-only suites. |
 | Suite jobs | Run when their suite is selected: `if: contains(fromJSON(needs.scope.outputs.suites), '<suite>')`. |
-| `CI gate` | `if: always()` on non-drafts. `sdlc_ci.py aggregate` fails unless `scope` and every job of every selected suite succeeded. A selected job that was skipped, canceled, failed or missing blocks. It also fails if a configured job is not in its `needs`. |
+| `CI gate` | `sdlc_ci.py aggregate` fails unless `scope` and every job of every selected suite succeeded. A selected job that was skipped, canceled, failed or missing blocks; so does a configured job missing from its `needs`. |
 
 Protect the default branch with the single required check **CI gate**. Individual jobs come and go with scope;
-the gate's name stays stable.
-
-The run name `CI <pr> <head-sha> <base-sha>` records the immutable tested subject. The premerge check reads it.
+the gate's name stays stable. No label, comment or agent decision can waive it.
 
 ## Configuring suites
 
@@ -66,11 +67,13 @@ The run name `CI <pr> <head-sha> <base-sha>` records the immutable tested subjec
 ```json
 "ci": {
   "workflow": ".github/workflows/ci.yml",
+  "fullWorkflow": ".github/workflows/full-ci.yml",
   "gateJob": "CI gate",
   "alwaysJobs": ["scope"],
   "suites": {"lint": ["lint"], "unit": ["test"], "e2e": ["e2e"], "scale": ["load-test"]},
-  "releaseOnlySuites": ["scale"],
-  "areas": {"docs": [], "frontend": ["lint", "unit", "e2e"], "full": ["*"]},
+  "fullOnlySuites": ["e2e", "scale"],
+  "fullRunIntervalHours": 4,
+  "areas": {"docs": [], "frontend": ["lint", "unit"], "full": ["*"]},
   "areaRules": [
     {"area": "full", "paths": [".github/workflows/", ".github/agentic-sdlc/"]},
     {"area": "frontend", "paths": ["web/"]},
@@ -80,7 +83,7 @@ The run name `CI <pr> <head-sha> <base-sha>` records the immutable tested subjec
 ```
 
 - `suites`: suite name → workflow job ids. Every job must also be in the gate's `needs`.
-- `releaseOnlySuites`: run only for release validation, never on PRs.
+- `fullOnlySuites`: slow suites that run only in full CI, never in the PR fast gate.
 - `areas`: area → suites. `"*"` means every PR suite.
 - `areaRules`: first match wins. A pattern ending in `/` is a prefix, a pattern with `*?[` is a glob over the whole
   path (`*` crosses directories), anything else is an exact path.
@@ -89,40 +92,47 @@ The run name `CI <pr> <head-sha> <base-sha>` records the immutable tested subjec
 To add a suite: add the job to `ci.yml` with its `if:` condition, add it to the gate's `needs`, and add it to
 `suites` and the relevant `areas`.
 
-## Premerge
+## Full CI and previews
 
-```bash
-python3 .github/agentic-sdlc/scripts/sdlc_ci.py premerge --issue N --pr P --run R
+`full-ci.yml` validates the default branch head with every suite and tags each green commit as a preview.
+
+```mermaid
+flowchart LR
+    T["Push to default branch<br/>or hourly tick"] --> S{"Untested head,<br/>interval elapsed?"}
+    S -->|"no"| X["Skip"]
+    S -->|"yes"| V["ci.yml on the exact<br/>commit, every suite"]
+    V -->|"green"| P["Tag v X.Y.Z-preview.N"]
+    V -->|"red"| F["File or update the<br/>failure contract"]
 ```
 
-Requires an open, non-draft, same-repository PR to the default branch; the run to be this PR's CI for the current
-head; the recorded tested base to equal the current default-branch head; a successful `CI gate`; a PR that closes
-only issue N (or has a `Refs #N` line); and a valid contract on issue N. It writes a keyed `ci-premerge` record on
-the issue. A moved default branch means updating the branch and waiting for fresh CI. The ruleset's
-"require branches to be up to date" setting enforces the same rule on the server.
+- **Selection** (`full-candidate`): the head is skipped if a full run already tested that exact commit, or if the
+  last full run started less than `fullRunIntervalHours` ago; the next push or hourly tick picks it up. Nothing
+  sleeps on a runner waiting for the interval.
+- **Targeted runs**: a manual dispatch with a suite subset is named `Targeted CI` and never tags a preview.
+- **Previews**: `preview-tag` tags the exact validated commit `v<next>-preview.<n>`, counting toward the version
+  bump recorded on the latest release (minor by default). Tagging is idempotent per commit.
+- **Qualifying for release**: a preview's run must be an untargeted full run whose `CI gate` and every validation
+  job succeeded.
 
-## Releases
+## Releases: bless a preview
 
-`release.yml` (manual dispatch from the default branch) takes an exact commit SHA and an optional tag:
+`bless.yml` (manual dispatch) releases a preview without running tests. It refuses unless that preview's own full
+run passed every suite, full-only ones included, and names the newest preview that qualifies instead. It tags the
+exact commit `vX.Y.Z` and publishes a GitHub Release with generated notes. An existing tag is never moved.
 
-1. `release-candidate` verifies the commit is reachable from the default branch.
-2. The reusable `ci.yml` runs every suite, including release-only ones, against that commit.
-3. With a tag and a successful gate, `publish` creates the tag on exactly that commit and a release with generated
-   notes. An existing tag on another commit is never moved.
+```bash
+gh workflow run bless.yml -f preview=v1.4.0-preview.3 -f bump=minor
+```
 
-Later merges never retarget a selected candidate.
+Creating a tag on a commit whose workflow files differ from every branch tip needs a token with `workflows`
+permission. Set the `AGENTIC_SDLC_RELEASE_TOKEN` secret (a fine-grained token or app token with contents and workflows write,
+and actions read) if the default `GITHUB_TOKEN` is refused; the workflows fall back to `GITHUB_TOKEN` otherwise.
 
-## Nightly full CI
+## Full CI failures
 
-`nightly.yml` runs once a day on the default branch head, skipping a commit that the last successful nightly run
-already covered (`daily-candidate`). It calls `ci.yml` with every suite, including release-only ones.
-
-A failed nightly run (never a successful, skipped or cancelled one) opens `[CI] Nightly full CI failed`, labeled
-`nightly-ci-failure`, `bug` and `agent-intake`, with the run link, tested commit and failed jobs. If that issue is
-already open, it adds a comment instead. Only that final job has `issues: write`. Triage: fix runner or
-infrastructure faults directly; turn a real regression into a work contract for a Lead.
-
-## Why not label-based skips
-
-No label, comment or agent decision can waive the gate. Narrowing happens only through reviewed configuration of
-path areas. Documentation-only diffs legitimately select no suites, and the gate still runs and passes on `scope`.
+`full-ci-failure.yml` runs when a push or scheduled full run fails (never on success, skip or cancellation). It
+comments on the open `ci-full-failure` issue, or files one from the reviewed contract template
+`.github/agentic-sdlc/full-ci-failure.md`, with the run link, tested commit, the range since the newest preview,
+failed jobs and candidate commits. It is the only automated contract writer; the Project Assistant validates,
+approves and dispatches it like any other contract. A PR that closes it gets queue priority, and two consecutive
+failed full runs freeze ordinary promotions until it is fixed.

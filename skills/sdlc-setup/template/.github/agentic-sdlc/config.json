@@ -8,17 +8,23 @@
     "ready": "agent-ready",
     "taken": "agent-taken",
     "queued": "queued-for-ci",
-    "nightlyFailure": "nightly-ci-failure"
+    "fullFailure": "ci-full-failure"
   },
   "project": null,
+  "delivery": {
+    "trustedAuthors": [{{TRUSTED_AUTHORS}}],
+    "statusPrefix": "agentic-sdlc/delivery"
+  },
   "ci": {
     "workflow": ".github/workflows/ci.yml",
+    "fullWorkflow": ".github/workflows/full-ci.yml",
     "gateJob": "CI gate",
     "alwaysJobs": ["scope"],
     "suites": {
       "checks": ["test"]
     },
-    "releaseOnlySuites": [],
+    "fullOnlySuites": [],
+    "fullRunIntervalHours": 4,
     "areas": {
       "docs": [],
       "full": ["*"]

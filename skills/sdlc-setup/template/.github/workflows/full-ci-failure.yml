@@ -1,0 +1,46 @@
+name: Report full CI failure
+# A reporter that cannot file fails its own run with an error annotation naming the unreported full run.
+
+on:
+  workflow_run:
+    workflows: ["Full CI"]
+    types: [completed]
+    branches: [{{DEFAULT_BRANCH}}]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-ci-failure-reporting
+  cancel-in-progress: false
+
+jobs:
+  report:
+    # Failed automatic runs only; dispatched and targeted runs are diagnosis and report nothing.
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      contains(fromJSON('["schedule", "push"]'), github.event.workflow_run.event) &&
+      github.event.workflow_run.repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      # Links candidate commits to their merged pull requests.
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: {{DEFAULT_BRANCH}}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: File the full CI failure contract or comment on the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILED_HEAD: ${{ github.event.workflow_run.head_sha }}
+          FAILED_RUN: ${{ github.event.workflow_run.id }}
+          FAILED_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: >-
+          python3 .github/agentic-sdlc/scripts/sdlc_ci.py full-failure
+          --ref "$FAILED_HEAD" --run "$FAILED_RUN" --attempt "$FAILED_ATTEMPT"

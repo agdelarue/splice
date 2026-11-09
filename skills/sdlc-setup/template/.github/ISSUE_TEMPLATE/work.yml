@@ -45,9 +45,11 @@ body:
         State required versus advisory. "Run tests" or a builder's confidence is not a gate definition.
         Use six pipe-separated cells per gate, outside code fences. Escape literal pipes as \|.
         Multiple evaluators for one criterion use separate rows; each criterion/evaluator pair is unique.
+        Required gates prove task-specific outcomes before queueing. CI, premerge and merge are workflow-owned;
+        never add them as required task criteria. A check possible only after merge is a separate evidence-only issue.
         A Markdown table may use the header Criterion | Consequence | Evaluator | Subject/inputs | Pass rule | Evidence.
       placeholder: |
-        AC-1 | required | hard: tests/test_feature.py | candidate head | new tests fail before, pass after | CI run link
+        AC-1 | required | hard: tests/test_feature.py | candidate head | new tests fail before, pass after | test output
         AC-2 | required | agentic: read-only review | PR diff at head | no unresolved finding | verdict comment
         AC-3 | required | human: product owner | sample output | explicit approval | answer in Lead chat
     validations:

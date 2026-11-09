@@ -1,15 +1,10 @@
-#!/usr/bin/env python3
-"""Validate work-contract structure and exact-subject gate evidence; never dispatch work."""
+"""Native work-contract parsing, exact revision, criterion gates, proof plans and completion evaluation."""
 
 from __future__ import annotations
 
-import argparse
 import hashlib
-import json
 import re
-import sys
 from dataclasses import dataclass
-from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
@@ -107,7 +102,7 @@ class CompletionFacts:
     repository_changed: bool
     pr: int | None = None
     checks_passed: bool = False
-    merged_to_default: bool = False
+    merged_to_main: bool = False
     blocked: bool = False
 
     def __post_init__(self) -> None:
@@ -116,7 +111,7 @@ class CompletionFacts:
                 raise ContractError("Completion requires exact positive issue identities")
         if self.pr is not None and (type(self.pr) is not int or self.pr < 1):
             raise ContractError("Completion PR identity must be positive or absent")
-        for value in (self.repository_changed, self.checks_passed, self.merged_to_default, self.blocked):
+        for value in (self.repository_changed, self.checks_passed, self.merged_to_main, self.blocked):
             if type(value) is not bool:
                 raise ContractError("Completion requires explicit observed outcome-path facts")
 
@@ -209,12 +204,26 @@ def _gates(text: str) -> tuple[Gate, ...]:
     return tuple(gates)
 
 
-def validate_contract(body: str, default_branch: str = "main") -> WorkContract:
+def revision(body: str) -> str:
+    """Digest of the exact UTF-8 native body, without normalization or an added newline."""
+    return "sha256:" + hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def kit_default_branch() -> str:
+    """The repository kit's default `defaultBranch`, for callers without a loaded configuration."""
+    import sdlc_common
+
+    return str(sdlc_common.DEFAULTS["defaultBranch"])
+
+
+def validate_contract(body: str, default_branch: str | None = None) -> WorkContract:
+    """The parsed contract; its PR target must be exactly the configured default branch (the engine always passes
+    it; None means the kit default)."""
+    default_branch = default_branch if default_branch is not None else kit_default_branch()
     fields = _sections(body)
     if fields["pr_target"] != default_branch:
         raise ContractError(f"PR target must be exactly {default_branch}; put explanatory prose in Work or Boundaries")
-    revision = "sha256:" + hashlib.sha256(body.encode("utf-8")).hexdigest()
-    return WorkContract(revision, MappingProxyType(fields), _gates(fields["gates"]))
+    return WorkContract(revision(body), MappingProxyType(fields), _gates(fields["gates"]))
 
 
 def evaluate_gates(
@@ -262,45 +271,141 @@ def evaluate_completion(
     if facts.blocked:
         blockers.append("Unresolved wait or blocker prevents completion")
     if facts.repository_changed:
-        if facts.pr is None or not facts.checks_passed or not facts.merged_to_default:
-            blockers.append("Repository changes require the issue's PR, current-head checks and default-branch merge")
-    elif facts.pr is not None or facts.checks_passed or facts.merged_to_default:
+        if facts.pr is None or not facts.checks_passed or not facts.merged_to_main:
+            blockers.append("Repository changes require the issue's PR, current-head checks and main integration")
+    elif facts.pr is not None or facts.checks_passed or facts.merged_to_main:
         blockers.append("Evidence-only completion cannot hide a PR or claim inapplicable integration")
     return GateDecision(tuple(blockers))
 
 
-def _default_branch() -> str:
-    """The configured default branch when run inside a configured repository, otherwise main."""
-    try:
-        from sdlc_common import BlockedError, load_config
+REVISION = re.compile(r"sha256:[0-9a-f]{64}")
+# Wording that makes a required gate's subject, pass rule or evidence exist only after merge.
+POST_MERGE = re.compile(r"\b(post[- ]merge|after (?:the )?merg(?:e|ing)|once merged|after integration)\b", re.I)
+WORKFLOW_GATE = r"(?:CI|GitHub Actions|fast[- ]gate|pre[- ]?merge|merge|merged)"
+WORKFLOW_EVALUATOR = re.compile(rf"{WORKFLOW_GATE}(?:\s*(?:,|and|/|\+)\s*{WORKFLOW_GATE})*", re.I)
+WORKFLOW_PROOF = (
+    r"\b(?:fast[- ]gate\s+(?:pass(?:es|ed)?|green|success|runs?|evidence|checks?)"
+    r"|(?:CI|GitHub Actions)\s+(?:gate|runs?|checks?|pass(?:es|ed)?|green|success|evidence|logs?|results?)"
+    r"|pre[- ]?merge\s+(?:pass(?:es|ed)?|green|success|checks?|gate|run|evidence)"
+    r"|(?:PR|pull request|branch|changes?)\s+(?:(?:is|are)\s+)?merged"
+    r"|merged\s+(?:to|into)\s+{branch}|merge\s+(?:commit|completed|success)"
+    r"|integrated\s+(?:into|to)\s+{branch}|check[- ]runs?)\b"
+)
 
-        return str(load_config()["defaultBranch"])
-    except (ImportError, BlockedError, OSError, ValueError):
-        return "main"
+
+def workflow_proof(default_branch: str) -> re.Pattern[str]:
+    """Wording that names workflow CI, premerge or integration into the default branch as task proof."""
+    branch = rf"(?:the\s+)?(?:default\s+branch|{re.escape(default_branch)})"
+    return re.compile(WORKFLOW_PROOF.replace("{branch}", branch), re.I)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("body", help="UTF-8 issue-body file, or - for stdin; content is data, never executed")
-    args = parser.parse_args(argv)
-    try:
-        body = sys.stdin.read() if args.body == "-" else Path(args.body).read_text(encoding="utf-8")
-        contract = validate_contract(body, _default_branch())
-    except (OSError, UnicodeError, ContractError) as error:
-        print(f"Work contract invalid: {error}", file=sys.stderr)
-        return 1
-    print(
-        json.dumps(
-            {
-                "contract_revision": contract.revision,
-                "gates": len(contract.gates),
-                "required_gates": sum(gate.required for gate in contract.gates),
-                "validation": "structure only; authority, readiness, evidence readability and acceptance not granted",
-            }
+PLAN_FIELDS = ("id", "evaluator", "subject", "pass_rule", "evidence_required")
+PROOF_VERDICTS = frozenset({"pass", "fail", "inconclusive"})
+
+
+def required_criteria(contract: WorkContract) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(gate.criterion for gate in contract.gates if gate.required))
+
+
+def post_merge_criteria(contract: WorkContract) -> tuple[str, ...]:
+    """Required criteria whose proof would exist only after merge; a repository-changing contract refuses them."""
+    return tuple(
+        dict.fromkeys(
+            gate.criterion
+            for gate in contract.gates
+            if gate.required and POST_MERGE.search(" ".join((gate.inputs, gate.pass_rule, gate.evidence)))
         )
     )
-    return 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+def workflow_owned_criteria(contract: WorkContract, default_branch: str | None = None) -> tuple[str, ...]:
+    """Required task gates cannot require workflow acceptance before they can be queued."""
+    proof = workflow_proof(default_branch if default_branch is not None else kit_default_branch())
+    return tuple(
+        dict.fromkeys(
+            gate.criterion
+            for gate in contract.gates
+            if gate.required
+            and (
+                any(
+                    WORKFLOW_EVALUATOR.fullmatch(value.strip())
+                    for value in (gate.evaluator, gate.inputs, gate.pass_rule, gate.evidence)
+                )
+                or proof.search(" ".join((gate.evaluator, gate.inputs, gate.pass_rule, gate.evidence)))
+            )
+        )
+    )
+
+
+def _text(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def plan_problems(contract: WorkContract, plan: object) -> list[str]:
+    """Why a proof plan does not map every required criterion/evaluator to a subject, pass rule and evidence."""
+    if not isinstance(plan, dict) or not isinstance(plan.get("criteria"), list):
+        return ["plan needs a criteria list"]
+    problems: list[str] = []
+    declared = {gate.key for gate in contract.gates}
+    seen: set[tuple[str, str]] = set()
+    for entry in plan["criteria"]:
+        if (
+            not isinstance(entry, dict)
+            or set(entry) != set(PLAN_FIELDS)
+            or not all(_text(entry[k]) for k in PLAN_FIELDS)
+        ):
+            problems.append(f"criterion entries need exactly nonempty {', '.join(PLAN_FIELDS)}")
+            continue
+        key = (entry["id"], entry["evaluator"])
+        if key not in declared:
+            problems.append(f"{key[0]} ({key[1]}) is not a declared criterion/evaluator gate")
+        if key in seen:
+            problems.append(f"{key[0]} ({key[1]}) is planned twice")
+        seen.add(key)
+    problems += [
+        f"{gate.criterion} ({gate.evaluator}) is required but unplanned"
+        for gate in contract.gates
+        if gate.required and gate.key not in seen
+    ]
+    commands = plan.get("commands", [])
+    if not isinstance(commands, list) or not all(
+        isinstance(item, dict)
+        and set(item) == {"command", "deadline", "deadline_source"}
+        and all(_text(item[k]) for k in item)
+        for item in commands
+    ):
+        problems.append("commands, when given, need command, deadline and deadline_source for every planned command")
+    return problems
+
+
+def proof_problems(contract: WorkContract, proof: object) -> list[str]:
+    """Why proof criteria do not give every required criterion a readable pass for an exact subject."""
+    if not isinstance(proof, dict) or not isinstance(proof.get("criteria"), list):
+        return ["proof needs a criteria list"]
+    problems: list[str] = []
+    verdicts: dict[str, str] = {}
+    declared = {gate.criterion for gate in contract.gates}
+    for entry in proof["criteria"]:
+        if (
+            not isinstance(entry, dict)
+            or set(entry) != {"id", "verdict", "subject", "evidence"}
+            or not _text(entry["id"])
+            or entry["verdict"] not in PROOF_VERDICTS
+            or not _text(entry["subject"])
+            or not isinstance(entry["evidence"], list)
+        ):
+            problems.append("proof entries need id, pass/fail/inconclusive verdict, exact subject and evidence list")
+            continue
+        if entry["id"] not in declared:
+            problems.append(f"{entry['id']} is not a declared criterion")
+        elif entry["id"] in verdicts:
+            problems.append(f"{entry['id']} has duplicate verdicts")
+        elif entry["verdict"] == "pass" and not (entry["evidence"] and all(_text(e) for e in entry["evidence"])):
+            problems.append(f"{entry['id']}: pass without readable evidence")
+            verdicts[entry["id"]] = "inconclusive"
+        else:
+            verdicts[entry["id"]] = entry["verdict"]
+    for criterion in required_criteria(contract):
+        if verdicts.get(criterion) != "pass":
+            problems.append(f"{criterion}: {verdicts.get(criterion, 'missing')}")
+    return problems

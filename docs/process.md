@@ -1,70 +1,81 @@
 # Process
 
-How work flows from a conversation to an accepted outcome. Roles and their authority are defined in
-[Principles](principles.md); contract format in [Work Contract](work-contract.md); CI in [CI](ci.md).
+How work flows from a conversation to an accepted outcome. Every lane change happens through a command of the
+lifecycle CLIs in `.github/agentic-sdlc/scripts/`, which check the facts before acting and refuse otherwise. Roles
+and their authority are in [Principles](principles.md); the contract format in [Work Contract](work-contract.md);
+CI in [CI](ci.md).
 
 ## Overview
 
 ```mermaid
 flowchart LR
     H(["You"]) <--> A["Project<br/>Assistant"]
-    A -->|"contract"| I["Issue<br/>Ready"]
-    I -->|"agent-taken"| L["Lead<br/>own chat + worktree"]
-    L -->|"repo change"| P["PR → CI gate<br/>→ merge"]
-    L -->|"evidence only"| E["Verdict<br/>on issue"]
-    P --> C["Closed<br/>Completed"]
-    E --> C
+    A -->|"validate · approve"| I["Issue<br/>Ready"]
+    A -->|"dispatch"| L["Lead<br/>own chat + worktree"]
+    L -->|"start · prove · queue"| Q["Queue step<br/>CI · premerge · merge"]
+    L -->|"complete<br/>evidence only"| C["Closed<br/>Completed"]
+    Q --> C
     C -->|"report"| A
-    C -.->|"next dispatch"| S["Sweep removes<br/>worktree + branch"]
-    L -.->|"needs input"| H
+    L -.->|"pause: needs input"| H
 ```
 
-## Lanes
-
-The GitHub Project **Status** field projects each issue's delivery state.
-
-| Lane | Writer | Meaning |
+| Who | Does | With |
 |---|---|---|
-| Not ready | Project Assistant | Details unresolved or approval missing. |
-| Ready | Project Assistant | Defined, approved and selected; may still wait on dependencies. |
-| Running | Delivery Lead | Execution started; no PR yet. |
-| Needs input | Delivery Lead | An actual human wait or unresolved blocker. |
-| Merging | Delivery Lead | A PR exists: drafts, CI, repair, update and merge. |
-| Completed | Delivery Lead | Outcome and every required gate verified; issue closed. |
+| Project Assistant | Writes contracts, records your approval, dispatches Leads, amends and shelves | `assistant.py` |
+| Delivery Lead | Implements, proves every criterion, submits proven work, pauses on problems | `lead.py` |
+| Queue step | Everything inside Merging: CI turn, current default branch, premerge, merge, release | Run inside every mutating CLI command |
+| You | Approve contracts and amendments, answer decisions, grant permissions | Native chat answers |
+
+## Lanes And Commands
+
+The GitHub Project **Status** field is the lifecycle. PR existence is not a lane.
 
 ```mermaid
 flowchart LR
-    NR["Not ready"] -->|"approved +<br/>selected"| RD["Ready"]
-    RD -->|"Lead starts"| RU["Running"]
-    RU -->|"PR opened"| ME["Merging"]
-    ME -->|"merged,<br/>gates pass"| CO["Completed"]
-    RU -->|"evidence only,<br/>gates pass"| CO
-    RU <-.->|"human wait"| NI["Needs input"]
-    ME <-.->|"human wait"| NI
+    NR["Not ready"] -->|"approve"| RD["Ready"]
+    RD -->|"start"| RU["Running"]
+    RU -->|"queue"| ME["Merging"]
+    ME -->|"merge"| CO["Completed"]
+    ME -->|"release"| RU
+    RU -->|"complete"| CO
+    RU -->|"pause"| NI["Needs input"]
+    NI -->|"resume"| RU
+    NI -->|"shelve"| NR
     classDef assistant fill:#fff4d6,stroke:#c99a1a
     classDef lead fill:#e8f0fe,stroke:#3b6fd8
+    classDef queue fill:#f1ecfb,stroke:#7a5bc7
     class NR,RD assistant
-    class RU,ME,NI,CO lead
+    class RU,NI lead
+    class ME,CO queue
 ```
 
-Yellow lanes are written by the Project Assistant, blue lanes by the owning Lead. Needs input returns to Merging
-when a PR exists, otherwise to Running.
+| Transition | Command | Actor | Refuses without |
+|---|---|---|---|
+| Not ready → Ready | `approve` | Assistant | A valid contract and a recorded approval of its exact revision |
+| Ready → Running | `start` | Lead | A dispatch receipt naming this Lead, the bound worktree, accepted prerequisites |
+| Running → Merging | `queue` | Lead | A clean pushed head and current passing proof of every required criterion |
+| Merging → Completed | `merge` | Queue step | Green current-head CI, the current default branch included, a successful premerge |
+| Merging → Running | `release` | Queue step | (On red CI, a premerge refusal, a conflict or a pause request) |
+| Running → Completed | `complete` | Lead | Evidence-only work: no PR or own diff, every criterion proven |
+| Running → Needs input | `pause` | Lead | A reason and the accountable next actor |
+| Needs input → Running | `resume` | Same Lead | The exact answer, or an approved amendment |
+| Needs input → Not ready | `shelve` | Assistant | A recorded human decision; nothing queued |
 
-Labels: `agent-intake` marks new contracts from the form, `agent-ready` marks approved selected work, and
-`agent-taken` is the single dispatch reservation. A label is a marker, not a lock or a lane.
+Contracts change only in Not ready or Needs input, through `amend`. `status` shows each role the lane, whether the
+observed state is consistent, and the commands it may run now. Every result is one JSON object; exit 0 is success,
+2 a refusal with a code, 3 partial (retry the same command). Records are checkpoint comments on the issue and
+commit statuses on the PR head, written and verified by the engine; labels are projections, never authority.
 
 ## 1. Intake (Project Assistant)
 
 1. Frame the request (`sdlc-problem-framing`): is it a decision, a defect or a new outcome? What does the user
    experience? What is the smallest sufficient change?
 2. Search for an existing issue with the same outcome. Rework stays on its issue.
-3. Write the [work contract](work-contract.md) and validate it with `sdlc_contract.py`.
+3. Write the [work contract](work-contract.md) and run `assistant.py --issue N validate`.
 4. Decompose only when outcomes need separate ownership or acceptance: a parent with sub-issues and explicit
    blocking edges, each with a stated reason. Assign milestones explicitly.
-5. With the human's approval and selection, label `agent-ready` and set **Ready**.
-
-"This is ready, schedule it" authorizes the Assistant to create the contracts, set Ready and start eligible
-Leads without another per-issue approval. It never authorizes unrelated backlog.
+5. With your explicit approval in chat, `approve --contract REV --source LINK` moves the issue to **Ready**.
+   You can delegate approval for a scoped set of work; the record then names that delegation.
 
 The Assistant stays available to you throughout: it uses no sub-agents and does only short, bounded checks
 itself. Bigger exploratory work (a deep investigation, a review, a mockup) becomes its own issue, delivered by a
@@ -72,56 +83,77 @@ Lead; evidence-only issues close without a PR.
 
 ## 2. Dispatch (Project Assistant)
 
-For each executable Ready issue whose blockers are accepted:
+For each Ready issue whose prerequisites are accepted (the full procedure is in the `sdlc-project-assistant`
+skill's dispatch reference):
 
-1. Check ownership: no `agent-taken`, no open PR, no known Lead.
-2. Add `agent-taken` and read it back.
-3. Snapshot `git worktree list --porcelain` in the primary checkout.
-4. Native `create_session` in the current session with `worktree: true` and this prompt:
+1. `dispatch` reserves the issue (`agent-taken`) and snapshots the existing worktrees.
+2. Native `create_session` opens a visible Lead chat with its own worktree and this prompt:
 
    ```text
-   Load the sdlc-delivery-lead skill first and follow it.
-   Reload the sdlc-delivery-lead skill after any context summary or after loading another skill, before further
-   delivery actions.
-   Deliver <issue URL> at contract revision <sha256:…>.
+   Deliver <issue URL> (contract revision <revision>)
+   Load the `sdlc-delivery-lead` skill first and follow it.
+   Reload the `sdlc-delivery-lead` skill after any context summary or after loading another skill, before further delivery actions.
    Never start another Delivery Lead.
-   Originating Project Assistant: <exact chat link>
+   Originating Assistant: <exact Assistant link>
    ```
-5. Snapshot the worktree list again and bind the new branch:
-   `git config branch.<branch>.agentic-sdlc-issue <N>`. If the result is ambiguous, skip the binding and report it.
-6. Keep the exact Lead link and show it to the human.
+3. `dispatch --owner LEAD_LINK` records the receipt and binds exactly the one new worktree's branch to the issue
+   (`branch.<branch>.agentic-sdlc-issue`). The Lead's CLI refuses to run anywhere else.
 
-Independent issues may run in parallel, one Lead and worktree each. Dependent issues wait. Passive grouping
-parents never dispatch. Failed creation clears the reservation only once it is confirmed that no Lead started.
+Independent issues run in parallel, one Lead and worktree each. Dependent issues wait. Grouping parents never
+dispatch.
 
 ## 3. Delivery (Delivery Lead)
 
-1. Validate the contract, prerequisites, ownership and the worktree's base. Set **Running**.
-2. Do the work.
-3. Evaluate every required gate against the exact candidate (`sdlc-delivery-gates`).
-4. Evidence-only work: record criterion-level evidence and the verdict on the issue, close it and set
-   **Completed**.
-5. Repository changes: open the closing PR as a draft labeled `queued-for-ci` and set **Merging**. Wait for the
-   turn in the [PR CI queue](ci.md#pr-ci-queue), mark ready with `sdlc_ci.py mark-ready`, watch CI with
-   `gh run watch`, and on red release the turn and repair on the same branch. On green, run `sdlc_ci.py premerge`,
-   squash-merge, remove the label, verify closure and set **Completed**.
+1. `start` acknowledges the exact contract revision: **Running**.
+2. Implement, then `proof-plan --plan FILE` maps every required criterion to its evaluator, subject, pass rule and
+   evidence, and `proof-plan --results FILE` records the verdicts.
+3. Evidence-only work: `complete --contract REV` closes the issue as **Completed**, with no PR.
+4. Repository changes: commit, then `queue`. It pushes the head to the remote branch named after the issue number,
+   opens or reuses a draft PR closing the issue, stamps the proven head and moves to **Merging**.
+5. `watch` runs queue steps until the PR merges (**Completed**) or is released back to **Running** with the
+   failure evidence. On release, repair on the same branch, prove the affected criteria and `queue` again; the PR
+   keeps its place in age order.
 6. Send the Assistant an explicit completion report with evidence links, then rename the Lead chat to
-   `DONE #<issue>` as the very last step, so you know it can be deleted.
+   `DONE #<issue>` as the very last step.
 
-Queue status lines, timing and progress stay in the Lead's chat. The issue receives only amendments, decisions,
-blockers, Needs-input context and the final acceptance evidence.
+When a decision is needed, `pause` (to **Needs input**), message the Assistant with the Lead link, then open the
+native question; you answer in the Lead's chat and the Lead runs `resume`. A contract problem goes the same way:
+the Assistant validates the amendment, gets your approval and runs `amend`.
 
-When a human decision is needed: set **Needs input**, message the Assistant with the Lead link, then immediately
-open the native question. The human answers in the Lead's conversation.
+Queue status, timing and progress stay in the Lead's chat. The issue receives only checkpoints, amendments,
+decisions, blockers and the final acceptance evidence.
 
-## 4. Completion and relay (Project Assistant)
+## 4. The Queue Step
 
-The Assistant trusts the Lead's verified report, tells the human, and retires the Lead chat with a native action
-or asks the human to archive it. It does not re-run acceptance or write lanes.
+Everything inside Merging is code. Every mutating CLI command, from any role, first runs exactly one queue step
+under a host-wide lock; `watch` repeats them. A step reconciles GitHub state, then settles the PR in CI (merge or
+release) and promotes the next one if the slot is free.
+
+```mermaid
+flowchart LR
+    S["Queued: stamped<br/>draft PR"] -->|"slot free,<br/>oldest first"| P["Promote: merge default<br/>branch, mark ready"]
+    P --> C{"CI gate"}
+    C -->|"green"| M["Premerge,<br/>merge, close"]
+    C -->|"red / cancelled"| R["Release:<br/>draft, Running"]
+    M --> N["Promote next"]
+    R --> N
+```
+
+- **One PR in CI at a time.** A non-draft PR without a reservation has its run cancelled and is drafted.
+- **Only proven work enters.** Only a current-head stamp written by `queue` authorizes promotion; a hand-added
+  `queued-for-ci` label is removed.
+- **Never waits on a Lead.** Releasing, merging and promoting are code; a stopped or reworking Lead never holds the
+  line. Any role's next command advances the queue.
+- **Fair order.** Fixes for an open full-CI failure first, then the oldest first-opened PR.
+- **Broken default branch.** Two consecutive failed full runs after an open failure issue freeze ordinary
+  promotions until it is fixed; failure fixes still go through.
+- **Proof survives a moving default branch.** A clean merge of the default branch keeps the proof; it needs fresh CI,
+  not local re-testing. Own edits or conflict resolutions need new proof and a new `queue`.
 
 ## 5. Resource cleanup
 
-Every Lead works in its own linked worktree on its own `agents/…` branch. Nobody removes those by hand: a guarded
+Every Lead works in its own linked worktree on its own local branch, and its queued work lives on the remote
+branch named after the issue number. Nobody removes those by hand: a guarded
 sweep (`.github/agentic-sdlc/scripts/sdlc_clean.py`) removes them once their issue is done. Agents never clean up.
 
 ### When it runs
@@ -188,7 +220,8 @@ flowchart LR
 - **Protected** means the primary checkout, the default branch, `release-*`, any branch-protection or ruleset
   pattern, or the worktree running the sweep.
 - **Tip = PR head**: commits added after the merge mean unmerged work, so the target is kept.
-- **Bound** means `git config branch.<branch>.agentic-sdlc-issue <N>`, written by the Assistant at dispatch. It maps
+- **Bound** means `git config branch.<branch>.agentic-sdlc-issue <N>`, written at dispatch. A bound branch is matched
+  to the merged PR from remote branch `N`, and that remote branch is the one removed. The binding also maps
   evidence-only work that has no PR. A binding that contradicts the PR's closing issue is kept as a conflict.
 
 Once mapped, the issue decides:
@@ -200,9 +233,7 @@ Once mapped, the issue decides:
 | Closed, not on the Project | Eligible |
 | Open, or closed in another lane | Keep |
 
-The binding is written by the Project Assistant at dispatch
-(`git config branch.<branch>.agentic-sdlc-issue <N>`). A missing binding is safe: the branch is mapped through its
-merged PR, or kept as unmapped.
+A missing binding is safe: the branch is mapped through a merged PR of the same name, or kept as unmapped.
 
 ### Safety checks and removal order
 
@@ -233,14 +264,16 @@ flowchart LR
 
 ## Rework, steering and restarts
 
+- A red run or premerge refusal releases the PR to Running; the same Lead repairs the same branch and PR.
 - A higher-level review that finds the original criteria unmet reopens the same issue and resumes the original
   Lead. A new outcome is a new issue.
-- To steer an in-flight change: hold the merge, update the issue, message the owning Lead, and have it
-  acknowledge the new contract revision and rerun the affected gates.
-- An unreachable owner is not assumed gone. Restart only with human authorization, preserved evidence and an
-  explicit ownership handover.
+- To steer an in-flight change: the Lead pauses, the Assistant amends the contract with your approval, and the Lead
+  resumes on the new revision and re-proves the affected criteria.
+- Shelving (`shelve`) returns paused work to Not ready and releases its owner, keeping branch, PR and evidence.
+  Re-entry needs a fresh approval and dispatch; there is no shortcut back to Running.
 
 ## Pausing
 
-On a pause or stop request, each role stops its own watch commands and ends its turn. Source and remote CI are
-preserved. Resuming requires explicit direction; observer completion is not a resume signal.
+On a pause or stop request, the Lead runs `pause`, stops its owned commands and ends its turn. Source and remote
+CI are preserved. A pause while queued or in CI is a recorded request: the next queue step releases the PR, then
+applies Needs input. Resuming requires an explicit answer; an ended turn never resets work to Ready.

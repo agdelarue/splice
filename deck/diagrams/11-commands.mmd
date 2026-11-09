@@ -1,0 +1,14 @@
+---
+config:
+  flowchart:
+    rankSpacing: 26
+    nodeSpacing: 18
+    padding: 6
+---
+flowchart LR
+    C["Command"] --> X["Prove context<br/>role · worktree"] --> R["Re-read revision<br/>and state"] --> W["Write record,<br/>then act"] --> V["Verify<br/>readback"]
+    R -->|"out of order"| N["Refuse<br/>with a code"]
+    classDef refuse fill:#fdf3e1,stroke:#c99a1a
+    classDef ok fill:#eef7ee,stroke:#3c8d40
+    class N refuse
+    class V ok

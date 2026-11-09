@@ -1,17 +1,23 @@
 name: CI
-# The run name records the immutable PR candidate and tested base; premerge checks read it.
-run-name: "CI ${{ github.event.pull_request.number || 'release' }} ${{ github.event.pull_request.head.sha || inputs.ref }} ${{ github.event.pull_request.base.sha || 'release' }}"
+# PR runs record the immutable subject `#<head branch> · PR <number> · <head sha>/<base sha>`; exact-commit calls
+# from full-ci.yml are named after their commit.
+run-name: "${{ github.event_name == 'pull_request' && format('#{0} · PR {1} · {2}/{3}', github.event.pull_request.head.ref, github.event.pull_request.number, github.event.pull_request.head.sha, github.event.pull_request.base.sha) || format('Exact CI {0}', inputs.ref) }}"
 
 on:
   pull_request:
     branches: [{{DEFAULT_BRANCH}}]
-    # Drafts wait in the PR CI queue; ready_for_review starts the checks.
+    # Draft events allocate no CI jobs; ready_for_review starts the fast gate.
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
     inputs:
       ref:
-        description: Exact default-branch commit selected for full release validation
+        description: Exact default-branch commit to validate with every suite, full-only suites included
         required: true
+        type: string
+      suites:
+        description: Optional comma-separated suite subset (a targeted run)
+        required: false
+        default: ""
         type: string
     outputs:
       validated_commit:
@@ -38,16 +44,19 @@ jobs:
       areas: ${{ steps.scope.outputs.areas }}
       candidate: ${{ steps.scope.outputs.candidate }}
       base: ${{ steps.scope.outputs.base }}
+      targeted: ${{ steps.scope.outputs.targeted }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
-      - name: Classify the complete PR diff or exact release candidate
+      # A PR runs the fast gate: the PR suites its complete diff selects. An exact commit runs every suite.
+      - name: Classify the complete PR diff or the exact commit
         id: scope
         env:
-          CI_RELEASE_REF: ${{ inputs.ref }}
-        run: python3 .github/agentic-sdlc/scripts/sdlc_ci.py scope --ref "$CI_RELEASE_REF"
+          CI_REF: ${{ inputs.ref }}
+          CI_SUITES: ${{ inputs.suites }}
+        run: python3 .github/agentic-sdlc/scripts/sdlc_ci.py scope --ref "$CI_REF" --suites "$CI_SUITES"
 
   # Suite "checks" (see .github/agentic-sdlc/config.json). Add jobs per suite, list them in the
   # config and in the gate's needs; the gate refuses configured jobs it does not depend on.
