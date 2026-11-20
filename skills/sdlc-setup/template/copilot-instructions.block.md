@@ -28,8 +28,16 @@ completion. Settings live in `.github/agentic-sdlc/config.json`.
   Lead owns one assigned issue's implementation, proof and delivery. Neither steers or repairs the other.
 - Only the Project Assistant writes contracts and starts Leads. A Lead never edits contracts, creates issues or
   starts Leads; on a contract problem it pauses and notifies the Assistant.
-- The Project Assistant uses no sub-agents, so it stays available to the human. It does bounded checks itself in
-  short steps and frames bigger exploratory work as an issue.
+- The Project Assistant uses no sub-agents and never waits on long tasks, so it stays available to the human. It
+  does bounded checks itself in short steps and frames bigger exploratory work or monitoring as an issue for a Lead.
+- The Project Assistant dispatches an issue only on the human's explicit go for that issue in the current
+  conversation; approval, Ready and standing delegations never authorize a new dispatch. Exceptions, reported to
+  the human each time: `ci-full-failure` contracts and, with dependency upkeep, malware and KEV security contracts.
+  When the human starts discussing dispatched, about-to-dispatch or amending work, the Assistant first asks the
+  running Lead to pause or holds the action, then acts only on explicit confirmation. Questions, explorations and
+  thinking aloud are answered, never acted on.
+- A Lead reports pauses and completion to its originating Assistant and records each report with `lead.py report`
+  before renaming its chat `DONE #<issue>`; the Assistant then archives that chat. Only the human deletes chats.
 - Lanes change only through the lifecycle CLIs in `.github/agentic-sdlc/scripts/` (`assistant.py`, `lead.py`) and
   the queue step they run, which owns everything inside Merging. Never write lanes, queue labels or PR draft state
   by hand. Use `status.py` and execute only the commands it allows. An ended turn never resets work to Ready.
@@ -45,7 +53,8 @@ completion. Settings live in `.github/agentic-sdlc/config.json`.
   locally, then `lead.py queue` submits the proven head. The queue step runs CI, premerge and merge. Never push to
   the default branch, mark a PR ready, merge, or bypass required checks by hand.
 - One PR is in CI at a time; draft PRs start no CI jobs. PR CI runs the fast gate the diff selects, and the
-  stable `CI gate` check is the merge gate. Full CI runs on the default branch and tags previews.
+  stable `CI gate` check is the merge gate. The Preview Release workflow runs every suite on the default branch
+  and tags previews.
 - CI, premerge and merge are workflow-owned gates, never contract criteria. Every required criterion is proven
   before `queue`; post-merge checks belong to a separate evidence-only issue.
 - Issue comments carry only lifecycle checkpoints, amendments, decisions and blockers; timing and progress stay in

@@ -1,6 +1,6 @@
 ---
 name: sdlc-setup
-description: "Install, upgrade or verify the agentic-sdlc repository kit in a Git repository: work-contract form, lifecycle CLIs, PR fast-gate CI, full CI with previews, bless and failure reporting, managed Copilot instructions, agent labels, the delivery-lane Project, the default-branch ruleset and the local cleanup hook. Use when a repository lacks .github/agentic-sdlc/config.json, when upgrading the plugin, or when asked to set up agentic delivery."
+description: "Install, upgrade or verify the agentic-sdlc repository kit in a Git repository: work-contract form, lifecycle CLIs, PR Merge fast gate, Preview Release full runs with previews, bless and failure reporting, managed Copilot instructions, agent labels, the delivery-lane Project, the default-branch ruleset and the local cleanup hook. Use when a repository lacks .github/agentic-sdlc/config.json, when upgrading the plugin, or when asked to set up agentic delivery."
 ---
 
 # SDLC Setup
@@ -21,7 +21,7 @@ python3 <skill-dir>/scripts/install.py files --target <repo> --apply
 | Kind | Files | Behavior |
 |---|---|---|
 | managed | `.github/agentic-sdlc/{scripts/,hooks/,full-ci-failure.md,README.md,VERSION}` | Created or replaced on every apply; scripts a newer kit retired are removed. |
-| seeded | `config.json`, `workflows/ci.yml`, `workflows/full-ci.yml`, `workflows/full-ci-failure.yml`, `workflows/bless.yml`, `ISSUE_TEMPLATE/work.yml`, `pull_request_template.md`, `copilot/settings.json` | Created only when absent; existing files are kept. |
+| seeded | `config.json`, `workflows/pr-merge.yml`, `workflows/preview-release.yml`, `workflows/preview-release-check.yml`, `workflows/preview-release-bless.yml`, `ISSUE_TEMPLATE/work.yml`, `pull_request_template.md`, `copilot/settings.json` | Created only when absent; existing files are kept. |
 | block | `.github/copilot-instructions.md` | Only the `agentic-sdlc:begin`/`end` block is inserted or replaced. |
 
 The default branch comes from `origin/HEAD` (override `--default-branch`). `delivery.trustedAuthors` in the
@@ -30,11 +30,12 @@ accounts. Add teammates' logins if several people run the CLIs. The CI test comm
 `package.json`, `uv.lock`, `go.mod`, `Cargo.toml` or a Makefile `test` target (override `--test-command`). With no
 match the test job fails with a message until configured: CI must never pass silently.
 
-If a `ci.yml` already exists, it is kept and the preview flags it when it lacks the gate. Then merge the
+If the repository already has a CI workflow, keep it: install `pr-merge.yml`, then move the existing jobs into it.
+If a `pr-merge.yml` already exists, it is kept and the preview flags it when it lacks the gate. Then merge the
 template's `scope` and `CI gate` jobs into it, and list the existing jobs in `config.json` `ci.suites` and in the
 gate's `needs`.
 
-Review the rendered `ci.yml` and `config.json` with the human, then commit through a normal PR. Bootstrap work is
+Review the rendered `pr-merge.yml` and `config.json` with the human, then commit through a normal PR. Bootstrap work is
 done directly by the coordinator; no issue contract is needed to install the process itself.
 
 ## 2. GitHub
@@ -45,8 +46,8 @@ python3 <skill-dir>/scripts/github_setup.py project --target <repo> [--number N 
 python3 <skill-dir>/scripts/github_setup.py ruleset --target <repo> [--apply]
 ```
 
-- `labels`: creates or updates `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci` and
-  `ci-full-failure`.
+- `labels`: creates or updates `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `ci-full-failure`,
+  `ci-runner-failure`, `dependencies` and `security`.
 - `project` (required: the lifecycle reads and writes its Status lanes): reuses the Project recorded in `config.json`, uses `--number`, or creates one (`--new` forces a new
   one); it is linked to the repository, sets its Status options to the six
   lanes, and records IDs in `config.json`. An existing Project with other Status options needs
@@ -84,11 +85,15 @@ After updating the plugin, rerun `install.py files` (preview, then apply). Manag
 block update, and retired scripts are removed; your config and seeded files are untouched, so the preview flags
 what they need:
 
-- `ci.yml` lacking the run-name `#<issue> · PR <pr> · <head>/<base>`, the `suites` input or the gate job: copy them from
-  the template. The queue step cannot merge, and full CI cannot call `ci.yml`, until it is updated.
+- The PR merge workflow (`ci.workflow` in `config.json`) lacking the run-name `#<issue> · PR <pr> · <head>/<base>`,
+  the `suites` input or the gate job: copy them from the template. The queue step cannot merge, and the preview
+  release cannot call it, until it is updated.
+- Workflows installed under earlier names (`ci.yml`, `full-ci.yml`, `full-ci-failure.yml`, `bless.yml`) are kept
+  and stay configured; the new names are not seeded beside them, since both copies would run. To adopt the new
+  names, follow Renaming a workflow in the plugin's `docs/ci.md`.
 - `config.json` without `delivery.trustedAuthors`: add the `gh` logins that run the lifecycle CLIs.
-- Superseded workflows (`nightly.yml` → `full-ci.yml`, `release.yml` → `bless.yml`): adopt the new ones and delete
-  the old.
+- Superseded workflows (`nightly.yml` → `preview-release.yml`, `release.yml` → `preview-release-bless.yml`): adopt
+  the new ones and delete the old.
 
 Then run `doctor`; it checks the same things. Other missing config keys use their defaults.
 

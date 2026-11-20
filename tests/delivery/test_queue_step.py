@@ -370,7 +370,7 @@ def test_pause_while_queued_or_in_ci_releases_then_applies_the_pause(world: Worl
     other = second if target is first else first
     assert in_ci(world) == {other.pr}
     status = target.run("status")
-    assert status["consistent"] and status["allowed_commands"] == ["status", "resume"]
+    assert status["consistent"] and status["allowed_commands"] == ["status", "resume", "report"]
 
 
 def test_pause_racing_a_merge_releases_when_recorded_before_merge(world: World) -> None:

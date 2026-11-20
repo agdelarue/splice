@@ -23,9 +23,11 @@ from delivery.github import (
     Comment,
     Freeze,
     Issue,
+    Job,
     MergeConflictError,
     Pull,
     Run,
+    Runner,
     Settings,
     Status,
     UnavailableError,
@@ -225,6 +227,8 @@ class FakeIssue:
     labels: set[str] = field(default_factory=set)
     lane: str | None = None
     blocked_by: tuple[int, ...] = ()
+    reason: str | None = None
+    has_item: bool = True
 
 
 @dataclass
@@ -255,6 +259,8 @@ class FakeGitHub:
         self.comments_by_issue: dict[int, list[Comment]] = {}
         self.status_by_sha: dict[str, dict[str, Status]] = {}
         self.run_list: list[Run] = []
+        # The workflow file PR CI runs start under: another file simulates a rename transition or another workflow.
+        self.ci_path = self.settings.pr_workflow.path
         self.failures: set[int] = set()
         self.frozen: Freeze | None = None
         self.number = 400
@@ -272,6 +278,8 @@ class FakeGitHub:
         self.unavailable_reads: set[str] = set()
         self.after_write: list[Callable[[FakeGitHub], None]] = []
         self.no_ci: set[int] = set()  # PRs for which GitHub creates no run (skip marker, dropped event)
+        self.job_list: dict[tuple[int, int], list[Job]] = {}  # (run, attempt) -> jobs; none recorded by default
+        self.runner_list: list[Runner] = []  # registered self-hosted runners; none by default
 
     # Helpers ------------------------------------------------------------------------------------------------
 
@@ -316,7 +324,7 @@ class FakeGitHub:
         if name in self.unavailable_reads:
             raise UnavailableError(f"injected unavailable read: {name}")
 
-    def add_issue(self, title: str, body: str, *, lane: str = "Not ready", **extra: Any) -> int:
+    def add_issue(self, title: str, body: str, *, lane: str | None = "Not ready", **extra: Any) -> int:
         number = self.next_number()
         self.issues[number] = FakeIssue(number, title, body, lane=lane, **extra)
         self.comments_by_issue[number] = []
@@ -347,7 +355,7 @@ class FakeGitHub:
             conclusion=None,
             actor=actor,
             event="pull_request",
-            path=self.settings.ci_workflow,
+            path=self.ci_path,
             title=f"#{pull.head_ref} · PR {pull.number} · {pull.head_sha}/{self.branches[DEFAULT_BRANCH]}",
             pr=pull.number,
             created_at=self.tick(),
@@ -368,6 +376,25 @@ class FakeGitHub:
         )
         self.run_list[index] = run
         return run
+
+    def host_outage(self, pr: int, *labels: str, claimed: bool = False) -> Run:
+        """GitHub cancels the PR's latest unfinished run after its jobs waited unclaimed (or, `claimed`, after a
+        runner had taken one of them); a GitHub-hosted job succeeded."""
+        index = max(i for i, run in enumerate(self.run_list) if run.pr == pr and run.status != "completed")
+        run = replace(self.run_list[index], status="completed", conclusion="cancelled", gate="cancelled")
+        self.run_list[index] = run
+        scope = Job("scope", "completed", "success", "GitHub Actions 1", frozenset({"ubuntu-latest"}), run.created_at)
+        tests = Job("test", "completed", "cancelled", "runner-1" if claimed else "", frozenset(labels), run.created_at)
+        self.job_list[(run.id, run.attempt)] = [scope, tests]
+        return run
+
+    def runner_back(self, run_id: int) -> None:
+        """The host returns: a runner claims the rerun's waiting jobs."""
+        index = next(i for i, run in enumerate(self.run_list) if run.id == run_id)
+        run = self.run_list[index] = replace(self.run_list[index], status="in_progress")
+        key = (run.id, run.attempt)
+        self.job_list[key] = [replace(job, status="in_progress", runner="runner-1") for job in self.job_list[key]]
+        self.runner_list = [replace(runner, online=True) for runner in self.runner_list]
 
     def settle_cancellations(self) -> None:
         for index, run in enumerate(self.run_list):
@@ -423,6 +450,8 @@ class FakeGitHub:
             frozenset(item.labels),
             item.lane,
             tuple(n for n in item.blocked_by if self.issues.get(n, FakeIssue(0, "", "")).state == "open"),
+            item.reason,
+            item.has_item,
         )
 
     def comments(self, number: int) -> list[Comment]:
@@ -474,6 +503,21 @@ class FakeGitHub:
     def active_runs(self) -> list[Run]:
         self.read("runs")
         return [run for run in self.run_list if run.status != "completed"]
+
+    def jobs(self, run_id: int, attempt: int) -> list[Job]:
+        self.read("jobs")
+        return list(self.job_list.get((run_id, attempt), []))
+
+    def runners(self) -> list[Runner]:
+        self.read("runners")
+        return list(self.runner_list)
+
+    def runner_failures(self) -> list[tuple[int, str]]:
+        self.read("issues")
+        label = self.settings.runner_failure_label
+        return sorted(
+            (number, item.body) for number, item in self.issues.items() if item.state == "open" and label in item.labels
+        )
 
     def main_sha(self) -> str:
         return self.branches[DEFAULT_BRANCH]
@@ -556,6 +600,25 @@ class FakeGitHub:
                 else:
                     self.run_list[index] = replace(run, status="completed", conclusion="cancelled")
         self.wrote("cancel", run_id)
+
+    def rerun(self, run_id: int) -> None:
+        """Every job of the completed run again as its next attempt, queued until a runner claims it."""
+        index = next(i for i, run in enumerate(self.run_list) if run.id == run_id)
+        run = self.run_list[index]
+        if run.status != "completed":
+            raise UnavailableError("the run is still in progress")
+        attempt = run.attempt + 1
+        self.run_list[index] = replace(run, status="queued", conclusion=None, gate=None, attempt=attempt)
+        self.job_list[(run_id, attempt)] = [
+            replace(job, status="queued", conclusion=None, runner="", created_at=self.tick())
+            for job in self.job_list.get((run_id, run.attempt), [])
+        ]
+        self.wrote("rerun", (run_id, attempt))
+
+    def create_issue(self, title: str, body: str, label: str) -> int:
+        number = self.add_issue(title, body, lane=None, labels={label}, has_item=False)
+        self.wrote("create_issue", number)
+        return number
 
     def update_branch(self, number: int, expected_head: str) -> str:
         pull = self.pulls[number]

@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from sdlc_common import BlockedError, load_config, origin_repository, repo_root
+from sdlc_common import BlockedError, Gh, load_config, origin_repository, repo_root
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -193,6 +193,8 @@ class GitHub(Protocol):
 
     def contains(self, ancestor: str, descendant: str) -> bool: ...
 
+    def completion_unreported(self, number: int, trusted: frozenset[str]) -> bool: ...
+
 
 class GhClient:
     def __init__(self, repository: str, project_id: str | None) -> None:
@@ -302,6 +304,29 @@ class GhClient:
             raise SweepError(f"GitHub compare unavailable: {result.stderr.strip()}")
         return result.stdout.strip() in {"ahead", "identical"}
 
+    def completion_unreported(self, number: int, trusted: frozenset[str]) -> bool:
+        """Whether the issue's delivery records, read by the engine, hold a completion still awaiting its report to
+        the Assistant its dispatch recorded."""
+        from delivery.github import Comment
+        from delivery.lifecycle import completion_report_pending, read_records
+
+        try:
+            listed = Gh(self.repository).comments(number)
+        except BlockedError as error:
+            raise SweepError(str(error)) from error
+        comments = [
+            Comment(
+                int(item["id"]),
+                str(item.get("html_url") or ""),
+                str(item.get("body") or ""),
+                str((item.get("user") or {}).get("login") or ""),
+                str(item.get("created_at") or ""),
+            )
+            for item in listed
+        ]
+        records, _malformed = read_records(comments, number, trusted)
+        return completion_report_pending(records)
+
     def issues(self, numbers: Iterable[int]) -> dict[int, Issue]:
         selected = sorted(set(numbers))
         found: dict[int, Issue] = {}
@@ -370,7 +395,14 @@ class Sweep:
         self.git = Git(cwd, str(self.config["branchPrefix"]))
         self.common = Path(self.git.run("rev-parse", "--path-format=absolute", "--git-common-dir").strip())
         self.invoking = str(Path(self.git.run("rev-parse", "--show-toplevel").strip()).resolve())
-        self.repository = (repository or origin_repository(self.git.run("remote", "get-url", REMOTE))).lower()
+        named = repository or origin_repository(self.git.run("remote", "get-url", REMOTE))
+        self.repository = named.lower()
+        # The engine trusts delivery records only from these authors; empty configuration means the owner.
+        listed = (self.config.get("delivery") or {}).get("trustedAuthors") or []
+        self.trusted = frozenset(str(login) for login in listed if str(login).strip()) or frozenset(
+            {named.split("/", 1)[0]}
+        )
+        self.unreported: dict[int, bool] = {}
         project = self.config.get("project") if isinstance(self.config.get("project"), dict) else {}
         self.github = github or GhClient(self.repository, project.get("id"))
         self.apply = apply
@@ -445,6 +477,11 @@ class Sweep:
                 except OSError:
                     continue
         return dependents
+
+    def _completion_unreported(self, number: int) -> bool:
+        if number not in self.unreported:
+            self.unreported[number] = self.github.completion_unreported(number, self.trusted)
+        return self.unreported[number]
 
     @staticmethod
     def _protected(branch: str, patterns: Sequence[str]) -> bool:
@@ -535,6 +572,16 @@ class Sweep:
         reasons = [reason for issue in own if (reason := done_reason(issue))]
         if reasons:
             return report("skipped", "; ".join(reasons))
+        try:
+            # The Lead reports its completion from this worktree and binding; keep them until it is reported.
+            held = [f"#{issue.number}" for issue in own if self._completion_unreported(issue.number)]
+        except SweepError as error:
+            return report("skipped", f"completion report state unavailable: {error}")
+        if held:
+            reason = (
+                f"completion-unreported: {', '.join(held)} awaits the Lead's completion report or the Assistant's ack"
+            )
+            return report("skipped", reason)
         if worktree is not None and worktree.locked:
             return report("skipped", "worktree is locked")
         # An unlocked registration whose directory is gone holds no work; only its admin entry and refs remain.

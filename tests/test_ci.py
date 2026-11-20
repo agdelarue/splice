@@ -12,8 +12,8 @@ import yaml
 
 import sdlc_ci
 from conftest import TEMPLATE, run_git
+from delivery import contract
 from sdlc_ci import (
-    CONTRACT_HEADINGS,
     CiConfig,
     aggregate,
     bless,
@@ -26,13 +26,18 @@ from sdlc_ci import (
     path_area,
     preview_tag,
     select_suites,
+    tag_readback,
 )
 from sdlc_common import DEFAULTS, BlockedError
 
 HEAD, BASE, OLD = "a" * 40, "b" * 40, "c" * 40
 REPO = "octo/app"
 RUNS = f"repos/{REPO}/actions/runs"
-WORKFLOW_RUNS = f"repos/{REPO}/actions/workflows/full-ci.yml/runs"
+FULL_PATH = ".github/workflows/preview-release.yml"
+# A simulated rename of the Preview Release file, and another workflow whose default-branch runs look like full runs.
+OLD_FULL, NEW_FULL = ".github/workflows/retired-full.yml", ".github/workflows/renamed-full.yml"
+OTHER_WORKFLOW = ".github/workflows/preview-release-check.yml"
+NOT_FOUND = "gh: Not Found (HTTP 404)"
 NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 WORKFLOWS = TEMPLATE / ".github/workflows"
 
@@ -56,11 +61,15 @@ class FakeGh:
         self.posted: list[tuple[str, Any]] = []
         self.fail_posts: set[str] = set()
         self.pending_tags: dict[str, dict[str, Any]] = {}
+        # Tag readbacks that answer 404 before a written tag becomes readable.
+        self.lag = 0
 
     def api(self, path: str, data: Any = None, *, method: str | None = None) -> Any:
         self.calls.append(path)
         if data is not None:
             return self._write(path, data)
+        if path.startswith((f"repos/{REPO}/git/ref/tags/", f"repos/{REPO}/git/tags/")):
+            return self._tag_read(path)
         page = 1
         match = re.search(r"[?&]per_page=100&page=(\d+)$", path)
         if match:
@@ -86,13 +95,26 @@ class FakeGh:
             return {"sha": sha}
         if path.endswith("/git/refs"):
             tag = self.pending_tags[data["sha"]]
-            self.tags.append(annotated(tag["tag"], tag["object"], tag["message"]))
+            self.tags.append(annotated(tag["tag"], tag["object"], tag["message"], oid=data["sha"]))
             return {"ref": data["ref"]}
         if path.endswith("/issues"):
             return {"number": 42, "html_url": f"https://github.com/{REPO}/issues/42"}
         if path.endswith("/releases"):
             return {"html_url": f"https://github.com/{REPO}/releases/tag/{data['tag_name']}"}
         return {"html_url": "https://example.test/written"}
+
+    def _tag_read(self, path: str) -> Any:
+        name = path.removeprefix(f"repos/{REPO}/git/ref/tags/")
+        found = [node for node in self.tags if node["name"] == name]
+        if path.startswith(f"repos/{REPO}/git/tags/"):
+            found = [node for node in self.tags if node["target"]["oid"] == path.rsplit("/", 1)[1]]
+        if self.lag or not found:
+            self.lag = max(0, self.lag - 1)
+            raise BlockedError(f"GitHub {path} failed (exit 1): {NOT_FOUND}")
+        target = found[0]["target"]
+        if path.startswith(f"repos/{REPO}/git/tags/"):
+            return {"tag": found[0]["name"], "object": {"type": "commit", "sha": target["target"]["oid"]}}
+        return {"object": {"type": "tag" if target["__typename"] == "Tag" else "commit", "sha": target["oid"]}}
 
     def graphql(self, query: str, **variables: Any) -> dict[str, Any]:
         self.calls.append("graphql")
@@ -106,10 +128,10 @@ class FakeGh:
         return [data for path, data in self.posted if path.endswith(suffix)]
 
 
-def annotated(name: str, sha: str, message: str = "") -> dict[str, Any]:
+def annotated(name: str, sha: str, message: str = "", oid: str = "t") -> dict[str, Any]:
     return {
         "name": name,
-        "target": {"__typename": "Tag", "oid": "t", "message": message, "target": {"__typename": "Commit", "oid": sha}},
+        "target": {"__typename": "Tag", "oid": oid, "message": message, "target": {"__typename": "Commit", "oid": sha}},
     }
 
 
@@ -140,7 +162,7 @@ def full_run(
 ) -> dict[str, Any]:
     return {
         "id": run_id,
-        "path": ".github/workflows/full-ci.yml",
+        "path": FULL_PATH,
         "repository": {"full_name": REPO},
         "head_branch": "main",
         "head_sha": sha,
@@ -178,7 +200,7 @@ SKIPPED = {
 @pytest.mark.parametrize(
     ("path", "area"),
     [
-        (".github/workflows/ci.yml", "full"),
+        (".github/workflows/pr-merge.yml", "full"),
         (".github/agentic-sdlc/config.json", "full"),
         ("docs/guide.md", "docs"),
         ("README.md", "docs"),
@@ -197,14 +219,14 @@ def test_docs_only_selects_no_suites_and_unmapped_workflow_or_classifier_select_
     assert select_suites(["docs/a.md"], ci)["suites"] == []
     assert select_suites(["src/app.py"], ci)["suites"] == ["lint", "tests"]
     assert select_suites([], ci)["suites"] == ["lint", "tests"]
-    assert select_suites([".github/workflows/ci.yml", "docs/a.md"], ci)["suites"] == ["lint", "tests"]
+    assert select_suites([".github/workflows/pr-merge.yml", "docs/a.md"], ci)["suites"] == ["lint", "tests"]
     assert select_suites([".github/agentic-sdlc/scripts/sdlc_ci.py"], ci)["suites"] == ["lint", "tests"]
 
 
 def test_full_only_suites_never_run_on_prs_but_every_exact_run_selects_them() -> None:
     ci = config(suites={"tests": ["test"], "scale": ["scale"]}, fullOnlySuites=["scale"])
     assert select_suites(["src/app.py"], ci)["suites"] == ["tests"]
-    assert select_suites([".github/workflows/ci.yml"], ci)["suites"] == ["tests"]
+    assert select_suites([".github/workflows/pr-merge.yml"], ci)["suites"] == ["tests"]
     assert exact_suites("", ci) == ["tests", "scale"]
     assert exact_suites("scale", ci) == ["scale"]
     assert exact_suites("scale,tests", ci) == ["tests", "scale"]
@@ -348,7 +370,7 @@ def candidate_gh(runs: list[dict[str, Any]], jobs: dict[int, Any], status: str =
     routes: dict[str, Any] = {
         f"repos/{REPO}/compare/{HEAD}...main": {"status": status},
         f"repos/{REPO}/commits/{HEAD}": {"commit": {"committer": {"date": "2026-01-01T11:00:00Z"}}},
-        f"{WORKFLOW_RUNS}?branch=main&created=*": {"workflow_runs": runs},
+        f"{RUNS}?branch=main&created=*": {"workflow_runs": runs},
     }
     for run_id, value in jobs.items():
         routes[f"{RUNS}/{run_id}/jobs?filter=latest"] = value
@@ -403,6 +425,23 @@ def test_full_candidate_counts_untargeted_dispatches_as_validations() -> None:
     assert select(gh)["candidate"] == ""
 
 
+def renamed() -> dict[str, Any]:
+    """A Preview Release file renamed from OLD_FULL to NEW_FULL, the old file still recognized."""
+    return {"fullWorkflow": NEW_FULL, "fullWorkflowAliases": [OLD_FULL]}
+
+
+@pytest.mark.parametrize(
+    ("path", "tested"), [(OLD_FULL, True), (f"{NEW_FULL}@refs/heads/main", True), (OTHER_WORKFLOW, False)]
+)
+def test_full_candidate_history_spans_a_rename_and_skips_another_workflow(path: str, tested: bool) -> None:
+    run = {**full_run(3, updated="2026-01-01T02:00:00Z"), "path": path}
+    gh = candidate_gh([run], {3: validated("2026-01-01T01:00:00Z")})
+    assert select(gh, **renamed())["candidate"] == ("" if tested else HEAD)
+    # Read repository-wide: a configured file not yet on the default branch is never asked for by name.
+    assert not any("/actions/workflows/" in call for call in gh.calls)
+    assert tested or not any("/runs/3/" in call for call in gh.calls)
+
+
 def test_full_candidate_leaves_a_superseded_head_to_the_newer_run() -> None:
     gh = candidate_gh([], {}, status="ahead")
     assert select(gh)["candidate"] == ""
@@ -451,7 +490,7 @@ def freeze_gh(runs: list[dict[str, Any]], jobs: dict[int, Any] | None = None) ->
     def history(page: int) -> dict[str, Any]:
         return {"workflow_runs": runs[(page - 1) * 100 : page * 100]}
 
-    routes: dict[str, Any] = {f"{WORKFLOW_RUNS}?branch=main&status=completed": history}
+    routes: dict[str, Any] = {f"{RUNS}?branch=main&status=completed": history}
     for run in runs:
         routes[f"{RUNS}/{run['id']}/jobs?filter=latest"] = (jobs or {}).get(run["id"], validated())
     return FakeGh(routes)
@@ -543,12 +582,35 @@ def test_freeze_blocks_on_invalid_run_readback(override: dict[str, Any], message
 def test_freeze_blocks_on_duplicate_missing_or_unreadable_history() -> None:
     with pytest.raises(BlockedError, match="Duplicate"):
         full_failure_freeze(freeze_gh([cycle(1), cycle(1)]), [ISSUE], config())
-    broken = FakeGh({f"{WORKFLOW_RUNS}?branch=main&status=completed": {"total_count": 0}})
+    broken = FakeGh({f"{RUNS}?branch=main&status=completed": {"total_count": 0}})
     with pytest.raises(BlockedError, match="unreadable"):
         full_failure_freeze(broken, [ISSUE], config())
-    failing = FakeGh({f"{WORKFLOW_RUNS}?branch=main&status=completed": BlockedError("GitHub runs failed")})
+    failing = FakeGh({f"{RUNS}?branch=main&status=completed": BlockedError("GitHub runs failed")})
     with pytest.raises(BlockedError, match="GitHub runs failed"):
         full_failure_freeze(failing, [ISSUE], config())
+
+
+def test_freeze_spans_a_rename_and_never_reads_another_workflow() -> None:
+    runs = [
+        {**cycle(5, "success"), "path": OTHER_WORKFLOW},
+        {**cycle(4), "path": NEW_FULL},
+        {**cycle(3), "path": OTHER_WORKFLOW, "event": "workflow_run"},
+        {**cycle(2), "path": f"{OLD_FULL}@refs/heads/main"},
+        {**cycle(1, "success"), "path": OLD_FULL},
+    ]
+    gh = freeze_gh(runs)
+    assert full_failure_freeze(gh, [ISSUE], config(**renamed())) == ISSUE
+    assert gh.calls[0] == f"{RUNS}?branch=main&status=completed&per_page=100&page=1"
+    assert not any(re.search(r"/runs/(3|5)/", call) for call in gh.calls)
+    # One failure on each side of the rename is no cycle once the new file's newest run succeeds.
+    newer = freeze_gh([{**cycle(6, "success"), "path": NEW_FULL}, *runs])
+    assert full_failure_freeze(newer, [ISSUE], config(**renamed())) is None
+
+
+def test_freeze_ignores_runs_under_a_file_no_longer_recognized() -> None:
+    retired = [{**cycle(2), "path": OLD_FULL}, {**cycle(1), "path": OLD_FULL}]
+    assert full_failure_freeze(freeze_gh(retired), [ISSUE], config()) is None
+    assert full_failure_freeze(freeze_gh([cycle(4), cycle(3), *retired]), [ISSUE], config()) == ISSUE
 
 
 # Previews.
@@ -610,7 +672,7 @@ def test_preview_tag_requires_the_exact_validated_commit_before_any_read() -> No
         ("display_title", f"Targeted CI {HEAD}"),
         ("conclusion", "failure"),
         ("run_attempt", 2),
-        ("path", ".github/workflows/ci.yml"),
+        ("path", ".github/workflows/pr-merge.yml"),
         ("head_branch", "feature"),
         ("event", "pull_request"),
         ("repository", {"full_name": "fork/app"}),
@@ -641,17 +703,111 @@ def test_preview_tag_requires_a_green_validation_attempt(jobs: dict[str, Any], m
     assert gh.posted == []
 
 
-def test_preview_tag_refuses_an_unconfirmed_tag() -> None:
+@pytest.mark.parametrize(("path", "accepted"), [(OLD_FULL, True), (NEW_FULL, True), (OTHER_WORKFLOW, False)])
+def test_preview_tag_verifies_its_own_run_under_any_recognized_file(path: str, accepted: bool) -> None:
+    gh = preview_gh(run={**full_run(7, status="in_progress", conclusion=None), "path": path})
+    if accepted:
+        assert preview_tag(gh, config(**renamed()), HEAD, HEAD, 7, 1)["state"] == "created"
+    else:
+        with pytest.raises(BlockedError, match="untargeted full run"):
+            preview_tag(gh, config(**renamed()), HEAD, HEAD, 7, 1)
+        assert gh.posted == []
+
+
+class FakeClock:
+    """Monotonic time that only `time.sleep` advances, recording each sleep."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.now = 0.0
+        self.sleeps: list[float] = []
+        monkeypatch.setattr(sdlc_ci.time, "monotonic", lambda: self.now)
+        monkeypatch.setattr(sdlc_ci.time, "sleep", self.sleep)
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+def test_preview_tag_accepts_a_correct_tag_that_becomes_readable_late(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = FakeClock(monkeypatch)
+    gh = preview_gh()
+    gh.lag = 3
+    assert preview_tag(gh, config(), HEAD, HEAD, 7, 1)["state"] == "created"
+    assert clock.sleeps == [sdlc_ci.TAG_READBACK_POLL_SECONDS] * 3
+    assert [path.rsplit("/", 2)[-2:] for path, _ in gh.posted] == [["git", "tags"], ["git", "refs"]]
+    assert "graphql" not in gh.calls[gh.calls.index(f"repos/{REPO}/git/refs") :]
+
+
+def test_preview_tag_refuses_a_tag_that_never_becomes_readable(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = FakeClock(monkeypatch)
     gh = preview_gh()
     gh.pending_tags = {}
 
-    def broken(path: str, data: Any) -> Any:
+    def unreadable(path: str, data: Any) -> Any:
         gh.posted.append((path, data))
         return {"sha": "tag-0"}
 
-    gh._write = broken  # type: ignore[method-assign]
-    with pytest.raises(BlockedError, match="readback"):
+    gh._write = unreadable  # type: ignore[method-assign]
+    with pytest.raises(BlockedError, match="not readable after 60 seconds; it is not confirmed"):
         preview_tag(gh, config(), HEAD, HEAD, 7, 1)
+    assert clock.now == sdlc_ci.TAG_READBACK_SECONDS and len(gh.posted) == 2
+
+
+class TagReader(FakeGh):
+    """Answers tag ref and tag object reads in order; each answer is a response or a raised error."""
+
+    def __init__(self, answers: list[Any]) -> None:
+        super().__init__()
+        self.answers = answers
+
+    def api(self, path: str, data: Any = None, *, method: str | None = None) -> Any:
+        assert data is None and method is None
+        self.calls.append(path)
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+NOT_YET = BlockedError(f"GitHub ref failed (exit 1): {NOT_FOUND}")
+CREATED_REF = {"object": {"type": "tag", "sha": "tag-0"}}
+
+
+@pytest.mark.parametrize(
+    ("answers", "match"),
+    [
+        ([{"object": {"type": "commit", "sha": HEAD}}], f"names commit {HEAD}, not the created annotated tag"),
+        ([{"object": {"type": "tag", "sha": "tag-9"}}], "names tag tag-9, not the created annotated tag"),
+        (
+            [CREATED_REF, {"tag": "v0.1.0-preview.1", "object": {"type": "commit", "sha": OLD}}],
+            f"is v0.1.0-preview.1 at commit {OLD}, not v0.1.0-preview.1 at {HEAD}",
+        ),
+        ([CREATED_REF, {"tag": "v0.1.0-preview.2", "object": {"type": "commit", "sha": HEAD}}], "is v0.1.0-preview.2"),
+        (
+            [NOT_YET, NOT_YET, CREATED_REF, {"tag": "v0.1.0-preview.1", "object": {"type": "tree", "sha": HEAD}}],
+            f"is v0.1.0-preview.1 at tree {HEAD}",
+        ),
+        ([NOT_YET, BlockedError("GitHub ref failed (exit 1): gh: Forbidden (HTTP 403)")], "HTTP 403"),
+    ],
+    ids=["lightweight", "other-tag-object", "wrong-commit", "wrong-name", "late-but-wrong", "other-error"],
+)
+def test_tag_readback_blocks_a_visible_mismatch_or_other_error_without_waiting_on_it(
+    answers: list[Any], match: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = FakeClock(monkeypatch)
+    late = sum(answer is NOT_YET for answer in answers)
+    with pytest.raises(BlockedError, match=re.escape(match)):
+        tag_readback(TagReader(answers), "v0.1.0-preview.1", "tag-0", HEAD)
+    assert clock.sleeps == [sdlc_ci.TAG_READBACK_POLL_SECONDS] * late
+
+
+def test_tag_readback_reads_the_single_ref_and_its_tag_object(monkeypatch: pytest.MonkeyPatch) -> None:
+    FakeClock(monkeypatch)
+    release = {"tag": "v1.0.0", "object": {"type": "commit", "sha": HEAD}}
+    reader = TagReader([NOT_YET, CREATED_REF, NOT_YET, CREATED_REF, release])
+    tag_readback(reader, "v1.0.0", "tag-0", HEAD)
+    ref, tag = f"repos/{REPO}/git/ref/tags/v1.0.0", f"repos/{REPO}/git/tags/tag-0"
+    assert reader.calls == [ref, ref, tag, ref, tag]
 
 
 # Bless.
@@ -762,6 +918,16 @@ def test_bless_refusal_names_the_newest_qualifying_preview(run: dict[str, Any], 
         bless(lonely, config(), "v0.1.0-preview.3", "minor", 11)
 
 
+@pytest.mark.parametrize(("path", "qualifies"), [(OLD_FULL, True), (NEW_FULL, True), (OTHER_WORKFLOW, False)])
+def test_bless_qualifies_a_preview_made_under_any_recognized_file(path: str, qualifies: bool) -> None:
+    gh = bless_gh([preview("v0.1.0-preview.2", HEAD)], {5: {**full_run(5), "path": path}})
+    if qualifies:
+        assert bless_candidate(gh, config(**renamed()), "v0.1.0-preview.2") == {"candidate": HEAD, "version": "v0.1.0"}
+    else:
+        with pytest.raises(BlockedError, match="no preview qualifies yet"):
+            bless_candidate(gh, config(**renamed()), "v0.1.0-preview.2")
+
+
 # Full-run failures.
 
 
@@ -786,8 +952,11 @@ def gate_rows(text: str) -> list[list[str]]:
 
 
 def assert_valid_contract(body: str, branch: str) -> None:
+    """The Project Assistant's own validation accepts the contract; required gates name no workflow or late proof."""
+    parsed = contract.validate_contract(body, branch)
+    assert contract.post_merge_criteria(parsed) == () and contract.workflow_owned_criteria(parsed, branch) == ()
     sections = contract_sections(body)
-    assert list(sections) == list(CONTRACT_HEADINGS)
+    assert list(sections) == [label for _, label in contract.CONTRACT_FIELDS]
     assert all(sections.values())
     assert sections["PR target"] == branch
     rows = gate_rows(sections["Gates"])
@@ -928,7 +1097,7 @@ def test_full_failure_ignores_other_conclusions_and_stale_attempts(kit: Path, ov
         {"event": "workflow_dispatch"},
         {"head_branch": "feature"},
         {"head_sha": OLD},
-        {"path": ".github/workflows/ci.yml"},
+        {"path": ".github/workflows/pr-merge.yml"},
         {"repository": {"full_name": "fork/app"}},
     ],
 )
@@ -937,6 +1106,39 @@ def test_full_failure_rejects_wrong_subjects(kit: Path, override: dict[str, Any]
     gh.routes[f"{RUNS}/7"] = {**gh.routes[f"{RUNS}/7"], **override}
     with pytest.raises(BlockedError, match="automatic main full run"):
         full_failure(gh, config(), head, 7, 1)
+    assert gh.posted == []
+
+
+@pytest.mark.parametrize(("path", "accepted"), [(OLD_FULL, True), (NEW_FULL, True), (OTHER_WORKFLOW, False)])
+def test_full_failure_reports_a_run_under_any_recognized_file(kit: Path, path: str, accepted: bool) -> None:
+    gh, _, head = failure_gh(kit)
+    gh.routes[f"{RUNS}/7"] = {**gh.routes[f"{RUNS}/7"], "path": path}
+    if accepted:
+        assert full_failure(gh, config(**renamed()), head, 7, 1)["state"] == "created"
+    else:
+        with pytest.raises(BlockedError, match="automatic main full run"):
+            full_failure(gh, config(**renamed()), head, 7, 1)
+        assert gh.posted == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "match"),
+    [
+        ("AC-2 | required | Local test run |", "AC-2 | required | CI gate |", "workflow gates: AC-2"),
+        ("Each previously failing test passes locally |", "Each failing test passes after the merge |", "AC-2"),
+        ("### Escalation\n", "### Notes\n", "not a valid contract"),
+    ],
+)
+def test_full_failure_files_no_contract_its_validation_would_refuse(
+    kit: Path, tmp_path: Path, old: str, new: str, match: str
+) -> None:
+    text = sdlc_ci.FAILURE_TEMPLATE.read_text()
+    assert old in text
+    template = tmp_path / "full-ci-failure.md"
+    template.write_text(text.replace(old, new))
+    gh, _, head = failure_gh(kit)
+    with pytest.raises(BlockedError, match=match):
+        full_failure(gh, config(), head, 7, 1, template)
     assert gh.posted == []
 
 
@@ -965,15 +1167,26 @@ def test_full_failure_cli_warns_when_evidence_is_missing(
     assert "::warning title=Full CI failure reported without full evidence::" in capsys.readouterr().out
 
 
-def test_failure_template_is_a_valid_contract_for_any_default_branch() -> None:
+@pytest.mark.parametrize("branch", ["main", "trunk"])
+def test_rendered_failure_template_passes_contract_validation(branch: str) -> None:
     template = (TEMPLATE / ".github/agentic-sdlc/full-ci-failure.md").read_text()
     assert template.endswith("\n") and not template.endswith("\n\n")
     assert "{{" not in template
-    values = {
-        name: "x"
-        for name in ("run_id", "run_url", "attempt", "head", "baseline", "range", "failures", "candidates", "label")
-    }
-    assert_valid_contract(template.format(default_branch="trunk", **values), "trunk")
+    body = template.format(
+        default_branch=branch,
+        run_id=7,
+        run_url=f"https://github.com/{REPO}/actions/runs/7",
+        attempt=1,
+        head=HEAD,
+        baseline="The newest preview is `v0.1.0-preview.2` at `" + BASE + "`.",
+        range=f"`{BASE}..{HEAD}` (2 first-parent commits)",
+        failures="- validate / Tests",
+        candidates=f"- `{OLD}` (#31); suites: checks",
+        label="ci-full-failure",
+    )
+    assert_valid_contract(body, branch)
+    assert contract.required_criteria(contract.validate_contract(body, branch)) == ("AC-1", "AC-2", "AC-3")
+    assert f"Project Assistant checks the next automatic full run on `{branch}`" in body
 
 
 # Workflow templates.
@@ -987,27 +1200,36 @@ def workflow(name: str) -> dict[str, Any]:
     return dict(data)
 
 
-def test_template_workflows_are_the_full_ci_set() -> None:
-    assert sorted(path.name for path in WORKFLOWS.glob("*.yml")) == [
-        "bless.yml",
-        "ci.yml",
-        "full-ci-failure.yml",
-        "full-ci.yml",
-    ]
+def test_template_delivery_workflows_have_their_files_and_display_names() -> None:
+    names = {
+        "pr-merge.yml": "PR Merge",
+        "preview-release.yml": "Preview Release",
+        "preview-release-check.yml": "Preview Release Check",
+        "preview-release-bless.yml": "Preview Release Bless",
+    }
+    assert {name: workflow(name)["name"] for name in names} == names
+    retired = {"ci.yml", "full-ci.yml", "full-ci-failure.yml", "bless.yml"}
+    assert not retired & {path.name for path in WORKFLOWS.glob("*.yml")}
+    pr_merge, preview_release = sdlc_ci.workflows(DEFAULTS)
+    assert (TEMPLATE / pr_merge.path).is_file() and (TEMPLATE / preview_release.path).is_file()
 
 
 def test_template_workflow_gate_depends_on_every_configured_job() -> None:
-    text = (WORKFLOWS / "ci.yml").read_text()
+    text = (WORKFLOWS / "pr-merge.yml").read_text()
     data = json.loads(
         (TEMPLATE / ".github/agentic-sdlc/config.json")
         .read_text()
         .replace("{{DEFAULT_BRANCH}}", "main")
         .replace("{{TRUSTED_AUTHORS}}", "")
+        .replace("{{DEPENDENCY_UPKEEP}}", "false")
     )
     ci = CiConfig({**DEFAULTS, **data})
-    gate = workflow("ci.yml")["jobs"]["gate"]
+    assert ci.pr_merge.path == ".github/workflows/pr-merge.yml"
+    assert ci.preview_release.path == ".github/workflows/preview-release.yml"
+    assert (TEMPLATE / ci.pr_merge.path).is_file() and (TEMPLATE / ci.preview_release.path).is_file()
+    gate = workflow("pr-merge.yml")["jobs"]["gate"]
     assert ci.all_jobs <= set(gate["needs"])
-    assert ci.all_jobs <= set(workflow("ci.yml")["jobs"])
+    assert ci.all_jobs <= set(workflow("pr-merge.yml")["jobs"])
     assert gate["name"] == ci.gate_job and gate["if"].startswith("always() && ")
     assert "!github.event.pull_request.draft" in gate["if"]
     pr = "github.event.pull_request"
@@ -1017,8 +1239,8 @@ def test_template_workflow_gate_depends_on_every_configured_job() -> None:
 
 
 def test_template_ci_is_a_draft_gated_pr_fast_gate_and_an_exact_commit_call() -> None:
-    data = workflow("ci.yml")
-    assert data["name"] == "CI"
+    data = workflow("pr-merge.yml")
+    assert data["name"] == "PR Merge"
     assert data["on"]["pull_request"] == {
         "branches": ["main"],
         "types": ["opened", "synchronize", "reopened", "ready_for_review"],
@@ -1031,14 +1253,14 @@ def test_template_ci_is_a_draft_gated_pr_fast_gate_and_an_exact_commit_call() ->
 
 
 def test_template_full_ci_selects_validates_and_tags_only_untargeted_successes() -> None:
-    data = workflow("full-ci.yml")
-    assert data["name"] == "Full CI"
+    data = workflow("preview-release.yml")
+    assert data["name"] == "Preview Release"
     assert data["run-name"] == "${{ inputs.suites && 'Targeted CI' || 'Full CI' }} ${{ inputs.ref || github.sha }}"
     assert data["on"]["push"] == {"branches": ["main"]} and data["on"]["schedule"] == [{"cron": "41 * * * *"}]
     assert set(data["on"]["workflow_dispatch"]["inputs"]) == {"ref", "suites"}
     assert "workflow_dispatch" in data["concurrency"]["group"] and data["concurrency"]["cancel-in-progress"] is False
     jobs = data["jobs"]
-    assert jobs["validate"]["uses"] == "./.github/workflows/ci.yml" and jobs["validate"]["needs"] == "select"
+    assert jobs["validate"]["uses"] == "./.github/workflows/pr-merge.yml" and jobs["validate"]["needs"] == "select"
     assert jobs["validate"]["with"]["suites"] == "${{ needs.select.outputs.suites }}"
     assert jobs["tag-preview"]["if"] == "needs.validate.result == 'success' && needs.select.outputs.suites == ''"
     assert (
@@ -1049,16 +1271,16 @@ def test_template_full_ci_selects_validates_and_tags_only_untargeted_successes()
 
 
 def test_template_tag_writing_steps_prefer_the_release_token() -> None:
-    for name, job in (("full-ci.yml", "tag-preview"), ("bless.yml", "bless")):
+    for name, job in (("preview-release.yml", "tag-preview"), ("preview-release-bless.yml", "bless")):
         step = workflow(name)["jobs"][job]["steps"][-1]
         assert step["env"]["GH_TOKEN"] == "${{ secrets.AGENTIC_SDLC_RELEASE_TOKEN || github.token }}"
         assert "workflows" in (WORKFLOWS / name).read_text()
 
 
 def test_template_failure_reporter_follows_failed_automatic_full_runs() -> None:
-    data = workflow("full-ci-failure.yml")
+    data = workflow("preview-release-check.yml")
     assert data["on"]["workflow_run"] == {
-        "workflows": [workflow("full-ci.yml")["name"]],
+        "workflows": ["Preview Release"],
         "types": ["completed"],
         "branches": ["main"],
     }
@@ -1069,7 +1291,7 @@ def test_template_failure_reporter_follows_failed_automatic_full_runs() -> None:
 
 
 def test_template_bless_selects_then_blesses_a_preview() -> None:
-    data = workflow("bless.yml")
+    data = workflow("preview-release-bless.yml")
     inputs = data["on"]["workflow_dispatch"]["inputs"]
     assert inputs["preview"]["required"] is True and inputs["bump"]["options"] == ["minor", "major", "patch"]
     assert "bless-candidate" in data["jobs"]["select"]["steps"][-1]["run"]
@@ -1095,4 +1317,4 @@ def test_template_scripts_exist_where_workflows_call_them() -> None:
 
 def test_full_title_matches_the_full_workflow_run_name() -> None:
     assert sdlc_ci.FULL_TITLE.fullmatch(f"Full CI {HEAD}") and not sdlc_ci.FULL_TITLE.fullmatch(f"Targeted CI {HEAD}")
-    assert DEFAULTS["ci"]["fullWorkflow"] == ".github/workflows/full-ci.yml"
+    assert DEFAULTS["ci"]["fullWorkflow"] == FULL_PATH

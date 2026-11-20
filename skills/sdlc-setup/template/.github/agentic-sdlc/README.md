@@ -6,7 +6,7 @@ Installed by the agentic-sdlc plugin's `sdlc-setup` skill.
 |---|---|
 | `scripts/`, `hooks/`, `full-ci-failure.md`, `VERSION`, this README | Managed: replaced on upgrade. Do not edit locally. |
 | `config.json` | Yours: default branch, labels, trusted authors, Project IDs and CI suites/areas. |
-| `.github/workflows/ci.yml`, `full-ci.yml`, `full-ci-failure.yml`, `bless.yml` | Seeded once, then yours. Keep the `CI gate` job and its needs in sync with `config.json`. |
+| `.github/workflows/pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-bless.yml` | Seeded once, then yours. Keep the `CI gate` job and its needs in sync with `config.json`. |
 | `.github/ISSUE_TEMPLATE/work.yml`, `.github/pull_request_template.md` | Seeded once, then yours. |
 | `.github/copilot-instructions.md` | Only the `agentic-sdlc:begin`/`end` block is managed. |
 
@@ -15,8 +15,8 @@ result: exit 0 success, 2 refusal, 3 partial or unavailable.
 
 | Script | Use |
 |---|---|
-| `assistant.py --issue N <command>` | Project Assistant, primary checkout: `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`. |
-| `lead.py --issue N <command>` | Delivery Lead, its bound worktree: `status`, `start`, `proof-plan`, `queue`, `pause`, `resume`, `complete`, `watch`. |
+| `assistant.py --issue N <command>` | Project Assistant, primary checkout: `status`, `validate`, `approve`, `dispatch`, `amend`, `withdraw`, `shelve`, `ack`. |
+| `lead.py --issue N <command>` | Delivery Lead, its bound worktree: `status`, `start`, `proof-plan`, `queue`, `pause`, `resume`, `complete`, `watch`, `report`. |
 | `status.py --issue N --role lead\|assistant` | Read-only state, consistency and the commands that role may run now. |
 | `delivery/` | The lifecycle engine: contract checks, GitHub records, transitions and the local queue step. |
 | `sdlc_ci.py <command>` | Used by the workflows: PR scope and gate, full-run selection, preview tags, bless, failure reports. |

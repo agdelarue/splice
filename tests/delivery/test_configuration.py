@@ -32,26 +32,34 @@ pytest_plugins = ["delivery_fixtures"]
 
 def test_settings_map_every_configured_fact() -> None:
     config = sample_config()
-    config["labels"] = dict(config["labels"], ready="ready-now", taken="owned", queued="in-queue", fullFailure="red")
+    config["labels"] = dict(
+        config["labels"], ready="ready-now", taken="owned", queued="in-queue", fullFailure="red", runnerFailure="down"
+    )
     config["delivery"] = {"trustedAuthors": [], "statusPrefix": "acme/flow/"}
-    config["ci"] = dict(config["ci"], workflow=".github/workflows/pr.yaml", gateJob="Gate")
+    config["ci"] = dict(
+        config["ci"],
+        workflow=".github/workflows/pr.yaml",
+        workflowAliases=[".github/workflows/old.yml"],
+        gateJob="Gate",
+    )
     config["issueBindingKey"] = "acme-issue"
     settings = Settings.from_config(config, "acme/widgets")
     assert settings.trusted_authors == frozenset({"acme"})
-    assert (settings.ready_label, settings.taken_label, settings.queue_label, settings.failure_label) == (
-        "ready-now",
-        "owned",
-        "in-queue",
-        "red",
-    )
+    assert (
+        settings.ready_label,
+        settings.taken_label,
+        settings.queue_label,
+        settings.failure_label,
+        settings.runner_failure_label,
+    ) == ("ready-now", "owned", "in-queue", "red", "down")
     assert (settings.queue_context, settings.slot_context, settings.premerge_context) == (
         "acme/flow/queue",
         "acme/flow/slot",
         "acme/flow/premerge",
     )
-    assert (settings.ci_workflow, settings.workflow_file, settings.ci_gate) == (
+    assert (settings.pr_workflow.path, settings.pr_workflow.aliases, settings.ci_gate) == (
         ".github/workflows/pr.yaml",
-        "pr.yaml",
+        (".github/workflows/old.yml",),
         "Gate",
     )
     assert (settings.default_branch, settings.binding_key) == (DEFAULT_BRANCH, "acme-issue")
@@ -142,6 +150,33 @@ def test_client_reads_the_lane_by_configured_project_field_and_option_ids(monkey
         GhClient(settings).issue(7)
 
 
+@pytest.mark.parametrize(
+    ("reason", "items", "expected"),
+    [
+        ("NOT_PLANNED", [], ("not_planned", None, False)),
+        ("DUPLICATE", [("OTHER", "Ready"), ("PVT_project", None)], ("duplicate", None, True)),
+        (None, [("PVT_project", "Running")], (None, "Running", True)),
+    ],
+)
+def test_client_reads_the_close_reason_and_project_item_presence(
+    monkeypatch: pytest.MonkeyPatch, reason: str | None, items: list[tuple[str, str | None]], expected: tuple[Any, ...]
+) -> None:
+    settings = sample_settings()
+    _project, field, options = settings.lane_field()
+    empty = {"nodes": [], "pageInfo": {"hasNextPage": False}}
+    nodes = [
+        lane_node(project, field, options[lane], lane)
+        if lane
+        else {"id": "I", "project": {"id": project}, "fieldValues": empty}
+        for project, lane in items
+    ]
+    payload = issue_payload(nodes)
+    payload["repository"]["issue"].update(state="CLOSED", stateReason=reason)
+    monkeypatch.setattr(GhClient, "graphql", lambda *_args, **_kwargs: payload)
+    issue = GhClient(settings).issue(7)
+    assert (issue.reason, issue.lane, issue.has_item) == expected
+
+
 def test_client_writes_the_lane_with_configured_ids(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = sample_settings()
     project, field, options = settings.lane_field()
@@ -188,7 +223,7 @@ def test_client_paths_use_the_configured_repository_branch_and_workflow(monkeypa
     client.create_pull("7", "t", "Closes #7\n")
     client.remove_label(7, "queued for ci")
     assert paths[0][0] == f"repos/acme/widgets/git/ref/heads/{DEFAULT_BRANCH}"
-    assert paths[1][0].startswith("repos/acme/widgets/actions/workflows/pr.yaml/runs?head_sha=")
+    assert paths[1][0] == f"repos/acme/widgets/actions/runs?head_sha={'b' * 40}&event=pull_request&per_page=100&page=1"
     assert paths[2] == (
         "repos/acme/widgets/pulls",
         {"head": "7", "base": DEFAULT_BRANCH, "title": "t", "body": "Closes #7\n", "draft": True},

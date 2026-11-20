@@ -1,4 +1,4 @@
-name: Full CI
+name: Preview Release
 # Targeted dispatches are named apart: they never count as a full validation of their commit or tag a preview.
 run-name: "${{ inputs.suites && 'Targeted CI' || 'Full CI' }} ${{ inputs.ref || github.sha }}"
 
@@ -55,7 +55,7 @@ jobs:
   validate:
     needs: select
     if: needs.select.outputs.candidate != ''
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/pr-merge.yml
     with:
       ref: ${{ needs.select.outputs.candidate }}
       suites: ${{ needs.select.outputs.suites }}

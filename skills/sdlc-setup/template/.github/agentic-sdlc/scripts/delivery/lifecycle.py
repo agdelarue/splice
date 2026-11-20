@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import PurePath
 from typing import TYPE_CHECKING, Any
+from urllib.parse import parse_qsl, urlsplit
 
 from delivery.contract import (
     REVISION,
@@ -36,9 +37,11 @@ from delivery.github import (
     GitHub,
     GitRepo,
     Issue,
+    Job,
     Pull,
     Repo,
     Run,
+    Runner,
     Settings,
     Status,
     UnavailableError,
@@ -49,6 +52,8 @@ from delivery.github import (
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
+
+    from sdlc_common import Workflow
 
 MARKER = "<!-- agentic-sdlc-delivery:v1 -->"
 KINDS = frozenset(
@@ -63,13 +68,20 @@ KINDS = frozenset(
         "pause",
         "answer",
         "shelve",
+        "withdraw",
         "queue",
         "release",
         "acceptance",
+        "report",
+        "ack",
     }
 )
 ACTORS = frozenset({"lead", "assistant", "workflow"})
 PHASES = ("none", "queued", "ci", "premerge", "finalizing")
+# Terminal laneless state of an issue closed as duplicate or not planned with no item in the configured Project.
+CLOSED_NOT_DELIVERED = "Closed, not delivered"
+UNDELIVERED_REASONS = frozenset({"duplicate", "not_planned"})
+REPORT_FLAGS = ("pause-unreported", "completion-unreported")
 DISPATCH_WAIT_SECONDS = 46
 DISPATCH_POLL_SECONDS = 1
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -85,7 +97,7 @@ ROLE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "assistant": {
         NOT_READY: ("status", "validate", "approve", "amend"),
-        READY: ("status", "validate", "dispatch"),
+        READY: ("status", "validate", "dispatch", "withdraw"),
         RUNNING: ("status",),
         NEEDS_INPUT: ("status", "validate", "amend", "shelve"),
         MERGING: ("status",),
@@ -99,6 +111,7 @@ COMMAND_KIND = {
     "pause": "pause",
     "answer": "resume",
     "shelve": "shelve",
+    "withdraw": "withdraw",
     "release": "release",
 }
 COMMAND_ROLE = {
@@ -109,6 +122,7 @@ COMMAND_ROLE = {
     "complete": "lead",
     "approve": "assistant",
     "shelve": "assistant",
+    "withdraw": "assistant",
     "amend": "assistant",
     "release": "workflow",
     "merge": "workflow",
@@ -176,6 +190,36 @@ def _strings(value: object, *, nullable: bool = False) -> bool:
     return (nullable and value is None) or (isinstance(value, str) and bool(value.strip()))
 
 
+def chat_target(link: str, *, message: bool = False) -> tuple[str, str, tuple[tuple[str, str], ...]] | None:
+    """A native chat link's identity (host, path and query fields, including a nested `chat` selector), apart
+    from the `message` field of a message reference; None for anything else. `message` requires that field."""
+    try:
+        parsed = urlsplit(link)
+        pairs = parse_qsl(parsed.query, keep_blank_values=True, strict_parsing=True)
+    except ValueError:
+        return None
+    fields = dict(pairs)
+    if (
+        parsed.scheme != "agent-host-session"
+        or not parsed.netloc
+        or parsed.fragment
+        or any(character.isspace() for character in link)
+        or len(fields) != len(pairs)
+        or any(not value for value in fields.values())
+        or ("message" in fields) != message
+    ):
+        return None
+    return parsed.netloc, parsed.path, tuple(sorted((key, value) for key, value in pairs if key != "message"))
+
+
+def assistant_message(link: object, assistant: object) -> bool:
+    """Whether `link` references a message (`message=<id>`) in exactly the `assistant` chat."""
+    if not isinstance(link, str) or not isinstance(assistant, str):
+        return False
+    target = chat_target(link, message=True)
+    return target is not None and target == chat_target(assistant)
+
+
 def _require(condition: object) -> None:
     if not condition:
         raise ValueError("required record field is missing or invalid")
@@ -212,9 +256,22 @@ def _check_extension(data: dict[str, Any]) -> None:
         answer = data["answer"]
         _require(isinstance(answer, dict) and REVISION.fullmatch(str(answer.get("revision"))))
         _require(_strings(answer.get("source"), nullable=True))
+    elif kind == "report":
+        report = data["report"]
+        _require(data["actor"] == "lead" and isinstance(report, dict) and _strings(report.get("event")))
+        _require(report.get("flag") in REPORT_FLAGS)
+        _require(assistant_message(report.get("message"), report.get("assistant")))
+    elif kind == "ack":
+        ack = data["ack"]
+        _require(data["actor"] == "assistant" and isinstance(ack, dict) and ack.get("flag") in REPORT_FLAGS)
+        _require(_strings(ack.get("event")) and _strings(ack.get("source")))
     elif kind == "shelve":
         shelve = data["shelve"]
         _require(isinstance(shelve, dict) and _strings(shelve.get("source")))
+    elif kind == "withdraw":
+        withdraw = data["withdraw"]
+        _require(isinstance(withdraw, dict) and _strings(withdraw.get("source")))
+        _require(_strings(withdraw.get("approval"), nullable=True))
     elif kind in {"queue", "release", "acceptance"}:
         _require(kind == "acceptance" or isinstance(data["pr"], int))
         if kind == "queue":
@@ -228,6 +285,8 @@ def _check_extension(data: dict[str, Any]) -> None:
         dispatch = data["dispatch"]
         _require(isinstance(dispatch, dict) and dispatch.get("phase") in {"reservation", "receipt"})
         _require(REVISION.fullmatch(str(dispatch.get("revision"))))
+        if "assistant" in dispatch:
+            _require(isinstance(dispatch["assistant"], str) and chat_target(dispatch["assistant"]) is not None)
         if dispatch["phase"] == "receipt":
             binding = dispatch.get("binding")
             _require(
@@ -345,6 +404,18 @@ def result(
     }
 
 
+def with_final_action(value: dict[str, Any], role: str) -> dict[str, Any]:
+    """A Lead result observing Completed carries `final_action`: the completion report to send and record while one
+    is outstanding (never a rename), then the DONE rename. Code records references and never sends messages.
+    Assistant results carry their `archive_chat` action from `reporting`, which needs the observed records."""
+    if role != "lead" or value.get("state") != COMPLETED:
+        return value
+    action = value.get("report_action")
+    if action is not None:
+        return {**value, "final_action": {**action, "then": "Run report; rename is offered only after recording it"}}
+    return {**value, "final_action": {"rename_chat": f"DONE #{value['issue']}"}}
+
+
 def exit_code(value: dict[str, Any]) -> int:
     if value["ok"]:
         return 0
@@ -387,6 +458,28 @@ class Observed:
         receipt = self.receipt
         return None if receipt is None else str(receipt.data["owner"])
 
+    def assistant_for(self, event: Record | None = None) -> str | None:
+        """The originating Assistant chat the latest dispatch receipt (before `event`, if given) recorded."""
+        return dispatch_assistant(self.records, event)
+
+    @property
+    def unreported(self) -> list[tuple[str, Record]]:
+        return unreported_events(self.records)
+
+    def owner_unreported(self, owner: str | None) -> list[tuple[str, Record]]:
+        """The unreported events of exactly this owner: the only ones its Lead reports."""
+        return [(flag, event) for flag, event in self.unreported if owner is not None and event.data["owner"] == owner]
+
+    @property
+    def ackable(self) -> list[tuple[str, Record]]:
+        """The unreported events the Assistant may acknowledge: completions, and pauses whose Lead no longer owns
+        the issue (it can never report them)."""
+        return [
+            (flag, event)
+            for flag, event in self.unreported
+            if flag == "completion-unreported" or event.data["owner"] != self.owner
+        ]
+
     @property
     def owner_conflict(self) -> bool:
         """An acknowledgement by a different owner since the active receipt, or several receipts without shelving."""
@@ -409,9 +502,14 @@ class Observed:
             return str(latest.data["acknowledgement"]["revision"])
         return str(latest.data["answer"]["revision"])
 
+    @property
+    def withdrawal(self) -> Record | None:
+        """The latest withdrawal; it voids every earlier approval."""
+        return self.latest("withdraw")
+
     def approved(self, digest: str) -> Record | None:
-        """The approval or approved amendment of exactly this contract digest."""
-        for record in reversed(self.records):
+        """The approval or approved amendment of exactly this contract digest since the latest withdrawal."""
+        for record in reversed(self.since(self.withdrawal)):
             if record.kind == "approval" and record.data["approval"]["revision"] == digest:
                 return record
             if record.kind == "amendment" and record.contract == digest:
@@ -454,6 +552,77 @@ def _phase(record: Record) -> str:
     return str(record.data["dispatch"]["phase"])
 
 
+def read_records(comments: list[Comment], number: int, trusted: frozenset[str]) -> tuple[list[Record], list[str]]:
+    """The trusted delivery records among an issue's comments, oldest first, and the malformed marked comments."""
+    records: list[Record] = []
+    malformed: list[str] = []
+    for comment in comments:
+        try:
+            record = parse_record(comment, number, trusted)
+        except ValueError as error:
+            malformed.append(f"{comment.url}: {error}")
+            continue
+        if record is not None:
+            records.append(record)
+    records.sort(key=lambda record: record.id)
+    return records, malformed
+
+
+def dispatch_assistant(records: list[Record], event: Record | None = None) -> str | None:
+    """The originating Assistant chat the latest dispatch receipt (before `event`, if given) recorded."""
+    receipts = [
+        record
+        for record in records
+        if record.kind == "dispatch" and _phase(record) == "receipt" and (event is None or record.id < event.id)
+    ]
+    return receipts[-1].data["dispatch"].get("assistant") if receipts else None
+
+
+def unreported_events(records: list[Record]) -> list[tuple[str, Record]]:
+    """Every pause naming the dispatch-bound Assistant and every acceptance not yet settled, oldest first, with its
+    flag. A report of that event by its owner settles it, as does an Assistant ack of it; an answer referencing a
+    message in that Assistant chat also settles a pause. Flags never expire."""
+    pending = []
+    for event in records:
+        assistant = dispatch_assistant(records, event)
+        if event.kind == "acceptance":
+            flag = "completion-unreported"
+        elif event.kind == "pause" and assistant is not None and event.data["next_actor"] == assistant:
+            flag = "pause-unreported"
+        else:
+            continue
+        settled = any(
+            (
+                record.kind == "report"
+                and record.data["report"]["event"] == event.url
+                and record.data["report"]["flag"] == flag
+                and record.data["report"]["assistant"] == assistant
+                and record.data["owner"] == event.data["owner"]
+            )
+            or (record.kind == "ack" and record.data["ack"]["event"] == event.url)
+            or (
+                flag == "pause-unreported"
+                and record.kind == "answer"
+                and event.url in record.data["evidence"]
+                and assistant_message(record.data["answer"]["source"], assistant)
+            )
+            for record in records
+            if record.id > event.id
+        )
+        if not settled:
+            pending.append((flag, event))
+    return pending
+
+
+def completion_report_pending(records: list[Record]) -> bool:
+    """Whether a completion still awaits its report to an Assistant destination recorded at dispatch. A completion
+    whose dispatch recorded none (an earlier kit) is never held for a report."""
+    return any(
+        flag == "completion-unreported" and dispatch_assistant(records, event) is not None
+        for flag, event in unreported_events(records)
+    )
+
+
 def associated_pulls(pulls: list[Pull], number: int, base: str) -> list[Pull]:
     return [pull for pull in pulls if number in pull.closing_issues and pull.base_ref == base]
 
@@ -462,17 +631,7 @@ def observe(gh: GitHub, number: int, pulls: list[Pull] | None = None) -> Observe
     """Read one issue's facts; `pulls` reuses an open-PR listing the caller already made."""
     settings = gh.settings
     issue = gh.issue(number)
-    records: list[Record] = []
-    malformed: list[str] = []
-    for comment in gh.comments(number):
-        try:
-            record = parse_record(comment, number, settings.trusted_authors)
-        except ValueError as error:
-            malformed.append(f"{comment.url}: {error}")
-            continue
-        if record is not None:
-            records.append(record)
-    records.sort(key=lambda record: record.id)
+    records, malformed = read_records(gh.comments(number), number, settings.trusted_authors)
     try:
         contract: WorkContract | None = validate_contract(issue.body, settings.default_branch)
     except ContractError:
@@ -524,6 +683,75 @@ def active_runs(observed: Observed) -> list[Run]:
     return [run for run in observed.runs if run.status != "completed"]
 
 
+def holder_run(runs: list[Run], slot: Status | None, workflow: Workflow) -> Run | None:
+    """The slot holder's authorized run: the newest exact-head PR CI run created at or after its slot reservation."""
+    since = slot.created_at if slot is not None else ""
+    held = [run for run in runs if run.event == "pull_request" and workflow.owns(run.path) and run.created_at >= since]
+    return max(held, key=lambda run: run.id) if held else None
+
+
+def unclaimed_cancellation(jobs: list[Job]) -> list[Job] | None:
+    """The cancelled jobs of an attempt when there are some and no runner claimed any of them, else None."""
+    cancelled = [job for job in jobs if job.conclusion == "cancelled"]
+    return cancelled if cancelled and not any(job.runner for job in cancelled) else None
+
+
+def stranded(jobs: list[Job], runners: list[Runner]) -> list[Job] | None:
+    """The jobs an attempt lost to a runner host outage, or None. Every cancelled job is unclaimed, no online runner
+    covers any of their labels, and at least one of them is covered only by registered, offline self-hosted runners;
+    those are returned. A cancellation no registered runner could serve (GitHub-hosted labels) is ordinary."""
+    cancelled = unclaimed_cancellation(jobs)
+    if cancelled is None:
+        return None
+    labelled = [job for job in cancelled if job.labels]
+    if any(runner.online and job.labels <= runner.labels for job in labelled for runner in runners):
+        return None
+    covered = [job for job in labelled if any(job.labels <= runner.labels for runner in runners)]
+    return covered or None
+
+
+def outage_since(gh: GitHub, run_id: int, attempt: int) -> tuple[list[frozenset[str]], str] | None:
+    """Walk back from `attempt` over consecutive attempts lost to a runner host outage: their stranded jobs' label
+    sets and the time the earliest of them was queued, or None when `attempt` itself is not one."""
+    labels: set[frozenset[str]] = set()
+    since = None
+    runners: list[Runner] | None = None
+    for number in range(attempt, 0, -1):
+        jobs = gh.jobs(run_id, number)
+        if unclaimed_cancellation(jobs) is None:
+            break
+        if runners is None:
+            runners = gh.runners()
+        lost = stranded(jobs, runners)
+        if lost is None:
+            break
+        labels |= {job.labels for job in lost}
+        since = min(job.created_at for job in lost)
+    return None if since is None else (sorted(labels, key=sorted), since)
+
+
+def offline_report(run: Run, labels: list[frozenset[str]], since: str) -> dict[str, Any]:
+    return {
+        "code": "ci-host-offline",
+        "labels": sorted({name for group in labels for name in group}),
+        "since": since,
+        "run": run.url,
+    }
+
+
+def host_offline(gh: GitHub, run: Run | None) -> dict[str, Any] | None:
+    """`ci-host-offline` while the holder's rerun after attempts lost to a runner host outage still waits for a
+    runner for their labels; every input is read from GitHub."""
+    if run is None or run.status == "completed" or run.attempt < 2:
+        return None
+    chain = outage_since(gh, run.id, run.attempt - 1)
+    if chain is None:
+        return None
+    if any(job.runner and job.labels in chain[0] for job in gh.jobs(run.id, run.attempt)):
+        return None
+    return offline_report(run, *chain)
+
+
 def incomplete(observed: Observed) -> tuple[str, Record] | None:
     """The command whose recorded operation has unfinished ordered writes, with its operation record."""
     lane = observed.issue.lane
@@ -560,8 +788,21 @@ def derive(observed: Observed, role: str) -> dict[str, Any]:
     """`status`: declared lane, consistency of observed side effects, phase and the role's allowed commands."""
     issue, pr = observed.issue, observed.pr
     lane = issue.lane
+    undelivered = issue.state == "closed" and issue.reason in UNDELIVERED_REASONS
+    if undelivered and not issue.has_item:
+        return {
+            "state": CLOSED_NOT_DELIVERED,
+            "phase": "none",
+            "consistent": True,
+            "allowed_commands": ["status"],
+            "discrepancies": [],
+            "facts": _facts(observed),
+        }
     problems = list(observed.malformed)
-    if lane not in LANES:
+    if undelivered and lane != COMPLETED:
+        closure = str(issue.reason).replace("_", " ")
+        problems.append(f"undelivered-card: closed as {closure} but on the board; remove it from the Project")
+    elif lane not in LANES:
         problems.append(f"lane-unavailable: {lane!r}")
     if len(observed.pulls) > 1:
         problems.append("ambiguous-pr: several open default-branch PRs close this issue")
@@ -573,7 +814,7 @@ def derive(observed: Observed, role: str) -> dict[str, Any]:
     reserved = slot is not None and slot.state == "pending"
     runs = active_runs(observed)
     phase = "none"
-    if lane in LANES and lane != COMPLETED and issue.state != "open":
+    if lane in LANES and lane != COMPLETED and issue.state != "open" and not undelivered:
         problems.append("closed-issue: only Completed is closed")
     if lane in {RUNNING, NEEDS_INPUT, MERGING} and observed.owner is None:
         problems.append("owner-missing: no active dispatch receipt")
@@ -618,25 +859,94 @@ def derive(observed: Observed, role: str) -> dict[str, Any]:
         and approval_repairable(observed)
     ):
         allowed = ["status", "validate", "approve"]
+    if consistent and role == "lead" and observed.owner_unreported(observed.owner):
+        allowed.append("report")
+    elif consistent and role == "assistant" and observed.ackable:
+        allowed.append("ack")
     return {
         "state": lane if lane in LANES else None,
         "phase": phase,
         "consistent": consistent,
         "allowed_commands": allowed,
         "discrepancies": problems,
-        "facts": {
-            "issue_state": issue.state,
-            "owner": observed.owner,
-            "contract": observed.revision,
-            "acknowledged": observed.acknowledged,
-            "pr": None if pr is None else {"number": pr.number, "draft": pr.draft, "head": pr.head_sha},
-            "queue_label": labelled,
-            "queue_authorized": stamped,
-            "slot": None if slot is None else slot.state,
-            "active_runs": [run.url for run in runs],
-            "pause": None if observed.pause is None else observed.pause.url,
-        },
+        "facts": _facts(observed),
     }
+
+
+def _facts(observed: Observed) -> dict[str, Any]:
+    pr, settings = observed.pr, observed.settings
+    slot = observed.statuses.get(settings.slot_context)
+    return {
+        "issue_state": observed.issue.state,
+        "owner": observed.owner,
+        "contract": observed.revision,
+        "acknowledged": observed.acknowledged,
+        "pr": None if pr is None else {"number": pr.number, "draft": pr.draft, "head": pr.head_sha},
+        "queue_label": pr is not None and pr.state == "open" and settings.queue_label in pr.labels,
+        "queue_authorized": stamp_record(observed) is not None,
+        "slot": None if slot is None else slot.state,
+        "active_runs": [run.url for run in active_runs(observed)],
+        "pause": None if observed.pause is None else observed.pause.url,
+        "assistant": observed.assistant_for(),
+    }
+
+
+def archive_action(observed: Observed) -> dict[str, str] | None:
+    """The Assistant archives only the bound owner chat of a Completed issue whose completion report or ack is
+    recorded; it never deletes chats, and archiving has no resource effect."""
+    acceptance = observed.latest("acceptance")
+    owner = observed.owner
+    if observed.issue.lane != COMPLETED or acceptance is None or owner is None:
+        return None
+    if acceptance.data["owner"] != owner:
+        return None
+    if any(flag == "completion-unreported" for flag, _ in observed.unreported):
+        return None
+    return {"archive_chat": owner}
+
+
+def reporting(observed: Observed, role: str) -> dict[str, Any]:
+    """`flags` and `report_action` (the oldest pending event's native report and its recording command): for a Lead,
+    of the current owner's events only; for the Assistant, of every event, naming `ack` for one whose Lead no longer
+    owns the issue. The Assistant also gets `final_action` `archive_chat` once the completion is reported or
+    acknowledged."""
+    pending = observed.owner_unreported(observed.owner) if role == "lead" else observed.unreported
+    flags = list(dict.fromkeys(flag for flag, _ in pending))
+    action: dict[str, Any] | None = None
+    if pending:
+        flag, event = pending[0]
+        assistant = observed.assistant_for(event)
+        pr = observed.pr
+        integration = event.data.get("integration")
+        merged = event.data.get("pr") if event.kind == "acceptance" else None
+        repository = observed.settings.repository
+        action = {
+            "send_message": {
+                "session": assistant,
+                "message": {
+                    "issue": observed.issue.url,
+                    "lead": event.data["owner"],
+                    "flag": flag,
+                    "reason": event.data["reason"],
+                    "pr": f"https://github.com/{repository}/pull/{merged}"
+                    if merged
+                    else (pr.url if pr is not None else None),
+                    "merge_commit": integration.rsplit("/", 1)[-1] if integration else None,
+                    "criteria": event.data.get("criteria", []),
+                },
+            },
+            "record": f"lead.py --issue {observed.issue.number} report --message <LINK>",
+        }
+        if event.data["owner"] != observed.owner:
+            action["record"] = f"assistant.py --issue {observed.issue.number} ack --source <EXPLANATION>"
+            action["unavailable"] = (
+                "The Lead of this event no longer owns the issue and cannot report it; the Assistant settles it with "
+                "ack --source"
+            )
+        elif assistant is None:
+            action["unavailable"] = "Dispatch has no Assistant destination; notify the Assistant for ack --source"
+    archive = archive_action(observed) if role == "assistant" else None
+    return {"flags": flags, "report_action": action, **({"final_action": archive} if archive else {})}
 
 
 def _merging_phase(observed: Observed, problems: list[str], stamped: bool, reserved: bool) -> str:
@@ -825,6 +1135,7 @@ def finish(ctx: Context, command: str, operation: str | None, changed: bool, **e
         phase=derived["phase"],
         changed=changed,
         allowed=derived["allowed_commands"],
+        **reporting(observed, ctx.role),
         **extra,
     )
 
@@ -1315,8 +1626,91 @@ def resume(ctx: Context, contract: str | None, answer: str | None) -> dict[str, 
     return _transition(ctx, "resume", observed, fresh, lambda _r: [lane_step(ctx.gh, ctx.issue, RUNNING)])
 
 
+def report(ctx: Context, message: str) -> dict[str, Any]:
+    """Record the native report of this owner's oldest unreported pause or completion to the dispatch-bound
+    Assistant; an identical retry is idempotent."""
+    observed, owner, _branch = lead_observe(ctx)
+    _require_lane(observed, NEEDS_INPUT, MERGING, RUNNING, COMPLETED, command="report")
+    previous = next(
+        (
+            record
+            for record in reversed(observed.records)
+            if record.kind == "report" and record.data["owner"] == owner and record.data["report"]["message"] == message
+        ),
+        None,
+    )
+    if previous is not None:
+        return finish(ctx, "report", previous.operation, False, evidence=[previous.url])
+    pending = [(flag, event) for flag, event in observed.unreported if event.data["owner"] == owner]
+    if not pending:
+        raise RefusalError("report-missing", "No unreported event for this Lead")
+    flag, event = pending[0]
+    assistant = observed.assistant_for(event)
+    if not assistant_message(message, assistant):
+        raise RefusalError("invalid-report", "Message must reference the Assistant chat recorded at dispatch")
+    lane = observed.issue.lane
+    assert lane is not None
+    data = _record(
+        ctx,
+        observed,
+        "report",
+        owner,
+        lane,
+        lane,
+        evidence=[event.url, message],
+        report={"event": event.url, "flag": flag, "assistant": assistant, "message": message},
+    )
+    holder: list[Record] = []
+    changed = run_steps([record_step(ctx.gh, ctx.issue, data, holder)])
+    return finish(ctx, "report", data["operation"], changed, evidence=[holder[0].url])
+
+
+def ack(ctx: Context, source: str | None) -> dict[str, Any]:
+    """Acknowledge, with the recorded explanation, the oldest unreported event no Lead can report: a completion, or a
+    pause whose Lead no longer owns the issue. An identical retry (same source) returns the earlier ack."""
+    assistant_checkout(ctx)
+    observed = observe(ctx.gh, ctx.issue)
+    _require_lane(observed, *LANES, command="ack")
+    if not (source and source.strip()):
+        raise RefusalError("approval-missing", "ack needs the source explaining why the Lead cannot report")
+    previous = next(
+        (
+            record
+            for record in reversed(observed.records)
+            if record.kind == "ack" and record.data["ack"]["source"] == source
+        ),
+        None,
+    )
+    if previous is not None:
+        acknowledged = {key: previous.data["ack"][key] for key in ("event", "flag")}
+        return finish(ctx, "ack", previous.operation, False, evidence=[previous.url], acknowledged=acknowledged)
+    if not observed.ackable:
+        raise RefusalError(
+            "report-missing",
+            "ack settles the oldest unreported completion, or a pause whose Lead no longer owns the issue; none is "
+            "pending",
+        )
+    flag, event = observed.ackable[0]
+    lane = observed.issue.lane
+    assert lane is not None
+    data = _record(
+        ctx,
+        observed,
+        "ack",
+        observed.owner,
+        lane,
+        lane,
+        evidence=[event.url, source],
+        ack={"event": event.url, "flag": flag, "source": source},
+    )
+    holder: list[Record] = []
+    changed = run_steps([record_step(ctx.gh, ctx.issue, data, holder)])
+    acknowledged = {"event": event.url, "flag": flag}
+    return finish(ctx, "ack", data["operation"], changed, evidence=[holder[0].url], acknowledged=acknowledged)
+
+
 def complete(ctx: Context, contract: str | None) -> dict[str, Any]:
-    """Evidence-only completion: Running to Completed with no PR, own diff, wait or integration."""
+    """Evidence-only completion: Running to Completed with no delivery PR, own diff, wait or integration."""
     observed, owner, branch = lead_observe(ctx)
     steps_after = [lane_step(ctx.gh, ctx.issue, COMPLETED), close_step(ctx.gh, ctx.issue)]
 
@@ -1327,8 +1721,12 @@ def complete(ctx: Context, contract: str | None) -> dict[str, Any]:
             raise RefusalError("revision-mismatch", f"The exact current contract is {observed.revision}")
         if observed.pause is not None or observed.pause_request is not None:
             raise RefusalError("unresolved-wait", "An unresolved pause blocks completion")
-        if observed.pulls or ctx.gh.branch_pulls(branch):
-            raise RefusalError("not-evidence-only", "A PR exists for this issue or branch; repository changes merge")
+        if observed.pulls or any(
+            pull.state == "open" or ctx.issue in pull.closing_issues for pull in ctx.gh.branch_pulls(branch)
+        ):
+            raise RefusalError(
+                "not-evidence-only", "An open branch PR or a PR closing this issue exists; repository changes merge"
+            )
         base, tip, _diff = own_diff(ctx)
         if base != tip or ctx.repo.dirty():
             raise RefusalError("not-evidence-only", "This worktree has changes; evidence-only work changes nothing")
@@ -1428,8 +1826,11 @@ def approve(
     return _transition(ctx, "approve", observed, fresh, lambda _r: after)
 
 
-def dispatch(ctx: Context, owner: str | None, refresh: bool = False) -> dict[str, Any]:
-    """Without owner: reserve before native Lead creation. With owner: record the receipt and bind its worktree."""
+def dispatch(ctx: Context, owner: str | None, refresh: bool = False, assistant: str | None = None) -> dict[str, Any]:
+    """Without owner: reserve before native Lead creation, recording the originating Assistant chat (`assistant`,
+    required for a new reservation). With owner: record the receipt, which copies it, and bind the worktree. A
+    reservation an earlier kit recorded without an Assistant gets one from `assistant` through a superseding
+    reservation (keeping its worktree snapshot, or taking a new one with `refresh`) before a receipt."""
     assistant_checkout(ctx)
     observed = observe(ctx.gh, ctx.issue)
     gh, issue = ctx.gh, ctx.issue
@@ -1438,7 +1839,41 @@ def dispatch(ctx: Context, owner: str | None, refresh: bool = False) -> dict[str
     if observed.approved(observed.revision) is None:
         raise RefusalError("approval-missing", "Dispatch needs an approval of the current contract")
     reservation = observed.reservation
+    existing = observed.receipt or reservation
+    recorded = existing.data["dispatch"].get("assistant") if existing is not None else None
+    if recorded is not None and assistant is not None and assistant != recorded:
+        raise RefusalError("owner-conflict", "Dispatch cannot change its originating Assistant")
+    if assistant is not None and chat_target(assistant) is None:
+        raise RefusalError("wrong-context", "--assistant must be the exact originating Assistant chat link")
+    destination = recorded or assistant
+    # An earlier kit's reservation records no Assistant: a superseding reservation records it before any receipt.
+    unbound = reservation is not None and recorded is None
     holder: list[Record] = []
+
+    def supersede(worktrees: list[str]) -> dict[str, Any]:
+        assert reservation is not None
+        if destination is None:
+            raise RefusalError(
+                "wrong-context", "The reservation records no originating Assistant; pass --assistant with its chat link"
+            )
+        data = _record(
+            ctx,
+            observed,
+            "dispatch",
+            None,
+            READY,
+            READY,
+            dispatch={
+                "phase": "reservation",
+                "revision": observed.revision,
+                "worktrees": worktrees,
+                "supersedes": reservation.url,
+                "assistant": destination,
+            },
+        )
+        changed = run_steps([record_step(gh, issue, data, holder), label_step(gh, issue, taken, True)])
+        return finish(ctx, "dispatch", data["operation"], changed, evidence=[holder[0].url])
+
     if refresh:
         if owner is not None:
             raise RefusalError("illegal-transition", "Refresh cannot record a dispatch receipt")
@@ -1451,24 +1886,11 @@ def dispatch(ctx: Context, owner: str | None, refresh: bool = False) -> dict[str
         if observed.issue.blocked_by:
             raise RefusalError("blocked-dependency", f"Open prerequisites: {list(observed.issue.blocked_by)}")
         worktrees = [tree.path for tree in ctx.repo.worktrees()]
-        if reservation.data["dispatch"]["worktrees"] != worktrees:
-            data = _record(
-                ctx,
-                observed,
-                "dispatch",
-                None,
-                READY,
-                READY,
-                dispatch={
-                    "phase": "reservation",
-                    "revision": observed.revision,
-                    "worktrees": worktrees,
-                    "supersedes": reservation.url,
-                },
-            )
-            changed = run_steps([record_step(gh, issue, data, holder), label_step(gh, issue, taken, True)])
-            return finish(ctx, "dispatch", data["operation"], changed, evidence=[holder[0].url])
+        if unbound or reservation.data["dispatch"]["worktrees"] != worktrees:
+            return supersede(worktrees)
     if owner is None:
+        if reservation is not None and unbound:
+            return supersede(list(reservation.data["dispatch"]["worktrees"]))
         if reservation is not None:
             changed = run_steps([existing_step(reservation, holder), label_step(gh, issue, taken, True)])
             return finish(ctx, "dispatch", reservation.operation, changed, evidence=[reservation.url])
@@ -1476,6 +1898,10 @@ def dispatch(ctx: Context, owner: str | None, refresh: bool = False) -> dict[str
             raise RefusalError("blocked-dependency", f"Open prerequisites: {list(observed.issue.blocked_by)}")
         if taken in observed.issue.labels or observed.owner is not None:
             raise RefusalError("owner-conflict", "The issue is already reserved or owned")
+        if destination is None or chat_target(destination) is None:
+            raise RefusalError(
+                "wrong-context", "Dispatch requires --assistant with the originating Assistant chat link"
+            )
         data = _record(
             ctx,
             observed,
@@ -1487,6 +1913,7 @@ def dispatch(ctx: Context, owner: str | None, refresh: bool = False) -> dict[str
                 "phase": "reservation",
                 "revision": observed.revision,
                 "worktrees": [tree.path for tree in ctx.repo.worktrees()],
+                "assistant": destination,
             },
         )
         changed = run_steps([record_step(gh, issue, data, holder), label_step(gh, issue, taken, True)])
@@ -1499,6 +1926,10 @@ def dispatch(ctx: Context, owner: str | None, refresh: bool = False) -> dict[str
         return finish(ctx, "dispatch", receipt.operation, changed, evidence=[receipt.url], binding=binding["branch"])
     if reservation is None:
         raise RefusalError("illegal-transition", "Reserve the issue before recording a dispatch receipt")
+    if unbound:
+        raise RefusalError(
+            "wrong-context", "The reservation records no originating Assistant; run dispatch --assistant LINK first"
+        )
     if reservation.data["dispatch"]["revision"] != observed.revision:
         raise RefusalError("revision-mismatch", "The contract changed after reservation")
     before = set(reservation.data["dispatch"]["worktrees"])
@@ -1522,7 +1953,12 @@ def dispatch(ctx: Context, owner: str | None, refresh: bool = False) -> dict[str
         owner,
         READY,
         READY,
-        dispatch={"phase": "receipt", "revision": observed.revision, "binding": {"branch": branch, "worktree": path}},
+        dispatch={
+            "phase": "receipt",
+            "revision": observed.revision,
+            "binding": {"branch": branch, "worktree": path},
+            "assistant": destination,
+        },
     )
 
     changed = run_steps([record_step(gh, issue, data, holder), (f"bind {key}", _binder(ctx, key))])
@@ -1660,13 +2096,50 @@ def shelve(ctx: Context, source: str | None) -> dict[str, Any]:
     return _transition(ctx, "shelve", observed, fresh, lambda _r: after)
 
 
+def withdraw(ctx: Context, source: str | None) -> dict[str, Any]:
+    """Ready to Not ready before dispatch on a recorded human decision; re-entry needs a new approval."""
+    assistant_checkout(ctx)
+    observed = observe(ctx.gh, ctx.issue)
+    gh, issue, settings = ctx.gh, ctx.issue, ctx.settings
+    after = [label_step(gh, issue, settings.ready_label, False), lane_step(gh, issue, NOT_READY)]
+
+    def fresh(_holder: list[Record]) -> tuple[dict[str, Any], list[Step]]:
+        _require_lane(observed, READY, command="withdraw")
+        if not (source and source.strip()):
+            raise RefusalError("approval-missing", "Record the human withdrawal decision source")
+        if (
+            observed.owner is not None
+            or observed.reservation is not None
+            or settings.taken_label in observed.issue.labels
+        ):
+            raise RefusalError("owner-conflict", "A dispatch reservation or owner exists; withdraw before dispatch")
+        approval = observed.approved(observed.revision)
+        data = _record(
+            ctx,
+            observed,
+            "withdraw",
+            None,
+            READY,
+            NOT_READY,
+            withdraw={"source": source, "approval": approval.url if approval else None},
+        )
+        return data, after
+
+    return _transition(ctx, "withdraw", observed, fresh, lambda _r: after)
+
+
 def status(ctx: Context) -> dict[str, Any]:
     """Read-only: observed state, discrepancies and this role's allowed commands; never writes."""
     if ctx.role == "lead":
         lead_observe(ctx, wait_for_dispatch=True)
     else:
         assistant_checkout(ctx)
-    derived = derive(observe(ctx.gh, ctx.issue), ctx.role)
+    observed = observe(ctx.gh, ctx.issue)
+    derived = derive(observed, ctx.role)
+    waiting = None
+    if derived["phase"] == "ci":
+        slot = observed.statuses.get(ctx.settings.slot_context)
+        waiting = host_offline(ctx.gh, holder_run(observed.runs, slot, ctx.settings.pr_workflow))
     return result(
         "status",
         ctx.issue,
@@ -1676,6 +2149,8 @@ def status(ctx: Context) -> dict[str, Any]:
         consistent=derived["consistent"],
         discrepancies=derived["discrepancies"],
         facts=derived["facts"],
+        waiting=waiting,
+        **reporting(observed, ctx.role),
     )
 
 

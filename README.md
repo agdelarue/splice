@@ -1,8 +1,8 @@
 # agentic-sdlc
 
 A GitHub Copilot agent plugin for **supervised agentic delivery on GitHub**. You talk to one **Project
-Assistant**. It turns your requests into GitHub issue contracts and starts one **Delivery Lead** per selected
-issue, each in its own visible chat and Git worktree. A Lead owns its issue's implementation and proof; once it
+Assistant**. It turns your requests into GitHub issue contracts and, on your go, starts one **Delivery Lead** per
+selected issue, each in its own visible chat and Git worktree. A Lead owns its issue's implementation and proof; once it
 submits proven work, code takes over: one PR at a time through CI, premerge and merge. Every step goes through a
 small command-line engine that checks the facts and refuses anything out of order, so the process holds even when
 an agent drifts. The Assistant uses no sub-agents, so it is always available to you.
@@ -12,12 +12,14 @@ an agent drifts. The Assistant uses no sub-agents, so it is always available to 
 | Without it | With it |
 |---|---|
 | Requests live in chat history and get lost | Every piece of work is a recorded GitHub issue contract |
+| Agents run ahead of you, or act on a passing thought | Nothing starts without your explicit go for that issue; re-discussing an issue pauses it first; questions are never taken as decisions |
 | One agent juggles several changes in one checkout | One owner, one worktree and one branch per issue, in parallel |
 | "Done" means the model stopped talking | Done means every required criterion was proven, recorded per criterion |
 | Agents follow long procedures, sometimes loosely | Agents run commands; each checks context, revision and state, and refuses otherwise |
 | CI is optional, runs overlap and merges race | A queue run by code: one PR in CI at a time, a stable `CI gate`, premerge against the current default branch |
-| You chase agents for status | The Assistant reports outcomes; Leads ask you only for real decisions |
-| Stale branches and worktrees pile up | A guarded sweep removes finished work automatically |
+| You chase agents for status, and reports get lost | Every pause and completion raises a flag until the Lead's report is recorded; Leads ask you only for real decisions |
+| An offline CI machine reads as a code failure | The queue keeps the PR's turn, reruns when runners return and files one notification issue |
+| Stale branches, worktrees and chats pile up | A guarded sweep removes finished work; finished Lead chats are archived into Done for you to delete |
 
 ## How it works
 
@@ -25,32 +27,34 @@ an agent drifts. The Assistant uses no sub-agents, so it is always available to 
 flowchart LR
     H["You"] <--> A["Project Assistant<br/>agent"]
     A -->|"validate, approve"| I["GitHub issue<br/>contract"]
-    A -->|"dispatch"| L1["Agent skilled as<br/>Delivery Lead #1"]
-    A -->|"dispatch"| L2["Agent skilled as<br/>Delivery Lead #2"]
+    A -->|"dispatch<br/>on your go"| L1["Agent skilled as<br/>Delivery Lead #1"]
+    A -->|"dispatch<br/>on your go"| L2["Agent skilled as<br/>Delivery Lead #2"]
     L1 -->|"prove, queue"| Q["Queue step<br/>CI gate, premerge, merge"]
     L2 -->|"prove, complete"| E2["evidence-only verdict"]
-    Q & E2 -->|"completion report"| A
+    Q & E2 -->|"recorded report"| A
 ```
 
 1. You describe an outcome to the **Project Assistant**. It frames it, writes a work contract, validates it and
    asks you to approve. Your approval is recorded against the contract's exact revision.
-2. It dispatches an **agent skilled as Delivery Lead** in a new chat with its own worktree, bound to the issue,
-   and gives you the link.
+2. On your explicit go for that issue, it dispatches an **agent skilled as Delivery Lead** in a new chat with its
+   own worktree, bound to the issue, and gives you the link.
 3. The Lead implements, then records proof of every required criterion. `queue` refuses until that proof is
    complete and current.
 4. The queue step, run inside the CLIs, takes one PR at a time through the fast-gate CI and premerge against the
    current default branch, merges it and closes the issue. A red run releases it back to the same Lead.
    Evidence-only work ends with a recorded verdict instead of a PR.
 5. If a decision is needed, the Lead pauses and asks you in its own chat. When done, it reports back to the
-   Assistant. Full CI on the default branch tags previews you can bless as releases. Finished worktrees and
-   branches are swept away automatically.
+   Assistant and records the report, then marks its chat `DONE #<issue>`; the Assistant archives it. Full runs
+   on the default branch tag previews you can bless as releases. Finished worktrees and branches are swept away
+   automatically.
 
 Learn more:
 
 - [Principles](docs/principles.md): ownership, authority, evidence and safety rules.
 - [Process](docs/process.md): lanes and commands, intake, dispatch, delivery, the queue step, cleanup and rework.
 - [Work Contract](docs/work-contract.md): the eight issue sections and gate rows.
-- [CI](docs/ci.md): the PR fast gate, full CI with previews, bless releases and failure contracts.
+- [CI](docs/ci.md): the PR fast gate, full runs with previews, bless releases and failure contracts.
+- [Dependency upkeep](docs/dependencies.md) (optional): security and upgrade tracks as ordinary contracts.
 - [Presentation deck](DECK.md): the whole solution as Marp slides (`make deck` exports HTML; diagram
   sources live in `deck/diagrams/`, re-rendered with `make deck-diagrams`).
 
@@ -62,8 +66,8 @@ Learn more:
 | Role | **Delivery Lead**: a standard agent session that loads the `sdlc-delivery-lead` skill |
 | Skills | Roles: `sdlc-project-assistant`, `sdlc-delivery-lead`, `sdlc-delivery-workflow` (shared lifecycle). Knowledge: `sdlc-github-issues`, `sdlc-problem-framing`, `sdlc-product-authority`, `sdlc-local-command`. Setup: `sdlc-setup` (`skills/`) |
 | Lifecycle CLIs | `assistant.py`, `lead.py`, `status.py` and the `delivery/` engine, installed into each repository; every lane change goes through them |
-| Repository kit | Installed into each repository by `sdlc-setup`: work-contract issue form, PR fast-gate CI with a stable `CI gate`, full CI that tags previews, bless releases, a failure-contract reporter, PR template, Copilot instructions block, the lifecycle CLIs and a guarded cleanup sweep, all Python standard library |
-| GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset |
+| Repository kit | Installed into each repository by `sdlc-setup`: work-contract issue form; PR Merge (fast gate with a stable `CI gate`), Preview Release (full runs that tag previews), Preview Release Check (failure contracts) and Preview Release Bless workflows; PR template, Copilot instructions block, the lifecycle CLIs and a guarded cleanup sweep, all Python standard library. Optional: a report-only dependency dashboard |
+| GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset; optionally Dependabot alerts |
 
 ## How it's built
 
@@ -78,6 +82,7 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 |---|---|---|---|
 | **Human control** | Conversation and intent | Chat with the Project Assistant agent | — |
 | | Decisions and permissions | Native question tool and permission prompts, answered only by you | — |
+| | Start control | Your go in the Assistant chat, per issue | — |
 | | Attention and steering | Notifications; any Lead chat can be opened, read and answered | — |
 | **Memory and context** | Working memory | Sessions with history, compaction and resume | — |
 | | Durable work memory | — | Issues: contract and checkpoint comments; commit statuses on PR heads |
@@ -103,9 +108,10 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 | | Merge | — | Squash merge |
 | | Full validation | — | Workflows on push and an hourly tick; each green run tags a preview |
 | | Release | — | Manually started bless workflow: tag and GitHub Release on a qualifying preview |
-| | Failure handling | — | `workflow_run` trigger files a failure contract issue |
+| | Failure handling | — | `workflow_run` trigger files a failure contract issue; Actions runners API tells an outage from a failure |
+| | Dependency upkeep (optional) | — | Dependabot alerts; a report-only Renovate dashboard issue |
 | **Lifecycle hygiene** | Knowing what is done | — | Issue state and Project lane |
-| | Removing finished work | — | Remote branch deletion (worktrees removed locally by a Git hook) |
+| | Removing finished work | `rename_chat`, `archive_chat`: finished Lead chats land in Done | Remote branch deletion (worktrees removed locally by a Git hook) |
 | **Limits** | Model and usage | Model selection; harness-enforced limits | Workflow timeouts and concurrency groups |
 | **Distribution** | Packaging and updates | Agent plugins, marketplaces, plugin updates | Plugin repository; `.github/copilot/settings.json` recommends it |
 
@@ -113,19 +119,22 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 
 | Category | What the plugin adds |
 |---|---|
-| **Human control** | Role skills (Assistant, Lead) a few lines long; recorded approval of each exact contract revision; an Assistant that never blocks on sub-agents; `sdlc-problem-framing` turns choices into outcome-shaped decisions |
-| **Memory and context** | The eight-section work contract; versioned checkpoint records (approval, acknowledgement, proof plan, proof, pause, acceptance); managed instructions block; chats hold timing and progress |
+| **Human control** | Role skills (Assistant, Lead) a few lines long; recorded approval of each exact contract revision; explicit go per dispatch, pause on re-discussion, `withdraw`; an Assistant that never waits on long tasks; `sdlc-problem-framing` turns choices into outcome-shaped decisions |
+| **Memory and context** | The eight-section work contract; versioned checkpoint records (approval, acknowledgement, proof plan, proof, pause, acceptance, report, ack); `pause-unreported`/`completion-unreported` flags; managed instructions block; chats hold timing and progress |
 | **Planning** | `assistant.py validate`: structure, no workflow-owned or post-merge gates; dependency and readiness checks |
-| **Orchestration and parallelism** | `assistant.py dispatch` (reserve, receipt, worktree binding); the local queue step: one PR in CI, oldest first, failure fixes first, freeze on a broken default branch |
+| **Orchestration and parallelism** | `assistant.py dispatch` (reserve with the Assistant's chat, receipt, worktree binding); the local queue step: one PR in CI, oldest first, failure fixes first, freeze on a broken default branch, rerun through runner outages |
 | **Isolation** | Context proofs: the Assistant only in the primary checkout, a Lead only in its bound worktree; one owner per issue |
 | **Agentic gates** | Gate rows with `hard:`/`agentic:`/`human:` evaluators; `lead.py proof-plan` records criterion verdicts on exact subjects |
-| **Hard gates** | `queue` and `complete` refuse without current proof; premerge and merge in code; `ci.yml` scope → suites → `CI gate`; ruleset setup |
-| **Integration and release** | `full-ci.yml` with preview tags; `bless.yml`; `full-ci-failure.yml` with its contract template |
-| **Lifecycle hygiene** | `sdlc_clean.py` guarded sweep, triggered by a `post-checkout` hook; finished Lead chats renamed `DONE #<issue>` |
+| **Hard gates** | `queue` and `complete` refuse without current proof; premerge and merge in code; `pr-merge.yml` scope → suites → `CI gate`; ruleset setup |
+| **Integration and release** | `preview-release.yml` with preview tags; `preview-release-bless.yml`; `preview-release-check.yml` with its contract template; workflow identity that survives renames; optional dependency tracks |
+| **Lifecycle hygiene** | `sdlc_clean.py` guarded sweep, triggered by a `post-checkout` hook; `final_action` offers the `DONE #<issue>` rename only after the report is recorded, then `archive_chat` to the Assistant; duplicates closed as not delivered |
 | **Distribution** | `sdlc-setup`: installer, GitHub setup and readiness check |
 
 ### Design choices
 
+- **You decide what starts.** Approval says the contract is right; your go says spend agent time on it now. Keeping
+  them apart lets you approve a backlog without launching it, and makes parallel Leads a choice, not a side effect.
+  Questions are answered, never acted on.
 - **Visible sessions, not hidden sub-agents.** Leads are native chats you can open and answer in. The Assistant
   uses no sub-agents, so it never stops listening to you while background work runs. Bigger exploratory work
   becomes an issue for a Lead. Questions and permission prompts are never answered automatically.
@@ -152,8 +161,8 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
    (or `copilot plugin install agdelarue/agentic-sdlc`).
 2. Open your repository, choose **Project Assistant**, and say *"Set up agentic delivery in this repository."*
    Review each preview and approve the steps.
-3. Merge the setup PR, then ask for your first change. Approve the contract, follow the Lead link, and answer
-   any questions in that Lead's chat.
+3. Merge the setup PR, then ask for your first change. Approve the contract, say go, follow the Lead link, and
+   answer any questions in that Lead's chat.
 
 Details: [Installation](docs/installation.md).
 

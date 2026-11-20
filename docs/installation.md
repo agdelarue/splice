@@ -4,7 +4,8 @@
 
 - VS Code with GitHub Copilot and agent plugins enabled (`chat.plugins.enabled`), using the **Copilot** agent
   harness. The Project Assistant needs the native session tools (`create_session`, `send_message`,
-  `get_current_session`, `list_sessions`, `get_session_context`).
+  `get_current_session`, `list_sessions`, `get_session_context`) and, to file finished Lead chats into Done, the
+  native `archive_chat` action. Leads use the native `rename_chat` action.
 - `git`, Python 3.11+, and the GitHub CLI authenticated with `repo` and `project` scopes
   (`gh auth refresh -s project`). The lifecycle CLIs act with this login; it must be listed in
   `delivery.trustedAuthors` (setup adds yours).
@@ -35,10 +36,11 @@ The Assistant uses the `sdlc-setup` skill. Each step previews first and asks bef
 
 | Step | Command | Effect |
 |---|---|---|
-| Files | `install.py files` | Work form, PR CI, full CI, failure reporter and bless workflows, lifecycle CLIs, PR template, config, scripts, Copilot instructions block, plugin recommendation. |
-| Labels | `github_setup.py labels` | `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `ci-full-failure`. |
+| Files | `install.py files` | Work form; PR Merge, Preview Release, Preview Release Check and Preview Release Bless workflows; lifecycle CLIs, PR template, config, scripts, Copilot instructions block, plugin recommendation. Add `--dependency-upkeep` to opt into [dependency upkeep](dependencies.md). |
+| Labels | `github_setup.py labels` | `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `ci-full-failure`, `ci-runner-failure`, `dependencies`, `security`. |
 | Project | `github_setup.py project` | Project with the six lanes, linked to the repository; IDs recorded in config. |
-| Ruleset | `github_setup.py ruleset` | Default branch requires a PR, the `CI gate` check and squash merges. |
+| Ruleset | `github_setup.py ruleset` | Default branch requires a PR, the `CI gate` check from GitHub Actions (branch up to date) and squash merges; no deletion or force push, no bypass. |
+| Alerts (optional) | `github_setup.py alerts` | With dependency upkeep: Dependabot alerts on, Dependabot's automatic fix PRs off. |
 | Hook | `install.py git-hook` | Local `post-checkout` hook that sweeps done deliveries. |
 | Verify | `install.py doctor` | Read-only readiness report. |
 
@@ -51,10 +53,11 @@ You can run the scripts yourself from the plugin directory (`skills/sdlc-setup/s
 
 1. Ask the Assistant for a small, real change. It writes and validates the contract, you approve in chat, and
    `approve` records that approval and moves the issue to Ready.
-2. It dispatches a Delivery Lead in a new chat with its own worktree, bound to the issue, and shows you the link.
+2. Say go for that issue. The Assistant dispatches a Delivery Lead in a new chat with its own worktree, bound to
+   the issue, and shows you the link.
 3. The Lead runs `start`, implements, records its proof plan and passing results, then `queue`. Its `watch` runs
-   the queue step: promotion, fast-gate CI, premerge, merge and closure (Completed). It reports back and renames
-   its chat `DONE #<issue>`.
+   the queue step: promotion, fast-gate CI, premerge, merge and closure (Completed). It reports back to the
+   Assistant, records the report and renames its chat `DONE #<issue>`; the Assistant archives that chat into Done.
 4. The next worktree creation sweeps the finished worktree and branch.
 
 At any point, `python3 .github/agentic-sdlc/scripts/status.py --issue N --role assistant` shows the lane, whether
@@ -65,7 +68,8 @@ the state is consistent and what may happen next.
 Update the plugin (VS Code **Chat: Update Plugins**, or `copilot plugin update agentic-sdlc`), then ask the
 Assistant to upgrade the repository kit (`install.py files`). Managed scripts and the instructions block are
 replaced. Your `config.json`, workflows and templates are kept. `doctor` reports a version mismatch until you
-upgrade.
+upgrade. Workflows installed under earlier names keep working; see [Renaming a workflow](ci.md#renaming-a-workflow)
+to adopt the new ones.
 
 ## Uninstalling
 
@@ -85,10 +89,12 @@ no longer want. Delete the ruleset in repository settings, and remove `.git/hook
     scripts/               # managed: assistant.py, lead.py, status.py, delivery/ engine,
                            #          sdlc_ci.py, sdlc_clean.py, sdlc_common.py
     hooks/post-checkout    # managed; installed into .git/hooks by install.py git-hook
-  workflows/ci.yml         # seeded: PR fast gate, draft-gated; scope -> suites -> CI gate
-  workflows/full-ci.yml    # seeded: full CI on the default branch; tags previews
-  workflows/full-ci-failure.yml  # seeded: files the failure contract
-  workflows/bless.yml      # seeded: releases a qualifying preview
+  workflows/pr-merge.yml              # seeded: PR fast gate, draft-gated; scope -> suites -> CI gate
+  workflows/preview-release.yml       # seeded: full runs on the default branch; tags previews
+  workflows/preview-release-check.yml # seeded: files the failure contract
+  workflows/preview-release-bless.yml # seeded: releases a qualifying preview
+  workflows/dependency-dashboard.yml  # optional (--dependency-upkeep): report-only Renovate dashboard
+  renovate.json                       # optional (--dependency-upkeep)
   ISSUE_TEMPLATE/work.yml  # seeded: the work contract form
   pull_request_template.md # seeded
   copilot/settings.json    # seeded: recommends this plugin to collaborators

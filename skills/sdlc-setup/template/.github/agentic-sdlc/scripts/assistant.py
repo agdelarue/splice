@@ -32,6 +32,7 @@ def parser() -> argparse.ArgumentParser:
     approve.add_argument("--authority", choices=("human", "delegated-assistant"), default="human")
     approve.add_argument("--delegation", help="Scoped human delegation link, for delegated approval")
     dispatch = commands.add_parser("dispatch", help="Reserve before Lead creation; with --owner, bind and receipt")
+    dispatch.add_argument("--assistant", help="Originating Assistant chat link (required for a new reservation)")
     dispatch_mode = dispatch.add_mutually_exclusive_group()
     dispatch_mode.add_argument("--owner", help="Exact native link of the created Lead chat")
     dispatch_mode.add_argument(
@@ -43,6 +44,12 @@ def parser() -> argparse.ArgumentParser:
     amend.add_argument("--approval", required=True, help="Exact native approval link of the new digest")
     shelve = commands.add_parser("shelve", help="Needs input to Not ready on a recorded human decision")
     shelve.add_argument("--source", required=True)
+    withdraw = commands.add_parser("withdraw", help="Ready to Not ready before dispatch on a recorded human decision")
+    withdraw.add_argument("--source", required=True)
+    ack = commands.add_parser(
+        "ack", help="Settle the oldest unreported completion, or pause of a Lead that no longer owns the issue"
+    )
+    ack.add_argument("--source", required=True, help="Recorded explanation, e.g. crashed or deleted Lead chat")
     return root
 
 
@@ -67,9 +74,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "approve":
             return lifecycle.approve(ctx, args.contract, args.source, args.authority, args.delegation)
         if args.command == "dispatch":
-            return lifecycle.dispatch(ctx, args.owner, args.refresh)
+            return lifecycle.dispatch(ctx, args.owner, args.refresh, args.assistant)
         if args.command == "amend":
             return lifecycle.amend(ctx, body(args.body), args.contract, args.approval)
+        if args.command == "withdraw":
+            return lifecycle.withdraw(ctx, args.source)
+        if args.command == "ack":
+            return lifecycle.ack(ctx, args.source)
         return lifecycle.shelve(ctx, args.source)
 
     return lifecycle.emit(queue_step.run_command(ctx, args.command, run))

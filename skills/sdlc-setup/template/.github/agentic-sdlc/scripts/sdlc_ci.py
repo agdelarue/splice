@@ -11,12 +11,14 @@ import os
 import re
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from sdlc_common import BlockedError, Gh, commit, git, load_config, repository
+from delivery.contract import ContractError, post_merge_criteria, validate_contract, workflow_owned_criteria
+from sdlc_common import BlockedError, Gh, commit, git, load_config, repository, workflows
 
 FULL_TITLE = re.compile(r"Full CI ([0-9a-f]{40})")
 FULL_AUTOMATIC_EVENTS = frozenset({"push", "schedule"})
@@ -37,16 +39,10 @@ TAGS_QUERY = """query($owner:String!,$name:String!,$cursor:String){repository(ow
   ... on Tag{message target{__typename oid}}}} pageInfo{hasNextPage endCursor}}}}"""
 FAILED_JOB_CONCLUSIONS = frozenset({"failure", "timed_out"})
 FAILURE_TEMPLATE = Path(__file__).resolve().parent.parent / "full-ci-failure.md"
-CONTRACT_HEADINGS = (
-    "Work",
-    "Boundaries",
-    "Verifiable outcome",
-    "Gates",
-    "References and dependencies",
-    "PR target",
-    "Native execution policy",
-    "Escalation",
-)
+# GitHub serves reads without read-after-write consistency: a just-written tag ref or tag object may answer 404 for
+# a few seconds. Provisional bound, not a measured lag distribution; the wait is seconds against a full run.
+TAG_READBACK_SECONDS = 60
+TAG_READBACK_POLL_SECONDS = 2
 # Keeps the failure contract well under GitHub's issue body limit.
 CANDIDATE_LIMIT = 50
 
@@ -60,8 +56,8 @@ class CiConfig:
         labels = config["labels"]
         self.intake_label = str(labels["intake"])
         self.full_failure_label = str(labels["fullFailure"])
-        self.workflow = str(ci["workflow"])
-        self.full_workflow = str(ci["fullWorkflow"])
+        # Each workflow's identity: its configured file plus the aliases a rename still recognizes.
+        self.pr_merge, self.preview_release = workflows(config)
         self.gate_job = str(ci["gateJob"])
         self.always_jobs = tuple(ci["alwaysJobs"])
         self.suites: dict[str, tuple[str, ...]] = {name: tuple(jobs) for name, jobs in ci["suites"].items()}
@@ -94,12 +90,8 @@ class CiConfig:
         return frozenset({*self.always_jobs, *(job for jobs in self.suites.values() for job in jobs)})
 
     @property
-    def full_workflow_file(self) -> str:
-        return Path(self.full_workflow).name
-
-    @property
     def validate_gate(self) -> str:
-        """The CI gate's job name inside a full run, which calls the CI workflow as job `validate`."""
+        """The CI gate's job name inside a full run, which calls the PR Merge workflow as job `validate`."""
         return VALIDATE_PREFIX + self.gate_job
 
 
@@ -300,9 +292,10 @@ def run_jobs(github: Gh, run_id: int, attempt: int | None = None) -> list[dict[s
 
 
 def full_subject(github: Gh, ci: CiConfig, run: dict[str, Any], events: frozenset[str]) -> bool:
-    """Whether a run is this repository's full workflow on the default branch, for one of the events."""
+    """Whether a run is this repository's Preview Release workflow, under any recognized file, on the default branch,
+    for one of the events."""
     return (
-        str(run.get("path", "")).split("@", 1)[0] == ci.full_workflow
+        ci.preview_release.owns(run.get("path"))
         and str((run.get("repository") or {}).get("full_name", "")).lower() == github.repo.lower()
         and run.get("head_branch") == ci.default_branch
         and run.get("event") in events
@@ -326,17 +319,18 @@ def main_ancestor(github: Gh, ci: CiConfig, sha: str) -> str:
 
 
 def full_runs(github: Gh, ci: CiConfig, created_since: datetime) -> list[dict[str, Any]]:
-    """Full-workflow runs on the default branch created at or after `created_since`, newest first, deduplicated."""
+    """Preview Release runs on the default branch created at or after `created_since`, newest first, deduplicated.
+
+    The history is read repository-wide and filtered by workflow identity, so runs under every recognized file are one
+    history and a configured file not yet on the default branch reads as an empty history, not a 404.
+    """
     created = quote(f">={created_since.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}", safe="")
-    path = (
-        f"repos/{github.repo}/actions/workflows/{ci.full_workflow_file}/runs"
-        f"?branch={quote(ci.default_branch, safe='')}&created={created}"
-    )
+    path = f"repos/{github.repo}/actions/runs?branch={quote(ci.default_branch, safe='')}&created={created}"
     seen: set[int] = set()
     runs = []
     # A run created during the scan shifts later pages; its repeat is skipped.
     for run in _pages(github, path, "workflow_runs"):
-        if run["id"] not in seen:
+        if run["id"] not in seen and ci.preview_release.owns(run.get("path")):
             seen.add(run["id"])
             runs.append(run)
     return runs
@@ -424,10 +418,8 @@ def full_failure_freeze(github: Gh, issues: list[dict[str, Any]], ci: CiConfig) 
     try:
         latest_failure: datetime | None = None
         seen: set[int] = set()
-        path = (
-            f"repos/{github.repo}/actions/workflows/{ci.full_workflow_file}/runs"
-            f"?branch={quote(ci.default_branch, safe='')}&status=completed"
-        )
+        # Repository-wide, so runs under every recognized Preview Release file are read as one history.
+        path = f"repos/{github.repo}/actions/runs?branch={quote(ci.default_branch, safe='')}&status=completed"
         page = 1
         while True:
             runs = github.api(f"{path}&per_page=100&page={page}")["workflow_runs"]
@@ -435,6 +427,8 @@ def full_failure_freeze(github: Gh, issues: list[dict[str, Any]], ci: CiConfig) 
                 if run["id"] in seen:
                     raise BlockedError("Duplicate full run readback; the merge freeze is unknown")
                 seen.add(run["id"])
+                if not ci.preview_release.owns(run.get("path")):
+                    continue
                 if run["event"] == "workflow_dispatch":
                     continue
                 if (
@@ -530,6 +524,42 @@ def latest_preview(tags: list[dict[str, Any]]) -> dict[str, Any] | None:
     return max(previews, key=lambda tag: (tag["version"], tag["preview"])) if previews else None
 
 
+def _not_found(error: BlockedError) -> bool:
+    return "(HTTP 404)" in str(error)
+
+
+def tag_readback(github: Gh, name: str, tag_object: str, sha: str) -> None:
+    """Verify the single ref names the created annotated tag object and that object points to the commit.
+
+    A ref or tag object not yet visible (404) is read again within TAG_READBACK_SECONDS; a visible ref or object that
+    does not match blocks at once.
+    """
+    deadline = time.monotonic() + TAG_READBACK_SECONDS
+    while True:
+        try:
+            ref = github.api(f"repos/{github.repo}/git/ref/tags/{quote(name)}")["object"]
+            if ref["type"] != "tag" or ref["sha"] != tag_object:
+                raise BlockedError(
+                    f"Tag {name} readback names {ref['type']} {ref['sha']}, not the created annotated tag object"
+                )
+            tag = github.api(f"repos/{github.repo}/git/tags/{tag_object}")
+            pointed = tag["object"]
+            if tag["tag"] != name or pointed["type"] != "commit" or pointed["sha"] != sha:
+                raise BlockedError(
+                    f"Tag {name} readback is {tag['tag']} at {pointed['type']} {pointed['sha']}, not {name} at {sha}"
+                )
+            return
+        except BlockedError as error:
+            if not _not_found(error):
+                raise
+            if time.monotonic() >= deadline:
+                raise BlockedError(
+                    f"Tag {name} was written but is not readable after {TAG_READBACK_SECONDS} seconds; "
+                    "it is not confirmed"
+                ) from None
+            time.sleep(TAG_READBACK_POLL_SECONDS)
+
+
 def create_tag(github: Gh, name: str, sha: str, message: str) -> None:
     """Create a new annotated tag; GitHub refuses an existing ref of that name, so a tag is never moved."""
     _tag(name)
@@ -537,9 +567,7 @@ def create_tag(github: Gh, name: str, sha: str, message: str) -> None:
         f"repos/{github.repo}/git/tags", {"tag": name, "message": message, "object": sha, "type": "commit"}
     )
     github.api(f"repos/{github.repo}/git/refs", {"ref": f"refs/tags/{name}", "sha": created["sha"]})
-    readback = [tag for tag in version_tags(github) if tag["name"] == name]
-    if len(readback) != 1 or readback[0]["commit"] != sha or not readback[0]["annotated"]:
-        raise BlockedError(f"Tag {name} readback does not match commit {sha}")
+    tag_readback(github, name, created["sha"], sha)
 
 
 def full_validation_jobs(github: Gh, ci: CiConfig, sha: str, run_id: int, attempt: int) -> list[dict[str, Any]]:
@@ -730,6 +758,21 @@ def failure_candidates(github: Gh, ci: CiConfig, base: str, head: str) -> tuple[
     return len(commits), lines
 
 
+def validate_failure_contract(body: str, ci: CiConfig) -> None:
+    """Refuse a rendered failure contract the Project Assistant's own validation would refuse."""
+    try:
+        contract = validate_contract(body, ci.default_branch)
+    except ContractError as error:
+        raise BlockedError(f"The failure contract template is not a valid contract: {error}") from error
+    late = post_merge_criteria(contract)
+    owned = workflow_owned_criteria(contract, ci.default_branch)
+    if late or owned:
+        raise BlockedError(
+            "The failure contract template has required criteria proven only after merge or by workflow gates: "
+            + ", ".join(dict.fromkeys((*late, *owned)))
+        )
+
+
 def full_failure(
     github: Gh, ci: CiConfig, head: str, run_id: int, attempt: int, template: Path = FAILURE_TEMPLATE
 ) -> dict[str, Any]:
@@ -820,9 +863,7 @@ def full_failure(
         candidates="\n".join(candidates or ["- None in the range."]),
         label=ci.full_failure_label,
     )
-    missing = [heading for heading in CONTRACT_HEADINGS if f"\n### {heading}\n" not in f"\n{body}"]
-    if missing:
-        raise BlockedError(f"The failure contract template lacks sections: {', '.join(missing)}")
+    validate_failure_contract(body, ci)
     labels = {label["name"] for label in _pages(github, f"repos/{github.repo}/labels")}
     if ci.full_failure_label not in labels:
         github.api(

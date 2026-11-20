@@ -1,6 +1,6 @@
 ### Work
 
-Restore a green full CI run on `{default_branch}`. Full CI run [{run_id}]({run_url}) (attempt {attempt}) failed on `{default_branch}` commit `{head}`. {baseline} Identify the cause, then revert or fix it so a later full run passes and tags a preview.
+Restore a green full CI run on `{default_branch}`. Full CI run [{run_id}]({run_url}) (attempt {attempt}) failed on `{default_branch}` commit `{head}`. {baseline} Identify the cause, then revert or fix it so the failing tests pass again.
 
 **Failed jobs:**
 {failures}
@@ -21,18 +21,21 @@ Restore a green full CI run on `{default_branch}`. Full CI run [{run_id}]({run_u
 - Revert the culprit once it is identified unless a local, obvious fix-forward is ready.
 - Never weaken, skip or quarantine a failing test without a recorded root cause.
 - An infrastructure or flaky cause needs no repository change; record the evidence instead.
+- Follow-up, not a criterion of this issue: the Project Assistant checks the next automatic full run on `{default_branch}` after this issue closes. A green run tags a preview; another failure is reported on the open `{label}` issue as usual.
 
 ### Verifiable outcome
 
 - AC-1: The cause is classified as regression, flaky test or infrastructure, naming the culprit commit and pull request for a regression.
 - AC-2: Every test that failed in the linked run passes locally on a commit that contains the revert or fix, or, for an infrastructure or flaky cause, on `{head}` with the cause documented.
+- AC-3: The classification, culprit, fix head and local test results are recorded on the pull request, or on this issue when no repository change is needed.
 
 ### Gates
 
 Criterion | Consequence | Evaluator | Subject/inputs | Pass rule | Evidence
 --- | --- | --- | --- | --- | ---
 AC-1 | required | Lead diagnosis | Failed run logs and artifacts; candidate commits; local bisection | Cause classified; culprit commit and pull request named for a regression | Diagnosis with the reproducing command and its output
-AC-2 | required | Local test run | Previously failing tests on the commit with the revert or fix | Each previously failing test passes locally | Test command and output
+AC-2 | required | Local test run | Previously failing tests on the commit with the revert or fix, or on `{head}` without a change | Each previously failing test passes locally | Test command and output
+AC-3 | required | Review | Pull request body, or this issue without a change | Classification, culprit, fix head and local results recorded | Pull request body or proof results
 
 ### References and dependencies
 

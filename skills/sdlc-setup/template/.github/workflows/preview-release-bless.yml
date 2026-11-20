@@ -1,4 +1,4 @@
-name: Bless preview
+name: Preview Release Bless
 run-name: "Bless ${{ inputs.preview }}"
 
 on:

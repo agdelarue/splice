@@ -67,7 +67,7 @@ def test_not_ready_consistent_and_with_queue_artifacts(world: World) -> None:
 def test_ready_needs_an_approval_of_the_current_revision(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
-    assert status(world, issue)["allowed_commands"] == ["status", "validate", "dispatch"]
+    assert status(world, issue)["allowed_commands"] == ["status", "validate", "dispatch", "withdraw"]
     world.gh.issues[issue].body += "edit\n"
     outcome = status(world, issue)
     assert not outcome["consistent"] and "approval-missing" in outcome["discrepancies"][0]
@@ -179,6 +179,32 @@ def test_unavailable_lane_and_ambiguous_pr_are_reported_not_guessed(world: World
     assert any("ambiguous-pr" in item for item in lead.run("status")["discrepancies"])
 
 
+@pytest.mark.parametrize("reason", ["duplicate", "not_planned"])
+def test_undelivered_closure_without_a_project_item_is_terminal_and_consistent(world: World, reason: str) -> None:
+    issue = world.issue(lane=None, state="closed", reason=reason, has_item=False)
+    outcome = status(world, issue)
+    assert outcome["state"] == lifecycle.CLOSED_NOT_DELIVERED and outcome["phase"] == "none"
+    assert outcome["consistent"] and outcome["discrepancies"] == [] and outcome["allowed_commands"] == ["status"]
+    assert "final_action" not in outcome
+
+
+@pytest.mark.parametrize("lane", ["Not ready", None])
+def test_undelivered_closure_with_a_board_card_names_its_removal(world: World, lane: str | None) -> None:
+    issue = world.issue(lane=lane, state="closed", reason="duplicate")
+    outcome = status(world, issue)
+    assert outcome["state"] == lane and not outcome["consistent"] and outcome["allowed_commands"] == ["status"]
+    assert outcome["discrepancies"] == [
+        "undelivered-card: closed as duplicate but on the board; remove it from the Project"
+    ]
+
+
+def test_completed_closure_without_a_project_item_stays_unavailable(world: World) -> None:
+    issue = world.issue(lane=None, state="closed", reason="completed", has_item=False)
+    outcome = status(world, issue)
+    assert outcome["state"] is None and not outcome["consistent"] and outcome["allowed_commands"] == ["status"]
+    assert outcome["discrepancies"] == ["lane-unavailable: None"]
+
+
 def test_status_never_writes(world: World) -> None:
     lead = world.lead()
     lead.deliver()
@@ -195,7 +221,7 @@ def test_every_lane_offers_each_role_its_own_commands_only(lane: str) -> None:
     assistant = set(lifecycle.ROLE_COMMANDS["assistant"][lane])
     assert "status" in lead and "status" in assistant
     assert lead <= {"status", "start", "proof-plan", "queue", "pause", "resume", "complete", "watch"}
-    assert assistant <= {"status", "validate", "approve", "dispatch", "amend", "shelve"}
+    assert assistant <= {"status", "validate", "approve", "dispatch", "amend", "shelve", "withdraw"}
 
 
 # Section 3: exact formats -----------------------------------------------------------------------------------------

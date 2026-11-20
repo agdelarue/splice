@@ -67,7 +67,7 @@ class Lead:
         return self.world.context(self.repo, self.issue, "lead")
 
     def run(self, command: str, *args: Any) -> dict[str, Any]:
-        functions = {
+        functions: dict[str, Callable[..., dict[str, Any]]] = {
             "status": lifecycle.status,
             "start": lifecycle.start,
             "proof-plan": lifecycle.proof_plan,
@@ -75,13 +75,14 @@ class Lead:
             "pause": lifecycle.pause,
             "resume": lifecycle.resume,
             "complete": lifecycle.complete,
+            "report": lifecycle.report,
         }
         ctx = self.ctx
         return lifecycle.execute(ctx, command, lambda: functions[command](ctx, *args))
 
     def cli(self, command: str, *args: Any) -> dict[str, Any]:
         """The command as lead.py runs it: one queue step first (watch runs its own), status read-only."""
-        functions = {
+        functions: dict[str, Callable[..., dict[str, Any]]] = {
             "status": lifecycle.status,
             "start": lifecycle.start,
             "proof-plan": lifecycle.proof_plan,
@@ -89,6 +90,7 @@ class Lead:
             "pause": lifecycle.pause,
             "resume": lifecycle.resume,
             "complete": lifecycle.complete,
+            "report": lifecycle.report,
         }
         ctx = self.ctx
         if command == "watch":
@@ -159,15 +161,20 @@ class World:
     trees: list[Worktree] = field(default_factory=lambda: [Worktree("/repo", DEFAULT_BRANCH)])
 
     def assistant(self, command: str, issue: int, *args: Any) -> dict[str, Any]:
-        functions = {
+        functions: dict[str, Callable[..., dict[str, Any]]] = {
             "status": lifecycle.status,
             "validate": lifecycle.validate,
             "approve": lifecycle.approve,
             "dispatch": lifecycle.dispatch,
             "amend": lifecycle.amend,
             "shelve": lifecycle.shelve,
+            "withdraw": lifecycle.withdraw,
+            "ack": lifecycle.ack,
         }
         ctx = self.context(self.assistant_repo, issue, "assistant")
+        if command == "dispatch":
+            owner, refresh = (*args, False)[:2]
+            return lifecycle.execute(ctx, command, lambda: lifecycle.dispatch(ctx, owner, refresh, ASSISTANT_LINK))
         return lifecycle.execute(ctx, command, lambda: functions[command](ctx, *args))
 
     def issue(self, body: str | None = None, **extra: Any) -> int:
@@ -178,12 +185,12 @@ class World:
         assert self.assistant("validate", issue, None)["ok"]
         assert self.assistant("approve", issue, revision, APPROVAL, "human", None)["ok"]
 
-    def dispatch(self, issue: int, branch: str | None = None) -> Lead:
+    def dispatch(self, issue: int, branch: str | None = None, owner: str | None = None) -> Lead:
         assert self.assistant("dispatch", issue, None)["ok"]
         repo = lead_checkout(self.objects, issue, self.gh.branches[DEFAULT_BRANCH], branch)
         self.trees.append(Worktree(repo.top, repo.current_branch))
         repo.trees = list(self.trees)
-        owner = f"agent-host-session://lead/{issue}"
+        owner = owner or f"agent-host-session://lead/{issue}"
         assert self.assistant("dispatch", issue, owner)["ok"]
         self.gh.branches[repo.current_branch or ""] = repo.head
         return Lead(self, issue, repo, owner)

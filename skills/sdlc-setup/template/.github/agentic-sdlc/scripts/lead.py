@@ -41,6 +41,8 @@ def parser() -> argparse.ArgumentParser:
     resume = commands.add_parser("resume", help="Needs input to Running with the exact current revision")
     resume.add_argument("--contract", required=True)
     resume.add_argument("--answer", help="Exact native message link of the answer")
+    report = commands.add_parser("report", help="Record a native report to the dispatch-bound Assistant")
+    report.add_argument("--message", required=True, help="Assistant chat link with message=<send_message messageId>")
     complete = commands.add_parser("complete", help="Evidence-only Running to Completed")
     complete.add_argument("--contract", required=True)
     commands.add_parser("watch", help="In Merging: run queue steps until the PR is merged or released")
@@ -72,6 +74,8 @@ def main(argv: list[str] | None = None) -> int:
             return lifecycle.pause(ctx, args.reason, args.next_actor)
         if args.command == "resume":
             return lifecycle.resume(ctx, args.contract, args.answer)
+        if args.command == "report":
+            return lifecycle.report(ctx, args.message)
         if args.command == "watch":
             return queue_step.watch(ctx)
         return lifecycle.complete(ctx, args.contract)

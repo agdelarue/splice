@@ -157,6 +157,40 @@ def test_complete_evidence_only_checkpoints_lane_then_closes(world: World) -> No
     assert acceptance["ci"] is None and not world.gh.pulls
 
 
+@pytest.mark.parametrize("merged", [False, True], ids=["closed", "merged"])
+def test_complete_ignores_a_historical_branch_pr_closing_another_issue(world: World, merged: bool) -> None:
+    lead = world.lead()
+    foreign = world.issue()
+    pull = world.gh.create_pull(lead.repo.current_branch or "", "Historical delivery", f"Closes #{foreign}\n")
+    historical = world.gh.pulls[pull.number]
+    historical.state = "closed"
+    historical.merge_commit = lead.repo.head if merged else None
+    previous = copy.deepcopy(historical)
+    lead.prove()
+    revision = lifecycle.revision(world.gh.issues[lead.issue].body)
+    mark = len(world.gh.log)
+    outcome = lead.run("complete", revision)
+    assert outcome["ok"] and outcome["state"] == "Completed"
+    assert writes(world, mark) == ["comment", "lane", "close"]
+    assert world.gh.issues[foreign].state == "open" and world.gh.pulls[pull.number] == previous
+
+
+@pytest.mark.parametrize(
+    ("closes", "state"), [("other", "open"), ("own", "open"), ("own", "closed"), ("own", "merged")]
+)
+def test_complete_refuses_an_open_branch_pr_or_one_closing_this_issue(world: World, closes: str, state: str) -> None:
+    lead = world.lead()
+    closing = lead.issue if closes == "own" else world.issue()
+    pull = world.gh.create_pull(lead.repo.current_branch or "", "Delivery", f"Closes #{closing}\n")
+    world.gh.pulls[pull.number].state = "open" if state == "open" else "closed"
+    world.gh.pulls[pull.number].merge_commit = lead.repo.head if state == "merged" else None
+    lead.prove()
+    revision = lifecycle.revision(world.gh.issues[lead.issue].body)
+    mark = len(world.gh.log)
+    assert refusal(lead.run("complete", revision)) == "not-evidence-only"
+    assert writes(world, mark) == [] and world.gh.issues[lead.issue].state == "open"
+
+
 def test_validate_checkpoints_the_exact_digest_and_never_approves(world: World) -> None:
     issue = world.issue()
     outcome = world.assistant("validate", issue, None)
@@ -226,9 +260,10 @@ def test_dispatch_refresh_supersedes_stale_snapshot_before_creation(world: World
         "revision": previous.contract,
         "worktrees": ["/repo", "/repo.worktrees/stale"],
         "supersedes": previous.url,
+        "assistant": ASSISTANT_LINK,
     }
     assert previous.data == lifecycle.observe(world.gh, issue).records[-2].data
-    assert world.assistant("status", issue)["allowed_commands"] == ["status", "validate", "dispatch"]
+    assert world.assistant("status", issue)["allowed_commands"] == ["status", "validate", "dispatch", "withdraw"]
     again = world.assistant("dispatch", issue, None, True)
     assert again["ok"] and not again["changed"] and again["operation"] == refreshed.operation
     world.trees.append(Worktree("/repo.worktrees/new", "agents/new"))
@@ -303,7 +338,7 @@ def test_amend_invalidates_old_acknowledgement_and_resume_reacknowledges(world: 
     new_body = contract_body("Amended work.")
     assert world.assistant("amend", lead.issue, new_body, old, APPROVAL)["ok"]
     status = lead.run("status")
-    assert status["state"] == "Needs input" and status["allowed_commands"] == ["status", "resume"]
+    assert status["state"] == "Needs input" and status["allowed_commands"] == ["status", "resume", "report"]
     outcome = lead.run("resume", lifecycle.revision(new_body), None)
     assert outcome["ok"]
     assert world.gh.records(lead.issue)[-1]["affected"] == ["AC-1"]
@@ -325,6 +360,59 @@ def test_shelve_releases_ownership_and_keeps_the_issue_open(world: World) -> Non
     record = world.gh.records(lead.issue)[-1]["shelve"]
     assert record["previous_owner"] == lead.owner and record["branch"] == lead.repo.current_branch
     assert world.assistant("status", lead.issue)["consistent"]
+
+
+WITHDRAWAL = "agent-host-session://human/withdraw"
+
+
+def test_withdraw_returns_unreserved_ready_work_to_not_ready(world: World) -> None:
+    issue = world.issue()
+    world.approve(issue)
+    approval = lifecycle.observe(world.gh, issue).approved(lifecycle.revision(world.gh.issues[issue].body))
+    assert approval is not None
+    mark = len(world.gh.log)
+    outcome = world.assistant("withdraw", issue, WITHDRAWAL)
+    assert outcome["ok"] and outcome["state"] == "Not ready" and outcome["changed"]
+    assert writes(world, mark) == ["comment", "remove_label", "lane"]
+    assert world.gh.issues[issue].state == "open" and READY_LABEL not in world.gh.issues[issue].labels
+    record = world.gh.records(issue)[-1]
+    assert record["kind"] == "withdraw" and record["owner"] is None
+    assert (record["from"], record["to"]) == ("Ready", "Not ready")
+    assert record["withdraw"] == {"source": WITHDRAWAL, "approval": approval.url}
+    status = world.assistant("status", issue)
+    assert status["consistent"] and status["allowed_commands"] == ["status", "validate", "approve", "amend"]
+    again = world.assistant("withdraw", issue, WITHDRAWAL)
+    assert again["ok"] and not again["changed"] and again["operation"] == outcome["operation"]
+
+
+def test_withdrawal_voids_the_approval_until_the_contract_is_approved_again(world: World) -> None:
+    issue = world.issue()
+    world.approve(issue)
+    assert world.assistant("withdraw", issue, WITHDRAWAL)["ok"]
+    world.gh.issues[issue].lane = "Ready"  # a manual lane write cannot restore the voided approval
+    outcome = world.assistant("status", issue)
+    assert not outcome["consistent"] and "approval-missing" in outcome["discrepancies"][0]
+    assert refusal(world.assistant("dispatch", issue, None)) == "approval-missing"
+    world.gh.issues[issue].lane = "Not ready"
+    revision = lifecycle.revision(world.gh.issues[issue].body)
+    approved = world.assistant("approve", issue, revision, "agent-host-session://human/again", "human", None)
+    assert approved["ok"] and approved["state"] == "Ready" and READY_LABEL in world.gh.issues[issue].labels
+    status = world.assistant("status", issue)
+    assert status["consistent"] and status["allowed_commands"] == ["status", "validate", "dispatch", "withdraw"]
+    lead = world.dispatch(issue)
+    assert lead.run("start")["state"] == "Running"
+
+
+def test_ready_lane_after_withdrawal_offers_only_the_withdraw_retry(world: World) -> None:
+    issue = world.issue()
+    world.approve(issue)
+    assert world.assistant("withdraw", issue, WITHDRAWAL)["ok"]
+    world.gh.issues[issue].lane = "Ready"
+    assert world.assistant("status", issue)["allowed_commands"] == ["status", "withdraw"]
+    revision = lifecycle.revision(world.gh.issues[issue].body)
+    assert refusal(world.assistant("approve", issue, revision, APPROVAL, "human", None)) == "owner-conflict"
+    assert world.assistant("withdraw", issue, WITHDRAWAL)["state"] == "Not ready"
+    assert world.assistant("status", issue)["consistent"]
 
 
 def test_proof_plan_records_plan_then_results_bound_to_own_diff(world: World) -> None:
@@ -388,6 +476,12 @@ def _shelve(world: World) -> Callable[[], dict[str, Any]]:
     return lambda: world.assistant("shelve", lead.issue, "agent-host-session://human")
 
 
+def _withdraw(world: World) -> Callable[[], dict[str, Any]]:
+    issue = world.issue()
+    world.approve(issue)
+    return lambda: world.assistant("withdraw", issue, WITHDRAWAL)
+
+
 def _reserve(world: World) -> Callable[[], dict[str, Any]]:
     issue = world.issue()
     world.approve(issue)
@@ -425,6 +519,7 @@ SETUPS = {
     "resume": _resume,
     "complete": _complete,
     "shelve": _shelve,
+    "withdraw": _withdraw,
     "dispatch-reserve": _reserve,
     "dispatch-receipt": _receipt,
     "dispatch-refresh": _refresh,
@@ -761,6 +856,43 @@ def test_shelve_refuses_an_unsettled_pause(world: World) -> None:
     lead = world.lead()
     world.gh.issues[lead.issue].lane = "Needs input"
     assert refusal(world.assistant("shelve", lead.issue, "s")) == "unresolved-wait"
+
+
+def test_withdraw_refuses_reserved_or_owned_work(world: World) -> None:
+    issue = world.issue()
+    world.approve(issue)
+    assert refusal(world.assistant("withdraw", issue, None)) == "approval-missing"
+    assert refusal(world.assistant("withdraw", issue, " ")) == "approval-missing"
+    assert world.assistant("dispatch", issue, None)["ok"]
+    assert refusal(world.assistant("withdraw", issue, "s")) == "owner-conflict"
+    world.gh.issues[issue].labels.discard(TAKEN_LABEL)  # the reservation checkpoint alone still refuses
+    assert refusal(world.assistant("withdraw", issue, "s")) == "owner-conflict"
+    owned = world.issue()
+    world.approve(owned)
+    world.dispatch(owned)  # receipt recorded, not yet started
+    assert refusal(world.assistant("withdraw", owned, "s")) == "owner-conflict"
+    labelled = world.issue()
+    world.approve(labelled)
+    world.gh.issues[labelled].labels.add(TAKEN_LABEL)
+    assert refusal(world.assistant("withdraw", labelled, "s")) == "owner-conflict"
+
+
+@pytest.mark.parametrize("lane", ["Not ready", "Running", "Needs input", "Merging", "Completed"])
+def test_withdraw_refuses_every_lane_but_ready(world: World, lane: str) -> None:
+    if lane == "Not ready":
+        issue = world.issue()
+    else:
+        lead = world.lead()
+        if lane == "Needs input":
+            lead.run("pause", "q", ASSISTANT_LINK)
+        elif lane == "Merging":
+            assert lead.deliver()["ok"]
+        elif lane == "Completed":
+            lead.prove()
+            assert lead.run("complete", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
+        issue = lead.issue
+    assert world.gh.issues[issue].lane == lane
+    assert refusal(world.assistant("withdraw", issue, "s")) == "illegal-transition"
 
 
 def test_every_command_refuses_the_wrong_context(world: World) -> None:

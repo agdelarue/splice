@@ -16,8 +16,10 @@ import time
 import urllib.parse
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any, Protocol
+
+from sdlc_common import Workflow, workflows
 
 NOT_READY, READY, RUNNING, NEEDS_INPUT, MERGING, COMPLETED = (
     "Not ready",
@@ -60,10 +62,11 @@ class Settings:
     taken_label: str
     queue_label: str
     failure_label: str
+    runner_failure_label: str
     queue_context: str
     slot_context: str
     premerge_context: str
-    ci_workflow: str
+    pr_workflow: Workflow
     ci_gate: str
     project: dict[str, Any] | None
     config: dict[str, Any] = field(compare=False, repr=False)
@@ -86,10 +89,11 @@ class Settings:
             taken_label=str(labels["taken"]),
             queue_label=str(labels["queued"]),
             failure_label=str(labels["fullFailure"]),
+            runner_failure_label=str(labels["runnerFailure"]),
             queue_context=f"{prefix}/queue",
             slot_context=f"{prefix}/slot",
             premerge_context=f"{prefix}/premerge",
-            ci_workflow=str(ci["workflow"]),
+            pr_workflow=workflows(config)[0],
             ci_gate=str(ci["gateJob"]),
             project=project if isinstance(project, dict) else None,
             config=config,
@@ -102,11 +106,6 @@ class Settings:
     @property
     def name(self) -> str:
         return self.repository.split("/", 1)[1]
-
-    @property
-    def workflow_file(self) -> str:
-        """The CI workflow's file name, as the Actions REST API addresses it."""
-        return PurePosixPath(self.ci_workflow).name
 
     def lane_field(self) -> tuple[str, str, dict[str, str]]:
         """Project id, Status field id and lane-to-option ids; an incomplete record is unavailable, not guessed."""
@@ -158,6 +157,8 @@ class Issue:
     labels: frozenset[str]
     lane: str | None
     blocked_by: tuple[int, ...] = ()
+    reason: str | None = None  # lower-case native close reason: completed, not_planned, duplicate or reopened
+    has_item: bool = True  # an item in the configured Project exists, with or without a Status
 
 
 @dataclass(frozen=True)
@@ -209,6 +210,27 @@ class Run:
     gate: str | None = None
     pr: int | None = None
     created_at: str = ""
+    attempt: int = 1
+
+
+@dataclass(frozen=True)
+class Job:
+    """One job of one run attempt; `runner` is empty while no runner has claimed it."""
+
+    name: str
+    status: str
+    conclusion: str | None
+    runner: str
+    labels: frozenset[str]
+    created_at: str
+
+
+@dataclass(frozen=True)
+class Runner:
+    """A self-hosted runner registered to the repository: its labels and whether it is online."""
+
+    labels: frozenset[str]
+    online: bool
 
 
 @dataclass(frozen=True)
@@ -233,6 +255,9 @@ class GitHub(Protocol):
     def runs(self, sha: str) -> list[Run]: ...
     def run(self, run_id: int) -> Run: ...
     def active_runs(self) -> list[Run]: ...
+    def jobs(self, run_id: int, attempt: int) -> list[Job]: ...
+    def runners(self) -> list[Runner]: ...
+    def runner_failures(self) -> list[tuple[int, str]]: ...
     def main_sha(self) -> str: ...  # the configured default branch's head
     def branch_head(self, branch: str) -> str | None: ...
     def commit_tree(self, sha: str) -> str: ...
@@ -248,6 +273,8 @@ class GitHub(Protocol):
     def create_pull(self, branch: str, title: str, body: str) -> Pull: ...
     def set_draft(self, number: int, draft: bool) -> None: ...
     def cancel_run(self, run_id: int) -> None: ...
+    def rerun(self, run_id: int) -> None: ...
+    def create_issue(self, title: str, body: str, label: str) -> int: ...
     def update_branch(self, number: int, expected_head: str) -> str: ...
     def merge(self, number: int, head: str) -> str: ...
     def close_issue(self, number: int) -> None: ...
@@ -379,6 +406,7 @@ class GhClient:
         *,
         method: str | None = None,
         missing_ok: bool = False,
+        forbidden_ok: bool = False,
     ) -> Any:
         verb = method or ("POST" if data is not None else "GET")
         args = ["gh", "api", path, "--include", "--method", verb]
@@ -405,7 +433,7 @@ class GhClient:
                 break
             wait_for_rate_limit(delay)
         if result.returncode:
-            if missing_ok and status == 404:
+            if (missing_ok and status == 404) or (forbidden_ok and status == 403):
                 return None
             if status == 422 and "conflict" in api_error(response, body, result.stderr).lower():
                 raise MergeConflictError(api_error(response, body, result.stderr))
@@ -439,7 +467,8 @@ class GhClient:
         project, status, options = self.settings.lane_field()
         data = self.graphql(
             """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){
-              issue(number:$number){number url title body state labels(first:100){nodes{name} pageInfo{hasNextPage}}
+              issue(number:$number){number url title body state stateReason
+              labels(first:100){nodes{name} pageInfo{hasNextPage}}
               blockedBy(first:100){nodes{number state} pageInfo{hasNextPage}}
               projectItems(first:20){nodes{project{id} fieldValues(first:100){nodes{
               ... on ProjectV2ItemFieldSingleSelectValue{name optionId field{... on ProjectV2SingleSelectField{id}}}}
@@ -464,6 +493,8 @@ class GhClient:
             labels=frozenset(label["name"] for label in item["labels"]["nodes"]),
             lane=lanes[0] if lanes else None,
             blocked_by=tuple(node["number"] for node in item["blockedBy"]["nodes"] if node["state"] == "OPEN"),
+            reason=(item.get("stateReason") or "").lower() or None,
+            has_item=bool(nodes),
         )
 
     def comments(self, number: int) -> list[Comment]:
@@ -578,14 +609,15 @@ class GhClient:
             gate=gate,
             pr=int(pulls[0]["number"]) if len(pulls) == 1 else None,
             created_at=item.get("created_at") or "",
+            attempt=int(item.get("run_attempt") or 1),
         )
 
     def runs(self, sha: str) -> list[Run]:
-        listed = self._pages(
-            f"repos/{self._repo}/actions/workflows/{self.settings.workflow_file}/runs?head_sha={sha}&event=pull_request",
-            "workflow_runs",
-        )
-        return [self._run(item) for item in listed]
+        """PR CI runs of this head under any file of the configured PR workflow. The repository-wide list needs no
+        workflow registered on the default branch, so a run under a renamed file is found before and after the rename
+        merges."""
+        listed = self._pages(f"repos/{self._repo}/actions/runs?head_sha={sha}&event=pull_request", "workflow_runs")
+        return [self._run(item) for item in listed if self.settings.pr_workflow.owns(item.get("path"))]
 
     def run(self, run_id: int) -> Run:
         return self._run(self.api(f"repos/{self._repo}/actions/runs/{run_id}"))
@@ -594,13 +626,50 @@ class GhClient:
         """Every unfinished PR CI run, whatever its head, so no run outside the slot goes unseen."""
         runs: dict[int, Run] = {}
         for state in ("requested", "waiting", "pending", "queued", "in_progress"):
-            listed = self._pages(
-                f"repos/{self._repo}/actions/workflows/{self.settings.workflow_file}/runs"
-                f"?event=pull_request&status={state}",
-                "workflow_runs",
-            )
-            runs.update({int(item["id"]): self._run(item) for item in listed})
+            listed = self._pages(f"repos/{self._repo}/actions/runs?event=pull_request&status={state}", "workflow_runs")
+            owned = [item for item in listed if self.settings.pr_workflow.owns(item.get("path"))]
+            runs.update({int(item["id"]): self._run(item) for item in owned})
         return list(runs.values())
+
+    def jobs(self, run_id: int, attempt: int) -> list[Job]:
+        listed = self._pages(f"repos/{self._repo}/actions/runs/{run_id}/attempts/{attempt}/jobs", "jobs")
+        return [
+            Job(
+                name=item["name"],
+                status=item["status"],
+                conclusion=item.get("conclusion"),
+                runner=item.get("runner_name") or "",
+                labels=frozenset(item.get("labels") or ()),
+                created_at=item.get("created_at") or "",
+            )
+            for item in listed
+        ]
+
+    def runners(self) -> list[Runner]:
+        """Every self-hosted runner registered to this repository. An account that may not list them (403) or a
+        repository without the endpoint (404) reads as none registered, so no cancellation is taken for an outage."""
+        found: list[Runner] = []
+        page = 1
+        while True:
+            response = self.api(
+                f"repos/{self._repo}/actions/runners?per_page=100&page={page}", missing_ok=True, forbidden_ok=True
+            )
+            if response is None:
+                return []
+            batch = response["runners"]
+            found.extend(
+                Runner(frozenset(label["name"] for label in item.get("labels") or ()), item.get("status") == "online")
+                for item in batch
+            )
+            if len(batch) < 100:
+                return found
+            page += 1
+
+    def runner_failures(self) -> list[tuple[int, str]]:
+        """Open runner-failure issues, oldest first, with their bodies."""
+        label = urllib.parse.quote(self.settings.runner_failure_label, safe="")
+        listed = self._pages(f"repos/{self._repo}/issues?state=open&labels={label}")
+        return sorted((int(item["number"]), item.get("body") or "") for item in listed if "pull_request" not in item)
 
     def main_sha(self) -> str:
         return str(self.api(f"repos/{self._repo}/git/ref/heads/{self.settings.default_branch}")["object"]["sha"])
@@ -750,6 +819,14 @@ class GhClient:
 
     def cancel_run(self, run_id: int) -> None:
         self.api(f"repos/{self._repo}/actions/runs/{run_id}/cancel", {})
+
+    def rerun(self, run_id: int) -> None:
+        """`gh run rerun`: every job of the same run again, as its next attempt."""
+        self.api(f"repos/{self._repo}/actions/runs/{run_id}/rerun", {})
+
+    def create_issue(self, title: str, body: str, label: str) -> int:
+        item = self.api(f"repos/{self._repo}/issues", {"title": title, "body": body, "labels": [label]})
+        return int(item["number"])
 
     def update_branch(self, number: int, expected_head: str) -> str:
         self.api(

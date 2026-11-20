@@ -24,10 +24,10 @@ HOOK_MARKER = "agentic-sdlc-clean-hook"
 # Managed files are replaced on every apply; seeded files are written only when absent.
 SEEDED = (
     KIT / "config.json",
-    Path(".github/workflows/ci.yml"),
-    Path(".github/workflows/full-ci.yml"),
-    Path(".github/workflows/full-ci-failure.yml"),
-    Path(".github/workflows/bless.yml"),
+    Path(".github/workflows/pr-merge.yml"),
+    Path(".github/workflows/preview-release.yml"),
+    Path(".github/workflows/preview-release-check.yml"),
+    Path(".github/workflows/preview-release-bless.yml"),
     Path(".github/ISSUE_TEMPLATE/work.yml"),
     Path(".github/pull_request_template.md"),
     Path(".github/copilot/settings.json"),
@@ -39,9 +39,22 @@ RETIRED = (
 )
 # Seeded workflows earlier versions installed; they are yours, so upgrades only point them out.
 SUPERSEDED = {
-    Path(".github/workflows/nightly.yml"): ".github/workflows/full-ci.yml",
-    Path(".github/workflows/release.yml"): ".github/workflows/bless.yml",
+    Path(".github/workflows/nightly.yml"): ".github/workflows/preview-release.yml",
+    Path(".github/workflows/release.yml"): ".github/workflows/preview-release-bless.yml",
 }
+# Seeded workflows earlier kit versions installed under another name. On upgrade, while the earlier file exists, the
+# new one is not seeded (both copies would run); the earlier file stays configured until you rename it yourself.
+RENAMED = {
+    Path(".github/workflows/pr-merge.yml"): Path(".github/workflows/ci.yml"),
+    Path(".github/workflows/preview-release.yml"): Path(".github/workflows/full-ci.yml"),
+    Path(".github/workflows/preview-release-check.yml"): Path(".github/workflows/full-ci-failure.yml"),
+    Path(".github/workflows/preview-release-bless.yml"): Path(".github/workflows/bless.yml"),
+}
+PR_MERGE = Path(".github/workflows/pr-merge.yml")
+PREVIEW_RELEASE = Path(".github/workflows/preview-release.yml")
+PREVIEW_CHECK = Path(".github/workflows/preview-release-check.yml")
+# Seeded only with --dependency-upkeep: the report-only Renovate dashboard (see docs/dependencies.md).
+UPKEEP = (Path(".github/workflows/dependency-dashboard.yml"), Path(".github/renovate.json"))
 
 
 DEFAULT_LABELS = {
@@ -51,12 +64,12 @@ DEFAULT_LABELS = {
     "queued": "queued-for-ci",
     "fullFailure": "ci-full-failure",
 }
-# The delivery engine validates the PR CI run name, and full CI calls ci.yml with a `suites` input.
+# The delivery engine validates the PR CI run name, and the preview release calls the PR merge workflow with `suites`.
 CI_RUN_NAME = "format('#{0} · PR {1} · {2}/{3}'"
 
 
 def ci_problems(text: str) -> list[str]:
-    """What an existing ci.yml lacks for this kit version; empty when it is compatible."""
+    """What an existing PR merge workflow lacks for this kit version; empty when it is compatible."""
     problems = []
     if "sdlc_ci.py aggregate" not in text:
         problems.append("the agentic-sdlc CI gate job")
@@ -162,7 +175,7 @@ def detect_tests(target: Path) -> tuple[str, str, str]:
     makefile = target / "Makefile"
     if makefile.is_file() and re.search(r"(?m)^test\s*:", makefile.read_text(encoding="utf-8", errors="replace")):
         return "make", "", "make test"
-    placeholder = 'echo "Set the test command in .github/workflows/ci.yml (job: test)" && exit 1'
+    placeholder = 'echo "Set the test command in .github/workflows/pr-merge.yml (job: test)" && exit 1'
     return "none", "", placeholder
 
 
@@ -188,7 +201,35 @@ def upsert_block(existing: str, block: str) -> str:
     return existing[:begin] + block.rstrip("\n") + existing[end + len(BLOCK_END) :]
 
 
-def plan_files(target: Path, values: dict[str, str]) -> list[dict[str, Any]]:
+def kept_workflows(target: Path) -> dict[Path, Path]:
+    """Each renamed workflow's file on disk after this apply: the earlier name when an upgrade keeps it."""
+    upgrading = (target / KIT / "VERSION").exists()
+    return {
+        new: earlier if upgrading and not (target / new).exists() and (target / earlier).exists() else new
+        for new, earlier in RENAMED.items()
+    }
+
+
+def display_name(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    match = re.search(r"(?m)^name:\s*[\"']?(.+?)[\"']?\s*$", path.read_text(encoding="utf-8"))
+    return match[1] if match else None
+
+
+def link_workflows(path: Path, content: str, target: Path, kept: dict[Path, Path]) -> str:
+    """Point a newly seeded workflow at the files an upgrade kept, so the set still calls and triggers each other."""
+    pr_merge, preview = kept[PR_MERGE], kept[PREVIEW_RELEASE]
+    if path == PREVIEW_RELEASE and pr_merge != PR_MERGE:
+        content = content.replace(f"uses: ./{PR_MERGE}", f"uses: ./{pr_merge}")
+    if path == PREVIEW_CHECK and preview != PREVIEW_RELEASE:
+        name = display_name(target / preview)
+        if name:
+            content = content.replace('workflows: ["Preview Release"]', f"workflows: [{json.dumps(name)}]")
+    return content
+
+
+def plan_files(target: Path, values: dict[str, str], *, upkeep: bool = False) -> list[dict[str, Any]]:
     actions: list[dict[str, Any]] = []
     version = str(plugin_manifest().get("version", "0.0.0")) + "\n"
     managed = [(path, (TEMPLATE / path).read_text(encoding="utf-8")) for path in MANAGED]
@@ -203,22 +244,41 @@ def plan_files(target: Path, values: dict[str, str]) -> list[dict[str, Any]]:
         else:
             state = "unchanged"
         actions.append({"path": str(path), "kind": "managed", "action": state, "content": content, "exec": executable})
+    kept = kept_workflows(target)
     for path in SEEDED:
-        current = target / path
-        content = render((TEMPLATE / path).read_text(encoding="utf-8"), values)
+        content = link_workflows(path, render((TEMPLATE / path).read_text(encoding="utf-8"), values), target, kept)
+        shown = kept.get(path, path)
+        renamed = shown != path
+        current = target / shown
         state = "keep" if current.exists() else "create"
-        action: dict[str, Any] = {"path": str(path), "kind": "seeded", "action": state, "content": content}
-        problems = ci_problems(current.read_text(encoding="utf-8")) if state == "keep" and path.name == "ci.yml" else []
+        action: dict[str, Any] = {"path": str(shown), "kind": "seeded", "action": state, "content": content}
+        notes = []
+        problems = ci_problems(current.read_text(encoding="utf-8")) if state == "keep" and path == PR_MERGE else []
         if problems:
-            action["note"] = f"existing ci.yml lacks {'; '.join(problems)}: copy them from the template"
+            notes.append(f"existing {shown.name} lacks {'; '.join(problems)}: copy them from the template")
+        if renamed:
+            notes.append(
+                f"the kit now names this workflow {path.name}; keep {shown.name}, or rename it and its references "
+                "together with ci.workflow/ci.fullWorkflow in config.json (see docs/ci.md, Renaming a workflow)"
+            )
+        if notes:
+            action["note"] = "; ".join(notes)
         if state == "keep" and path.name == "config.json":
             existing = json.loads(current.read_text(encoding="utf-8"))
             if not (existing.get("delivery") or {}).get("trustedAuthors"):
-                action["note"] = (
+                notes.append(
                     "config.json has no delivery.trustedAuthors: add the gh logins that run the lifecycle CLIs "
                     "(otherwise only the repository owner is trusted)"
                 )
+            if upkeep and not (existing.get("dependencyUpkeep") or {}).get("enabled"):
+                notes.append("set dependencyUpkeep.enabled to true in config.json to opt into dependency upkeep")
+            if notes:
+                action["note"] = "; ".join(notes)
         actions.append(action)
+    for path in UPKEEP if upkeep else ():
+        state = "keep" if (target / path).exists() else "create"
+        content = render((TEMPLATE / path).read_text(encoding="utf-8"), values)
+        actions.append({"path": str(path), "kind": "seeded", "action": state, "content": content})
     for path in RETIRED:
         if (target / path).exists():
             actions.append({"path": str(path), "kind": "retired", "action": "remove", "content": ""})
@@ -248,7 +308,7 @@ def apply_files(target: Path, actions: list[dict[str, Any]]) -> None:
             path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
-def files(target: Path, *, apply: bool, branch: str | None, test_command: str | None) -> int:
+def files(target: Path, *, apply: bool, branch: str | None, test_command: str | None, upkeep: bool = False) -> int:
     root = check_target(target)
     kind, setup, command = detect_tests(root)
     values = {
@@ -258,8 +318,9 @@ def files(target: Path, *, apply: bool, branch: str | None, test_command: str | 
         "TEST_SETUP": setup,
         # A JSON string is a valid YAML double-quoted scalar, so any command renders safely.
         "TEST_COMMAND": json.dumps(test_command or command),
+        "DEPENDENCY_UPKEEP": "true" if upkeep else "false",
     }
-    actions = plan_files(root, values)
+    actions = plan_files(root, values, upkeep=upkeep)
     if apply:
         apply_files(root, actions)
     for action in actions:
@@ -324,8 +385,8 @@ def doctor(target: Path) -> int:
         or (root / path).read_text(encoding="utf-8") != (TEMPLATE / path).read_text(encoding="utf-8")
     ]
     checks.append(("managed-files", not stale, "current" if not stale else f"differ: {', '.join(stale)}"))
-    ci = root / ".github/workflows/ci.yml"
-    problems = ci_problems(ci.read_text(encoding="utf-8")) if ci.exists() else ["the whole workflow"]
+    ci = root / str((config.get("ci") or {}).get("workflow") or PR_MERGE)
+    problems = ci_problems(ci.read_text(encoding="utf-8")) if ci.is_file() else ["the whole workflow"]
     checks.append(("ci-workflow", not problems, "compatible" if not problems else f"lacks {'; '.join(problems)}"))
     authors = (config.get("delivery") or {}).get("trustedAuthors") or []
     checks.append(
@@ -335,6 +396,15 @@ def doctor(target: Path) -> int:
             ", ".join(authors) if authors else "delivery.trustedAuthors is empty: add the gh logins that run the CLIs",
         )
     )
+    if (config.get("dependencyUpkeep") or {}).get("enabled"):
+        missing = [str(path) for path in UPKEEP if not (root / path).is_file()]
+        checks.append(
+            (
+                "dependency-upkeep",
+                not missing,
+                "dashboard seeded" if not missing else f"enabled but missing {', '.join(missing)}",
+            )
+        )
     instructions = root / INSTRUCTIONS
     block = instructions.exists() and BLOCK_BEGIN in instructions.read_text(encoding="utf-8")
     checks.append(("instructions", block, "managed block present" if block else "block missing"))
@@ -376,10 +446,21 @@ def main(argv: list[str] | None = None) -> int:
         if name == "files":
             command.add_argument("--default-branch")
             command.add_argument("--test-command")
+            command.add_argument(
+                "--dependency-upkeep",
+                action="store_true",
+                help="Opt into dependency upkeep: seed the report-only dependency dashboard and enable it in config",
+            )
     args = parser.parse_args(argv)
     try:
         if args.command == "files":
-            return files(args.target, apply=args.apply, branch=args.default_branch, test_command=args.test_command)
+            return files(
+                args.target,
+                apply=args.apply,
+                branch=args.default_branch,
+                test_command=args.test_command,
+                upkeep=args.dependency_upkeep,
+            )
         if args.command == "git-hook":
             return git_hook(args.target, apply=args.apply)
         return doctor(args.target)

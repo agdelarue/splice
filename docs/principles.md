@@ -19,8 +19,8 @@ ended turn does not release it.
 
 | Role | May | May not |
 |---|---|---|
-| Human | Decide intent, approve scope, answer native questions and permissions, accept outcomes that need a human decision. | Be answered for by an agent. |
-| Project Assistant | Own contracts: write, validate, record approval, dispatch Leads, amend, shelve; relay outcomes. | Touch delivery code, branches, PRs, CI or the queue; steer a running Lead. |
+| Human | Decide intent, approve scope, give the go for each dispatch, answer native questions and permissions, accept outcomes that need a human decision. | Be answered for by an agent, or have a question taken as a decision. |
+| Project Assistant | Own contracts: write, validate, record approval, dispatch Leads on the human's go, amend, withdraw, shelve; relay outcomes; archive finished Lead chats. | Touch delivery code, branches, PRs, CI or the queue; steer a running Lead beyond asking it to pause; delete a chat. |
 | Delivery Lead | Own one issue: implement, prove every criterion, submit proven work, pause on problems, complete evidence-only work. | Edit contracts, create issues, start Leads; promote, merge or release PRs. |
 | Queue step (code) | Everything inside Merging: the CI turn, the current default branch, premerge, merge, release. | Approve contracts, rework code, make human decisions. |
 
@@ -42,8 +42,19 @@ Delivery is supervised by a human through the Project Assistant. Every Lead runs
 human can open, inspect and answer in. Questions and permissions stay in the owning conversation, and nothing
 answers them automatically. There is no background scheduler or unattended launcher.
 
-The Project Assistant stays available to the human at all times. It uses no sub-agents, does bounded checks
-itself in short steps, and turns bigger exploratory work into an issue for a Lead.
+The human decides what starts. Approval and Ready select work; each dispatch still needs the human's explicit go
+for that issue, in the current conversation. Re-discussing an issue stops it first (the Lead pauses, or the
+dispatch or amendment is held), and questions are never taken as decisions. The only exceptions are urgent,
+pre-reviewed contracts: the full-run failure fix and, with dependency upkeep, malware and actively exploited
+security fixes, each reported to the human when dispatched.
+
+The Project Assistant stays available to the human at all times. It uses no sub-agents, never waits on long tasks
+(no watch commands, sleeps or poll loops), does bounded checks itself in short steps, and turns bigger exploratory
+work or monitoring into an issue for a Lead.
+
+Outcomes come back. Each Lead reports pauses and completion to its originating Assistant and records the report;
+until then, the issue's status carries a flag that never expires. Only then does the Lead mark its chat done, and
+the Assistant archive it.
 
 ## 5. Evidence before conclusions
 
@@ -63,8 +74,9 @@ confidence never replaces an oracle, and an oracle is never weakened to pass the
 
 Repository changes reach the default branch only through the delivery queue: one PR in CI at a time, a fast gate
 the diff selects, one stable `CI gate` check and a premerge that proves the green run tested the current default
-branch. Full CI on the default branch runs every suite and tags each green commit as a preview; a release blesses a
-preview without rerunning tests.
+branch. Full runs on the default branch run every suite and tag each green commit as a preview; a release blesses a
+preview without rerunning tests. Infrastructure trouble is not a code failure: a run cancelled because self-hosted
+runners were offline keeps its turn and is rerun.
 
 ## 8. Intent has a home
 

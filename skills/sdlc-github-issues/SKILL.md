@@ -77,6 +77,30 @@ AC-3 | required | human: product owner | sample export | explicit approval | ans
 - An agentic verdict never overrides a failed hard gate or a missing human decision. The builder never judges its
   own work.
 
+## Close without delivery
+
+Closing as duplicate or not planned never counts as completion. Do it in one pass, never waiting for the original:
+
+1. Close it now: `gh issue close N --duplicate-of M`, or `gh issue close N --reason "not planned"`.
+2. Set the milestone: a duplicate takes the original's (`gh issue view M --json milestone`); a not-planned issue
+   keeps the release it was planned for, if any. This records release membership, not completion.
+3. Remove its item from the delivery Project (`project.number` and `project.owner` in
+   `.github/agentic-sdlc/config.json`), leaving no card:
+
+```bash
+gh issue view N --json projectItems   # find the item in the delivery Project
+gh project item-list NUMBER --owner OWNER --format json --jq '.items[] | select(.content.number == N) | .id'
+gh project item-delete NUMBER --owner OWNER --id ITEM_ID
+```
+
+`status` then reports the terminal `Closed, not delivered` state; a remaining card reports `undelivered-card`.
+
+## Notification issues
+
+`ci-runner-failure` issues, and the dependency dashboard when the repository opted into dependency upkeep, are
+notifications, not contracts: no lane, no contract, no `agent-*` label; never approved or dispatched. The Project
+Assistant triages them and writes an ordinary contract when a repository change is needed.
+
 ## Issue Hygiene
 
 Issue comments are limited to lifecycle checkpoints, contract amendments, decisions and blockers. Timing, queue

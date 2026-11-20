@@ -35,7 +35,7 @@ def test_apply_installs_rendered_kit_and_is_idempotent(repo: Path, capsys: pytes
     assert (kit / "VERSION").read_text().strip() == json.loads((install.PLUGIN_ROOT / "plugin.json").read_text())[
         "version"
     ]
-    ci = (repo / ".github/workflows/ci.yml").read_text()
+    ci = (repo / ".github/workflows/pr-merge.yml").read_text()
     assert "branches: [main]" in ci and 'run: "make test"' in ci and "{{" not in ci.replace("${{", "")
     config = json.loads((kit / "config.json").read_text())
     assert config["defaultBranch"] == "main"
@@ -54,12 +54,12 @@ def test_existing_files_are_kept_and_instructions_block_upserted(
 ) -> None:
     workflows = repo / ".github/workflows"
     workflows.mkdir(parents=True)
-    (workflows / "ci.yml").write_text("name: Existing\n")
+    (workflows / "pr-merge.yml").write_text("name: Existing\n")
     (repo / ".github/copilot-instructions.md").write_text("# House rules\n\nBe kind.\n")
     records = run(repo, capsys, "--apply")
-    ci = next(r for r in records if r.get("path") == ".github/workflows/ci.yml")
+    ci = next(r for r in records if r.get("path") == ".github/workflows/pr-merge.yml")
     assert ci["action"] == "keep" and "the agentic-sdlc CI gate job" in ci["note"]
-    assert (workflows / "ci.yml").read_text() == "name: Existing\n"
+    assert (workflows / "pr-merge.yml").read_text() == "name: Existing\n"
     text = (repo / ".github/copilot-instructions.md").read_text()
     assert text.startswith("# House rules\n\nBe kind.\n\n<!-- agentic-sdlc:begin")
     assert text.endswith("<!-- agentic-sdlc:end -->\n")
@@ -151,13 +151,13 @@ def test_rendered_yaml_templates_parse_for_any_command(
 ) -> None:
     extra = ("--test-command", command) if command else ()
     run(repo, capsys, "--apply", *extra)
-    workflow = yaml.safe_load((repo / ".github/workflows/ci.yml").read_text())
+    workflow = yaml.safe_load((repo / ".github/workflows/pr-merge.yml").read_text())
     step = workflow["jobs"]["test"]["steps"][-1]["run"]
-    assert step == (command or 'echo "Set the test command in .github/workflows/ci.yml (job: test)" && exit 1')
+    assert step == (command or 'echo "Set the test command in .github/workflows/pr-merge.yml (job: test)" && exit 1')
     for path in (
-        ".github/workflows/full-ci.yml",
-        ".github/workflows/full-ci-failure.yml",
-        ".github/workflows/bless.yml",
+        ".github/workflows/preview-release.yml",
+        ".github/workflows/preview-release-check.yml",
+        ".github/workflows/preview-release-bless.yml",
         ".github/ISSUE_TEMPLATE/work.yml",
     ):
         assert yaml.safe_load((repo / path).read_text())
@@ -177,7 +177,7 @@ def test_upgrade_removes_retired_scripts_and_flags_superseded_workflows(
     assert retired["action"] == "remove" and retired["applied"]
     assert not (scripts / "sdlc_contract.py").exists()
     superseded = next(r for r in records if r.get("path") == ".github/workflows/nightly.yml")
-    assert superseded["action"] == "keep" and "full-ci.yml" in superseded["note"]
+    assert superseded["action"] == "keep" and "preview-release.yml" in superseded["note"]
     assert (workflows / "nightly.yml").exists()
 
 
@@ -201,12 +201,82 @@ def test_upgrade_flags_an_incompatible_ci_workflow_and_missing_trusted_authors(
     kit = repo / ".github/agentic-sdlc"
     kit.mkdir(parents=True)
     (kit / "config.json").write_text('{"schemaVersion": 1, "labels": {"nightlyFailure": "nightly-ci-failure"}}\n')
+    (kit / "VERSION").write_text("0.4.0\n")
     records = run(repo, capsys)
     ci = next(r for r in records if r.get("path") == ".github/workflows/ci.yml")
     assert "run-name" in ci["note"] and "suites" in ci["note"] and "CI gate job" not in ci["note"]
+    assert "pr-merge.yml" in ci["note"]
     config = next(r for r in records if r.get("path") == ".github/agentic-sdlc/config.json")
     assert "trustedAuthors" in config["note"]
 
 
 def test_template_ci_workflow_is_compatible() -> None:
-    assert install.ci_problems((TEMPLATE / ".github/workflows/ci.yml").read_text()) == []
+    assert install.ci_problems((TEMPLATE / ".github/workflows/pr-merge.yml").read_text()) == []
+
+
+def test_upgrade_keeps_earlier_workflow_names_instead_of_seeding_duplicates(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    workflows = repo / ".github/workflows"
+    workflows.mkdir(parents=True)
+    for earlier in install.RENAMED.values():
+        (repo / earlier).write_text("name: Earlier\n")
+    kit = repo / ".github/agentic-sdlc"
+    kit.mkdir(parents=True)
+    (kit / "VERSION").write_text("0.4.0\n")
+    records = run(repo, capsys, "--apply")
+    for new, earlier in install.RENAMED.items():
+        assert not (repo / new).exists()
+        record = next(r for r in records if r.get("path") == str(earlier))
+        assert record["action"] == "keep" and new.name in record["note"]
+
+
+def test_fresh_install_seeds_new_workflow_names_beside_unrelated_ones(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    workflows = repo / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "ci.yml").write_text("name: Their CI\n")
+    run(repo, capsys, "--apply")
+    assert (workflows / "pr-merge.yml").is_file() and (workflows / "ci.yml").read_text() == "name: Their CI\n"
+
+
+def test_dependency_upkeep_is_opt_in(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    run(repo, capsys, "--apply")
+    assert not (repo / ".github/renovate.json").exists()
+    assert json.loads((repo / ".github/agentic-sdlc/config.json").read_text())["dependencyUpkeep"] == {"enabled": False}
+    records = run(repo, capsys, "--apply", "--dependency-upkeep")
+    config = next(r for r in records if r.get("path") == ".github/agentic-sdlc/config.json")
+    assert "dependencyUpkeep.enabled" in config["note"]
+    assert json.loads((repo / ".github/renovate.json").read_text())["dependencyDashboardApproval"] is True
+    assert yaml.safe_load((repo / ".github/workflows/dependency-dashboard.yml").read_text())["permissions"] == {
+        "contents": "read"
+    }
+
+
+def test_upgrade_links_new_workflows_to_the_kept_earlier_ones(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    workflows = repo / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "ci.yml").write_text("name: CI\n")
+    (workflows / "full-ci.yml").write_text("name: Full CI\n")
+    kit = repo / ".github/agentic-sdlc"
+    kit.mkdir(parents=True)
+    (kit / "VERSION").write_text("0.4.0\n")
+    run(repo, capsys, "--apply")
+    check = yaml.safe_load((workflows / "preview-release-check.yml").read_text())
+    assert check[True]["workflow_run"]["workflows"] == ["Full CI"]
+    assert not (workflows / "preview-release.yml").exists()
+
+
+def test_upgrade_from_a_nightly_kit_calls_the_kept_pr_workflow(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    workflows = repo / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "ci.yml").write_text("name: CI\n")
+    (workflows / "nightly.yml").write_text("name: Nightly\n")
+    kit = repo / ".github/agentic-sdlc"
+    kit.mkdir(parents=True)
+    (kit / "VERSION").write_text("0.1.0\n")
+    run(repo, capsys, "--apply")
+    assert not (workflows / "pr-merge.yml").exists()
+    preview = yaml.safe_load((workflows / "preview-release.yml").read_text())
+    assert preview["jobs"]["validate"]["uses"] == "./.github/workflows/ci.yml"

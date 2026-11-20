@@ -144,7 +144,7 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 |---|---|
 | **GitHub is the record** | Work survives closed chats, context limits and restarts. Anyone can see it. |
 | **One owner per issue** | Clear accountability. No two agents editing the same thing. |
-| **You stay in control** | Decisions come to you. Nothing approves or answers on your behalf. |
+| **You stay in control** | Nothing starts without your go. Decisions come to you; nothing approves or answers on your behalf. |
 | **Done is gated** | "Finished" means proven. You stop re-checking agent claims. |
 | **GitHub enforces integration** | `main` stays green because a required check guards it, not good intentions. |
 | **Evidence over narrative** | You get links to proof, not confident summaries. |
@@ -202,10 +202,10 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 | Stage | Who | What happens |
 |---|---|---|
 | **Contract** | Assistant + you | Framed, written as an issue contract, validated; your approval recorded on its exact revision |
-| **Dispatch** | Assistant | Reserved; a Lead starts in its own chat and worktree, bound to the issue |
+| **Dispatch** | Assistant, on your go | Reserved; a Lead starts in its own chat and worktree, bound to the issue |
 | **Build** | Lead | Implements, then records proof of every required criterion |
 | **Integrate** | Code | Queue step: one PR in CI, premerge against current `main`, merge |
-| **Done** | Code + Lead | Issue closed; the Lead reports to the Assistant and renames its chat `DONE #N` |
+| **Done** | Code + Lead | Issue closed; the Lead's report is recorded, its chat renamed `DONE #N` and archived |
 
 ---
 
@@ -322,6 +322,27 @@ AC-3 | required | human: product owner
 
 <p class="kicker">Process</p>
 
+<style scoped>table { font-size: 21px; }</style>
+
+## Nothing starts without your go
+
+| Rule | What it prevents |
+|---|---|
+| **Approve ≠ start.** Approval says the contract is right; your **go** per issue says spend agent time on it now | A backlog you approved launching all at once; parallel cost you didn't choose |
+| **Re-discussing an issue pauses it first.** The Lead pauses, or the dispatch is held, until you confirm | A Lead building on a premise you're questioning |
+| **Questions aren't decisions.** Thinking aloud gets answers, never actions | Work triggered by a passing thought |
+| **Reports are tracked.** Every pause and completion is flagged until the Lead's report is recorded | Outcomes lost in a chat you never opened |
+
+<div class="why">
+
+**Why it matters**: a fast assistant is only useful if it never **runs ahead of you**. You can approve a backlog, think out loud, change your mind (`withdraw`), and still decide exactly what runs. Only urgent, pre-reviewed fixes (a broken `main`, an actively exploited vulnerability) start on pickup, and you're told each time.
+
+</div>
+
+---
+
+<p class="kicker">Process</p>
+
 ## Parallel work, single-file CI, run by code
 
 ![diagram](deck/diagrams/06-integration.svg)
@@ -333,6 +354,7 @@ AC-3 | required | human: product owner
 - Once queued, **code owns the rest**: promotion, CI, premerge, merge, release. No Lead ever holds the line.
 - Only proven work enters: a **stamp written by `queue`** authorizes a PR; a hand-added label is removed.
 - A red run is **released back to its Lead** and the next PR starts at once. Waiting PRs use no runners.
+- An **offline runner isn't a code failure**: the PR keeps its turn, reruns when runners return, and you get one notification issue.
 
 </div>
 
@@ -369,9 +391,10 @@ AC-3 | required | human: product owner
 
 **Why it matters**
 - Finished worktrees and branches **disappear on their own**. Nothing unmerged, uncommitted or still open is ever deleted.
-- **Full CI on `main`** runs every suite and tags each green commit as a preview; blessing one releases it without rerunning tests.
+- **Full runs on `main`** test every suite and tag each green commit as a preview; blessing one releases it without rerunning tests.
 - A full-run failure **files a fix contract**; two failures in a row **freeze ordinary merges** until it is fixed.
-- Finished Lead chats are renamed **`DONE #N`**, so you know which ones to delete.
+- Finished Lead chats are **archived into Done** once their report is recorded; you delete them when you choose.
+- Optional **dependency upkeep**: alerts and a report-only dashboard become ordinary contracts, never bot PRs.
 
 </div>
 
@@ -379,16 +402,16 @@ AC-3 | required | human: product owner
 
 <p class="kicker">In action</p>
 
-## One request takes two moments of your time
+## One request, a few moments of your time
 
 ![diagram](deck/diagrams/07-one-request.svg)
 
 <div class="why">
 
 **Why it matters**
-- You **ask** and you **approve**. Branching, building, testing, CI, merging and reporting are handled.
+- You **ask**, **approve** and **say go**. Branching, building, testing, CI, merging and reporting are handled.
 - The issue keeps a **clean record**: the contract, your decisions, the final evidence.
-- The Lead's chat keeps the play-by-play, and is renamed `DONE #42` when you can delete it.
+- The Lead's chat keeps the play-by-play; once its report is recorded it is archived into Done for you to delete.
 
 </div>
 
@@ -417,7 +440,7 @@ AC-3 | required | human: product owner
 
 1. **Install the plugin**: *Chat: Install Plugin from Source* → `agdelarue/agentic-sdlc`
 2. **Set up your repository**: ask the Project Assistant *"Set up agentic delivery in this repository."* Every step is previewed before anything changes.
-3. **Ask for your first change**: approve the contract, follow the Lead link, read the report.
+3. **Ask for your first change**: approve the contract, say go, follow the Lead link, read the report.
 
 <div class="why">
 

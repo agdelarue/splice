@@ -93,6 +93,7 @@ LEAD_COMMANDS = [
     ("pause", "pause", ["--reason", "r", "--next-actor", ASSISTANT_LINK]),
     ("resume", "resume", ["--contract", "sha256:" + "0" * 64]),
     ("complete", "complete", ["--contract", "sha256:" + "0" * 64]),
+    ("report", "report", ["--message", ASSISTANT_LINK + "?message=m"]),
 ]
 ASSISTANT_COMMANDS = [
     ("validate", "validate", []),
@@ -100,6 +101,8 @@ ASSISTANT_COMMANDS = [
     ("dispatch", "dispatch", []),
     ("amend", "amend", ["--body", "{plan}", "--contract", "c", "--approval", APPROVAL]),
     ("shelve", "shelve", ["--source", APPROVAL]),
+    ("withdraw", "withdraw", ["--source", APPROVAL]),
+    ("ack", "ack", ["--source", "Lead chat deleted"]),
 ]
 
 

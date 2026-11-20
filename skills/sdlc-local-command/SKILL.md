@@ -10,6 +10,12 @@ description: "Use before running local shell commands, builds, tests or OS-sensi
 - Verify the executing shell before shell-specific syntax (`ps -p "$$" -o comm=`); `$SHELL` alone is not proof.
 - Prefer repository entrypoints (Make targets, package scripts, documented task runners) over hand-rolled
   commands, and run them from the repository root. Verify a test path exists before running it.
+- Run tests only through their repository entrypoint, as written: no hand-rolled test-runner invocations, wrapper
+  scripts or loops for repetition.
+- Never start a dev server, desktop app or headed browser outside an entrypoint that defines it; in a linked
+  worktree, use headless test targets only. The human's desktop is not a test surface. Before running a command
+  that starts a server or app, check what it launches; if the only way forward needs a visible UI, pause and ask.
+- Read source or build output from files and test artifacts (traces, source maps), not from a running dev server.
 - Never install packages ad hoc. Change the dependency manifest and use the repository's setup command.
 - No privilege escalation or password prompts: never use `sudo`, `su`, `doas` or another identity, and never ask
   the human for a password, token or key. Missing authentication is a blocker to report.

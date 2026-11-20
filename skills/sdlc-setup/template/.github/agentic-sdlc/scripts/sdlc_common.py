@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,9 @@ DEFAULTS: dict[str, Any] = {
         "taken": "agent-taken",
         "queued": "queued-for-ci",
         "fullFailure": "ci-full-failure",
+        "runnerFailure": "ci-runner-failure",
+        "dependencies": "dependencies",
+        "security": "security",
     },
     "project": None,
     "delivery": {
@@ -33,9 +37,14 @@ DEFAULTS: dict[str, Any] = {
         # Commit status contexts: <prefix>/queue, <prefix>/slot, <prefix>/premerge.
         "statusPrefix": "agentic-sdlc/delivery",
     },
+    # Opt-in security and upgrade tracks the Project Assistant runs (docs/dependencies.md in the plugin).
+    "dependencyUpkeep": {"enabled": False},
     "ci": {
-        "workflow": ".github/workflows/ci.yml",
-        "fullWorkflow": ".github/workflows/full-ci.yml",
+        "workflow": ".github/workflows/pr-merge.yml",
+        "fullWorkflow": ".github/workflows/preview-release.yml",
+        # Other files recognized as the same workflow while it is renamed (see Workflow); empty otherwise.
+        "workflowAliases": [],
+        "fullWorkflowAliases": [],
         "gateJob": "CI gate",
         "alwaysJobs": ["scope"],
         "suites": {"checks": ["test"]},
@@ -54,6 +63,39 @@ DEFAULTS: dict[str, Any] = {
 
 class BlockedError(RuntimeError):
     """A precondition failed; nothing was changed on the caller's behalf beyond what is reported."""
+
+
+@dataclass(frozen=True)
+class Workflow:
+    """A delivery workflow's identity: its current file plus the files a rename still recognizes as the same workflow.
+
+    Renaming a workflow file takes three steps: list the new path in the aliases (announce), rename the file and swap
+    the configured path with that alias (rename), then drop the old path once no run under it matters (retire).
+    """
+
+    path: str
+    aliases: tuple[str, ...] = ()
+
+    @property
+    def file(self) -> str:
+        return self.path.rsplit("/", 1)[-1]
+
+    @property
+    def paths(self) -> frozenset[str]:
+        return frozenset((self.path, *self.aliases))
+
+    def owns(self, path: object) -> bool:
+        """Whether a run's `path` (optionally suffixed `@ref`) belongs to this workflow."""
+        return isinstance(path, str) and path.split("@", 1)[0] in self.paths
+
+
+def workflows(config: dict[str, Any]) -> tuple[Workflow, Workflow]:
+    """The PR merge workflow and the full (preview release) workflow, as configured."""
+    ci = config["ci"]
+    return (
+        Workflow(str(ci["workflow"]), tuple(str(path) for path in ci.get("workflowAliases") or ())),
+        Workflow(str(ci["fullWorkflow"]), tuple(str(path) for path in ci.get("fullWorkflowAliases") or ())),
+    )
 
 
 def git(*args: str, cwd: Path | None = None) -> str:

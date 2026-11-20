@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Prepare GitHub for agentic-sdlc: agent labels, a Project with the six delivery lanes, and a default-branch
-ruleset requiring the CI gate. Every subcommand previews unless --apply."""
+"""Prepare GitHub for agentic-sdlc: agent labels, a Project with the six delivery lanes, a default-branch ruleset
+requiring the CI gate and, for dependency upkeep, Dependabot alerts. Every subcommand previews unless --apply."""
 
 from __future__ import annotations
 
@@ -20,12 +20,20 @@ LANES = (
     ("Merging", "PURPLE", "PR open: CI, repair, merge"),
     ("Completed", "GREEN", "Outcome and required gates verified"),
 )
+# Config key: (default name, color, description).
 LABELS = {
-    "intake": ("ededed", "New work contract awaiting Project Assistant intake"),
-    "ready": ("0e8a16", "Approved and selected for agent delivery"),
-    "taken": ("fbca04", "Reserved: a Delivery Lead was or is being started"),
-    "queued": ("1d76db", "Proven PR in the delivery queue; only the queue step adds or removes it"),
-    "fullFailure": ("b60205", "Full CI failed on the default branch; contract for the fix"),
+    "intake": ("agent-intake", "ededed", "New work contract awaiting Project Assistant intake"),
+    "ready": ("agent-ready", "0e8a16", "Approved and selected for agent delivery"),
+    "taken": ("agent-taken", "fbca04", "Reserved: a Delivery Lead was or is being started"),
+    "queued": ("queued-for-ci", "1d76db", "Proven PR in the delivery queue; only the queue step adds or removes it"),
+    "fullFailure": ("ci-full-failure", "b60205", "Full CI failed on the default branch; contract for the fix"),
+    "runnerFailure": (
+        "ci-runner-failure",
+        "d93f0b",
+        "Self-hosted CI runners offline; a notification for the Project Assistant, not a contract",
+    ),
+    "dependencies": ("dependencies", "0366d6", "Dependency security or upgrade work"),
+    "security": ("security", "b60205", "Security fix with a handling deadline"),
 }
 RULESET_NAME = "agentic-sdlc default branch"
 GITHUB_ACTIONS_APP_ID = 15368
@@ -72,12 +80,22 @@ def labels(target: Path, *, apply: bool) -> int:
     repo = repo_of(target)
     names = load_config(target).get("labels", {})
     existing = {label["name"] for label in gh("label", "list", "--repo", repo, "--limit", "200", "--json", "name")}
-    for key, (color, description) in LABELS.items():
-        name = names.get(key, {"queued": "queued-for-ci", "fullFailure": "ci-full-failure"}.get(key, f"agent-{key}"))
+    for key, (default, color, description) in LABELS.items():
+        name = names.get(key, default)
         action = "update" if name in existing else "create"
         if apply:
             gh("label", "create", name, "--repo", repo, "--color", color, "--description", description, "--force")
         print(json.dumps({"label": name, "action": action, "applied": apply}))
+    return 0
+
+
+def alerts(target: Path, *, apply: bool) -> int:
+    """Dependency upkeep detection: Dependabot alerts on, its automatic fix PRs off (fixes arrive as contracts)."""
+    repo = repo_of(target)
+    if apply:
+        gh("api", f"repos/{repo}/vulnerability-alerts", "--method", "PUT")
+        gh("api", f"repos/{repo}/automated-security-fixes", "--method", "DELETE")
+    print(json.dumps({"dependabotAlerts": "enable", "automatedSecurityFixes": "disable", "applied": apply}))
     return 0
 
 
@@ -227,7 +245,7 @@ def ruleset(target: Path, *, apply: bool) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("labels", "project", "ruleset"):
+    for name in ("labels", "project", "ruleset", "alerts"):
         command = sub.add_parser(name)
         command.add_argument("--target", type=Path, default=Path.cwd())
         command.add_argument("--apply", action="store_true")
@@ -250,6 +268,8 @@ def main(argv: list[str] | None = None) -> int:
                 replace=args.replace_status_options,
                 new=args.new,
             )
+        if args.command == "alerts":
+            return alerts(target, apply=args.apply)
         return ruleset(target, apply=args.apply)
     except (SetupError, OSError, ValueError, KeyError) as error:
         print(json.dumps({"error": str(error)}))

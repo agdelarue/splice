@@ -1,9 +1,9 @@
-name: Report full CI failure
+name: Preview Release Check
 # A reporter that cannot file fails its own run with an error annotation naming the unreported full run.
 
 on:
   workflow_run:
-    workflows: ["Full CI"]
+    workflows: ["Preview Release"]
     types: [completed]
     branches: [{{DEFAULT_BRANCH}}]
 

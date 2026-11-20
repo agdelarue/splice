@@ -2,9 +2,10 @@ flowchart LR
     L["Lead: queue<br/>proven head"] --> P["Code: promote<br/>oldest first"] --> G{"CI gate"}
     G -->|"green"| M["Premerge →<br/>merge → close"]
     G -->|"red"| F["Release to Lead,<br/>promote next"]
+    G -->|"runners offline"| K["Keep the turn,<br/>rerun"]
     classDef ok fill:#eef7ee,stroke:#3c8d40
     classDef rework fill:#fdf3e1,stroke:#c99a1a
     classDef code fill:#f1ecfb,stroke:#7a5bc7
     class M ok
-    class F rework
+    class F,K rework
     class P code

@@ -9,8 +9,10 @@ from typing import Any
 
 import pytest
 
+import sdlc_clean
 from conftest import run_git
-from sdlc_clean import LOCK_NAME, Issue, PullRequest, Sweep, done_reason
+from delivery import lifecycle
+from sdlc_clean import LOCK_NAME, GhClient, Issue, PullRequest, Sweep, done_reason
 from sdlc_common import DEFAULTS
 
 REPO = "octo/app"
@@ -25,6 +27,8 @@ class FakeGitHub:
         self.pulls = pulls or {}
         self.known = issues or {}
         self.contained: set[tuple[str, str]] = set()
+        self.unreported: set[int] = set()
+        self.trusted: list[frozenset[str]] = []
 
     def protected_patterns(self) -> tuple[str, ...]:
         return ("main",)
@@ -37,6 +41,10 @@ class FakeGitHub:
 
     def contains(self, ancestor: str, descendant: str) -> bool:
         return (ancestor, descendant) in self.contained
+
+    def completion_unreported(self, number: int, trusted: frozenset[str]) -> bool:
+        self.trusted.append(trusted)
+        return number in self.unreported
 
 
 def worktree(repo: Path, branch: str = "agents/issue-7", *, push: bool = True) -> tuple[Path, str]:
@@ -277,3 +285,88 @@ def test_local_commits_not_in_the_merged_pr_are_retained(repo: Path) -> None:
     _, records = sweep(repo, github, apply=True)
     assert by_branch(records, "agents/issue-7")["reason"] == "local branch tip differs from the merged PR head"
     assert path.is_dir()
+
+
+def test_a_done_target_is_retained_until_its_completion_is_reported(repo: Path) -> None:
+    path, tip = worktree(repo)
+    run_git(repo, "config", "branch.agents/issue-7.agentic-sdlc-issue", "7")
+    github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(),))]})
+    github.unreported = {7}
+    _, records = sweep(repo, github, apply=True)
+    record = by_branch(records, "agents/issue-7")
+    assert record["result"] == "skipped" and record["reason"].startswith("completion-unreported: #7")
+    assert path.is_dir() and run_git(repo, "config", "branch.agents/issue-7.agentic-sdlc-issue") == "7"
+    assert records[-1]["retire-lead-chats"] == [] and github.trusted == [frozenset({"octo"})]
+    github.unreported = set()
+    _, records = sweep(repo, github, apply=True)
+    assert by_branch(records, "agents/issue-7")["result"] == "removed" and not path.exists()
+
+
+REVISION = "sha256:" + "0" * 64
+LEAD = "agent-host-session://lead/7"
+ASSISTANT = "agent-host-session://assistant"
+
+
+def comment(number: int, data: dict[str, Any], author: str = "octo") -> dict[str, Any]:
+    return {
+        "id": number,
+        "html_url": f"https://github.com/{REPO}/issues/7#issuecomment-{number}",
+        "body": lifecycle.format_record(data),
+        "user": {"login": author},
+        "created_at": "2026-11-09T00:00:00Z",
+    }
+
+
+def delivered(assistant: str | None, *settled: str) -> list[dict[str, Any]]:
+    """A dispatch receipt (with or without an Assistant destination, as an earlier kit recorded it), an acceptance
+    and optional settling records, as the engine writes them."""
+
+    operations = iter(range(1, 10))
+
+    def record(kind: str, actor: str, source: str, target: str, **fields: Any) -> dict[str, Any]:
+        return lifecycle.new_record(
+            kind,
+            issue=7,
+            actor=actor,
+            owner=LEAD,
+            contract=REVISION,
+            source=source,
+            target=target,
+            operation=f"00000000-0000-0000-0000-{next(operations):012d}",
+            **fields,
+        )
+
+    dispatch = {"phase": "receipt", "revision": REVISION, "binding": {"branch": "agents/issue-7", "worktree": "/w"}}
+    if assistant is not None:
+        dispatch["assistant"] = assistant
+    acceptance = record(
+        "acceptance", "lead", "Running", "Completed", criteria=[], ci=None, premerge=None, integration=None
+    )
+    comments = [
+        comment(1, record("dispatch", "assistant", "Ready", "Ready", dispatch=dispatch)),
+        comment(2, acceptance),
+    ]
+    event = comments[1]["html_url"]
+    for kind in settled:
+        message = f"{assistant}?message=m"
+        report = {"event": event, "flag": "completion-unreported", "assistant": assistant, "message": message}
+        author = "someone" if kind == "untrusted-report" else "octo"
+        comments.append(comment(3, record("report", "lead", "Completed", "Completed", report=report), author))
+    return comments
+
+
+@pytest.mark.parametrize(
+    ("assistant", "settled", "held"),
+    [
+        (ASSISTANT, (), True),
+        (ASSISTANT, ("report",), False),
+        (ASSISTANT, ("untrusted-report",), True),
+        (None, (), False),  # completed under an earlier kit: no destination, never held
+    ],
+)
+def test_client_reads_unreported_completions_with_the_engines_records(
+    monkeypatch: pytest.MonkeyPatch, assistant: str | None, settled: tuple[str, ...], held: bool
+) -> None:
+    comments = delivered(assistant, *settled)
+    monkeypatch.setattr(sdlc_clean.Gh, "comments", lambda _self, number: comments if number == 7 else [])
+    assert GhClient(REPO, None).completion_unreported(7, frozenset({"octo"})) is held

@@ -196,3 +196,6 @@ issues and passive grouping parents can be Ready. Blocked issues do not dispatch
 accepted, and grouping parents never dispatch. A predecessor is accepted only when its contracted result has
 current gate evidence and, for repository changes, a PR merged to the default branch. An issue closed as
 duplicate or not planned does not satisfy a dependency.
+
+Ready is not a start signal: each dispatch still needs the human's explicit go for that issue. Before dispatch,
+`withdraw` returns Ready work to Not ready and voids its approval; re-entry needs a new `approve`.

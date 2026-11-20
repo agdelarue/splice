@@ -3,9 +3,19 @@
 The kit uses ordinary GitHub Actions with no custom actions or external services. It works on any runner: the
 templates default to `runs-on: ubuntu-latest`; change `runs-on` to use self-hosted or larger runners.
 
+Four seeded workflows, plus one optional:
+
+| Workflow | File | Does |
+|---|---|---|
+| PR Merge | `pr-merge.yml` | The PR fast gate: `CI scope` → selected suites → `CI gate`; also called by Preview Release on an exact commit |
+| Preview Release | `preview-release.yml` | Full runs of the default branch head; tags green commits as previews |
+| Preview Release Check | `preview-release-check.yml` | Files or updates the failure contract when a full run fails |
+| Preview Release Bless | `preview-release-bless.yml` | Releases a qualifying preview, without rerunning tests |
+| Dependency Dashboard (optional) | `dependency-dashboard.yml` | Report-only Renovate dashboard for [dependency upkeep](dependencies.md) |
+
 Two kinds of validation, each with one job:
 
-| | PR fast gate | Full CI |
+| | PR fast gate | Full run |
 |---|---|---|
 | Runs on | One promoted PR at a time | The default branch head, at most once per interval |
 | Runs | The fast suites the PR's diff selects | Every suite, including full-only ones |
@@ -35,10 +45,18 @@ flowchart LR
 | Settlement | Green: premerge checks the exact head, base, contract revision and run subject, then merges and closes the issue. Red, cancelled, a conflict, a premerge refusal or a pause: the PR is released to Running with the evidence, and the next PR is promoted in the same step. |
 | Proof | Proof binds to the PR's own diff. A clean merge of the default branch keeps it valid; only fresh CI is needed. |
 | Freeze | With an open full-CI failure issue and two consecutive failed full runs, the latest after the issue, ordinary promotions freeze; failure fixes proceed. |
-| Waiting | Progress happens on the next CLI command or `watch`. An absent run is pending, not failed; offline runners pause the line. No stuck-PR timer. |
+| Waiting | Progress happens on the next CLI command or `watch`. An absent run is pending, not failed. No stuck-PR timer. |
+| Runner outage | Self-hosted runners only. When the holder's run was cancelled with every cancelled job unclaimed, and the repository's registered runners for those labels are all offline, the step keeps the slot, reruns the same run (it starts when a runner returns) and comments once per attempt on the open `ci-runner-failure` issue, or opens one. `status` and `watch` report `ci-host-offline`. Jobs on GitHub-hosted labels never match, so their cancellations release as usual. |
 
 The PR CI run name records the tested subject: `#<issue> · PR <pr> · <full head sha>/<full base sha>`, with the
 issue taken from the head branch, which `queue` names exactly after the issue number.
+
+### Why serialize CI when Leads work in parallel?
+
+Leads build and prove in parallel; only the final check is serialized. Each PR is tested on top of the current
+default branch, so a green run is proof of what will actually merge. Parallel PR runs would race: each merge makes
+the others' results stale, and their runs get cancelled or rerun mid-flight. One slot means no wasted runs, no
+merge skew, and a red run that clearly belongs to one PR.
 
 ## PR fast gate
 
@@ -66,8 +84,10 @@ the gate's name stays stable. No label, comment or agent decision can waive it.
 
 ```json
 "ci": {
-  "workflow": ".github/workflows/ci.yml",
-  "fullWorkflow": ".github/workflows/full-ci.yml",
+  "workflow": ".github/workflows/pr-merge.yml",
+  "fullWorkflow": ".github/workflows/preview-release.yml",
+  "workflowAliases": [],
+  "fullWorkflowAliases": [],
   "gateJob": "CI gate",
   "alwaysJobs": ["scope"],
   "suites": {"lint": ["lint"], "unit": ["test"], "e2e": ["e2e"], "scale": ["load-test"]},
@@ -82,6 +102,8 @@ the gate's name stays stable. No label, comment or agent decision can waive it.
 }
 ```
 
+- `workflow`, `fullWorkflow`: the PR Merge and Preview Release files the queue, freeze, schedule, tagging and
+  bless recognize. `*Aliases` lists other files that count as the same workflow during a rename.
 - `suites`: suite name → workflow job ids. Every job must also be in the gate's `needs`.
 - `fullOnlySuites`: slow suites that run only in full CI, never in the PR fast gate.
 - `areas`: area → suites. `"*"` means every PR suite.
@@ -89,18 +111,32 @@ the gate's name stays stable. No label, comment or agent decision can waive it.
   path (`*` crosses directories), anything else is an exact path.
 - An unmapped path or an empty diff selects **every** PR suite. Only mapped paths can narrow CI.
 
-To add a suite: add the job to `ci.yml` with its `if:` condition, add it to the gate's `needs`, and add it to
+To add a suite: add the job to `pr-merge.yml` with its `if:` condition, add it to the gate's `needs`, and add it to
 `suites` and the relevant `areas`.
 
-## Full CI and previews
+## Renaming a workflow
 
-`full-ci.yml` validates the default branch head with every suite and tags each green commit as a preview.
+Runs are recognized by file path, so a rename takes three steps, each merged through the queue:
+
+| Step | Change | Why |
+|---|---|---|
+| 1. Announce | Add the new path to `workflowAliases` (or `fullWorkflowAliases`) | Runs under the new file are recognized as soon as the rename merges |
+| 2. Rename | `git mv` the file, update `name:` and references to it (Preview Release calls PR Merge; Preview Release Check triggers on Preview Release's display name), and swap `workflow` with the alias | The queue keeps recognizing the in-flight PR runs under both names |
+| 3. Retire | Remove the old path from the aliases | Once no PR run under the old file is unfinished; for Preview Release, once every preview made under it is released or no longer wanted |
+
+Upgrading a repository installed with an earlier kit keeps its earlier names (`ci.yml`, `full-ci.yml`,
+`full-ci-failure.yml`, `bless.yml`) working: `config.json` still points to them and the new names are not seeded
+beside them. Rename them with these steps when convenient.
+
+## Full runs and previews
+
+`preview-release.yml` validates the default branch head with every suite and tags each green commit as a preview.
 
 ```mermaid
 flowchart LR
     T["Push to default branch<br/>or hourly tick"] --> S{"Untested head,<br/>interval elapsed?"}
     S -->|"no"| X["Skip"]
-    S -->|"yes"| V["ci.yml on the exact<br/>commit, every suite"]
+    S -->|"yes"| V["PR Merge on the exact<br/>commit, every suite"]
     V -->|"green"| P["Tag v X.Y.Z-preview.N"]
     V -->|"red"| F["File or update the<br/>failure contract"]
 ```
@@ -116,23 +152,25 @@ flowchart LR
 
 ## Releases: bless a preview
 
-`bless.yml` (manual dispatch) releases a preview without running tests. It refuses unless that preview's own full
-run passed every suite, full-only ones included, and names the newest preview that qualifies instead. It tags the
-exact commit `vX.Y.Z` and publishes a GitHub Release with generated notes. An existing tag is never moved.
+`preview-release-bless.yml` (manual dispatch) releases a preview without running tests. It refuses unless that
+preview's own full run passed every suite, full-only ones included, and names the newest preview that qualifies
+instead. It tags the exact commit `vX.Y.Z` and publishes a GitHub Release with generated notes. An existing tag is
+never moved.
 
 ```bash
-gh workflow run bless.yml -f preview=v1.4.0-preview.3 -f bump=minor
+gh workflow run preview-release-bless.yml -f preview=v1.4.0-preview.3 -f bump=minor
 ```
 
 Creating a tag on a commit whose workflow files differ from every branch tip needs a token with `workflows`
 permission. Set the `AGENTIC_SDLC_RELEASE_TOKEN` secret (a fine-grained token or app token with contents and workflows write,
 and actions read) if the default `GITHUB_TOKEN` is refused; the workflows fall back to `GITHUB_TOKEN` otherwise.
 
-## Full CI failures
+## Full-run failures
 
-`full-ci-failure.yml` runs when a push or scheduled full run fails (never on success, skip or cancellation). It
+`preview-release-check.yml` runs when a push or scheduled full run fails (never on success, skip or cancellation). It
 comments on the open `ci-full-failure` issue, or files one from the reviewed contract template
 `.github/agentic-sdlc/full-ci-failure.md`, with the run link, tested commit, the range since the newest preview,
-failed jobs and candidate commits. It is the only automated contract writer; the Project Assistant validates,
-approves and dispatches it like any other contract. A PR that closes it gets queue priority, and two consecutive
+failed jobs and candidate commits. It is the only automated contract writer, and the filed contract passes the
+same validation as any other. The Project Assistant dispatches it on pickup, without waiting for a per-issue go,
+and reports each dispatch to you; amending it needs your go. A PR that closes it gets queue priority, and two consecutive
 failed full runs freeze ordinary promotions until it is fixed.

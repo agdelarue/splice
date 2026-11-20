@@ -50,12 +50,16 @@ from delivery.lifecycle import (
     find_operation,
     finish,
     format_record,
+    holder_run,
+    host_offline,
     incomplete,
     label_step,
     lane_step,
     lead_observe,
     new_record,
     observe,
+    offline_report,
+    outage_since,
     result,
     role_context,
     run_steps,
@@ -63,12 +67,14 @@ from delivery.lifecycle import (
     status_json,
     status_step,
     transported,
+    with_final_action,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
 LOCK_NAME = "agentic-sdlc-delivery-queue.lock"
+OUTAGE_MARKER = "<!-- agentic-sdlc-delivery:runner-outage -->"
 # `watch` polls the holder's run every 30 s (at most 120 reads an hour, 2.4% of the 5,000/hour REST budget) and runs
 # the next step after at most 300 s even if the run is unchanged, bounding how long a pause request or main movement
 # waits for reconciliation. Both provisional.
@@ -124,6 +130,7 @@ class QueueStep:
     now: Callable[[], str] = utc_now
     actions: list[str] = field(default_factory=list)
     holder: dict[str, int | None] | None = None
+    waiting: dict[str, Any] | None = None
 
     @property
     def settings(self) -> Settings:
@@ -177,13 +184,57 @@ class QueueStep:
     def ci_run(self, view: View) -> Run | None:
         """The holder's authorized run: the newest exact-head PR CI run created at or after its slot reservation."""
         slot = view.statuses.get(self.settings.slot_context)
-        since = slot.created_at if slot is not None else ""
-        runs = [
-            run
-            for run in self.gh.runs(view.pull.head_sha)
-            if run.event == "pull_request" and run.path == self.settings.ci_workflow and run.created_at >= since
-        ]
-        return max(runs, key=lambda run: run.id) if runs else None
+        return holder_run(self.gh.runs(view.pull.head_sha), slot, self.settings.pr_workflow)
+
+    def outage(self, view: View, run: Run) -> bool:
+        """Runner host outage: a cancelled run whose cancelled jobs no runner claimed, and that only registered
+        self-hosted runners, all offline, can take, keeps its slot; report the attempt once, then rerun the same run.
+        Every decision is read from GitHub."""
+        chain = outage_since(self.gh, run.id, run.attempt)
+        if chain is None:
+            return False
+        offline = offline_report(run, *chain)
+        self.report_outage(view, run, offline)
+        self.gh.rerun(run.id)
+        if self.gh.run(run.id).attempt <= run.attempt:
+            raise UnavailableError(f"CI run {run.url} rerun is not yet observed")
+        self.actions.append(f"rerun CI run {run.id} for PR #{view.number}: no online runner for {offline['labels']}")
+        self.waiting = offline
+        return True
+
+    def report_outage(self, view: View, run: Run, report: dict[str, Any]) -> None:
+        """Comment once for this cancelled attempt on the open runner-failure issue (an outage one first), or open
+        one carrying the outage marker; a repeated step finds the attempt marker and writes nothing."""
+        marker = f"<!-- ci-host-offline run={run.id} attempt={run.attempt} -->"
+        trusted = self.settings.trusted_authors
+
+        def unreported() -> list[tuple[int, str]] | None:
+            issues = self.gh.runner_failures()
+            for number, body in issues:
+                comments = self.gh.comments(number)
+                if marker in body or any(marker in c.body for c in comments if c.author in trusted):
+                    return None
+            return issues
+
+        issues = unreported()
+        if issues is None:
+            return
+        labels = ", ".join(report["labels"])
+        text = (
+            f"{marker}\nCI run {run.url} (attempt {run.attempt}) for PR #{view.number} was cancelled before any runner "
+            f"claimed its jobs, and no online runner has the labels {labels}; jobs have waited since "
+            f"{report['since']}. The queue step keeps the PR's CI slot and reruns the same run, whose jobs start "
+            "when the runner host is back.\n"
+        )
+        outage = [number for number, body in issues if OUTAGE_MARKER in body]
+        if issues:
+            self.gh.comment((outage or [issues[0][0]])[0], text)
+        else:
+            title = f"CI runner host offline: no online runner for {labels}"
+            self.gh.create_issue(title, f"{OUTAGE_MARKER}\n{text}", self.settings.runner_failure_label)
+        if unreported() is not None:
+            raise UnavailableError(f"the outage report for CI run {run.id} attempt {run.attempt} is not yet readable")
+        self.actions.append(f"report runner host outage for CI run {run.id} attempt {run.attempt}")
 
     # Writes --------------------------------------------------------------------------------------------------
 
@@ -452,6 +503,9 @@ class QueueStep:
         run = self.ci_run(view)
         self.holder = {"pr": view.number, "run": None if run is None else run.id}
         if run is None or run.status != "completed":
+            self.waiting = host_offline(self.gh, run)
+            return True
+        if run.conclusion == "cancelled" and self.outage(view, run):
             return True
         if run.conclusion != "success" or run.gate != "success":
             self.release(view, "ci-not-passed", f"CI run {run.url} concluded {run.conclusion}")
@@ -579,7 +633,8 @@ class QueueStep:
         ]
         candidates.sort(key=lambda view: (not self.failure_fix(view, failures), view.pull.created_at, view.number))
         if occupied:
-            return self.report("ci", main, holder=self.holder)
+            extra = {} if self.waiting is None else {"waiting": self.waiting}
+            return self.report("ci", main, holder=self.holder, **extra)
         for view in candidates:
             if freeze is not None and not self.failure_fix(view, failures):
                 continue
@@ -657,9 +712,10 @@ def run_command(
     step: Callable[[Context], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Role CLI entry: `status` is read-only and `watch` runs its own steps; every other command
-    proves its role context, runs exactly one queue step, then performs its action and reports the step."""
+    proves its role context, runs exactly one queue step, then performs its action and reports the step. A Lead
+    result observing Completed carries `final_action`; an Assistant result carries `archive_chat` once reported."""
     if command in {"status", "watch"}:
-        return execute(ctx, command, body)
+        return with_final_action(execute(ctx, command, body), ctx.role)
     try:
         role_context(ctx)
     except RefusalError as refusal:
@@ -670,7 +726,7 @@ def run_command(
             refusal={"code": refusal.code, "reason": refusal.reason, "retryable": refusal.retryable},
         )
     outcome = (step or local_step)(ctx)
-    return {**execute(ctx, command, body), "queue_step": outcome}
+    return with_final_action({**execute(ctx, command, body), "queue_step": outcome}, ctx.role)
 
 
 def wait_for_holder(
@@ -695,10 +751,12 @@ def watch(
     ctx: Context, *, sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic
 ) -> dict[str, Any]:
     """`lead.py watch`: queue steps until this issue's PR is merged (Completed) or released (Running or Needs input),
-    or a merge freeze holds it, waiting between steps on the holder's exact CI run with bounded polls."""
+    or a merge freeze holds it, or it holds the slot while the runner host is offline (`ci-host-offline`), waiting
+    between steps on the holder's exact CI run with bounded polls."""
     observed, _owner, _branch = lead_observe(ctx)
     if observed.issue.lane != MERGING:
         raise RefusalError("illegal-transition", f"watch requires Merging; observed {observed.issue.lane}")
+    pr = None if observed.pr is None else observed.pr.number
     steps = 0
     failures = 0
     changed = False
@@ -713,4 +771,8 @@ def watch(
         lane = observe(ctx.gh, ctx.issue).issue.lane
         if lane != MERGING or (outcome["ok"] and outcome["state"] == "frozen"):
             return {**finish(ctx, "watch", None, changed), "queue_step": outcome, "queue_steps": steps}
+        if outcome["ok"] and outcome.get("waiting") and (outcome.get("holder") or {}).get("pr") == pr:
+            # Runner host outage: the slot is kept and the rerun starts when the host returns; no Lead command applies.
+            value = finish(ctx, "watch", None, changed, waiting=outcome["waiting"])
+            return {**value, "queue_step": outcome, "queue_steps": steps}
         wait_for_holder(ctx, outcome, sleep, clock)
