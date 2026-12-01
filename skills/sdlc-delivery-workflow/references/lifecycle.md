@@ -10,46 +10,51 @@ The six lanes of the GitHub Project Status field are the lifecycle. PR existence
 |---|---|---|
 | Not ready → Ready | `approve` | Assistant |
 | Ready → Ready (no prior approval, owner or reservation) | `approve` | Assistant |
-| Ready → Running | `start` | Lead |
-| Ready → Not ready (no reservation or owner; voids the approval) | `withdraw` | Assistant |
+| Ready → Running | `start --token T` (binds the Lead's worktree, acknowledges the revision) | Lead |
 | Running → Merging | `queue` | Lead |
 | Merging → Running | `release` | Queue step |
 | Merging → Completed | `merge` | Queue step |
 | Running → Completed | `complete` (evidence only) | Lead |
 | Running → Needs input | `pause` | Lead |
 | Needs input → Running | `resume` | Same Lead |
-| Needs input → Not ready | `shelve` | Assistant |
+| Needs input or Ready (unstarted) → Not ready | `shelve` (voids reservation, token and approval) | Assistant |
 
-No-transition commands: Assistant `validate`, `dispatch`, `amend`, `ack --source EXPLANATION`; Lead `proof-plan`
-(a plan, or `--results` verdicts), `watch` and `report --message LINK`; both `status`; queue step `promote`. `pause` in Merging records a request: the next queue
-step releases the PR to Running, then applies Needs input. Contracts change only in Not ready or Needs input.
+No-transition commands: Assistant `validate` (writes nothing), `dispatch --assistant LINK` / `--lead LINK`, `amend`,
+`ack --source EXPLANATION`; Lead `proof --results FILE`, `report --body FILE`, `close --learnings FILE --report
+FILE` and `watch`; both `status`; queue step `promote`. `pause` in Merging records a request: the next queue step
+releases the PR to Running, then applies Needs input. Contracts change only in Not ready or Needs input.
 
 An issue closed as duplicate or not planned with no item in the delivery Project is `Closed, not delivered`: a
 terminal state that allows only `status` and is never completion. Closed that way but still carrying a card outside
 Completed, it is inconsistent with `undelivered-card`; the repair is removing the item from the Project.
 
-## Reporting
+## Reporting, Chat Names And Closure
 
-Dispatch records the originating Assistant's exact chat (`dispatch --assistant LINK`); Leads report to it.
+Dispatch records the originating Assistant's chat (`dispatch --assistant LINK`); Leads report to it. Reports record
+their content (`report --body FILE`, `resume --answer FILE`); sending the native message is the agent's job.
 
 | Flag | Raised by | Cleared by |
 |---|---|---|
-| `pause-unreported` | A pause naming the recorded Assistant chat as next actor, including a pause request in Merging | Lead `report`, a `resume --answer` referencing a message in that Assistant chat, or Assistant `ack --source` once that Lead no longer owns the issue |
-| `completion-unreported` | Acceptance by merge or evidence-only `complete` | Lead `report`, or Assistant `ack --source` when the Lead cannot report |
+| `pause-unreported` | A pause naming the recorded Assistant chat as next actor, including a pause request in Merging | Lead `report`, or a `resume --answer` |
+| `completion-unreported` | Acceptance by merge or evidence-only `complete` | Lead `close`, or Assistant `ack --source` when the Lead cannot close |
 
-Flags are reporting obligations, not lanes or errors; they never expire, change the queue or clear silently. A Lead
-sees and reports only its own events. The cleanup sweep keeps a completed issue's worktree until its completion is
-reported or acknowledged.
-`report_action` names the oldest pending event, the Assistant chat, the report content and the recording command.
-A message reference is the Assistant chat link plus `message=<messageId>` from the native send tool (`&` after an
-existing query); the engine checks it targets the recorded chat (`invalid-report` otherwise), not that it was
-delivered.
+Flags are reporting obligations, not lanes or errors; they never expire, change the queue or clear silently. The
+cleanup sweep keeps a completed issue's worktree until its `close` or `ack` is recorded (`closure-pending`).
 
-A Lead result observing Completed carries `final_action`: first `send_message` (destination and content), `record`
-(the `report` command) and `then` (report before rename); only once the report or an `ack` is recorded does it
-offer `{"rename_chat": "DONE #<issue>"}`. Once that evidence exists, the Assistant's `status` or `ack` offers
-`{"archive_chat": "<Lead chat>"}` for the dispatch-bound owner only. Code validates references; sending, renaming
-and archiving are host actions the agent performs and never claims without doing.
+`final_action` in a result is a host action the agent performs, never claims without doing:
+
+| Result | `final_action` |
+|---|---|
+| `start`, `resume` | `{"rename_chat": "Lead #N <title>"}` |
+| `report` of a pause | `{"rename_chat": "INPUT #N <title>"}` |
+| Completed, not closed | `close`: the command, a learnings template with its `categories`, and the report shape |
+| `close` | `{"rename_chat": "DONE #N"}`, then `send_message` to the Assistant, last |
+| Assistant `status`/`ack` after `close` or `ack` | `{"archive_chat": "<Lead chat recorded by dispatch --lead>"}` |
+
+**Closure learnings** (`close --learnings FILE`): `{"entries": [{category, what, evidence, cost, fix, fix_owner}]}`,
+each a single line: what cost time or went wrong, its evidence (a command, file or link; no raw logs or secrets),
+measured cost or `unknown`, and a proposed fix with its owning source (skill, instruction, CLI, test, workflow, code).
+An empty list means no learnings. A daily workflow gathers them into one `learnings-digest` issue for the Assistant.
 
 ## The Queue Step
 
@@ -75,7 +80,7 @@ workflow, timer or daemon runs the queue.
 
 | Role | CLI | Context proof |
 |---|---|---|
-| Lead | `.github/agentic-sdlc/scripts/lead.py --issue N <command>` | Registered linked worktree, non-default branch bound by `branch.<branch>.agentic-sdlc-issue=N`, dispatch receipt |
+| Lead | `.github/agentic-sdlc/scripts/lead.py --issue N <command>` | Its own linked worktree, bound by `start --token` (`branch.<branch>.agentic-sdlc-issue=N`) |
 | Assistant | `.github/agentic-sdlc/scripts/assistant.py --issue N <command>` | Primary checkout of this repository |
 | Either, read-only | `.github/agentic-sdlc/scripts/status.py --issue N --role lead\|assistant` | The role's proof |
 | Queue step | `delivery/queue_step.py`, run by the role CLIs | Registered checkout; `gh` authenticated as a trusted author; host lock |
@@ -84,7 +89,10 @@ workflow, timer or daemon runs the queue.
 
 Every CLI prints one JSON object: `schema`, `ok`, `command`, `issue`, `operation`, `state`, `phase`
 (`none`, `queued`, `ci`, `premerge`, `finalizing`), `changed`, `allowed_commands`, `evidence`, `refusal`,
-`queue_step`. `status` adds `consistent`, `discrepancies` and `facts`. Exit 0 = verified success, 2 = refusal,
+`queue_step`, and `flags`, `report_action` and `final_action` where they apply. `status` adds `consistent`,
+`discrepancies` and `facts`; the Lead's `status` also gives `proof_template` (each gate's exact id and subject),
+`local_proof` (advisory commands for the suites its diff selects, from `ci.localCommands`), the PR number and remote
+branch once queued, and `budget` when execution profiles are configured. Exit 0 = verified success, 2 = refusal,
 3 = partial or unavailable (`remaining` lists unfinished writes; retry the same command). Inconsistent state
 allows only `status` and the identified retry.
 
@@ -93,26 +101,32 @@ allows only `status` and the identified retry.
 | Code | Meaning |
 |---|---|
 | `illegal-transition` | The command is not legal from the observed lane |
-| `wrong-context` | Wrong checkout, worktree, branch binding or receipt |
+| `wrong-context` | Wrong checkout, worktree, branch binding or start token; `start` outside a fresh linked worktree |
+| `model-mismatch` | `start` runs on a session model other than the contract's Model, or cannot read it (execution profiles only) |
 | `owner-conflict` | Another owner, reservation or binding exists |
 | `state-unavailable` | A read or write failed or is ambiguous; nothing is assumed |
 | `revision-mismatch` | The exact contract digest differs from the acknowledged or named revision |
 | `approval-missing` | No recorded human or delegated approval source for this digest or decision |
 | `invalid-contract` | The body fails contract validation, or a required gate is workflow-owned |
+| `classification-change` | `approve` refuses an Outcome that differs from the previously approved revision |
+| `evidence-outcome` | `queue` refuses an `evidence` contract; complete it with proof instead |
 | `post-merge-evidence` | A required criterion is provable only after merge |
 | `blocked-dependency` | An open prerequisite blocks the issue |
-| `invalid-plan` | The proof plan or results do not map every required criterion |
+| `invalid-plan` | Proof results name a criterion outside the Gates table, use a subject that differs from its Gates cell, or are malformed |
 | `dirty-worktree` | Uncommitted or unpushed changes |
-| `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue |
-| `proof-missing` | No current plan and passing proof for every required criterion |
+| `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue (a missing `Closes #N` is named) |
+| `proof-missing` | No current passing proof for every required criterion |
 | `proof-stale` | Proof predates the contract revision, or the PR's own diff changed |
 | `reason-missing` | `pause` needs a reason and the accountable next actor |
-| `answer-missing` | `resume` needs the exact answer source |
-| `not-evidence-only` | A PR or own diff exists; repository changes merge through the queue |
+| `answer-missing` | `resume` needs `--answer FILE` with the quoted answer and its source |
+| `not-evidence-only` | A PR or own diff exists, or the Outcome is `pull-request`; repository changes merge through the queue |
 | `unresolved-wait` | An unsettled pause blocks the command |
 | `queue-active` | A queue entry, slot or PR run is still active |
-| `invalid-report` | The message reference does not target the dispatch-recorded Assistant chat, or has no message ID |
-| `report-missing` | No pending pause or completion report to record or acknowledge |
+| `invalid-report` | The report body is empty, unreadable or malformed, or no Assistant destination was recorded |
+| `report-missing` | No report is owed in the current state |
+| `invalid-learnings` | The learnings body is malformed, or differs from learnings already recorded |
+| `budget-reached` | Spend reached the Budget: `pause --budget` instead (execution profiles only) |
+| `budget-unavailable`, `invalid-budget` | The budget pause lacks readable spend or valid estimates |
 
 Queue step release codes: `ci-not-passed`, `proof-stale`, `revision-mismatch`, `premerge-refused`,
 `pause-requested`, `stamp-invalid`, `merge-conflict`, `wrong-head-branch`.
@@ -120,18 +134,20 @@ Queue step release codes: `ci-not-passed`, `proof-stale`, `revision-mismatch`, `
 ## Branch And CI Subject
 
 `queue` pushes `HEAD` to the remote branch named exactly after the issue number `N` and creates or reuses the draft
-PR from it; the local branch name and binding do not change. PR CI run names are
+PR from it; the local branch name and binding do not change, and the local branch tracks `origin/N` so `gh pr view`
+finds the PR. A push is never cut short by a time limit shorter than the repository's pre-push hook; queue
+verifies the remote branch before reporting. PR CI run names are
 `#<issue> · PR <pr> · <full head sha>/<full base sha>`; premerge refuses any other head branch or a mismatched
 subject.
 
 ## Proof
 
-`proof-plan --plan FILE` records, for every required criterion, its evaluator, subject, pass rule and required
-evidence (JSON: `{criteria:[{id,evaluator,subject,pass_rule,evidence_required}], commands:[{command,deadline,deadline_source}]}`).
-`proof-plan --results FILE` records verdicts (`pass`, `fail`, `inconclusive`) with evidence. Only current, readable
-passes for every required criterion allow `queue` or `complete`.
+`proof --results FILE` records each criterion's verdict (`pass`, `fail`, `inconclusive`) with evidence. Copy the
+`proof_template` from `status`: each `subject` must equal its Gates `Subject/inputs` cell verbatim, and `evidence`
+is a list of readable strings. Record any local-proof commands you ran with their pass and fail counts. Only
+current, readable passes for every required criterion allow `queue` or `complete`.
 
-Proof binds to the acknowledged contract, the plan and the PR's own diff (proof base to own tip), not the default
+Proof binds to the acknowledged contract and the PR's own diff (proof base to own tip), not the default
 branch. Clean merges of the default branch keep it valid: the queue step merges and pushes, with no local re-test.
 Own edits, conflict resolutions or contract amendments need new proof of the affected criteria and a new `queue`.
 
@@ -140,8 +156,19 @@ names them. Any check that can only run after merge belongs to a separate eviden
 
 ## Pausing And Escalation
 
-- A contract problem or a human decision: `pause --reason TEXT --next-actor LINK`, notify the originating
-  Assistant with your chat link and record it with `report --message LINK`, then open the native question. Resume
-  with `resume --contract REV --answer LINK`.
+- A contract problem, or a decision outside the contract: `pause --reason TEXT --next-actor ASSISTANT_LINK`, send the
+  Assistant your report with your chat link, record it with `report --body FILE`, and follow the `INPUT #N` rename.
+  Resume with `resume --contract REV --answer FILE` once answered or amended.
+- Budget reached (execution profiles): `pause --budget --completion PCT --remaining-credits N --reason TEXT
+  --next-actor ASSISTANT_LINK` with your best estimates, then report it. Resume only on an amended Budget or the
+  Assistant's answer. Unreadable usage stays null; never estimate spend.
 - A human pause or stop: `pause`, stop your owned local commands and end the turn. Source and remote CI are kept.
 - An ended turn never resets owned work to Ready.
+
+## Execution Profile
+
+Active only when `config.json` sets `executionProfiles`. The contract's Tier fixes your Model; delegate only to
+sub-agents that inherit your model, unless the Native execution policy authorizes a separate model and effort.
+`status` reports `budget`: your cumulative AI credits from your session log, sub-agents included, against the
+Budget. `close` records a `usage` checkpoint (credits, model calls, active and elapsed minutes, rework cycles,
+budget pauses) and mirrors it to the Project's usage fields when they exist.

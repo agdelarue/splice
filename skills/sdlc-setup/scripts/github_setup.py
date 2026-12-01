@@ -34,7 +34,30 @@ LABELS = {
     ),
     "dependencies": ("dependencies", "0366d6", "Dependency security or upgrade work"),
     "security": ("security", "b60205", "Security fix with a handling deadline"),
+    "learningsDigest": (
+        "learnings-digest",
+        "fbca04",
+        "Closure-learnings notification for Project Assistant triage; not a contract",
+    ),
+    "learningsCollected": (
+        "learnings-collected",
+        "c5def5",
+        "Closure learnings already aggregated into a learnings digest",
+    ),
 }
+# Project fields a Lead's usage record mirrors when execution profiles are configured: (name, data type).
+PROFILE_FIELDS = (
+    ("Tier", "SINGLE_SELECT"),
+    ("Model", "TEXT"),
+    ("Effort", "TEXT"),
+    ("Budget", "NUMBER"),
+    ("AI credits used", "NUMBER"),
+    ("Agent-min", "NUMBER"),
+    ("Elapsed min", "NUMBER"),
+    ("Resource coverage", "SINGLE_SELECT"),
+)
+# The usage record's coverage (complete or partial), as the lifecycle writes it to the Project.
+COVERAGE_OPTIONS = ("Complete", "Partial")
 RULESET_NAME = "agentic-sdlc default branch"
 GITHUB_ACTIONS_APP_ID = 15368
 
@@ -100,7 +123,65 @@ def alerts(target: Path, *, apply: bool) -> int:
 
 
 OWNER = """query($login:String!){repositoryOwner(login:$login){__typename id}}"""
-FIELDS = """id number url title field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}"""
+FIELDS = """id number url title field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}
+fields(first:100){nodes{... on ProjectV2FieldCommon{id name dataType} ... on ProjectV2SingleSelectField{options{name}}}
+pageInfo{hasNextPage}}"""
+
+
+def profile_fields(config: dict[str, Any]) -> list[dict[str, Any]]:
+    """The Project fields execution profiles need, with single-select options; none when profiles are off."""
+    profiles = config.get("executionProfiles")
+    if profiles is None:
+        return []
+    tiers = profiles.get("tiers") if isinstance(profiles, dict) else None
+    if not isinstance(tiers, dict) or not tiers:
+        raise SetupError('executionProfiles must be null or {"tiers": {name: {"model": ...}}}')
+    options = {"Tier": [str(name) for name in tiers], "Resource coverage": list(COVERAGE_OPTIONS)}
+    return [
+        {"name": name, "dataType": kind, **({"options": options[name]} if name in options else {})}
+        for name, kind in PROFILE_FIELDS
+    ]
+
+
+def plan_fields(wanted: list[dict[str, Any]], existing: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What to do for each wanted field given the Project's fields: create it, keep it, or report a mismatch (never
+    changed here: replacing options or a type would clear values already set)."""
+    current = {str(field["name"]): field for field in existing if field.get("name")}
+    plan = []
+    for field in wanted:
+        found = current.get(field["name"])
+        if found is None:
+            plan.append({**field, "action": "create"})
+        elif found.get("dataType") != field["dataType"]:
+            note = f"is {found.get('dataType')}, not {field['dataType']}; values of this field are skipped"
+            plan.append({"name": field["name"], "action": "mismatch", "note": note})
+        elif missing := [
+            name for name in field.get("options", []) if name not in {o["name"] for o in found["options"]}
+        ]:
+            note = f"lacks options {', '.join(missing)}; add them in the Project settings"
+            plan.append({"name": field["name"], "action": "mismatch", "note": note})
+        else:
+            plan.append({"name": field["name"], "action": "unchanged"})
+    return plan
+
+
+def ensure_fields(project_id: str, plan: list[dict[str, Any]], *, apply: bool) -> None:
+    """Create the planned missing fields (with --apply) and print one line per field."""
+    for item in plan:
+        if apply and item["action"] == "create":
+            options = [{"name": name, "color": "GRAY", "description": ""} for name in item.get("options", [])]
+            graphql(
+                """mutation($project:ID!,$name:String!,$type:ProjectV2CustomFieldType!,
+                $options:[ProjectV2SingleSelectFieldOptionInput!]){createProjectV2Field(input:{projectId:$project,
+                dataType:$type,name:$name,singleSelectOptions:$options}){
+                projectV2Field{... on ProjectV2FieldCommon{id}}}}""",
+                project=project_id,
+                name=item["name"],
+                type=item["dataType"],
+                options=options or None,
+            )
+        shown = {key: value for key, value in item.items() if key in {"name", "action", "note", "options"}}
+        print(json.dumps({"field": shown.pop("name"), **shown, "applied": apply and item["action"] == "create"}))
 
 
 def _project(login: str, kind: str, number: int) -> dict[str, Any]:
@@ -116,13 +197,22 @@ def _project(login: str, kind: str, number: int) -> dict[str, Any]:
     return dict(project)
 
 
+def existing_fields(project: dict[str, Any]) -> list[dict[str, Any]]:
+    fields = project.get("fields") or {"nodes": [], "pageInfo": {"hasNextPage": False}}
+    if fields["pageInfo"]["hasNextPage"]:
+        raise SetupError("The Project has more than 100 fields; its fields cannot be checked")
+    return [{**node, "options": node.get("options") or []} for node in fields["nodes"] if node.get("name")]
+
+
 def project(target: Path, *, apply: bool, number: int | None, title: str, replace: bool, new: bool = False) -> int:
     repo = repo_of(target)
     login = repo.split("/", 1)[0]
     owner = graphql(OWNER, login=login)["repositoryOwner"]
     repository_id = gh("api", f"repos/{repo}")["node_id"]
     created = False
-    recorded = load_config(target).get("project")
+    settings = load_config(target)
+    recorded = settings.get("project")
+    wanted_fields = profile_fields(settings)
     if number is None and isinstance(recorded, dict) and recorded.get("number"):
         if new:
             print(json.dumps({"project": recorded.get("url"), "action": "replace-recorded", "applied": apply}))
@@ -132,6 +222,7 @@ def project(target: Path, *, apply: bool, number: int | None, title: str, replac
         if not apply:
             print(json.dumps({"project": title, "action": "create", "owner": login, "applied": False}))
             print(json.dumps({"statusOptions": [lane for lane, _, _ in LANES], "action": "set", "applied": False}))
+            ensure_fields("", plan_fields(wanted_fields, []), apply=False)
             return 0
         made = graphql(
             """mutation($owner:ID!,$title:String!,$repo:ID!){createProjectV2(input:{ownerId:$owner,title:$title,
@@ -176,6 +267,7 @@ def project(target: Path, *, apply: bool, number: int | None, title: str, replac
         print(
             json.dumps({"statusOptions": wanted, "action": "set" if names != wanted else "unchanged", "applied": False})
         )
+        ensure_fields(current["id"], plan_fields(wanted_fields, existing_fields(current)), apply=False)
         return 0
     if not created:
         graphql(
@@ -197,6 +289,7 @@ def project(target: Path, *, apply: bool, number: int | None, title: str, replac
     }
     (target / CONFIG).write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"config": str(CONFIG), "action": "project recorded", "applied": True}))
+    ensure_fields(current["id"], plan_fields(wanted_fields, existing_fields(current)), apply=True)
     return 0
 
 

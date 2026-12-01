@@ -13,11 +13,13 @@ from delivery import contract as delivery
 BRANCH = "trunk"
 
 GATE = "AC-1 | required | docs-check | pinned artifact | exit 0 | check run URL"
+SUBJECT = "pinned artifact"
 
 
 def body(*, gates: str = GATE, heading: str = "###") -> str:
     values = {
         "work": "Deliver a synthetic documentation artifact.",
+        "outcome": "pull-request",
         "boundaries": "Documentation only; no real-data access.",
         "verifiable_outcome": "AC-1: valid artifact at the pinned revision.",
         "gates": gates,
@@ -126,14 +128,93 @@ def test_native_and_programmatic_heading_formats_match(heading: str) -> None:
 
 
 def test_canonical_fields_match_native_issue_form() -> None:
+    """The form carries every contract field, required, with the optional execution profile fields after PR target."""
     text = (TEMPLATE / ".github/ISSUE_TEMPLATE/work.yml").read_text()
-    assert tuple(re.findall(r"^    id: (.+)$", text, re.MULTILINE)) == tuple(
-        key for key, _label in delivery.CONTRACT_FIELDS
-    )
-    assert tuple(re.findall(r"^      label: (.+)$", text, re.MULTILINE)) == tuple(
-        label for _key, label in delivery.CONTRACT_FIELDS
-    )
+    split = [key for key, _label in delivery.CONTRACT_FIELDS].index("pr_target") + 1
+    fields = (*delivery.CONTRACT_FIELDS[:split], *delivery.PROFILE_FIELDS, *delivery.CONTRACT_FIELDS[split:])
+    assert tuple(re.findall(r"^    id: (.+)$", text, re.MULTILINE)) == tuple(key for key, _label in fields)
+    assert tuple(re.findall(r"^      label: (.+)$", text, re.MULTILINE)) == tuple(label for _key, label in fields)
     assert text.count("required: true") == len(delivery.CONTRACT_FIELDS)
+    outcome = text.split("id: outcome", 1)[1].split("- type:", 1)[0]
+    assert re.findall(r"^        - (.+)$", outcome, re.MULTILINE) == list(delivery.OUTCOMES)
+
+
+@pytest.mark.parametrize("outcome", ["evidence", "pull-request", "`evidence`"])
+def test_the_outcome_is_evidence_or_pull_request(outcome: str) -> None:
+    contract = delivery.validate_contract(
+        body().replace("### Outcome\npull-request", f"### Outcome\n{outcome}"), BRANCH
+    )
+    assert delivery.declared_outcome(contract) == outcome.strip("`")
+
+
+@pytest.mark.parametrize("outcome", ["both", "pull request", "evidence, pull-request"])
+def test_an_unknown_outcome_is_not_a_contract(outcome: str) -> None:
+    with pytest.raises(delivery.ContractError, match="Unknown Outcome"):
+        delivery.validate_contract(body().replace("### Outcome\npull-request", f"### Outcome\n{outcome}"), BRANCH)
+
+
+PROFILES = {
+    "tiers": {
+        "low": {"model": "model-low", "effort": None, "budget": {"minimum": 25, "maximum": 200}, "use": "wording"},
+        "high": {"model": "model-high", "effort": "high"},
+    }
+}
+
+
+def profiled(tier: str | None, model: str | None, budget: str | None) -> str:
+    values = (("Tier", tier), ("Model", model), ("Budget (AI credits)", budget))
+    extra = "".join(f"### {label}\n{value}\n\n" for label, value in values if value is not None)
+    return body().replace("### Native execution policy", extra + "### Native execution policy")
+
+
+def test_configured_tiers_carry_model_effort_and_budget_range() -> None:
+    known = delivery.tiers(PROFILES)
+    assert known is not None and delivery.tiers(None) is None
+    assert (known["low"].model, known["low"].effort, known["low"].budget_range) == ("model-low", None, (25, 200))
+    assert (known["high"].effort, known["high"].budget_range) == ("high", None)
+
+
+@pytest.mark.parametrize(
+    "profiles",
+    [
+        {},
+        {"tiers": {}},
+        {"tiers": {"low": {"effort": None}}},
+        {"tiers": {"low": {"model": "m", "budget": {"minimum": 0, "maximum": 5}}}},
+        {"tiers": {"low": {"model": "m", "budget": {"minimum": 9, "maximum": 5}}}},
+    ],
+)
+def test_malformed_execution_profiles_are_refused(profiles: object) -> None:
+    with pytest.raises(ValueError, match="executionProfiles"):
+        delivery.tiers(profiles)
+
+
+@pytest.mark.parametrize(
+    ("declared", "reason"),
+    [
+        (("low", "model-low", None), "missing: Budget (AI credits)"),
+        ((None, None, None), "missing: Tier, Model, Budget (AI credits)"),
+        (("low", "model-high", "50"), "Tier low runs on model-low"),
+        (("extreme", "model-low", "50"), "Unknown Tier 'extreme'"),
+        (("low", "model-low", "0"), "positive whole number"),
+        (("low", "model-low", "lots"), "positive whole number"),
+    ],
+)
+def test_a_missing_or_mismatched_profile_is_refused(declared: tuple[str | None, ...], reason: str) -> None:
+    contract = delivery.validate_contract(profiled(*declared), BRANCH)
+    known = delivery.tiers(PROFILES)
+    assert known is not None
+    with pytest.raises(delivery.ContractError, match=re.escape(reason)):
+        delivery.execution_profile(contract, known)
+    assert delivery.declared_profile(contract, known) is None
+
+
+def test_a_profile_outside_the_tier_budget_range_is_still_valid() -> None:
+    known = delivery.tiers(PROFILES)
+    assert known is not None
+    contract = delivery.validate_contract(profiled("low", "`model-low`", "2,000 AI credits"), BRANCH)
+    assert delivery.execution_profile(contract, known) == delivery.ExecutionProfile("low", "model-low", 2000)
+    assert delivery.declared_profile(contract, None) is None
 
 
 @pytest.mark.parametrize("key,label", delivery.CONTRACT_FIELDS)
@@ -317,49 +398,21 @@ def test_invalid_subject_and_verdict_are_explicit_errors() -> None:
         replace(passed(contract), verdict="confidence-high")
 
 
-PLAN_ENTRY = {
-    "id": "AC-1",
-    "evaluator": "docs-check",
-    "subject": "pinned artifact",
-    "pass_rule": "exit 0",
-    "evidence_required": "check run URL",
-}
-
-
-def test_plan_maps_every_required_criterion_and_optional_commands() -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
-    plan = {
-        "criteria": [PLAN_ENTRY],
-        "commands": [{"command": "ruff check", "deadline": "5 min", "deadline_source": "3 runs"}],
-    }
-    assert delivery.plan_problems(contract, plan) == []
-    assert "required but unplanned" in " ".join(delivery.plan_problems(contract, {"criteria": [], "commands": []}))
-    undeclared = dict(PLAN_ENTRY, evaluator="eyeballing")
-    assert "not a declared" in " ".join(delivery.plan_problems(contract, {"criteria": [undeclared], "commands": []}))
-    twice = {"criteria": [PLAN_ENTRY, PLAN_ENTRY], "commands": []}
-    assert "planned twice" in " ".join(delivery.plan_problems(contract, twice))
-    blank = {"criteria": [dict(PLAN_ENTRY, subject=" ")], "commands": []}
-    assert delivery.plan_problems(contract, blank)
-    no_deadline = {"criteria": [PLAN_ENTRY], "commands": [{"command": "ruff check"}]}
-    assert "deadline" in " ".join(delivery.plan_problems(contract, no_deadline))
-    assert delivery.plan_problems(contract, {"criteria": [PLAN_ENTRY]}) == []
-    assert delivery.plan_problems(contract, {"criteria": [PLAN_ENTRY], "commands": "ruff check"})
-
-
 @pytest.mark.parametrize(
     ("entry", "problem"),
     [
-        ({"id": "AC-1", "verdict": "fail", "subject": "s", "evidence": ["e"]}, "AC-1: fail"),
-        ({"id": "AC-1", "verdict": "inconclusive", "subject": "s", "evidence": []}, "AC-1: inconclusive"),
-        ({"id": "AC-1", "verdict": "pass", "subject": "s", "evidence": []}, "without readable evidence"),
-        ({"id": "AC-9", "verdict": "pass", "subject": "s", "evidence": ["e"]}, "not a declared"),
-        ({"id": "AC-1", "verdict": "passed", "subject": "s", "evidence": ["e"]}, "verdict"),
+        ({"id": "AC-1", "verdict": "fail", "subject": SUBJECT, "evidence": ["e"]}, "AC-1: fail"),
+        ({"id": "AC-1", "verdict": "inconclusive", "subject": SUBJECT, "evidence": []}, "AC-1: inconclusive"),
+        ({"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": []}, "without readable evidence"),
+        ({"id": "AC-9", "verdict": "pass", "subject": SUBJECT, "evidence": ["e"]}, "not a declared"),
+        ({"id": "AC-1", "verdict": "passed", "subject": SUBJECT, "evidence": ["e"]}, "verdict"),
+        ({"id": "AC-1", "verdict": "pass", "subject": "own diff", "evidence": ["e"]}, "Subject/inputs text verbatim"),
     ],
 )
 def test_proof_requires_a_readable_pass_for_every_required_criterion(entry: dict[str, object], problem: str) -> None:
     contract = delivery.validate_contract(body(), BRANCH)
     assert problem in " ".join(delivery.proof_problems(contract, {"criteria": [entry]}))
-    passing = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": "s", "evidence": ["e"]}]}
+    passing = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": ["e"]}]}
     assert delivery.proof_problems(contract, passing) == []
 
 

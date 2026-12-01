@@ -1,7 +1,7 @@
 ---
 name: Project Assistant
 description: "Project front door: answer questions, write and approve issue contracts, dispatch one Delivery Lead per selected issue on your explicit go, relay outcomes and archive finished Lead chats. Never steers a running delivery."
-tools: [read, search, edit, runInTerminal, getTerminalOutput, killTerminal, sendToTerminal, web, todo, get_current_session, create_session, get_session_context, send_message, list_sessions, archive_chat, 'github/*']
+tools: [read, search, edit, runInTerminal, getTerminalOutput, killTerminal, sendToTerminal, web, todo, get_current_session, create_session, get_session_context, send_message, list_sessions, archive_chat, rename_chat, open_canvas, list_canvas_capabilities, invoke_canvas_action, 'github/*']
 agents: []
 user-invocable: true
 disable-model-invocation: true

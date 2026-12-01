@@ -2,8 +2,9 @@
 
 A GitHub Copilot agent plugin for **supervised agentic delivery on GitHub**. You talk to one **Project
 Assistant**. It turns your requests into GitHub issue contracts and, on your go, starts one **Delivery Lead** per
-selected issue, each in its own visible chat and Git worktree. A Lead owns its issue's implementation and proof; once it
-submits proven work, code takes over: one PR at a time through CI, premerge and merge. Every step goes through a
+selected issue, each in its own visible chat and Git worktree. A Lead works autonomously inside its contract and pulls
+you in at its edge, for the decisions that are yours; once it submits proven work, code takes over: one PR at a
+time through CI, premerge and merge. Every step goes through a
 small command-line engine that checks the facts and refuses anything out of order, so the process holds even when
 an agent drifts. The Assistant uses no sub-agents, so it is always available to you.
 
@@ -17,7 +18,9 @@ an agent drifts. The Assistant uses no sub-agents, so it is always available to 
 | "Done" means the model stopped talking | Done means every required criterion was proven, recorded per criterion |
 | Agents follow long procedures, sometimes loosely | Agents run commands; each checks context, revision and state, and refuses otherwise |
 | CI is optional, runs overlap and merges race | A queue run by code: one PR in CI at a time, a stable `CI gate`, premerge against the current default branch |
-| You chase agents for status, and reports get lost | Every pause and completion raises a flag until the Lead's report is recorded; Leads ask you only for real decisions |
+| Agents guess when the brief runs out, or stall waiting | Inside the contract a Lead decides on its own; at its edge it pauses and asks you, in its chat, with full context |
+| You chase agents for status, and reports get lost | Chat names mirror the board (`Lead #N`, `INPUT #N`, `DONE #N`); every pause and completion is flagged until its report is recorded |
+| The same mistakes repeat across tasks | Every closure records learnings; a daily digest turns them into fixes you choose |
 | An offline CI machine reads as a code failure | The queue keeps the PR's turn, reruns when runners return and files one notification issue |
 | Stale branches, worktrees and chats pile up | A guarded sweep removes finished work; finished Lead chats are archived into Done for you to delete |
 
@@ -43,8 +46,9 @@ flowchart LR
 4. The queue step, run inside the CLIs, takes one PR at a time through the fast-gate CI and premerge against the
    current default branch, merges it and closes the issue. A red run releases it back to the same Lead.
    Evidence-only work ends with a recorded verdict instead of a PR.
-5. If a decision is needed, the Lead pauses and asks you in its own chat. When done, it reports back to the
-   Assistant and records the report, then marks its chat `DONE #<issue>`; the Assistant archives it. Full runs
+5. If a decision falls outside the contract, the Lead pauses, its chat becomes `INPUT #<issue>`, and you answer in
+   that chat. When done, it records its learnings and report with `close`, renames its chat `DONE #<issue>` and
+   messages the Assistant, which archives it. Full runs
    on the default branch tag previews you can bless as releases. Finished worktrees and branches are swept away
    automatically.
 
@@ -52,7 +56,7 @@ Learn more:
 
 - [Principles](docs/principles.md): ownership, authority, evidence and safety rules.
 - [Process](docs/process.md): lanes and commands, intake, dispatch, delivery, the queue step, cleanup and rework.
-- [Work Contract](docs/work-contract.md): the eight issue sections and gate rows.
+- [Work Contract](docs/work-contract.md): the issue sections, gate rows and optional execution profile.
 - [CI](docs/ci.md): the PR fast gate, full runs with previews, bless releases and failure contracts.
 - [Dependency upkeep](docs/dependencies.md) (optional): security and upgrade tracks as ordinary contracts.
 - [Presentation deck](DECK.md): the whole solution as Marp slides (`make deck` exports HTML; diagram
@@ -119,15 +123,15 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 
 | Category | What the plugin adds |
 |---|---|
-| **Human control** | Role skills (Assistant, Lead) a few lines long; recorded approval of each exact contract revision; explicit go per dispatch, pause on re-discussion, `withdraw`; an Assistant that never waits on long tasks; `sdlc-problem-framing` turns choices into outcome-shaped decisions |
-| **Memory and context** | The eight-section work contract; versioned checkpoint records (approval, acknowledgement, proof plan, proof, pause, acceptance, report, ack); `pause-unreported`/`completion-unreported` flags; managed instructions block; chats hold timing and progress |
+| **Human control** | Role skills (Assistant, Lead) a few lines long; recorded approval of each exact contract revision; explicit go per dispatch, pause on re-discussion, `shelve` before start; an Assistant that never waits on long tasks; `sdlc-problem-framing` turns choices into outcome-shaped decisions |
+| **Memory and context** | The work contract with its typed Outcome; versioned checkpoint records (approval, start, proof, pause, report, acceptance, learnings, usage, ack); `pause-unreported`/`completion-unreported` flags; managed instructions block; chats hold timing and progress |
 | **Planning** | `assistant.py validate`: structure, no workflow-owned or post-merge gates; dependency and readiness checks |
-| **Orchestration and parallelism** | `assistant.py dispatch` (reserve with the Assistant's chat, receipt, worktree binding); the local queue step: one PR in CI, oldest first, failure fixes first, freeze on a broken default branch, rerun through runner outages |
+| **Orchestration and parallelism** | `assistant.py dispatch` (reservation and one-time start token; each Lead binds its own worktree, so parallel starts never collide); optional execution profiles (tier → model and AI-credit budget, with budget pauses and usage records); the local queue step: one PR in CI, oldest first, failure fixes first, freeze on a broken default branch, rerun through runner outages |
 | **Isolation** | Context proofs: the Assistant only in the primary checkout, a Lead only in its bound worktree; one owner per issue |
-| **Agentic gates** | Gate rows with `hard:`/`agentic:`/`human:` evaluators; `lead.py proof-plan` records criterion verdicts on exact subjects |
+| **Agentic gates** | Gate rows with `hard:`/`agentic:`/`human:` evaluators; `lead.py proof` records criterion verdicts on the exact subjects `status` prints |
 | **Hard gates** | `queue` and `complete` refuse without current proof; premerge and merge in code; `pr-merge.yml` scope → suites → `CI gate`; ruleset setup |
 | **Integration and release** | `preview-release.yml` with preview tags; `preview-release-bless.yml`; `preview-release-check.yml` with its contract template; workflow identity that survives renames; optional dependency tracks |
-| **Lifecycle hygiene** | `sdlc_clean.py` guarded sweep, triggered by a `post-checkout` hook; `final_action` offers the `DONE #<issue>` rename only after the report is recorded, then `archive_chat` to the Assistant; duplicates closed as not delivered |
+| **Lifecycle hygiene** | `sdlc_clean.py` guarded sweep, triggered by a `post-checkout` hook; CLI-driven chat names; three-step closure (`close`, `DONE #N`, message) then `archive_chat`; closure learnings and a daily Learnings Digest workflow; duplicates closed as not delivered |
 | **Distribution** | `sdlc-setup`: installer, GitHub setup and readiness check |
 
 ### Design choices

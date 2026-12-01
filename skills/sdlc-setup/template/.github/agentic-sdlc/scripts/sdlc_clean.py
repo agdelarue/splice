@@ -193,7 +193,7 @@ class GitHub(Protocol):
 
     def contains(self, ancestor: str, descendant: str) -> bool: ...
 
-    def completion_unreported(self, number: int, trusted: frozenset[str]) -> bool: ...
+    def closure_pending(self, number: int, trusted: frozenset[str]) -> bool: ...
 
 
 class GhClient:
@@ -304,11 +304,11 @@ class GhClient:
             raise SweepError(f"GitHub compare unavailable: {result.stderr.strip()}")
         return result.stdout.strip() in {"ahead", "identical"}
 
-    def completion_unreported(self, number: int, trusted: frozenset[str]) -> bool:
-        """Whether the issue's delivery records, read by the engine, hold a completion still awaiting its report to
-        the Assistant its dispatch recorded."""
+    def closure_pending(self, number: int, trusted: frozenset[str]) -> bool:
+        """Whether the issue's delivery records, read by the engine, hold a completion whose Lead has not yet run
+        `close` (which records the completion report) and that no Assistant `ack` settled."""
         from delivery.github import Comment
-        from delivery.lifecycle import completion_report_pending, read_records
+        from delivery.lifecycle import closure_pending, read_records
 
         try:
             listed = Gh(self.repository).comments(number)
@@ -325,7 +325,7 @@ class GhClient:
             for item in listed
         ]
         records, _malformed = read_records(comments, number, trusted)
-        return completion_report_pending(records)
+        return closure_pending(records)
 
     def issues(self, numbers: Iterable[int]) -> dict[int, Issue]:
         selected = sorted(set(numbers))
@@ -402,7 +402,7 @@ class Sweep:
         self.trusted = frozenset(str(login) for login in listed if str(login).strip()) or frozenset(
             {named.split("/", 1)[0]}
         )
-        self.unreported: dict[int, bool] = {}
+        self.pending_closure: dict[int, bool] = {}
         project = self.config.get("project") if isinstance(self.config.get("project"), dict) else {}
         self.github = github or GhClient(self.repository, project.get("id"))
         self.apply = apply
@@ -478,10 +478,10 @@ class Sweep:
                     continue
         return dependents
 
-    def _completion_unreported(self, number: int) -> bool:
-        if number not in self.unreported:
-            self.unreported[number] = self.github.completion_unreported(number, self.trusted)
-        return self.unreported[number]
+    def _closure_pending(self, number: int) -> bool:
+        if number not in self.pending_closure:
+            self.pending_closure[number] = self.github.closure_pending(number, self.trusted)
+        return self.pending_closure[number]
 
     @staticmethod
     def _protected(branch: str, patterns: Sequence[str]) -> bool:
@@ -573,14 +573,12 @@ class Sweep:
         if reasons:
             return report("skipped", "; ".join(reasons))
         try:
-            # The Lead reports its completion from this worktree and binding; keep them until it is reported.
-            held = [f"#{issue.number}" for issue in own if self._completion_unreported(issue.number)]
+            # The Lead closes its completion from this worktree and binding; keep them until `close` or an `ack`.
+            held = [f"#{issue.number}" for issue in own if self._closure_pending(issue.number)]
         except SweepError as error:
-            return report("skipped", f"completion report state unavailable: {error}")
+            return report("skipped", f"closure state unavailable: {error}")
         if held:
-            reason = (
-                f"completion-unreported: {', '.join(held)} awaits the Lead's completion report or the Assistant's ack"
-            )
+            reason = f"closure-pending: {', '.join(held)} awaits the Lead's close or the Assistant's ack"
             return report("skipped", reason)
         if worktree is not None and worktree.locked:
             return report("skipped", "worktree is locked")

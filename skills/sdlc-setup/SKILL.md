@@ -47,11 +47,14 @@ python3 <skill-dir>/scripts/github_setup.py ruleset --target <repo> [--apply]
 ```
 
 - `labels`: creates or updates `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `ci-full-failure`,
-  `ci-runner-failure`, `dependencies` and `security`.
+  `ci-runner-failure`, `dependencies`, `security`, `learnings-digest` and `learnings-collected`.
 - `project` (required: the lifecycle reads and writes its Status lanes): reuses the Project recorded in `config.json`, uses `--number`, or creates one (`--new` forces a new
   one); it is linked to the repository, sets its Status options to the six
   lanes, and records IDs in `config.json`. An existing Project with other Status options needs
   `--replace-status-options`; that clears statuses that used removed options, so confirm with the human first.
+  When `config.json` sets `executionProfiles`, it also creates the missing usage fields `Tier` (single select of the
+  configured tiers), `Model`, `Effort` (text), `Budget`, `AI credits used`, `Agent-min`, `Elapsed min` (number) and
+  `Resource coverage` (single select); an existing field of another type or lacking options is only reported.
 - `ruleset`: requires a PR, the `CI gate` check (branch up to date) and squash merges on the default branch, and
   blocks deletion and force pushes. Private repositories need a plan that supports rulesets; report a 403 as a
   limitation rather than working around it.
@@ -64,9 +67,10 @@ Commit the updated `config.json` after `project --apply`.
 python3 <skill-dir>/scripts/install.py git-hook --target <repo> [--apply]
 ```
 
-It installs a `post-checkout` hook that starts `sdlc_clean.py --apply` in the background whenever a linked
-worktree is created, so done deliveries' worktrees and branches are removed without agent action. An existing hook
-is chained as `post-checkout.legacy`. Preview the sweep at any time:
+It installs a small `post-checkout` wrapper that runs the primary checkout's tracked
+`.github/agentic-sdlc/hooks/post-checkout` on every checkout, so kit upgrades take effect without reinstalling. That
+hook starts `sdlc_clean.py --apply` in the background whenever a linked worktree is created, so done deliveries'
+worktrees and branches are removed without agent action. An existing hook is chained as `post-checkout.legacy`. Preview the sweep at any time:
 `python3 .github/agentic-sdlc/scripts/sdlc_clean.py`.
 
 ## 4. Verify

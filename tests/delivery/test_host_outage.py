@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 pytest_plugins = ["delivery_fixtures"]
 LABELS = ("self-hosted", "ci-host")
 RUNNER_FAILURE = SETTINGS.runner_failure_label
-REWORK = {"proof-plan", "queue", "complete", "resume", "start"}
+REWORK = {"proof", "queue", "complete", "resume", "start"}
 
 
 def in_ci(world: World) -> set[int]:

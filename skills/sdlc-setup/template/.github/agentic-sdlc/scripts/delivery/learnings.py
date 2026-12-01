@@ -1,0 +1,58 @@
+"""Closure learnings: the entry shape a Lead records with `lead.py close` and a learnings digest aggregates.
+
+The digest's label names come from the configuration (`labels.learningsDigest`, `labels.learningsCollected`)."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+CATEGORIES = (
+    "contract",
+    "context",
+    "dead-end",
+    "tool-misuse",
+    "missing-tool",
+    "slow-or-flaky",
+    "environment",
+    "harness",
+    "drift",
+    "rework",
+    "human-wait",
+    "other",
+)
+FIELDS = ("category", "what", "evidence", "cost", "fix", "fix_owner")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def entry_problems(entry: object, index: int) -> list[str]:
+    """Why one entry is not exactly {category, what, evidence, cost, fix, fix_owner} of single-line text."""
+    if not isinstance(entry, dict) or set(entry) != set(FIELDS):
+        return [f"entry {index}: needs exactly the fields {', '.join(FIELDS)}"]
+    problems = [
+        f"entry {index}: {name} must be nonempty single-line text"
+        for name in FIELDS
+        if not isinstance(entry[name], str) or not entry[name].strip() or _CONTROL.search(entry[name])
+    ]
+    if not problems and entry["category"] not in CATEGORIES:
+        problems.append(f"entry {index}: category {entry['category']!r} is not one of {', '.join(CATEGORIES)}")
+    if not problems and entry["cost"] != "unknown" and not re.search(r"\d", entry["cost"]):
+        problems.append(f"entry {index}: cost is a measured time or `unknown`")
+    return problems
+
+
+def parse_entries(body: object) -> list[dict[str, str]]:
+    """The entries of a `{"entries": [...]}` body; an empty list is an explicit "no learnings". ValueError otherwise."""
+    if not isinstance(body, dict) or set(body) != {"entries"} or not isinstance(body["entries"], list):
+        raise ValueError('learnings body must be exactly {"entries": [...]}')
+    entries: list[Any] = body["entries"]
+    problems = [problem for index, entry in enumerate(entries, 1) for problem in entry_problems(entry, index)]
+    if problems:
+        raise ValueError("; ".join(problems))
+    return [{name: str(entry[name]).strip() for name in FIELDS} for entry in entries]
+
+
+def digest_labels(config: dict[str, Any]) -> tuple[str, str]:
+    """The configured (digest, collected) label names."""
+    labels = config["labels"]
+    return str(labels["learningsDigest"]), str(labels["learningsCollected"])

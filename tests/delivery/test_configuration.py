@@ -25,7 +25,7 @@ from delivery_fakes import (
     sample_config,
     sample_settings,
 )
-from delivery_world import ASSISTANT_LINK, PLAN, RESULTS, World, make_world
+from delivery_world import ASSISTANT_LINK, RESULTS, World, make_world
 
 pytest_plugins = ["delivery_fixtures"]
 
@@ -347,10 +347,32 @@ def test_cli_context_requires_no_local_proof_command(world: World) -> None:
     assert ctx.local_proof is None and ctx.check_commands is None
     lead.commit(src__a_py="a\n")
     lead.push()
-    assert lead.run("proof-plan", {"criteria": PLAN["criteria"]}, None)["ok"]
+    assert lead.run("proof", RESULTS)["ok"]
     assert world.gh.records(lead.issue)[-1]["commands"] == []
-    assert lead.run("proof-plan", None, RESULTS)["ok"]
     assert lead.run("queue")["ok"]
+
+
+def test_status_lists_configured_local_commands_of_the_selected_suites_as_advisory(tmp_path: Path) -> None:
+    config = sample_config()
+    config["ci"] = {
+        **config["ci"],
+        "suites": {"unit": ["unit"], "docs-lint": ["docs"]},
+        "areas": {"docs": ["docs-lint"], "code": ["unit"]},
+        "areaRules": [{"area": "docs", "paths": ["docs/"]}, {"area": "code", "paths": ["src/"]}],
+        "localCommands": {"unit": "python3 -m pytest tests/unit", "docs-lint": "python3 -m docs_check"},
+    }
+    world = make_world(tmp_path, sample_settings(config))
+    lead = world.lead()
+    empty = lead.cli("status")["local_proof"]
+    assert empty["commands"] == [] and empty["enforced"] is False  # an empty own diff selects nothing
+    lead.commit(src__a_py="a\n")
+    status = lead.cli("status")
+    assert status["local_proof"]["commands"] == ["python3 -m pytest tests/unit"]
+    assert status["proof_template"]["commands"] == [
+        {"command": "python3 -m pytest tests/unit", "passed": 0, "failed": 0, "duration_seconds": 0}
+    ]
+    lead.push()
+    assert lead.run("proof", RESULTS)["ok"]  # advisory only: proof records no command and is not refused
 
 
 def test_a_repository_local_proof_policy_is_enforced_when_installed(world: World) -> None:
@@ -369,8 +391,10 @@ def test_a_repository_local_proof_policy_is_enforced_when_installed(world: World
     ctx.check_commands = check
     refused = lifecycle.execute(ctx, "queue", lambda: lifecycle.queue(ctx))
     assert refused["refusal"]["code"] == "proof-missing"
-    assert "local proof command is unplanned: extra" in refused["refusal"]["reason"]
+    assert "no passing result for extra" in refused["refusal"]["reason"]
     assert seen == [(["python3 -m pytest", "extra"], [])]
+    refused = lifecycle.execute(ctx, "proof", lambda: lifecycle.proof(ctx, RESULTS))
+    assert refused["refusal"]["code"] == "invalid-plan"
 
 
 # The installed CLIs read configuration once and report it ------------------------------------------------------------

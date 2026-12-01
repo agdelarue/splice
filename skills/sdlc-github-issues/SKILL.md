@@ -1,6 +1,6 @@
 ---
 name: sdlc-github-issues
-description: "Read and write GitHub issue work contracts: the eight sections, criterion-level gates (hard, agentic, human), hierarchy, dependencies and release membership. Use when listing, searching, viewing or writing issue contracts."
+description: "Read and write GitHub issue work contracts: their sections and Outcome, criterion-level gates (hard, agentic, human), hierarchy, dependencies and release membership. Use when listing, searching, viewing or writing issue contracts."
 ---
 
 # GitHub Issues
@@ -33,14 +33,26 @@ exception: one `ci-full-failure` contract at a time.
 
 1. Search for the same outcome first. Rework stays on its issue. Split only independently deliverable outcomes;
    follow-ups stand alone with the problem, user consequence, proposed outcome and source trace.
-2. Use the work form `.github/ISSUE_TEMPLATE/work.yml`: all eight sections (Work, Boundaries, Verifiable outcome,
-   Gates, References and dependencies, PR target, Native execution policy, Escalation). Validate the exact body with
-   `assistant.py --issue N validate` (or `--body FILE` before creating or amending). Validation proves structure,
-   never approval.
-3. Describe task-specific outcomes and gates. Never restate an agent's role or prescribe its delivery procedure.
-4. Use concise actionable titles. Set native parent/sub-issue, blocked-by and milestone relationships, not just body
-   links. State whether each blocker is technical or deliberate sequencing, and why; avoid cycles.
-5. Amendments go through `amend` with an approved digest; they keep prior evidence and name affected criteria.
+2. Use the work form `.github/ISSUE_TEMPLATE/work.yml`: Work, Outcome (`evidence` or `pull-request`), Boundaries,
+   Verifiable outcome, Gates, References and dependencies, PR target, Native execution policy and Escalation, plus
+   Tier, Model and Budget when the repository configures execution profiles. Validate the exact body with
+   `assistant.py --issue N validate` (or `--body FILE` before creating or amending); it writes nothing. Validation
+   proves structure, never approval.
+3. **State what, never how.** A contract states the work and why, its boundaries, verifiable outcomes, gates,
+   references, execution profile and escalation triggers. It never tells the Lead how to work: no restated role
+   rules, tool choices or step-by-step procedure. The Native execution policy holds only separate-model-session
+   authorizations and the Budget basis.
+4. **Verify existing-state claims before approval.** When a contract describes existing behavior, find each named
+   part in the code and leave unbuilt behavior out; check "only"/"never" claims across the whole repository; check
+   schema claims against migrations; make sure the contract does not contradict itself. A contract that is wrong
+   about the code costs a pause, an amendment and the human's time.
+5. **File the whole map at once.** Once a decision is clear, file every known-scope step with its parent and
+   blocked-by links in one pass; list steps still awaiting a decision in the issue that decides them. Show the
+   human the map. Use concise actionable titles and native parent/sub-issue, blocked-by and milestone
+   relationships, not just body links. State whether each blocker is technical or deliberate sequencing, and why;
+   avoid cycles.
+6. Amendments go through `amend` with an approved digest; they keep prior evidence and name affected criteria.
+   Changing the Outcome is an amendment the human must approve.
 
 | GitHub construct | Meaning |
 |---|---|

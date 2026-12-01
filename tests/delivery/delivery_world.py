@@ -13,46 +13,92 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from delivery import lifecycle, queue_step
-from delivery.github import Worktree
+from delivery.github import Settings, Worktree
 from delivery.queue_step import QueueStep, host_lock
-from delivery_fakes import DEFAULT_BRANCH, FakeGitHub, FakeRepo, Objects, lead_checkout, primary_checkout
+from delivery.usage import SessionUsage
+from delivery_fakes import (
+    DEFAULT_BRANCH,
+    FakeGitHub,
+    FakeRepo,
+    Objects,
+    lead_checkout,
+    primary_checkout,
+    sample_config,
+    sample_settings,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
 
 GATES = "AC-1 | required | Unit tests | fixtures | all pass | run link\nAC-2 | advisory | Review | diff | ok | note"
+MODEL = "example-model-medium"
+# The execution profiles a profiled world configures; the default world has none.
+PROFILES = {
+    "tiers": {
+        "low": {"model": "example-model-low", "effort": None, "budget": {"minimum": 25, "maximum": 200}, "use": "x"},
+        "medium": {"model": MODEL, "effort": None, "budget": {"minimum": 150, "maximum": 800}, "use": "y"},
+        "high": {"model": "example-model-high", "effort": "high", "budget": {"minimum": 250, "maximum": 3500}},
+    }
+}
+PROFILE = (("Tier", "medium"), ("Model", MODEL), ("Budget (AI credits)", "500"))
+SESSION = SessionUsage(
+    model=MODEL,
+    effort="medium",
+    models_used={MODEL: 120.5},
+    credits_used=120.5,
+    model_calls=40,
+    tokens={"input": 900_000, "cached_input": 800_000, "output": 20_000},
+    active_min=35.25,
+)
 
 
-def contract_body(work: str = "Synthetic delivery.", gates: str = GATES) -> str:
+def contract_body(
+    work: str = "Synthetic delivery.",
+    gates: str = GATES,
+    outcome: str = "pull-request",
+    profile: tuple[tuple[str, str], ...] = (),
+) -> str:
     sections = (
         ("Work", work),
+        ("Outcome", outcome),
         ("Boundaries", "Synthetic fixtures only."),
         ("Verifiable outcome", "AC-1: fixtures pass."),
         ("Gates", gates),
         ("References and dependencies", "None."),
         ("PR target", DEFAULT_BRANCH),
+        *profile,
         ("Native execution policy", "Native defaults."),
         ("Escalation", "Project Assistant."),
     )
     return "\n\n".join(f"### {label}\n{value}" for label, value in sections) + "\n"
 
 
-PLAN = {
-    "criteria": [
-        {
-            "id": "AC-1",
-            "evaluator": "Unit tests",
-            "subject": "fixtures",
-            "pass_rule": "all pass",
-            "evidence_required": "run link",
-        }
-    ],
-    "commands": [{"command": "python3 -m pytest", "deadline": "10 min", "deadline_source": "last run took 4 min"}],
-}
-RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": "own diff", "evidence": ["log://unit"]}]}
+# An evidence contract: it completes with its proof and produces no PR.
+EVIDENCE = contract_body(outcome="evidence")
+RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": "fixtures", "evidence": ["log://unit"]}]}
 ASSISTANT_LINK = "agent-host-session://assistant"
+ANSWER = {"quote": "Proceed with the own diff.", "source": ASSISTANT_LINK}
 APPROVAL = "agent-host-session://human/approval"
+LEARNING = {
+    "category": "slow-or-flaky",
+    "what": "The unit suite waited on a stub",
+    "evidence": "python3 -m pytest tests/unit",
+    "cost": "4 min",
+    "fix": "Fake the stub",
+    "fix_owner": "tests/delivery/delivery_world.py",
+}
+LEAD_COMMANDS: dict[str, Callable[..., dict[str, Any]]] = {
+    "status": lifecycle.status,
+    "start": lifecycle.start,
+    "proof": lifecycle.proof,
+    "queue": lifecycle.queue,
+    "pause": lifecycle.pause,
+    "resume": lifecycle.resume,
+    "complete": lifecycle.complete,
+    "report": lifecycle.report,
+    "close": lifecycle.close,
+}
 
 
 @dataclass
@@ -60,44 +106,37 @@ class Lead:
     world: World
     issue: int
     repo: FakeRepo
+    # The Lead chat link the Assistant records with `dispatch --lead`.
     owner: str
+    token: str = ""
+
+    @property
+    def identity(self) -> str:
+        """The owner identity on this Lead's checkpoints: its bound worktree and branch."""
+        return lifecycle.lead_identity(self.repo.current_branch or "", self.repo.top)
 
     @property
     def ctx(self) -> lifecycle.Context:
         return self.world.context(self.repo, self.issue, "lead")
 
     def run(self, command: str, *args: Any) -> dict[str, Any]:
-        functions: dict[str, Callable[..., dict[str, Any]]] = {
-            "status": lifecycle.status,
-            "start": lifecycle.start,
-            "proof-plan": lifecycle.proof_plan,
-            "queue": lifecycle.queue,
-            "pause": lifecycle.pause,
-            "resume": lifecycle.resume,
-            "complete": lifecycle.complete,
-            "report": lifecycle.report,
-        }
         ctx = self.ctx
-        return lifecycle.execute(ctx, command, lambda: functions[command](ctx, *args))
+        args = (self.token,) if command == "start" and not args else args
+        return lifecycle.execute(ctx, command, lambda: LEAD_COMMANDS[command](ctx, *args))
 
     def cli(self, command: str, *args: Any) -> dict[str, Any]:
         """The command as lead.py runs it: one queue step first (watch runs its own), status read-only."""
-        functions: dict[str, Callable[..., dict[str, Any]]] = {
-            "status": lifecycle.status,
-            "start": lifecycle.start,
-            "proof-plan": lifecycle.proof_plan,
-            "queue": lifecycle.queue,
-            "pause": lifecycle.pause,
-            "resume": lifecycle.resume,
-            "complete": lifecycle.complete,
-            "report": lifecycle.report,
-        }
         ctx = self.ctx
+        args = (self.token,) if command == "start" and not args else args
         if command == "watch":
             return queue_step.run_command(
                 ctx, command, lambda: queue_step.watch(ctx, sleep=self.world.sleep, clock=self.world.clock)
             )
-        return queue_step.run_command(ctx, command, lambda: functions[command](ctx, *args))
+        return queue_step.run_command(ctx, command, lambda: LEAD_COMMANDS[command](ctx, *args))
+
+    def close(self, entries: list[dict[str, str]] | None = None, summary: str = "Delivered.") -> dict[str, Any]:
+        """Close a completed delivery: learnings (by default an explicit "no learnings"), usage and the report."""
+        return self.cli("close", {"entries": entries or []}, {"summary": summary})
 
     def commit(self, **files: str) -> str:
         return self.repo.edit(**files)
@@ -108,8 +147,8 @@ class Lead:
             self.world.gh.push(str(self.issue), self.repo.head)
 
     def prove(self, results: dict[str, Any] | None = None) -> None:
-        assert self.run("proof-plan", PLAN, None)["ok"]
-        assert self.run("proof-plan", None, results or RESULTS)["ok"]
+        outcome = self.run("proof", results or RESULTS)
+        assert outcome["ok"], outcome
 
     def deliver(self, **files: str) -> dict[str, Any]:
         """Implement, push, prove and queue."""
@@ -132,6 +171,8 @@ class World:
     steps: list[dict[str, Any]] = field(default_factory=list)
     # Called on every watch poll; by default hosted CI finishes the running fast gate green.
     on_poll: Callable[[FakeGitHub], None] = field(default=lambda gh: gh.finish_active())
+    # What every Lead's session log reads as.
+    session: SessionUsage = SESSION
 
     def new_id(self) -> str:
         return str(uuid.UUID(int=next(self.ids) + 1))
@@ -151,7 +192,17 @@ class World:
     def context(self, repo: FakeRepo, issue: int, role: str) -> lifecycle.Context:
         repo.on_push = self.gh.push
         return lifecycle.Context(
-            self.gh, repo, issue, role, now=self.gh.tick, new_id=self.new_id, queue_lock=self.locked
+            self.gh,
+            repo,
+            issue,
+            role,
+            now=self.gh.tick,
+            new_id=self.new_id,
+            queue_lock=self.locked,
+            usage=(lambda: self.session) if role == "lead" else None,
+            new_token=lambda: f"token-{next(self.ids)}",
+            clock=self.clock,
+            sleep=lambda seconds: self.gh.tick(int(seconds)) and None,
         )
 
     @property
@@ -168,17 +219,19 @@ class World:
             "dispatch": lifecycle.dispatch,
             "amend": lifecycle.amend,
             "shelve": lifecycle.shelve,
-            "withdraw": lifecycle.withdraw,
             "ack": lifecycle.ack,
         }
         ctx = self.context(self.assistant_repo, issue, "assistant")
         if command == "dispatch":
-            owner, refresh = (*args, False)[:2]
-            return lifecycle.execute(ctx, command, lambda: lifecycle.dispatch(ctx, owner, refresh, ASSISTANT_LINK))
+            # No argument (or None) reserves for ASSISTANT_LINK; a link records the created Lead chat.
+            lead = args[0] if args else None
+            assistant = None if lead else ASSISTANT_LINK
+            return lifecycle.execute(ctx, command, lambda: lifecycle.dispatch(ctx, assistant, lead))
         return lifecycle.execute(ctx, command, lambda: functions[command](ctx, *args))
 
     def issue(self, body: str | None = None, **extra: Any) -> int:
-        return self.gh.add_issue(f"Synthetic issue {self.gh.number + 1}", body or contract_body(), **extra)
+        default = contract_body(profile=PROFILE if self.gh.settings.tiers is not None else ())
+        return self.gh.add_issue(f"Synthetic issue {self.gh.number + 1}", body or default, **extra)
 
     def approve(self, issue: int) -> None:
         revision = lifecycle.revision(self.gh.issues[issue].body)
@@ -186,21 +239,24 @@ class World:
         assert self.assistant("approve", issue, revision, APPROVAL, "human", None)["ok"]
 
     def dispatch(self, issue: int, branch: str | None = None, owner: str | None = None) -> Lead:
-        assert self.assistant("dispatch", issue, None)["ok"]
+        """Reserve with a token, create the Lead in a fresh linked worktree and record its chat link."""
+        reserved = self.assistant("dispatch", issue)
+        assert reserved["ok"], reserved
         repo = lead_checkout(self.objects, issue, self.gh.branches[DEFAULT_BRANCH], branch)
         self.trees.append(Worktree(repo.top, repo.current_branch))
         repo.trees = list(self.trees)
         owner = owner or f"agent-host-session://lead/{issue}"
         assert self.assistant("dispatch", issue, owner)["ok"]
         self.gh.branches[repo.current_branch or ""] = repo.head
-        return Lead(self, issue, repo, owner)
+        return Lead(self, issue, repo, owner, reserved["token"])
 
     def lead(self, body: str | None = None, **extra: Any) -> Lead:
         """An approved, dispatched and started Lead."""
         issue = self.issue(body, **extra)
         self.approve(issue)
         lead = self.dispatch(issue)
-        assert lead.run("start")["ok"]
+        started = lead.run("start")
+        assert started["ok"], started
         return lead
 
     def step(self) -> dict[str, Any]:
@@ -215,9 +271,14 @@ def one_at_a_time(gh: FakeGitHub) -> None:
     assert len(gh.authorized_ci()) <= 1, f"Q1 violated: authorized CI on {sorted(gh.authorized_ci())}"
 
 
-def make_world(lock_dir: Path) -> World:
+def profiled_settings() -> Settings:
+    """Settings of a repository that configures execution profiles."""
+    return sample_settings(sample_config(executionProfiles=PROFILES))
+
+
+def make_world(lock_dir: Path, settings: Settings | None = None) -> World:
     objects = Objects()
     main = objects.commit((), {"README.md": "sample\n"})
-    gh = FakeGitHub(objects, main)
+    gh = FakeGitHub(objects, main, settings)
     gh.after_write.append(one_at_a_time)
     return World(objects, gh, lock_dir)

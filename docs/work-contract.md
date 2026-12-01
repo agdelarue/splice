@@ -8,23 +8,56 @@ python3 .github/agentic-sdlc/scripts/assistant.py --issue 42 validate           
 python3 .github/agentic-sdlc/scripts/assistant.py --issue 42 validate --body new.md  # a candidate or amendment
 ```
 
-Validation proves structure and refuses gates the lifecycle cannot honor. It grants no approval, readiness or
-acceptance: `approve` needs your recorded approval of that exact revision.
+Validation proves structure and refuses gates the lifecycle cannot honor. It writes nothing and grants no
+approval, readiness or acceptance: `approve` re-runs every check and needs your recorded approval of that exact
+revision.
+
+A contract states **what** and **why**: the work, its boundaries, verifiable outcomes, gates, references, execution
+profile and escalation triggers. It never tells the Lead **how** to work; the Lead's skills own that. Inside the
+contract the Lead acts on its own; anything outside it comes back to you.
 
 ## Sections
 
-All eight sections are required, under consistent `##` or `###` headings.
+These nine sections are required, under consistent `##` or `###` headings.
 
 | Section | Meaning |
 |---|---|
 | Work | Outcome, motivation, requested deliverable and its location. Research, documents, planning, review and code are all valid work. |
+| Outcome | `pull-request` (merges a closing PR through the queue) or `evidence` (closes with criterion-level proof, no PR). `queue` refuses `evidence`; `complete` refuses `pull-request`. Changing it is an amendment you approve. |
 | Boundaries | Included and excluded work, permitted paths, operations and environments, inherited constraints. Issue text cannot grant authority. |
 | Verifiable outcome | Acceptance criteria mapped to observable evidence and the revision or artifact being accepted. |
 | Gates | One row per criterion/evaluator: six pipe-separated cells (below). |
 | References and dependencies | Governing documents and requirement IDs, parent criteria, blockers with the reason for each, or explicit "none". Native relationships carry hierarchy and membership. |
 | PR target | Exactly the default branch for repository changes. Evidence-only work needs no PR. |
-| Native execution policy | Approved defaults and any native limits with units and scope, or an explicit "no additional limit". Never claim caps the harness cannot enforce. |
+| Native execution policy | Only authorizations for separate model sessions (naming model and effort) and, with execution profiles, the Budget basis; otherwise "approved defaults". Never claim caps the harness cannot enforce. |
 | Escalation | Decision owner and stop conditions. |
+
+### Execution profile
+
+When `.github/agentic-sdlc/config.json` sets `executionProfiles`, three more sections are required:
+
+| Section | Meaning |
+|---|---|
+| Tier | One of the configured tiers, for example `low` (wording, small changes), `medium` (features and fixes) or `high` (key decisions, hard problems). |
+| Model | Exactly the tier's model from the config. The Lead's `start` refuses to run on another model. |
+| Budget (AI credits) | A positive whole number, normally within the tier's configured range, sized from the recorded usage of comparable deliveries. A value outside the range states its reason in the Native execution policy. |
+
+The Lead tracks its spend from its Copilot session log. When it reaches the Budget, it pauses with its estimated
+completion and remaining credits, and you decide whether to extend the Budget or stop. At closure it records a
+usage record (credits, model calls, active and elapsed minutes, rework cycles), mirrored to the Project so costs
+can be compared across deliveries.
+
+```json
+"executionProfiles": {
+  "tiers": {
+    "low":    {"model": "<fast model>",    "effort": null,   "budget": {"minimum": 25,  "maximum": 200},  "use": "Wording, guidance and small changes"},
+    "medium": {"model": "<default model>", "effort": null,   "budget": {"minimum": 150, "maximum": 800},  "use": "Features and fixes; the usual default"},
+    "high":   {"model": "<strong model>",  "effort": "high", "budget": {"minimum": 250, "maximum": 3500}, "use": "Key decisions and hard problems"}
+  }
+}
+```
+
+Run `github_setup.py project --apply` after enabling it to create the Project's usage fields.
 
 ## Definition of done
 
@@ -52,7 +85,7 @@ the strongest evaluator that can actually decide it.
 | **Decided by** | A deterministic tool: same input, same result | An independent agent in a separate read-only context, applying a rubric fixed in advance | A named person |
 | **Use for** | Behavior, regressions, types, formats, structure | Qualities no tool measures: clarity, completeness, design fit, research coverage | Intent, taste, risk acceptance, approval |
 | **Evaluator examples** | Local tests, linters, type checker, schema or link checker, reproduction scripts | Independent review issue delivered by its own Lead, rubric-based assessment | Product owner, maintainer, security reviewer |
-| **Evidence** | Command output for the exact candidate, recorded with `proof-plan --results` | Verdict per criterion: pass, fail or inconclusive, with cited evidence and uncertainty | Recorded answer in the Lead chat or a comment |
+| **Evidence** | Command output for the exact candidate, recorded with `proof --results` | Verdict per criterion: pass, fail or inconclusive, with cited evidence and uncertainty | Recorded answer in the Lead chat or a comment |
 | **Enforced by** | `queue` and `complete` refuse without current passing proof | Same: a verdict per criterion, recorded | The native question, and `resume` refuses without the answer |
 
 Rules between them:
@@ -113,6 +146,10 @@ A Markdown table with that header works too.
 Users can export a report as CSV from the report page, so they can analyze it in a spreadsheet.
 Deliverable: the export endpoint and a download button.
 
+### Outcome
+
+pull-request
+
 ### Boundaries
 
 In scope: `src/reports/`, `web/reports/`. Out of scope: PDF export, scheduling. No production data.
@@ -171,7 +208,8 @@ owns the naming decision.
 | AC-2 | required | agentic: independent read-only review | root-cause write-up and logs | cause explains every observation; alternatives ruled out | verdict comment |
 | AC-3 | advisory | human: maintainer | proposed fix options | preferred option chosen | comment |
 
-Evidence-only work closes with `lead.py complete`: criterion-level evidence and a verdict on the issue, no PR.
+With Outcome `evidence`, this closes with `lead.py complete`: criterion-level evidence and a verdict on the
+issue, no PR.
 
 ### Research
 
@@ -180,7 +218,8 @@ Evidence-only work closes with `lead.py complete`: criterion-level evidence and 
 | AC-1 | required | agentic: source-coverage rubric | report draft | every claim cited; contradictions and uncertainty disclosed | verdict comment |
 | AC-2 | required | human: requester | report summary | question answered well enough to decide | comment |
 
-The Lead records its plan and verdicts with `lead.py proof-plan` (see the `sdlc-delivery-workflow` reference).
+The Lead records its verdicts with `lead.py proof --results FILE`, starting from the `proof_template` that
+`status` prints with each gate's exact criterion and subject (see the `sdlc-delivery-workflow` reference).
 
 ## Revision
 
@@ -197,5 +236,5 @@ accepted, and grouping parents never dispatch. A predecessor is accepted only wh
 current gate evidence and, for repository changes, a PR merged to the default branch. An issue closed as
 duplicate or not planned does not satisfy a dependency.
 
-Ready is not a start signal: each dispatch still needs the human's explicit go for that issue. Before dispatch,
-`withdraw` returns Ready work to Not ready and voids its approval; re-entry needs a new `approve`.
+Ready is not a start signal: each dispatch still needs the human's explicit go for that issue. Before a Lead
+starts, `shelve` returns Ready work to Not ready and voids its approval; re-entry needs a new `approve`.

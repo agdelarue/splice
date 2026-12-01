@@ -17,7 +17,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from delivery.contract import ContractError, post_merge_criteria, validate_contract, workflow_owned_criteria
+from delivery.contract import (
+    ContractError,
+    execution_profile,
+    post_merge_criteria,
+    tiers,
+    validate_contract,
+    workflow_owned_criteria,
+)
 from sdlc_common import BlockedError, Gh, commit, git, load_config, repository, workflows
 
 FULL_TITLE = re.compile(r"Full CI ([0-9a-f]{40})")
@@ -45,6 +52,9 @@ TAG_READBACK_SECONDS = 60
 TAG_READBACK_POLL_SECONDS = 2
 # Keeps the failure contract well under GitHub's issue body limit.
 CANDIDATE_LIMIT = 50
+# The execution tier a failure contract declares when the repository configures execution profiles and has it;
+# otherwise the first configured tier.
+FAILURE_TIER = "medium"
 
 
 class CiConfig:
@@ -56,6 +66,8 @@ class CiConfig:
         labels = config["labels"]
         self.intake_label = str(labels["intake"])
         self.full_failure_label = str(labels["fullFailure"])
+        # Read only when a failure contract is filed, so a malformed value never blocks the other commands.
+        self.execution_profiles = config.get("executionProfiles")
         # Each workflow's identity: its configured file plus the aliases a rename still recognizes.
         self.pr_merge, self.preview_release = workflows(config)
         self.gate_job = str(ci["gateJob"])
@@ -345,7 +357,8 @@ def full_candidate(
     event: dict[str, Any],
     now: datetime | None = None,
 ) -> dict[str, str]:
-    """The commit this full run validates, or an empty candidate when it has nothing to do.
+    """The commit this full run validates, or an empty candidate and its reason when it has nothing to do (the CLI
+    then cancels the run).
 
     A dispatch validates its exact commit, with an optional targeted suite subset. An automatic run (a push to the
     default branch or the hourly tick) validates the default-branch head unless it is no longer the head, an
@@ -404,6 +417,21 @@ def full_candidate(
                 "reason": f"full run {run['id']} started at {select['completed_at']}, within the interval",
             }
     return {"candidate": sha, "suites": ""}
+
+
+def cancel_own_run(github: Gh, run_id: int) -> str | None:
+    """Cancel this full run when it has nothing to test, so it ends cancelled instead of green with nothing tested;
+    the refusal, if any (the run then ends green as before).
+
+    A cancelled run counts as no validation: later selection, the merge freeze and the failure reporter ignore it.
+    """
+    if os.environ.get("GITHUB_RUN_ID") != str(run_id):
+        return f"only run {run_id} itself may cancel it"
+    try:
+        github.api(f"repos/{github.repo}/actions/runs/{run_id}/cancel", {})
+    except BlockedError as error:
+        return f"{error}; grant the select job `actions: write`"
+    return None
 
 
 def full_failure_freeze(github: Gh, issues: list[dict[str, Any]], ci: CiConfig) -> dict[str, Any] | None:
@@ -758,11 +786,35 @@ def failure_candidates(github: Gh, ci: CiConfig, base: str, head: str) -> tuple[
     return len(commits), lines
 
 
+def failure_profile(ci: CiConfig) -> str:
+    """The failure contract's Tier, Model and Budget sections, or nothing when execution profiles are off.
+
+    The tier is `medium` when configured, else the first configured tier; the Budget is that tier's budget maximum.
+    """
+    try:
+        known = tiers(ci.execution_profiles)
+    except ValueError as error:
+        raise BlockedError(f"executionProfiles in config.json is invalid: {error}") from error
+    if known is None:
+        return ""
+    tier = known.get(FAILURE_TIER) or next(iter(known.values()))
+    if tier.budget_range is None:
+        raise BlockedError(
+            f"executionProfiles tier {tier.name!r} needs a budget range to set the failure contract's Budget"
+        )
+    return (
+        f"### Tier\n\n{tier.name}\n\n### Model\n\n{tier.model}\n\n### Budget (AI credits)\n\n{tier.budget_range[1]}\n\n"
+    )
+
+
 def validate_failure_contract(body: str, ci: CiConfig) -> None:
     """Refuse a rendered failure contract the Project Assistant's own validation would refuse."""
     try:
         contract = validate_contract(body, ci.default_branch)
-    except ContractError as error:
+        known = tiers(ci.execution_profiles)
+        if known is not None:
+            execution_profile(contract, known)
+    except (ContractError, ValueError) as error:
         raise BlockedError(f"The failure contract template is not a valid contract: {error}") from error
     late = post_merge_criteria(contract)
     owned = workflow_owned_criteria(contract, ci.default_branch)
@@ -862,6 +914,7 @@ def full_failure(
         failures="\n".join(failures),
         candidates="\n".join(candidates or ["- None in the range."]),
         label=ci.full_failure_label,
+        execution_profile=failure_profile(ci),
     )
     validate_failure_contract(body, ci)
     labels = {label["name"] for label in _pages(github, f"repos/{github.repo}/labels")}
@@ -946,8 +999,18 @@ def main(argv: list[str] | None = None) -> int:
             raise BlockedError(f"{args.action} requires --run")
         elif args.action == "full-candidate":
             event_name = os.environ.get("GITHUB_EVENT_NAME", "")
-            result = full_candidate(Gh(repository()), ci, args.ref, args.run, event_name, _event())
+            github = Gh(repository())
+            result = full_candidate(github, ci, args.ref, args.run, event_name, _event())
             _output({"candidate": result["candidate"], "suites": result["suites"]})
+            if not result["candidate"]:
+                refused = cancel_own_run(github, args.run)
+                result["state"] = "not-cancelled" if refused else "cancelled"
+                if refused:
+                    annotate(
+                        "warning", "Full CI tested nothing and was not cancelled", f"{result['reason']}; {refused}"
+                    )
+                else:
+                    annotate("warning", "Full CI cancelled; nothing tested", result["reason"])
         elif args.action == "preview-tag":
             result = preview_tag(Gh(repository()), ci, args.ref, args.validated_ref, args.run, args.attempt)
             _output({"tag": result["tag"]})

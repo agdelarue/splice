@@ -20,6 +20,24 @@ KIT = Path(".github/agentic-sdlc")
 BLOCK_BEGIN = "<!-- agentic-sdlc:begin"
 BLOCK_END = "<!-- agentic-sdlc:end -->"
 HOOK_MARKER = "agentic-sdlc-clean-hook"
+TRACKED_HOOK = KIT / "hooks/post-checkout"
+# Installed as .git/hooks/post-checkout: runs the primary checkout's tracked hook on every checkout, so kit upgrades
+# take effect without reinstalling. Sourcing it keeps this file as $0, so the tracked hook still chains
+# post-checkout.legacy from the hooks directory with the same arguments, and its exit status is the hook's.
+HOOK_WRAPPER = f"""#!/bin/sh
+# {HOOK_MARKER}: runs the primary checkout's tracked {TRACKED_HOOK} (installed by install.py git-hook).
+common=$(git rev-parse --path-format=absolute --git-common-dir) || exit 0
+script=$(dirname "$common")/{TRACKED_HOOK}
+if [ ! -f "$script" ]; then
+    printf 'agentic-sdlc: %s is missing; reinstall the kit (install.py files) or remove %s\\n' "$script" "$0" >&2
+    legacy=$(dirname "$0")/post-checkout.legacy
+    if [ -x "$legacy" ]; then
+        exec "$legacy" "$@"
+    fi
+    exit 0
+fi
+exec sh -c 'script=$1; shift; . "$script"' "$0" "$script" "$@"
+"""
 
 # Managed files are replaced on every apply; seeded files are written only when absent.
 SEEDED = (
@@ -28,6 +46,7 @@ SEEDED = (
     Path(".github/workflows/preview-release.yml"),
     Path(".github/workflows/preview-release-check.yml"),
     Path(".github/workflows/preview-release-bless.yml"),
+    Path(".github/workflows/learnings-digest.yml"),
     Path(".github/ISSUE_TEMPLATE/work.yml"),
     Path(".github/pull_request_template.md"),
     Path(".github/copilot/settings.json"),
@@ -80,14 +99,26 @@ def ci_problems(text: str) -> list[str]:
     return problems
 
 
+def full_problems(text: str) -> list[str]:
+    """What an existing Preview Release workflow lacks for this kit version; empty when it is compatible."""
+    if "sdlc_ci.py full-candidate" in text and not re.search(r"(?m)^\s+actions:\s*write\s*(#.*)?$", text):
+        return [
+            "`actions: write` on its select job, so a run with nothing to test cancels itself instead of ending green"
+        ]
+    return []
+
+
 def managed_files() -> tuple[Path, ...]:
-    """Every kit file except the seeded config: replaced on each apply."""
+    """Every kit file except the seeded config and local caches (`__pycache__`, dot directories): replaced on each
+    apply."""
     root = TEMPLATE / KIT
     return tuple(
         sorted(
             KIT / path.relative_to(root)
             for path in root.rglob("*")
-            if path.is_file() and "__pycache__" not in path.parts and path.name != "config.json"
+            if path.is_file()
+            and not any(part == "__pycache__" or part.startswith(".") for part in path.relative_to(root).parts)
+            and path.name != "config.json"
         )
     )
 
@@ -253,7 +284,10 @@ def plan_files(target: Path, values: dict[str, str], *, upkeep: bool = False) ->
         state = "keep" if current.exists() else "create"
         action: dict[str, Any] = {"path": str(shown), "kind": "seeded", "action": state, "content": content}
         notes = []
-        problems = ci_problems(current.read_text(encoding="utf-8")) if state == "keep" and path == PR_MERGE else []
+        problems = []
+        if state == "keep" and path in {PR_MERGE, PREVIEW_RELEASE}:
+            text = current.read_text(encoding="utf-8")
+            problems = ci_problems(text) if path == PR_MERGE else full_problems(text)
         if problems:
             notes.append(f"existing {shown.name} lacks {'; '.join(problems)}: copy them from the template")
         if renamed:
@@ -342,10 +376,9 @@ def files(target: Path, *, apply: bool, branch: str | None, test_command: str | 
 def git_hook(target: Path, *, apply: bool) -> int:
     root = check_target(target)
     hooks = Path(git(root, "rev-parse", "--path-format=absolute", "--git-path", "hooks"))
-    source = (TEMPLATE / KIT / "hooks/post-checkout").read_text(encoding="utf-8")
     hook, legacy = hooks / "post-checkout", hooks / "post-checkout.legacy"
     if hook.exists() and HOOK_MARKER in hook.read_text(encoding="utf-8", errors="replace"):
-        state = "unchanged" if hook.read_text(encoding="utf-8") == source else "update"
+        state = "unchanged" if hook.read_text(encoding="utf-8") == HOOK_WRAPPER else "update"
     elif hook.exists():
         if legacy.exists():
             raise InstallError(f"{hook} and {legacy} both exist; chain them manually before installing")
@@ -356,9 +389,14 @@ def git_hook(target: Path, *, apply: bool) -> int:
         hooks.mkdir(parents=True, exist_ok=True)
         if state == "chain-existing":
             shutil.move(hook, legacy)
-        hook.write_text(source, encoding="utf-8")
+        hook.write_text(HOOK_WRAPPER, encoding="utf-8")
         hook.chmod(0o755)
-    print(json.dumps({"hook": str(hook), "action": state, "applied": apply and state != "unchanged"}))
+    record = {"hook": str(hook), "action": state, "applied": apply and state != "unchanged"}
+    if not (root / TRACKED_HOOK).is_file():
+        record["note"] = (
+            f"{TRACKED_HOOK} is not in this checkout yet: the hook only reports that until install.py files"
+        )
+    print(json.dumps(record))
     return 0
 
 
@@ -388,6 +426,9 @@ def doctor(target: Path) -> int:
     ci = root / str((config.get("ci") or {}).get("workflow") or PR_MERGE)
     problems = ci_problems(ci.read_text(encoding="utf-8")) if ci.is_file() else ["the whole workflow"]
     checks.append(("ci-workflow", not problems, "compatible" if not problems else f"lacks {'; '.join(problems)}"))
+    full = root / str((config.get("ci") or {}).get("fullWorkflow") or PREVIEW_RELEASE)
+    problems = full_problems(full.read_text(encoding="utf-8")) if full.is_file() else ["the whole workflow"]
+    checks.append(("full-workflow", not problems, "compatible" if not problems else f"lacks {'; '.join(problems)}"))
     authors = (config.get("delivery") or {}).get("trustedAuthors") or []
     checks.append(
         (
@@ -412,8 +453,13 @@ def doctor(target: Path) -> int:
     has_project = isinstance(project, dict) and bool(project.get("id")) and "statusField" in project
     checks.append(("project", has_project, "configured" if has_project else "not configured (lanes unavailable)"))
     hook = Path(git(root, "rev-parse", "--path-format=absolute", "--git-path", "hooks")) / "post-checkout"
-    hooked = hook.exists() and HOOK_MARKER in hook.read_text(encoding="utf-8", errors="replace")
-    checks.append(("git-hook", hooked, "installed" if hooked else "not installed (sweep runs only manually)"))
+    installed_hook = hook.read_text(encoding="utf-8", errors="replace") if hook.exists() else ""
+    if installed_hook == HOOK_WRAPPER:
+        checks.append(("git-hook", True, f"installed; runs the tracked {TRACKED_HOOK}"))
+    elif HOOK_MARKER in installed_hook:
+        checks.append(("git-hook", False, "an earlier copied hook: rerun install.py git-hook --apply for the wrapper"))
+    else:
+        checks.append(("git-hook", False, "not installed (sweep runs only manually)"))
     auth = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True, timeout=30, check=False)
     checks.append(("gh-auth", auth.returncode == 0, "authenticated" if auth.returncode == 0 else "run gh auth login"))
     if auth.returncode == 0:

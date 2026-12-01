@@ -195,8 +195,8 @@ class FakeRepo:
         files = self.objects.merged(first, second)
         return None if files is None else self.objects.tree(files)
 
-    def changed_paths(self, base: str, tip: str) -> list[str]:
-        old, new = self.objects.files(base), self.objects.files(tip)
+    def changed_paths(self, base: str, tip: str | None) -> list[str]:
+        old, new = self.objects.files(base), self.objects.files(tip or self.head)
         return sorted(path for path in set(old) | set(new) if old.get(path) != new.get(path))
 
     def diff_digest(self, base: str, tip: str) -> str:
@@ -280,6 +280,9 @@ class FakeGitHub:
         self.no_ci: set[int] = set()  # PRs for which GitHub creates no run (skip marker, dropped event)
         self.job_list: dict[tuple[int, int], list[Job]] = {}  # (run, attempt) -> jobs; none recorded by default
         self.runner_list: list[Runner] = []  # registered self-hosted runners; none by default
+        self.fields: dict[int, dict[str, str | float]] = {}  # issue -> Project field values other than Status
+        # The configured Project's custom field names; None means every field a usage record mirrors exists.
+        self.project_field_names: set[str] | None = None
 
     # Helpers ------------------------------------------------------------------------------------------------
 
@@ -652,6 +655,23 @@ class FakeGitHub:
     def close_issue(self, number: int) -> None:
         self.issues[number].state = "closed"
         self.wrote("close", number)
+
+    def project_fields(self, number: int) -> dict[str, str | float | None]:
+        self.read("project_fields")
+        return dict(self.fields.get(number, {}))
+
+    def set_project_fields(self, number: int, values: dict[str, str | float | None]) -> list[str]:
+        current = self.fields.setdefault(number, {})
+        skipped = []
+        for name, value in values.items():
+            if self.project_field_names is not None and name not in self.project_field_names:
+                skipped.append(name)
+            elif value is None:
+                current.pop(name, None)
+            else:
+                current[name] = float(value) if isinstance(value, int | float) else value
+        self.wrote("project_fields", (number, dict(values)))
+        return skipped
 
 
 def lead_checkout(

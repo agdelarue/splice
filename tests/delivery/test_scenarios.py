@@ -5,15 +5,17 @@ from __future__ import annotations
 from delivery import lifecycle
 from delivery_fakes import DEFAULT_BRANCH, QUEUE_LABEL
 from delivery_world import (
+    ANSWER,
     APPROVAL,
     ASSISTANT_LINK,
-    PLAN,
+    EVIDENCE,
     RESULTS,
     World,
     contract_body,
 )
 
 pytest_plugins = ["delivery_fixtures"]
+HUMAN_ANSWER = {**ANSWER, "source": "agent-host-session://human/resume"}
 
 
 def lane(world: World, issue: int) -> str | None:
@@ -29,8 +31,7 @@ def test_happy_path(world: World) -> None:
     assert lead.run("start")["state"] == "Running"
     lead.commit(src__feature_py="feature\n")
     lead.push()
-    assert lead.run("proof-plan", PLAN, None)["ok"]
-    assert lead.run("proof-plan", None, RESULTS)["ok"]
+    assert lead.run("proof", RESULTS)["ok"]
     queued = lead.run("queue")
     assert queued["state"] == "Merging" and queued["phase"] == "queued"
     assert world.step()["state"] == "ci"
@@ -63,7 +64,7 @@ def test_ci_failure(world: World) -> None:
     assert world.gh.authorized_ci() == {second.pr}
     release = world.gh.records(first.issue)[-1]
     assert release["kind"] == "release" and release["refusal"]["code"] == "ci-not-passed"
-    assert first.run("status")["allowed_commands"] == ["status", "proof-plan", "queue", "pause", "complete"]
+    assert first.run("status")["allowed_commands"] == ["status", "proof", "queue", "pause", "complete"]
     first.commit(src__first_py="1, repaired\n")
     first.push()
     first.prove()
@@ -104,7 +105,7 @@ def test_human_pause_in_running_and_while_in_ci(world: World) -> None:
     running = world.lead()
     assert running.run("pause", "human pause", ASSISTANT_LINK)["state"] == "Needs input"
     revision = lifecycle.revision(world.gh.issues[running.issue].body)
-    assert running.run("resume", revision, "agent-host-session://human/resume")["state"] == "Running"
+    assert running.run("resume", revision, HUMAN_ANSWER)["state"] == "Running"
 
     in_ci, waiting = world.lead(), world.lead()
     assert in_ci.deliver(src__ci_py="ci\n")["ok"]
@@ -116,7 +117,7 @@ def test_human_pause_in_running_and_while_in_ci(world: World) -> None:
     assert lane(world, in_ci.issue) == "Needs input" and world.gh.authorized_ci() == {waiting.pr}
     proof = [r for r in world.gh.records(in_ci.issue) if r["kind"] == "proof"]
     revision = lifecycle.revision(world.gh.issues[in_ci.issue].body)
-    assert in_ci.run("resume", revision, "agent-host-session://human/resume")["state"] == "Running"
+    assert in_ci.run("resume", revision, HUMAN_ANSWER)["state"] == "Running"
     assert in_ci.run("queue")["ok"]  # retained work and still-valid proof
     assert [r for r in world.gh.records(in_ci.issue) if r["kind"] == "proof"] == proof
     world.gh.finish(waiting.pr)
@@ -138,7 +139,7 @@ def test_shelve_and_later_reenter(world: World) -> None:
     world.approve(lead.issue)
     successor = world.dispatch(lead.issue, branch="agents/successor")
     assert successor.run("start")["state"] == "Running"
-    assert successor.run("status")["facts"]["owner"] == successor.owner
+    assert successor.run("status")["facts"]["owner"] == successor.identity
     assert successor.deliver(src__resumed_py="r\n")["ok"]
     world.step()
     world.gh.finish(successor.pr)
@@ -147,9 +148,8 @@ def test_shelve_and_later_reenter(world: World) -> None:
 
 
 def test_evidence_only_completion(world: World) -> None:
-    lead = world.lead()
-    assert lead.run("proof-plan", PLAN, None)["ok"]
-    assert lead.run("proof-plan", None, RESULTS)["ok"]
+    lead = world.lead(EVIDENCE)
+    assert lead.run("proof", RESULTS)["ok"]
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     done = lead.run("complete", revision)
     assert done["state"] == "Completed" and done["ok"]

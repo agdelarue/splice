@@ -29,6 +29,8 @@ DEFAULTS: dict[str, Any] = {
         "runnerFailure": "ci-runner-failure",
         "dependencies": "dependencies",
         "security": "security",
+        "learningsDigest": "learnings-digest",
+        "learningsCollected": "learnings-collected",
     },
     "project": None,
     "delivery": {
@@ -37,6 +39,10 @@ DEFAULTS: dict[str, Any] = {
         # Commit status contexts: <prefix>/queue, <prefix>/slot, <prefix>/premerge.
         "statusPrefix": "agentic-sdlc/delivery",
     },
+    # Optional execution profiles: each contract names a tier; the tier fixes the Lead's model and a budget range in
+    # AI credits. None turns the Tier/Model/Budget contract fields, the model check and budget tracking off. Shape:
+    # {"tiers": {"low": {"model": "...", "effort": null, "budget": {"minimum": 25, "maximum": 200}, "use": "..."}}}
+    "executionProfiles": None,
     # Opt-in security and upgrade tracks the Project Assistant runs (docs/dependencies.md in the plugin).
     "dependencyUpkeep": {"enabled": False},
     "ci": {

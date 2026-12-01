@@ -15,14 +15,14 @@ flowchart LR
     L -->|"start · prove · queue"| Q["Queue step<br/>CI · premerge · merge"]
     L -->|"complete<br/>evidence only"| C["Closed<br/>Completed"]
     Q --> C
-    C -->|"report, then<br/>DONE rename"| A
+    C -->|"close, DONE,<br/>report"| A
     L -.->|"pause: needs input"| H
 ```
 
 | Who | Does | With |
 |---|---|---|
-| Project Assistant | Writes contracts, records your approval, dispatches Leads on your go, amends, withdraws and shelves, archives finished Lead chats | `assistant.py` |
-| Delivery Lead | Implements, proves every criterion, submits proven work, pauses on problems, reports back | `lead.py` |
+| Project Assistant | Writes contracts, records your approval, dispatches Leads on your go, amends and shelves, archives finished Lead chats, triages the learnings digest | `assistant.py` |
+| Delivery Lead | Works autonomously inside its contract: implements, proves every criterion, submits proven work; pauses at the contract's edge; closes with learnings and a report | `lead.py` |
 | Queue step | Everything inside Merging: CI turn, current default branch, premerge, merge, release | Run inside every mutating CLI command |
 | You | Approve contracts and amendments, give the go for each dispatch, answer decisions, grant permissions | Native chat answers |
 
@@ -34,7 +34,7 @@ The GitHub Project **Status** field is the lifecycle. PR existence is not a lane
 flowchart LR
     NR["Not ready"] -->|"approve"| RD["Ready"]
     RD -->|"start"| RU["Running"]
-    RD -->|"withdraw"| NR
+    RD -->|"shelve"| NR
     RU -->|"queue"| ME["Merging"]
     ME -->|"merge"| CO["Completed"]
     ME -->|"release"| RU
@@ -53,12 +53,12 @@ flowchart LR
 | Transition | Command | Actor | Refuses without |
 |---|---|---|---|
 | Not ready → Ready | `approve` | Assistant | A valid contract and a recorded approval of its exact revision |
-| Ready → Running | `start` | Lead | A dispatch receipt naming this Lead, the bound worktree, accepted prerequisites |
-| Ready → Not ready | `withdraw` | Assistant | A recorded human decision; no reservation or owner yet. Voids the approval |
-| Running → Merging | `queue` | Lead | A clean pushed head and current passing proof of every required criterion |
+| Ready → Running | `start --token T` | Lead | The current dispatch token, a fresh worktree it binds to the issue, the contract's model (with execution profiles), accepted prerequisites |
+| Ready → Not ready | `shelve` | Assistant | A recorded human decision; no Lead started yet. Voids the reservation, token and approval |
+| Running → Merging | `queue` | Lead | A `pull-request` Outcome, a clean pushed head and current passing proof of every required criterion |
 | Merging → Completed | `merge` | Queue step | Green current-head CI, the current default branch included, a successful premerge |
 | Merging → Running | `release` | Queue step | (On red CI, a premerge refusal, a conflict or a pause request) |
-| Running → Completed | `complete` | Lead | Evidence-only work: no PR or own diff, every criterion proven |
+| Running → Completed | `complete` | Lead | An `evidence` Outcome: no PR or own diff, every criterion proven |
 | Running → Needs input | `pause` | Lead | A reason and the accountable next actor |
 | Needs input → Running | `resume` | Same Lead | The exact answer, or an approved amendment |
 | Needs input → Not ready | `shelve` | Assistant | A recorded human decision; nothing queued |
@@ -77,12 +77,15 @@ removes its card; a card left behind shows as the `undelivered-card` discrepancy
 1. Frame the request (`sdlc-problem-framing`): is it a decision, a defect or a new outcome? What does the user
    experience? What is the smallest sufficient change?
 2. Search for an existing issue with the same outcome. Rework stays on its issue.
-3. Write the [work contract](work-contract.md) and run `assistant.py --issue N validate`.
+3. Write the [work contract](work-contract.md): what and why, never how. Before proposing it, check every claim it
+   makes about existing code against the code. Run `assistant.py --issue N validate`, which checks it and writes
+   nothing.
 4. Decompose only when outcomes need separate ownership or acceptance: a parent with sub-issues and explicit
-   blocking edges, each with a stated reason. Assign milestones explicitly.
+   blocking edges, each with a stated reason. Once a direction is decided, file every known step at once and show
+   you the map. Assign milestones explicitly.
 5. With your explicit approval in chat, `approve --contract REV --source LINK` moves the issue to **Ready**.
    You can delegate approval for a scoped set of work; the record then names that delegation. Ready records
-   approval and selection, not a dispatch. Changed your mind before dispatch? `withdraw` returns it to Not ready
+   approval and selection, not a dispatch. Changed your mind before dispatch? `shelve` returns it to Not ready
    and voids the approval.
 
 The Assistant stays available to you throughout: it uses no sub-agents, never waits on long tasks and does only
@@ -109,63 +112,97 @@ For each Ready issue whose prerequisites are accepted, on your explicit go (the 
 `sdlc-project-assistant` skill's dispatch reference):
 
 1. `dispatch --assistant ASSISTANT_LINK` reserves the issue (`agent-taken`), records the Assistant chat the Lead
-   must report to, and snapshots the existing worktrees.
-2. Native `create_session` opens a visible Lead chat with its own worktree and this prompt:
+   reports to, and prints a one-time start token.
+2. Native `create_session` opens a visible Lead chat with its own worktree (on the contract's model, when the
+   repository configures [execution profiles](work-contract.md#execution-profile)) and this prompt:
 
    ```text
    Deliver <issue URL> (contract revision <revision>)
    Load the `sdlc-delivery-lead` skill first and follow it.
+   Start with `python3 .github/agentic-sdlc/scripts/lead.py --issue <N> start --token <token>`.
    Reload the `sdlc-delivery-lead` skill after any context summary or after loading another skill, before further delivery actions.
    Never start another Delivery Lead.
    Originating Assistant: <exact Assistant link>
    ```
-3. `dispatch --owner LEAD_LINK` records the receipt and binds exactly the one new worktree's branch to the issue
-   (`branch.<branch>.agentic-sdlc-issue`). The Lead's CLI refuses to run anywhere else.
+3. `dispatch --lead LEAD_LINK` records the Lead chat, which is the one archived at the end.
+
+The Lead's `start --token` binds its own worktree's branch to the issue (`branch.<branch>.agentic-sdlc-issue`);
+its CLI refuses to run anywhere else. A new dispatch voids an unused token. Because each Lead binds itself,
+several Leads can be dispatched back to back without confusing their worktrees.
 
 Independent issues run in parallel, one Lead and worktree each. Dependent issues wait. Grouping parents never
 dispatch.
 
 ## 3. Delivery (Delivery Lead)
 
-1. `start` acknowledges the exact contract revision: **Running**.
-2. Implement, then `proof-plan --plan FILE` maps every required criterion to its evaluator, subject, pass rule and
-   evidence, and `proof-plan --results FILE` records the verdicts.
-3. Evidence-only work: `complete --contract REV` closes the issue as **Completed**, with no PR.
-4. Repository changes: commit, then `queue`. It pushes the head to the remote branch named after the issue number,
-   opens or reuses a draft PR closing the issue, stamps the proven head and moves to **Merging**.
+1. `start --token T` binds the worktree and acknowledges the exact contract revision: **Running**. The chat is
+   renamed `Lead #N <title>`.
+2. Implement autonomously within the contract. Then copy the `proof_template` from `status` (each gate's exact
+   criterion and subject) and record the verdicts with `proof --results FILE`.
+3. `evidence` Outcome: `complete --contract REV` closes the issue as **Completed**, with no PR.
+4. `pull-request` Outcome: commit, then `queue`. It pushes the head to the remote branch named after the issue
+   number (never cut short by a slow pre-push hook), opens or reuses a draft PR closing the issue, stamps the proven
+   head and moves to **Merging**. `status` then shows the PR number.
 5. `watch` runs queue steps until the PR merges (**Completed**) or is released back to **Running** with the
    failure evidence. On release, repair on the same branch, prove the affected criteria and `queue` again; the PR
    keeps its place in age order.
-6. Report and close the loop (below).
+6. Close the loop (below).
 
-When a decision is needed, `pause` (to **Needs input**), message the Assistant with the Lead link and record it
-with `report`, then open the native question; you answer in the Lead's chat and the Lead runs `resume`. A contract problem goes the same way:
-the Assistant validates the amendment, gets your approval and runs `amend`.
+### At the contract's edge
 
-### Closing the loop
-
-Reports are tracked, not hoped for. Each pause that needs the Assistant and each acceptance raises a flag on the
-issue's `status` until it is reported:
+The Lead decides everything the contract already decides. It persists through failures, reframing after three
+failed attempts at the same cause instead of repeating itself. It stops only when the work needs a decision that
+isn't its to make: the contract is ambiguous, wrong about the code, or missing a case; no approach fits inside the
+boundaries; or a fix exists but would cross one (scope, authority, product intent, safety, real data). It never
+decides on your behalf just to keep moving.
 
 ```mermaid
 flowchart LR
-    E["Pause or<br/>acceptance"] --> F["Flag raised<br/>*-unreported"]
-    F --> S["Lead sends<br/>native message"]
-    S --> R["lead.py report<br/>--message LINK"]
-    R --> D["Lead renames chat<br/>DONE #N"]
-    D --> X["Assistant archives<br/>the Lead chat"]
+    W["Lead working<br/>within contract"] --> E{"Needs a decision<br/>outside it?"}
+    E -->|"no"| W
+    E -->|"yes"| P["pause + report<br/>chat: INPUT #N"]
+    P --> H["You answer, or the Assistant<br/>amends with your approval"]
+    H --> R["resume<br/>chat: Lead #N"]
+    R --> W
+```
+
+`pause` moves the issue to **Needs input**; the Lead sends the Assistant its report, records it with
+`report --body FILE`, and the chat is renamed `INPUT #N <title>`, so the chat list shows who is waiting on you.
+Decisions are answered in the Lead's chat; contract changes go through the Assistant, which validates the
+amendment, gets your approval and runs `amend`. `resume --answer FILE` (or on the amended revision) restores
+`Lead #N <title>` and invalidates any proof the change affects.
+
+### Closing the loop
+
+Reports are tracked, not hoped for: each pause that needs the Assistant and each acceptance raises a flag on the
+issue's `status` (`pause-unreported`, `completion-unreported`) that never expires or clears silently. A finished
+Lead closes in three steps, each offered by the CLI as its `final_action`:
+
+```mermaid
+flowchart LR
+    A["Completed"] --> C["1 · close<br/>learnings + report"]
+    C --> D["2 · rename chat<br/>DONE #N"]
+    D --> M["3 · message the<br/>Assistant, last"]
+    M --> X["Assistant archives<br/>the Lead chat"]
 ```
 
 | Step | Guarantee |
 |---|---|
-| `final_action` on a completed Lead result | Names the Assistant chat and the report content (issue, PR, merge commit, criterion results); offers the `DONE #<issue>` rename only after the report is recorded |
-| `report --message LINK` | Records the native message; refused (`invalid-report`) unless it targets the Assistant recorded at dispatch |
-| `pause-unreported`, `completion-unreported` | Shown to both roles every turn; never expire or clear silently. The Assistant chases missing reports |
-| `ack --source EXPLANATION` | The Assistant's fallback when a Lead cannot report: a completion whose chat crashed or was deleted, or a pause left by a Lead that no longer owns the issue. It relays the outcome itself |
-| `archive_chat` | Offered to the Assistant once the report or ack exists: it archives exactly that Lead chat into Done. Only you delete chats |
+| `close --learnings FILE --report FILE` | Records the closure learnings (what cost time or went wrong, evidence, cost, proposed fix and its owner), the completion report and, with execution profiles, a `usage` record. Clears `completion-unreported` |
+| `DONE #N` rename, then the message | The chat list shows the Lead is finished; the Assistant finds everything already recorded when the message arrives |
+| `archive_chat` | Offered to the Assistant once `close` (or its `ack`) is recorded: it archives exactly that Lead chat into Done. Only you delete chats |
+| `ack --source EXPLANATION` | The Assistant's fallback when a Lead cannot close (crashed or deleted chat): it relays the outcome itself |
 
 Code checks the records; sending, renaming and archiving are host actions the agents perform and never claim
-without doing.
+without doing. Leads rename their chat only to names the CLI offers, never to host title suggestions.
+
+### Learning loop
+
+Every closure records learnings, even an explicit "none". A daily **Learnings Digest** workflow (no agent, no
+contract) gathers new entries into one `learnings-digest` issue, grouped by category, with the issues that recorded
+none. The Assistant reads it on its next turn and proposes duplicate groupings, the fixes worth making with their
+owner and size, and an order. Only the fixes you choose become contracts, approved and dispatched like any other
+work. This is how the process improves itself: most of its refinements started as a Lead's closure learning.
 
 Queue status, timing and progress stay in the Lead's chat. The issue receives only checkpoints, amendments,
 decisions, blockers and the final acceptance evidence.
@@ -208,7 +245,8 @@ sweep (`.github/agentic-sdlc/scripts/sdlc_clean.py`) removes them once their iss
 
 ### When it runs
 
-The `install.py git-hook` step installs a local `post-checkout` hook in the primary checkout. Git runs it whenever
+The `install.py git-hook` step installs a local `post-checkout` hook in the primary checkout: a wrapper that runs
+the tracked `.github/agentic-sdlc/hooks/post-checkout`, so kit upgrades apply without reinstalling. Git runs it whenever
 a linked worktree is created, which happens at every dispatch. The hook starts the sweep in the background from
 the primary checkout and returns immediately, so dispatch is never delayed or failed by it.
 
@@ -292,13 +330,13 @@ An eligible target is still kept if removing it could lose work or disturb somet
 
 ```mermaid
 flowchart LR
-    E["Eligible"] --> L["Not locked"] --> D["No uncommitted<br/>changes"] --> H["No Git hook<br/>runs from it"] --> R["Remote tip<br/>matches"] --> C["Completion<br/>reported"] --> OK["Safe to remove"]
+    E["Eligible"] --> L["Not locked"] --> D["No uncommitted<br/>changes"] --> H["No Git hook<br/>runs from it"] --> R["Remote tip<br/>matches"] --> C["Lead<br/>closed"] --> OK["Safe to remove"]
     classDef ok fill:#eef7ee,stroke:#3c8d40
     class OK ok
 ```
 
-Any failed check keeps the target and reports the reason. **Completion reported** keeps a finished Lead's
-worktree until its report (or the Assistant's `ack`) is recorded, so the Lead can still run `report` from it.
+Any failed check keeps the target and reports the reason. **Lead closed** keeps a finished Lead's worktree until
+its `close` (or the Assistant's `ack`) is recorded (`closure-pending`), so the Lead can still close from it.
 
 Without `--apply` the sweep reports `would-remove` and stops. With it, removal runs in this order:
 
@@ -322,9 +360,9 @@ flowchart LR
   Lead. A new outcome is a new issue.
 - To steer an in-flight change: the Lead pauses, the Assistant amends the contract with your approval, and the Lead
   resumes on the new revision and re-proves the affected criteria.
-- Shelving (`shelve`) returns paused work to Not ready and releases its owner, keeping branch, PR and evidence.
-  Withdrawing (`withdraw`) does the same for Ready work nobody started. Re-entry needs a fresh approval and your
-  go for a new dispatch; there is no shortcut back to Running.
+- Shelving (`shelve`) returns paused work, or Ready work nobody started, to Not ready and releases its owner,
+  keeping branch, PR and evidence. Re-entry needs a fresh approval and your go for a new dispatch; there is no
+  shortcut back to Running.
 
 ## Pausing
 

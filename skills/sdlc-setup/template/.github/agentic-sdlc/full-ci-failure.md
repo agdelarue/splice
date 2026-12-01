@@ -8,6 +8,10 @@ Restore a green full CI run on `{default_branch}`. Full CI run [{run_id}]({run_u
 **Candidate commits** (first-parent commits in the range and the suites their diffs select):
 {candidates}
 
+### Outcome
+
+pull-request
+
 ### Boundaries
 
 **In scope:**
@@ -20,22 +24,22 @@ Restore a green full CI run on `{default_branch}`. Full CI run [{run_id}]({run_u
 **Rules:**
 - Revert the culprit once it is identified unless a local, obvious fix-forward is ready.
 - Never weaken, skip or quarantine a failing test without a recorded root cause.
-- An infrastructure or flaky cause needs no repository change; record the evidence instead.
+- A flaky test is a repository defect: fix its root cause in the pull request. A pure infrastructure cause needs no repository change: pause with the evidence, so the Project Assistant can bring it to the human and, with their approval, amend this contract's Outcome to `evidence`.
 - Follow-up, not a criterion of this issue: the Project Assistant checks the next automatic full run on `{default_branch}` after this issue closes. A green run tags a preview; another failure is reported on the open `{label}` issue as usual.
 
 ### Verifiable outcome
 
 - AC-1: The cause is classified as regression, flaky test or infrastructure, naming the culprit commit and pull request for a regression.
-- AC-2: Every test that failed in the linked run passes locally on a commit that contains the revert or fix, or, for an infrastructure or flaky cause, on `{head}` with the cause documented.
-- AC-3: The classification, culprit, fix head and local test results are recorded on the pull request, or on this issue when no repository change is needed.
+- AC-2: Every test that failed in the linked run passes locally on a commit that contains the revert or fix.
+- AC-3: The classification, culprit, fix head and local test results are recorded on the pull request.
 
 ### Gates
 
 Criterion | Consequence | Evaluator | Subject/inputs | Pass rule | Evidence
 --- | --- | --- | --- | --- | ---
 AC-1 | required | Lead diagnosis | Failed run logs and artifacts; candidate commits; local bisection | Cause classified; culprit commit and pull request named for a regression | Diagnosis with the reproducing command and its output
-AC-2 | required | Local test run | Previously failing tests on the commit with the revert or fix, or on `{head}` without a change | Each previously failing test passes locally | Test command and output
-AC-3 | required | Review | Pull request body, or this issue without a change | Classification, culprit, fix head and local results recorded | Pull request body or proof results
+AC-2 | required | Local test run | Previously failing tests on the commit with the revert or fix | Each previously failing test passes locally | Test command and output
+AC-3 | required | Review | Pull request body | Classification, culprit, fix head and local results recorded | Pull request body
 
 ### References and dependencies
 
@@ -49,9 +53,9 @@ AC-3 | required | Review | Pull request body, or this issue without a change | C
 
 {default_branch}
 
-### Native execution policy
+{execution_profile}### Native execution policy
 
-Use native tools, permissions and model defaults. Execution timing and CI status stay in the Lead chat. The Project Assistant approves and dispatches this contract; no automation sets its lane or wakes a Lead.
+Use native tools and permissions, and the Model above when this contract declares one, otherwise the model defaults. Execution timing and CI status stay in the Lead chat. The Project Assistant approves and dispatches this contract; no automation sets its lane or wakes a Lead.
 
 ### Escalation
 

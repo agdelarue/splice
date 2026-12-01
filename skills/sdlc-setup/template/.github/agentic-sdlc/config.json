@@ -11,13 +11,16 @@
     "fullFailure": "ci-full-failure",
     "runnerFailure": "ci-runner-failure",
     "dependencies": "dependencies",
-    "security": "security"
+    "security": "security",
+    "learningsDigest": "learnings-digest",
+    "learningsCollected": "learnings-collected"
   },
   "project": null,
   "delivery": {
     "trustedAuthors": [{{TRUSTED_AUTHORS}}],
     "statusPrefix": "agentic-sdlc/delivery"
   },
+  "executionProfiles": null,
   "dependencyUpkeep": {
     "enabled": {{DEPENDENCY_UPKEEP}}
   },

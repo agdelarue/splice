@@ -1,4 +1,5 @@
-"""Native work-contract parsing, exact revision, criterion gates, proof plans and completion evaluation."""
+"""Native work-contract parsing, exact revision, Outcome, execution profile, criterion gates, proof results and
+completion evaluation."""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ if TYPE_CHECKING:
 
 CONTRACT_FIELDS = (
     ("work", "Work"),
+    ("outcome", "Outcome"),
     ("boundaries", "Boundaries"),
     ("verifiable_outcome", "Verifiable outcome"),
     ("gates", "Gates"),
@@ -21,6 +23,15 @@ CONTRACT_FIELDS = (
     ("native_execution_policy", "Native execution policy"),
     ("escalation", "Escalation"),
 )
+# Execution profile fields: parsed when present, required and checked only when the repository configures execution
+# profiles (`execution_profile`).
+PROFILE_FIELDS = (
+    ("tier", "Tier"),
+    ("model", "Model"),
+    ("budget", "Budget (AI credits)"),
+)
+# `evidence` closes with criterion-level proof and no PR; `pull-request` merges one closing PR.
+OUTCOMES = ("evidence", "pull-request")
 GATE_HEADER = ("criterion", "consequence", "evaluator", "subject/inputs", "pass rule", "evidence")
 VERDICTS = frozenset({"passed", "failed", "inconclusive", "canceled", "timed-out", "skipped"})
 EMPTY_RESPONSES = frozenset({"", "_no response_", "no response", "tbd", "todo"})
@@ -122,6 +133,7 @@ def _meaningful(value: str) -> bool:
 
 def _sections(body: str) -> dict[str, str]:
     labels = {label: key for key, label in CONTRACT_FIELDS}
+    optional = {label: key for key, label in PROFILE_FIELDS}
     sections: dict[str, list[str]] = {}
     active: str | None = None
     level: int | None = None
@@ -145,6 +157,13 @@ def _sections(body: str) -> dict[str, str]:
                     raise ContractError("Contract fields must use consistent level-two or level-three headings")
                 level = depth
                 active = labels[label]
+                if active in sections:
+                    raise ContractError(f"Duplicate contract field: {label}")
+                sections[active] = []
+                continue
+            if label in optional and depth == (level or depth) and depth in (2, 3):
+                level = depth
+                active = optional[label]
                 if active in sections:
                     raise ContractError(f"Duplicate contract field: {label}")
                 sections[active] = []
@@ -223,7 +242,108 @@ def validate_contract(body: str, default_branch: str | None = None) -> WorkContr
     fields = _sections(body)
     if fields["pr_target"] != default_branch:
         raise ContractError(f"PR target must be exactly {default_branch}; put explanatory prose in Work or Boundaries")
+    outcome = _enum(fields["outcome"])
+    if outcome not in OUTCOMES:
+        raise ContractError(f"Unknown Outcome {outcome!r}; use evidence or pull-request")
     return WorkContract(revision(body), MappingProxyType(fields), _gates(fields["gates"]))
+
+
+def _enum(value: str | None) -> str | None:
+    return None if value is None else value.strip().strip("`").strip()
+
+
+def _typed(contract: WorkContract, key: str) -> str | None:
+    value = contract.fields.get(key, "")
+    return value.strip() if _meaningful(value) else None
+
+
+def declared_outcome(contract: WorkContract | None) -> str | None:
+    """The contract's Outcome: `evidence` or `pull-request`; None without a valid contract."""
+    return None if contract is None else _enum(_typed(contract, "outcome"))
+
+
+@dataclass(frozen=True)
+class Tier:
+    """One configured execution tier: the model a Lead runs on, its effort and a budget range (guidance only)."""
+
+    name: str
+    model: str
+    effort: str | None
+    budget_range: tuple[int, int] | None
+    use: str | None
+
+
+@dataclass(frozen=True)
+class ExecutionProfile:
+    """The declared tier, the tier's model and the Budget in AI credits."""
+
+    tier: str
+    model: str
+    budget: int
+
+
+def _positive(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def tiers(profiles: object) -> dict[str, Tier] | None:
+    """The configured tier-to-model mapping (config `executionProfiles`); None when execution profiles are off.
+    ValueError for a malformed configuration."""
+    if profiles is None:
+        return None
+    entries = profiles.get("tiers") if isinstance(profiles, dict) else None
+    if not isinstance(entries, dict) or not entries:
+        raise ValueError('executionProfiles must be null or {"tiers": {name: {"model": ...}}}')
+    known: dict[str, Tier] = {}
+    for name, value in entries.items():
+        if not isinstance(value, dict) or not isinstance(value.get("model"), str) or not value["model"].strip():
+            raise ValueError(f"executionProfiles tier {name!r} needs a model")
+        effort, use, budget = value.get("effort"), value.get("use"), value.get("budget")
+        if effort is not None and not isinstance(effort, str):
+            raise ValueError(f"executionProfiles tier {name!r} effort must be text or null")
+        if use is not None and not isinstance(use, str):
+            raise ValueError(f"executionProfiles tier {name!r} use must be text")
+        span = None
+        if budget is not None:
+            low, high = (budget.get("minimum"), budget.get("maximum")) if isinstance(budget, dict) else (None, None)
+            if not (isinstance(low, int) and isinstance(high, int) and _positive(low) and low <= high):
+                raise ValueError(f"executionProfiles tier {name!r} budget needs positive minimum <= maximum")
+            span = (low, high)
+        known[str(name)] = Tier(str(name), value["model"].strip(), effort, span, use)
+    return known
+
+
+def _budget(value: str) -> int:
+    match = re.fullmatch(r"(\d{1,3}(?:,\d{3})+|\d+)(?:\s+AI credits?)?", value.strip().strip("`").strip())
+    amount = int(match.group(1).replace(",", "")) if match else 0
+    if amount < 1:
+        raise ContractError(f"Budget (AI credits) must be a positive whole number of AI credits, not {value!r}")
+    return amount
+
+
+def execution_profile(contract: WorkContract, known: Mapping[str, Tier]) -> ExecutionProfile:
+    """A known Tier, exactly that Tier's model and a positive Budget; the tier's budget range is guidance only."""
+    labels = dict(PROFILE_FIELDS)
+    missing = [labels[key] for key, _label in PROFILE_FIELDS if _typed(contract, key) is None]
+    if missing:
+        raise ContractError(f"The contract needs an execution profile; missing: {', '.join(missing)}")
+    tier = _enum(_typed(contract, "tier")) or ""
+    if tier not in known:
+        raise ContractError(f"Unknown Tier {tier!r}; use one of {', '.join(known)}")
+    model = _enum(_typed(contract, "model")) or ""
+    if model != known[tier].model:
+        raise ContractError(f"Tier {tier} runs on {known[tier].model}, not {model!r}")
+    return ExecutionProfile(tier, model, _budget(_typed(contract, "budget") or ""))
+
+
+def declared_profile(contract: WorkContract | None, known: Mapping[str, Tier] | None) -> ExecutionProfile | None:
+    """The valid declared profile, or None when execution profiles are off or the contract declares no valid one."""
+    if contract is None or known is None:
+        return None
+    try:
+        return execution_profile(contract, known)
+    except ContractError:
+        return None
 
 
 def evaluate_gates(
@@ -299,7 +419,6 @@ def workflow_proof(default_branch: str) -> re.Pattern[str]:
     return re.compile(WORKFLOW_PROOF.replace("{branch}", branch), re.I)
 
 
-PLAN_FIELDS = ("id", "evaluator", "subject", "pass_rule", "evidence_required")
 PROOF_VERDICTS = frozenset({"pass", "fail", "inconclusive"})
 
 
@@ -341,50 +460,15 @@ def _text(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
-def plan_problems(contract: WorkContract, plan: object) -> list[str]:
-    """Why a proof plan does not map every required criterion/evaluator to a subject, pass rule and evidence."""
-    if not isinstance(plan, dict) or not isinstance(plan.get("criteria"), list):
-        return ["plan needs a criteria list"]
-    problems: list[str] = []
-    declared = {gate.key for gate in contract.gates}
-    seen: set[tuple[str, str]] = set()
-    for entry in plan["criteria"]:
-        if (
-            not isinstance(entry, dict)
-            or set(entry) != set(PLAN_FIELDS)
-            or not all(_text(entry[k]) for k in PLAN_FIELDS)
-        ):
-            problems.append(f"criterion entries need exactly nonempty {', '.join(PLAN_FIELDS)}")
-            continue
-        key = (entry["id"], entry["evaluator"])
-        if key not in declared:
-            problems.append(f"{key[0]} ({key[1]}) is not a declared criterion/evaluator gate")
-        if key in seen:
-            problems.append(f"{key[0]} ({key[1]}) is planned twice")
-        seen.add(key)
-    problems += [
-        f"{gate.criterion} ({gate.evaluator}) is required but unplanned"
-        for gate in contract.gates
-        if gate.required and gate.key not in seen
-    ]
-    commands = plan.get("commands", [])
-    if not isinstance(commands, list) or not all(
-        isinstance(item, dict)
-        and set(item) == {"command", "deadline", "deadline_source"}
-        and all(_text(item[k]) for k in item)
-        for item in commands
-    ):
-        problems.append("commands, when given, need command, deadline and deadline_source for every planned command")
-    return problems
-
-
 def proof_problems(contract: WorkContract, proof: object) -> list[str]:
     """Why proof criteria do not give every required criterion a readable pass for an exact subject."""
     if not isinstance(proof, dict) or not isinstance(proof.get("criteria"), list):
         return ["proof needs a criteria list"]
     problems: list[str] = []
     verdicts: dict[str, str] = {}
-    declared = {gate.criterion for gate in contract.gates}
+    subjects: dict[str, set[str]] = {}
+    for gate in contract.gates:
+        subjects.setdefault(gate.criterion, set()).add(gate.inputs)
     for entry in proof["criteria"]:
         if (
             not isinstance(entry, dict)
@@ -396,8 +480,11 @@ def proof_problems(contract: WorkContract, proof: object) -> list[str]:
         ):
             problems.append("proof entries need id, pass/fail/inconclusive verdict, exact subject and evidence list")
             continue
-        if entry["id"] not in declared:
+        if entry["id"] not in subjects:
             problems.append(f"{entry['id']} is not a declared criterion")
+        elif entry["subject"] not in subjects[entry["id"]]:
+            expected = " or ".join(repr(text) for text in sorted(subjects[entry["id"]]))
+            problems.append(f"{entry['id']} subject must be its Gates Subject/inputs text verbatim: {expected}")
         elif entry["id"] in verdicts:
             problems.append(f"{entry['id']} has duplicate verdicts")
         elif entry["verdict"] == "pass" and not (entry["evidence"] and all(_text(e) for e in entry["evidence"])):

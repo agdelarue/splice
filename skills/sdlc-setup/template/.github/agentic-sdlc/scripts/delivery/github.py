@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -19,6 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
+from delivery.contract import Tier, tiers
 from sdlc_common import Workflow, workflows
 
 NOT_READY, READY, RUNNING, NEEDS_INPUT, MERGING, COMPLETED = (
@@ -36,7 +38,16 @@ UPDATE_BRANCH_SECONDS = 60
 UPDATE_BRANCH_POLL_SECONDS = 2
 # Wait before retrying a rate-limited request that names no reset or retry-after (GitHub's minimum for that case).
 RATE_LIMIT_RETRY_SECONDS = 60
+# Bound for `git push`, which runs the repository's pre-push hook: long enough for slow hooks, finite so a hung hook
+# cannot block the Lead forever. Any other git command has GIT_SECONDS.
+PUSH_SECONDS = 30 * 60
+GIT_SECONDS = 60
+# Git commands that reach the remote: they run without prompts, so a credential, passphrase or host-key question
+# fails instead of waiting for input.
+NETWORK_COMMANDS = frozenset({"fetch", "push", "ls-remote"})
 API_ERROR_CHARS = 500
+# Project field values: text, number or a single-select option name; None clears a field.
+FieldValue = str | float | None
 
 
 class UnavailableError(RuntimeError):
@@ -70,6 +81,10 @@ class Settings:
     ci_gate: str
     project: dict[str, Any] | None
     config: dict[str, Any] = field(compare=False, repr=False)
+    # The configured execution tiers; None turns execution profiles (Tier/Model/Budget, model check, usage) off.
+    tiers: dict[str, Tier] | None = field(default=None, compare=False)
+    # Optional advisory local commands by CI suite name (`ci.localCommands`); proof never requires them.
+    local_commands: dict[str, str] = field(default_factory=dict, compare=False)
 
     @classmethod
     def from_config(cls, config: dict[str, Any], repository: str) -> Settings:
@@ -80,6 +95,11 @@ class Settings:
         prefix = str(delivery["statusPrefix"]).rstrip("/")
         trusted = frozenset(str(login) for login in delivery.get("trustedAuthors") or [] if str(login).strip())
         project = config.get("project")
+        local = ci.get("localCommands") or {}
+        if not isinstance(local, dict) or not all(
+            isinstance(name, str) and isinstance(command, str) and command.strip() for name, command in local.items()
+        ):
+            raise ValueError("ci.localCommands must map suite names to shell commands")
         return cls(
             repository=repository,
             default_branch=str(config["defaultBranch"]),
@@ -97,6 +117,8 @@ class Settings:
             ci_gate=str(ci["gateJob"]),
             project=project if isinstance(project, dict) else None,
             config=config,
+            tiers=tiers(config.get("executionProfiles")),
+            local_commands=dict(local),
         )
 
     @property
@@ -278,6 +300,8 @@ class GitHub(Protocol):
     def update_branch(self, number: int, expected_head: str) -> str: ...
     def merge(self, number: int, head: str) -> str: ...
     def close_issue(self, number: int) -> None: ...
+    def project_fields(self, number: int) -> dict[str, FieldValue]: ...
+    def set_project_fields(self, number: int, values: dict[str, FieldValue]) -> list[str]: ...
 
 
 @dataclass(frozen=True)
@@ -306,7 +330,7 @@ class Repo(Protocol):
     def parents(self, sha: str) -> tuple[str, ...]: ...
     def tree(self, sha: str) -> str: ...
     def merge_tree(self, first: str, second: str) -> str | None: ...
-    def changed_paths(self, base: str, tip: str) -> list[str]: ...
+    def changed_paths(self, base: str, tip: str | None) -> list[str]: ...
     def diff_digest(self, base: str, tip: str) -> str: ...
 
 
@@ -857,15 +881,128 @@ class GhClient:
             f"repos/{self._repo}/issues/{number}", {"state": "closed", "state_reason": "completed"}, method="PATCH"
         )
 
+    def _project_item(self, number: int) -> tuple[str, str, list[dict[str, Any]]]:
+        """The configured Project's id, the issue's item id there, and that item's field values."""
+        project_id, _field, _options = self.settings.lane_field()
+        data = self.graphql(
+            """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){
+              issue(number:$number){projectItems(first:20){nodes{id project{id}
+              fieldValues(first:100){nodes{
+                ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}}
+                ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}}
+                ... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{name}}}}
+                pageInfo{hasNextPage}}}
+              pageInfo{hasNextPage}}}}}""",
+            owner=self.settings.owner,
+            name=self.settings.name,
+            number=number,
+        )
+        issue = data["repository"]["issue"]
+        if issue is None or issue["projectItems"]["pageInfo"]["hasNextPage"]:
+            raise UnavailableError(f"Issue #{number} project items are unreadable")
+        items = [node for node in issue["projectItems"]["nodes"] if node["project"]["id"] == project_id]
+        if len(items) != 1 or items[0]["fieldValues"]["pageInfo"]["hasNextPage"]:
+            raise UnavailableError(f"Issue #{number} needs exactly one readable delivery-project item")
+        return project_id, items[0]["id"], items[0]["fieldValues"]["nodes"]
+
+    def project_fields(self, number: int) -> dict[str, FieldValue]:
+        """The issue's configured-Project field values by field name (text, number or single-select option name)."""
+        _project, _item, nodes = self._project_item(number)
+        values: dict[str, FieldValue] = {}
+        for node in nodes:
+            name = (node.get("field") or {}).get("name")
+            if name:
+                values[name] = node.get("text", node.get("number", node.get("name")))
+        return values
+
+    def set_project_fields(self, number: int, values: dict[str, FieldValue]) -> list[str]:
+        """Set or clear (None) the named fields of the issue's configured-Project item, looked up by name at runtime.
+        Returns the names skipped because the Project has no such field, or no option or type for the value."""
+        project, item, _nodes = self._project_item(number)
+        data = self.graphql(
+            """query($project:ID!){node(id:$project){... on ProjectV2{fields(first:100){nodes{
+              ... on ProjectV2FieldCommon{id name dataType}
+              ... on ProjectV2SingleSelectField{options{id name}}} pageInfo{hasNextPage}}}}}""",
+            project=project,
+        )
+        node = data.get("node") or {}
+        if "fields" not in node or node["fields"]["pageInfo"]["hasNextPage"]:
+            raise UnavailableError(f"Delivery project fields are unreadable; {PROJECT_SETUP}")
+        fields = {str(f["name"]): f for f in node["fields"]["nodes"] if f.get("name")}
+        skipped: list[str] = []
+        for name, value in values.items():
+            found = fields.get(name)
+            kind = (found or {}).get("dataType")
+            if found is None:
+                skipped.append(name)
+                continue
+            if value is None:
+                self.graphql(
+                    """mutation($project:ID!,$item:ID!,$field:ID!){clearProjectV2ItemFieldValue(
+                      input:{projectId:$project,itemId:$item,fieldId:$field}){projectV2Item{id}}}""",
+                    project=project,
+                    item=item,
+                    field=found["id"],
+                )
+                continue
+            if kind == "SINGLE_SELECT":
+                option = next((o["id"] for o in found.get("options") or [] if o["name"] == str(value)), None)
+                if option is None:
+                    skipped.append(name)
+                    continue
+                key, variable, typed = "singleSelectOptionId", option, "String!"
+            elif kind == "NUMBER" and isinstance(value, int | float):
+                key, variable, typed = "number", float(value), "Float!"
+            elif kind == "TEXT":
+                key, variable, typed = "text", str(value), "String!"
+            else:
+                skipped.append(name)
+                continue
+            self.graphql(
+                f"""mutation($project:ID!,$item:ID!,$field:ID!,$value:{typed}){{updateProjectV2ItemFieldValue(
+                  input:{{projectId:$project,itemId:$item,fieldId:$field,value:{{{key}:$value}}}}){{
+                  projectV2Item{{id}}}}}}""",
+                project=project,
+                item=item,
+                field=found["id"],
+                value=variable,
+            )
+        return skipped
+
+
+def _ssh_command(cwd: str) -> str | None:
+    """The ssh command git would use, in batch mode; None when legacy GIT_SSH selects a program we cannot extend."""
+    configured = os.environ.get("GIT_SSH_COMMAND")
+    if not configured:
+        if os.environ.get("GIT_SSH"):
+            return None
+        try:
+            read = _run_git(cwd, "config", "--get", "core.sshCommand")
+        except UnavailableError:
+            read = None
+        configured = str(read.stdout).strip() if read is not None and not read.returncode else "ssh"
+    return f"{configured} -o BatchMode=yes"
+
+
+def _noninteractive_env(cwd: str) -> dict[str, str]:
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    ssh = _ssh_command(cwd)
+    if ssh is not None:
+        env["GIT_SSH_COMMAND"] = ssh
+    return env
+
 
 def _run_git(cwd: str, *args: str, binary: bool = False) -> Any:
+    network = args[0] in NETWORK_COMMANDS
     try:
         result = subprocess.run(
             ["git", "-c", "core.quotePath=false", *args],
             cwd=cwd,
             capture_output=True,
+            stdin=subprocess.DEVNULL,
+            env=_noninteractive_env(cwd) if network else {**os.environ, "GIT_TERMINAL_PROMPT": "0"},
             text=not binary,
-            timeout=60,
+            timeout=PUSH_SECONDS if args[0] == "push" else GIT_SECONDS,
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
@@ -936,7 +1073,26 @@ class GitRepo:
         self._out("fetch", "--quiet", "--no-tags", "origin", *refs)
 
     def push(self, branch: str) -> None:
-        self._out("push", "--set-upstream", "origin", f"HEAD:refs/heads/{branch}")
+        """Push HEAD to origin's `branch` and track it, waiting up to PUSH_SECONDS for the pre-push hook and never
+        prompting. A failed or timed-out push whose remote branch nevertheless holds HEAD counts as pushed; any other
+        failure reports git's own message."""
+        args = ("push", "--set-upstream", "origin", f"HEAD:refs/heads/{branch}")
+        try:
+            result = _run_git(self.cwd, *args)
+        except UnavailableError as error:
+            failure = str(error)
+        else:
+            if not result.returncode:
+                return
+            failure = f"git {' '.join(args)} failed: {str(result.stderr).strip()}"
+        head = self.rev_parse("HEAD")
+        remote = _run_git(self.cwd, "ls-remote", "origin", f"refs/heads/{branch}")
+        if remote.returncode or str(remote.stdout).split()[:1] != [head]:
+            raise UnavailableError(failure)
+        local = self.branch()
+        if local is not None:
+            self.set_config(f"branch.{local}.remote", "origin")
+            self.set_config(f"branch.{local}.merge", f"refs/heads/{branch}")
 
     def merge_base(self, first: str, second: str) -> str | None:
         result = _run_git(self.cwd, "merge-base", first, second)
@@ -962,8 +1118,10 @@ class GitRepo:
             raise UnavailableError(f"git merge-tree failed: {str(result.stderr).strip()}")
         return str(result.stdout).split()[0]
 
-    def changed_paths(self, base: str, tip: str) -> list[str]:
-        raw = self._out("diff", "--name-status", "-z", "--find-renames", base, tip)
+    def changed_paths(self, base: str, tip: str | None) -> list[str]:
+        """Paths changed from `base` to `tip`; with no tip, to the working tree, untracked files included."""
+        refs = (base,) if tip is None else (base, tip)
+        raw = self._out("diff", "--name-status", "-z", "--find-renames", *refs, "--")
         fields = [item for item in raw.split("\0") if item]
         paths: list[str] = []
         index = 0
@@ -972,6 +1130,10 @@ class GitRepo:
             count = 2 if status[:1] in {"R", "C"} else 1
             paths.extend(fields[index + 1 : index + 1 + count])
             index += 1 + count
+        if tip is None:
+            paths.extend(
+                path for path in self._out("ls-files", "--others", "--exclude-standard", "-z").split("\0") if path
+            )
         return sorted(set(paths))
 
     def diff_digest(self, base: str, tip: str) -> str:

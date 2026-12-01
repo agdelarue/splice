@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -118,9 +119,89 @@ def test_git_hook_chains_existing_hook(repo: Path, capsys: pytest.CaptureFixture
     assert install.main(["git-hook", "--target", str(repo), "--apply"]) == 0
     capsys.readouterr()
     assert (hooks / "post-checkout.legacy").read_text() == "#!/bin/sh\necho mine\n"
-    assert install.HOOK_MARKER in (hooks / "post-checkout").read_text()
+    assert (hooks / "post-checkout").read_text() == install.HOOK_WRAPPER
+    assert install.HOOK_MARKER in install.HOOK_WRAPPER
     assert install.main(["git-hook", "--target", str(repo), "--apply"]) == 0
     assert json.loads(capsys.readouterr().out)["action"] == "unchanged"
+    assert (hooks / "post-checkout").read_text() == install.HOOK_WRAPPER
+    assert (hooks / "post-checkout.legacy").read_text() == "#!/bin/sh\necho mine\n"
+
+
+def test_git_hook_replaces_an_earlier_copied_hook_with_the_wrapper(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    hook = repo / ".git/hooks/post-checkout"
+    hook.write_text((TEMPLATE / install.TRACKED_HOOK).read_text())
+    assert install.main(["git-hook", "--target", str(repo), "--apply"]) == 0
+    assert json.loads(capsys.readouterr().out)["action"] == "update"
+    assert hook.read_text() == install.HOOK_WRAPPER and os.access(hook, os.X_OK)
+    assert not (repo / ".git/hooks/post-checkout.legacy").exists()
+
+
+def installed_hook(repo: Path, capsys: pytest.CaptureFixture[str]) -> Path:
+    """The kit committed in the primary checkout with the wrapper installed; the tracked hook's path."""
+    run(repo, capsys, "--apply")
+    run_git(repo, "add", ".")
+    run_git(repo, "commit", "-m", "kit")
+    assert install.main(["git-hook", "--target", str(repo), "--apply"]) == 0
+    capsys.readouterr()
+    return repo / install.TRACKED_HOOK
+
+
+def checkout(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", "checkout", *args], cwd=cwd, capture_output=True, text=True, check=False)
+
+
+def hook(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """The installed hook run as Git runs it, for its exact exit status (Git reports any failure as 1)."""
+    wrapper = repo / ".git/hooks/post-checkout"
+    return subprocess.run([str(wrapper), *args], cwd=repo, capture_output=True, text=True, check=False)
+
+
+def test_tracked_hook_edits_take_effect_without_reinstalling(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    tracked = installed_hook(repo, capsys)
+    wrapper = repo / ".git/hooks/post-checkout"
+    before = wrapper.read_bytes()
+    seen = repo.parent / "seen"
+    tracked.write_text(f'#!/bin/sh\nprintf "%s|%s|%s|%s\\n" "$0" "$1" "$2" "$3" >> "{seen}"\nexit 4\n')
+    head = run_git(repo, "rev-parse", "HEAD")
+    assert checkout(repo, "-b", "plain").returncode != 0
+    assert seen.read_text().endswith(f".git/hooks/post-checkout|{head}|{head}|1\n")
+    assert hook(repo, "a", "b c", "0").returncode == 4
+    assert seen.read_text().splitlines()[-1] == f"{wrapper}|a|b c|0"
+    assert wrapper.read_bytes() == before
+
+
+def test_missing_tracked_hook_reports_once_and_succeeds(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    tracked = installed_hook(repo, capsys)
+    tracked.unlink()
+    result = checkout(repo, "-b", "plain")
+    assert result.returncode == 0
+    notices = [line for line in result.stderr.splitlines() if line.startswith("agentic-sdlc:")]
+    assert len(notices) == 1 and str(tracked) in notices[0] and "install.py files" in notices[0]
+    # An earlier hook still runs, and its status is the checkout's.
+    legacy = repo / ".git/hooks/post-checkout.legacy"
+    legacy.write_text('#!/bin/sh\necho "legacy $3" >&2\nexit 5\n')
+    legacy.chmod(0o755)
+    result = hook(repo, "a", "b", "1")
+    assert result.returncode == 5 and result.stderr.splitlines()[-1] == "legacy 1"
+    assert checkout(repo, "main").returncode != 0
+
+
+def test_tracked_hook_chains_the_legacy_hook_from_the_hooks_directory(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    hooks = repo / ".git/hooks"
+    seen = repo.parent / "legacy-seen"
+    (hooks / "post-checkout").write_text(f'#!/bin/sh\nprintf "%s %s %s\\n" "$1" "$2" "$3" >> "{seen}"\nexit 3\n')
+    (hooks / "post-checkout").chmod(0o755)
+    installed_hook(repo, capsys)
+    assert (hooks / "post-checkout").read_text() == install.HOOK_WRAPPER
+    head = run_git(repo, "rev-parse", "HEAD")
+    assert checkout(repo, "-b", "plain").returncode != 0
+    assert seen.read_text() == f"{head} {head} 1\n"
+    assert hook(repo, "x", "y", "0").returncode == 3
+    assert seen.read_text().splitlines()[-1] == "x y 0"
 
 
 def test_hook_runs_sweep_only_on_worktree_creation(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -212,6 +293,10 @@ def test_upgrade_flags_an_incompatible_ci_workflow_and_missing_trusted_authors(
 
 def test_template_ci_workflow_is_compatible() -> None:
     assert install.ci_problems((TEMPLATE / ".github/workflows/pr-merge.yml").read_text()) == []
+    full = (TEMPLATE / ".github/workflows/preview-release.yml").read_text()
+    assert install.full_problems(full) == []
+    # A Preview Release kept from an earlier kit cannot cancel a run with nothing to test.
+    assert "actions: write" in install.full_problems(full.replace("actions: write", "actions: read"))[0]
 
 
 def test_upgrade_keeps_earlier_workflow_names_instead_of_seeding_duplicates(
@@ -280,3 +365,117 @@ def test_upgrade_from_a_nightly_kit_calls_the_kept_pr_workflow(repo: Path, capsy
     assert not (workflows / "pr-merge.yml").exists()
     preview = yaml.safe_load((workflows / "preview-release.yml").read_text())
     assert preview["jobs"]["validate"]["uses"] == "./.github/workflows/ci.yml"
+
+
+# GitHub setup.
+
+
+def setup_config(tmp_path: Path, **values: object) -> Path:
+    kit = tmp_path / ".github/agentic-sdlc"
+    kit.mkdir(parents=True)
+    (kit / "config.json").write_text(json.dumps({"schemaVersion": 1, **values}))
+    return tmp_path
+
+
+def test_labels_create_the_learnings_digest_labels_under_configured_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import github_setup
+
+    target = setup_config(tmp_path, labels={"learningsCollected": "triaged"})
+    created: list[str] = []
+
+    def gh(*args: str, **_kwargs: object) -> object:
+        if args[:2] == ("label", "create"):
+            created.append(args[2])
+        return [{"name": "agent-intake"}] if args[:2] == ("label", "list") else {}
+
+    monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
+    monkeypatch.setattr(github_setup, "gh", gh)
+    assert github_setup.labels(target, apply=True) == 0
+    assert {"learnings-digest", "triaged"} <= set(created) and "learnings-collected" not in created
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert {"label": "learnings-digest", "action": "create", "applied": True} in lines
+
+
+PROFILES = {"tiers": {"low": {"model": "m-l"}, "medium": {"model": "m-m"}}}
+
+
+def test_profile_fields_plan_creates_missing_fields_and_reports_mismatches() -> None:
+    import github_setup
+
+    assert github_setup.profile_fields({"executionProfiles": None}) == []
+    wanted = github_setup.profile_fields({"executionProfiles": PROFILES})
+    assert [(field["name"], field["dataType"]) for field in wanted] == list(github_setup.PROFILE_FIELDS)
+    assert wanted[0]["options"] == ["low", "medium"] and wanted[-1]["options"] == ["Complete", "Partial"]
+    existing = [
+        {"name": "Status", "dataType": "SINGLE_SELECT", "options": [{"name": "Ready"}]},
+        {"name": "Tier", "dataType": "SINGLE_SELECT", "options": [{"name": "low"}]},
+        {"name": "Model", "dataType": "TEXT", "options": []},
+        {"name": "Budget", "dataType": "TEXT", "options": []},
+    ]
+    plan = {item["name"]: item for item in github_setup.plan_fields(wanted, existing)}
+    assert plan["Tier"]["action"] == "mismatch" and "medium" in plan["Tier"]["note"]
+    assert plan["Model"]["action"] == "unchanged"
+    assert plan["Budget"]["action"] == "mismatch" and "TEXT" in plan["Budget"]["note"]
+    assert {name for name, item in plan.items() if item["action"] == "create"} == {
+        "Effort",
+        "AI credits used",
+        "Agent-min",
+        "Elapsed min",
+        "Resource coverage",
+    }
+    with pytest.raises(github_setup.SetupError):
+        github_setup.profile_fields({"executionProfiles": {"tiers": {}}})
+
+
+@pytest.mark.parametrize("apply", [False, True])
+@pytest.mark.parametrize("profiles", [None, PROFILES])
+def test_project_creates_profile_fields_only_with_profiles_and_apply(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    apply: bool,
+    profiles: dict[str, object] | None,
+) -> None:
+    import github_setup
+
+    target = setup_config(tmp_path, project={"number": 4, "url": "u"}, executionProfiles=profiles)
+    created: list[dict[str, object]] = []
+    lanes = [{"id": f"o{i}", "name": lane} for i, (lane, _, _) in enumerate(github_setup.LANES)]
+    fields = [{"id": "F1", "name": "Model", "dataType": "TEXT"}, {"id": "F2", "name": "Title", "dataType": "TITLE"}]
+
+    def graphql(query: str, **variables: object) -> dict[str, object]:
+        if "repositoryOwner" in query:
+            return {"repositoryOwner": {"__typename": "User", "id": "U_1"}}
+        if "createProjectV2Field" in query:
+            created.append(variables)
+            return {"createProjectV2Field": {"projectV2Field": {"id": "new"}}}
+        if query.lstrip().startswith("mutation"):
+            return {}
+        project = {
+            "id": "P_4",
+            "number": 4,
+            "url": "u",
+            "field": {"id": "F", "options": lanes},
+            "fields": {"nodes": fields, "pageInfo": {"hasNextPage": False}},
+        }
+        return {"user": {"projectV2": project}}
+
+    monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
+    monkeypatch.setattr(github_setup, "gh", lambda *args, **_kw: {"node_id": "R_1"})
+    monkeypatch.setattr(github_setup, "graphql", graphql)
+    assert github_setup.project(target, apply=apply, number=None, title="t", replace=False) == 0
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    planned = {line["field"]: line["action"] for line in lines if "field" in line}
+    if profiles is None:
+        assert planned == {} and created == []
+        return
+    assert planned["Model"] == "unchanged" and len(planned) == len(github_setup.PROFILE_FIELDS)
+    expected = [name for name, _ in github_setup.PROFILE_FIELDS if name != "Model"]
+    assert [variables["name"] for variables in created] == (expected if apply else [])
+    if apply:
+        tier = next(variables for variables in created if variables["name"] == "Tier")
+        assert tier["type"] == "SINGLE_SELECT" and [o["name"] for o in tier["options"]] == ["low", "medium"]
+        budget = next(variables for variables in created if variables["name"] == "Budget")
+        assert budget["type"] == "NUMBER" and budget["options"] is None

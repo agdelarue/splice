@@ -36,8 +36,12 @@ completion. Settings live in `.github/agentic-sdlc/config.json`.
   When the human starts discussing dispatched, about-to-dispatch or amending work, the Assistant first asks the
   running Lead to pause or holds the action, then acts only on explicit confirmation. Questions, explorations and
   thinking aloud are answered, never acted on.
-- A Lead reports pauses and completion to its originating Assistant and records each report with `lead.py report`
-  before renaming its chat `DONE #<issue>`; the Assistant then archives that chat. Only the human deletes chats.
+- A Lead works autonomously inside its contract and pauses at its edge: an ambiguity, a gap, or a fix that would
+  cross a boundary goes to the Assistant and the human; it never decides on their behalf to keep moving.
+- Leads rename their chat only to the names the CLI offers (`Lead #N`, `INPUT #N`, `DONE #N`). A finished Lead runs
+  `lead.py close` (learnings and report), renames to `DONE #N`, then messages the Assistant, which archives the
+  chat. Only the human deletes chats.
+- If a skill, CLI or instruction does not work as stated, stop and report the evidence; never work around it.
 - Lanes change only through the lifecycle CLIs in `.github/agentic-sdlc/scripts/` (`assistant.py`, `lead.py`) and
   the queue step they run, which owns everything inside Merging. Never write lanes, queue labels or PR draft state
   by hand. Use `status.py` and execute only the commands it allows. An ended turn never resets work to Ready.

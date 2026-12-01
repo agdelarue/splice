@@ -107,6 +107,9 @@ the gate's name stays stable. No label, comment or agent decision can waive it.
 - `suites`: suite name → workflow job ids. Every job must also be in the gate's `needs`.
 - `fullOnlySuites`: slow suites that run only in full CI, never in the PR fast gate.
 - `areas`: area → suites. `"*"` means every PR suite.
+- `localCommands` (optional): suite name → the local command that runs it, for example
+  `{"unit": "npm test", "lint": "npm run lint"}`. A Lead's `status` then lists the commands for the suites its own
+  diff selects, so it knows which local tests to run before proving. Advisory: proof does not enforce them.
 - `areaRules`: first match wins. A pattern ending in `/` is a prefix, a pattern with `*?[` is a glob over the whole
   path (`*` crosses directories), anything else is an exact path.
 - An unmapped path or an empty diff selects **every** PR suite. Only mapped paths can narrow CI.
@@ -135,15 +138,17 @@ beside them. Rename them with these steps when convenient.
 ```mermaid
 flowchart LR
     T["Push to default branch<br/>or hourly tick"] --> S{"Untested head,<br/>interval elapsed?"}
-    S -->|"no"| X["Skip"]
+    S -->|"no"| X["Cancel the run"]
     S -->|"yes"| V["PR Merge on the exact<br/>commit, every suite"]
     V -->|"green"| P["Tag v X.Y.Z-preview.N"]
     V -->|"red"| F["File or update the<br/>failure contract"]
 ```
 
-- **Selection** (`full-candidate`): the head is skipped if a full run already tested that exact commit, or if the
-  last full run started less than `fullRunIntervalHours` ago; the next push or hourly tick picks it up. Nothing
-  sleeps on a runner waiting for the interval.
+- **Selection** (`full-candidate`): the head is skipped if it is no longer the default-branch head, a full run
+  already tested that exact commit, or the last full run started less than `fullRunIntervalHours` ago; the next push
+  or hourly tick picks it up. Nothing sleeps on a runner waiting for the interval. A run that skips cancels itself
+  (its `select` job has `actions: write`) with a warning naming the reason, so it never shows green with nothing
+  tested; cancelled runs count as no validation, tag nothing and are never reported as failures.
 - **Targeted runs**: a manual dispatch with a suite subset is named `Targeted CI` and never tags a preview.
 - **Previews**: `preview-tag` tags the exact validated commit `v<next>-preview.<n>`, counting toward the version
   bump recorded on the latest release (minor by default). Tagging is idempotent per commit.
@@ -170,7 +175,8 @@ and actions read) if the default `GITHUB_TOKEN` is refused; the workflows fall b
 `preview-release-check.yml` runs when a push or scheduled full run fails (never on success, skip or cancellation). It
 comments on the open `ci-full-failure` issue, or files one from the reviewed contract template
 `.github/agentic-sdlc/full-ci-failure.md`, with the run link, tested commit, the range since the newest preview,
-failed jobs and candidate commits. It is the only automated contract writer, and the filed contract passes the
-same validation as any other. The Project Assistant dispatches it on pickup, without waiting for a per-issue go,
-and reports each dispatch to you; amending it needs your go. A PR that closes it gets queue priority, and two consecutive
-failed full runs freeze ordinary promotions until it is fixed.
+failed jobs and candidate commits. With `executionProfiles` configured, the contract declares Tier `medium` (or the
+first configured tier), that tier's Model, and its budget maximum as the Budget. It is the only automated contract
+writer, and the filed contract passes the same validation as any other. The Project Assistant dispatches it on
+pickup, without waiting for a per-issue go, and reports each dispatch to you; amending it needs your go. A PR that
+closes it gets queue priority, and two consecutive failed full runs freeze ordinary promotions until it is fixed.

@@ -25,12 +25,11 @@ import pytest
 
 from conftest import SCRIPTS
 from delivery import lifecycle, queue_step
-from delivery.github import Freeze, Worktree
-from delivery_fakes import BINDING_KEY, DEFAULT_BRANCH, QUEUE_CONTEXT, lead_checkout
+from delivery.github import Freeze
+from delivery_fakes import BINDING_KEY, DEFAULT_BRANCH, QUEUE_CONTEXT
 from delivery_world import (
     APPROVAL,
     ASSISTANT_LINK,
-    PLAN,
     RESULTS,
     Lead,
     World,
@@ -69,10 +68,11 @@ def queued(world: World, count: int = 2) -> list[Lead]:
     return leads
 
 
-def assistant_validate(world: World, issue: int) -> dict[str, Any]:
-    """Any Assistant command, as assistant.py runs it: one queue step, then the action."""
+def assistant_command(world: World, issue: int) -> dict[str, Any]:
+    """Any mutating Assistant command, as assistant.py runs it: one queue step, then the action."""
     ctx = world.context(world.assistant_repo, issue, "assistant")
-    return queue_step.run_command(ctx, "validate", lambda: lifecycle.validate(ctx, None))
+    revision = lifecycle.revision(world.gh.issues[issue].body)
+    return queue_step.run_command(ctx, "approve", lambda: lifecycle.approve(ctx, revision, APPROVAL, "human", None))
 
 
 def load_cli(relative: str) -> ModuleType:
@@ -86,22 +86,19 @@ def load_cli(relative: str) -> ModuleType:
 # AC-2: one queue step before every mutating command; status never steps ---------------------------------------
 
 LEAD_COMMANDS = [
-    ("start", "start", []),
-    ("proof-plan", "proof_plan", ["--plan", "{plan}"]),
-    ("proof-plan", "proof_plan", ["--results", "{plan}"]),
+    ("start", "start", ["--token", "t"]),
+    ("proof", "proof", ["--results", "{plan}"]),
     ("queue", "queue", []),
     ("pause", "pause", ["--reason", "r", "--next-actor", ASSISTANT_LINK]),
     ("resume", "resume", ["--contract", "sha256:" + "0" * 64]),
     ("complete", "complete", ["--contract", "sha256:" + "0" * 64]),
-    ("report", "report", ["--message", ASSISTANT_LINK + "?message=m"]),
+    ("report", "report", ["--body", "{plan}"]),
 ]
 ASSISTANT_COMMANDS = [
-    ("validate", "validate", []),
     ("approve", "approve", ["--contract", "sha256:" + "0" * 64, "--source", APPROVAL]),
-    ("dispatch", "dispatch", []),
+    ("dispatch", "dispatch", ["--assistant", ASSISTANT_LINK]),
     ("amend", "amend", ["--body", "{plan}", "--contract", "c", "--approval", APPROVAL]),
     ("shelve", "shelve", ["--source", APPROVAL]),
-    ("withdraw", "withdraw", ["--source", APPROVAL]),
     ("ack", "ack", ["--source", "Lead chat deleted"]),
 ]
 
@@ -136,11 +133,29 @@ def test_every_mutating_lead_command_runs_exactly_one_queue_step_before_its_acti
     lead = world.lead()
     events = spy(monkeypatch, lead.ctx, function, command)
     plan = tmp_path / "plan.json"
-    plan.write_text(json.dumps(PLAN))
+    plan.write_text(json.dumps(RESULTS))
     cli = load_cli("lead.py")
     assert cli.main(["--issue", str(lead.issue), command, *(arg.format(plan=plan) for arg in argv)]) == 0
     assert events == ["step", command]
     assert json.loads(capsys.readouterr().out)["queue_step"]["command"] == "queue-step"
+
+
+def test_proof_refusal_names_expected_json_file_input(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lead = world.lead()
+    cli = load_cli("lead.py")
+    events = spy(monkeypatch, lead.ctx, "proof", "proof")
+
+    def fail_read_text(_path: Path, *_args: Any, **_kwargs: Any) -> str:
+        raise OSError("File name too long")
+
+    monkeypatch.setattr(Path, "read_text", fail_read_text)
+    code = cli.main(["--issue", str(lead.issue), "proof", "--results", "inline JSON"])
+    result = json.loads(capsys.readouterr().out)
+    assert code == 2 and result["refusal"]["code"] == "invalid-plan"
+    assert result["refusal"]["reason"] == "inline JSON is not readable JSON: File name too long"
+    assert events == ["step"]
 
 
 @pytest.mark.parametrize(("command", "function", "argv"), ASSISTANT_COMMANDS)
@@ -220,133 +235,6 @@ def test_assistant_cli_repairs_ready_approval_without_a_lane_write(
     assert len(world.gh.records(issue)) == 1
 
 
-def pending_dispatch(world: World) -> Lead:
-    issue = world.issue()
-    world.approve(issue)
-    assert world.assistant("dispatch", issue, None)["ok"]
-    repo = lead_checkout(world.objects, issue, world.gh.branches[DEFAULT_BRANCH])
-    world.trees.append(Worktree(repo.top, repo.current_branch))
-    repo.trees = list(world.trees)
-    world.objects.config.pop(f"branch.{repo.current_branch}.{BINDING_KEY}", None)
-    return Lead(world, issue, repo, f"agent-host-session://lead/{issue}")
-
-
-@pytest.mark.parametrize("role", ["lead", "status.py"])
-def test_immediate_status_waits_for_dispatch_binding_then_succeeds(
-    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], role: str
-) -> None:
-    lead = pending_dispatch(world)
-    elapsed = 0.0
-
-    def sleep(seconds: float) -> None:
-        nonlocal elapsed
-        elapsed += seconds
-        if elapsed == 23:
-            assert world.assistant("dispatch", lead.issue, lead.owner)["ok"]
-
-    monkeypatch.setattr(lifecycle.time, "monotonic", lambda: elapsed)
-    monkeypatch.setattr(lifecycle.time, "sleep", sleep)
-    ctx = lead.ctx
-    monkeypatch.setattr(lifecycle, "cli_context", lambda *_args: ctx)
-    monkeypatch.setattr(queue_step, "local_step", lambda _ctx: pytest.fail("status ran a queue step"))
-    if role == "lead":
-        cli = load_cli("lead.py")
-        args = ["--issue", str(lead.issue), "status"]
-    else:
-        context_type = lifecycle.Context
-        monkeypatch.setattr(
-            lifecycle, "Context", lambda *args, **kwargs: context_type(*args, **kwargs) if kwargs else ctx
-        )
-        cli = load_cli("status.py")
-        args = ["--issue", str(lead.issue), "--role", "lead"]
-    assert cli.main(args) == 0
-    result = json.loads(capsys.readouterr().out)
-    assert result["consistent"] and result["state"] == "Ready"
-    assert result["allowed_commands"] == ["status", "start"]
-    assert elapsed == 23 < lifecycle.DISPATCH_WAIT_SECONDS
-    assert world.gh.records(lead.issue)[-1]["kind"] == "dispatch"
-    assert lead.run("start")["ok"]
-
-
-def test_status_readiness_wait_expires_at_the_exact_bound_without_writes(
-    world: World, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    lead = pending_dispatch(world)
-    elapsed = 0.0
-
-    def sleep(seconds: float) -> None:
-        nonlocal elapsed
-        elapsed += seconds
-
-    monkeypatch.setattr(lifecycle.time, "monotonic", lambda: elapsed)
-    monkeypatch.setattr(lifecycle.time, "sleep", sleep)
-    mark = len(world.gh.log)
-    result = lead.cli("status")
-    assert result["refusal"]["code"] == "wrong-context"
-    assert "still pending" in result["refusal"]["reason"]
-    assert elapsed == lifecycle.DISPATCH_WAIT_SECONDS == 46
-    assert len(world.gh.log) == mark and not result["changed"]
-
-
-def test_status_waits_between_receipt_checkpoint_and_binding_readback(
-    world: World, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    lead = pending_dispatch(world)
-    assert world.assistant("dispatch", lead.issue, lead.owner)["ok"]
-    world.objects.config.pop(f"branch.{lead.repo.current_branch}.{BINDING_KEY}")
-    elapsed = 0.0
-
-    def sleep(seconds: float) -> None:
-        nonlocal elapsed
-        elapsed += seconds
-        assert world.assistant("dispatch", lead.issue, lead.owner)["ok"]
-
-    monkeypatch.setattr(lifecycle.time, "monotonic", lambda: elapsed)
-    monkeypatch.setattr(lifecycle.time, "sleep", sleep)
-    mark = len(world.gh.log)
-    assert lead.cli("status")["ok"]
-    assert elapsed == lifecycle.DISPATCH_POLL_SECONDS
-    assert len(world.gh.log) == mark
-
-
-@pytest.mark.parametrize("problem", ["different", "multiple", "old", "unapproved", "revision", "origin", "receipt"])
-def test_status_never_waits_for_an_unrelated_or_invalid_dispatch(
-    world: World, monkeypatch: pytest.MonkeyPatch, problem: str
-) -> None:
-    lead = pending_dispatch(world)
-    key = f"branch.{lead.repo.current_branch}.{BINDING_KEY}"
-    if problem == "different":
-        world.objects.config[key] = ["999"]
-    elif problem == "multiple":
-        world.objects.config[key] = [str(lead.issue), str(lead.issue)]
-    elif problem == "old":
-        lead.repo.top = "/repo"
-    elif problem == "unapproved":
-        world.gh.comments_by_issue[lead.issue] = [
-            c for c in world.gh.comments(lead.issue) if '"kind":"approval"' not in c.body
-        ]
-    elif problem == "revision":
-        world.gh.issues[lead.issue].body += "changed\n"
-    elif problem == "origin":
-        lead.repo.remote = "https://github.com/elsewhere/elsewhere"
-    else:
-        assert world.assistant("dispatch", lead.issue, lead.owner)["ok"]
-        world.objects.config.pop(key)
-        lead.repo.current_branch = "agents/unrelated"
-    monkeypatch.setattr(lifecycle.time, "sleep", lambda _seconds: pytest.fail("invalid dispatch waited"))
-    assert lead.cli("status")["refusal"]["code"] == "wrong-context"
-
-
-def test_start_never_waits_for_or_writes_its_own_dispatch_binding(
-    world: World, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    lead = pending_dispatch(world)
-    monkeypatch.setattr(lifecycle.time, "sleep", lambda _seconds: pytest.fail("start waited"))
-    mark = len(world.gh.log)
-    assert lead.cli("start")["refusal"]["code"] == "wrong-context"
-    assert len(world.gh.log) == mark
-
-
 def test_real_commands_step_first_and_status_never_advances(world: World) -> None:
     first, second = queued(world)
     assert first.cli("status")["phase"] == "queued" and not in_ci(world)
@@ -390,8 +278,7 @@ def test_watch_advances_its_pr_until_merged(world: World) -> None:
     lead = world.lead()
     lead.commit(src__watched_py="w\n")
     lead.push()
-    assert lead.cli("proof-plan", PLAN, None)["ok"]
-    assert lead.cli("proof-plan", None, RESULTS)["ok"]
+    assert lead.cli("proof", RESULTS)["ok"]
     assert lead.cli("queue")["state"] == "Merging"
     done = lead.cli("watch")
     assert done["ok"] and done["state"] == "Completed" and done["queue_steps"] <= 3
@@ -474,13 +361,13 @@ def test_watch_returns_when_a_merge_freeze_holds_its_pr(world: World) -> None:
 def test_any_role_command_advances_the_queue_while_the_failed_lead_is_offline(world: World) -> None:
     first, second = queued(world)
     other = world.issue()
-    assert assistant_validate(world, other)["queue_step"]["state"] == "ci" and in_ci(world) == {first.pr}
+    assert assistant_command(world, other)["queue_step"]["state"] == "ci" and in_ci(world) == {first.pr}
     world.gh.finish(first.pr, "failure")
-    assert assistant_validate(world, other)["ok"]
+    assert assistant_command(world, other)["ok"]
     assert lane(world, first) == "Running" and in_ci(world) == {second.pr}
     world.gh.finish(second.pr)
     assert second.cli("status")["state"] == "Merging"  # status never advances
-    assistant_validate(world, other)
+    assistant_command(world, other)
     assert lane(world, second) == "Completed" and lane(world, first) == "Running"
 
 
@@ -490,11 +377,11 @@ def test_an_already_stamped_merging_pr_is_adopted_without_restamping(world: Worl
     head = world.gh.pulls[lead.pr].head_sha
     stamp = world.gh.status_by_sha[head][QUEUE_CONTEXT]
     stamps = sum(1 for name, detail in world.gh.log if name == "status" and detail[1] == QUEUE_CONTEXT)
-    assistant_validate(world, world.issue())
+    assistant_command(world, world.issue())
     assert in_ci(world) == {lead.pr} and world.gh.status_by_sha[head][QUEUE_CONTEXT] == stamp
     assert sum(1 for name, detail in world.gh.log if name == "status" and detail[1] == QUEUE_CONTEXT) == stamps
     world.gh.finish(lead.pr)
-    assistant_validate(world, world.issue())
+    assistant_command(world, world.issue())
     assert lane(world, lead) == "Completed"
 
 
@@ -676,8 +563,7 @@ def test_concurrent_lead_clis_contending_for_the_lock_keep_q1_to_q6(world: World
         try:
             lead.commit(**{f"src__c{lead.issue}_py": "c\n"})
             lead.push()
-            assert lead.cli("proof-plan", PLAN, None)["ok"]
-            assert lead.cli("proof-plan", None, RESULTS)["ok"]
+            assert lead.cli("proof", RESULTS)["ok"]
             queued = lead.cli("queue")
             assert queued["ok"], queued
             outcomes[lead.issue] = lead.cli("watch")

@@ -205,7 +205,7 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 | **Dispatch** | Assistant, on your go | Reserved; a Lead starts in its own chat and worktree, bound to the issue |
 | **Build** | Lead | Implements, then records proof of every required criterion |
 | **Integrate** | Code | Queue step: one PR in CI, premerge against current `main`, merge |
-| **Done** | Code + Lead | Issue closed; the Lead's report is recorded, its chat renamed `DONE #N` and archived |
+| **Done** | Code + Lead | Issue closed; the Lead records learnings and report, renames its chat `DONE #N`; it's archived |
 
 ---
 
@@ -293,7 +293,7 @@ AC-3 | required | human: product owner
 
 <p class="kicker">Process</p>
 
-## You decide. Nothing decides for you.
+## Autonomous inside the contract. You at its edge.
 
 ![diagram](deck/diagrams/09-input.svg)
 
@@ -311,9 +311,9 @@ AC-3 | required | human: product owner
 <div class="why">
 
 **Why it matters**
-- You get **outcomes and a recommendation**, not internal jargon or vague questions.
-- Questions open **in the Lead's chat**, with its full context.
-- Permission prompts and decisions are **never auto-approved**.
+- Inside its contract a Lead **decides and persists on its own**; at the edge it **stops and asks**, never guesses to keep moving.
+- Questions open **in the Lead's chat**, with full context; the chat is renamed **`INPUT #N`** so you see who's waiting.
+- You get **outcomes and a recommendation**, never auto-approved decisions or permissions.
 
 </div>
 </div>
@@ -335,7 +335,7 @@ AC-3 | required | human: product owner
 
 <div class="why">
 
-**Why it matters**: a fast assistant is only useful if it never **runs ahead of you**. You can approve a backlog, think out loud, change your mind (`withdraw`), and still decide exactly what runs. Only urgent, pre-reviewed fixes (a broken `main`, an actively exploited vulnerability) start on pickup, and you're told each time.
+**Why it matters**: a fast assistant is only useful if it never **runs ahead of you**. You can approve a backlog, think out loud, change your mind (`shelve`), and still decide exactly what runs. Only urgent, pre-reviewed fixes (a broken `main`, an actively exploited vulnerability) start on pickup, and you're told each time.
 
 </div>
 
@@ -393,7 +393,8 @@ AC-3 | required | human: product owner
 - Finished worktrees and branches **disappear on their own**. Nothing unmerged, uncommitted or still open is ever deleted.
 - **Full runs on `main`** test every suite and tag each green commit as a preview; blessing one releases it without rerunning tests.
 - A full-run failure **files a fix contract**; two failures in a row **freeze ordinary merges** until it is fixed.
-- Finished Lead chats are **archived into Done** once their report is recorded; you delete them when you choose.
+- Finished Lead chats are **archived into Done** once they close; you delete them when you choose.
+- **It learns**: every closure records what cost time and a proposed fix; a daily digest lets you pick the fixes worth making.
 - Optional **dependency upkeep**: alerts and a report-only dashboard become ordinary contracts, never bot PRs.
 
 </div>

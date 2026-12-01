@@ -20,7 +20,7 @@ ended turn does not release it.
 | Role | May | May not |
 |---|---|---|
 | Human | Decide intent, approve scope, give the go for each dispatch, answer native questions and permissions, accept outcomes that need a human decision. | Be answered for by an agent, or have a question taken as a decision. |
-| Project Assistant | Own contracts: write, validate, record approval, dispatch Leads on the human's go, amend, withdraw, shelve; relay outcomes; archive finished Lead chats. | Touch delivery code, branches, PRs, CI or the queue; steer a running Lead beyond asking it to pause; delete a chat. |
+| Project Assistant | Own contracts: write, validate, record approval, dispatch Leads on the human's go, amend, shelve; relay outcomes; archive finished Lead chats; triage learnings. | Touch delivery code, branches, PRs, CI or the queue; steer a running Lead beyond asking it to pause; delete a chat. |
 | Delivery Lead | Own one issue: implement, prove every criterion, submit proven work, pause on problems, complete evidence-only work. | Edit contracts, create issues, start Leads; promote, merge or release PRs. |
 | Queue step (code) | Everything inside Merging: the CI turn, the current default branch, premerge, merge, release. | Approve contracts, rework code, make human decisions. |
 
@@ -52,9 +52,14 @@ The Project Assistant stays available to the human at all times. It uses no sub-
 (no watch commands, sleeps or poll loops), does bounded checks itself in short steps, and turns bigger exploratory
 work or monitoring into an issue for a Lead.
 
+Autonomy is bounded, and the bounds pull the human in. Inside its contract a Lead decides on its own and persists
+through failures. At the contract's edge (an ambiguity, a gap, a fix that would cross a boundary) it stops and asks,
+in its own chat, with its full context; it never decides on the human's behalf just to keep moving. The chat list
+mirrors this: `Lead #N` working, `INPUT #N` waiting for you, `DONE #N` finished.
+
 Outcomes come back. Each Lead reports pauses and completion to its originating Assistant and records the report;
-until then, the issue's status carries a flag that never expires. Only then does the Lead mark its chat done, and
-the Assistant archive it.
+until then, the issue's status carries a flag that never expires. A finished Lead records its closure learnings
+and report, marks its chat done, and the Assistant archives it.
 
 ## 5. Evidence before conclusions
 
@@ -96,7 +101,13 @@ the repository, issues or PRs.
 Remove obsolete paths before adding flags, aliases or recovery heuristics. Larger architecture needs an outcome
 the user values. Approval covers the option presented; material growth returns to framing.
 
-## 11. Bounded effort, honest reporting
+## 11. The process improves itself
+
+Every closure records what cost time or went wrong, with evidence and a proposed fix. A daily digest gathers them;
+the human chooses which fixes become contracts. When a skill, CLI or instruction does not work as stated, agents
+stop and report the evidence instead of working around it, so the defect gets fixed rather than hidden.
+
+## 12. Bounded effort, honest reporting
 
 Commands run with justified deadlines. Observation windows are not execution deadlines. After three failed
 attempts at the same objective, stop and ask. Report what was attempted, completed, verified and unknown;

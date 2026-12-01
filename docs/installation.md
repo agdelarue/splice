@@ -36,12 +36,12 @@ The Assistant uses the `sdlc-setup` skill. Each step previews first and asks bef
 
 | Step | Command | Effect |
 |---|---|---|
-| Files | `install.py files` | Work form; PR Merge, Preview Release, Preview Release Check and Preview Release Bless workflows; lifecycle CLIs, PR template, config, scripts, Copilot instructions block, plugin recommendation. Add `--dependency-upkeep` to opt into [dependency upkeep](dependencies.md). |
-| Labels | `github_setup.py labels` | `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `ci-full-failure`, `ci-runner-failure`, `dependencies`, `security`. |
-| Project | `github_setup.py project` | Project with the six lanes, linked to the repository; IDs recorded in config. |
+| Files | `install.py files` | Work form; PR Merge, Preview Release, Preview Release Check, Preview Release Bless and Learnings Digest workflows; lifecycle CLIs, PR template, config, scripts, Copilot instructions block, plugin recommendation. Add `--dependency-upkeep` to opt into [dependency upkeep](dependencies.md). |
+| Labels | `github_setup.py labels` | `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `ci-full-failure`, `ci-runner-failure`, `dependencies`, `security`, `learnings-digest`, `learnings-collected`. |
+| Project | `github_setup.py project` | Project with the six lanes, linked to the repository; IDs recorded in config. With `executionProfiles` configured, also the usage fields (`Tier`, `Model`, `Effort`, `Budget`, `AI credits used`, `Agent-min`, `Elapsed min`, `Resource coverage`). |
 | Ruleset | `github_setup.py ruleset` | Default branch requires a PR, the `CI gate` check from GitHub Actions (branch up to date) and squash merges; no deletion or force push, no bypass. |
 | Alerts (optional) | `github_setup.py alerts` | With dependency upkeep: Dependabot alerts on, Dependabot's automatic fix PRs off. |
-| Hook | `install.py git-hook` | Local `post-checkout` hook that sweeps done deliveries. |
+| Hook | `install.py git-hook` | Local `post-checkout` wrapper that runs the tracked `.github/agentic-sdlc/hooks/post-checkout`, which sweeps done deliveries. |
 | Verify | `install.py doctor` | Read-only readiness report. |
 
 Commit the generated files through a normal PR. That first PR also exercises the CI gate.
@@ -56,8 +56,8 @@ You can run the scripts yourself from the plugin directory (`skills/sdlc-setup/s
 2. Say go for that issue. The Assistant dispatches a Delivery Lead in a new chat with its own worktree, bound to
    the issue, and shows you the link.
 3. The Lead runs `start`, implements, records its proof plan and passing results, then `queue`. Its `watch` runs
-   the queue step: promotion, fast-gate CI, premerge, merge and closure (Completed). It reports back to the
-   Assistant, records the report and renames its chat `DONE #<issue>`; the Assistant archives that chat into Done.
+   the queue step: promotion, fast-gate CI, premerge, merge and closure (Completed). It runs `close` (closure
+   learnings and report), renames its chat `DONE #<issue>` and messages the Assistant, which archives the chat.
 4. The next worktree creation sweeps the finished worktree and branch.
 
 At any point, `python3 .github/agentic-sdlc/scripts/status.py --issue N --role assistant` shows the lane, whether
@@ -88,11 +88,12 @@ no longer want. Delete the ruleset in repository settings, and remove `.git/hook
     full-ci-failure.md     # managed: the failure contract template
     scripts/               # managed: assistant.py, lead.py, status.py, delivery/ engine,
                            #          sdlc_ci.py, sdlc_clean.py, sdlc_common.py
-    hooks/post-checkout    # managed; installed into .git/hooks by install.py git-hook
+    hooks/post-checkout    # managed; .git/hooks/post-checkout (install.py git-hook) runs it
   workflows/pr-merge.yml              # seeded: PR fast gate, draft-gated; scope -> suites -> CI gate
   workflows/preview-release.yml       # seeded: full runs on the default branch; tags previews
   workflows/preview-release-check.yml # seeded: files the failure contract
   workflows/preview-release-bless.yml # seeded: releases a qualifying preview
+  workflows/learnings-digest.yml      # seeded: daily digest of closure learnings for triage
   workflows/dependency-dashboard.yml  # optional (--dependency-upkeep): report-only Renovate dashboard
   renovate.json                       # optional (--dependency-upkeep)
   ISSUE_TEMPLATE/work.yml  # seeded: the work contract form

@@ -36,6 +36,10 @@ jobs:
     if: github.ref == 'refs/heads/{{DEFAULT_BRANCH}}'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # A run with nothing to test cancels itself instead of ending green with nothing tested.
+      actions: write
     outputs:
       candidate: ${{ steps.select.outputs.candidate }}
       suites: ${{ steps.select.outputs.suites }}
@@ -45,7 +49,8 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       # Skips (empty candidate) a head that is no longer the default-branch head or that a full run already tested,
-      # and any head within the interval after the last started full validation. It never waits.
+      # and any head within the interval after the last started full validation, then cancels this run, which
+      # selection, the merge freeze and the failure reporter all ignore. It never waits.
       - name: Select the untested default-branch head or the dispatched commit
         id: select
         env:

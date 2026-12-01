@@ -1,4 +1,8 @@
 flowchart LR
-    L["Lead hits a<br/>real decision"] --> N["Lane:<br/>Needs input"] --> P["Assistant pings you<br/>with the Lead link"] --> Y(["You answer<br/>in the Lead chat"]) --> C["Lead<br/>continues"]
+    W["Lead works<br/>within contract"] --> E{"Decision<br/>outside it?"}
+    E -->|"no"| W
+    E -->|"yes"| N["Pause<br/>chat: INPUT #N"]
+    N --> Y(["You answer in the Lead chat,<br/>or approve an amendment"])
+    Y --> C["Resume<br/>chat: Lead #N"]
     classDef you fill:#fff4d6,stroke:#c99a1a
     class Y you

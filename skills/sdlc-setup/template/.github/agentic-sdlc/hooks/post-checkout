@@ -1,6 +1,8 @@
 #!/bin/sh
 # agentic-sdlc-clean-hook: on linked-worktree creation, start the primary checkout's delivery sweep
 # (`sdlc_clean.py --apply`) detached in the background. Never fails or delays the checkout.
+# The .git/hooks/post-checkout wrapper `install.py git-hook` installs sources this tracked file on every checkout,
+# with $0 still the wrapper's path, so edits take effect without reinstalling.
 status=0
 hooks=$(dirname "$0")
 if [ -x "$hooks/post-checkout.legacy" ]; then

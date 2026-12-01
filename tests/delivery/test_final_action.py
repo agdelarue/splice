@@ -1,0 +1,374 @@
+"""Lead closure: `close` records learnings, usage (with execution profiles) and the completion report; only then is
+the DONE rename offered, the completion message comes last, and the Assistant archives on that report's turn."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from delivery import lifecycle, queue_step
+from delivery.github import COMPLETED, LANES, UnavailableError
+from delivery_world import (
+    ANSWER,
+    ASSISTANT_LINK,
+    EVIDENCE,
+    LEARNING,
+    PROFILE,
+    RESULTS,
+    SESSION,
+    Lead,
+    World,
+    contract_body,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+pytest_plugins = ["delivery_fixtures"]
+
+
+def closure_records(world: World, issue: int) -> list[dict[str, Any]]:
+    return [record for record in world.gh.records(issue) if record["kind"] in {"learnings", "usage", "report"}]
+
+
+def asks_to_close(lead: Lead, value: dict[str, Any]) -> None:
+    """Before close: the final action is close, with no rename and no completion `report` command."""
+    assert value["state"] == COMPLETED and value["flags"] == ["completion-unreported"], value
+    action = value["final_action"]
+    assert set(action) == {"close", "then"} and "rename_chat" not in json.dumps(action)
+    assert action["close"]["record"] == f"lead.py --issue {lead.issue} close --learnings <FILE> --report <FILE>"
+    assert action["close"]["report"] == {"summary": "..."} and "slow-or-flaky" in action["close"]["categories"]
+    assert "close" in value["allowed_commands"] and "report" not in value["allowed_commands"]
+    assert lead.cli("report", "Completion.")["refusal"]["code"] == "report-missing"
+
+
+def closed_final_action(lead: Lead, value: dict[str, Any], summary: str = "Delivered.") -> dict[str, Any]:
+    """After close: rename first, then the recorded completion report goes to the Assistant last."""
+    assert value["state"] == COMPLETED and value["flags"] == [] and "close" not in value["allowed_commands"]
+    action = value["final_action"]
+    assert list(action) == ["rename_chat", "send_message", "then"]
+    assert action["rename_chat"] == f"DONE #{lead.issue}"
+    assert action["send_message"]["session"] == ASSISTANT_LINK
+    message = action["send_message"]["message"]
+    assert message["issue"].endswith(f"/{lead.issue}") and message["summary"] == summary
+    assert action["then"].startswith("Rename first") and "last action" in action["then"]
+    return message
+
+
+def completed(world: World) -> Lead:
+    lead = world.lead(contract_body(outcome="evidence", profile=PROFILE) if world.gh.settings.tiers else EVIDENCE)
+    lead.prove()
+    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
+    return lead
+
+
+def test_close_records_learnings_and_the_report_content_in_order_without_a_message_link(world: World) -> None:
+    """Without execution profiles there is no usage record and no Project mirror."""
+    lead = completed(world)
+    asks_to_close(lead, lead.cli("status"))
+    value = lead.close([LEARNING], "All criteria pass.")
+    assert value["ok"] and value["changed"] and value["command"] == "close"
+    assert "skipped_project_fields" not in value
+    learnings, report = closure_records(world, lead.issue)
+    assert [learnings["kind"], report["kind"]] == ["learnings", "report"]
+    assert value["evidence"] == [r.url for r in lifecycle.observe(world.gh, lead.issue).records[-2:]]
+    acceptance = lifecycle.observe(world.gh, lead.issue).latest("acceptance")
+    assert learnings["learnings"] == {"event": acceptance.url, "entries": [LEARNING]}
+    assert world.gh.fields == {}
+    assert set(report["report"]) == {"event", "flag", "assistant", "content"} and "message" not in report["report"]
+    assert report["report"]["flag"] == "completion-unreported" and report["report"]["assistant"] == ASSISTANT_LINK
+    assert report["report"]["content"]["criteria"] == RESULTS["criteria"]
+    assert report["report"]["content"]["summary"] == "All criteria pass."
+    assert learnings["operation"] == report["operation"]
+    again = lead.close([LEARNING], "All criteria pass.")
+    assert again["ok"] and not again["changed"] and again["operation"] == value["operation"]
+    assert lead.close([], "All criteria pass.")["refusal"]["code"] == "invalid-learnings"
+    assert lead.close([LEARNING], "Something else.")["refusal"]["code"] == "invalid-report"
+    assert len(closure_records(world, lead.issue)) == 2
+    closed_final_action(lead, lead.cli("status"), "All criteria pass.")
+
+
+def test_close_with_execution_profiles_records_and_mirrors_usage(profiled: World) -> None:
+    world = profiled
+    lead = completed(world)
+    value = lead.close([LEARNING], "All criteria pass.")
+    assert value["ok"] and value["skipped_project_fields"] == []
+    learnings, usage, report = closure_records(world, lead.issue)
+    assert [learnings["kind"], usage["kind"], report["kind"]] == ["learnings", "usage", "report"]
+    assert value["evidence"] == [r.url for r in lifecycle.observe(world.gh, lead.issue).records[-3:]]
+    acceptance = lifecycle.observe(world.gh, lead.issue).latest("acceptance")
+    record = usage["usage"]
+    assert record["event"] == acceptance.url and record["tier"] == "medium" and record["budget_credits"] == 500
+    assert record["credits_used"] == SESSION.credits_used and record["coverage"] == "complete"
+    assert world.gh.fields[lead.issue] == {
+        "Tier": "medium",
+        "Model": SESSION.model,
+        "Effort": SESSION.effort,
+        "Budget": 500.0,
+        "AI credits used": SESSION.credits_used,
+        "Agent-min": SESSION.active_min,
+        "Elapsed min": record["elapsed_min"],
+        "Resource coverage": "Complete",
+    }
+    assert {learnings["operation"], usage["operation"]} == {report["operation"]}
+    closed_final_action(lead, lead.cli("status"), "All criteria pass.")
+
+
+def test_close_skips_and_reports_project_fields_the_project_lacks(profiled: World) -> None:
+    world = profiled
+    world.gh.project_field_names = {"Tier", "AI credits used"}
+    lead = completed(world)
+    value = lead.close()
+    assert value["ok"], value
+    assert set(value["skipped_project_fields"]) == {
+        "Model",
+        "Effort",
+        "Budget",
+        "Agent-min",
+        "Elapsed min",
+        "Resource coverage",
+    }
+    assert world.gh.fields[lead.issue] == {"Tier": "medium", "AI credits used": SESSION.credits_used}
+    assert [r["kind"] for r in closure_records(world, lead.issue)] == ["learnings", "usage", "report"]
+
+
+def test_unreadable_usage_stays_null_with_partial_coverage(profiled: World) -> None:
+    world = profiled
+    lead = completed(world)
+    world.session = replace(SESSION, credits_used=None, models_used=None, gaps=("session log not located",))
+    assert lead.close()["ok"]
+    usage = closure_records(world, lead.issue)[1]["usage"]
+    assert usage["credits_used"] is None and usage["coverage"] == "partial"
+    assert "AI credits used" not in world.gh.fields[lead.issue]
+
+
+def test_close_after_a_merge_reports_the_merged_pr_and_commit(world: World) -> None:
+    lead = world.lead()
+    lead.commit(src__watched_py="w\n")
+    lead.push()
+    assert lead.cli("proof", RESULTS)["ok"]
+    queued = lead.cli("queue")
+    assert queued["state"] == "Merging" and "final_action" not in queued
+    asks_to_close(lead, lead.cli("watch"))
+    message = closed_final_action(lead, lead.close())
+    assert message["pr"] == world.gh.pull(lead.pr).url
+    assert message["merge_commit"] == world.gh.pull(lead.pr).merge_commit
+    assert message["criteria"] == RESULTS["criteria"]
+
+
+@pytest.mark.parametrize(
+    "learnings,report",
+    [
+        ({"entries": [{**LEARNING, "category": "bad-luck"}]}, {"summary": "ok"}),
+        ({"entries": []}, {"summary": "  "}),
+        ({"entries": []}, {"summary": "ok", "extra": 1}),
+        ({"entries": []}, "ok"),
+    ],
+)
+def test_a_malformed_close_body_is_refused_without_writes(world: World, learnings: object, report: object) -> None:
+    lead = completed(world)
+    mark = len(world.gh.log)
+    value = lead.run("close", learnings, report)
+    assert value["refusal"]["code"] in {"invalid-learnings", "invalid-report"}
+    assert len(world.gh.log) == mark
+    assert "close" in lead.run("status")["allowed_commands"]
+
+
+def test_an_interrupted_close_finishes_on_retry_without_duplicate_checkpoints(
+    profiled: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = profiled
+    lead = completed(world)
+    world.gh.unavailable_reads.add("project_fields")
+    assert lead.run("close", {"entries": []}, {"summary": "ok"})["refusal"]["code"] == "state-unavailable"
+    assert [r["kind"] for r in closure_records(world, lead.issue)] == ["learnings", "usage"]
+    assert "close" in lead.run("status")["allowed_commands"]
+    world.gh.unavailable_reads.clear()
+    original = world.gh.comment
+
+    def fail_readback(*args: Any, **kwargs: Any) -> None:
+        original(*args, **kwargs)
+        raise UnavailableError("readback unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(world.gh, "comment", fail_readback)
+        assert not lead.run("close", {"entries": []}, {"summary": "ok"})["ok"]
+    assert lead.run("close", {"entries": []}, {"summary": "ok"})["ok"]
+    assert [r["kind"] for r in closure_records(world, lead.issue)] == ["learnings", "usage", "report"]
+
+
+@pytest.mark.parametrize("setup", ["running", "merging"])
+def test_close_follows_acceptance_only(world: World, setup: str) -> None:
+    lead = world.lead()
+    if setup == "merging":
+        assert lead.deliver()["ok"]
+    assert "close" not in lead.run("status")["allowed_commands"]
+    assert lead.run("close", {"entries": []}, {"summary": "ok"})["refusal"]["code"] == "illegal-transition"
+    assert closure_records(world, lead.issue) == []
+
+
+def test_status_offers_the_done_rename_only_after_close(world: World) -> None:
+    lead = world.lead()
+    assert lead.deliver()["ok"]
+    asks_to_close(lead, lead.cli("watch"))
+    asks_to_close(lead, lead.cli("status"))
+    assert lead.close()["ok"]
+    closed_final_action(lead, lead.cli("status"))
+
+
+def test_an_assistant_ack_does_not_offer_the_rename_before_close(world: World) -> None:
+    lead = completed(world)
+    assert world.assistant("ack", lead.issue, "Lead chat unavailable; completion relayed")["ok"]
+    value = lead.cli("status")
+    assert value["flags"] == [] and "close" in value["final_action"] and "rename_chat" not in value["final_action"]
+    closed_final_action(lead, lead.close())
+
+
+def test_the_completion_message_is_the_recorded_report_and_comes_after_the_rename(world: World) -> None:
+    lead = completed(world)
+    message = closed_final_action(lead, lead.close(summary="Done; renamed."), "Done; renamed.")
+    report = closure_records(world, lead.issue)[-1]["report"]
+    assert message == report["content"]
+
+
+def test_an_unreported_pause_is_reported_before_the_rename_and_the_completion_message(world: World) -> None:
+    lead = world.lead(EVIDENCE)
+    lead.run("pause", "question", ASSISTANT_LINK)
+    lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body), {**ANSWER, "source": "human"})
+    lead.prove()
+    value = lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))
+    assert value["flags"] == ["pause-unreported", "completion-unreported"] and "close" in value["final_action"]
+    value = lead.close()
+    assert value["flags"] == ["pause-unreported"]
+    assert value["final_action"]["send_message"]["message"]["flag"] == "pause-unreported"
+    assert "rename_chat" not in value["final_action"]
+    closed_final_action(lead, lead.cli("report", "Paused on a question."))
+
+
+def test_only_start_and_resume_offer_renames_among_noncompleted_lead_commands(world: World) -> None:
+    issue = world.issue()
+    world.approve(issue)
+    lead = world.dispatch(issue)
+    seen = [lead.cli("status")]  # Ready
+    seen.append(lead.cli("start"))  # Running
+    seen.append(lead.cli("watch"))  # refused outside Merging
+    seen.append(lead.cli("pause", "question", ASSISTANT_LINK))  # Needs input
+    seen.append(lead.cli("status"))
+    seen.append(lead.cli("resume", lifecycle.revision(world.gh.issues[issue].body), ANSWER))
+    assert lead.deliver()["ok"]
+    seen.append(lead.cli("status"))  # Merging
+    world.on_poll = lambda gh: gh.finish_active("failure")
+    seen.append(lead.cli("watch"))  # released to Running
+    assert [value["state"] for value in seen] == [
+        "Ready",
+        "Running",
+        None,
+        "Needs input",
+        "Needs input",
+        "Running",
+        "Merging",
+        "Running",
+    ]
+    name = f"Lead #{issue} {world.gh.issues[issue].title}"
+    for index, value in enumerate(seen):
+        if index in (1, 5):
+            assert value["final_action"] == {"rename_chat": name}
+        else:
+            assert "final_action" not in value
+
+
+def assistant_cli(world: World, issue: int, command: str, *args: Any) -> dict[str, Any]:
+    ctx = world.context(world.assistant_repo, issue, "assistant")
+    functions = {"status": lifecycle.status, "ack": lifecycle.ack}
+    return queue_step.run_command(ctx, command, lambda: functions[command](ctx, *args), step=lambda _ctx: {})
+
+
+def rewrite_starts(world: World, issue: int, change: Callable[[dict[str, Any]], dict[str, Any] | None]) -> None:
+    comments = world.gh.comments_by_issue[issue]
+    for index, comment in list(enumerate(comments))[::-1]:
+        record = lifecycle.parse_record(comment, issue, world.gh.settings.trusted_authors)
+        if record is not None and record.kind == "acknowledgement":
+            data = change(json.loads(json.dumps(record.data)))
+            if data is None:
+                del comments[index]
+            else:
+                comments[index] = replace(comment, body=lifecycle.format_record(data))
+
+
+def test_assistant_is_not_offered_the_archive_before_the_completion_report(world: World) -> None:
+    lead = completed(world)
+    value = assistant_cli(world, lead.issue, "status")
+    assert value["state"] == COMPLETED and value["flags"] == ["completion-unreported"]
+    assert value["report_action"]["record"].endswith("close --learnings <FILE> --report <FILE>")
+    assert "final_action" not in value
+
+
+def test_assistant_status_offers_the_archive_on_the_turn_of_the_report_message(world: World) -> None:
+    lead = completed(world)
+    message = closed_final_action(lead, lead.close())
+    # The Lead's last action delivers `message`; the Assistant's status on that same turn already finds the record.
+    value = assistant_cli(world, lead.issue, "status")
+    assert value["flags"] == [] and value["final_action"] == {"archive_chat": lead.owner}
+    assert message["lead"] == lead.identity
+    refused = assistant_cli(world, lead.issue, "ack", "late")
+    assert refused["refusal"]["code"] == "report-missing" and "final_action" not in refused
+
+
+def test_assistant_archive_is_offered_after_an_ack_without_closure_learnings(world: World) -> None:
+    """`ack` is the path for a Lead that cannot close: the archive follows it without learnings."""
+    lead = completed(world)
+    assert "final_action" not in assistant_cli(world, lead.issue, "status")  # neither close nor ack yet
+    acked = assistant_cli(world, lead.issue, "ack", "Lead chat unavailable; completion relayed")
+    assert acked["ok"] and acked["flags"] == [] and acked["final_action"] == {"archive_chat": lead.owner}
+    assert not [record for record in world.gh.records(lead.issue) if record["kind"] == "learnings"]
+    assert assistant_cli(world, lead.issue, "status")["final_action"] == {"archive_chat": lead.owner}
+
+
+def test_assistant_is_never_offered_the_archive_before_completion(world: World) -> None:
+    issue = world.issue()
+    world.approve(issue)
+    seen = [assistant_cli(world, issue, "status")]  # Ready
+    lead = world.dispatch(issue)
+    assert lead.cli("start")["ok"]
+    seen.append(assistant_cli(world, issue, "status"))  # Running
+    assert lead.cli("pause", "question", ASSISTANT_LINK)["ok"]
+    assert lead.cli("report", "Paused on a question.")["ok"]
+    seen.append(assistant_cli(world, issue, "status"))  # Needs input, pause reported
+    assert lead.cli("resume", lifecycle.revision(world.gh.issues[issue].body), ANSWER)["ok"]
+    assert lead.deliver()["ok"]
+    seen.append(assistant_cli(world, issue, "status"))  # Merging
+    assert [value["state"] for value in seen] == ["Ready", "Running", "Needs input", "Merging"]
+    assert all("final_action" not in value for value in seen)
+
+
+def test_assistant_is_not_offered_the_archive_for_an_unbound_owner(world: World) -> None:
+    lead = completed(world)
+    assert lead.close()["ok"]
+    rewrite_starts(world, lead.issue, lambda _data: None)
+    value = assistant_cli(world, lead.issue, "status")
+    assert value["state"] == COMPLETED and value["facts"]["owner"] is None
+    assert "final_action" not in value
+
+
+def test_assistant_is_not_offered_the_archive_for_a_chat_other_than_the_completing_owner(world: World) -> None:
+    lead = completed(world)
+    assert lead.close()["ok"]
+    rewrite_starts(world, lead.issue, lambda data: {**data, "owner": "/repo.worktrees/other#agents/other"})
+    value = assistant_cli(world, lead.issue, "status")
+    assert value["facts"]["owner"] == "/repo.worktrees/other#agents/other"
+    assert "final_action" not in value
+
+
+@pytest.mark.parametrize("state", [*LANES, None])
+def test_the_result_builder_adds_final_action_only_from_closure_facts(state: str | None) -> None:
+    closed = {"rename_chat": "DONE #7", "send_message": {"session": ASSISTANT_LINK, "message": {"summary": "ok"}}}
+    value = lifecycle.result("status", 7, state=state, closed_action=closed)
+    lead = lifecycle.with_final_action(value, "lead")
+    assert ("final_action" in lead) == (state == COMPLETED)
+    if state == COMPLETED:
+        assert lead["final_action"]["rename_chat"] == "DONE #7"
+    assert "final_action" not in lifecycle.with_final_action(value, "assistant")
+    assert "final_action" not in lifecycle.with_final_action(lifecycle.result("status", 7, state=COMPLETED), "lead")

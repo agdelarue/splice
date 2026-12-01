@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Project Assistant CLI: `assistant.py --issue N <command>`; prints one JSON result (exit 0, 2 refusal, 3 partial).
 
-Every mutating command first runs one local queue step with your `gh`; `status` is read-only.
+Every mutating command first runs one local queue step with your `gh`; `status` and `validate` are read-only.
 """
 
 from __future__ import annotations
@@ -22,34 +22,33 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("--issue", type=int, required=True)
     commands = root.add_subparsers(dest="command", required=True)
     commands.add_parser("status", help="Read-only state and the commands allowed now")
-    validate = commands.add_parser("validate", help="Validate the current or a candidate body; never approves")
-    validate.add_argument("--body", type=Path, help="Candidate UTF-8 body file; defaults to the native body")
+    validate = commands.add_parser("validate", help="Validate the current or a candidate body; writes nothing")
+    validate.add_argument("--body", type=Path, help="File path to a candidate UTF-8 body; defaults to the native body")
     approve = commands.add_parser(
-        "approve", help="Approve the exact revision; repair Ready only with no prior approval"
+        "approve", help="Re-validate and approve the exact revision; repair Ready only with no prior approval"
     )
-    approve.add_argument("--contract", required=True)
-    approve.add_argument("--source", required=True, help="Exact native approval message link")
+    approve.add_argument("--contract", required=True, help="Exact revision identifier sha256:<digest>, not a file path")
+    approve.add_argument("--source", required=True, help="Literal exact native approval message link")
     approve.add_argument("--authority", choices=("human", "delegated-assistant"), default="human")
-    approve.add_argument("--delegation", help="Scoped human delegation link, for delegated approval")
-    dispatch = commands.add_parser("dispatch", help="Reserve before Lead creation; with --owner, bind and receipt")
-    dispatch.add_argument("--assistant", help="Originating Assistant chat link (required for a new reservation)")
-    dispatch_mode = dispatch.add_mutually_exclusive_group()
-    dispatch_mode.add_argument("--owner", help="Exact native link of the created Lead chat")
-    dispatch_mode.add_argument(
-        "--refresh", action="store_true", help="Auditably refresh an unowned reservation before Lead creation"
+    approve.add_argument("--delegation", help="Literal scoped human delegation link, for delegated approval")
+    dispatch = commands.add_parser(
+        "dispatch", help="Reserve with a new start token before Lead creation, or record the created Lead chat"
     )
+    dispatch_mode = dispatch.add_mutually_exclusive_group(required=True)
+    dispatch_mode.add_argument("--assistant", help="Literal link of this Assistant chat: reserve and print the token")
+    dispatch_mode.add_argument("--lead", help="Literal exact native link of the created Lead chat")
     amend = commands.add_parser("amend", help="Replace the body with an approved digest (Not ready, Needs input)")
-    amend.add_argument("--body", type=Path, required=True)
-    amend.add_argument("--contract", required=True, help="The current (old) revision")
-    amend.add_argument("--approval", required=True, help="Exact native approval link of the new digest")
-    shelve = commands.add_parser("shelve", help="Needs input to Not ready on a recorded human decision")
-    shelve.add_argument("--source", required=True)
-    withdraw = commands.add_parser("withdraw", help="Ready to Not ready before dispatch on a recorded human decision")
-    withdraw.add_argument("--source", required=True)
-    ack = commands.add_parser(
-        "ack", help="Settle the oldest unreported completion, or pause of a Lead that no longer owns the issue"
+    amend.add_argument("--body", type=Path, required=True, help="File path to the new UTF-8 body")
+    amend.add_argument(
+        "--contract", required=True, help="The current (old) revision identifier sha256:<digest>, not a file path"
     )
-    ack.add_argument("--source", required=True, help="Recorded explanation, e.g. crashed or deleted Lead chat")
+    amend.add_argument("--approval", required=True, help="Literal exact native approval link of the new digest")
+    shelve = commands.add_parser(
+        "shelve", help="Needs input, or Ready with no started Lead, to Not ready on a recorded human decision"
+    )
+    shelve.add_argument("--source", required=True, help="Literal link or text of the human's decision")
+    ack = commands.add_parser("ack", help="Settle an unreported completion whose Lead cannot close it")
+    ack.add_argument("--source", required=True, help="Literal explanation, e.g. crashed or deleted Lead chat")
     return root
 
 
@@ -74,11 +73,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "approve":
             return lifecycle.approve(ctx, args.contract, args.source, args.authority, args.delegation)
         if args.command == "dispatch":
-            return lifecycle.dispatch(ctx, args.owner, args.refresh, args.assistant)
+            return lifecycle.dispatch(ctx, args.assistant, args.lead)
         if args.command == "amend":
             return lifecycle.amend(ctx, body(args.body), args.contract, args.approval)
-        if args.command == "withdraw":
-            return lifecycle.withdraw(ctx, args.source)
         if args.command == "ack":
             return lifecycle.ack(ctx, args.source)
         return lifecycle.shelve(ctx, args.source)

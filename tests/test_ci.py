@@ -3,7 +3,7 @@ from __future__ import annotations
 import copy
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -42,9 +42,18 @@ NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 WORKFLOWS = TEMPLATE / ".github/workflows"
 
 
-def config(**ci: Any) -> CiConfig:
+PROFILES = {
+    "tiers": {
+        "low": {"model": "model-l", "effort": None, "budget": {"minimum": 25, "maximum": 200}},
+        "medium": {"model": "model-m", "effort": "high", "budget": {"minimum": 200, "maximum": 800}},
+    }
+}
+
+
+def config(executionProfiles: dict[str, Any] | None = None, **ci: Any) -> CiConfig:  # noqa: N803
     data = copy.deepcopy(DEFAULTS)
     data["ci"].update(ci)
+    data["executionProfiles"] = executionProfiles
     return CiConfig(data)
 
 
@@ -480,7 +489,74 @@ def test_full_candidate_cli_writes_outputs(kit: Path, tmp_path: Path, monkeypatc
     monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
     assert sdlc_ci.main(["full-candidate", "--ref", HEAD, "--run", "99"]) == 0
     assert outputs(tmp_path) == {"candidate": HEAD, "suites": ""}
+    assert gh.posted == []
     assert sdlc_ci.main(["full-candidate", "--ref", HEAD]) == 2
+
+
+def run_select_cli(gh: FakeGh, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run_id: str = "99") -> int:
+    monkeypatch.setattr(sdlc_ci, "Gh", lambda repo: gh)
+    monkeypatch.setattr(sdlc_ci, "repository", lambda: REPO)
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"ref": "refs/heads/main", "after": HEAD}))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
+    monkeypatch.setenv("GITHUB_RUN_ID", run_id)
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
+    return sdlc_ci.main(["full-candidate", "--ref", HEAD, "--run", "99"])
+
+
+def nothing_to_test_gh(reason: str) -> FakeGh:
+    """Selection with nothing to test, under the real clock the command line reads."""
+    recent = f"{datetime.now(UTC) - timedelta(minutes=5):%Y-%m-%dT%H:%M:%SZ}"
+    if reason == "superseded":
+        gh = candidate_gh([], {}, status="ahead")
+    elif reason == "tested":
+        gh = candidate_gh([full_run(3, updated=recent)], {3: validated(recent)})
+    else:
+        gh = candidate_gh([full_run(3, OLD, status="in_progress", conclusion=None)], {3: validated(recent)})
+    gh.routes[f"repos/{REPO}/commits/{HEAD}"] = {"commit": {"committer": {"date": recent}}}
+    return gh
+
+
+@pytest.mark.parametrize(
+    ("reason", "explained"),
+    [("superseded", "no longer the main head"), ("tested", "already tested"), ("interval", "within the interval")],
+)
+def test_full_candidate_cli_cancels_its_own_run_when_nothing_is_tested(
+    kit: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    reason: str,
+    explained: str,
+) -> None:
+    gh = nothing_to_test_gh(reason)
+    assert run_select_cli(gh, tmp_path, monkeypatch) == 0
+    assert outputs(tmp_path) == {"candidate": "", "suites": ""}
+    assert gh.posted == [(f"{RUNS}/99/cancel", {})]
+    out = capsys.readouterr().out
+    assert "::warning title=Full CI cancelled; nothing tested::" in out and explained in out
+    assert json.loads(out.splitlines()[-1])["state"] == "cancelled"
+    assert explained in (tmp_path / "summary.md").read_text()
+
+
+@pytest.mark.parametrize(("run_id", "refused"), [("98", "only run 99 itself"), ("99", "HTTP 403")])
+def test_full_candidate_cli_that_cannot_cancel_warns_without_failing(
+    kit: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    run_id: str,
+    refused: str,
+) -> None:
+    gh = candidate_gh([], {}, status="ahead")
+    gh.fail_posts = {"/cancel"}
+    assert run_select_cli(gh, tmp_path, monkeypatch, run_id) == 0
+    assert outputs(tmp_path) == {"candidate": "", "suites": ""} and gh.posted == []
+    assert (f"{RUNS}/99/cancel" in gh.calls) == (run_id == "99")
+    out = capsys.readouterr().out
+    assert "::warning title=Full CI tested nothing and was not cancelled::" in out and refused in out
+    assert json.loads(out.splitlines()[-1])["state"] == "not-cancelled"
 
 
 # Merge freeze.
@@ -956,7 +1032,11 @@ def assert_valid_contract(body: str, branch: str) -> None:
     parsed = contract.validate_contract(body, branch)
     assert contract.post_merge_criteria(parsed) == () and contract.workflow_owned_criteria(parsed, branch) == ()
     sections = contract_sections(body)
-    assert list(sections) == [label for _, label in contract.CONTRACT_FIELDS]
+    labels = [label for _, label in contract.CONTRACT_FIELDS]
+    if "Tier" in sections:
+        at = labels.index("PR target") + 1
+        labels[at:at] = [label for _, label in contract.PROFILE_FIELDS]
+    assert list(sections) == labels
     assert all(sections.values())
     assert sections["PR target"] == branch
     rows = gate_rows(sections["Gates"])
@@ -1026,6 +1106,34 @@ def test_full_failure_creates_a_valid_escaped_contract(kit: Path) -> None:
     # No lane, approval or Ready: the Project Assistant approves and dispatches the contract.
     assert [path for path, _ in gh.posted] == [f"repos/{REPO}/labels", f"repos/{REPO}/issues"]
     assert "graphql" not in gh.calls[gh.calls.index(f"repos/{REPO}/labels") :]
+
+
+@pytest.mark.parametrize(
+    ("profiles", "expected"),
+    [
+        (None, None),
+        (PROFILES, ("medium", "model-m", "800")),
+        (
+            {"tiers": {"high": {"model": "model-h", "budget": {"minimum": 1, "maximum": 2000}}}},
+            ("high", "model-h", "2000"),
+        ),
+    ],
+)
+def test_full_failure_declares_the_configured_execution_profile(
+    kit: Path, profiles: dict[str, Any] | None, expected: tuple[str, str, str] | None
+) -> None:
+    gh, _, head = failure_gh(kit)
+    assert full_failure(gh, config(executionProfiles=profiles), head, 7, 1)["state"] == "created"
+    sections = contract_sections(gh.writes("/issues")[0]["body"])
+    found = tuple(sections[name] for name in ("Tier", "Model", "Budget (AI credits)") if name in sections)
+    assert found == (expected or ())
+
+
+def test_full_failure_refuses_a_profile_without_a_budget(kit: Path) -> None:
+    gh, _, head = failure_gh(kit)
+    with pytest.raises(BlockedError, match="budget range"):
+        full_failure(gh, config(executionProfiles={"tiers": {"medium": {"model": "m"}}}), head, 7, 1)
+    assert gh.posted == []
 
 
 def test_full_failure_links_candidates_to_their_merged_pull_requests(kit: Path) -> None:
@@ -1168,7 +1276,8 @@ def test_full_failure_cli_warns_when_evidence_is_missing(
 
 
 @pytest.mark.parametrize("branch", ["main", "trunk"])
-def test_rendered_failure_template_passes_contract_validation(branch: str) -> None:
+@pytest.mark.parametrize("profiles", [None, PROFILES])
+def test_rendered_failure_template_passes_contract_validation(branch: str, profiles: dict[str, Any] | None) -> None:
     template = (TEMPLATE / ".github/agentic-sdlc/full-ci-failure.md").read_text()
     assert template.endswith("\n") and not template.endswith("\n\n")
     assert "{{" not in template
@@ -1183,8 +1292,15 @@ def test_rendered_failure_template_passes_contract_validation(branch: str) -> No
         failures="- validate / Tests",
         candidates=f"- `{OLD}` (#31); suites: checks",
         label="ci-full-failure",
+        execution_profile=sdlc_ci.failure_profile(config(executionProfiles=profiles)),
     )
     assert_valid_contract(body, branch)
+    assert ("### Tier" in body) == (profiles is not None)
+    if profiles is not None:
+        known = contract.tiers(profiles)
+        assert contract.execution_profile(contract.validate_contract(body, branch), known) == contract.ExecutionProfile(
+            "medium", "model-m", 800
+        )
     assert contract.required_criteria(contract.validate_contract(body, branch)) == ("AC-1", "AC-2", "AC-3")
     assert f"Project Assistant checks the next automatic full run on `{branch}`" in body
 
@@ -1268,6 +1384,9 @@ def test_template_full_ci_selects_validates_and_tags_only_untargeted_successes()
         and "preview-tag" in jobs["tag-preview"]["steps"][-1]["run"]
     )
     assert "timeout-minutes" in jobs["select"] and jobs["select"]["timeout-minutes"] <= 10
+    # A run with nothing to test cancels itself; the job needs no more than that.
+    assert jobs["select"]["permissions"] == {"contents": "read", "actions": "write"}
+    assert data["permissions"] == {"contents": "read", "actions": "read"}
 
 
 def test_template_tag_writing_steps_prefer_the_release_token() -> None:

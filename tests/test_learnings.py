@@ -1,0 +1,308 @@
+"""The learnings digest: label-only selection, no-op, extending the open digest, rendering and labeling collected."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import pytest
+import sdlc_learnings
+import yaml
+
+from conftest import TEMPLATE
+from delivery import lifecycle
+from delivery.github import COMPLETED, Comment
+from sdlc_common import DEFAULTS
+
+REPO = "octo/app"
+OWNER = "octo"
+DIGEST, COLLECTED = DEFAULTS["labels"]["learningsDigest"], DEFAULTS["labels"]["learningsCollected"]
+SETTINGS = sdlc_learnings.Digest(DIGEST, COLLECTED, frozenset({OWNER}))
+CONTRACT = "sha256:" + "0" * 64
+ENTRY = {
+    "category": "slow-or-flaky",
+    "what": "Queue waited on another PR",
+    "evidence": "lead.py watch",
+    "cost": "35 min",
+    "fix": "Show the queue position",
+    "fix_owner": ".github/agentic-sdlc/scripts/delivery/queue_step.py",
+}
+
+
+def issue(
+    number: int, *, reason: str | None = "completed", labels: tuple[str, ...] = (), **extra: Any
+) -> dict[str, Any]:
+    return {
+        "number": number,
+        "state": extra.pop("state", "closed"),
+        "state_reason": reason,
+        "labels": [{"name": name} for name in labels],
+        "html_url": f"https://github.com/{REPO}/issues/{number}",
+        **extra,
+    }
+
+
+def learnings_comment(number: int, entries: list[dict[str, str]], *, author: str = OWNER) -> Comment:
+    data = lifecycle.new_record(
+        "learnings",
+        issue=number,
+        actor="lead",
+        owner="agent-host-session://lead",
+        contract=CONTRACT,
+        source=COMPLETED,
+        target=COMPLETED,
+        operation=str(uuid.uuid4()),
+        learnings={"event": f"https://github.com/{REPO}/issues/{number}#issuecomment-1", "entries": entries},
+    )
+    return Comment(number * 10, f"https://example.test/{number}", lifecycle.format_record(data), author, "")
+
+
+@dataclass
+class FakeSource:
+    issues: list[dict[str, Any]] = field(default_factory=list)
+    comments_by_issue: dict[int, list[Comment]] = field(default_factory=dict)
+    existing_labels: set[str] = field(default_factory=set)
+    writes: list[tuple[Any, ...]] = field(default_factory=list)
+    repo: str = REPO
+
+    def closed_issues(self) -> list[dict[str, Any]]:
+        return [item for item in self.issues if item["state"] == "closed"]
+
+    def open_digests(self, label: str) -> list[dict[str, Any]]:
+        return [item for item in self.issues if item["state"] == "open" and label in labels(item)]
+
+    def comments(self, number: int) -> list[Comment]:
+        return self.comments_by_issue.get(number, [])
+
+    def labels(self) -> set[str]:
+        return set(self.existing_labels)
+
+    def create_label(self, name: str, color: str, description: str) -> None:
+        self.writes.append(("label", name))
+        self.existing_labels.add(name)
+
+    def create_issue(self, title: str, body: str, labels: list[str]) -> dict[str, Any]:
+        number = max(item["number"] for item in self.issues) + 1
+        created = issue(number, reason=None, labels=tuple(labels), state="open", title=title, body=body)
+        self.issues.append(created)
+        self.writes.append(("create", number))
+        return created
+
+    def edit_body(self, number: int, body: str) -> None:
+        self.writes.append(("edit", number))
+        next(item for item in self.issues if item["number"] == number)["body"] = body
+
+    def add_label(self, number: int, label: str) -> None:
+        self.writes.append(("add", number, label))
+        next(item for item in self.issues if item["number"] == number)["labels"].append({"name": label})
+
+
+def labels(item: dict[str, Any]) -> set[str]:
+    return {label["name"] for label in item["labels"]}
+
+
+def world() -> FakeSource:
+    return FakeSource(
+        issues=[
+            issue(1),
+            issue(2, labels=(COLLECTED,)),
+            issue(3, reason="not_planned"),
+            issue(4, reason="duplicate"),
+            issue(5, pull_request={"url": "pr"}),
+            issue(6, state="open", reason=None),
+            issue(7),
+            issue(8),
+        ],
+        comments_by_issue={
+            1: [learnings_comment(1, [ENTRY, {**ENTRY, "category": "contract", "what": "AC-2 was ambiguous"}])],
+            7: [learnings_comment(7, [])],
+        },
+    )
+
+
+def digest(source: FakeSource, *, dry_run: bool = False) -> dict[str, Any]:
+    return sdlc_learnings.digest(source, SETTINGS, dry_run=dry_run)
+
+
+def test_selection_is_exactly_issues_closed_as_completed_without_the_collected_label() -> None:
+    assert sdlc_learnings.select(world().issues, COLLECTED) == [1, 7, 8]
+
+
+def test_nothing_to_collect_is_a_no_op() -> None:
+    source = FakeSource(issues=[issue(1, labels=(COLLECTED,)), issue(2, reason="not_planned")])
+    assert digest(source) == {"state": "noop", "selected": []}
+    assert source.writes == []
+
+
+def test_a_new_digest_groups_entries_by_category_and_lists_no_learnings_and_not_captured() -> None:
+    source = world()
+    result = digest(source)
+    assert result["state"] == "created" and result["selected"] == [1, 7, 8]
+    created = source.issues[-1]
+    assert labels(created) == {DIGEST, COLLECTED}
+    body = created["body"]
+    assert body.startswith("<!-- agentic-sdlc-learnings-digest:v1 issues=1,7,8 -->\n")
+    assert body.index("## contract") < body.index("## slow-or-flaky") < body.index("## Recorded no learnings")
+    assert "- #1: AC-2 was ambiguous" in body.split("## contract", 1)[1].split("##", 1)[0]
+    assert (
+        "- #1: Queue waited on another PR Evidence: lead.py watch. Cost: 35 min. Fix: Show the queue position. "
+        "Owning source: .github/agentic-sdlc/scripts/delivery/queue_step.py." in body
+    )
+    assert body.split("## Recorded no learnings", 1)[1].split("##", 1)[0].strip() == "- #7"
+    assert body.split("## Not captured", 1)[1].strip() == "- #8"
+    assert "Entries: 2. Recorded no learnings: 1. Not captured: 1." in body
+    assert f"https://github.com/{REPO}/actions/workflows/learnings-digest.yml" in body
+
+
+def test_only_the_selected_issues_are_labeled_collected() -> None:
+    source = world()
+    digest(source)
+    assert [write[1:] for write in source.writes if write[0] == "add"] == [
+        (1, COLLECTED),
+        (7, COLLECTED),
+        (8, COLLECTED),
+    ]
+    assert sdlc_learnings.select(source.issues, COLLECTED) == []
+    assert {name for kind, name, *_ in source.writes if kind == "label"} == {COLLECTED, DIGEST}
+
+
+def test_configured_label_names_are_used() -> None:
+    source = world()
+    renamed = sdlc_learnings.Digest("triage-digest", "triaged", SETTINGS.trusted)
+    source.issues[1]["labels"] = [{"name": "triaged"}]
+    result = sdlc_learnings.digest(source, renamed)
+    assert result["selected"] == [1, 7, 8]
+    assert labels(source.issues[-1]) == {"triage-digest", "triaged"}
+    assert ("add", 1, "triaged") in source.writes
+
+
+def test_an_open_digest_is_extended_instead_of_opening_another() -> None:
+    source = world()
+    digest(source)
+    opened = source.issues[-1]
+    source.issues.append(issue(20))
+    source.comments_by_issue[20] = [learnings_comment(20, [{**ENTRY, "category": "drift", "what": "Spec drifted"}])]
+    source.writes.clear()
+    result = digest(source)
+    assert result["state"] == "updated" and result["selected"] == [20]
+    assert result["digest"] == opened["html_url"]
+    assert source.writes == [("edit", opened["number"]), ("add", 20, COLLECTED)]
+    assert opened["body"].startswith("<!-- agentic-sdlc-learnings-digest:v1 issues=1,7,8,20 -->\n")
+    assert "- #20: Spec drifted" in opened["body"] and "- #1: AC-2 was ambiguous" in opened["body"]
+    assert len(source.open_digests(DIGEST)) == 1
+
+
+def test_learnings_recorded_after_collection_appear_at_the_next_rewrite() -> None:
+    source = world()
+    digest(source)
+    opened = source.issues[-1]
+    source.comments_by_issue[8] = [learnings_comment(8, [{**ENTRY, "what": "Late closure learning"}])]
+    assert digest(source)["state"] == "noop"
+    source.issues.append(issue(20))
+    digest(source)
+    assert "- #8: Late closure learning" in opened["body"] and "## Not captured\n\n- #20" in opened["body"]
+
+
+def test_a_closed_digest_is_never_selected_later() -> None:
+    source = world()
+    digest(source)
+    source.issues[-1].update(state="closed", state_reason="completed")
+    assert digest(source)["state"] == "noop"
+
+
+def test_dry_run_renders_and_writes_nothing() -> None:
+    source = world()
+    result = digest(source, dry_run=True)
+    assert result["state"] == "dry-run" and result["selected"] == [1, 7, 8] and result["digest"] is None
+    assert "## Not captured" in result["body"]
+    assert source.writes == []
+
+
+def test_untrusted_or_malformed_records_count_as_not_captured() -> None:
+    source = FakeSource(issues=[issue(1), issue(2), issue(3)])
+    source.comments_by_issue[1] = [learnings_comment(1, [ENTRY], author="someone-else")]
+    forged = learnings_comment(2, [ENTRY])
+    tampered = forged.body.replace("35 min", "a while")
+    source.comments_by_issue[2] = [Comment(forged.id, forged.url, tampered, OWNER, "")]
+    other = lifecycle.format_record({**json.loads(forged.body.split("\n")[2]), "issue": 4})
+    source.comments_by_issue[3] = [Comment(30, "https://example.test/3", other, OWNER, "")]
+    body = digest(source, dry_run=True)["body"]
+    assert body.split("## Not captured", 1)[1].strip() == "- #1\n- #2\n- #3"
+
+
+def test_entry_text_cannot_mention_or_inject_markup() -> None:
+    source = FakeSource(issues=[issue(1)])
+    source.comments_by_issue[1] = [learnings_comment(1, [{**ENTRY, "what": "Ask @someone <!-- x -->"}])]
+    body = digest(source, dry_run=True)["body"]
+    assert "@someone" not in body and "<!-- x" not in body and "&#64;someone &lt;!-- x --&gt;" in body
+
+
+@pytest.mark.parametrize("body", ["", "edited by hand"])
+def test_an_open_digest_without_its_marker_is_not_rewritten(body: str) -> None:
+    source = world()
+    source.issues.append(issue(30, reason=None, state="open", labels=(DIGEST,), body=body))
+    with pytest.raises(sdlc_learnings.DigestError, match="marker"):
+        digest(source)
+    assert source.writes == []
+
+
+def test_several_open_digests_refuse() -> None:
+    source = world()
+    for number in (30, 31):
+        source.issues.append(issue(number, reason=None, state="open", labels=(DIGEST,), body=""))
+    with pytest.raises(sdlc_learnings.DigestError, match="Several"):
+        digest(source)
+    assert source.writes == []
+
+
+def test_an_oversized_digest_refuses_before_writing(monkeypatch: pytest.MonkeyPatch) -> None:
+    source = world()
+    monkeypatch.setattr(sdlc_learnings, "BODY_LIMIT", 100)
+    with pytest.raises(sdlc_learnings.DigestError, match="exceed"):
+        digest(source)
+    assert source.writes == []
+
+
+def test_cli_reads_configured_labels_and_trusted_authors(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    kit = repo / ".github/agentic-sdlc"
+    kit.mkdir(parents=True)
+    config = {"schemaVersion": 1, "labels": {"learningsCollected": "triaged"}, "delivery": {"trustedAuthors": ["bot"]}}
+    (kit / "config.json").write_text(json.dumps(config))
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+    seen: list[tuple[Any, sdlc_learnings.Digest, bool]] = []
+
+    def fake(source: Any, settings: sdlc_learnings.Digest, *, dry_run: bool = False) -> dict[str, Any]:
+        seen.append((source, settings, dry_run))
+        return {"state": "noop", "selected": []}
+
+    monkeypatch.setattr(sdlc_learnings, "digest", fake)
+    assert sdlc_learnings.main(["--dry-run"]) == 0
+    ((source, settings, dry_run),) = seen
+    assert settings == sdlc_learnings.Digest(DIGEST, "triaged", frozenset({"bot"})) and dry_run
+    assert source.repo == REPO
+    assert json.loads(capsys.readouterr().out) == {"selected": [], "state": "noop"}
+
+    def blocked(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise sdlc_learnings.DigestError("Several open digests")
+
+    monkeypatch.setattr(sdlc_learnings, "digest", blocked)
+    assert sdlc_learnings.main([]) == 2
+    assert json.loads(capsys.readouterr().out.splitlines()[0])["state"] == "blocked"
+
+
+def test_template_workflow_runs_the_digest_with_issue_write_only() -> None:
+    data = yaml.safe_load((TEMPLATE / ".github/workflows/learnings-digest.yml").read_text())
+    assert data["name"] == "Learnings Digest" and set(data[True]) == {"schedule", "workflow_dispatch"}
+    assert data["permissions"] == {"contents": "read"}
+    job = data["jobs"]["digest"]
+    assert job["runs-on"] == "ubuntu-latest" and job["permissions"] == {"contents": "read", "issues": "write"}
+    assert job["steps"][0]["uses"] == "actions/checkout@v4"
+    step = job["steps"][-1]
+    assert step["run"].startswith("python3 .github/agentic-sdlc/scripts/sdlc_learnings.py")
+    assert step["env"]["DRY_RUN"] == "${{ inputs.dry_run && '--dry-run' || '' }}"

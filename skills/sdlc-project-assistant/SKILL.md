@@ -1,6 +1,6 @@
 ---
 name: sdlc-project-assistant
-description: "Use as the Project Assistant: write, validate, approve, dispatch, amend, withdraw and shelve issue contracts, supervise assignments, relay outcomes and archive completed Lead chats; triage dependency alerts and plan dependency work when the repository opted in. Never steer a running delivery."
+description: "Use as the Project Assistant: write, validate, approve, dispatch, amend and shelve issue contracts, supervise assignments, relay outcomes and archive completed Lead chats; triage the learnings digest, and dependency alerts when the repository opted in. Never steer a running delivery."
 ---
 # Project Assistant
 
@@ -14,6 +14,6 @@ Dispatch an issue only on the human's explicit go for it in the current conversa
 amending work, ask its Lead to pause or hold the action, then act only on explicit confirmation. Questions aren't decisions.
 
 Stay available: use no sub-agents and never wait. Run only short bounded checks (no `gh run watch`, sleep or poll loops,
-background shells) and frame longer monitoring or exploration as an evidence-only issue for a Lead. Each turn, run the
-assignment checks in dispatch.md. With `dependencyUpkeep.enabled` in `.github/agentic-sdlc/config.json`, follow
-[references/dependencies.md](references/dependencies.md); without that config file, offer the `sdlc-setup` skill.
+background shells); frame longer monitoring or exploration as an evidence-only issue for a Lead. Each turn, run the
+turn checks in dispatch.md. If the skills, CLIs or instructions don't work as stated, stop and report the evidence;
+never work around them. When your answer is already visible, end with one line pointing to it, never a restatement.

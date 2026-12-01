@@ -3,6 +3,7 @@ JSON and exit codes, proof identity across clean default-branch-only merges, re-
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import subprocess
 from pathlib import Path
@@ -23,7 +24,7 @@ from delivery_fakes import (
     SETTINGS,
     SLOT_CONTEXT,
 )
-from delivery_world import ASSISTANT_LINK, PLAN, RESULTS, World, contract_body
+from delivery_world import ASSISTANT_LINK, EVIDENCE, RESULTS, World, contract_body
 
 pytest_plugins = ["delivery_fixtures"]
 TRUSTED = SETTINGS.trusted_authors
@@ -67,7 +68,7 @@ def test_not_ready_consistent_and_with_queue_artifacts(world: World) -> None:
 def test_ready_needs_an_approval_of_the_current_revision(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
-    assert status(world, issue)["allowed_commands"] == ["status", "validate", "dispatch", "withdraw"]
+    assert status(world, issue)["allowed_commands"] == ["status", "validate", "dispatch", "shelve"]
     world.gh.issues[issue].body += "edit\n"
     outcome = status(world, issue)
     assert not outcome["consistent"] and "approval-missing" in outcome["discrepancies"][0]
@@ -86,12 +87,13 @@ def test_running_consistent_and_with_a_non_draft_pr_or_stamp(world: World) -> No
     outcome = lead.run("status")
     assert outcome["consistent"] and outcome["allowed_commands"] == [
         "status",
-        "proof-plan",
+        "proof",
         "queue",
         "pause",
         "complete",
     ]
-    assert outcome["facts"]["owner"] == lead.owner and outcome["facts"]["acknowledged"] == outcome["facts"]["contract"]
+    facts = outcome["facts"]
+    assert facts["owner"] == lead.identity and facts["acknowledged"] == facts["contract"]
     lead.commit(src__s_py="s\n")
     lead.push()
     pr = world.gh.create_pull(lead.repo.current_branch or "", "t", f"Closes #{lead.issue}\n")
@@ -142,8 +144,26 @@ def test_merging_with_a_stale_or_missing_stamp_is_inconsistent(world: World) -> 
     assert outcome["state"] == "Merging"  # the declared lane, never a guessed replacement
 
 
-def test_completed_consistent_and_open_issue_inconsistent(world: World) -> None:
+def test_status_names_missing_pr_closing_reference_when_stamp_is_revoked(world: World) -> None:
     lead = world.lead()
+    assert lead.deliver()["ok"]
+    pull = world.gh.pulls[lead.pr]
+    pull.body = "Closing reference removed\n"
+    pull.closing = ()
+    world.step()
+
+    outcome = lead.run("status")
+    expected = (
+        "stamp-invalid: Merging needs a current-head queue stamp; its PR must include "
+        f"`Closes #{lead.issue}` as its sole closing reference"
+    )
+
+    assert outcome["state"] == "Merging"
+    assert expected in outcome["discrepancies"]
+
+
+def test_completed_consistent_and_open_issue_inconsistent(world: World) -> None:
+    lead = world.lead(EVIDENCE)
     lead.prove()
     lead.run("complete", lifecycle.revision(world.gh.issues[lead.issue].body))
     assert lead.run("status")["consistent"]
@@ -220,8 +240,8 @@ def test_every_lane_offers_each_role_its_own_commands_only(lane: str) -> None:
     lead = set(lifecycle.ROLE_COMMANDS["lead"][lane])
     assistant = set(lifecycle.ROLE_COMMANDS["assistant"][lane])
     assert "status" in lead and "status" in assistant
-    assert lead <= {"status", "start", "proof-plan", "queue", "pause", "resume", "complete", "watch"}
-    assert assistant <= {"status", "validate", "approve", "dispatch", "amend", "shelve", "withdraw"}
+    assert lead <= {"status", "start", "proof", "queue", "pause", "resume", "complete", "watch"}
+    assert assistant <= {"status", "validate", "approve", "dispatch", "amend", "shelve"}
 
 
 # Section 3: exact formats -----------------------------------------------------------------------------------------
@@ -290,11 +310,11 @@ def test_every_kind_has_its_extension_fields(world: World) -> None:
     lead.prove()
     lead.run("pause", "q", ASSISTANT_LINK)
     kinds = {record["kind"]: record for record in world.gh.records(lead.issue)}
-    assert set(kinds) >= {"validation", "approval", "dispatch", "acknowledgement", "proof-plan", "proof", "pause"}
-    assert set(kinds["proof-plan"]) >= {"criteria", "commands"}
+    assert set(kinds) >= {"approval", "dispatch", "acknowledgement", "proof", "pause"}
+    assert set(kinds["proof"]) >= {"criteria", "commands"}
     assert set(kinds["proof"]["proof"]) == {"base", "tip", "diff"}
     assert kinds["pause"]["next_actor"] == ASSISTANT_LINK and kinds["pause"]["reason"] == "q"
-    assert set(kinds["acknowledgement"]["acknowledgement"]) == {"revision", "assignment"}
+    assert set(kinds["acknowledgement"]["acknowledgement"]) == {"revision", "assignment", "binding"}
 
 
 def test_status_contexts_carry_compact_json_descriptions_and_checkpoint_targets(world: World) -> None:
@@ -425,6 +445,41 @@ def real(tmp_path: Path) -> tuple[Path, GitRepo]:
     return root, GitRepo(str(root))
 
 
+def test_status_selects_uncommitted_and_untracked_changes_without_writing(
+    real: tuple[Path, GitRepo], world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, repo = real
+    base = repo.rev_parse("HEAD")
+    git(root, "mv", "README.md", "renamed.md")
+    (root / "binary.bin").write_bytes(b"changed")
+    (root / "src").mkdir()
+    (root / "src/new.py").write_text("x = 1\n")
+    before = git(root, "status", "--porcelain")
+    paths = repo.changed_paths(base, None)
+    assert paths == ["README.md", "binary.bin", "renamed.md", "src/new.py"]
+    assert repo.changed_paths(base, base) == []
+    lead = world.lead()
+    seen: list[list[str]] = []
+
+    def current_paths(_base: str, tip: str | None) -> list[str]:
+        assert tip is None
+        return repo.changed_paths(base, tip)
+
+    def policy(paths: list[str], _base: str, tip: str | None, _issue: int) -> list[str]:
+        assert tip is None
+        seen.append(paths)
+        return ["python3 -m pytest tests/integration"]
+
+    monkeypatch.setattr(lead.repo, "changed_paths", current_paths)
+    ctx = dataclasses.replace(lead.ctx, local_proof=policy)
+    outcome = lifecycle.execute(ctx, "status", lambda: lifecycle.status(ctx))
+    assert outcome["ok"], outcome
+    assert outcome["local_proof"]["commands"] == ["python3 -m pytest tests/integration"]
+    assert outcome["local_proof"]["enforced"] is True and seen == [paths]
+    assert git(root, "status", "--porcelain") == before
+    assert repo.rev_parse("HEAD") == base
+
+
 def test_real_diff_digest_is_canonical_and_covers_modes_and_binary_bytes(real: tuple[Path, GitRepo]) -> None:
     root, repo = real
     base = repo.rev_parse("HEAD")
@@ -482,8 +537,7 @@ def test_amended_contract_makes_earlier_proof_stale_for_queue(world: World) -> N
     lead = world.lead()
     lead.commit(src__a_py="a\n")
     lead.push()
-    assert lead.run("proof-plan", PLAN, None)["ok"]
-    assert lead.run("proof-plan", None, RESULTS)["ok"]
+    assert lead.run("proof", RESULTS)["ok"]
     lead.run("pause", "gap", ASSISTANT_LINK)
     old = lifecycle.revision(world.gh.issues[lead.issue].body)
     world.assistant("amend", lead.issue, contract_body("New."), old, "agent-host-session://h")

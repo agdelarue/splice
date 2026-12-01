@@ -298,7 +298,7 @@ class QueueStep:
                 contract=observed.revision,
                 source=MERGING,
                 target=RUNNING,
-                subject={"head": head, "diff": queue.data["subject"]["diff"], "plan": queue.data["subject"]["plan"]},
+                subject={"head": head, "diff": queue.data["subject"]["diff"], "proof": queue.data["proof"]},
                 evidence=[queue.url, view.pull.url],
                 reason=reason,
                 pr=number,
@@ -406,14 +406,12 @@ class QueueStep:
             return "ci-not-passed"
         if observed.revision != queue.contract or observed.acknowledged != observed.revision:
             return "revision-mismatch"
-        plan, proof = observed.plan, observed.proof
+        proof = observed.proof
         if (
-            plan is None
-            or proof is None
+            proof is None
             or observed.contract is None
             or proof_problems(observed.contract, proof.data)
             or proof.contract != observed.revision
-            or plan.contract != observed.revision
             or proof.url != queue.data["proof"]
         ):
             return "proof-stale"
@@ -472,7 +470,11 @@ class QueueStep:
                     contract=observed.revision,
                     source=MERGING,
                     target=COMPLETED,
-                    subject={"head": pull.head_sha, "diff": queue.data["subject"]["diff"], "plan": None},
+                    subject={
+                        "head": pull.head_sha,
+                        "diff": queue.data["subject"]["diff"],
+                        "proof": queue.data["proof"],
+                    },
                     evidence=[queue.url, pull.url, integration],
                     pr=pull.number,
                     criteria=proof.data["criteria"] if proof else [],
@@ -711,13 +713,14 @@ def run_command(
     body: Callable[[], dict[str, Any]],
     step: Callable[[Context], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Role CLI entry: `status` is read-only and `watch` runs its own steps; every other command
-    proves its role context, runs exactly one queue step, then performs its action and reports the step. A Lead
-    result observing Completed carries `final_action`; an Assistant result carries `archive_chat` once reported."""
-    if command in {"status", "watch"}:
+    """Role CLI entry: `status` and `validate` are read-only and `watch` runs its own steps; every
+    other command proves its role context, runs exactly one queue step, then performs its action and reports the
+    step. A Lead result observing Completed carries `final_action`; an Assistant result carries `archive_chat` once
+    reported."""
+    if command in {"status", "validate", "watch"}:
         return with_final_action(execute(ctx, command, body), ctx.role)
     try:
-        role_context(ctx)
+        role_context(ctx, command)
     except RefusalError as refusal:
         return result(
             command,
