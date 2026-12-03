@@ -1,84 +1,121 @@
 # Installation
 
-## Requirements
+SPLICE has two parts:
 
-- VS Code with GitHub Copilot and agent plugins enabled (`chat.plugins.enabled`), using the **Copilot** agent
-  harness. The Factory Assistant needs the native session tools (`create_session`, `send_message`,
-  `get_current_session`, `list_sessions`, `get_session_context`) and, to file finished Lead chats into Done, the
-  native `archive_chat` action. Leads use the native `rename_chat` action.
-- `git`, Python 3.11+, and the GitHub CLI authenticated with `repo` and `project` scopes
-  (`gh auth refresh -s project`). The lifecycle CLIs act with this login; it must be listed in
-  `delivery.trustedAuthors` (setup adds yours).
-- A GitHub repository with an `origin` remote. Rulesets on private repositories require a plan that supports
-  them.
+- **The plugin**, installed once per person in VS Code. It adds the Factory Assistant and its skills.
+- **The repository kit**, installed once per repository and committed like any code. It adds the lifecycle CLIs,
+  the workflows and the work-contract form that agents, people and GitHub Actions share.
+
+You install the plugin yourself; the Factory Assistant then installs the kit for you.
+
+## Before you start
+
+- VS Code with GitHub Copilot, agent plugins enabled (`chat.plugins.enabled`).
+- `git` and Python 3.11+.
+- The GitHub CLI, logged in with the `repo` and `project` scopes: `gh auth login`, then
+  `gh auth refresh -s project`.
+- A GitHub repository with an `origin` remote. While the SPLICE repository is private, you need read access to it.
 
 ## 1. Install the plugin
 
-Pick one:
+In VS Code: Command Palette → **Chat: Install Plugin from Source** → `https://github.com/agdelarue/splice`.
 
-- **VS Code**: Command Palette → **Chat: Install Plugin from Source** → `https://github.com/agdelarue/splice`.
-- **Copilot CLI**: `copilot plugin install agdelarue/splice`.
-- **Marketplace**: `copilot plugin marketplace add agdelarue/splice`, then install `splice@splice`.
-- **Local development**: add the clone to `chat.pluginLocations` in VS Code settings.
+**Factory Assistant** now appears in the chat's agent picker.
 
-The repository is private; installers need read access to it.
+## 2. Set up your repository
 
-Check that **Factory Assistant** appears in the agent picker, and that the
-`splice-setup` skill is listed.
+Open your repository in VS Code (its main folder, not a worktree), choose **Factory Assistant** and say:
 
-## 2. Bootstrap a repository
+> Set up SPLICE in this repository.
 
-Open the target repository's primary checkout, pick **Factory Assistant**, and ask:
+It walks you through these steps. Each one shows a preview first and changes nothing until you approve:
 
-> Set up agentic delivery in this repository.
+| Step | What it does |
+|---|---|
+| Files | Writes the kit into `.github/` (see [layout](#repository-layout-after-install)). It asks which model to use for low, medium and high tiers, so each contract carries a model and a budget. |
+| Labels | Creates the labels the process uses. |
+| Project | Creates a GitHub Project board with the six lanes. |
+| Ruleset | Protects the default branch: PR required, the `CI gate` check, squash merges, no force push. |
+| Hook | Installs a local Git hook that cleans up finished worktrees and branches. |
+| Doctor | Checks that everything is in place. |
 
-The Assistant uses the `splice-setup` skill. Each step previews first and asks before applying:
+If your repository already has CI, the Assistant helps you move those jobs into the new `pr-merge.yml`.
 
-| Step | Command | Effect |
-|---|---|---|
-| Files | `install.py files` | Work form; PR Merge, Preview Release, Preview Release Check, Preview Release Bless and Learnings Digest workflows; lifecycle CLIs, PR template, config, scripts, Copilot instructions block, plugin recommendation. Add `--execution-profiles low=MODEL,medium=MODEL,high=MODEL` (recommended) so every contract carries a tier, model and AI-credit [budget](work-contract.md#execution-profile), and `--dependency-upkeep` to opt into [dependency upkeep](dependencies.md). |
-| Labels | `github_setup.py labels` | `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `ci-full-failure`, `ci-runner-failure`, `dependencies`, `security`, `learnings-digest`, `learnings-collected`. |
-| Project | `github_setup.py project` | Project with the six lanes, linked to the repository; IDs recorded in config. With `executionProfiles` configured, also the usage fields (`Tier`, `Model`, `Effort`, `Budget`, `AI credits used`, `Agent-min`, `Elapsed min`, `Resource coverage`). |
-| Ruleset | `github_setup.py ruleset` | Default branch requires a PR, the `CI gate` check from GitHub Actions (branch up to date) and squash merges; no deletion or force push, no bypass. |
-| Alerts (optional) | `github_setup.py alerts` | With dependency upkeep: Dependabot alerts on, Dependabot's automatic fix PRs off. |
-| Hook | `install.py git-hook` | Local `post-checkout` wrapper that runs the tracked `.github/splice/hooks/post-checkout`, which sweeps done deliveries. |
-| Verify | `install.py doctor` | Read-only readiness report. |
+## 3. Merge the setup PR
 
-Commit the generated files through a normal PR. That first PR also exercises the CI gate.
+Commit the new files through a normal pull request. It is also the first run of the `CI gate` check.
 
-You can run the scripts yourself from the plugin directory (`skills/splice-setup/scripts/`) with
-`--target <repo>`. Add `--apply` once the preview looks right.
+## 4. Deliver your first change
 
-## 3. First delivery
+1. Ask the Factory Assistant for something small and real. It writes the contract as a GitHub issue.
+2. Approve the contract, then say go.
+3. A Delivery Lead opens in its own chat and worktree. It proves every criterion, and its PR goes through the
+   single CI lane into `main`.
+4. Follow along on the Project board, or by chat name: `Lead #N` working, `INPUT #N` waiting on a decision,
+   `DONE #N` finished.
 
-1. Ask the Assistant for a small, real change. It writes and validates the contract, you approve in chat, and
-   `approve` records that approval and moves the issue to Ready.
-2. Say go for that issue. The Assistant dispatches a Delivery Lead in a new chat with its own worktree, bound to
-   the issue, and shows you the link.
-3. The Lead runs `start`, implements, records its proof plan and passing results, then `queue`. Its `watch` runs
-   the queue step: promotion, fast-gate CI, premerge, merge and closure (Completed). It runs `close` (closure
-   learnings and report), renames its chat `DONE #<issue>` and messages the Assistant, which archives the chat.
-4. The next worktree creation sweeps the finished worktree and branch.
+## Teammates
 
-At any point, `python3 .github/splice/scripts/status.py --issue N --role assistant` shows the lane, whether
-the state is consistent and what may happen next.
+- The plugin is suggested to them when they open the repository.
+- Add each person's GitHub login to `delivery.trustedAuthors` in `.github/splice/config.json`.
+- Each person installs the cleanup hook in their own clone: ask the Factory Assistant to install the SPLICE git hook.
 
 ## Upgrading
 
-Update the plugin (VS Code **Chat: Update Plugins**, or `copilot plugin update splice`), then ask the
-Assistant to upgrade the repository kit (`install.py files`). Managed scripts and the instructions block are
-replaced. Your `config.json`, workflows and templates are kept. `doctor` reports a version mismatch until you
-upgrade. Workflows installed under earlier names keep working; see [Renaming a workflow](ci.md#renaming-a-workflow)
-to adopt the new ones.
+Update the plugin (Command Palette → **Chat: Update Plugins**), then ask the Factory Assistant to upgrade the
+repository kit. Managed files are replaced; your config, workflows and templates are kept. `doctor` reports a
+version mismatch until you upgrade.
 
 ## Uninstalling
 
-Uninstall the plugin from the client. In the repository, remove `.github/splice/`, the managed block in
+Uninstall the plugin in VS Code. In the repository, remove `.github/splice/`, the SPLICE block in
 `.github/copilot-instructions.md`, `.github/copilot/settings.json` if unused, the work form and the workflows you
 no longer want. Delete the ruleset in repository settings, and remove `.git/hooks/post-checkout` (restoring
 `post-checkout.legacy` if present).
 
-## Repository layout after install
+## Reference
+
+### Other ways to install the plugin
+
+- **Copilot CLI**: `copilot plugin install agdelarue/splice`.
+- **Marketplace**: `copilot plugin marketplace add agdelarue/splice`, then install `splice@splice`.
+- **Local development**: add a clone to `chat.pluginLocations` in VS Code settings.
+
+### What is in the plugin
+
+The plugin follows [Agent Plugins 1.0](https://agent-plugins.org/). That format standardizes skills; components
+only one client understands go under that client's reverse-domain folder, so the Copilot agent lives in
+`com.github.copilot/`.
+
+```text
+plugin.json                       # manifest: name, version, license
+.github/plugin/marketplace.json   # lets this repository act as a plugin marketplace
+com.github.copilot/agents/        # the Factory Assistant agent
+skills/                           # role and knowledge skills, loaded on demand
+  splice-setup/                   # the installer: scripts/ and template/ (the repository kit)
+docs/, DECK.md, tests/            # documentation, deck and tests (not loaded by Copilot)
+```
+
+### Setup commands
+
+The Assistant runs these scripts from the plugin's `skills/splice-setup/scripts/`. You can run them yourself with
+`--target <repo>`; each previews until you add `--apply`.
+
+| Step | Command | Options |
+|---|---|---|
+| Files | `install.py files` | `--execution-profiles low=MODEL,medium=MODEL,high=MODEL` (recommended): a tier, model and AI-credit [budget](work-contract.md#execution-profile) per contract. `--dependency-upkeep`: opt into [dependency upkeep](dependencies.md). |
+| Labels | `github_setup.py labels` | |
+| Project | `github_setup.py project` | `--number N` to reuse a Project, `--new` to force one. With execution profiles, also creates the usage fields. |
+| Ruleset | `github_setup.py ruleset` | Private repositories need a plan that supports rulesets. |
+| Alerts (optional) | `github_setup.py alerts` | With dependency upkeep: Dependabot alerts on, automatic fix PRs off. |
+| Hook | `install.py git-hook` | Chains an existing `post-checkout` hook as `post-checkout.legacy`. |
+| Doctor | `install.py doctor` | Read-only. |
+
+The lifecycle CLIs act with your `gh` login; setup adds it to `delivery.trustedAuthors`. The Factory Assistant
+uses the native session tools (`create_session`, `send_message`, `list_sessions`, `get_session_context`,
+`archive_chat`); Leads use `rename_chat`.
+
+### Repository layout after install
 
 ```text
 .github/

@@ -28,6 +28,16 @@ The name is the mechanism: many strands of work, each proven on its own, spliced
 Software is the factory's main product. The same line also delivers evidence-only work, such as research,
 reviews or a decision record: its Outcome is a recorded verdict instead of a pull request.
 
+## Get started
+
+1. **Install the plugin** in VS Code: Command Palette → **Chat: Install Plugin from Source** →
+   `https://github.com/agdelarue/splice`.
+2. **Set up your repository**: open it, choose **Factory Assistant** in the agent picker and say
+   *"Set up SPLICE in this repository."* Approve each step it previews.
+3. **Merge the setup PR**, then ask for your first change.
+
+Step by step, with requirements and what gets installed: **[Installation](docs/installation.md)**.
+
 ## What it solves
 
 | Without it | With it |
@@ -74,6 +84,7 @@ flowchart LR
 
 Learn more:
 
+- [Installation](docs/installation.md): requirements, setup steps, teammates, upgrading.
 - [Principles](docs/principles.md): ownership, authority, evidence and safety rules.
 - [Process](docs/process.md): lanes and commands, intake, dispatch, delivery, the queue step, cleanup and rework.
 - [Work Contract](docs/work-contract.md): the issue sections, gate rows and optional execution profile.
@@ -179,17 +190,6 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 - **Consistency, not a sandbox.** The CLIs enforce the process for agents that use them; one GitHub account and a
   full checkout still expose raw tools. Real enforcement of integration comes from GitHub (required checks,
   rulesets) and native permissions, not from tool-call hooks that only look like enforcement.
-
-## Try it
-
-1. Install the plugin: **Chat: Install Plugin from Source** → `https://github.com/agdelarue/splice`
-   (or `copilot plugin install agdelarue/splice`).
-2. Open your repository, choose **Factory Assistant**, and say *"Set up SPLICE in this repository."*
-   Review each preview and approve the steps.
-3. Merge the setup PR, then ask for your first change. Approve the contract, say go, follow the Lead link, and
-   answer the questions the Assistant brings you.
-
-Details: [Installation](docs/installation.md).
 
 ## Limits
 
