@@ -2,11 +2,29 @@
 
 SPLICE has two parts:
 
-- **The plugin**, installed once per person in VS Code. It adds the Factory Assistant and its skills.
+- **The plugin**, installed once per person in VS Code or the Copilot CLI. It adds the Factory Assistant and its skills.
 - **The repository kit**, installed once per repository and committed like any code. It adds the lifecycle CLIs,
   the workflows and the work-contract form that agents, people and GitHub Actions share.
 
 You install the plugin yourself; the Factory Assistant then installs the kit for you.
+
+## What is in the plugin
+
+The plugin follows [Agent Plugins 1.0](https://agent-plugins.org/). That format standardizes skills; components
+only one client understands go under that client's reverse-domain folder, so the Copilot agent lives in
+`com.github.copilot/`.
+
+```text
+plugin.json                       # manifest: name, version, license
+.github/plugin/marketplace.json   # lets this repository act as a plugin marketplace
+com.github.copilot/agents/        # the Factory Assistant agent
+skills/                           # role and knowledge skills, loaded on demand
+  splice-setup/                   # the installer: scripts/ and template/ (the repository kit)
+docs/, DECK.md, tests/            # documentation, deck and tests (not loaded by Copilot)
+```
+
+The repository kit is copied from `skills/splice-setup/template/` into your repository during setup; see the
+[layout after install](#repository-layout-after-install).
 
 ## Before you start
 
@@ -81,21 +99,6 @@ no longer want. Delete the ruleset in repository settings, and remove `.git/hook
 `post-checkout.legacy` if present).
 
 ## Reference
-
-### What is in the plugin
-
-The plugin follows [Agent Plugins 1.0](https://agent-plugins.org/). That format standardizes skills; components
-only one client understands go under that client's reverse-domain folder, so the Copilot agent lives in
-`com.github.copilot/`.
-
-```text
-plugin.json                       # manifest: name, version, license
-.github/plugin/marketplace.json   # lets this repository act as a plugin marketplace
-com.github.copilot/agents/        # the Factory Assistant agent
-skills/                           # role and knowledge skills, loaded on demand
-  splice-setup/                   # the installer: scripts/ and template/ (the repository kit)
-docs/, DECK.md, tests/            # documentation, deck and tests (not loaded by Copilot)
-```
 
 ### Setup commands
 
