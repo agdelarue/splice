@@ -25,6 +25,7 @@ from delivery.contract import (
     declared_outcome,
     declared_profile,
     execution_profile,
+    human_handle,
     post_merge_criteria,
     proof_problems,
     required_criteria,
@@ -1689,6 +1690,7 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
     if not isinstance(results, dict) or not set(results) <= {"criteria", "commands"}:
         raise RefusalError("invalid-plan", "The results file must be a JSON object with criteria and commands only")
     problems = [p for p in proof_problems(contract, results) if not _verdict_problem(p, contract)]
+    problems += _human_gate_problems(ctx, contract, results)
     commands = results.get("commands", [])
     if problems or not isinstance(commands, list):
         raise RefusalError("invalid-plan", "; ".join(problems) or "commands must be a list of results")
@@ -1711,6 +1713,33 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
     holder: list[Record] = []
     changed = run_steps([record_step(ctx.gh, ctx.issue, data, holder)])
     return finish(ctx, "proof", data["operation"], changed, evidence=[holder[0].url])
+
+
+def _human_gate_problems(ctx: Context, contract: WorkContract, results: dict[str, Any]) -> list[str]:
+    """A required human gate passes only when its evidence links a comment on this issue by the account it names."""
+    gates = [(gate, handle) for gate in contract.gates if gate.required and (handle := human_handle(gate))]
+    passed = {
+        str(entry["id"]): [str(item) for item in entry.get("evidence") or []]
+        for entry in results.get("criteria") or []
+        if isinstance(entry, dict) and entry.get("verdict") == "pass" and isinstance(entry.get("evidence"), list)
+    }
+    if not any(gate.criterion in passed for gate, _handle in gates):
+        return []
+    comments = ctx.gh.comments(ctx.issue)
+    problems = []
+    for gate, handle in gates:
+        evidence = passed.get(gate.criterion)
+        if evidence is None:
+            continue
+        if not any(
+            comment.author.casefold() == handle.casefold() and any(comment.url in item for item in evidence)
+            for comment in comments
+        ):
+            problems.append(
+                f"{gate.criterion}: the human gate passes only with evidence linking a comment by @{handle} on this "
+                "issue"
+            )
+    return problems
 
 
 def _verdict_problem(problem: str, contract: WorkContract) -> bool:

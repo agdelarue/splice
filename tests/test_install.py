@@ -479,3 +479,20 @@ def test_project_creates_profile_fields_only_with_profiles_and_apply(
         assert tier["type"] == "SINGLE_SELECT" and [o["name"] for o in tier["options"]] == ["low", "medium"]
         budget = next(variables for variables in created if variables["name"] == "Budget")
         assert budget["type"] == "NUMBER" and budget["options"] is None
+
+
+def test_execution_profiles_render_tiers_with_budget_ranges(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    run(repo, capsys, "--apply", "--execution-profiles", "low=fast-1,medium=main-2,high=deep-3")
+    tiers = json.loads((repo / ".github/agentic-sdlc/config.json").read_text())["executionProfiles"]["tiers"]
+    models = {name: tier["model"] for name, tier in tiers.items()}
+    assert models == {"low": "fast-1", "medium": "main-2", "high": "deep-3"}
+    assert tiers["high"]["effort"] == "high" and tiers["medium"]["budget"] == {"minimum": 150, "maximum": 800}
+
+
+def test_execution_profiles_default_off_and_reject_incomplete_specs(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(repo, capsys, "--apply")
+    assert json.loads((repo / ".github/agentic-sdlc/config.json").read_text())["executionProfiles"] is None
+    assert install.main(["files", "--target", str(repo), "--execution-profiles", "low=a,medium=b"]) == 2
+    assert "needs a model for high" in capsys.readouterr().out

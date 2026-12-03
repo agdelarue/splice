@@ -30,6 +30,13 @@ accounts. Add teammates' logins if several people run the CLIs. The CI test comm
 `package.json`, `uv.lock`, `go.mod`, `Cargo.toml` or a Makefile `test` target (override `--test-command`). With no
 match the test job fails with a message until configured: CI must never pass silently.
 
+**Execution profiles (recommended).** Ask the human which model each tier should run on (`low` for wording and small
+changes, `medium` for features and fixes, `high` for key decisions and hard problems), then add
+`--execution-profiles low=MODEL,medium=MODEL,high=MODEL`. Every contract then declares a Tier, its Model and a Budget
+in AI credits; Leads run on that model, pause when the budget is reached, and record usage at closure. The starting
+budget ranges (low 25–200, medium 150–800, high 250–3500 credits) can be tuned in `config.json`. Without the option,
+contracts carry no budget; `doctor` keeps recommending it.
+
 If the repository already has a CI workflow, keep it: install `pr-merge.yml`, then move the existing jobs into it.
 If a `pr-merge.yml` already exists, it is kept and the preview flags it when it lacks the gate. Then merge the
 template's `scope` and `CI gate` jobs into it, and list the existing jobs in `config.json` `ci.suites` and in the

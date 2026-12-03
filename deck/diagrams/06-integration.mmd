@@ -1,11 +1,20 @@
+%%{init: {"themeVariables": {"edgeLabelBackground": "#ffffff"}}}%%
 flowchart LR
-    L["Lead: queue<br/>proven head"] --> P["Code: promote<br/>oldest first"] --> G{"CI gate"}
+    L1["Lead #41: queue<br/>proven head"] --> Q["Queue<br/>oldest first"]
+    L2["Lead #42: queue<br/>proven head"] --> Q
+    L3["Lead #43: queue<br/>proven head"] --> Q
+    Q --> G{"Single CI lane<br/>CI gate"}
     G -->|"green"| M["Premerge →<br/>merge → close"]
     G -->|"red"| F["Release to Lead,<br/>promote next"]
     G -->|"runners offline"| K["Keep the turn,<br/>rerun"]
-    classDef ok fill:#eef7ee,stroke:#3c8d40
-    classDef rework fill:#fdf3e1,stroke:#c99a1a
+    classDef ok fill:#eef7ee,stroke:#3c8d40,color:#1d2433
+    classDef fail fill:#fdecec,stroke:#c0392b,color:#1d2433
+    classDef offline fill:#f0f1f3,stroke:#8a919c,color:#1d2433
     classDef code fill:#f1ecfb,stroke:#7a5bc7
     class M ok
-    class F,K rework
-    class P code
+    class F fail
+    class K offline
+    class Q code
+    linkStyle 4 stroke:#3c8d40,stroke-width:2px,color:#2e7d32,font-weight:bold
+    linkStyle 5 stroke:#c0392b,stroke-width:2px,color:#c0392b,font-weight:bold
+    linkStyle 6 stroke:#8a919c,stroke-width:2px,color:#6b7280,font-weight:bold

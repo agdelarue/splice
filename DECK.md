@@ -1,7 +1,7 @@
 ---
 marp: true
-title: agentic-sdlc
-description: Agentic delivery on the stack you already have
+title: PaceMate
+description: Review proofs, not code.
 paginate: true
 size: 16:9
 style: |
@@ -43,22 +43,162 @@ style: |
   .board span.ok { background: #eef7ee; border-color: #3c8d40; }
   .board small { display: block; color: #7a8396; font-size: 14px; margin-top: 2px; }
   pre { font-size: 21px; line-height: 1.35; }
+  .pace { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 14px; }
+  .pace div { background: #f3f7ff; border-top: 6px solid #3b6fd8; border-radius: 10px; padding: 12px 16px; font-size: 19px; color: #3a4252; }
+  .pace b { display: block; font-size: 64px; line-height: 1; color: #3b6fd8; }
+  .pace strong { display: block; font-size: 23px; color: #1d2433; margin: 4px 0 8px; }
+  .pace em { display: block; font-style: normal; color: #1d2433; margin-top: 8px; border-top: 1px solid #c9d5f2; padding-top: 8px; }
+  .lockup { font-size: 30px; letter-spacing: 0.04em; color: #dfe7fb; }
+  .lockup b { color: #ffffff; font-size: 40px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin: 10px 0 22px; }
+  .two div { background: #fff4d6; border-left: 6px solid #c99a1a; border-radius: 10px; padding: 14px 22px; font-size: 21px; }
+  .two strong { display: block; font-size: 28px; color: #1d2433; margin-bottom: 6px; }
+  .uses { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 12px 0 22px; }
+  .uses div { background: #f4f6fb; border-radius: 10px; padding: 12px 14px; font-size: 18px; color: #3a4252; }
+  .uses strong { display: block; font-size: 21px; color: #1d2433; margin-bottom: 6px; }
 ---
 
 <!-- _class: lead -->
 <!-- _paginate: false -->
 
-# agentic-sdlc
+<style scoped>
+  h1 { font-size: 96px; letter-spacing: 0.06em; margin-bottom: 0; }
+  h2 { font-size: 34px; margin-top: 4px; }
+  .tag { font-size: 40px; font-weight: 700; color: #ffffff; margin: 22px 0 18px; }
+  .exp { font-size: 26px; letter-spacing: 0.03em; color: #dfe7fb; }
+  .exp b { color: #ffffff; font-size: 34px; }
+  img[alt="strands"] { position: absolute; right: 72px; top: 110px; width: 380px; opacity: 0.55; }
+</style>
 
-## Ship more, supervise less.
+![strands](deck/diagrams/splice-strands.svg)
 
-One assistant you talk to. Delivery Leads that take each change from request to merged, with proof. All on GitHub Copilot and GitHub, which you already have.
+# SPLICE
+
+## A supervised software factory
+
+<p class="tag">Review proofs, not code.</p>
+
+<p class="exp"><b>S</b>upervised · <b>P</b>arallel · <b>L</b>earning · <b>I</b>solated · <b>C</b>ontract-bound · <b>E</b>vidence-gated</p>
+
+Agents deliver your backlog in parallel and splice each proven change into `main`. Built on top of GitHub Copilot and GitHub.
+
+---
+
+<p class="kicker">SPLICE</p>
+
+<style scoped>
+  section { padding-top: 34px; }
+  h2 { margin: 0 0 4px; }
+  img[alt="splice line"] { display: block; width: 100%; height: auto; margin: 0 0 10px; }
+  .props { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .props div { background: #f3f7ff; border-top: 5px solid #3b6fd8; border-radius: 8px; padding: 8px 10px; font-size: 14.5px; line-height: 1.3; color: #3a4252; }
+  .props b { display: inline-block; background: #3b6fd8; color: #fff; border-radius: 50%; width: 26px; height: 26px; text-align: center; line-height: 26px; font-size: 15px; margin-right: 6px; }
+  .props strong { font-size: 16.5px; color: #1d2433; }
+  .props p { margin: 6px 0 0; }
+</style>
+
+## Many strands, one proven line
+
+![splice line](deck/diagrams/splice-line.svg)
+
+<div class="props">
+<div><b>S</b><strong>Supervised</strong><p>Nothing starts without your go; decisions outside a contract come back to you.</p></div>
+<div><b>P</b><strong>Parallel</strong><p>One Lead per issue, as many at once as the work allows.</p></div>
+<div><b>L</b><strong>Learning</strong><p>Every delivery is measured and teaches the factory; you pick the fixes.</p></div>
+<div><b>I</b><strong>Isolated</strong><p>Each Lead has its own worktree and branch: parallel work never collides.</p></div>
+<div><b>C</b><strong>Contract-bound</strong><p>Scope, gates, model and budget agreed up front; Leads act freely within them.</p></div>
+<div><b>E</b><strong>Evidence-gated</strong><p>Done means proven per criterion, then spliced into <code>main</code> through one CI lane.</p></div>
+</div>
+
+---
+
+<!-- _class: lead -->
+<!-- _paginate: false -->
+
+# PaceMate
+
+## Review proofs, not code.
+
+<p class="lockup">Built on <b>P</b>arallel · <b>A</b>utonomous · <b>C</b>ontract-bound · <b>E</b>vidence-gated</p>
+
+Agent-driven projects at pace, without the debt. Built on top of GitHub Copilot and GitHub.
+
+---
+
+<p class="kicker">PACE</p>
+
+## Four properties that let agent work scale
+
+<div class="pace">
+<div><b>P</b><strong>Parallel</strong>One Lead per piece of work, each in its own chat and workspace, many at once.<em>Throughput grows with the work, not with your attention.</em></div>
+<div><b>A</b><strong>Autonomous</strong>Inside its contract a Lead decides, builds, retries and fixes on its own.<em>No babysitting: you're not asked what the contract already answers.</em></div>
+<div><b>C</b><strong>Contract-bound</strong>Scope, boundaries and "done" are agreed up front. At the edge, the Lead stops and asks.<em>Autonomy never drifts past what you approved.</em></div>
+<div><b>E</b><strong>Evidence-gated</strong>Nothing is accepted without proof against the agreed gates, checked independently.<em>You review proofs, not code. No slop, no debt.</em></div>
+</div>
+
+---
+
+<p class="kicker">Your role</p>
+
+## Two moments of your time per piece of work
+
+<div class="two">
+<div><strong>1 · Approve the contract</strong>What gets done, why, its boundaries, and the gates that define done: tests, independent reviews, your sign-off. Then say go.</div>
+<div><strong>2 · Review the proof</strong>Each result comes back with evidence per criterion: passing checks, review verdicts, the merged change. Not a narrative to trust.</div>
+</div>
+
+<div class="why">
+
+**In between, you're pulled in only when it matters**: a decision outside the contract, a boundary that needs to move, or the contract itself needing a change. A waiting Lead shows as **`INPUT #N`** in your chat list, so you see exactly who needs you.
+
+</div>
+
+---
+
+<p class="kicker">Self-improving</p>
+
+<style scoped>img[alt~="diagram"] { max-height: 150px; } .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 6px 0 16px; } .three div { background: #f4f6fb; border-radius: 10px; padding: 10px 14px; font-size: 17.5px; color: #3a4252; } .three strong { display: block; font-size: 21px; color: #1d2433; margin-bottom: 4px; }</style>
+
+## It measures itself and gets better with every delivery
+
+![diagram](deck/diagrams/12-loop.svg)
+
+<div class="three">
+<div><strong>Measured</strong>Every delivery records AI credits, model calls, active and elapsed time, rework cycles and budget pauses, mirrored to the board.</div>
+<div><strong>Learned</strong>Every closure records what cost time or went wrong, with evidence and a proposed fix owned by a skill, instruction, CLI command, test or workflow.</div>
+<div><strong>Improved</strong>The fixes you choose ship as ordinary contracts: sharper skills, new skills, clearer CLI messages, new checks. Budgets calibrate from recorded usage.</div>
+</div>
+
+<div class="why">
+
+**Why it matters**: the process adapts to your work instead of staying as configured on day one. It gets cheaper and more reliable with use, and you decide every change. Most recent refinements of this process came out of this loop.
+
+</div>
+
+---
+
+<p class="kicker">Not just code</p>
+
+## Any complex project that lives in files
+
+<div class="uses">
+<div><strong>Software</strong>Features, fixes, refactors. Gates: tests, CI, independent review.</div>
+<div><strong>Whitepaper</strong>Research questions in parallel, then drafting. Gates: cited sources, coverage review, your sign-off.</div>
+<div><strong>Proposal or deck</strong>Sections owned by separate Leads. Gates: links, rendering, reviewer rubric.</div>
+<div><strong>Investigation</strong>Evidence-only work: findings and a verdict, no change merged.</div>
+</div>
+
+<div class="why">
+
+**Why it matters**: the same discipline (agreed outcome, independent proof, one owner per piece) works wherever the output is versioned files. Software usually joins in quickly; the method doesn't depend on it.
+
+</div>
 
 ---
 
 <p class="kicker">The problem</p>
 
-## Agents write code fast. Shipping it safely is still on you.
+## Agents produce fast. Trusting what they produce is still on you.
 
 <div class="cols">
 <div>
@@ -69,7 +209,7 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 - One agent juggles several changes at once
 - "Done" means the model stopped talking
 - Long procedures are followed loosely
-- CI runs collide, merges race, `main` breaks
+- Nobody fully reviews it all: debt and slop pile up
 
 </div>
 <div>
@@ -80,7 +220,7 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 - Untangling edits that stepped on each other
 - Re-checking work that was "finished"
 - Process drift you only notice later
-- Fixing a broken `main` instead of building
+- Cleaning up after work that looked finished
 
 </div>
 </div>
@@ -121,7 +261,7 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 
 <p class="kicker">The promise</p>
 
-## Nothing new to run, host or trust
+## Built on GitHub Copilot and GitHub. Nothing new to run.
 
 ![diagram](deck/diagrams/02-stack.svg)
 
@@ -129,7 +269,7 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 
 **Why it matters**
 - **No new service** to host, secure or pay for: no server, scheduler or database.
-- It uses the **permissions, rulesets and checks you already govern** on GitHub.
+- Enforcement comes from **GitHub's own permissions, rulesets and required checks**.
 - Your work stays **plain GitHub issues and PRs**. Stop using the plugin and nothing is locked in.
 
 </div>
@@ -160,7 +300,7 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 <div class="why">
 
 **Why it matters**
-- The Assistant runs **no background sub-agents**, so it is never stuck while you wait. You can steer it at any moment.
+- PaceMate runs **no background sub-agents**, so it is never stuck while you wait. You can steer it at any moment.
 - Each Lead **owns one issue end to end**: nothing gets lost between hand-offs, and you know who to ask.
 - Each role is **a few lines of skill plus a CLI**: the rules live in code, not in long prompts.
 
@@ -172,7 +312,7 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 
 <p class="kicker">Principles</p>
 
-## Commands, not procedures: hard gates for agents too
+## The PaceMate CLI: hard gates for agents too
 
 ![diagram](deck/diagrams/11-commands.svg)
 
@@ -185,7 +325,7 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 
 <div class="why">
 
-**Why it matters**: agents drift from long instructions. Here every step is a command that **checks before it acts**, so the process holds even when an agent does not, and you can always ask `status` what is allowed next.
+**Why it matters**: agents drift from long instructions. Here every step is a PaceMate CLI command that **checks before it acts**, so the process holds even when an agent does not, and you can always ask `status` what is allowed next.
 
 </div>
 
@@ -201,8 +341,8 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 
 | Stage | Who | What happens |
 |---|---|---|
-| **Contract** | Assistant + you | Framed, written as an issue contract, validated; your approval recorded on its exact revision |
-| **Dispatch** | Assistant, on your go | Reserved; a Lead starts in its own chat and worktree, bound to the issue |
+| **Contract** | PaceMate + you | Framed, written as an issue contract, validated; your approval recorded on its exact revision |
+| **Dispatch** | PaceMate, on your go | Reserved; a Lead starts in its own chat and worktree, bound to the issue |
 | **Build** | Lead | Implements, then records proof of every required criterion |
 | **Integrate** | Code | Queue step: one PR in CI, premerge against current `main`, merge |
 | **Done** | Code + Lead | Issue closed; the Lead records learnings and report, renames its chat `DONE #N`; it's archived |
@@ -220,6 +360,9 @@ One assistant you talk to. Delivery Leads that take each change from request to 
 ### Work
 Users can export a report as CSV.
 
+### Outcome · Tier · Budget
+pull-request · medium · 400 AI credits
+
 ### Verifiable outcome
 AC-1  Every visible column, in order
 AC-2  Commas and quotes round-trip
@@ -228,16 +371,16 @@ AC-3  Product owner accepts names
 ### Gates
 AC-1 | required | hard: test_csv_export
 AC-2 | required | hard: test_csv_escaping
-AC-3 | required | human: product owner
+AC-3 | required | human: @alice
 ```
 
 </div>
 <div class="why">
 
 **Why it matters**
-- You approve **once, up front**: scope, boundaries and what "done" means.
+- You approve **once, up front**: scope, boundaries, what "done" means, and the **budget** in AI credits.
 - The Lead knows **exactly when it is finished**, so no gold-plating and no early stops.
-- Eight standard sections, **checked automatically**. Any later edit changes the contract's fingerprint, so stale evidence is caught.
+- Standard sections, **checked automatically**. Any later edit changes the contract's fingerprint, so stale evidence is caught.
 - It lives on the issue, so it **outlives every chat**.
 
 </div>
@@ -257,13 +400,105 @@ AC-3 | required | human: product owner
 |---|---|---|
 | **Hard** | A deterministic local tool | New tests fail before the change and pass after |
 | **Agentic** | An independent reviewer with a fixed rubric | "No unresolved correctness finding in the diff" |
-| **Human** | A named person | Product owner approves the column names |
+| **Human** | A named GitHub account, by its own comment | `human: @alice` approves the column names |
 
 <div class="why">
 
 **Why it matters**: agents tend to report success early. `queue` **refuses until every required criterion is proven**, review is never done by the builder, and **you weigh in only where the judgment is yours**. CI, premerge and merge are added by code on every change.
 
 </div>
+
+---
+
+<p class="kicker">Example contract · research</p>
+
+<style scoped>
+  section { padding: 30px 56px 26px; }
+  h2 { font-size: 30px; margin: 14px 0 8px; }
+  .issue { border: 1px solid #d0d7de; border-radius: 10px; background: #ffffff; font-size: 13.5px; line-height: 1.33; color: #1f2328; overflow: hidden; }
+  .issue .head { background: #f6f8fa; border-bottom: 1px solid #d0d7de; padding: 7px 14px; font-size: 17px; font-weight: 700; }
+  .issue .head span { color: #59636e; font-weight: 400; }
+  .issue .head i { font-style: normal; font-size: 11px; font-weight: 600; color: #ffffff; background: #1a7f37; border-radius: 10px; padding: 1px 8px; margin-left: 8px; vertical-align: middle; }
+  .issue b { display: block; font-size: 11.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: #1f2328; margin-bottom: 1px; }
+  .issue .meta { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; padding: 6px 14px; border-bottom: 1px solid #eaeef2; background: #fbfcfd; }
+  .issue .body { display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; padding: 6px 14px 2px; }
+  .issue .sec { margin-bottom: 6px; }
+  .issue ul { margin: 0; padding-left: 18px; } .issue li { margin: 0; }
+  .issue .gates { padding: 0 14px 8px; }
+  .issue table { display: table; width: 100%; table-layout: fixed; font-size: 12px; margin: 0; }
+  .issue th, .issue td { padding: 2px 6px; white-space: normal; vertical-align: top; }
+  .issue th { background: #f6f8fa; font-size: 11px; }
+  .issue th:nth-child(1) { width: 7%; } .issue th:nth-child(2) { width: 10%; } .issue th:nth-child(3) { width: 21%; }
+  .issue th:nth-child(4) { width: 22%; } .issue th:nth-child(5) { width: 24%; } .issue th:nth-child(6) { width: 16%; }
+  .hard { background: #ddf4ff; color: #0550ae; border-radius: 4px; padding: 0 4px; font-weight: 700; }
+  .soft { background: #fff8c5; color: #7d4e00; border-radius: 4px; padding: 0 4px; font-weight: 700; }
+  .caption { font-size: 16px; color: #3a4252; margin-top: 8px; }
+</style>
+
+## A research contract: evidence, no code change
+
+<div class="issue">
+<div class="head">Recommend a vector store for semantic search <span>#57</span><i>Ready</i></div>
+<div class="meta"><div><b>Outcome</b>evidence</div><div><b>PR target</b>none (evidence only)</div><div><b>Tier</b>high</div><div><b>Model</b>claude-opus-5.5</div><div><b>Budget (AI credits)</b>1,000</div></div>
+<div class="body">
+<div>
+<div class="sec"><b>Work</b>Choose the vector store for semantic search over the support-ticket corpus, so the search feature (#60) is built on a measured choice. Deliverable: a recommendation report with benchmark data, posted on this issue.</div>
+<div class="sec"><b>Verifiable outcome</b><ul><li>AC-1 Each candidate measured on the sample: p95 query latency, recall@10 against exact search, index build time, memory.</li><li>AC-2 Every factual claim in the report cites a primary source.</li><li>AC-3 Candidates compared on cost, latency, operations and migration effort, ending in one recommendation.</li><li>AC-4 @agdelarue accepts the recommendation.</li></ul></div>
+</div>
+<div>
+<div class="sec"><b>Boundaries</b>In: pgvector, Qdrant and Weaviate, self-hosted in local Docker, on the anonymized 100k-document sample. Out: managed or paid services, paid licenses, production data, any repository change. Allowed: one separate review session on <code>gpt-6.1-sol</code> for the AC-2 source review.</div>
+<div class="sec"><b>References and dependencies</b>Search requirements, §2 (p95 under 100 ms). Parent: #55 Semantic search. Blocks #60. No blockers.</div>
+</div>
+</div>
+<div class="gates"><b>Gates</b><table><tr><th>Criterion</th><th>Consequence</th><th>Evaluator</th><th>Subject/inputs</th><th>Pass rule</th><th>Evidence</th></tr><tr><td>AC-1</td><td>required</td><td><span class="hard">hard:</span> bench/run.py</td><td>100k sample, 3 candidates, same host</td><td>all four metrics per candidate; a rerun lands within 5%</td><td>script and raw CSV</td></tr><tr><td>AC-2</td><td>required</td><td><span class="hard">hard:</span> link checker</td><td>links in the report</td><td>every link resolves</td><td>checker output</td></tr><tr><td>AC-2</td><td>required</td><td><span class="soft">agentic:</span> read-only source review</td><td>report against its cited sources</td><td>no unsupported claim</td><td>verdict comment</td></tr><tr><td>AC-3</td><td>required</td><td><span class="soft">agentic:</span> trade-off rubric</td><td>final report</td><td>every rubric item rated; none "missing"</td><td>verdict comment</td></tr><tr><td>AC-4</td><td>required</td><td><span class="soft">human:</span> @agdelarue</td><td>final report</td><td>explicit acceptance</td><td>approval comment link</td></tr></table></div>
+</div>
+
+
+---
+
+<p class="kicker">Example contract · spec delivery</p>
+
+<style scoped>
+  section { padding: 30px 56px 26px; }
+  h2 { font-size: 30px; margin: 14px 0 8px; }
+  .issue { border: 1px solid #d0d7de; border-radius: 10px; background: #ffffff; font-size: 13.5px; line-height: 1.33; color: #1f2328; overflow: hidden; }
+  .issue .head { background: #f6f8fa; border-bottom: 1px solid #d0d7de; padding: 7px 14px; font-size: 17px; font-weight: 700; }
+  .issue .head span { color: #59636e; font-weight: 400; }
+  .issue .head i { font-style: normal; font-size: 11px; font-weight: 600; color: #ffffff; background: #1a7f37; border-radius: 10px; padding: 1px 8px; margin-left: 8px; vertical-align: middle; }
+  .issue b { display: block; font-size: 11.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: #1f2328; margin-bottom: 1px; }
+  .issue .meta { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; padding: 6px 14px; border-bottom: 1px solid #eaeef2; background: #fbfcfd; }
+  .issue .body { display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; padding: 6px 14px 2px; }
+  .issue .sec { margin-bottom: 6px; }
+  .issue ul { margin: 0; padding-left: 18px; } .issue li { margin: 0; }
+  .issue .gates { padding: 0 14px 8px; }
+  .issue table { display: table; width: 100%; table-layout: fixed; font-size: 12px; margin: 0; }
+  .issue th, .issue td { padding: 2px 6px; white-space: normal; vertical-align: top; }
+  .issue th { background: #f6f8fa; font-size: 11px; }
+  .issue th:nth-child(1) { width: 7%; } .issue th:nth-child(2) { width: 10%; } .issue th:nth-child(3) { width: 21%; }
+  .issue th:nth-child(4) { width: 22%; } .issue th:nth-child(5) { width: 24%; } .issue th:nth-child(6) { width: 16%; }
+  .hard { background: #ddf4ff; color: #0550ae; border-radius: 4px; padding: 0 4px; font-weight: 700; }
+  .soft { background: #fff8c5; color: #7d4e00; border-radius: 4px; padding: 0 4px; font-weight: 700; }
+  .caption { font-size: 16px; color: #3a4252; margin-top: 8px; }
+</style>
+
+## A delivery contract: one PR, proven before merge
+
+<div class="issue">
+<div class="head">Per-key rate limiting, API spec §4.2 <span>#58</span><i>Ready</i></div>
+<div class="meta"><div><b>Outcome</b>pull-request</div><div><b>PR target</b>main</div><div><b>Tier</b>medium</div><div><b>Model</b>gpt-6.1-sol</div><div><b>Budget (AI credits)</b>400</div></div>
+<div class="body">
+<div>
+<div class="sec"><b>Work</b>Implement per-key rate limiting as approved in the API spec §4.2, so one client can no longer starve the others during traffic spikes. Deliverable: the middleware and its tests, merged to <code>main</code>.</div>
+<div class="sec"><b>Verifiable outcome</b><ul><li>AC-1 A key over its limit gets 429 with a <code>Retry-After</code> header in seconds.</li><li>AC-2 Limits apply per API key and reset each minute; other keys are unaffected.</li><li>AC-3 Added latency stays within 2 ms at p95.</li><li>AC-4 Behavior matches every rule in §4.2, including the error body.</li></ul></div>
+</div>
+<div>
+<div class="sec"><b>Boundaries</b>In: <code>src/api/middleware/</code>, <code>tests/api/</code>, config defaults. Out: per-plan quotas, UI, gateway configuration, changes to existing clients' behavior. No production data.</div>
+<div class="sec"><b>References and dependencies</b>API spec <code>docs/specs/api.md</code> §4.2. Blocked by #41 (key store): a technical prerequisite, the limiter reads keys from it.</div>
+</div>
+</div>
+<div class="gates"><b>Gates</b><table><tr><th>Criterion</th><th>Consequence</th><th>Evaluator</th><th>Subject/inputs</th><th>Pass rule</th><th>Evidence</th></tr><tr><td>AC-1</td><td>required</td><td><span class="hard">hard:</span> tests/api/test_rate_limit.py</td><td>candidate head vs main</td><td>new tests fail on main, pass at head</td><td>test output</td></tr><tr><td>AC-2</td><td>required</td><td><span class="hard">hard:</span> same tests, fake clock</td><td>59 s, 60 s and two-key cases</td><td>every case passes</td><td>test output</td></tr><tr><td>AC-3</td><td>required</td><td><span class="hard">hard:</span> bench/api_latency.py</td><td>10k requests, head vs main, same host</td><td>p95 delta at most 2 ms</td><td>benchmark output</td></tr><tr><td>AC-4</td><td>required</td><td><span class="soft">agentic:</span> read-only spec review</td><td>§4.2 against the PR diff</td><td>every rule maps to code and a test</td><td>verdict comment</td></tr></table></div>
+</div>
+<p class="caption">Same template, checked by <code>validate</code> before you approve. Research leans on <span class="soft">agentic</span> and <span class="soft">human</span> gates; delivery leans on <span class="hard">hard</span> gates. One criterion can have several gates (AC-2 in #57).</p>
 
 ---
 
@@ -276,7 +511,7 @@ AC-3 | required | human: product owner
 <div><b>Ready</b><span>#42 CSV button<small>waits for #41</small></span></div>
 <div><b>Running</b><span>#45 Settings page</span><span>#48 Audit log</span></div>
 <div><b>Needs input</b><span class="you">#46 Pricing copy<small>waiting on you</small></span></div>
-<div><b>Merging</b><span>#41 Export service<small>in CI</small></span><span>#49 Docs<small>queued</small></span></div>
+<div><b>Verifying</b><span>#41 Export service<small>in CI</small></span><span>#49 Docs<small>queued</small></span></div>
 <div><b>Completed</b><span class="ok">#39 Login fix</span><span class="ok">#40 Timeouts</span></div>
 </div>
 
@@ -285,13 +520,15 @@ AC-3 | required | human: product owner
 **Why it matters**
 - One GitHub Project board answers **"what's happening?"** without asking anyone.
 - **Needs input** is your to-do list; everything else is moving without you.
-- Lanes change **only through commands** that check the facts first. Nobody edits the board by hand.
+- Lanes change **only through the PaceMate CLI**, which checks the facts first. Nobody edits the board by hand.
 
 </div>
 
 ---
 
 <p class="kicker">Process</p>
+
+<style scoped>img[alt~="diagram"] { max-height: 130px; } blockquote { font-size: 18px; } .why { font-size: 19px; }</style>
 
 ## Autonomous inside the contract. You at its edge.
 
@@ -302,20 +539,42 @@ AC-3 | required | human: product owner
 
 **A decision, as it reaches you**
 
-> **Large reports take 40 s to export.**
-> **A. Stream the file**: starts instantly, small change.
-> **B. Background job + email**: handles huge reports, more moving parts.
-> **I'd take A**: it fixes what users feel today.
+> **CSV export p95 is 40 s; the gateway times out at 30 s.**
+> **A. Stream the response**: first byte under 1 s, constant memory; one endpoint changes.
+> **B. Async job + emailed link**: no size limit; adds a job queue, file storage and email.
+> **Recommend A**: covers 99% of current exports (up to 1M rows) within the timeout; B only if larger reports appear.
 
 </div>
 <div class="why">
 
 **Why it matters**
 - Inside its contract a Lead **decides and persists on its own**; at the edge it **stops and asks**, never guesses to keep moving.
-- Questions open **in the Lead's chat**, with full context; the chat is renamed **`INPUT #N`** so you see who's waiting.
-- You get **outcomes and a recommendation**, never auto-approved decisions or permissions.
+- Questions come to **PaceMate**, with the Lead's full context: it answers **within the authority you delegated**, or brings you options and a recommendation (left).
+- **Budget reached** is an edge too: the Lead pauses with progress and an estimate; extend or stop.
 
 </div>
+</div>
+
+---
+
+<p class="kicker">Process</p>
+
+<style scoped>table { font-size: 21px; } td:first-child { width: 36%; }</style>
+
+## You choose what PaceMate may decide for you
+
+By default, every question a Lead can't settle within its contract comes to you. You can hand some of those decisions to PaceMate with one chat message that names the scope.
+
+| Your message to PaceMate | PaceMate then decides | Still yours |
+|---|---|---|
+| *(none)* | Nothing alone: it brings you each question with options and a recommendation | Everything |
+| "Decide technical choices for issues under #40." | Technical questions inside those contracts | Scope, product behavior, new work |
+| "Approve dependency upgrades, and extend budgets by up to 50%." | Those approvals and budget extensions | Everything else |
+
+<div class="why">
+
+**Why it matters**: you stop being the bottleneck without losing control. Each decision PaceMate makes this way is recorded with a link to your message, and reported in its next reply. Starting new work, and changing scope, product intent, safety or real data, always need your explicit say.
+
 </div>
 
 ---
@@ -343,14 +602,16 @@ AC-3 | required | human: product owner
 
 <p class="kicker">Process</p>
 
-## Parallel work, single-file CI, run by code
+<style scoped>img[alt~="diagram"] { max-height: 230px; } .why { font-size: 20px; }</style>
+
+## Parallel work, a single CI lane, run by code
 
 ![diagram](deck/diagrams/06-integration.svg)
 
 <div class="why">
 
 **Why it matters**
-- Leads code **in parallel**; only the final validation runs **one PR at a time**.
+- Leads code **in parallel**; only the final validation runs in **a single CI lane**, one PR at a time.
 - Once queued, **code owns the rest**: promotion, CI, premerge, merge, release. No Lead ever holds the line.
 - Only proven work enters: a **stamp written by `queue`** authorizes a PR; a hand-added label is removed.
 - A red run is **released back to its Lead** and the next PR starts at once. Waiting PRs use no runners.
@@ -364,9 +625,9 @@ AC-3 | required | human: product owner
 
 <style scoped>table { font-size: 20px; } .why { font-size: 20px; }</style>
 
-## Why one PR in CI at a time beats running them all at once
+## Why a single CI lane beats running them all at once
 
-| | CI side by side | Single-file CI |
+| | CI side by side | Single CI lane |
 |---|---|---|
 | **Is a green run still valid at merge?** | No: the first merge moves `main`, so every other green run is stale and must rerun | Yes: each run tests the exact `main` it merges into |
 | **Runs cancelled mid-flight** | Often: updating a branch to the new `main` cancels the run in progress | Never: each run finishes uninterrupted |
@@ -429,7 +690,7 @@ AC-3 | required | human: product owner
 **Why it matters**
 - Each Lead works in **its own worktree and branch**, so parallel changes never overwrite each other.
 - **Dependencies are respected**: #42 starts only once #41 is merged.
-- You are **interrupted only for real decisions**, and you answer right in that Lead's chat.
+- You are **interrupted only for real decisions**, and they reach you through PaceMate.
 
 </div>
 
@@ -439,13 +700,13 @@ AC-3 | required | human: product owner
 
 ## Running on your repository in minutes
 
-1. **Install the plugin**: *Chat: Install Plugin from Source* → `agdelarue/agentic-sdlc`
-2. **Set up your repository**: ask the Project Assistant *"Set up agentic delivery in this repository."* Every step is previewed before anything changes.
+1. **Install the plugin**: *Chat: Install Plugin from Source* → `agdelarue/pacemate`
+2. **Set up your repository**: ask PaceMate *"Set up PACE delivery in this repository."* Every step is previewed before anything changes.
 3. **Ask for your first change**: approve the contract, say go, follow the Lead link, read the report.
 
 <div class="why">
 
-**Why it matters**: setup uses only what you already have: issue forms, a Project board, a ruleset and GitHub Actions on your existing runners.
+**Why it matters**: setup uses only the platforms' native building blocks: issue forms, a Project board, a ruleset and GitHub Actions.
 
 </div>
 
@@ -453,11 +714,12 @@ AC-3 | required | human: product owner
 
 <!-- _class: lead -->
 
-## The value, in one sentence
+## PaceMate, in one sentence
 
-# You state outcomes and make decisions. Agents deliver them in parallel, through gates GitHub enforces.
+# You approve contracts and review proofs. Agents deliver in parallel, autonomously, within the bounds you set.
 
-- Less supervision, more shipped
-- Proof with every result
-- A `main` that stays green
-- Nothing new to run
+- **P**arallel: more done at once
+- **A**utonomous: no babysitting
+- **C**ontract-bound: never past what you approved
+- **E**vidence-gated: proof with every result, no slop, no debt
+- And it **learns from every delivery**: measured, improved, with you choosing the fixes

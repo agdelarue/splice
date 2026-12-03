@@ -20,8 +20,6 @@ CONTRACT_FIELDS = (
     ("gates", "Gates"),
     ("references_and_dependencies", "References and dependencies"),
     ("pr_target", "PR target"),
-    ("native_execution_policy", "Native execution policy"),
-    ("escalation", "Escalation"),
 )
 # Execution profile fields: parsed when present, required and checked only when the repository configures execution
 # profiles (`execution_profile`).
@@ -32,6 +30,8 @@ PROFILE_FIELDS = (
 )
 # `evidence` closes with criterion-level proof and no PR; `pull-request` merges one closing PR.
 OUTCOMES = ("evidence", "pull-request")
+# A human gate names the GitHub account whose own comment on the issue decides it, never a role.
+HUMAN_GATE = re.compile(r"human:\s*@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?![A-Za-z0-9-])", re.IGNORECASE)
 GATE_HEADER = ("criterion", "consequence", "evaluator", "subject/inputs", "pass rule", "evidence")
 VERDICTS = frozenset({"passed", "failed", "inconclusive", "canceled", "timed-out", "skipped"})
 EMPTY_RESPONSES = frozenset({"", "_no response_", "no response", "tbd", "todo"})
@@ -213,6 +213,10 @@ def _gates(text: str) -> tuple[Gate, ...]:
         criterion, consequence, evaluator, inputs, pass_rule, evidence = cells
         if consequence not in {"required", "advisory"}:
             raise ContractError("Gate consequence must be required or advisory")
+        if evaluator.casefold().startswith("human:") and not HUMAN_GATE.match(evaluator):
+            raise ContractError(
+                f"{criterion}: a human gate names the GitHub account that decides (human: @login), not a role"
+            )
         gate = Gate(criterion, consequence == "required", evaluator, inputs, pass_rule, evidence)
         if gate.key in keys:
             raise ContractError("Duplicate criterion/evaluator gate")
@@ -420,6 +424,12 @@ def workflow_proof(default_branch: str) -> re.Pattern[str]:
 
 
 PROOF_VERDICTS = frozenset({"pass", "fail", "inconclusive"})
+
+
+def human_handle(gate: Gate) -> str | None:
+    """The GitHub login a human gate names, or None for hard and agentic gates."""
+    match = HUMAN_GATE.match(gate.evaluator)
+    return match.group(1) if match else None
 
 
 def required_criteria(contract: WorkContract) -> tuple[str, ...]:

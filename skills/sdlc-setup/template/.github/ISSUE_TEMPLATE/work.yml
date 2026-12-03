@@ -36,7 +36,11 @@ body:
     id: boundaries
     attributes:
       label: Boundaries
-      description: Included/excluded work, allowed paths, operations and environments, and constraints.
+      description: |
+        Included/excluded work, allowed paths, operations and environments, and constraints. Anything outside these
+        boundaries, or an outcome the Lead cannot reach within them, pauses it for a decision; there is no separate
+        escalation section, so name every exclusion here. The Lead runs on the contract's Model and delegates only to
+        sub-agents that inherit it; name any exception here (for example a separate review session on a named model).
     validations:
       required: true
   - type: textarea
@@ -53,7 +57,7 @@ body:
       description: |
         For each criterion, define the check/oracle, pass rule, applicable input/environment and required evidence.
         Prefer hard gates (deterministic tools/tests); use agentic gates (independent read-only review against a rubric)
-        or human gates (a named decision owner) for what tools cannot decide. Start the Evaluator with hard:, agentic: or human:.
+        or human gates (human: @login, the GitHub account whose comment on this issue decides) for what tools cannot decide. Start the Evaluator with hard:, agentic: or human:.
         State required versus advisory. "Run tests" or a builder's confidence is not a gate definition.
         Use six pipe-separated cells per gate, outside code fences. Escape literal pipes as \|.
         Multiple evaluators for one criterion use separate rows; each criterion/evaluator pair is unique.
@@ -63,7 +67,7 @@ body:
       placeholder: |
         AC-1 | required | hard: tests/test_feature.py | candidate head | new tests fail before, pass after | test output
         AC-2 | required | agentic: read-only review | PR diff at head | no unresolved finding | verdict comment
-        AC-3 | required | human: product owner | sample output | explicit approval | answer in Lead chat
+        AC-3 | required | human: @login | sample output | explicit approval | approval comment link
     validations:
       required: true
   - type: textarea
@@ -105,20 +109,3 @@ body:
       description: |
         Required when the repository configures execution profiles: a positive whole number of AI credits, usually
         within the Tier's budget range; the Lead pauses for a decision when its spend reaches it. Leave empty otherwise.
-  - type: textarea
-    id: native_execution_policy
-    attributes:
-      label: Native execution policy
-      description: |
-        Authorize any separate model sessions here, naming their model and effort; without it the Lead delegates only
-        to sub-agents that inherit its model. With execution profiles, state the basis of the Budget.
-        Tier, Model and Budget have their own fields. Do not claim time/token hard caps the harness cannot enforce.
-    validations:
-      required: true
-  - type: textarea
-    id: escalation
-    attributes:
-      label: Escalation
-      description: Identify the decision owner and when execution must stop or request human input.
-    validations:
-      required: true

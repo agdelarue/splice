@@ -20,7 +20,7 @@
     "trustedAuthors": [{{TRUSTED_AUTHORS}}],
     "statusPrefix": "agentic-sdlc/delivery"
   },
-  "executionProfiles": null,
+  "executionProfiles": {{EXECUTION_PROFILES}},
   "dependencyUpkeep": {
     "enabled": {{DEPENDENCY_UPKEEP}}
   },

@@ -1234,7 +1234,7 @@ def test_full_failure_reports_a_run_under_any_recognized_file(kit: Path, path: s
     [
         ("AC-2 | required | Local test run |", "AC-2 | required | CI gate |", "workflow gates: AC-2"),
         ("Each previously failing test passes locally |", "Each failing test passes after the merge |", "AC-2"),
-        ("### Escalation\n", "### Notes\n", "not a valid contract"),
+        ("### Boundaries\n", "### Notes\n", "not a valid contract"),
     ],
 )
 def test_full_failure_files_no_contract_its_validation_would_refuse(
@@ -1338,6 +1338,7 @@ def test_template_workflow_gate_depends_on_every_configured_job() -> None:
         .replace("{{DEFAULT_BRANCH}}", "main")
         .replace("{{TRUSTED_AUTHORS}}", "")
         .replace("{{DEPENDENCY_UPKEEP}}", "false")
+        .replace("{{EXECUTION_PROFILES}}", "null")
     )
     ci = CiConfig({**DEFAULTS, **data})
     assert ci.pr_merge.path == ".github/workflows/pr-merge.yml"

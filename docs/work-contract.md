@@ -12,40 +12,40 @@ Validation proves structure and refuses gates the lifecycle cannot honor. It wri
 approval, readiness or acceptance: `approve` re-runs every check and needs your recorded approval of that exact
 revision.
 
-A contract states **what** and **why**: the work, its boundaries, verifiable outcomes, gates, references, execution
-profile and escalation triggers. It never tells the Lead **how** to work; the Lead's skills own that. Inside the
-contract the Lead acts on its own; anything outside it comes back to you.
+A contract states **what** and **why**: the work, its boundaries, verifiable outcomes, gates, references and
+execution profile. It never tells the Lead **how** to work; the Lead's skills own that. Inside the boundaries the
+Lead acts on its own; anything outside them comes back to you, so there is no separate escalation section.
 
 ## Sections
 
-These nine sections are required, under consistent `##` or `###` headings.
+These seven sections are required, under consistent `##` or `###` headings.
 
 | Section | Meaning |
 |---|---|
 | Work | Outcome, motivation, requested deliverable and its location. Research, documents, planning, review and code are all valid work. |
 | Outcome | `pull-request` (merges a closing PR through the queue) or `evidence` (closes with criterion-level proof, no PR). `queue` refuses `evidence`; `complete` refuses `pull-request`. Changing it is an amendment you approve. |
-| Boundaries | Included and excluded work, permitted paths, operations and environments, inherited constraints. Issue text cannot grant authority. |
+| Boundaries | Included and excluded work, permitted paths, operations and environments, inherited constraints, and any exception to the model default (a separate session on a named model and effort). Issue text cannot grant authority. This is also the escalation rule: anything outside the boundaries, or an outcome the Lead can't reach within them, pauses it for a decision, so every exclusion is named here. |
 | Verifiable outcome | Acceptance criteria mapped to observable evidence and the revision or artifact being accepted. |
 | Gates | One row per criterion/evaluator: six pipe-separated cells (below). |
 | References and dependencies | Governing documents and requirement IDs, parent criteria, blockers with the reason for each, or explicit "none". Native relationships carry hierarchy and membership. |
 | PR target | Exactly the default branch for repository changes. Evidence-only work needs no PR. |
-| Native execution policy | Only authorizations for separate model sessions (naming model and effort) and, with execution profiles, the Budget basis; otherwise "approved defaults". Never claim caps the harness cannot enforce. |
-| Escalation | Decision owner and stop conditions. |
 
 ### Execution profile
 
+Recommended: install with `--execution-profiles low=MODEL,medium=MODEL,high=MODEL`, which writes the block below.
 When `.github/agentic-sdlc/config.json` sets `executionProfiles`, three more sections are required:
 
 | Section | Meaning |
 |---|---|
 | Tier | One of the configured tiers, for example `low` (wording, small changes), `medium` (features and fixes) or `high` (key decisions, hard problems). |
 | Model | Exactly the tier's model from the config. The Lead's `start` refuses to run on another model. |
-| Budget (AI credits) | A positive whole number, normally within the tier's configured range, sized from the recorded usage of comparable deliveries. A value outside the range states its reason in the Native execution policy. |
+| Budget (AI credits) | A positive whole number, normally within the tier's configured range, sized from the recorded usage of comparable deliveries. PaceMate explains the figure, and any value outside the range, when proposing the contract; the rationale stays out of the contract. |
 
 The Lead tracks its spend from its Copilot session log. When it reaches the Budget, it pauses with its estimated
-completion and remaining credits, and you decide whether to extend the Budget or stop. At closure it records a
-usage record (credits, model calls, active and elapsed minutes, rework cycles), mirrored to the Project so costs
-can be compared across deliveries.
+completion and remaining credits; you decide whether to extend the Budget or stop, or the Assistant does within
+authority you delegated for budgets. At closure it records a usage record (credits, model calls, active and elapsed
+minutes, rework cycles), mirrored to the Project so costs can be compared across deliveries. If the session log
+can't be read, usage is recorded as partial: the budget is tracked, never guessed.
 
 ```json
 "executionProfiles": {
@@ -82,11 +82,11 @@ the strongest evaluator that can actually decide it.
 
 | | Hard gate | Agentic gate | Human gate |
 |---|---|---|---|
-| **Decided by** | A deterministic tool: same input, same result | An independent agent in a separate read-only context, applying a rubric fixed in advance | A named person |
+| **Decided by** | A deterministic tool: same input, same result | An independent agent in a separate read-only context, applying a rubric fixed in advance | A named GitHub account (`human: @alice`) |
 | **Use for** | Behavior, regressions, types, formats, structure | Qualities no tool measures: clarity, completeness, design fit, research coverage | Intent, taste, risk acceptance, approval |
-| **Evaluator examples** | Local tests, linters, type checker, schema or link checker, reproduction scripts | Independent review issue delivered by its own Lead, rubric-based assessment | Product owner, maintainer, security reviewer |
-| **Evidence** | Command output for the exact candidate, recorded with `proof --results` | Verdict per criterion: pass, fail or inconclusive, with cited evidence and uncertainty | Recorded answer in the Lead chat or a comment |
-| **Enforced by** | `queue` and `complete` refuse without current passing proof | Same: a verdict per criterion, recorded | The native question, and `resume` refuses without the answer |
+| **Evaluator examples** | Local tests, linters, type checker, schema or link checker, reproduction scripts | Independent review issue delivered by its own Lead, rubric-based assessment | `@alice` approving naming, `@bob` accepting a risk |
+| **Evidence** | Command output for the exact candidate, recorded with `proof --results` | Verdict per criterion: pass, fail or inconclusive, with cited evidence and uncertainty | The named account's own comment on the issue |
+| **Enforced by** | `queue` and `complete` refuse without current passing proof | Same: a verdict per criterion, recorded | The Lead pauses for it; `proof` refuses unless the evidence links that account's comment |
 
 Rules between them:
 
@@ -97,8 +97,14 @@ Rules between them:
 - A confidence score or the builder's narrative is not evidence.
 - Failed, missing, stale, skipped, canceled or inconclusive evidence for a required gate blocks completion.
 
-Write the kind at the start of the Evaluator cell (`hard:`, `agentic:`, `human:`). The checker treats it as plain
-text; the prefix makes the mix of gates visible at a glance.
+Write the kind at the start of the Evaluator cell (`hard:`, `agentic:`, `human:`); the prefix makes the mix of gates
+visible at a glance. The checker requires `human: @login` for human gates and otherwise treats the prefix as text.
+
+**Human gates name a GitHub account**, never a role: `human: @alice`. When the Lead reaches one, it pauses; the
+Project Assistant posts the question on the issue, mentioning @alice, so GitHub notifies her. The gate passes only
+when the proof links her own reply on the issue: `proof` refuses evidence that is not a comment by that account.
+When you are the named person and working with the Assistant, answer in its chat; it posts your answer as your
+comment (its `gh` runs as you). A role such as "product owner" is refused, because nothing could tell who that is.
 
 ### Required and advisory
 
@@ -152,7 +158,8 @@ pull-request
 
 ### Boundaries
 
-In scope: `src/reports/`, `web/reports/`. Out of scope: PDF export, scheduling. No production data.
+In scope: `src/reports/`, `web/reports/`. Out of scope: PDF export, scheduling, data outside `src/reports/`.
+No production data.
 
 ### Verifiable outcome
 
@@ -169,7 +176,7 @@ In scope: `src/reports/`, `web/reports/`. Out of scope: PDF export, scheduling. 
 | AC-1 | required | hard: tests/test_csv_export.py | candidate head vs default base | new tests fail before the change and pass after | test output |
 | AC-2 | required | hard: tests/test_csv_escaping.py | escaping fixtures | all fixtures round-trip byte for byte | test output |
 | AC-3 | required | agentic: read-only UX review | screenshots at candidate head | no rubric item rated "unclear" | verdict comment |
-| AC-4 | required | human: product owner | sample export file | explicit approval | answer in Lead chat |
+| AC-4 | required | human: @alice | sample export file | explicit approval | approval comment link |
 | AC-5 | advisory | hard: benchmark script | 10k-row report | export under 2 s | benchmark output |
 
 ### References and dependencies
@@ -179,14 +186,6 @@ Spec: docs/specs/reports.md (R-12). Blocked by #41 (export service), a technical
 ### PR target
 
 main
-
-### Native execution policy
-
-Approved defaults; no additional limit requested.
-
-### Escalation
-
-The product owner decides column naming and scope changes. Stop if the export needs data outside `src/reports/`.
 ```
 
 This contract mixes all three kinds: hard gates prove behavior, an agentic gate judges clarity, and a human gate
@@ -198,7 +197,7 @@ owns the naming decision.
 |---|---|---|---|---|---|
 | AC-1 | required | hard: markdown and link checker | changed docs | zero broken links or lint errors | checker output |
 | AC-2 | required | agentic: completeness rubric | spec vs requirement R-1…R-9 | every requirement mapped to a normative statement | verdict comment |
-| AC-3 | required | human: architecture owner | final spec text | approved as current desired state | review approval |
+| AC-3 | required | human: @bob | final spec text | approved as current desired state | approval comment link |
 
 ### Investigation, no repository change
 
@@ -206,7 +205,7 @@ owns the naming decision.
 |---|---|---|---|---|---|
 | AC-1 | required | hard: reproduction script | commit abc1234, test environment | timeout reproduces at least 3 times in 10 runs | script output on the issue |
 | AC-2 | required | agentic: independent read-only review | root-cause write-up and logs | cause explains every observation; alternatives ruled out | verdict comment |
-| AC-3 | advisory | human: maintainer | proposed fix options | preferred option chosen | comment |
+| AC-3 | advisory | human: @bob | proposed fix options | preferred option chosen | comment link |
 
 With Outcome `evidence`, this closes with `lead.py complete`: criterion-level evidence and a verdict on the
 issue, no PR.
@@ -216,7 +215,7 @@ issue, no PR.
 | Criterion | Consequence | Evaluator | Subject/inputs | Pass rule | Evidence |
 |---|---|---|---|---|---|
 | AC-1 | required | agentic: source-coverage rubric | report draft | every claim cited; contradictions and uncertainty disclosed | verdict comment |
-| AC-2 | required | human: requester | report summary | question answered well enough to decide | comment |
+| AC-2 | required | human: @alice | report summary | question answered well enough to decide | comment link |
 
 The Lead records its verdicts with `lead.py proof --results FILE`, starting from the `proof_template` that
 `status` prints with each gate's exact criterion and subject (see the `sdlc-delivery-workflow` reference).

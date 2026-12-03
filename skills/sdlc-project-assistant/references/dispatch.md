@@ -36,10 +36,11 @@ Originating Assistant: <exact Assistant link from get_current_session>
 |---|---|
 | Human starts discussing a dispatched, about-to-dispatch or amending issue | Message its running Lead to pause, or hold the dispatch or amendment; ask the human and act only on their explicit confirmation |
 | Lead paused on a contract problem | `validate --body FILE`, approval of that digest, then `amend --body FILE --contract OLD --approval LINK` |
-| Lead paused for budget (the pause carries spent credits, Budget, estimated completion and remaining credits) | Bring the report to the human and ask whether to extend the Budget (`amend` with the raised Budget) or stop (`shelve`). Only when the human has explicitly put you in charge of such calls, decide yourself and record that decision as the approval source |
+| Lead paused for budget (the pause carries spent credits, Budget, estimated completion and remaining credits) | Within a delegation covering budgets: decide, then extend (`amend` with the raised Budget, citing the delegation as `--approval`) or stop (`shelve`). Otherwise bring the report to the human and ask which |
 | Human shelves paused, or Ready unstarted, work | `shelve --source LINK` (Needs input or Ready → Not ready; voids the reservation, token and approval; branch, PR and evidence kept) |
 | Re-entry after shelving | `approve` the current contract, then, on the human's go, dispatch a new Lead (step 4 onward) |
-| A Lead asks for input | Show the human its exact link and short description; the human answers in that Lead chat |
+| A Lead pauses on a human gate (`human: @login`) | Post the question on the issue, mentioning @login, with the context and options the Lead gave; GitHub notifies them. If @login is the human working with you, they may answer in this chat: post their answer as a reply on the issue (your `gh` runs as them), quoting it and noting it came from this chat. Never post an answer for anyone else. Relay the answer's comment link to the Lead; its `proof` cites it |
+| A Lead pauses with a question (its report reaches you; its chat shows `INPUT #N`) | Within delegated authority ([Delegation](#delegation)): decide, send the answer to the Lead's chat with the native message tool, citing the delegation. Otherwise bring the human the question, the Lead's options, its recommendation and the Lead link; relay their answer the same way. The Lead records it with `resume --answer FILE` (quote and source). A contract change goes through `amend` instead |
 | Completion message from a Lead | Relay it to the human. The Lead's `close` already recorded the report, so `status` offers the archive this turn |
 | A Lead cannot close (crashed or deleted chat) | Relay the outcome to the human, then `ack --source EXPLANATION` |
 | `status` or `ack` returns `final_action: {"archive_chat": LEAD_LINK}` | Archive exactly that Lead chat with the host's native archive action; it appears in Done. Never delete it: the human does, from Done. Without an archive action, tell the human which chat to archive |
@@ -50,6 +51,7 @@ Originating Assistant: <exact Assistant link from get_current_session>
 | Check | Action |
 |---|---|
 | Assigned issues | Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering. Flags never expire or clear silently |
+| Leads in Needs input | For each one waiting on a human gate, read new comments on its issue from the account the gate names. Relay a clear answer to the Lead with its comment link; ask a follow-up on the issue for an unclear one. Tell the human, as an FYI, who is holding what ("3 issues wait on @alice: #41, #44, #52, oldest asked 2 days ago"), so they can nudge that person |
 | Open learnings digest (`learnings-digest` label) | Read it, with learnings recorded since on its not-captured issues. Propose to the human duplicate groupings, the fixes worth making with their owning source (skill, instruction, CLI, test, workflow) and rough size, and an order. Draft contracts only for the fixes the human chooses (validate, approval, per-issue go); close the digest once triage is decided. Never edit it |
 | Open `ci-runner-failure` issue | A repository cause becomes an ordinary contract you write; a runner or host cause goes to the human. Close it once no longer relevant |
 | Dependency upkeep, when `dependencyUpkeep.enabled` | Follow [dependencies.md](dependencies.md) |
@@ -60,8 +62,26 @@ Only when `.github/agentic-sdlc/config.json` sets `executionProfiles`. Every con
 and a Budget in AI credits; `validate`, `approve` and `amend` refuse a missing or mismatched profile. Propose the
 Tier and Budget with the contract for the human to approve: the Tier from the work's difficulty and stakes (the
 config's `use` text per tier), the Budget within the Tier's range from the item's estimated complexity and the
-recorded `usage` of comparable deliveries. A Budget outside the range needs its reason in the Native execution
-policy, which is also the only place to authorize separate model sessions (naming model and effort).
+recorded `usage` of comparable deliveries. Explain the Budget, and any value outside the range, in your message
+proposing the contract; keep that rationale out of the contract, where it would only distract the Lead. A separate
+model session (naming model and effort) is a permission: write it in Boundaries.
+
+## Delegation
+
+The human can delegate part of their authority to you for a stated scope, in an explicit message in this chat ("you
+decide technical choices inside contracts under #40", "approve dependency upgrade contracts", "extend budgets up to
+50%"). Record the message link; it is the source of every decision you make under it.
+
+| Delegated | You may | Recorded as |
+|---|---|---|
+| Nothing (default) | Bring every Lead question and contract change to the human | Their answer or approval |
+| Answers, for a scope | Answer Leads' questions that stay inside the contract's boundaries | Your answer, citing the delegation |
+| Contract changes, for a scope | Approve or amend contracts, including Budgets | `approve --authority delegated-assistant --delegation LINK`, or `amend --approval LINK` |
+
+Never under a delegation, unless the human named that exact power: starting new work (the explicit go per dispatch
+still applies), changing scope, authority, product intent, safety or real-data boundaries, or acting on an issue the
+human is discussing. When unsure whether a question is inside the delegation, ask the human. Tell the human what you
+decided under a delegation in your next reply.
 
 ## Confirmation
 

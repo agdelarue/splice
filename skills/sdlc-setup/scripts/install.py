@@ -70,6 +70,12 @@ RENAMED = {
     Path(".github/workflows/preview-release-bless.yml"): Path(".github/workflows/bless.yml"),
 }
 PR_MERGE = Path(".github/workflows/pr-merge.yml")
+# Starting budget ranges in AI credits per tier; the Assistant sizes each contract's Budget within its tier's range.
+TIER_DEFAULTS = {
+    "low": (None, 25, 200, "Wording, guidance and small changes"),
+    "medium": (None, 150, 800, "Features and fixes; the usual default"),
+    "high": ("high", 250, 3500, "Key decisions, hard problems and anything you ask to be high"),
+}
 PREVIEW_RELEASE = Path(".github/workflows/preview-release.yml")
 PREVIEW_CHECK = Path(".github/workflows/preview-release-check.yml")
 # Seeded only with --dependency-upkeep: the report-only Renovate dashboard (see docs/dependencies.md).
@@ -260,7 +266,31 @@ def link_workflows(path: Path, content: str, target: Path, kept: dict[Path, Path
     return content
 
 
-def plan_files(target: Path, values: dict[str, str], *, upkeep: bool = False) -> list[dict[str, Any]]:
+def execution_profiles(spec: str | None) -> dict[str, Any] | None:
+    """`low=MODEL,medium=MODEL,high=MODEL` as the config's executionProfiles; None leaves profiles off."""
+    if not spec:
+        return None
+    models: dict[str, str] = {}
+    for part in spec.split(","):
+        tier, _, model = part.partition("=")
+        tier, model = tier.strip(), model.strip()
+        if tier not in TIER_DEFAULTS or not model or tier in models:
+            raise InstallError(f"--execution-profiles takes low=MODEL,medium=MODEL,high=MODEL, not {spec!r}")
+        models[tier] = model
+    missing = [tier for tier in TIER_DEFAULTS if tier not in models]
+    if missing:
+        raise InstallError(f"--execution-profiles needs a model for {', '.join(missing)}")
+    return {
+        "tiers": {
+            tier: {"model": models[tier], "effort": effort, "budget": {"minimum": low, "maximum": high}, "use": use}
+            for tier, (effort, low, high, use) in TIER_DEFAULTS.items()
+        }
+    }
+
+
+def plan_files(
+    target: Path, values: dict[str, str], *, upkeep: bool = False, profiles: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
     actions: list[dict[str, Any]] = []
     version = str(plugin_manifest().get("version", "0.0.0")) + "\n"
     managed = [(path, (TEMPLATE / path).read_text(encoding="utf-8")) for path in MANAGED]
@@ -304,6 +334,11 @@ def plan_files(target: Path, values: dict[str, str], *, upkeep: bool = False) ->
                     "config.json has no delivery.trustedAuthors: add the gh logins that run the lifecycle CLIs "
                     "(otherwise only the repository owner is trusted)"
                 )
+            if profiles and not existing.get("executionProfiles"):
+                notes.append(
+                    "config.json has no executionProfiles: add the rendered block from --execution-profiles "
+                    f"({json.dumps(profiles)})"
+                )
             if upkeep and not (existing.get("dependencyUpkeep") or {}).get("enabled"):
                 notes.append("set dependencyUpkeep.enabled to true in config.json to opt into dependency upkeep")
             if notes:
@@ -342,8 +377,17 @@ def apply_files(target: Path, actions: list[dict[str, Any]]) -> None:
             path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
-def files(target: Path, *, apply: bool, branch: str | None, test_command: str | None, upkeep: bool = False) -> int:
+def files(
+    target: Path,
+    *,
+    apply: bool,
+    branch: str | None,
+    test_command: str | None,
+    upkeep: bool = False,
+    profiles_spec: str | None = None,
+) -> int:
     root = check_target(target)
+    profiles = execution_profiles(profiles_spec)
     kind, setup, command = detect_tests(root)
     values = {
         "DEFAULT_BRANCH": branch or default_branch(root),
@@ -353,8 +397,9 @@ def files(target: Path, *, apply: bool, branch: str | None, test_command: str | 
         # A JSON string is a valid YAML double-quoted scalar, so any command renders safely.
         "TEST_COMMAND": json.dumps(test_command or command),
         "DEPENDENCY_UPKEEP": "true" if upkeep else "false",
+        "EXECUTION_PROFILES": json.dumps(profiles, indent=2).replace("\n", "\n  ") if profiles else "null",
     }
-    actions = plan_files(root, values, upkeep=upkeep)
+    actions = plan_files(root, values, upkeep=upkeep, profiles=profiles)
     if apply:
         apply_files(root, actions)
     for action in actions:
@@ -437,6 +482,18 @@ def doctor(target: Path) -> int:
             ", ".join(authors) if authors else "delivery.trustedAuthors is empty: add the gh logins that run the CLIs",
         )
     )
+    tiers = (config.get("executionProfiles") or {}).get("tiers") or {}
+    print(
+        json.dumps(
+            {
+                "recommendation": "execution-profiles",
+                "enabled": bool(tiers),
+                "detail": ", ".join(f"{name}: {tier.get('model')}" for name, tier in tiers.items())
+                if tiers
+                else "off: contracts carry no tier, model or budget; rerun files with --execution-profiles",
+            }
+        )
+    )
     if (config.get("dependencyUpkeep") or {}).get("enabled"):
         missing = [str(path) for path in UPKEEP if not (root / path).is_file()]
         checks.append(
@@ -497,6 +554,11 @@ def main(argv: list[str] | None = None) -> int:
                 action="store_true",
                 help="Opt into dependency upkeep: seed the report-only dependency dashboard and enable it in config",
             )
+            command.add_argument(
+                "--execution-profiles",
+                metavar="low=MODEL,medium=MODEL,high=MODEL",
+                help="Recommended: contracts declare a tier, its model and an AI-credit budget",
+            )
     args = parser.parse_args(argv)
     try:
         if args.command == "files":
@@ -506,6 +568,7 @@ def main(argv: list[str] | None = None) -> int:
                 branch=args.default_branch,
                 test_command=args.test_command,
                 upkeep=args.dependency_upkeep,
+                profiles_spec=args.execution_profiles,
             )
         if args.command == "git-hook":
             return git_hook(args.target, apply=args.apply)

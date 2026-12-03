@@ -161,15 +161,23 @@ flowchart LR
     W["Lead working<br/>within contract"] --> E{"Needs a decision<br/>outside it?"}
     E -->|"no"| W
     E -->|"yes"| P["pause + report<br/>chat: INPUT #N"]
-    P --> H["You answer, or the Assistant<br/>amends with your approval"]
+    P --> H["Assistant answers within its<br/>delegation, or asks you"]
     H --> R["resume<br/>chat: Lead #N"]
     R --> W
 ```
 
-`pause` moves the issue to **Needs input**; the Lead sends the Assistant its report, records it with
-`report --body FILE`, and the chat is renamed `INPUT #N <title>`, so the chat list shows who is waiting on you.
-Decisions are answered in the Lead's chat; contract changes go through the Assistant, which validates the
-amendment, gets your approval and runs `amend`. `resume --answer FILE` (or on the amended revision) restores
+`pause` moves the issue to **Needs input**; the Lead sends the Assistant its question with context, options and a
+recommendation, records it with `report --body FILE`, and the chat is renamed `INPUT #N <title>`. Every question
+reaches you through one front door, the Assistant:
+
+- **Within authority you delegated** for that scope (for example "you decide technical choices inside contracts under
+  #40"), the Assistant answers itself, citing your delegation, and tells you what it decided.
+- **Otherwise** it brings you the question, the Lead's options and its recommendation, and relays your answer.
+- **Contract changes** go through `amend`: the Assistant validates the new revision and records your approval, or its
+  own under a delegation covering contract changes.
+
+Starting new work and changing scope, authority, product intent, safety or real-data boundaries stay with you
+unless you delegated that exact power. `resume --answer FILE` (or on the amended revision) restores
 `Lead #N <title>` and invalidates any proof the change affects.
 
 ### Closing the loop

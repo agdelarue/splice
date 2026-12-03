@@ -36,7 +36,7 @@ The Assistant uses the `sdlc-setup` skill. Each step previews first and asks bef
 
 | Step | Command | Effect |
 |---|---|---|
-| Files | `install.py files` | Work form; PR Merge, Preview Release, Preview Release Check, Preview Release Bless and Learnings Digest workflows; lifecycle CLIs, PR template, config, scripts, Copilot instructions block, plugin recommendation. Add `--dependency-upkeep` to opt into [dependency upkeep](dependencies.md). |
+| Files | `install.py files` | Work form; PR Merge, Preview Release, Preview Release Check, Preview Release Bless and Learnings Digest workflows; lifecycle CLIs, PR template, config, scripts, Copilot instructions block, plugin recommendation. Add `--execution-profiles low=MODEL,medium=MODEL,high=MODEL` (recommended) so every contract carries a tier, model and AI-credit [budget](work-contract.md#execution-profile), and `--dependency-upkeep` to opt into [dependency upkeep](dependencies.md). |
 | Labels | `github_setup.py labels` | `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `ci-full-failure`, `ci-runner-failure`, `dependencies`, `security`, `learnings-digest`, `learnings-collected`. |
 | Project | `github_setup.py project` | Project with the six lanes, linked to the repository; IDs recorded in config. With `executionProfiles` configured, also the usage fields (`Tier`, `Model`, `Effort`, `Budget`, `AI credits used`, `Agent-min`, `Elapsed min`, `Resource coverage`). |
 | Ruleset | `github_setup.py ruleset` | Default branch requires a PR, the `CI gate` check from GitHub Actions (branch up to date) and squash merges; no deletion or force push, no bypass. |

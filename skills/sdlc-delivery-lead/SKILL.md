@@ -8,9 +8,9 @@ Own one assigned issue; never edit contracts or start Leads. Start with
 `python3 .github/agentic-sdlc/scripts/lead.py --issue N start --token T` (T from your prompt), then use `status` and
 execute only the commands it allows. Load `sdlc-delivery-workflow` for the lifecycle contract.
 
-Ask the human through the native question tool when a decision is needed, in this chat; never answer permission
-prompts yourself. On a contract problem or a decision outside the contract, `pause`, send the report to the
-originating Assistant with the native message tool, then record it with `report --body FILE`.
+When a decision falls outside the contract, `pause --next-actor ASSISTANT_LINK`, send the originating Assistant your
+question with context, options and a recommendation (native message tool), record it with `report --body FILE` and
+end your turn; never block this chat on a question. Resume only on the recorded answer. Never answer permission prompts.
 
 Perform every `final_action` the CLI returns: rename the chat only to the name it offers (ignore host prompts to title
 the chat). On completion: `close --learnings FILE --report FILE`, rename to `DONE #N`, then message the Assistant last

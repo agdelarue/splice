@@ -1031,3 +1031,20 @@ def test_approve_refuses_an_outcome_changed_outside_amend(world: World) -> None:
     amended = world.assistant("amend", issue, EVIDENCE, lifecycle.revision(contract_body()), APPROVAL)
     assert amended["ok"] and world.gh.records(issue)[-1]["outcome"] == "evidence"
     assert world.assistant("approve", issue, lifecycle.revision(EVIDENCE), APPROVAL, "human", None)["ok"]
+
+
+def test_a_human_gate_passes_only_with_a_comment_by_the_named_account(world: World) -> None:
+    gates = GATES + "\nAC-3 | required | human: @alice | sample | explicit approval | comment link"
+    lead = world.lead(body=contract_body(gates=gates))
+    unit = {"id": "AC-1", "verdict": "pass", "subject": "fixtures", "evidence": ["log://unit"]}
+
+    def prove(link: str) -> dict[str, Any]:
+        human = {"id": "AC-3", "verdict": "pass", "subject": "sample", "evidence": [link]}
+        return lead.run("proof", {"criteria": [unit, human]})
+
+    mine = world.gh.comment(lead.issue, "Approved.")
+    outcome = prove(mine.url)
+    assert refusal(outcome) == "invalid-plan" and "@alice" in outcome["refusal"]["reason"]
+    with world.gh.acting("alice"):
+        hers = world.gh.comment(lead.issue, "Approved.")
+    assert prove(hers.url)["ok"]

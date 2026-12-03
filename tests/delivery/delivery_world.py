@@ -65,11 +65,10 @@ def contract_body(
         ("Boundaries", "Synthetic fixtures only."),
         ("Verifiable outcome", "AC-1: fixtures pass."),
         ("Gates", gates),
-        ("References and dependencies", "None."),
         ("PR target", DEFAULT_BRANCH),
         *profile,
-        ("Native execution policy", "Native defaults."),
-        ("Escalation", "Project Assistant."),
+        # Last, so tests that append text to the body change a free-text section.
+        ("References and dependencies", "None."),
     )
     return "\n\n".join(f"### {label}\n{value}" for label, value in sections) + "\n"
 

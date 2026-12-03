@@ -19,7 +19,7 @@ pull-request
 - Reproduce the failure locally with the failing tests only and bisect over the candidate commits.
 - Deliver a revert of the culprit commit or a fix-forward through a normal pull request and the required CI gate.
 
-**Out of scope:** unrelated changes; editing, reopening or closing the culprit's issue (report it to the Project Assistant); changing the full CI workflows, preview tags or releases.
+**Out of scope:** unrelated changes; editing, reopening or closing the culprit's issue (report it to the Project Assistant); changing the full CI workflows, preview tags or releases; removing released or approved behavior; product or architecture decisions.
 
 **Rules:**
 - Revert the culprit once it is identified unless a local, obvious fix-forward is ready.
@@ -53,10 +53,4 @@ AC-3 | required | Review | Pull request body | Classification, culprit, fix head
 
 {default_branch}
 
-{execution_profile}### Native execution policy
-
-Use native tools and permissions, and the Model above when this contract declares one, otherwise the model defaults. Execution timing and CI status stay in the Lead chat. The Project Assistant approves and dispatches this contract; no automation sets its lane or wakes a Lead.
-
-### Escalation
-
-Ask the human when bisection cannot isolate the culprit, a revert would remove released or approved behavior, or a fix needs a product or architecture decision.
+{execution_profile}

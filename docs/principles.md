@@ -39,8 +39,8 @@ editable config. Native permissions, rulesets and required checks are the real e
 ## 4. Supervised, visible, interactive
 
 Delivery is supervised by a human through the Project Assistant. Every Lead runs in a visible native session the
-human can open, inspect and answer in. Questions and permissions stay in the owning conversation, and nothing
-answers them automatically. There is no background scheduler or unattended launcher.
+human can open and inspect. Questions reach the human through the Project Assistant; permission prompts stay in the
+owning conversation, and nothing answers them automatically. There is no background scheduler or unattended launcher.
 
 The human decides what starts. Approval and Ready select work; each dispatch still needs the human's explicit go
 for that issue, in the current conversation. Re-discussing an issue stops it first (the Lead pauses, or the
@@ -53,8 +53,9 @@ The Project Assistant stays available to the human at all times. It uses no sub-
 work or monitoring into an issue for a Lead.
 
 Autonomy is bounded, and the bounds pull the human in. Inside its contract a Lead decides on its own and persists
-through failures. At the contract's edge (an ambiguity, a gap, a fix that would cross a boundary) it stops and asks,
-in its own chat, with its full context; it never decides on the human's behalf just to keep moving. The chat list
+through failures. At the contract's edge (an ambiguity, a gap, a fix that would cross a boundary) it stops and asks the
+Project Assistant, with its full context; it never decides on the human's behalf just to keep moving. The Assistant
+answers within authority the human delegated for that scope, recorded with a link to the grant, or asks the human. The chat list
 mirrors this: `Lead #N` working, `INPUT #N` waiting for you, `DONE #N` finished.
 
 Outcomes come back. Each Lead reports pauses and completion to its originating Assistant and records the report;

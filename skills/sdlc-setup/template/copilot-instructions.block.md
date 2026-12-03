@@ -46,7 +46,10 @@ completion. Settings live in `.github/agentic-sdlc/config.json`.
   the queue step they run, which owns everything inside Merging. Never write lanes, queue labels or PR draft state
   by hand. Use `status.py` and execute only the commands it allows. An ended turn never resets work to Ready.
 - Keep one owner and one writer per issue and workspace. Parallel edits need separate worktrees.
-- Ask the human through native questions when blocked; never answer permission prompts on their behalf.
+- A Lead blocked on a decision pauses and reports to its originating Assistant, which answers within authority the
+  human delegated for that scope or asks the human. Never answer permission prompts on the human's behalf.
+- A human gate names a GitHub account (`human: @login`). Its question is posted on the issue, mentioning that
+  account, and only that account's own comment can pass the gate.
 - Persist without repeating: after three failed attempts at the same cause, reframe and try a materially
   different approach; escalate only when no approach fits the contract's boundaries.
 - On a pause or stop request, `pause`, stop owned watch commands and end the turn, preserving source and remote CI.

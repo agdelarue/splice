@@ -25,8 +25,6 @@ def body(*, gates: str = GATE, heading: str = "###") -> str:
         "gates": gates,
         "references_and_dependencies": "None; explicitly authorized synthetic fixture.",
         "pr_target": BRANCH,
-        "native_execution_policy": "Approved native defaults; no additional credit cap requested.",
-        "escalation": "Project Assistant; stop on missing authority or native controls.",
     }
     return "\n\n".join(f"{heading} {label}\n{values[key]}" for key, label in delivery.CONTRACT_FIELDS) + "\n"
 
@@ -164,7 +162,7 @@ PROFILES = {
 def profiled(tier: str | None, model: str | None, budget: str | None) -> str:
     values = (("Tier", tier), ("Model", model), ("Budget (AI credits)", budget))
     extra = "".join(f"### {label}\n{value}\n\n" for label, value in values if value is not None)
-    return body().replace("### Native execution policy", extra + "### Native execution policy")
+    return body() + "\n" + extra
 
 
 def test_configured_tiers_carry_model_effort_and_budget_range() -> None:
@@ -460,3 +458,16 @@ def test_without_a_configured_branch_the_kit_default_applies() -> None:
     assert delivery.validate_contract(text).fields["pr_target"] == "main"
     with pytest.raises(delivery.ContractError):
         delivery.validate_contract(body())
+
+
+@pytest.mark.parametrize("evaluator", ["human: product owner", "human: tech lead", "human:@", "human: alice"])
+def test_a_human_gate_names_a_github_account_not_a_role(evaluator: str) -> None:
+    gates = GATE + f"\nAC-2 | required | {evaluator} | sample | explicit approval | comment link"
+    with pytest.raises(delivery.ContractError, match="human: @login"):
+        delivery.validate_contract(body(gates=gates), BRANCH)
+
+
+def test_a_human_gate_with_an_account_is_valid() -> None:
+    gates = GATE + "\nAC-2 | required | human: @alice-b | sample | explicit approval | comment link"
+    contract = delivery.validate_contract(body(gates=gates), BRANCH)
+    assert [delivery.human_handle(gate) for gate in contract.gates] == [None, "alice-b"]

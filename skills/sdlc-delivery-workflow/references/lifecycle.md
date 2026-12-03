@@ -157,8 +157,13 @@ names them. Any check that can only run after merge belongs to a separate eviden
 ## Pausing And Escalation
 
 - A contract problem, or a decision outside the contract: `pause --reason TEXT --next-actor ASSISTANT_LINK`, send the
-  Assistant your report with your chat link, record it with `report --body FILE`, and follow the `INPUT #N` rename.
-  Resume with `resume --contract REV --answer FILE` once answered or amended.
+  Assistant your question with context, options, your recommendation and your chat link, record it with
+  `report --body FILE`, follow the `INPUT #N` rename and end your turn. Never block your chat on a question: the
+  Assistant answers within authority the human delegated, or asks the human. Resume with
+  `resume --contract REV --answer FILE` (the quoted answer and its source) once answered, or on the amended revision.
+- A human gate (`human: @login`): when its criterion is ready to judge, pause toward the Assistant with what @login
+  must decide; the Assistant asks them on the issue. Resume with their answer, and cite the link to @login's own
+  comment as that criterion's evidence: `proof` refuses anything else.
 - Budget reached (execution profiles): `pause --budget --completion PCT --remaining-credits N --reason TEXT
   --next-actor ASSISTANT_LINK` with your best estimates, then report it. Resume only on an amended Budget or the
   Assistant's answer. Unreadable usage stays null; never estimate spend.
@@ -168,7 +173,7 @@ names them. Any check that can only run after merge belongs to a separate eviden
 ## Execution Profile
 
 Active only when `config.json` sets `executionProfiles`. The contract's Tier fixes your Model; delegate only to
-sub-agents that inherit your model, unless the Native execution policy authorizes a separate model and effort.
+sub-agents that inherit your model, unless the contract's Boundaries allow a separate model and effort.
 `status` reports `budget`: your cumulative AI credits from your session log, sub-agents included, against the
 Budget. `close` records a `usage` checkpoint (credits, model calls, active and elapsed minutes, rework cycles,
 budget pauses) and mirrors it to the Project's usage fields when they exist.

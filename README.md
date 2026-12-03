@@ -18,7 +18,7 @@ an agent drifts. The Assistant uses no sub-agents, so it is always available to 
 | "Done" means the model stopped talking | Done means every required criterion was proven, recorded per criterion |
 | Agents follow long procedures, sometimes loosely | Agents run commands; each checks context, revision and state, and refuses otherwise |
 | CI is optional, runs overlap and merges race | A queue run by code: one PR in CI at a time, a stable `CI gate`, premerge against the current default branch |
-| Agents guess when the brief runs out, or stall waiting | Inside the contract a Lead decides on its own; at its edge it pauses and asks you, in its chat, with full context |
+| Agents guess when the brief runs out, or stall waiting | Inside the contract a Lead decides on its own; at its edge it pauses and asks the Assistant, which answers within the authority you delegated or asks you |
 | You chase agents for status, and reports get lost | Chat names mirror the board (`Lead #N`, `INPUT #N`, `DONE #N`); every pause and completion is flagged until its report is recorded |
 | The same mistakes repeat across tasks | Every closure records learnings; a daily digest turns them into fixes you choose |
 | An offline CI machine reads as a code failure | The queue keeps the PR's turn, reruns when runners return and files one notification issue |
@@ -46,8 +46,8 @@ flowchart LR
 4. The queue step, run inside the CLIs, takes one PR at a time through the fast-gate CI and premerge against the
    current default branch, merges it and closes the issue. A red run releases it back to the same Lead.
    Evidence-only work ends with a recorded verdict instead of a PR.
-5. If a decision falls outside the contract, the Lead pauses, its chat becomes `INPUT #<issue>`, and you answer in
-   that chat. When done, it records its learnings and report with `close`, renames its chat `DONE #<issue>` and
+5. If a decision falls outside the contract, the Lead pauses and its chat becomes `INPUT #<issue>`. The question
+   comes to the Assistant, which answers within the authority you delegated or brings it to you. When done, it records its learnings and report with `close`, renames its chat `DONE #<issue>` and
    messages the Assistant, which archives it. Full runs
    on the default branch tag previews you can bless as releases. Finished worktrees and branches are swept away
    automatically.
@@ -85,7 +85,7 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 | Category | Responsibility | GitHub Copilot harness | GitHub |
 |---|---|---|---|
 | **Human control** | Conversation and intent | Chat with the Project Assistant agent | — |
-| | Decisions and permissions | Native question tool and permission prompts, answered only by you | — |
+| | Decisions and permissions | Questions relayed through the Assistant's chat; permission prompts answered only by you | — |
 | | Start control | Your go in the Assistant chat, per issue | — |
 | | Attention and steering | Notifications; any Lead chat can be opened, read and answered | — |
 | **Memory and context** | Working memory | Sessions with history, compaction and resume | — |
@@ -104,7 +104,7 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 | **Execution** | Making changes | Edit, search and terminal tools; GitHub MCP tools | `gh` CLI, REST and GraphQL APIs |
 | **Agentic gates** (judgment) | Criterion evaluation | The Lead evaluates each required gate on the exact candidate | Evidence recorded on the issue |
 | | Independent review | A separate Lead session delivers an evidence-only review issue | Review issue with verdict comment |
-| | Human decision | Native question when the contract requires one | — |
+| | Human decision | Your answer, relayed by the Assistant, when the contract requires one | — |
 | **Hard gates** (enforced) | Task proof | Terminal runs local tests and tools | — |
 | | Automated checks | — | GitHub Actions on your runners; required `CI gate` check |
 | | Merge protection | — | Ruleset: PR required, up-to-date branch, squash only, no force push |
@@ -139,7 +139,8 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 - **You decide what starts.** Approval says the contract is right; your go says spend agent time on it now. Keeping
   them apart lets you approve a backlog without launching it, and makes parallel Leads a choice, not a side effect.
   Questions are answered, never acted on.
-- **Visible sessions, not hidden sub-agents.** Leads are native chats you can open and answer in. The Assistant
+- **Visible sessions, not hidden sub-agents.** Leads are native chats you can open and inspect; their questions come
+  to you through the Assistant. The Assistant
   uses no sub-agents, so it never stops listening to you while background work runs. Bigger exploratory work
   becomes an issue for a Lead. Questions and permission prompts are never answered automatically.
 - **Commands, not procedures.** Agents and skills are a few lines each; the lifecycle CLIs carry the rules.
@@ -166,7 +167,7 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 2. Open your repository, choose **Project Assistant**, and say *"Set up agentic delivery in this repository."*
    Review each preview and approve the steps.
 3. Merge the setup PR, then ask for your first change. Approve the contract, say go, follow the Lead link, and
-   answer any questions in that Lead's chat.
+   answer the questions the Assistant brings you.
 
 Details: [Installation](docs/installation.md).
 

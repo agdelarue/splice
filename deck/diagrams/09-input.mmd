@@ -2,7 +2,10 @@ flowchart LR
     W["Lead works<br/>within contract"] --> E{"Decision<br/>outside it?"}
     E -->|"no"| W
     E -->|"yes"| N["Pause<br/>chat: INPUT #N"]
-    N --> Y(["You answer in the Lead chat,<br/>or approve an amendment"])
-    Y --> C["Resume<br/>chat: Lead #N"]
+    N --> P{"PaceMate:<br/>delegated?"}
+    P -->|"yes"| D["PaceMate answers,<br/>citing your grant"]
+    P -->|"no"| Y(["You decide,<br/>PaceMate relays"])
+    D --> C["Resume<br/>chat: Lead #N"]
+    Y --> C
     classDef you fill:#fff4d6,stroke:#c99a1a
     class Y you
