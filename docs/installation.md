@@ -18,9 +18,16 @@ You install the plugin yourself; the Factory Assistant then installs the kit for
 
 ## 1. Install the plugin
 
-In VS Code: Command Palette → **Chat: Install Plugin from Source** → `https://github.com/agdelarue/splice`.
+Use any one of these:
 
-**Factory Assistant** now appears in the chat's agent picker.
+| Where | How |
+|---|---|
+| VS Code | Command Palette → **Chat: Install Plugin from Source** → `https://github.com/agdelarue/splice` |
+| Copilot CLI | `copilot plugin install agdelarue/splice` |
+| Marketplace | `copilot plugin marketplace add agdelarue/splice`, then install `splice@splice` |
+| Local clone (plugin development) | Add the clone's path to `chat.pluginLocations` in VS Code settings |
+
+**Factory Assistant** now appears in the agent picker.
 
 ## 2. Set up your repository
 
@@ -62,24 +69,18 @@ Commit the new files through a normal pull request. It is also the first run of 
 
 ## Upgrading
 
-Update the plugin (Command Palette → **Chat: Update Plugins**), then ask the Factory Assistant to upgrade the
+Update the plugin (VS Code: **Chat: Update Plugins**; Copilot CLI: `copilot plugin update splice`), then ask the Factory Assistant to upgrade the
 repository kit. Managed files are replaced; your config, workflows and templates are kept. `doctor` reports a
 version mismatch until you upgrade.
 
 ## Uninstalling
 
-Uninstall the plugin in VS Code. In the repository, remove `.github/splice/`, the SPLICE block in
+Uninstall the plugin from VS Code or the Copilot CLI. In the repository, remove `.github/splice/`, the SPLICE block in
 `.github/copilot-instructions.md`, `.github/copilot/settings.json` if unused, the work form and the workflows you
 no longer want. Delete the ruleset in repository settings, and remove `.git/hooks/post-checkout` (restoring
 `post-checkout.legacy` if present).
 
 ## Reference
-
-### Other ways to install the plugin
-
-- **Copilot CLI**: `copilot plugin install agdelarue/splice`.
-- **Marketplace**: `copilot plugin marketplace add agdelarue/splice`, then install `splice@splice`.
-- **Local development**: add a clone to `chat.pluginLocations` in VS Code settings.
 
 ### What is in the plugin
 

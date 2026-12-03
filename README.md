@@ -30,8 +30,8 @@ reviews or a decision record: its Outcome is a recorded verdict instead of a pul
 
 ## Get started
 
-1. **Install the plugin** in VS Code: Command Palette → **Chat: Install Plugin from Source** →
-   `https://github.com/agdelarue/splice`.
+1. **Install the plugin**: `copilot plugin install agdelarue/splice`, or in VS Code **Chat: Install Plugin from
+   Source** → `https://github.com/agdelarue/splice` ([all options](docs/installation.md#1-install-the-plugin)).
 2. **Set up your repository**: open it, choose **Factory Assistant** in the agent picker and say
    *"Set up SPLICE in this repository."* Approve each step it previews.
 3. **Merge the setup PR**, then ask for your first change.
