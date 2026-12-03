@@ -3,7 +3,7 @@
 ## Requirements
 
 - VS Code with GitHub Copilot and agent plugins enabled (`chat.plugins.enabled`), using the **Copilot** agent
-  harness. The Project Assistant needs the native session tools (`create_session`, `send_message`,
+  harness. The Factory Assistant needs the native session tools (`create_session`, `send_message`,
   `get_current_session`, `list_sessions`, `get_session_context`) and, to file finished Lead chats into Done, the
   native `archive_chat` action. Leads use the native `rename_chat` action.
 - `git`, Python 3.11+, and the GitHub CLI authenticated with `repo` and `project` scopes
@@ -16,23 +16,23 @@
 
 Pick one:
 
-- **VS Code**: Command Palette → **Chat: Install Plugin from Source** → `https://github.com/agdelarue/agentic-sdlc`.
-- **Copilot CLI**: `copilot plugin install agdelarue/agentic-sdlc`.
-- **Marketplace**: `copilot plugin marketplace add agdelarue/agentic-sdlc`, then install `agentic-sdlc@agentic-sdlc`.
+- **VS Code**: Command Palette → **Chat: Install Plugin from Source** → `https://github.com/agdelarue/splice`.
+- **Copilot CLI**: `copilot plugin install agdelarue/splice`.
+- **Marketplace**: `copilot plugin marketplace add agdelarue/splice`, then install `splice@splice`.
 - **Local development**: add the clone to `chat.pluginLocations` in VS Code settings.
 
 The repository is private; installers need read access to it.
 
-Check that **Project Assistant** appears in the agent picker, and that the
-`sdlc-setup` skill is listed.
+Check that **Factory Assistant** appears in the agent picker, and that the
+`splice-setup` skill is listed.
 
 ## 2. Bootstrap a repository
 
-Open the target repository's primary checkout, pick **Project Assistant**, and ask:
+Open the target repository's primary checkout, pick **Factory Assistant**, and ask:
 
 > Set up agentic delivery in this repository.
 
-The Assistant uses the `sdlc-setup` skill. Each step previews first and asks before applying:
+The Assistant uses the `splice-setup` skill. Each step previews first and asks before applying:
 
 | Step | Command | Effect |
 |---|---|---|
@@ -41,12 +41,12 @@ The Assistant uses the `sdlc-setup` skill. Each step previews first and asks bef
 | Project | `github_setup.py project` | Project with the six lanes, linked to the repository; IDs recorded in config. With `executionProfiles` configured, also the usage fields (`Tier`, `Model`, `Effort`, `Budget`, `AI credits used`, `Agent-min`, `Elapsed min`, `Resource coverage`). |
 | Ruleset | `github_setup.py ruleset` | Default branch requires a PR, the `CI gate` check from GitHub Actions (branch up to date) and squash merges; no deletion or force push, no bypass. |
 | Alerts (optional) | `github_setup.py alerts` | With dependency upkeep: Dependabot alerts on, Dependabot's automatic fix PRs off. |
-| Hook | `install.py git-hook` | Local `post-checkout` wrapper that runs the tracked `.github/agentic-sdlc/hooks/post-checkout`, which sweeps done deliveries. |
+| Hook | `install.py git-hook` | Local `post-checkout` wrapper that runs the tracked `.github/splice/hooks/post-checkout`, which sweeps done deliveries. |
 | Verify | `install.py doctor` | Read-only readiness report. |
 
 Commit the generated files through a normal PR. That first PR also exercises the CI gate.
 
-You can run the scripts yourself from the plugin directory (`skills/sdlc-setup/scripts/`) with
+You can run the scripts yourself from the plugin directory (`skills/splice-setup/scripts/`) with
 `--target <repo>`. Add `--apply` once the preview looks right.
 
 ## 3. First delivery
@@ -60,12 +60,12 @@ You can run the scripts yourself from the plugin directory (`skills/sdlc-setup/s
    learnings and report), renames its chat `DONE #<issue>` and messages the Assistant, which archives the chat.
 4. The next worktree creation sweeps the finished worktree and branch.
 
-At any point, `python3 .github/agentic-sdlc/scripts/status.py --issue N --role assistant` shows the lane, whether
+At any point, `python3 .github/splice/scripts/status.py --issue N --role assistant` shows the lane, whether
 the state is consistent and what may happen next.
 
 ## Upgrading
 
-Update the plugin (VS Code **Chat: Update Plugins**, or `copilot plugin update agentic-sdlc`), then ask the
+Update the plugin (VS Code **Chat: Update Plugins**, or `copilot plugin update splice`), then ask the
 Assistant to upgrade the repository kit (`install.py files`). Managed scripts and the instructions block are
 replaced. Your `config.json`, workflows and templates are kept. `doctor` reports a version mismatch until you
 upgrade. Workflows installed under earlier names keep working; see [Renaming a workflow](ci.md#renaming-a-workflow)
@@ -73,7 +73,7 @@ to adopt the new ones.
 
 ## Uninstalling
 
-Uninstall the plugin from the client. In the repository, remove `.github/agentic-sdlc/`, the managed block in
+Uninstall the plugin from the client. In the repository, remove `.github/splice/`, the managed block in
 `.github/copilot-instructions.md`, `.github/copilot/settings.json` if unused, the work form and the workflows you
 no longer want. Delete the ruleset in repository settings, and remove `.git/hooks/post-checkout` (restoring
 `post-checkout.legacy` if present).
@@ -82,12 +82,12 @@ no longer want. Delete the ruleset in repository settings, and remove `.git/hook
 
 ```text
 .github/
-  agentic-sdlc/
+  splice/
     config.json            # yours
     VERSION, README.md     # managed
     full-ci-failure.md     # managed: the failure contract template
     scripts/               # managed: assistant.py, lead.py, status.py, delivery/ engine,
-                           #          sdlc_ci.py, sdlc_clean.py, sdlc_common.py
+                           #          splice_ci.py, splice_clean.py, splice_common.py
     hooks/post-checkout    # managed; .git/hooks/post-checkout (install.py git-hook) runs it
   workflows/pr-merge.yml              # seeded: PR fast gate, draft-gated; scope -> suites -> CI gate
   workflows/preview-release.yml       # seeded: full runs on the default branch; tags previews

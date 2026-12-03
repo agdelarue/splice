@@ -10,10 +10,10 @@ from typing import Any
 import pytest
 import yaml
 
-import sdlc_ci
+import splice_ci
 from conftest import TEMPLATE, run_git
 from delivery import contract
-from sdlc_ci import (
+from splice_ci import (
     CiConfig,
     aggregate,
     bless,
@@ -28,7 +28,7 @@ from sdlc_ci import (
     select_suites,
     tag_readback,
 )
-from sdlc_common import DEFAULTS, BlockedError
+from splice_common import DEFAULTS, BlockedError
 
 HEAD, BASE, OLD = "a" * 40, "b" * 40, "c" * 40
 REPO = "octo/app"
@@ -210,7 +210,7 @@ SKIPPED = {
     ("path", "area"),
     [
         (".github/workflows/pr-merge.yml", "full"),
-        (".github/agentic-sdlc/config.json", "full"),
+        (".github/splice/config.json", "full"),
         ("docs/guide.md", "docs"),
         ("README.md", "docs"),
         ("src/deep/notes.md", "docs"),
@@ -229,7 +229,7 @@ def test_docs_only_selects_no_suites_and_unmapped_workflow_or_classifier_select_
     assert select_suites(["src/app.py"], ci)["suites"] == ["lint", "tests"]
     assert select_suites([], ci)["suites"] == ["lint", "tests"]
     assert select_suites([".github/workflows/pr-merge.yml", "docs/a.md"], ci)["suites"] == ["lint", "tests"]
-    assert select_suites([".github/agentic-sdlc/scripts/sdlc_ci.py"], ci)["suites"] == ["lint", "tests"]
+    assert select_suites([".github/splice/scripts/splice_ci.py"], ci)["suites"] == ["lint", "tests"]
 
 
 def test_full_only_suites_never_run_on_prs_but_every_exact_run_selects_them() -> None:
@@ -304,7 +304,7 @@ def test_gate_refuses_missing_scope_or_unwired_jobs() -> None:
 @pytest.fixture
 def kit(repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     """The sample repository with an installed config, as the working directory, outside GitHub Actions."""
-    directory = repo / ".github/agentic-sdlc"
+    directory = repo / ".github/splice"
     directory.mkdir(parents=True)
     (directory / "config.json").write_text(
         json.dumps(
@@ -339,11 +339,11 @@ def test_scope_cli_pr_runs_only_pr_suites(kit: Path, tmp_path: Path, monkeypatch
     event = tmp_path / "event.json"
     event.write_text(json.dumps({"pull_request": {"base": {"ref": "main", "sha": base}, "head": {"sha": head}}}))
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
-    assert sdlc_ci.main(["scope"]) == 0
+    assert splice_ci.main(["scope"]) == 0
     values = outputs(tmp_path)
     assert values["mode"] == "full" and values["suites"] == '["checks"]' and values["candidate"] == head
     assert values["base"] == base and values["targeted"] == "false"
-    assert sdlc_ci.main(["scope", "--suites", "scale"]) == 2
+    assert splice_ci.main(["scope", "--suites", "scale"]) == 2
 
 
 def test_scope_cli_docs_pr_selects_no_suites(kit: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -352,24 +352,24 @@ def test_scope_cli_docs_pr_selects_no_suites(kit: Path, tmp_path: Path, monkeypa
     event = tmp_path / "event.json"
     event.write_text(json.dumps({"pull_request": {"base": {"ref": "main", "sha": base}, "head": {"sha": head}}}))
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
-    assert sdlc_ci.main(["scope"]) == 0
+    assert splice_ci.main(["scope"]) == 0
     assert outputs(tmp_path)["mode"] == "docs" and outputs(tmp_path)["suites"] == "[]"
 
 
 def test_scope_cli_exact_commit_selects_every_suite_or_a_targeted_subset(kit: Path, tmp_path: Path) -> None:
     head = run_git(kit, "rev-parse", "HEAD")
-    assert sdlc_ci.main(["scope", "--ref", head]) == 0
+    assert splice_ci.main(["scope", "--ref", head]) == 0
     values = outputs(tmp_path)
     assert values["mode"] == "exact" and values["suites"] == '["checks", "scale"]' and values["targeted"] == "false"
     assert values["candidate"] == head and values["base"] == ""
     (tmp_path / "out").unlink()
-    assert sdlc_ci.main(["scope", "--ref", head, "--suites", "scale"]) == 0
+    assert splice_ci.main(["scope", "--ref", head, "--suites", "scale"]) == 0
     assert outputs(tmp_path)["suites"] == '["scale"]' and outputs(tmp_path)["targeted"] == "true"
 
 
 def test_scope_cli_refuses_an_exact_commit_off_the_default_branch(kit: Path) -> None:
     unpushed = commit_file(kit, "src/app.py", "local only")
-    assert sdlc_ci.main(["scope", "--ref", unpushed]) == 2
+    assert splice_ci.main(["scope", "--ref", unpushed]) == 2
 
 
 # Full-run selection.
@@ -481,28 +481,28 @@ def test_full_candidate_rejects_unknown_events_and_push_subjects(event_name: str
 
 def test_full_candidate_cli_writes_outputs(kit: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     gh = candidate_gh([], {})
-    monkeypatch.setattr(sdlc_ci, "Gh", lambda repo: gh)
-    monkeypatch.setattr(sdlc_ci, "repository", lambda: REPO)
+    monkeypatch.setattr(splice_ci, "Gh", lambda repo: gh)
+    monkeypatch.setattr(splice_ci, "repository", lambda: REPO)
     event = tmp_path / "event.json"
     event.write_text(json.dumps({"ref": "refs/heads/main", "after": HEAD}))
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
     monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
-    assert sdlc_ci.main(["full-candidate", "--ref", HEAD, "--run", "99"]) == 0
+    assert splice_ci.main(["full-candidate", "--ref", HEAD, "--run", "99"]) == 0
     assert outputs(tmp_path) == {"candidate": HEAD, "suites": ""}
     assert gh.posted == []
-    assert sdlc_ci.main(["full-candidate", "--ref", HEAD]) == 2
+    assert splice_ci.main(["full-candidate", "--ref", HEAD]) == 2
 
 
 def run_select_cli(gh: FakeGh, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run_id: str = "99") -> int:
-    monkeypatch.setattr(sdlc_ci, "Gh", lambda repo: gh)
-    monkeypatch.setattr(sdlc_ci, "repository", lambda: REPO)
+    monkeypatch.setattr(splice_ci, "Gh", lambda repo: gh)
+    monkeypatch.setattr(splice_ci, "repository", lambda: REPO)
     event = tmp_path / "event.json"
     event.write_text(json.dumps({"ref": "refs/heads/main", "after": HEAD}))
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
     monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
     monkeypatch.setenv("GITHUB_RUN_ID", run_id)
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
-    return sdlc_ci.main(["full-candidate", "--ref", HEAD, "--run", "99"])
+    return splice_ci.main(["full-candidate", "--ref", HEAD, "--run", "99"])
 
 
 def nothing_to_test_gh(reason: str) -> FakeGh:
@@ -796,8 +796,8 @@ class FakeClock:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.now = 0.0
         self.sleeps: list[float] = []
-        monkeypatch.setattr(sdlc_ci.time, "monotonic", lambda: self.now)
-        monkeypatch.setattr(sdlc_ci.time, "sleep", self.sleep)
+        monkeypatch.setattr(splice_ci.time, "monotonic", lambda: self.now)
+        monkeypatch.setattr(splice_ci.time, "sleep", self.sleep)
 
     def sleep(self, seconds: float) -> None:
         self.sleeps.append(seconds)
@@ -809,7 +809,7 @@ def test_preview_tag_accepts_a_correct_tag_that_becomes_readable_late(monkeypatc
     gh = preview_gh()
     gh.lag = 3
     assert preview_tag(gh, config(), HEAD, HEAD, 7, 1)["state"] == "created"
-    assert clock.sleeps == [sdlc_ci.TAG_READBACK_POLL_SECONDS] * 3
+    assert clock.sleeps == [splice_ci.TAG_READBACK_POLL_SECONDS] * 3
     assert [path.rsplit("/", 2)[-2:] for path, _ in gh.posted] == [["git", "tags"], ["git", "refs"]]
     assert "graphql" not in gh.calls[gh.calls.index(f"repos/{REPO}/git/refs") :]
 
@@ -826,7 +826,7 @@ def test_preview_tag_refuses_a_tag_that_never_becomes_readable(monkeypatch: pyte
     gh._write = unreadable  # type: ignore[method-assign]
     with pytest.raises(BlockedError, match="not readable after 60 seconds; it is not confirmed"):
         preview_tag(gh, config(), HEAD, HEAD, 7, 1)
-    assert clock.now == sdlc_ci.TAG_READBACK_SECONDS and len(gh.posted) == 2
+    assert clock.now == splice_ci.TAG_READBACK_SECONDS and len(gh.posted) == 2
 
 
 class TagReader(FakeGh):
@@ -874,7 +874,7 @@ def test_tag_readback_blocks_a_visible_mismatch_or_other_error_without_waiting_o
     late = sum(answer is NOT_YET for answer in answers)
     with pytest.raises(BlockedError, match=re.escape(match)):
         tag_readback(TagReader(answers), "v0.1.0-preview.1", "tag-0", HEAD)
-    assert clock.sleeps == [sdlc_ci.TAG_READBACK_POLL_SECONDS] * late
+    assert clock.sleeps == [splice_ci.TAG_READBACK_POLL_SECONDS] * late
 
 
 def test_tag_readback_reads_the_single_ref_and_its_tag_object(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1028,7 +1028,7 @@ def gate_rows(text: str) -> list[list[str]]:
 
 
 def assert_valid_contract(body: str, branch: str) -> None:
-    """The Project Assistant's own validation accepts the contract; required gates name no workflow or late proof."""
+    """The Factory Assistant's own validation accepts the contract; required gates name no workflow or late proof."""
     parsed = contract.validate_contract(body, branch)
     assert contract.post_merge_criteria(parsed) == () and contract.workflow_owned_criteria(parsed, branch) == ()
     sections = contract_sections(body)
@@ -1082,7 +1082,7 @@ def failure_gh(
 
 def test_full_failure_creates_a_valid_escaped_contract(kit: Path) -> None:
     gh, base, head = failure_gh(kit)
-    result = full_failure(gh, CiConfig(sdlc_ci.load_config(kit)), head, 7, 1)
+    result = full_failure(gh, CiConfig(splice_ci.load_config(kit)), head, 7, 1)
     assert result == {"state": "created", "issue": f"https://github.com/{REPO}/issues/42"}
     (issue,) = gh.writes("/issues")
     assert issue["title"] == "[CI] Full CI failed on main"
@@ -1103,7 +1103,7 @@ def test_full_failure_creates_a_valid_escaped_contract(kit: Path) -> None:
     assert gh.writes("/labels") == [
         {"name": "ci-full-failure", "color": "b60205", "description": "Failed full CI run to fix"}
     ]
-    # No lane, approval or Ready: the Project Assistant approves and dispatches the contract.
+    # No lane, approval or Ready: the Factory Assistant approves and dispatches the contract.
     assert [path for path, _ in gh.posted] == [f"repos/{REPO}/labels", f"repos/{REPO}/issues"]
     assert "graphql" not in gh.calls[gh.calls.index(f"repos/{REPO}/labels") :]
 
@@ -1240,7 +1240,7 @@ def test_full_failure_reports_a_run_under_any_recognized_file(kit: Path, path: s
 def test_full_failure_files_no_contract_its_validation_would_refuse(
     kit: Path, tmp_path: Path, old: str, new: str, match: str
 ) -> None:
-    text = sdlc_ci.FAILURE_TEMPLATE.read_text()
+    text = splice_ci.FAILURE_TEMPLATE.read_text()
     assert old in text
     template = tmp_path / "full-ci-failure.md"
     template.write_text(text.replace(old, new))
@@ -1255,11 +1255,11 @@ def test_full_failure_cli_that_cannot_file_fails_visibly(
 ) -> None:
     gh, _, head = failure_gh(kit)
     gh.fail_posts = {"/issues"}
-    monkeypatch.setattr(sdlc_ci, "Gh", lambda repo: gh)
-    monkeypatch.setattr(sdlc_ci, "repository", lambda: REPO)
+    monkeypatch.setattr(splice_ci, "Gh", lambda repo: gh)
+    monkeypatch.setattr(splice_ci, "repository", lambda: REPO)
     summary = tmp_path / "summary.md"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-    assert sdlc_ci.main(["full-failure", "--ref", head, "--run", "7", "--attempt", "1"]) == 2
+    assert splice_ci.main(["full-failure", "--ref", head, "--run", "7", "--attempt", "1"]) == 2
     out = capsys.readouterr().out
     assert "::error title=Full CI run 7 failed and was not reported::" in out and "HTTP 403" in out
     assert "Full CI run 7 failed and was not reported" in summary.read_text()
@@ -1269,16 +1269,16 @@ def test_full_failure_cli_warns_when_evidence_is_missing(
     kit: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     gh, _, head = failure_gh(kit, tags=BlockedError("tags unreadable"))
-    monkeypatch.setattr(sdlc_ci, "Gh", lambda repo: gh)
-    monkeypatch.setattr(sdlc_ci, "repository", lambda: REPO)
-    assert sdlc_ci.main(["full-failure", "--ref", head, "--run", "7", "--attempt", "1"]) == 0
+    monkeypatch.setattr(splice_ci, "Gh", lambda repo: gh)
+    monkeypatch.setattr(splice_ci, "repository", lambda: REPO)
+    assert splice_ci.main(["full-failure", "--ref", head, "--run", "7", "--attempt", "1"]) == 0
     assert "::warning title=Full CI failure reported without full evidence::" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("branch", ["main", "trunk"])
 @pytest.mark.parametrize("profiles", [None, PROFILES])
 def test_rendered_failure_template_passes_contract_validation(branch: str, profiles: dict[str, Any] | None) -> None:
-    template = (TEMPLATE / ".github/agentic-sdlc/full-ci-failure.md").read_text()
+    template = (TEMPLATE / ".github/splice/full-ci-failure.md").read_text()
     assert template.endswith("\n") and not template.endswith("\n\n")
     assert "{{" not in template
     body = template.format(
@@ -1292,7 +1292,7 @@ def test_rendered_failure_template_passes_contract_validation(branch: str, profi
         failures="- validate / Tests",
         candidates=f"- `{OLD}` (#31); suites: checks",
         label="ci-full-failure",
-        execution_profile=sdlc_ci.failure_profile(config(executionProfiles=profiles)),
+        execution_profile=splice_ci.failure_profile(config(executionProfiles=profiles)),
     )
     assert_valid_contract(body, branch)
     assert ("### Tier" in body) == (profiles is not None)
@@ -1302,7 +1302,7 @@ def test_rendered_failure_template_passes_contract_validation(branch: str, profi
             "medium", "model-m", 800
         )
     assert contract.required_criteria(contract.validate_contract(body, branch)) == ("AC-1", "AC-2", "AC-3")
-    assert f"Project Assistant checks the next automatic full run on `{branch}`" in body
+    assert f"Factory Assistant checks the next automatic full run on `{branch}`" in body
 
 
 # Workflow templates.
@@ -1326,14 +1326,14 @@ def test_template_delivery_workflows_have_their_files_and_display_names() -> Non
     assert {name: workflow(name)["name"] for name in names} == names
     retired = {"ci.yml", "full-ci.yml", "full-ci-failure.yml", "bless.yml"}
     assert not retired & {path.name for path in WORKFLOWS.glob("*.yml")}
-    pr_merge, preview_release = sdlc_ci.workflows(DEFAULTS)
+    pr_merge, preview_release = splice_ci.workflows(DEFAULTS)
     assert (TEMPLATE / pr_merge.path).is_file() and (TEMPLATE / preview_release.path).is_file()
 
 
 def test_template_workflow_gate_depends_on_every_configured_job() -> None:
     text = (WORKFLOWS / "pr-merge.yml").read_text()
     data = json.loads(
-        (TEMPLATE / ".github/agentic-sdlc/config.json")
+        (TEMPLATE / ".github/splice/config.json")
         .read_text()
         .replace("{{DEFAULT_BRANCH}}", "main")
         .replace("{{TRUSTED_AUTHORS}}", "")
@@ -1393,7 +1393,7 @@ def test_template_full_ci_selects_validates_and_tags_only_untargeted_successes()
 def test_template_tag_writing_steps_prefer_the_release_token() -> None:
     for name, job in (("preview-release.yml", "tag-preview"), ("preview-release-bless.yml", "bless")):
         step = workflow(name)["jobs"][job]["steps"][-1]
-        assert step["env"]["GH_TOKEN"] == "${{ secrets.AGENTIC_SDLC_RELEASE_TOKEN || github.token }}"
+        assert step["env"]["GH_TOKEN"] == "${{ secrets.SPLICE_RELEASE_TOKEN || github.token }}"
         assert "workflows" in (WORKFLOWS / name).read_text()
 
 
@@ -1416,14 +1416,14 @@ def test_template_bless_selects_then_blesses_a_preview() -> None:
     assert inputs["preview"]["required"] is True and inputs["bump"]["options"] == ["minor", "major", "patch"]
     assert "bless-candidate" in data["jobs"]["select"]["steps"][-1]["run"]
     assert data["jobs"]["bless"]["needs"] == "select"
-    assert "sdlc_ci.py bless --tag" in data["jobs"]["bless"]["steps"][-1]["run"]
+    assert "splice_ci.py bless --tag" in data["jobs"]["bless"]["steps"][-1]["run"]
 
 
 def test_template_scripts_exist_where_workflows_call_them() -> None:
     for path in WORKFLOWS.glob("*.yml"):
         for script in re.findall(r"python3 (\S+\.py)", path.read_text()):
             assert (TEMPLATE / script).is_file(), script
-        for command in re.findall(r"sdlc_ci\.py ([a-z-]+)", path.read_text()):
+        for command in re.findall(r"splice_ci\.py ([a-z-]+)", path.read_text()):
             assert command in {
                 "scope",
                 "aggregate",
@@ -1436,5 +1436,6 @@ def test_template_scripts_exist_where_workflows_call_them() -> None:
 
 
 def test_full_title_matches_the_full_workflow_run_name() -> None:
-    assert sdlc_ci.FULL_TITLE.fullmatch(f"Full CI {HEAD}") and not sdlc_ci.FULL_TITLE.fullmatch(f"Targeted CI {HEAD}")
+    assert splice_ci.FULL_TITLE.fullmatch(f"Full CI {HEAD}")
+    assert not splice_ci.FULL_TITLE.fullmatch(f"Targeted CI {HEAD}")
     assert DEFAULTS["ci"]["fullWorkflow"] == FULL_PATH

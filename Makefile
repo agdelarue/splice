@@ -20,6 +20,6 @@ deck-diagrams:
 		printf '\n' >> "$${f%.mmd}.svg"; \
 	done
 
-# Export the Marp deck to /tmp/agentic-sdlc-deck.html.
+# Export the Marp deck to /tmp/splice-deck.html.
 deck:
-	npx -y @marp-team/marp-cli@latest DECK.md --allow-local-files -o /tmp/agentic-sdlc-deck.html
+	npx -y @marp-team/marp-cli@latest DECK.md --allow-local-files -o /tmp/splice-deck.html

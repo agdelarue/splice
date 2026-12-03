@@ -251,7 +251,7 @@ def test_checkpoint_is_the_marker_and_one_fenced_compact_json_object(world: Worl
     lead = world.lead()
     body = world.gh.comments_by_issue[lead.issue][-1].body
     marker, fence, payload, close, end = body.split("\n")
-    assert (marker, fence, close, end) == ("<!-- agentic-sdlc-delivery:v1 -->", "```json", "```", "")
+    assert (marker, fence, close, end) == ("<!-- splice-delivery:v1 -->", "```json", "```", "")
     record = json.loads(payload)
     assert {
         "schema",
@@ -300,7 +300,7 @@ def test_untrusted_or_inexact_marked_comments_are_discrepancies_not_records(worl
     with pytest.raises(ValueError):
         lifecycle.parse_record(Comment(2, "u", good.body + "trailing", good.author, ""), lead.issue, TRUSTED)
     assert lifecycle.parse_record(Comment(3, "u", "ordinary comment", good.author, ""), lead.issue, TRUSTED) is None
-    world.gh.comment(lead.issue, "<!-- agentic-sdlc-delivery:v1 -->\nnot json")
+    world.gh.comment(lead.issue, "<!-- splice-delivery:v1 -->\nnot json")
     outcome = lead.run("status")
     assert not outcome["consistent"] and "delivery record" in outcome["discrepancies"][0]
 

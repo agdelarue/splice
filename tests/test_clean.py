@@ -9,11 +9,11 @@ from typing import Any
 
 import pytest
 
-import sdlc_clean
+import splice_clean
 from conftest import run_git
 from delivery import lifecycle
-from sdlc_clean import LOCK_NAME, GhClient, Issue, PullRequest, Sweep, done_reason
-from sdlc_common import DEFAULTS
+from splice_clean import LOCK_NAME, GhClient, Issue, PullRequest, Sweep, done_reason
+from splice_common import DEFAULTS
 
 REPO = "octo/app"
 
@@ -149,7 +149,7 @@ def test_remote_ahead_of_merged_head_is_retained(repo: Path) -> None:
 
 def test_bound_evidence_only_branch_is_removed_with_its_config(repo: Path) -> None:
     path, _ = worktree(repo, push=False)
-    run_git(repo, "config", "branch.agents/issue-7.agentic-sdlc-issue", "7")
+    run_git(repo, "config", "branch.agents/issue-7.splice-issue", "7")
     github = FakeGitHub(issues={7: issue()})
     _, records = sweep(repo, github, apply=True)
     record = by_branch(records, "agents/issue-7")
@@ -167,7 +167,7 @@ def test_unbound_branch_without_merged_pr_is_unmapped(repo: Path) -> None:
 
 def test_binding_conflicting_with_merged_pr_is_retained(repo: Path) -> None:
     path, tip = worktree(repo)
-    run_git(repo, "config", "branch.agents/issue-7.agentic-sdlc-issue", "8")
+    run_git(repo, "config", "branch.agents/issue-7.splice-issue", "8")
     github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(),))]}, {8: issue(8)})
     _, records = sweep(repo, github, apply=True)
     assert "conflicts" in by_branch(records, "agents/issue-7")["reason"]
@@ -175,8 +175,8 @@ def test_binding_conflicting_with_merged_pr_is_retained(repo: Path) -> None:
 
 
 def test_orphan_agent_config_is_removed_but_other_config_kept(repo: Path) -> None:
-    run_git(repo, "config", "branch.agents/gone.agentic-sdlc-issue", "3")
-    run_git(repo, "config", "branch.feature/gone.agentic-sdlc-issue", "4")
+    run_git(repo, "config", "branch.agents/gone.splice-issue", "3")
+    run_git(repo, "config", "branch.feature/gone.splice-issue", "4")
     _, records = sweep(repo, FakeGitHub(), apply=True)
     assert {"config": "branch.agents/gone", "issues": [3], "result": "removed"} in records
     config = run_git(repo, "config", "--local", "--list")
@@ -203,7 +203,7 @@ def test_concurrent_apply_is_skipped(repo: Path) -> None:
 
 
 def test_github_unavailable_fails_before_any_action(repo: Path) -> None:
-    from sdlc_clean import SweepError
+    from splice_clean import SweepError
 
     class Down(FakeGitHub):
         def protected_patterns(self) -> tuple[str, ...]:
@@ -216,12 +216,12 @@ def test_github_unavailable_fails_before_any_action(repo: Path) -> None:
 
 
 def test_sweep_from_subdirectory_uses_repository_config_and_fails_closed_without_it(repo: Path) -> None:
-    from sdlc_common import BlockedError
+    from splice_common import BlockedError
 
     (repo / "sub").mkdir()
     with pytest.raises(BlockedError, match="config.json is missing"):
         Sweep(repo / "sub", FakeGitHub(), repository=REPO)
-    kit = repo / ".github/agentic-sdlc"
+    kit = repo / ".github/splice"
     kit.mkdir(parents=True)
     (kit / "config.json").write_text('{"schemaVersion": 1, "project": {"id": "PVT_x"}}\n')
     assert Sweep(repo / "sub", FakeGitHub(), repository=REPO).config["project"]["id"] == "PVT_x"
@@ -230,7 +230,7 @@ def test_sweep_from_subdirectory_uses_repository_config_and_fails_closed_without
 def test_bound_branch_queued_as_issue_number_removes_remote_issue_branch(repo: Path) -> None:
     path, tip = worktree(repo, push=False)
     run_git(path, "push", "origin", "HEAD:refs/heads/7")
-    run_git(repo, "config", "branch.agents/issue-7.agentic-sdlc-issue", "7")
+    run_git(repo, "config", "branch.agents/issue-7.splice-issue", "7")
     github = FakeGitHub({"7": [PullRequest(5, tip, (issue(),))]}, {7: issue()})
     code, records = sweep(repo, github, apply=True)
     record = by_branch(records, "agents/issue-7")
@@ -248,7 +248,7 @@ def test_bound_issue_branch_with_newer_remote_commit_is_retained(repo: Path) -> 
     run_git(path, "commit", "-m", "late")
     run_git(path, "push", "origin", "HEAD:refs/heads/7")
     run_git(path, "reset", "--hard", tip)
-    run_git(repo, "config", "branch.agents/issue-7.agentic-sdlc-issue", "7")
+    run_git(repo, "config", "branch.agents/issue-7.splice-issue", "7")
     github = FakeGitHub({"7": [PullRequest(5, tip, (issue(),))]}, {7: issue()})
     _, records = sweep(repo, github, apply=True)
     assert by_branch(records, "agents/issue-7")["reason"] == "remote branch tip differs from the merged PR head"
@@ -264,7 +264,7 @@ def test_merged_pr_head_ahead_of_local_tip_after_default_branch_merge_is_removed
     merged_head = run_git(path, "rev-parse", "HEAD")
     run_git(path, "push", "origin", "HEAD:refs/heads/7")
     run_git(path, "reset", "--hard", tip)
-    run_git(repo, "config", "branch.agents/issue-7.agentic-sdlc-issue", "7")
+    run_git(repo, "config", "branch.agents/issue-7.splice-issue", "7")
     github = FakeGitHub({"7": [PullRequest(5, merged_head, (issue(),))]}, {7: issue()})
     github.contained.add((tip, merged_head))
     _, records = sweep(repo, github, apply=True)
@@ -280,7 +280,7 @@ def test_local_commits_not_in_the_merged_pr_are_retained(repo: Path) -> None:
     (path / "unpushed.txt").write_text("local only\n")
     run_git(path, "add", ".")
     run_git(path, "commit", "-m", "local only")
-    run_git(repo, "config", "branch.agents/issue-7.agentic-sdlc-issue", "7")
+    run_git(repo, "config", "branch.agents/issue-7.splice-issue", "7")
     github = FakeGitHub({"7": [PullRequest(5, tip, (issue(),))]}, {7: issue()})
     _, records = sweep(repo, github, apply=True)
     assert by_branch(records, "agents/issue-7")["reason"] == "local branch tip differs from the merged PR head"
@@ -289,13 +289,13 @@ def test_local_commits_not_in_the_merged_pr_are_retained(repo: Path) -> None:
 
 def test_a_done_target_is_retained_until_its_lead_closes_or_the_assistant_acks(repo: Path) -> None:
     path, tip = worktree(repo)
-    run_git(repo, "config", "branch.agents/issue-7.agentic-sdlc-issue", "7")
+    run_git(repo, "config", "branch.agents/issue-7.splice-issue", "7")
     github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(),))]})
     github.pending = {7}
     _, records = sweep(repo, github, apply=True)
     record = by_branch(records, "agents/issue-7")
     assert record["result"] == "skipped" and record["reason"].startswith("closure-pending: #7")
-    assert path.is_dir() and run_git(repo, "config", "branch.agents/issue-7.agentic-sdlc-issue") == "7"
+    assert path.is_dir() and run_git(repo, "config", "branch.agents/issue-7.splice-issue") == "7"
     assert records[-1]["retire-lead-chats"] == [] and github.trusted == [frozenset({"octo"})]
     github.pending = set()
     _, records = sweep(repo, github, apply=True)
@@ -371,5 +371,5 @@ def test_client_holds_a_completion_until_close_or_ack_with_the_engines_records(
     monkeypatch: pytest.MonkeyPatch, settled: tuple[str, ...], held: bool
 ) -> None:
     comments = delivered(*settled)
-    monkeypatch.setattr(sdlc_clean.Gh, "comments", lambda _self, number: comments if number == 7 else [])
+    monkeypatch.setattr(splice_clean.Gh, "comments", lambda _self, number: comments if number == 7 else [])
     assert GhClient(REPO, None).closure_pending(7, frozenset({"octo"})) is held

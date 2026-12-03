@@ -9,18 +9,18 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import sdlc_learnings
+import splice_learnings
 import yaml
 
 from conftest import TEMPLATE
 from delivery import lifecycle
 from delivery.github import COMPLETED, Comment
-from sdlc_common import DEFAULTS
+from splice_common import DEFAULTS
 
 REPO = "octo/app"
 OWNER = "octo"
 DIGEST, COLLECTED = DEFAULTS["labels"]["learningsDigest"], DEFAULTS["labels"]["learningsCollected"]
-SETTINGS = sdlc_learnings.Digest(DIGEST, COLLECTED, frozenset({OWNER}))
+SETTINGS = splice_learnings.Digest(DIGEST, COLLECTED, frozenset({OWNER}))
 CONTRACT = "sha256:" + "0" * 64
 ENTRY = {
     "category": "slow-or-flaky",
@@ -28,7 +28,7 @@ ENTRY = {
     "evidence": "lead.py watch",
     "cost": "35 min",
     "fix": "Show the queue position",
-    "fix_owner": ".github/agentic-sdlc/scripts/delivery/queue_step.py",
+    "fix_owner": ".github/splice/scripts/delivery/queue_step.py",
 }
 
 
@@ -124,11 +124,11 @@ def world() -> FakeSource:
 
 
 def digest(source: FakeSource, *, dry_run: bool = False) -> dict[str, Any]:
-    return sdlc_learnings.digest(source, SETTINGS, dry_run=dry_run)
+    return splice_learnings.digest(source, SETTINGS, dry_run=dry_run)
 
 
 def test_selection_is_exactly_issues_closed_as_completed_without_the_collected_label() -> None:
-    assert sdlc_learnings.select(world().issues, COLLECTED) == [1, 7, 8]
+    assert splice_learnings.select(world().issues, COLLECTED) == [1, 7, 8]
 
 
 def test_nothing_to_collect_is_a_no_op() -> None:
@@ -144,12 +144,12 @@ def test_a_new_digest_groups_entries_by_category_and_lists_no_learnings_and_not_
     created = source.issues[-1]
     assert labels(created) == {DIGEST, COLLECTED}
     body = created["body"]
-    assert body.startswith("<!-- agentic-sdlc-learnings-digest:v1 issues=1,7,8 -->\n")
+    assert body.startswith("<!-- splice-learnings-digest:v1 issues=1,7,8 -->\n")
     assert body.index("## contract") < body.index("## slow-or-flaky") < body.index("## Recorded no learnings")
     assert "- #1: AC-2 was ambiguous" in body.split("## contract", 1)[1].split("##", 1)[0]
     assert (
         "- #1: Queue waited on another PR Evidence: lead.py watch. Cost: 35 min. Fix: Show the queue position. "
-        "Owning source: .github/agentic-sdlc/scripts/delivery/queue_step.py." in body
+        "Owning source: .github/splice/scripts/delivery/queue_step.py." in body
     )
     assert body.split("## Recorded no learnings", 1)[1].split("##", 1)[0].strip() == "- #7"
     assert body.split("## Not captured", 1)[1].strip() == "- #8"
@@ -165,15 +165,15 @@ def test_only_the_selected_issues_are_labeled_collected() -> None:
         (7, COLLECTED),
         (8, COLLECTED),
     ]
-    assert sdlc_learnings.select(source.issues, COLLECTED) == []
+    assert splice_learnings.select(source.issues, COLLECTED) == []
     assert {name for kind, name, *_ in source.writes if kind == "label"} == {COLLECTED, DIGEST}
 
 
 def test_configured_label_names_are_used() -> None:
     source = world()
-    renamed = sdlc_learnings.Digest("triage-digest", "triaged", SETTINGS.trusted)
+    renamed = splice_learnings.Digest("triage-digest", "triaged", SETTINGS.trusted)
     source.issues[1]["labels"] = [{"name": "triaged"}]
-    result = sdlc_learnings.digest(source, renamed)
+    result = splice_learnings.digest(source, renamed)
     assert result["selected"] == [1, 7, 8]
     assert labels(source.issues[-1]) == {"triage-digest", "triaged"}
     assert ("add", 1, "triaged") in source.writes
@@ -190,7 +190,7 @@ def test_an_open_digest_is_extended_instead_of_opening_another() -> None:
     assert result["state"] == "updated" and result["selected"] == [20]
     assert result["digest"] == opened["html_url"]
     assert source.writes == [("edit", opened["number"]), ("add", 20, COLLECTED)]
-    assert opened["body"].startswith("<!-- agentic-sdlc-learnings-digest:v1 issues=1,7,8,20 -->\n")
+    assert opened["body"].startswith("<!-- splice-learnings-digest:v1 issues=1,7,8,20 -->\n")
     assert "- #20: Spec drifted" in opened["body"] and "- #1: AC-2 was ambiguous" in opened["body"]
     assert len(source.open_digests(DIGEST)) == 1
 
@@ -244,7 +244,7 @@ def test_entry_text_cannot_mention_or_inject_markup() -> None:
 def test_an_open_digest_without_its_marker_is_not_rewritten(body: str) -> None:
     source = world()
     source.issues.append(issue(30, reason=None, state="open", labels=(DIGEST,), body=body))
-    with pytest.raises(sdlc_learnings.DigestError, match="marker"):
+    with pytest.raises(splice_learnings.DigestError, match="marker"):
         digest(source)
     assert source.writes == []
 
@@ -253,15 +253,15 @@ def test_several_open_digests_refuse() -> None:
     source = world()
     for number in (30, 31):
         source.issues.append(issue(number, reason=None, state="open", labels=(DIGEST,), body=""))
-    with pytest.raises(sdlc_learnings.DigestError, match="Several"):
+    with pytest.raises(splice_learnings.DigestError, match="Several"):
         digest(source)
     assert source.writes == []
 
 
 def test_an_oversized_digest_refuses_before_writing(monkeypatch: pytest.MonkeyPatch) -> None:
     source = world()
-    monkeypatch.setattr(sdlc_learnings, "BODY_LIMIT", 100)
-    with pytest.raises(sdlc_learnings.DigestError, match="exceed"):
+    monkeypatch.setattr(splice_learnings, "BODY_LIMIT", 100)
+    with pytest.raises(splice_learnings.DigestError, match="exceed"):
         digest(source)
     assert source.writes == []
 
@@ -269,30 +269,30 @@ def test_an_oversized_digest_refuses_before_writing(monkeypatch: pytest.MonkeyPa
 def test_cli_reads_configured_labels_and_trusted_authors(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    kit = repo / ".github/agentic-sdlc"
+    kit = repo / ".github/splice"
     kit.mkdir(parents=True)
     config = {"schemaVersion": 1, "labels": {"learningsCollected": "triaged"}, "delivery": {"trustedAuthors": ["bot"]}}
     (kit / "config.json").write_text(json.dumps(config))
     monkeypatch.chdir(repo)
     monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
-    seen: list[tuple[Any, sdlc_learnings.Digest, bool]] = []
+    seen: list[tuple[Any, splice_learnings.Digest, bool]] = []
 
-    def fake(source: Any, settings: sdlc_learnings.Digest, *, dry_run: bool = False) -> dict[str, Any]:
+    def fake(source: Any, settings: splice_learnings.Digest, *, dry_run: bool = False) -> dict[str, Any]:
         seen.append((source, settings, dry_run))
         return {"state": "noop", "selected": []}
 
-    monkeypatch.setattr(sdlc_learnings, "digest", fake)
-    assert sdlc_learnings.main(["--dry-run"]) == 0
+    monkeypatch.setattr(splice_learnings, "digest", fake)
+    assert splice_learnings.main(["--dry-run"]) == 0
     ((source, settings, dry_run),) = seen
-    assert settings == sdlc_learnings.Digest(DIGEST, "triaged", frozenset({"bot"})) and dry_run
+    assert settings == splice_learnings.Digest(DIGEST, "triaged", frozenset({"bot"})) and dry_run
     assert source.repo == REPO
     assert json.loads(capsys.readouterr().out) == {"selected": [], "state": "noop"}
 
     def blocked(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
-        raise sdlc_learnings.DigestError("Several open digests")
+        raise splice_learnings.DigestError("Several open digests")
 
-    monkeypatch.setattr(sdlc_learnings, "digest", blocked)
-    assert sdlc_learnings.main([]) == 2
+    monkeypatch.setattr(splice_learnings, "digest", blocked)
+    assert splice_learnings.main([]) == 2
     assert json.loads(capsys.readouterr().out.splitlines()[0])["state"] == "blocked"
 
 
@@ -304,5 +304,5 @@ def test_template_workflow_runs_the_digest_with_issue_write_only() -> None:
     assert job["runs-on"] == "ubuntu-latest" and job["permissions"] == {"contents": "read", "issues": "write"}
     assert job["steps"][0]["uses"] == "actions/checkout@v4"
     step = job["steps"][-1]
-    assert step["run"].startswith("python3 .github/agentic-sdlc/scripts/sdlc_learnings.py")
+    assert step["run"].startswith("python3 .github/splice/scripts/splice_learnings.py")
     assert step["env"]["DRY_RUN"] == "${{ inputs.dry_run && '--dry-run' || '' }}"

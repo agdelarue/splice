@@ -1,14 +1,34 @@
-# agentic-sdlc
+# SPLICE
 
-A GitHub Copilot agent plugin for **supervised agentic delivery on GitHub**. You talk to one **Project
-Assistant**. It turns your requests into GitHub issue contracts and, on your go, starts one **Delivery Lead** per
-selected issue, each in its own visible chat and Git worktree. A Lead works autonomously inside its contract and pulls
-you in at its edge, for the decisions that are yours; once it submits proven work, code takes over: one PR at a
-time through CI, premerge and merge. Every step goes through a
-small command-line engine that checks the facts and refuses anything out of order, so the process holds even when
-an agent drifts. The Assistant uses no sub-agents, so it is always available to you.
+**A supervised software factory on GitHub Copilot and GitHub.** Review proofs, not code.
 
-**What it solves**
+SPLICE turns your backlog into proven changes. You talk to one **Factory Assistant**. It writes each piece of work
+as a GitHub issue contract and, on your go, starts one **Delivery Lead** per issue, each in its own visible chat,
+Git worktree and branch. Leads work in parallel and on their own inside their contracts; a decision at a contract's
+edge goes to the Assistant, which answers within the authority you delegated or asks you. Work counts as done only
+when every required criterion is proven, and proven changes are then spliced into `main` one at a time through a
+single CI lane run by code. Every closure records learnings, and a daily digest turns them into fixes you choose.
+
+Every step goes through a small command-line engine that checks the facts and refuses anything out of order, so
+the process holds even when an agent drifts. The Assistant uses no sub-agents, so it is always available to you.
+
+## Six properties
+
+| | Property | Meaning |
+|---|---|---|
+| **S** | Supervised | Nothing starts without your go; decisions outside a contract come back to you. |
+| **P** | Parallel | One Lead per issue, as many at once as the work allows. |
+| **L** | Learning | Every closure records learnings and usage; a daily digest proposes fixes you pick. |
+| **I** | Isolated | Each Lead has its own chat, worktree and branch; parallel work never collides. |
+| **C** | Contract-bound | Scope, boundaries, gates, model and budget are agreed up front; Leads act freely within them. |
+| **E** | Evidence-gated | Done means proven per criterion; only proven changes enter the single CI lane to `main`. |
+
+The name is the mechanism: many strands of work, each proven on its own, spliced into one line that stays green.
+
+Software is the factory's main product. The same line also delivers evidence-only work, such as research,
+reviews or a decision record: its Outcome is a recorded verdict instead of a pull request.
+
+## What it solves
 
 | Without it | With it |
 |---|---|
@@ -17,7 +37,7 @@ an agent drifts. The Assistant uses no sub-agents, so it is always available to 
 | One agent juggles several changes in one checkout | One owner, one worktree and one branch per issue, in parallel |
 | "Done" means the model stopped talking | Done means every required criterion was proven, recorded per criterion |
 | Agents follow long procedures, sometimes loosely | Agents run commands; each checks context, revision and state, and refuses otherwise |
-| CI is optional, runs overlap and merges race | A queue run by code: one PR in CI at a time, a stable `CI gate`, premerge against the current default branch |
+| CI is optional, runs overlap and merges race | A single CI lane run by code: one PR in CI at a time, a stable `CI gate`, premerge against the current default branch |
 | Agents guess when the brief runs out, or stall waiting | Inside the contract a Lead decides on its own; at its edge it pauses and asks the Assistant, which answers within the authority you delegated or asks you |
 | You chase agents for status, and reports get lost | Chat names mirror the board (`Lead #N`, `INPUT #N`, `DONE #N`); every pause and completion is flagged until its report is recorded |
 | The same mistakes repeat across tasks | Every closure records learnings; a daily digest turns them into fixes you choose |
@@ -28,16 +48,16 @@ an agent drifts. The Assistant uses no sub-agents, so it is always available to 
 
 ```mermaid
 flowchart LR
-    H["You"] <--> A["Project Assistant<br/>agent"]
+    H["You"] <--> A["Factory Assistant<br/>agent"]
     A -->|"validate, approve"| I["GitHub issue<br/>contract"]
     A -->|"dispatch<br/>on your go"| L1["Agent skilled as<br/>Delivery Lead #1"]
     A -->|"dispatch<br/>on your go"| L2["Agent skilled as<br/>Delivery Lead #2"]
-    L1 -->|"prove, queue"| Q["Queue step<br/>CI gate, premerge, merge"]
+    L1 -->|"prove, queue"| Q["Single CI lane<br/>CI gate, premerge, merge"]
     L2 -->|"prove, complete"| E2["evidence-only verdict"]
     Q & E2 -->|"recorded report"| A
 ```
 
-1. You describe an outcome to the **Project Assistant**. It frames it, writes a work contract, validates it and
+1. You describe an outcome to the **Factory Assistant**. It frames it, writes a work contract, validates it and
    asks you to approve. Your approval is recorded against the contract's exact revision.
 2. On your explicit go for that issue, it dispatches an **agent skilled as Delivery Lead** in a new chat with its
    own worktree, bound to the issue, and gives you the link.
@@ -66,25 +86,25 @@ Learn more:
 
 | Component | Contents |
 |---|---|
-| Agent | `Project Assistant` (`com.github.copilot/agents/`) |
-| Role | **Delivery Lead**: a standard agent session that loads the `sdlc-delivery-lead` skill |
-| Skills | Roles: `sdlc-project-assistant`, `sdlc-delivery-lead`, `sdlc-delivery-workflow` (shared lifecycle). Knowledge: `sdlc-github-issues`, `sdlc-problem-framing`, `sdlc-product-authority`, `sdlc-local-command`. Setup: `sdlc-setup` (`skills/`) |
+| Agent | `Factory Assistant` (`com.github.copilot/agents/`) |
+| Role | **Delivery Lead**: a standard agent session that loads the `splice-delivery-lead` skill |
+| Skills | Roles: `splice-factory-assistant`, `splice-delivery-lead`, `splice-delivery-workflow` (shared lifecycle). Knowledge: `splice-github-issues`, `splice-problem-framing`, `splice-product-authority`, `splice-local-command`. Setup: `splice-setup` (`skills/`) |
 | Lifecycle CLIs | `assistant.py`, `lead.py`, `status.py` and the `delivery/` engine, installed into each repository; every lane change goes through them |
-| Repository kit | Installed into each repository by `sdlc-setup`: work-contract issue form; PR Merge (fast gate with a stable `CI gate`), Preview Release (full runs that tag previews), Preview Release Check (failure contracts) and Preview Release Bless workflows; PR template, Copilot instructions block, the lifecycle CLIs and a guarded cleanup sweep, all Python standard library. Optional: a report-only dependency dashboard |
+| Repository kit | Installed into each repository by `splice-setup`: work-contract issue form; PR Merge (fast gate with a stable `CI gate`), Preview Release (full runs that tag previews), Preview Release Check (failure contracts) and Preview Release Bless workflows; PR template, Copilot instructions block, the lifecycle CLIs and a guarded cleanup sweep, all Python standard library. Optional: a report-only dependency dashboard |
 | GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset; optionally Dependabot alerts |
 
 ## How it's built
 
-Running an SDLC with agents, at a high degree of automation and in parallel, takes more than a capable model. It
-needs human control points, memory that outlives a chat, isolated workspaces, gates that cannot be talked past,
-and clean-up of everything left behind. Nearly all of it already exists natively in the GitHub Copilot harness
-and in GitHub. The plugin assembles those capabilities and adds only a thin process layer.
+Running a software factory with agents, at a high degree of automation and in parallel, takes more than a capable
+model. It needs human control points, memory that outlives a chat, isolated workspaces, gates that cannot be
+talked past, and clean-up of everything left behind. Nearly all of it already exists natively in the GitHub
+Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only a thin process layer.
 
 ### Native capability map
 
 | Category | Responsibility | GitHub Copilot harness | GitHub |
 |---|---|---|---|
-| **Human control** | Conversation and intent | Chat with the Project Assistant agent | — |
+| **Human control** | Conversation and intent | Chat with the Factory Assistant agent | — |
 | | Decisions and permissions | Questions relayed through the Assistant's chat; permission prompts answered only by you | — |
 | | Start control | Your go in the Assistant chat, per issue | — |
 | | Attention and steering | Notifications; any Lead chat can be opened, read and answered | — |
@@ -123,7 +143,7 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 
 | Category | What the plugin adds |
 |---|---|
-| **Human control** | Role skills (Assistant, Lead) a few lines long; recorded approval of each exact contract revision; explicit go per dispatch, pause on re-discussion, `shelve` before start; an Assistant that never waits on long tasks; `sdlc-problem-framing` turns choices into outcome-shaped decisions |
+| **Human control** | Role skills (Assistant, Lead) a few lines long; recorded approval of each exact contract revision; explicit go per dispatch, pause on re-discussion, `shelve` before start; an Assistant that never waits on long tasks; `splice-problem-framing` turns choices into outcome-shaped decisions |
 | **Memory and context** | The work contract with its typed Outcome; versioned checkpoint records (approval, start, proof, pause, report, acceptance, learnings, usage, ack); `pause-unreported`/`completion-unreported` flags; managed instructions block; chats hold timing and progress |
 | **Planning** | `assistant.py validate`: structure, no workflow-owned or post-merge gates; dependency and readiness checks |
 | **Orchestration and parallelism** | `assistant.py dispatch` (reservation and one-time start token; each Lead binds its own worktree, so parallel starts never collide); optional execution profiles (tier → model and AI-credit budget, with budget pauses and usage records); the local queue step: one PR in CI, oldest first, failure fixes first, freeze on a broken default branch, rerun through runner outages |
@@ -131,8 +151,8 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 | **Agentic gates** | Gate rows with `hard:`/`agentic:`/`human:` evaluators; `lead.py proof` records criterion verdicts on the exact subjects `status` prints |
 | **Hard gates** | `queue` and `complete` refuse without current proof; premerge and merge in code; `pr-merge.yml` scope → suites → `CI gate`; ruleset setup |
 | **Integration and release** | `preview-release.yml` with preview tags; `preview-release-bless.yml`; `preview-release-check.yml` with its contract template; workflow identity that survives renames; optional dependency tracks |
-| **Lifecycle hygiene** | `sdlc_clean.py` guarded sweep, triggered by a `post-checkout` hook; CLI-driven chat names; three-step closure (`close`, `DONE #N`, message) then `archive_chat`; closure learnings and a daily Learnings Digest workflow; duplicates closed as not delivered |
-| **Distribution** | `sdlc-setup`: installer, GitHub setup and readiness check |
+| **Lifecycle hygiene** | `splice_clean.py` guarded sweep, triggered by a `post-checkout` hook; CLI-driven chat names; three-step closure (`close`, `DONE #N`, message) then `archive_chat`; closure learnings and a daily Learnings Digest workflow; duplicates closed as not delivered |
+| **Distribution** | `splice-setup`: installer, GitHub setup and readiness check |
 
 ### Design choices
 
@@ -150,9 +170,9 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 - **The queue is code, run locally.** Everything inside Merging runs as one step inside every mutating CLI command,
   with your `gh`, under a host lock. No workflow, daemon or extra token runs it, and no Lead ever holds the line.
 - **The Lead is a role, not an agent.** Native session creation cannot select a custom agent, so a Delivery
-  Lead is a standard agent session whose launch prompt loads the `sdlc-delivery-lead` skill. There is deliberately
+  Lead is a standard agent session whose launch prompt loads the `splice-delivery-lead` skill. There is deliberately
   no Delivery Lead agent: one definition, no picker entry that could drift from it.
-- **Vendored, versioned kit.** GitHub Actions only sees the repository, so the CI script (`sdlc_ci.py`) must live
+- **Vendored, versioned kit.** GitHub Actions only sees the repository, so the CI script (`splice_ci.py`) must live
   there. The lifecycle CLIs, engine and cleanup sweep are copied alongside it so agents, the git hook and humans
   share stable paths and one version per repository. Upgrades replace these managed files and never touch your
   configuration.
@@ -162,9 +182,9 @@ and in GitHub. The plugin assembles those capabilities and adds only a thin proc
 
 ## Try it
 
-1. Install the plugin: **Chat: Install Plugin from Source** → `https://github.com/agdelarue/agentic-sdlc`
-   (or `copilot plugin install agdelarue/agentic-sdlc`).
-2. Open your repository, choose **Project Assistant**, and say *"Set up agentic delivery in this repository."*
+1. Install the plugin: **Chat: Install Plugin from Source** → `https://github.com/agdelarue/splice`
+   (or `copilot plugin install agdelarue/splice`).
+2. Open your repository, choose **Factory Assistant**, and say *"Set up SPLICE in this repository."*
    Review each preview and approve the steps.
 3. Merge the setup PR, then ask for your first change. Approve the contract, say go, follow the Lead link, and
    answer the questions the Assistant brings you.
@@ -178,9 +198,11 @@ Details: [Installation](docs/installation.md).
   repository command for them; the process expects them to be isolated per issue.
 - Model, token or credit accounting beyond what the harness exposes.
 - A server-side queue. Queue progress happens on the next CLI command from any role, or a Lead's `watch`; with no
-  command running, queued work waits.
+  command running, queued work waits. GitHub's merge queue is server-side but only available for public
+  organization repositories and private ones on GitHub Enterprise Cloud; handing the lane to it where available is
+  tracked in [#1](https://github.com/agdelarue/splice/issues/1).
 
-## Developing this plugin
+## Developing SPLICE
 
 ```bash
 make check     # ruff lint + format check + pytest
@@ -189,3 +211,7 @@ make check     # ruff lint + format check + pytest
 Register the clone with `chat.pluginLocations` to try changes live. Bump `version` in `plugin.json` and
 `.github/plugin/marketplace.json` together. Tests also guard manifest validity, skill references, link integrity
 and freedom from any source-application traces.
+
+## License
+
+[MIT](LICENSE)

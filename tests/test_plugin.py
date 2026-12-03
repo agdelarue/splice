@@ -58,7 +58,7 @@ def test_skills_are_discoverable() -> None:
 def test_agents_reference_existing_agents_and_skills() -> None:
     agents = {path: frontmatter(path) for path in (ROOT / "com.github.copilot/agents").glob("*.agent.md")}
     names = {meta["name"] for meta in agents.values()}
-    assert names == {"Project Assistant"}
+    assert names == {"Factory Assistant"}
     skills = {path.name for path in (ROOT / "skills").iterdir()}
     for path, meta in agents.items():
         listed = [item.strip() for item in meta.get("agents", "[]").strip("[]").split(",") if item.strip()]
@@ -116,7 +116,7 @@ def test_text_files_end_with_one_newline() -> None:
 def test_project_setup_reuses_recorded_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import github_setup
 
-    kit = tmp_path / ".github/agentic-sdlc"
+    kit = tmp_path / ".github/splice"
     kit.mkdir(parents=True)
     (kit / "config.json").write_text(json.dumps({"schemaVersion": 1, "project": {"number": 4, "url": "u"}}))
     calls: list[str] = []
@@ -162,20 +162,20 @@ def test_no_task_agent_role_or_supporting_tasks() -> None:
 
 
 def test_assistant_uses_no_sub_agents() -> None:
-    agent = ROOT / "com.github.copilot/agents/project-assistant.agent.md"
+    agent = ROOT / "com.github.copilot/agents/factory-assistant.agent.md"
     meta = frontmatter(agent)
     assert meta["agents"] == "[]"
     assert "agent," not in meta["tools"].replace(" ", "") + ","
-    assert "Load sdlc-project-assistant first." in agent.read_text()
-    assert "use no sub-agents" in (ROOT / "skills/sdlc-project-assistant/SKILL.md").read_text()
+    assert "Load splice-factory-assistant first." in agent.read_text()
+    assert "use no sub-agents" in (ROOT / "skills/splice-factory-assistant/SKILL.md").read_text()
 
 
 def test_role_definitions_stay_thin() -> None:
     for path, limit in (
-        (ROOT / "com.github.copilot/agents/project-assistant.agent.md", 2),
-        (ROOT / "skills/sdlc-delivery-lead/SKILL.md", 12),
-        (ROOT / "skills/sdlc-project-assistant/SKILL.md", 12),
-        (ROOT / "skills/sdlc-delivery-workflow/SKILL.md", 6),
+        (ROOT / "com.github.copilot/agents/factory-assistant.agent.md", 2),
+        (ROOT / "skills/splice-delivery-lead/SKILL.md", 12),
+        (ROOT / "skills/splice-factory-assistant/SKILL.md", 12),
+        (ROOT / "skills/splice-delivery-workflow/SKILL.md", 6),
     ):
         body = path.read_text().split("---\n", 2)[2]
         assert len([line for line in body.splitlines() if line.strip()]) <= limit, path
@@ -186,7 +186,7 @@ def test_every_kit_script_named_in_skills_and_docs_exists() -> None:
 
     texts = [path.read_text() for path in (*ROOT.glob("skills/*/SKILL.md"), *ROOT.glob("skills/*/references/*.md"))]
     texts += [path.read_text() for path in (*ROOT.glob("docs/*.md"), ROOT / "README.md")]
-    named = {match for text in texts for match in re.findall(r"\.github/agentic-sdlc/scripts/[\w/]+\.py", text)}
+    named = {match for text in texts for match in re.findall(r"\.github/splice/scripts/[\w/]+\.py", text)}
     assert named
     for script in named:
         assert (TEMPLATE / script).is_file(), script

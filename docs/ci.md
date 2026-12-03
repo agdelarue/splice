@@ -22,7 +22,7 @@ Two kinds of validation, each with one job:
 | Decides | Whether the PR may merge (`CI gate`) | Whether the commit becomes a preview you can release |
 | Waits for the other | Never | Never |
 
-## PR CI queue
+## Single CI lane
 
 Only one open PR to the default branch runs CI at a time. The queue is code inside the lifecycle CLIs, not a
 workflow and not an agent procedure: every mutating `assistant.py`/`lead.py` command first runs one queue step with
@@ -58,6 +58,14 @@ default branch, so a green run is proof of what will actually merge. Parallel PR
 the others' results stale, and their runs get cancelled or rerun mid-flight. One slot means no wasted runs, no
 merge skew, and a red run that clearly belongs to one PR.
 
+### Single CI lane or GitHub merge queue?
+
+GitHub's merge queue gives the same guarantee server-side, but it is available only for public repositories owned
+by organizations and for private organization repositories on GitHub Enterprise Cloud. The single CI lane works on
+any plan, including personal repositories, using your own `gh` login and no extra token. An opt-in mode that hands
+the lane to GitHub's merge queue where it is available is tracked in
+[#1](https://github.com/agdelarue/splice/issues/1).
+
 ## PR fast gate
 
 ```mermaid
@@ -71,16 +79,16 @@ flowchart LR
 | Job | Behavior |
 |---|---|
 | Triggers | `pull_request` types `opened`, `synchronize`, `reopened`, `ready_for_review`. On drafts, `scope` and `CI gate` skip, so every dependent job skips without allocating a runner. |
-| `CI scope` | `sdlc_ci.py scope` maps every changed path (both sides of renames) to an area and outputs the selected suites, candidate and base. A PR never selects full-only suites. |
+| `CI scope` | `splice_ci.py scope` maps every changed path (both sides of renames) to an area and outputs the selected suites, candidate and base. A PR never selects full-only suites. |
 | Suite jobs | Run when their suite is selected: `if: contains(fromJSON(needs.scope.outputs.suites), '<suite>')`. |
-| `CI gate` | `sdlc_ci.py aggregate` fails unless `scope` and every job of every selected suite succeeded. A selected job that was skipped, canceled, failed or missing blocks; so does a configured job missing from its `needs`. |
+| `CI gate` | `splice_ci.py aggregate` fails unless `scope` and every job of every selected suite succeeded. A selected job that was skipped, canceled, failed or missing blocks; so does a configured job missing from its `needs`. |
 
 Protect the default branch with the single required check **CI gate**. Individual jobs come and go with scope;
 the gate's name stays stable. No label, comment or agent decision can waive it.
 
 ## Configuring suites
 
-`.github/agentic-sdlc/config.json`:
+`.github/splice/config.json`:
 
 ```json
 "ci": {
@@ -95,7 +103,7 @@ the gate's name stays stable. No label, comment or agent decision can waive it.
   "fullRunIntervalHours": 4,
   "areas": {"docs": [], "frontend": ["lint", "unit"], "full": ["*"]},
   "areaRules": [
-    {"area": "full", "paths": [".github/workflows/", ".github/agentic-sdlc/"]},
+    {"area": "full", "paths": [".github/workflows/", ".github/splice/"]},
     {"area": "frontend", "paths": ["web/"]},
     {"area": "docs", "paths": ["docs/", "*.md"]}
   ]
@@ -167,16 +175,16 @@ gh workflow run preview-release-bless.yml -f preview=v1.4.0-preview.3 -f bump=mi
 ```
 
 Creating a tag on a commit whose workflow files differ from every branch tip needs a token with `workflows`
-permission. Set the `AGENTIC_SDLC_RELEASE_TOKEN` secret (a fine-grained token or app token with contents and workflows write,
+permission. Set the `SPLICE_RELEASE_TOKEN` secret (a fine-grained token or app token with contents and workflows write,
 and actions read) if the default `GITHUB_TOKEN` is refused; the workflows fall back to `GITHUB_TOKEN` otherwise.
 
 ## Full-run failures
 
 `preview-release-check.yml` runs when a push or scheduled full run fails (never on success, skip or cancellation). It
 comments on the open `ci-full-failure` issue, or files one from the reviewed contract template
-`.github/agentic-sdlc/full-ci-failure.md`, with the run link, tested commit, the range since the newest preview,
+`.github/splice/full-ci-failure.md`, with the run link, tested commit, the range since the newest preview,
 failed jobs and candidate commits. With `executionProfiles` configured, the contract declares Tier `medium` (or the
 first configured tier), that tier's Model, and its budget maximum as the Budget. It is the only automated contract
-writer, and the filed contract passes the same validation as any other. The Project Assistant dispatches it on
+writer, and the filed contract passes the same validation as any other. The Factory Assistant dispatches it on
 pickup, without waiting for a per-issue go, and reports each dispatch to you; amending it needs your go. A PR that
 closes it gets queue priority, and two consecutive failed full runs freeze ordinary promotions until it is fixed.

@@ -76,7 +76,7 @@ def test_evidence_only_completion_blocks_unresolved_or_unreadable_proof(defect: 
     assert not delivery.evaluate_completion(contract, [proof], subject(contract), facts).delivery_ready
 
 
-@pytest.mark.parametrize("actor", ["Unassigned actor", "Project Assistant", "Delivery Lead"])
+@pytest.mark.parametrize("actor", ["Unassigned actor", "Factory Assistant", "Delivery Lead"])
 @pytest.mark.parametrize("closing_issue", [146, 147, 148])
 def test_completion_closes_only_assigned_issue_by_its_own_lead(actor: str, closing_issue: int) -> None:
     contract = delivery.validate_contract(body(), BRANCH)

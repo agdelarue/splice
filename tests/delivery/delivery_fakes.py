@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-import sdlc_common
+import splice_common
 from delivery.github import (
     LANES,
     Comment,
@@ -46,7 +46,7 @@ DEFAULT_BRANCH = "trunk"
 
 def sample_config(**overrides: Any) -> dict[str, Any]:
     """The kit's default configuration with a resolved delivery Project, as the setup project step records it."""
-    config = copy.deepcopy(sdlc_common.DEFAULTS)
+    config = copy.deepcopy(splice_common.DEFAULTS)
     config["defaultBranch"] = DEFAULT_BRANCH
     config["project"] = {
         "owner": OWNER_LOGIN,
@@ -424,7 +424,7 @@ class FakeGitHub:
         return [
             json.loads(comment.body.split("```json\n", 1)[1].rsplit("\n```", 1)[0])
             for comment in self.comments_by_issue[issue]
-            if comment.body.startswith("<!-- agentic-sdlc-delivery:v1 -->")
+            if comment.body.startswith("<!-- splice-delivery:v1 -->")
         ]
 
     def authorized_ci(self) -> set[int]:

@@ -1,0 +1,111 @@
+name: Work contract
+description: Define bounded, verifiable work for an agent-delivered issue.
+labels:
+  - agent-intake
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this contract for research, requirements/spec authoring, delivery planning, investigation, review or implementation.
+        The Factory Assistant validates readiness; submitting an issue is not an approval.
+        Use native parent/sub-issue, blocking and milestone fields for grouping, ordering and release membership.
+        Ready means defined, approved and selected, including grouping outcomes and dependency-blocked work.
+        Passive grouping parents do not dispatch; an assigned final verification waits for accepted prerequisites.
+        Evidence-only verification, investigation or review needs criterion-level proof, not an artificial PR or CI run.
+        Do not include credentials, personal data, real customer/account identifiers or private session tokens.
+  - type: textarea
+    id: work
+    attributes:
+      label: Work
+      description: State the outcome, why it matters, the requested artifact and its output location.
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Outcome
+      description: |
+        evidence closes with criterion-level proof and no PR; pull-request merges one closing PR to the default branch.
+        Changing the Outcome after approval is an amendment needing the human's approval.
+      options:
+        - evidence
+        - pull-request
+    validations:
+      required: true
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: Boundaries
+      description: |
+        Included/excluded work, allowed paths, operations and environments, and constraints. Anything outside these
+        boundaries, or an outcome the Lead cannot reach within them, pauses it for a decision; there is no separate
+        escalation section, so name every exclusion here. The Lead runs on the contract's Model and delegates only to
+        sub-agents that inherit it; name any exception here (for example a separate review session on a named model).
+    validations:
+      required: true
+  - type: textarea
+    id: verifiable_outcome
+    attributes:
+      label: Verifiable outcome
+      description: Observable acceptance criteria, including preservation/failure behavior and expected output shape.
+    validations:
+      required: true
+  - type: textarea
+    id: gates
+    attributes:
+      label: Gates
+      description: |
+        For each criterion, define the check/oracle, pass rule, applicable input/environment and required evidence.
+        Prefer hard gates (deterministic tools/tests); use agentic gates (independent read-only review against a rubric)
+        or human gates (human: @login, the GitHub account whose comment on this issue decides) for what tools cannot decide. Start the Evaluator with hard:, agentic: or human:.
+        State required versus advisory. "Run tests" or a builder's confidence is not a gate definition.
+        Use six pipe-separated cells per gate, outside code fences. Escape literal pipes as \|.
+        Multiple evaluators for one criterion use separate rows; each criterion/evaluator pair is unique.
+        Required gates prove task-specific outcomes before queueing. CI, premerge and merge are workflow-owned;
+        never add them as required task criteria. A check possible only after merge is a separate evidence-only issue.
+        A Markdown table may use the header Criterion | Consequence | Evaluator | Subject/inputs | Pass rule | Evidence.
+      placeholder: |
+        AC-1 | required | hard: tests/test_feature.py | candidate head | new tests fail before, pass after | test output
+        AC-2 | required | agentic: read-only review | PR diff at head | no unresolved finding | verdict comment
+        AC-3 | required | human: @login | sample output | explicit approval | approval comment link
+    validations:
+      required: true
+  - type: textarea
+    id: references_and_dependencies
+    attributes:
+      label: References and dependencies
+      description: |
+        Link applicable document revisions/requirement IDs, decisions, parent criteria and blocking issues, or state none.
+        For each blocker, state whether it is a technical prerequisite or intentional sequencing and why.
+        Also set the native parent/blocking relationships and milestone; body links do not replace them.
+    validations:
+      required: true
+  - type: input
+    id: pr_target
+    attributes:
+      label: PR target
+      description: Repository changes target the default branch; evidence-only work needs no PR.
+      value: {{DEFAULT_BRANCH}}
+    validations:
+      required: true
+  - type: input
+    id: tier
+    attributes:
+      label: Tier
+      description: |
+        Required when the repository configures execution profiles: one tier name from executionProfiles in
+        .github/splice/config.json. Leave empty otherwise.
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: |
+        Required when the repository configures execution profiles: exactly the Tier's model; the Lead runs on it.
+        Leave empty otherwise.
+  - type: input
+    id: budget
+    attributes:
+      label: Budget (AI credits)
+      description: |
+        Required when the repository configures execution profiles: a positive whole number of AI credits, usually
+        within the Tier's budget range; the Lead pauses for a decision when its spend reaches it. Leave empty otherwise.

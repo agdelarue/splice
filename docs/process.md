@@ -1,7 +1,7 @@
 # Process
 
 How work flows from a conversation to an accepted outcome. Every lane change happens through a command of the
-lifecycle CLIs in `.github/agentic-sdlc/scripts/`, which check the facts before acting and refuse otherwise. Roles
+lifecycle CLIs in `.github/splice/scripts/`, which check the facts before acting and refuse otherwise. Roles
 and their authority are in [Principles](principles.md); the contract format in [Work Contract](work-contract.md);
 CI in [CI](ci.md).
 
@@ -9,7 +9,7 @@ CI in [CI](ci.md).
 
 ```mermaid
 flowchart LR
-    H(["You"]) <--> A["Project<br/>Assistant"]
+    H(["You"]) <--> A["Factory<br/>Assistant"]
     A -->|"validate · approve"| I["Issue<br/>Ready"]
     A -->|"dispatch<br/>on your go"| L["Lead<br/>own chat + worktree"]
     L -->|"start · prove · queue"| Q["Queue step<br/>CI · premerge · merge"]
@@ -21,7 +21,7 @@ flowchart LR
 
 | Who | Does | With |
 |---|---|---|
-| Project Assistant | Writes contracts, records your approval, dispatches Leads on your go, amends and shelves, archives finished Lead chats, triages the learnings digest | `assistant.py` |
+| Factory Assistant | Writes contracts, records your approval, dispatches Leads on your go, amends and shelves, archives finished Lead chats, triages the learnings digest | `assistant.py` |
 | Delivery Lead | Works autonomously inside its contract: implements, proves every criterion, submits proven work; pauses at the contract's edge; closes with learnings and a report | `lead.py` |
 | Queue step | Everything inside Merging: CI turn, current default branch, premerge, merge, release | Run inside every mutating CLI command |
 | You | Approve contracts and amendments, give the go for each dispatch, answer decisions, grant permissions | Native chat answers |
@@ -72,9 +72,9 @@ An issue closed as a duplicate or not planned is **Closed, not delivered**: off 
 counted as completion. The Assistant closes it in one pass (the duplicate takes the original's milestone) and
 removes its card; a card left behind shows as the `undelivered-card` discrepancy.
 
-## 1. Intake (Project Assistant)
+## 1. Intake (Factory Assistant)
 
-1. Frame the request (`sdlc-problem-framing`): is it a decision, a defect or a new outcome? What does the user
+1. Frame the request (`splice-problem-framing`): is it a decision, a defect or a new outcome? What does the user
    experience? What is the smallest sufficient change?
 2. Search for an existing issue with the same outcome. Rework stays on its issue.
 3. Write the [work contract](work-contract.md): what and why, never how. Before proposing it, check every claim it
@@ -106,10 +106,10 @@ Two kinds of contract are dispatched on pickup without a per-issue go, and repor
 [dependency upkeep](dependencies.md), malware and actively exploited (KEV) security fixes. Amending them still
 needs your go.
 
-## 2. Dispatch (Project Assistant)
+## 2. Dispatch (Factory Assistant)
 
 For each Ready issue whose prerequisites are accepted, on your explicit go (the full procedure is in the
-`sdlc-project-assistant` skill's dispatch reference):
+`splice-factory-assistant` skill's dispatch reference):
 
 1. `dispatch --assistant ASSISTANT_LINK` reserves the issue (`agent-taken`), records the Assistant chat the Lead
    reports to, and prints a one-time start token.
@@ -118,15 +118,15 @@ For each Ready issue whose prerequisites are accepted, on your explicit go (the 
 
    ```text
    Deliver <issue URL> (contract revision <revision>)
-   Load the `sdlc-delivery-lead` skill first and follow it.
-   Start with `python3 .github/agentic-sdlc/scripts/lead.py --issue <N> start --token <token>`.
-   Reload the `sdlc-delivery-lead` skill after any context summary or after loading another skill, before further delivery actions.
+   Load the `splice-delivery-lead` skill first and follow it.
+   Start with `python3 .github/splice/scripts/lead.py --issue <N> start --token <token>`.
+   Reload the `splice-delivery-lead` skill after any context summary or after loading another skill, before further delivery actions.
    Never start another Delivery Lead.
    Originating Assistant: <exact Assistant link>
    ```
 3. `dispatch --lead LEAD_LINK` records the Lead chat, which is the one archived at the end.
 
-The Lead's `start --token` binds its own worktree's branch to the issue (`branch.<branch>.agentic-sdlc-issue`);
+The Lead's `start --token` binds its own worktree's branch to the issue (`branch.<branch>.splice-issue`);
 its CLI refuses to run anywhere else. A new dispatch voids an unused token. Because each Lead binds itself,
 several Leads can be dispatched back to back without confusing their worktrees.
 
@@ -249,26 +249,26 @@ flowchart LR
 
 Every Lead works in its own linked worktree on its own local branch, and its queued work lives on the remote
 branch named after the issue number. Nobody removes those by hand: a guarded
-sweep (`.github/agentic-sdlc/scripts/sdlc_clean.py`) removes them once their issue is done. Agents never clean up.
+sweep (`.github/splice/scripts/splice_clean.py`) removes them once their issue is done. Agents never clean up.
 
 ### When it runs
 
 The `install.py git-hook` step installs a local `post-checkout` hook in the primary checkout: a wrapper that runs
-the tracked `.github/agentic-sdlc/hooks/post-checkout`, so kit upgrades apply without reinstalling. Git runs it whenever
+the tracked `.github/splice/hooks/post-checkout`, so kit upgrades apply without reinstalling. Git runs it whenever
 a linked worktree is created, which happens at every dispatch. The hook starts the sweep in the background from
 the primary checkout and returns immediately, so dispatch is never delayed or failed by it.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant PA as Project Assistant
+    participant PA as Factory Assistant
     participant Git as Git (primary checkout)
     participant Hook as post-checkout hook
-    participant Sweep as sdlc_clean.py --apply
+    participant Sweep as splice_clean.py --apply
     participant GH as GitHub
     PA->>Git: dispatch issue 41: create worktree agents/…41
     Git->>Hook: worktree created
-    Hook-)Sweep: start in background, log to .git/agentic-sdlc-clean.log
+    Hook-)Sweep: start in background, log to .git/splice-clean.log
     Sweep->>GH: issue 41 is open
     Note over Sweep: nothing to remove yet
     Note over PA,GH: Lead 41 delivers: PR merged, issue closed, lane Completed
@@ -284,9 +284,9 @@ Removal is therefore one dispatch behind delivery. To clean up immediately, or t
 yourself from the primary checkout:
 
 ```bash
-python3 .github/agentic-sdlc/scripts/sdlc_clean.py               # preview: JSON line per target, changes nothing
-python3 .github/agentic-sdlc/scripts/sdlc_clean.py --apply       # remove eligible targets
-python3 .github/agentic-sdlc/scripts/sdlc_clean.py --issue 41    # limit to one issue
+python3 .github/splice/scripts/splice_clean.py               # preview: JSON line per target, changes nothing
+python3 .github/splice/scripts/splice_clean.py --apply       # remove eligible targets
+python3 .github/splice/scripts/splice_clean.py --issue 41    # limit to one issue
 ```
 
 Only one applying sweep runs at a time (a lock in the Git directory); a concurrent one reports
@@ -317,7 +317,7 @@ flowchart LR
   pattern, or the worktree running the sweep.
 - **Tip in PR head**: the local tip equals the merged PR head or is one of its ancestors. Commits added after the
   merge mean unmerged work, so the target is kept.
-- **Bound** means `git config branch.<branch>.agentic-sdlc-issue <N>`, written at dispatch. A bound branch is matched
+- **Bound** means `git config branch.<branch>.splice-issue <N>`, written at dispatch. A bound branch is matched
   to the merged PR from remote branch `N`, and that remote branch is the one removed. The binding also maps
   evidence-only work that has no PR. A binding that contradicts the PR's closing issue is kept as a conflict.
 

@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-SETUP = ROOT / "skills/sdlc-setup"
+SETUP = ROOT / "skills/splice-setup"
 TEMPLATE = SETUP / "template"
-SCRIPTS = TEMPLATE / ".github/agentic-sdlc/scripts"
+SCRIPTS = TEMPLATE / ".github/splice/scripts"
 
 for path in (SCRIPTS, SETUP / "scripts"):
     if str(path) not in sys.path:

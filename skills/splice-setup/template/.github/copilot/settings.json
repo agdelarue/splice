@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "splice": {
+      "source": {
+        "source": "github",
+        "repo": "{{PLUGIN_REPOSITORY}}"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "splice@splice": true
+  }
+}

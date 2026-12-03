@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-import sdlc_common
+import splice_common
 from conftest import SCRIPTS, run_git
 from delivery import lifecycle
 from delivery.github import LANES, Comment, GhClient, Settings, UnavailableError, remote_matches
@@ -231,10 +231,10 @@ def test_client_paths_use_the_configured_repository_branch_and_workflow(monkeypa
     assert paths[3][0] == "repos/acme/widgets/issues/7/labels/queued%20for%20ci"
 
 
-# The merge freeze is computed by sdlc_ci --------------------------------------------------------------------------
+# The merge freeze is computed by splice_ci --------------------------------------------------------------------------
 
 
-def fake_sdlc_ci(monkeypatch: pytest.MonkeyPatch, outcome: Any) -> list[tuple[Any, ...]]:
+def fake_splice_ci(monkeypatch: pytest.MonkeyPatch, outcome: Any) -> list[tuple[Any, ...]]:
     calls: list[tuple[Any, ...]] = []
 
     class CiConfig:
@@ -247,10 +247,10 @@ def fake_sdlc_ci(monkeypatch: pytest.MonkeyPatch, outcome: Any) -> list[tuple[An
             raise outcome
         return outcome
 
-    module = types.ModuleType("sdlc_ci")
+    module = types.ModuleType("splice_ci")
     module.CiConfig = CiConfig  # type: ignore[attr-defined]
     module.full_failure_freeze = full_failure_freeze  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "sdlc_ci", module)
+    monkeypatch.setitem(sys.modules, "splice_ci", module)
     return calls
 
 
@@ -265,8 +265,8 @@ def failure_items(monkeypatch: pytest.MonkeyPatch, items: list[dict[str, Any]]) 
     return paths
 
 
-def test_freeze_passes_open_failure_issues_oldest_first_to_sdlc_ci(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls = fake_sdlc_ci(monkeypatch, {"number": 12, "createdAt": "2026-01-01T00:00:00Z"})
+def test_freeze_passes_open_failure_issues_oldest_first_to_splice_ci(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = fake_splice_ci(monkeypatch, {"number": 12, "createdAt": "2026-01-01T00:00:00Z"})
     paths = failure_items(
         monkeypatch,
         [
@@ -280,7 +280,7 @@ def test_freeze_passes_open_failure_issues_oldest_first_to_sdlc_ci(monkeypatch: 
     assert frozen is not None and (frozen.issue, frozen.since) == (12, "2026-01-01T00:00:00Z")
     assert paths == [f"repos/{REPOSITORY}/issues?state=open&labels={settings.failure_label}"]
     ((github, issues, ci),) = calls
-    assert isinstance(github, sdlc_common.Gh) and github.repo == REPOSITORY
+    assert isinstance(github, splice_common.Gh) and github.repo == REPOSITORY
     assert issues == [
         {"number": 12, "createdAt": "2026-01-01T00:00:00Z"},
         {"number": 15, "createdAt": "2026-02-01T00:00:00Z"},
@@ -289,13 +289,13 @@ def test_freeze_passes_open_failure_issues_oldest_first_to_sdlc_ci(monkeypatch: 
 
 
 def test_freeze_without_failure_issues_asks_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls = fake_sdlc_ci(monkeypatch, None)
+    calls = fake_splice_ci(monkeypatch, None)
     failure_items(monkeypatch, [])
     assert GhClient(sample_settings()).freeze() is None and calls == []
 
 
 def test_unreadable_freeze_state_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_sdlc_ci(monkeypatch, sdlc_common.BlockedError("scheduled runs unreadable"))
+    fake_splice_ci(monkeypatch, splice_common.BlockedError("scheduled runs unreadable"))
     failure_items(monkeypatch, [{"number": 12, "created_at": "2026-01-01T00:00:00Z"}])
     with pytest.raises(UnavailableError, match="scheduled runs unreadable"):
         GhClient(sample_settings()).freeze()
@@ -421,9 +421,9 @@ def test_cli_in_a_checkout_without_the_kit_is_unavailable(repo: Path) -> None:
 
 def test_cli_without_a_configured_project_is_unavailable_naming_the_setup_step(repo: Path) -> None:
     run_git(repo, "remote", "set-url", "origin", f"https://github.com/{REPOSITORY}.git")
-    config = copy.deepcopy(sdlc_common.DEFAULTS)
-    (repo / ".github/agentic-sdlc").mkdir(parents=True)
-    (repo / ".github/agentic-sdlc/config.json").write_text(json.dumps(config) + "\n")
+    config = copy.deepcopy(splice_common.DEFAULTS)
+    (repo / ".github/splice").mkdir(parents=True)
+    (repo / ".github/splice/config.json").write_text(json.dumps(config) + "\n")
     code, value = run_cli(repo, "status.py", "--issue", "7", "--role", "assistant")
     assert code == 3 and value["refusal"]["code"] == "state-unavailable"
     assert "project step" in value["refusal"]["reason"]

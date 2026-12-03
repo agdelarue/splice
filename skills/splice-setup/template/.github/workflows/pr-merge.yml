@@ -1,0 +1,92 @@
+name: PR Merge
+# PR runs record the immutable subject `#<head branch> · PR <number> · <head sha>/<base sha>`; exact-commit calls
+# from preview-release.yml are named after their commit.
+run-name: "${{ github.event_name == 'pull_request' && format('#{0} · PR {1} · {2}/{3}', github.event.pull_request.head.ref, github.event.pull_request.number, github.event.pull_request.head.sha, github.event.pull_request.base.sha) || format('Exact CI {0}', inputs.ref) }}"
+
+on:
+  pull_request:
+    branches: [{{DEFAULT_BRANCH}}]
+    # Draft events allocate no CI jobs; ready_for_review starts the fast gate.
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_call:
+    inputs:
+      ref:
+        description: Exact default-branch commit to validate with every suite, full-only suites included
+        required: true
+        type: string
+      suites:
+        description: Optional comma-separated suite subset (a targeted run)
+        required: false
+        default: ""
+        type: string
+    outputs:
+      validated_commit:
+        description: Exact candidate whose applicable checks all succeeded
+        value: ${{ jobs.gate.outputs.candidate }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }}-${{ inputs.ref || github.ref }}"
+  cancel-in-progress: ${{ inputs.ref == '' }}
+
+jobs:
+  scope:
+    name: CI scope
+    # Draft events allocate no CI jobs: scope and gate skip, so every dependent job skips too.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+      suites: ${{ steps.scope.outputs.suites }}
+      areas: ${{ steps.scope.outputs.areas }}
+      candidate: ${{ steps.scope.outputs.candidate }}
+      base: ${{ steps.scope.outputs.base }}
+      targeted: ${{ steps.scope.outputs.targeted }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      # A PR runs the fast gate: the PR suites its complete diff selects. An exact commit runs every suite.
+      - name: Classify the complete PR diff or the exact commit
+        id: scope
+        env:
+          CI_REF: ${{ inputs.ref }}
+          CI_SUITES: ${{ inputs.suites }}
+        run: python3 .github/splice/scripts/splice_ci.py scope --ref "$CI_REF" --suites "$CI_SUITES"
+
+  # Suite "checks" (see .github/splice/config.json). Add jobs per suite, list them in the
+  # config and in the gate's needs; the gate refuses configured jobs it does not depend on.
+  test:
+    name: Tests
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'checks')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+{{TEST_SETUP}}
+      - name: Run tests
+        run: {{TEST_COMMAND}}
+
+  gate:
+    name: CI gate
+    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    needs: [scope, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      candidate: ${{ needs.scope.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Require every applicable check
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+        run: python3 .github/splice/scripts/splice_ci.py aggregate

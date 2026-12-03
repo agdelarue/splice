@@ -1,7 +1,8 @@
 # Principles
 
-These principles govern every role, skill and script in this plugin. When a procedure is unclear, decide by
-these.
+These principles govern every role, skill and script in SPLICE. When a procedure is unclear, decide by these.
+The six SPLICE properties summarize them: **S**upervised (3, 4), **P**arallel (2), **L**earning (11),
+**I**solated (2, 9), **C**ontract-bound (1, 3, 8, 12) and **E**vidence-gated (5, 6, 7).
 
 ## 1. GitHub is the system of record
 
@@ -20,12 +21,12 @@ ended turn does not release it.
 | Role | May | May not |
 |---|---|---|
 | Human | Decide intent, approve scope, give the go for each dispatch, answer native questions and permissions, accept outcomes that need a human decision. | Be answered for by an agent, or have a question taken as a decision. |
-| Project Assistant | Own contracts: write, validate, record approval, dispatch Leads on the human's go, amend, shelve; relay outcomes; archive finished Lead chats; triage learnings. | Touch delivery code, branches, PRs, CI or the queue; steer a running Lead beyond asking it to pause; delete a chat. |
+| Factory Assistant | Own contracts: write, validate, record approval, dispatch Leads on the human's go, amend, shelve; relay outcomes; archive finished Lead chats; triage learnings. | Touch delivery code, branches, PRs, CI or the queue; steer a running Lead beyond asking it to pause; delete a chat. |
 | Delivery Lead | Own one issue: implement, prove every criterion, submit proven work, pause on problems, complete evidence-only work. | Edit contracts, create issues, start Leads; promote, merge or release PRs. |
 | Queue step (code) | Everything inside Merging: the CI turn, the current default branch, premerge, merge, release. | Approve contracts, rework code, make human decisions. |
 
-Project Assistant is a custom agent. Delivery Lead is a role: a standard agent session that loads the
-`sdlc-delivery-lead` skill when the Assistant starts it. How a Lead uses its harness's tooling is the Lead's
+Factory Assistant is a custom agent. Delivery Lead is a role: a standard agent session that loads the
+`splice-delivery-lead` skill when the Assistant starts it. How a Lead uses its harness's tooling is the Lead's
 choice.
 
 Authority is enforced by commands, not instructions. Every lane change goes through the lifecycle CLIs, which check
@@ -38,8 +39,8 @@ editable config. Native permissions, rulesets and required checks are the real e
 
 ## 4. Supervised, visible, interactive
 
-Delivery is supervised by a human through the Project Assistant. Every Lead runs in a visible native session the
-human can open and inspect. Questions reach the human through the Project Assistant; permission prompts stay in the
+Delivery is supervised by a human through the Factory Assistant. Every Lead runs in a visible native session the
+human can open and inspect. Questions reach the human through the Factory Assistant; permission prompts stay in the
 owning conversation, and nothing answers them automatically. There is no background scheduler or unattended launcher.
 
 The human decides what starts. Approval and Ready select work; each dispatch still needs the human's explicit go
@@ -48,13 +49,13 @@ dispatch or amendment is held), and questions are never taken as decisions. The 
 pre-reviewed contracts: the full-run failure fix and, with dependency upkeep, malware and actively exploited
 security fixes, each reported to the human when dispatched.
 
-The Project Assistant stays available to the human at all times. It uses no sub-agents, never waits on long tasks
+The Factory Assistant stays available to the human at all times. It uses no sub-agents, never waits on long tasks
 (no watch commands, sleeps or poll loops), does bounded checks itself in short steps, and turns bigger exploratory
 work or monitoring into an issue for a Lead.
 
 Autonomy is bounded, and the bounds pull the human in. Inside its contract a Lead decides on its own and persists
 through failures. At the contract's edge (an ambiguity, a gap, a fix that would cross a boundary) it stops and asks the
-Project Assistant, with its full context; it never decides on the human's behalf just to keep moving. The Assistant
+Factory Assistant, with its full context; it never decides on the human's behalf just to keep moving. The Assistant
 answers within authority the human delegated for that scope, recorded with a link to the grant, or asks the human. The chat list
 mirrors this: `Lead #N` working, `INPUT #N` waiting for you, `DONE #N` finished.
 

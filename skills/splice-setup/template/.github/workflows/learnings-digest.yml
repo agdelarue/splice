@@ -1,0 +1,39 @@
+name: Learnings Digest
+# Mechanical aggregation of closure learnings into one notification issue for Factory Assistant triage; it runs no
+# agent and files no contract. Issues closed as completed without the collected label are added to the open digest
+# issue (or a new one) and then labelled collected.
+
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Render the digest in the log without writing anything
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: learnings-digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    name: Learnings Digest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Aggregate uncollected closure learnings
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python3 .github/splice/scripts/splice_learnings.py $DRY_RUN

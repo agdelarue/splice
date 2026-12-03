@@ -1,11 +1,11 @@
 # Work Contract
 
 Every delivered issue is a work contract created from `.github/ISSUE_TEMPLATE/work.yml`. Programmatic issues
-follow the same structure. The Project Assistant validates the exact body before approval:
+follow the same structure. The Factory Assistant validates the exact body before approval:
 
 ```bash
-python3 .github/agentic-sdlc/scripts/assistant.py --issue 42 validate                # the issue body
-python3 .github/agentic-sdlc/scripts/assistant.py --issue 42 validate --body new.md  # a candidate or amendment
+python3 .github/splice/scripts/assistant.py --issue 42 validate                # the issue body
+python3 .github/splice/scripts/assistant.py --issue 42 validate --body new.md  # a candidate or amendment
 ```
 
 Validation proves structure and refuses gates the lifecycle cannot honor. It writes nothing and grants no
@@ -33,13 +33,13 @@ These seven sections are required, under consistent `##` or `###` headings.
 ### Execution profile
 
 Recommended: install with `--execution-profiles low=MODEL,medium=MODEL,high=MODEL`, which writes the block below.
-When `.github/agentic-sdlc/config.json` sets `executionProfiles`, three more sections are required:
+When `.github/splice/config.json` sets `executionProfiles`, three more sections are required:
 
 | Section | Meaning |
 |---|---|
 | Tier | One of the configured tiers, for example `low` (wording, small changes), `medium` (features and fixes) or `high` (key decisions, hard problems). |
 | Model | Exactly the tier's model from the config. The Lead's `start` refuses to run on another model. |
-| Budget (AI credits) | A positive whole number, normally within the tier's configured range, sized from the recorded usage of comparable deliveries. PaceMate explains the figure, and any value outside the range, when proposing the contract; the rationale stays out of the contract. |
+| Budget (AI credits) | A positive whole number, normally within the tier's configured range, sized from the recorded usage of comparable deliveries. The Factory Assistant explains the figure, and any value outside the range, when proposing the contract; the rationale stays out of the contract. |
 
 The Lead tracks its spend from its Copilot session log. When it reaches the Budget, it pauses with its estimated
 completion and remaining credits; you decide whether to extend the Budget or stop, or the Assistant does within
@@ -101,7 +101,7 @@ Write the kind at the start of the Evaluator cell (`hard:`, `agentic:`, `human:`
 visible at a glance. The checker requires `human: @login` for human gates and otherwise treats the prefix as text.
 
 **Human gates name a GitHub account**, never a role: `human: @alice`. When the Lead reaches one, it pauses; the
-Project Assistant posts the question on the issue, mentioning @alice, so GitHub notifies her. The gate passes only
+Factory Assistant posts the question on the issue, mentioning @alice, so GitHub notifies her. The gate passes only
 when the proof links her own reply on the issue: `proof` refuses evidence that is not a comment by that account.
 When you are the named person and working with the Assistant, answer in its chat; it posts your answer as your
 comment (its `gh` runs as you). A role such as "product owner" is refused, because nothing could tell who that is.
@@ -218,7 +218,7 @@ issue, no PR.
 | AC-2 | required | human: @alice | report summary | question answered well enough to decide | comment link |
 
 The Lead records its verdicts with `lead.py proof --results FILE`, starting from the `proof_template` that
-`status` prints with each gate's exact criterion and subject (see the `sdlc-delivery-workflow` reference).
+`status` prints with each gate's exact criterion and subject (see the `splice-delivery-workflow` reference).
 
 ## Revision
 

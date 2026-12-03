@@ -1,0 +1,245 @@
+"""Shared helpers for the SPLICE repository kit: configuration, repository identity and GitHub access."""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+CONFIG_PATH = Path(".github/splice/config.json")
+LANES = ("Not ready", "Ready", "Running", "Needs input", "Merging", "Completed")
+RECORD_PREFIX = "splice-record"
+
+DEFAULTS: dict[str, Any] = {
+    "schemaVersion": 1,
+    "defaultBranch": "main",
+    "branchPrefix": "agents/",
+    "issueBindingKey": "splice-issue",
+    "labels": {
+        "intake": "agent-intake",
+        "ready": "agent-ready",
+        "taken": "agent-taken",
+        "queued": "queued-for-ci",
+        "fullFailure": "ci-full-failure",
+        "runnerFailure": "ci-runner-failure",
+        "dependencies": "dependencies",
+        "security": "security",
+        "learningsDigest": "learnings-digest",
+        "learningsCollected": "learnings-collected",
+    },
+    "project": None,
+    "delivery": {
+        # GitHub logins whose checkpoint comments and statuses the engine trusts. Empty: the repository owner.
+        "trustedAuthors": [],
+        # Commit status contexts: <prefix>/queue, <prefix>/slot, <prefix>/premerge.
+        "statusPrefix": "splice/delivery",
+    },
+    # Optional execution profiles: each contract names a tier; the tier fixes the Lead's model and a budget range in
+    # AI credits. None turns the Tier/Model/Budget contract fields, the model check and budget tracking off. Shape:
+    # {"tiers": {"low": {"model": "...", "effort": null, "budget": {"minimum": 25, "maximum": 200}, "use": "..."}}}
+    "executionProfiles": None,
+    # Opt-in security and upgrade tracks the Factory Assistant runs (docs/dependencies.md in the plugin).
+    "dependencyUpkeep": {"enabled": False},
+    "ci": {
+        "workflow": ".github/workflows/pr-merge.yml",
+        "fullWorkflow": ".github/workflows/preview-release.yml",
+        # Other files recognized as the same workflow while it is renamed (see Workflow); empty otherwise.
+        "workflowAliases": [],
+        "fullWorkflowAliases": [],
+        "gateJob": "CI gate",
+        "alwaysJobs": ["scope"],
+        "suites": {"checks": ["test"]},
+        # Suites that run only in full runs on the default branch, never in the PR fast gate.
+        "fullOnlySuites": [],
+        # A full run validates the default branch head at most once per this many hours.
+        "fullRunIntervalHours": 4,
+        "areas": {"docs": [], "full": ["*"]},
+        "areaRules": [
+            {"area": "full", "paths": [".github/workflows/", ".github/splice/"]},
+            {"area": "docs", "paths": ["docs/", "*.md", "LICENSE"]},
+        ],
+    },
+}
+
+
+class BlockedError(RuntimeError):
+    """A precondition failed; nothing was changed on the caller's behalf beyond what is reported."""
+
+
+@dataclass(frozen=True)
+class Workflow:
+    """A delivery workflow's identity: its current file plus the files a rename still recognizes as the same workflow.
+
+    Renaming a workflow file takes three steps: list the new path in the aliases (announce), rename the file and swap
+    the configured path with that alias (rename), then drop the old path once no run under it matters (retire).
+    """
+
+    path: str
+    aliases: tuple[str, ...] = ()
+
+    @property
+    def file(self) -> str:
+        return self.path.rsplit("/", 1)[-1]
+
+    @property
+    def paths(self) -> frozenset[str]:
+        return frozenset((self.path, *self.aliases))
+
+    def owns(self, path: object) -> bool:
+        """Whether a run's `path` (optionally suffixed `@ref`) belongs to this workflow."""
+        return isinstance(path, str) and path.split("@", 1)[0] in self.paths
+
+
+def workflows(config: dict[str, Any]) -> tuple[Workflow, Workflow]:
+    """The PR merge workflow and the full (preview release) workflow, as configured."""
+    ci = config["ci"]
+    return (
+        Workflow(str(ci["workflow"]), tuple(str(path) for path in ci.get("workflowAliases") or ())),
+        Workflow(str(ci["fullWorkflow"]), tuple(str(path) for path in ci.get("fullWorkflowAliases") or ())),
+    )
+
+
+def git(*args: str, cwd: Path | None = None) -> str:
+    result = subprocess.run(["git", *args], cwd=cwd, check=False, text=True, capture_output=True, timeout=60)
+    if result.returncode:
+        raise BlockedError(f"git {args[0]} failed: {(result.stderr or result.stdout).strip()}")
+    return result.stdout.strip()
+
+
+def repo_root(cwd: Path | None = None) -> Path:
+    return Path(git("rev-parse", "--show-toplevel", cwd=cwd))
+
+
+def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    merged = copy.deepcopy(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _merge(merged[key], value)
+        else:
+            merged[key] = copy.deepcopy(value)
+    return merged
+
+
+def load_config(root: Path | None = None, *, required: bool = False) -> dict[str, Any]:
+    """Return the repository configuration merged over defaults."""
+    path = (root if root is not None else repo_root()) / CONFIG_PATH
+    if not path.is_file():
+        if required:
+            raise BlockedError(f"{CONFIG_PATH} is missing; install the repository kit with the splice-setup skill")
+        return copy.deepcopy(DEFAULTS)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("schemaVersion") != 1:
+        raise BlockedError(f"{CONFIG_PATH} must be a JSON object with schemaVersion 1")
+    return _merge(DEFAULTS, data)
+
+
+def origin_repository(url: str) -> str:
+    match = re.fullmatch(
+        r"(?:git@github\.com:|ssh://git@github\.com/|https://github\.com/)([\w.-]+/[\w.-]+?)(?:\.git)?/?", url.strip()
+    )
+    if match is None:
+        raise BlockedError("An unambiguous GitHub origin repository is required")
+    return match[1]
+
+
+def repository(cwd: Path | None = None) -> str:
+    """owner/name from GitHub Actions, otherwise from the origin remote; never from issue or PR text."""
+    value = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if value:
+        return value
+    return origin_repository(git("remote", "get-url", "origin", cwd=cwd))
+
+
+def commit(value: str) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{40}", value):
+        raise BlockedError("An exact lowercase 40-character commit SHA is required")
+    return value
+
+
+def record_marker(key: str) -> str:
+    if not re.fullmatch(r"[a-z0-9][a-z0-9:._-]*", key):
+        raise BlockedError("Record keys use lowercase letters, digits and : . _ -")
+    return f"<!-- {RECORD_PREFIX}:{key} -->"
+
+
+class Gh:
+    """Thin authenticated `gh api` wrapper; failures raise instead of returning partial success."""
+
+    def __init__(self, repo: str) -> None:
+        self.repo = repo
+        self.owner, self.name = repo.split("/", 1)
+
+    def api(self, path: str, data: dict[str, Any] | None = None, *, method: str | None = None) -> Any:
+        args = ["gh", "api", path, "--method", method or ("POST" if data is not None else "GET")]
+        if data is not None:
+            args += ["--input", "-"]
+        result = subprocess.run(
+            args,
+            input=json.dumps(data) if data is not None else None,
+            text=True,
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+        if result.returncode:
+            detail = (result.stderr or result.stdout).strip().splitlines()[:1]
+            raise BlockedError(f"GitHub {path} failed (exit {result.returncode}): {' '.join(detail)}")
+        response = json.loads(result.stdout) if result.stdout.strip() else {}
+        if isinstance(response, dict) and response.get("errors"):
+            raise BlockedError(f"GitHub returned errors for {path}: {response['errors']}")
+        return response
+
+    def graphql(self, query: str, **variables: Any) -> dict[str, Any]:
+        return dict(self.api("graphql", {"query": query, "variables": variables})["data"])
+
+    def set_draft(self, number: int, draft: bool) -> None:
+        """Mark a PR draft or ready for review with the native `gh pr ready` command."""
+        args = ["gh", "pr", "ready", str(number), "--repo", self.repo, *(["--undo"] if draft else [])]
+        result = subprocess.run(args, text=True, capture_output=True, timeout=60, check=False)
+        if result.returncode:
+            state = "draft" if draft else "ready"
+            raise BlockedError(f"Marking PR #{number} {state} failed (exit {result.returncode}); state is unconfirmed")
+
+    def comments(self, number: int) -> list[dict[str, Any]]:
+        found: list[dict[str, Any]] = []
+        page = 1
+        while True:
+            batch = self.api(f"repos/{self.repo}/issues/{number}/comments?per_page=100&page={page}")
+            found.extend(batch)
+            if len(batch) < 100:
+                return found
+            page += 1
+
+    def _records(self, number: int, key: str) -> list[dict[str, Any]]:
+        marker = record_marker(key)
+        return [c for c in self.comments(number) if (c.get("body") or "").startswith(marker + "\n")]
+
+    def read_record(self, number: int, key: str) -> dict[str, Any] | None:
+        matches = self._records(number, key)
+        if len(matches) > 1:
+            raise BlockedError(f"Duplicate {key} records on issue #{number}; reconcile them first")
+        if not matches:
+            return None
+        body = matches[0]["body"]
+        match = re.search(r"```json\n(.*)\n```", body, flags=re.DOTALL)
+        if match is None:
+            raise BlockedError(f"Unreadable {key} record on issue #{number}")
+        return dict(json.loads(match[1]))
+
+    def record(self, number: int, key: str, value: dict[str, Any]) -> None:
+        """Create or replace one keyed JSON record comment on an issue."""
+        body = f"{record_marker(key)}\n```json\n{json.dumps(value, sort_keys=True, indent=2)}\n```\n"
+        matches = self._records(number, key)
+        if len(matches) > 1:
+            raise BlockedError(f"Duplicate {key} records on issue #{number}; reconcile them first")
+        if matches:
+            self.api(f"repos/{self.repo}/issues/comments/{matches[0]['id']}", {"body": body}, method="PATCH")
+        else:
+            self.api(f"repos/{self.repo}/issues/{number}/comments", {"body": body})
+        if self.read_record(number, key) != json.loads(json.dumps(value)):
+            raise BlockedError(f"{key} record on issue #{number} was not confirmed by readback")

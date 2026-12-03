@@ -1,7 +1,7 @@
 ---
 marp: true
-title: PaceMate
-description: Review proofs, not code.
+title: SPLICE
+description: A supervised software factory. Review proofs, not code.
 paginate: true
 size: 16:9
 style: |
@@ -43,13 +43,6 @@ style: |
   .board span.ok { background: #eef7ee; border-color: #3c8d40; }
   .board small { display: block; color: #7a8396; font-size: 14px; margin-top: 2px; }
   pre { font-size: 21px; line-height: 1.35; }
-  .pace { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 14px; }
-  .pace div { background: #f3f7ff; border-top: 6px solid #3b6fd8; border-radius: 10px; padding: 12px 16px; font-size: 19px; color: #3a4252; }
-  .pace b { display: block; font-size: 64px; line-height: 1; color: #3b6fd8; }
-  .pace strong { display: block; font-size: 23px; color: #1d2433; margin: 4px 0 8px; }
-  .pace em { display: block; font-style: normal; color: #1d2433; margin-top: 8px; border-top: 1px solid #c9d5f2; padding-top: 8px; }
-  .lockup { font-size: 30px; letter-spacing: 0.04em; color: #dfe7fb; }
-  .lockup b { color: #ffffff; font-size: 40px; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin: 10px 0 22px; }
   .two div { background: #fff4d6; border-left: 6px solid #c99a1a; border-radius: 10px; padding: 14px 22px; font-size: 21px; }
   .two strong { display: block; font-size: 28px; color: #1d2433; margin-bottom: 6px; }
@@ -112,90 +105,6 @@ Agents deliver your backlog in parallel and splice each proven change into `main
 
 ---
 
-<!-- _class: lead -->
-<!-- _paginate: false -->
-
-# PaceMate
-
-## Review proofs, not code.
-
-<p class="lockup">Built on <b>P</b>arallel · <b>A</b>utonomous · <b>C</b>ontract-bound · <b>E</b>vidence-gated</p>
-
-Agent-driven projects at pace, without the debt. Built on top of GitHub Copilot and GitHub.
-
----
-
-<p class="kicker">PACE</p>
-
-## Four properties that let agent work scale
-
-<div class="pace">
-<div><b>P</b><strong>Parallel</strong>One Lead per piece of work, each in its own chat and workspace, many at once.<em>Throughput grows with the work, not with your attention.</em></div>
-<div><b>A</b><strong>Autonomous</strong>Inside its contract a Lead decides, builds, retries and fixes on its own.<em>No babysitting: you're not asked what the contract already answers.</em></div>
-<div><b>C</b><strong>Contract-bound</strong>Scope, boundaries and "done" are agreed up front. At the edge, the Lead stops and asks.<em>Autonomy never drifts past what you approved.</em></div>
-<div><b>E</b><strong>Evidence-gated</strong>Nothing is accepted without proof against the agreed gates, checked independently.<em>You review proofs, not code. No slop, no debt.</em></div>
-</div>
-
----
-
-<p class="kicker">Your role</p>
-
-## Two moments of your time per piece of work
-
-<div class="two">
-<div><strong>1 · Approve the contract</strong>What gets done, why, its boundaries, and the gates that define done: tests, independent reviews, your sign-off. Then say go.</div>
-<div><strong>2 · Review the proof</strong>Each result comes back with evidence per criterion: passing checks, review verdicts, the merged change. Not a narrative to trust.</div>
-</div>
-
-<div class="why">
-
-**In between, you're pulled in only when it matters**: a decision outside the contract, a boundary that needs to move, or the contract itself needing a change. A waiting Lead shows as **`INPUT #N`** in your chat list, so you see exactly who needs you.
-
-</div>
-
----
-
-<p class="kicker">Self-improving</p>
-
-<style scoped>img[alt~="diagram"] { max-height: 150px; } .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 6px 0 16px; } .three div { background: #f4f6fb; border-radius: 10px; padding: 10px 14px; font-size: 17.5px; color: #3a4252; } .three strong { display: block; font-size: 21px; color: #1d2433; margin-bottom: 4px; }</style>
-
-## It measures itself and gets better with every delivery
-
-![diagram](deck/diagrams/12-loop.svg)
-
-<div class="three">
-<div><strong>Measured</strong>Every delivery records AI credits, model calls, active and elapsed time, rework cycles and budget pauses, mirrored to the board.</div>
-<div><strong>Learned</strong>Every closure records what cost time or went wrong, with evidence and a proposed fix owned by a skill, instruction, CLI command, test or workflow.</div>
-<div><strong>Improved</strong>The fixes you choose ship as ordinary contracts: sharper skills, new skills, clearer CLI messages, new checks. Budgets calibrate from recorded usage.</div>
-</div>
-
-<div class="why">
-
-**Why it matters**: the process adapts to your work instead of staying as configured on day one. It gets cheaper and more reliable with use, and you decide every change. Most recent refinements of this process came out of this loop.
-
-</div>
-
----
-
-<p class="kicker">Not just code</p>
-
-## Any complex project that lives in files
-
-<div class="uses">
-<div><strong>Software</strong>Features, fixes, refactors. Gates: tests, CI, independent review.</div>
-<div><strong>Whitepaper</strong>Research questions in parallel, then drafting. Gates: cited sources, coverage review, your sign-off.</div>
-<div><strong>Proposal or deck</strong>Sections owned by separate Leads. Gates: links, rendering, reviewer rubric.</div>
-<div><strong>Investigation</strong>Evidence-only work: findings and a verdict, no change merged.</div>
-</div>
-
-<div class="why">
-
-**Why it matters**: the same discipline (agreed outcome, independent proof, one owner per piece) works wherever the output is versioned files. Software usually joins in quickly; the method doesn't depend on it.
-
-</div>
-
----
-
 <p class="kicker">The problem</p>
 
 ## Agents produce fast. Trusting what they produce is still on you.
@@ -229,7 +138,7 @@ Agent-driven projects at pace, without the debt. Built on top of GitHub Copilot 
 
 <p class="kicker">The promise</p>
 
-## Talk to one assistant. Get merged, verified outcomes.
+## Talk to one Factory Assistant. Get proven, merged outcomes.
 
 ![diagram](deck/diagrams/01-idea.svg)
 
@@ -244,12 +153,29 @@ Agent-driven projects at pace, without the debt. Built on top of GitHub Copilot 
 
 ---
 
+<p class="kicker">Your role</p>
+
+## Two moments of your time per piece of work
+
+<div class="two">
+<div><strong>1 · Approve the contract</strong>What gets done, why, its boundaries, and the gates that define done: tests, independent reviews, your sign-off. Then say go.</div>
+<div><strong>2 · Review the proof</strong>Each result comes back with evidence per criterion: passing checks, review verdicts, the merged change. Not a narrative to trust.</div>
+</div>
+
+<div class="why">
+
+**In between, you're pulled in only when it matters**: a decision outside the contract, a boundary that needs to move, or the contract itself needing a change. A waiting Lead shows as **`INPUT #N`** in your chat list, so you see exactly who needs you.
+
+</div>
+
+---
+
 <p class="kicker">At a glance</p>
 
 ## What you get
 
 <div class="stats">
-<div><b>1</b>assistant to talk to, always available</div>
+<div><b>1</b>Factory Assistant to talk to, always available</div>
 <div><b>1</b>Lead per issue, as many in parallel as you need</div>
 <div><b>6</b>lanes on one board show where everything stands</div>
 <div><b>3</b>kinds of gates define done: hard, agentic, human</div>
@@ -259,7 +185,7 @@ Agent-driven projects at pace, without the debt. Built on top of GitHub Copilot 
 
 ---
 
-<p class="kicker">The promise</p>
+<p class="kicker">The stack</p>
 
 ## Built on GitHub Copilot and GitHub. Nothing new to run.
 
@@ -276,31 +202,16 @@ Agent-driven projects at pace, without the debt. Built on top of GitHub Copilot 
 
 ---
 
-<p class="kicker">Principles</p>
+<p class="kicker">The factory floor</p>
 
-## Six rules, each one protecting you
-
-| Principle | Why you care |
-|---|---|
-| **GitHub is the record** | Work survives closed chats, context limits and restarts. Anyone can see it. |
-| **One owner per issue** | Clear accountability. No two agents editing the same thing. |
-| **You stay in control** | Nothing starts without your go. Decisions come to you; nothing approves or answers on your behalf. |
-| **Done is gated** | "Finished" means proven. You stop re-checking agent claims. |
-| **GitHub enforces integration** | `main` stays green because a required check guards it, not good intentions. |
-| **Evidence over narrative** | You get links to proof, not confident summaries. |
-
----
-
-<p class="kicker">Principles</p>
-
-## An assistant that always listens. Leads that own the outcome.
+## A Factory Assistant that always listens. Leads that own the outcome.
 
 ![diagram](deck/diagrams/03-roles.svg)
 
 <div class="why">
 
 **Why it matters**
-- PaceMate runs **no background sub-agents**, so it is never stuck while you wait. You can steer it at any moment.
+- The Factory Assistant runs **no background sub-agents**, so it is never stuck while you wait. You can steer it at any moment.
 - Each Lead **owns one issue end to end**: nothing gets lost between hand-offs, and you know who to ask.
 - Each role is **a few lines of skill plus a CLI**: the rules live in code, not in long prompts.
 
@@ -308,32 +219,9 @@ Agent-driven projects at pace, without the debt. Built on top of GitHub Copilot 
 
 ---
 
-<style scoped>img[alt~="diagram"] { max-height: 120px; } table { font-size: 20px; } .why { font-size: 20px; }</style>
-
-<p class="kicker">Principles</p>
-
-## The PaceMate CLI: hard gates for agents too
-
-![diagram](deck/diagrams/11-commands.svg)
-
-| Command | Refuses unless |
-|---|---|
-| `approve` | The contract is valid and your approval of its exact revision is recorded |
-| `start` | This chat was dispatched for this issue, in its bound worktree |
-| `queue` | The head is clean and every required criterion has current passing proof |
-| `merge` (code) | CI is green on the exact head with current `main` merged in, and premerge passes |
-
-<div class="why">
-
-**Why it matters**: agents drift from long instructions. Here every step is a PaceMate CLI command that **checks before it acts**, so the process holds even when an agent does not, and you can always ask `status` what is allowed next.
-
-</div>
-
----
-
 <style scoped>img[alt~="diagram"] { max-height: 110px; }</style>
 
-<p class="kicker">Process</p>
+<p class="kicker">The line</p>
 
 ## From request to done, in five stages
 
@@ -341,15 +229,113 @@ Agent-driven projects at pace, without the debt. Built on top of GitHub Copilot 
 
 | Stage | Who | What happens |
 |---|---|---|
-| **Contract** | PaceMate + you | Framed, written as an issue contract, validated; your approval recorded on its exact revision |
-| **Dispatch** | PaceMate, on your go | Reserved; a Lead starts in its own chat and worktree, bound to the issue |
+| **Contract** | Factory Assistant + you | Framed, written as an issue contract, validated; your approval recorded on its exact revision |
+| **Dispatch** | Factory Assistant, on your go | Reserved; a Lead starts in its own chat and worktree, bound to the issue |
 | **Build** | Lead | Implements, then records proof of every required criterion |
-| **Integrate** | Code | Queue step: one PR in CI, premerge against current `main`, merge |
+| **Splice** | Code | Single CI lane: one PR in CI at a time, premerge against current `main`, merge |
 | **Done** | Code + Lead | Issue closed; the Lead records learnings and report, renames its chat `DONE #N`; it's archived |
 
 ---
 
-<p class="kicker">Process</p>
+<p class="kicker">The line</p>
+
+## Your board: everything in flight, at a glance
+
+<div class="board">
+<div><b>Not ready</b><span>#47 Dark mode<small>needs details</small></span></div>
+<div><b>Ready</b><span>#42 CSV button<small>waits for #41</small></span></div>
+<div><b>Running</b><span>#45 Settings page</span><span>#48 Audit log</span></div>
+<div><b>Needs input</b><span class="you">#46 Pricing copy<small>waiting on you</small></span></div>
+<div><b>Merging</b><span>#41 Export service<small>in CI</small></span><span>#49 Docs<small>queued</small></span></div>
+<div><b>Completed</b><span class="ok">#39 Login fix</span><span class="ok">#40 Timeouts</span></div>
+</div>
+
+<div class="why">
+
+**Why it matters**
+- One GitHub Project board answers **"what's happening?"** without asking anyone.
+- **Needs input** is your to-do list; everything else is moving without you.
+- Lanes change **only through the SPLICE CLI**, which checks the facts first. Nobody edits the board by hand.
+
+</div>
+
+---
+
+<p class="kicker">S · Supervised</p>
+
+<style scoped>table { font-size: 21px; }</style>
+
+## Nothing starts without your go
+
+| Rule | What it prevents |
+|---|---|
+| **Approve ≠ start.** Approval says the contract is right; your **go** per issue says spend agent time on it now | A backlog you approved launching all at once; parallel cost you didn't choose |
+| **Re-discussing an issue pauses it first.** The Lead pauses, or the dispatch is held, until you confirm | A Lead building on a premise you're questioning |
+| **Questions aren't decisions.** Thinking aloud gets answers, never actions | Work triggered by a passing thought |
+| **Reports are tracked.** Every pause and completion is flagged until the Lead's report is recorded | Outcomes lost in a chat you never opened |
+
+<div class="why">
+
+**Why it matters**: a fast assistant is only useful if it never **runs ahead of you**. You can approve a backlog, think out loud, change your mind (`shelve`), and still decide exactly what runs. Only urgent, pre-reviewed fixes (a broken `main`, an actively exploited vulnerability) start on pickup, and you're told each time.
+
+</div>
+
+---
+
+<p class="kicker">S · Supervised</p>
+
+<style scoped>img[alt~="diagram"] { max-height: 130px; } blockquote { font-size: 18px; } .why { font-size: 19px; }</style>
+
+## Autonomous inside the contract. You at its edge.
+
+![diagram](deck/diagrams/09-input.svg)
+
+<div class="cols">
+<div>
+
+**A decision, as it reaches you**
+
+> **CSV export p95 is 40 s; the gateway times out at 30 s.**
+> **A. Stream the response**: first byte under 1 s, constant memory; one endpoint changes.
+> **B. Async job + emailed link**: no size limit; adds a job queue, file storage and email.
+> **Recommend A**: covers 99% of current exports (up to 1M rows) within the timeout; B only if larger reports appear.
+
+</div>
+<div class="why">
+
+**Why it matters**
+- Inside its contract a Lead **decides and persists on its own**; at the edge it **stops and asks**, never guesses to keep moving.
+- Questions come to the **Factory Assistant**, with the Lead's full context: it answers **within the authority you delegated**, or brings you options and a recommendation (left).
+- **Budget reached** is an edge too: the Lead pauses with progress and an estimate; extend or stop.
+
+</div>
+</div>
+
+---
+
+<p class="kicker">S · Supervised</p>
+
+<style scoped>table { font-size: 21px; } td:first-child { width: 36%; }</style>
+
+## You choose what the Factory Assistant may decide for you
+
+By default, every question a Lead can't settle within its contract comes to you. You can hand some of those decisions to the Factory Assistant with one chat message that names the scope.
+
+| Your message to the Assistant | The Assistant then decides | Still yours |
+|---|---|---|
+| *(none)* | Nothing alone: it brings you each question with options and a recommendation | Everything |
+| "Decide technical choices for issues under #40." | Technical questions inside those contracts | Scope, product behavior, new work |
+| "Approve dependency upgrades, and extend budgets by up to 50%." | Those approvals and budget extensions | Everything else |
+
+<div class="why">
+
+**Why it matters**: you stop being the bottleneck without losing control. Each decision the Assistant makes this way is recorded with a link to your message, and reported in its next reply. Starting new work, and changing scope, product intent, safety or real data, always need your explicit say.
+
+</div>
+
+---
+
+<p class="kicker">C · Contract-bound</p>
 
 ## Every change starts as a contract
 
@@ -388,29 +374,7 @@ AC-3 | required | human: @alice
 
 ---
 
-<p class="kicker">Process</p>
-
-<style scoped>img[alt~="diagram"] { max-height: 190px; } table { font-size: 20px; }</style>
-
-## Done means proven, not claimed
-
-![diagram](deck/diagrams/05-gates.svg)
-
-| Gate | Decided by | Example |
-|---|---|---|
-| **Hard** | A deterministic local tool | New tests fail before the change and pass after |
-| **Agentic** | An independent reviewer with a fixed rubric | "No unresolved correctness finding in the diff" |
-| **Human** | A named GitHub account, by its own comment | `human: @alice` approves the column names |
-
-<div class="why">
-
-**Why it matters**: agents tend to report success early. `queue` **refuses until every required criterion is proven**, review is never done by the builder, and **you weigh in only where the judgment is yours**. CI, premerge and merge are added by code on every change.
-
-</div>
-
----
-
-<p class="kicker">Example contract · research</p>
+<p class="kicker">C · Example contract · research</p>
 
 <style scoped>
   section { padding: 30px 56px 26px; }
@@ -456,7 +420,7 @@ AC-3 | required | human: @alice
 
 ---
 
-<p class="kicker">Example contract · spec delivery</p>
+<p class="kicker">C · Example contract · delivery</p>
 
 <style scoped>
   section { padding: 30px 56px 26px; }
@@ -501,106 +465,93 @@ AC-3 | required | human: @alice
 <p class="caption">Same template, checked by <code>validate</code> before you approve. Research leans on <span class="soft">agentic</span> and <span class="soft">human</span> gates; delivery leans on <span class="hard">hard</span> gates. One criterion can have several gates (AC-2 in #57).</p>
 
 ---
+<p class="kicker">C · Contract-bound</p>
 
-<p class="kicker">Process</p>
+<style scoped>table { font-size: 21px; } .why { font-size: 20px; }</style>
 
-## Your board: everything in flight, at a glance
+## The right model and budget for each contract
 
-<div class="board">
-<div><b>Not ready</b><span>#47 Dark mode<small>needs details</small></span></div>
-<div><b>Ready</b><span>#42 CSV button<small>waits for #41</small></span></div>
-<div><b>Running</b><span>#45 Settings page</span><span>#48 Audit log</span></div>
-<div><b>Needs input</b><span class="you">#46 Pricing copy<small>waiting on you</small></span></div>
-<div><b>Verifying</b><span>#41 Export service<small>in CI</small></span><span>#49 Docs<small>queued</small></span></div>
-<div><b>Completed</b><span class="ok">#39 Login fix</span><span class="ok">#40 Timeouts</span></div>
-</div>
+| Tier | For | Model | Budget range (AI credits) |
+|---|---|---|---|
+| **low** | Wording, guidance and small changes | Your fast model | 25 – 200 |
+| **medium** | Features and fixes, the usual default | Your default model | 150 – 800 |
+| **high** | Key decisions and hard problems | Your strongest model, high effort | 250 – 3,500 |
 
 <div class="why">
 
 **Why it matters**
-- One GitHub Project board answers **"what's happening?"** without asking anyone.
-- **Needs input** is your to-do list; everything else is moving without you.
-- Lanes change **only through the PaceMate CLI**, which checks the facts first. Nobody edits the board by hand.
+- The Factory Assistant proposes **tier and budget per contract**, sized from comparable deliveries, and explains the figure; you approve them with the contract.
+- `start` **refuses to run a Lead on another model** than its contract names.
+- At its budget a Lead **pauses with progress and an estimate**: you extend or stop, or the Assistant does within the authority you delegated.
+- Every closure **records usage** (credits, model calls, time, rework), mirrored to the board, so budgets calibrate over time.
 
 </div>
 
 ---
 
-<p class="kicker">Process</p>
+<p class="kicker">E · Evidence-gated</p>
 
-<style scoped>img[alt~="diagram"] { max-height: 130px; } blockquote { font-size: 18px; } .why { font-size: 19px; }</style>
+<style scoped>img[alt~="diagram"] { max-height: 190px; } table { font-size: 20px; }</style>
 
-## Autonomous inside the contract. You at its edge.
+## Done means proven, not claimed
 
-![diagram](deck/diagrams/09-input.svg)
+![diagram](deck/diagrams/05-gates.svg)
 
-<div class="cols">
-<div>
-
-**A decision, as it reaches you**
-
-> **CSV export p95 is 40 s; the gateway times out at 30 s.**
-> **A. Stream the response**: first byte under 1 s, constant memory; one endpoint changes.
-> **B. Async job + emailed link**: no size limit; adds a job queue, file storage and email.
-> **Recommend A**: covers 99% of current exports (up to 1M rows) within the timeout; B only if larger reports appear.
-
-</div>
-<div class="why">
-
-**Why it matters**
-- Inside its contract a Lead **decides and persists on its own**; at the edge it **stops and asks**, never guesses to keep moving.
-- Questions come to **PaceMate**, with the Lead's full context: it answers **within the authority you delegated**, or brings you options and a recommendation (left).
-- **Budget reached** is an edge too: the Lead pauses with progress and an estimate; extend or stop.
-
-</div>
-</div>
-
----
-
-<p class="kicker">Process</p>
-
-<style scoped>table { font-size: 21px; } td:first-child { width: 36%; }</style>
-
-## You choose what PaceMate may decide for you
-
-By default, every question a Lead can't settle within its contract comes to you. You can hand some of those decisions to PaceMate with one chat message that names the scope.
-
-| Your message to PaceMate | PaceMate then decides | Still yours |
+| Gate | Decided by | Example |
 |---|---|---|
-| *(none)* | Nothing alone: it brings you each question with options and a recommendation | Everything |
-| "Decide technical choices for issues under #40." | Technical questions inside those contracts | Scope, product behavior, new work |
-| "Approve dependency upgrades, and extend budgets by up to 50%." | Those approvals and budget extensions | Everything else |
+| **Hard** | A deterministic local tool | New tests fail before the change and pass after |
+| **Agentic** | An independent reviewer with a fixed rubric | "No unresolved correctness finding in the diff" |
+| **Human** | A named GitHub account, by its own comment | `human: @alice` approves the column names |
 
 <div class="why">
 
-**Why it matters**: you stop being the bottleneck without losing control. Each decision PaceMate makes this way is recorded with a link to your message, and reported in its next reply. Starting new work, and changing scope, product intent, safety or real data, always need your explicit say.
+**Why it matters**: agents tend to report success early. `queue` **refuses until every required criterion is proven**, review is never done by the builder, and **you weigh in only where the judgment is yours**. CI, premerge and merge are added by code on every change.
 
 </div>
 
 ---
 
-<p class="kicker">Process</p>
+<style scoped>img[alt~="diagram"] { max-height: 120px; } table { font-size: 20px; } .why { font-size: 20px; }</style>
 
-<style scoped>table { font-size: 21px; }</style>
+<p class="kicker">E · Evidence-gated</p>
 
-## Nothing starts without your go
+## The SPLICE CLI: hard gates for agents too
 
-| Rule | What it prevents |
+![diagram](deck/diagrams/11-commands.svg)
+
+| Command | Refuses unless |
 |---|---|
-| **Approve ≠ start.** Approval says the contract is right; your **go** per issue says spend agent time on it now | A backlog you approved launching all at once; parallel cost you didn't choose |
-| **Re-discussing an issue pauses it first.** The Lead pauses, or the dispatch is held, until you confirm | A Lead building on a premise you're questioning |
-| **Questions aren't decisions.** Thinking aloud gets answers, never actions | Work triggered by a passing thought |
-| **Reports are tracked.** Every pause and completion is flagged until the Lead's report is recorded | Outcomes lost in a chat you never opened |
+| `approve` | The contract is valid and your approval of its exact revision is recorded |
+| `start` | This chat was dispatched for this issue, in its bound worktree |
+| `queue` | The head is clean and every required criterion has current passing proof |
+| `merge` (code) | CI is green on the exact head with current `main` merged in, and premerge passes |
 
 <div class="why">
 
-**Why it matters**: a fast assistant is only useful if it never **runs ahead of you**. You can approve a backlog, think out loud, change your mind (`shelve`), and still decide exactly what runs. Only urgent, pre-reviewed fixes (a broken `main`, an actively exploited vulnerability) start on pickup, and you're told each time.
+**Why it matters**: agents drift from long instructions. Here every step is a SPLICE CLI command that **checks before it acts**, so the process holds even when an agent does not, and you can always ask `status` what is allowed next.
 
 </div>
 
 ---
 
-<p class="kicker">Process</p>
+<p class="kicker">P · I · Parallel and isolated</p>
+
+## More throughput, without collisions
+
+![diagram](deck/diagrams/08-parallel.svg)
+
+<div class="why">
+
+**Why it matters**
+- Each Lead works in **its own worktree and branch**, so parallel changes never overwrite each other.
+- **Dependencies are respected**: #42 starts only once #41 is merged.
+- You are **interrupted only for real decisions**, and they reach you through the Factory Assistant.
+
+</div>
+
+---
+
+<p class="kicker">The splice</p>
 
 <style scoped>img[alt~="diagram"] { max-height: 230px; } .why { font-size: 20px; }</style>
 
@@ -621,7 +572,7 @@ By default, every question a Lead can't settle within its contract comes to you.
 
 ---
 
-<p class="kicker">Process</p>
+<p class="kicker">The splice</p>
 
 <style scoped>table { font-size: 20px; } .why { font-size: 20px; }</style>
 
@@ -636,13 +587,37 @@ By default, every question a Lead can't settle within its contract comes to you.
 
 <div class="why">
 
-**Why not GitHub's merge queue?** It exists only for organization repositories, and private ones need Enterprise Cloud. **This queue works on any repository**, including personal private ones, with labels and drafts you already have.
+**On GitHub Enterprise Cloud?** GitHub's merge queue gives the same guarantee server-side, for organization repositories: public on any plan, private on Enterprise Cloud. The single CI lane is for **every other repository**, including personal private ones, with nothing extra to run. Handing the lane to merge queue where available is planned ([#1](https://github.com/agdelarue/splice/issues/1)).
 
 </div>
 
 ---
 
-<p class="kicker">Process</p>
+<p class="kicker">L · Learning</p>
+
+<style scoped>img[alt~="diagram"] { max-height: 150px; } .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 6px 0 16px; } .three div { background: #f4f6fb; border-radius: 10px; padding: 10px 14px; font-size: 17.5px; color: #3a4252; } .three strong { display: block; font-size: 21px; color: #1d2433; margin-bottom: 4px; }</style>
+
+## It measures itself and gets better with every delivery
+
+![diagram](deck/diagrams/12-loop.svg)
+
+<div class="three">
+<div><strong>Measured</strong>Every delivery records AI credits, model calls, active and elapsed time, rework cycles and budget pauses, mirrored to the board.</div>
+<div><strong>Learned</strong>Every closure records what cost time or went wrong, with evidence and a proposed fix owned by a skill, instruction, CLI command, test or workflow.</div>
+<div><strong>Improved</strong>The fixes you choose ship as ordinary contracts: sharper skills, new skills, clearer CLI messages, new checks. Budgets calibrate from recorded usage.</div>
+</div>
+
+<div class="why">
+
+**Why it matters**: the process adapts to your work instead of staying as configured on day one. It gets cheaper and more reliable with use, and you decide every change.
+
+</div>
+
+---
+
+<p class="kicker">Upkeep</p>
+
+<style scoped>img[alt~="diagram"] { max-height: 140px; } .why { font-size: 19.5px; }</style>
 
 ## A repository that maintains itself
 
@@ -679,20 +654,55 @@ By default, every question a Lead can't settle within its contract comes to you.
 
 ---
 
-<p class="kicker">In action</p>
+<p class="kicker">Beyond software</p>
 
-## More throughput, without collisions
+## Software first, and any project that lives in files
 
-![diagram](deck/diagrams/08-parallel.svg)
+<div class="uses">
+<div><strong>Software</strong>Features, fixes, refactors. Gates: tests, CI, independent review.</div>
+<div><strong>Whitepaper</strong>Research questions in parallel, then drafting. Gates: cited sources, coverage review, your sign-off.</div>
+<div><strong>Proposal or deck</strong>Sections owned by separate Leads. Gates: links, rendering, reviewer rubric.</div>
+<div><strong>Investigation</strong>Evidence-only work: findings and a verdict, no change merged.</div>
+</div>
 
 <div class="why">
 
-**Why it matters**
-- Each Lead works in **its own worktree and branch**, so parallel changes never overwrite each other.
-- **Dependencies are respected**: #42 starts only once #41 is merged.
-- You are **interrupted only for real decisions**, and they reach you through PaceMate.
+**Why it matters**: software is the factory's main line, but the discipline (agreed outcome, independent proof, one owner per piece) works wherever the output is versioned files. Evidence-only work ends in a recorded verdict instead of a pull request.
 
 </div>
+
+---
+
+<p class="kicker">Principles</p>
+
+<style scoped>table { font-size: 21px; } td:nth-child(2) { white-space: nowrap; text-align: center; font-weight: 700; color: #3b6fd8; }</style>
+
+## Seven rules, each one protecting you
+
+| Principle | | Why you care |
+|---|---|---|
+| **GitHub is the record** | C | Work survives closed chats, context limits and restarts. Anyone can see it. |
+| **One owner per issue** | P · I | Clear accountability. No two agents editing the same thing. |
+| **You stay in control** | S | Nothing starts without your go. Decisions come to you; nothing approves or answers on your behalf. |
+| **Done is gated** | E | "Finished" means proven. You stop re-checking agent claims. |
+| **GitHub enforces integration** | E | `main` stays green because a required check guards it, not good intentions. |
+| **Evidence over narrative** | E | You get links to proof, not confident summaries. |
+| **The process improves itself** | L | Every closure teaches the factory; you choose which fixes ship. |
+
+---
+<p class="kicker">Limits</p>
+
+<style scoped>table { font-size: 21px; } td:first-child { width: 30%; }</style>
+
+## What SPLICE does not do
+
+| It does not | Instead |
+|---|---|
+| **Launch work unattended** | Leads start only on your go, from the Factory Assistant's chat. There is no scheduler. |
+| **Run a server-side queue** | The CI lane advances on the next CLI command or a Lead's `watch`; with no command running, queued work waits. |
+| **Sandbox agents** | The CLIs keep agents consistent; GitHub rulesets, required checks and native permissions enforce integration. |
+| **Provide test environments** | Give Leads a repository command for per-issue services; each issue's must be isolated. |
+| **Account beyond the harness** | Usage comes from the Copilot session log; when it can't be read, usage is recorded as partial, never guessed. |
 
 ---
 
@@ -700,8 +710,8 @@ By default, every question a Lead can't settle within its contract comes to you.
 
 ## Running on your repository in minutes
 
-1. **Install the plugin**: *Chat: Install Plugin from Source* → `agdelarue/pacemate`
-2. **Set up your repository**: ask PaceMate *"Set up PACE delivery in this repository."* Every step is previewed before anything changes.
+1. **Install the plugin**: *Chat: Install Plugin from Source* → `agdelarue/splice`
+2. **Set up your repository**: choose the **Factory Assistant** and say *"Set up SPLICE in this repository."* Every step is previewed before anything changes.
 3. **Ask for your first change**: approve the contract, say go, follow the Lead link, read the report.
 
 <div class="why">
@@ -711,15 +721,17 @@ By default, every question a Lead can't settle within its contract comes to you.
 </div>
 
 ---
-
 <!-- _class: lead -->
 
-## PaceMate, in one sentence
+<style scoped>h1 { font-size: 40px; line-height: 1.25; } li { font-size: 24px; }</style>
 
-# You approve contracts and review proofs. Agents deliver in parallel, autonomously, within the bounds you set.
+## SPLICE, in one sentence
 
+# You approve contracts and review proofs. Agents deliver in parallel and splice proven work into `main`.
+
+- **S**upervised: nothing starts without your go
 - **P**arallel: more done at once
-- **A**utonomous: no babysitting
+- **L**earning: better with every delivery, and you choose the fixes
+- **I**solated: one chat, worktree and branch per issue
 - **C**ontract-bound: never past what you approved
 - **E**vidence-gated: proof with every result, no slop, no debt
-- And it **learns from every delivery**: measured, improved, with you choosing the fixes

@@ -30,8 +30,8 @@ def test_apply_installs_rendered_kit_and_is_idempotent(repo: Path, capsys: pytes
     (repo / "Makefile").write_text("test:\n\techo ok\n")
     records = run(repo, capsys, "--apply")
     assert records[-1]["tests"] == "make"
-    kit = repo / ".github/agentic-sdlc"
-    assert os.access(kit / "scripts/sdlc_ci.py", os.X_OK)
+    kit = repo / ".github/splice"
+    assert os.access(kit / "scripts/splice_ci.py", os.X_OK)
     assert os.access(kit / "hooks/post-checkout", os.X_OK)
     assert (kit / "VERSION").read_text().strip() == json.loads((install.PLUGIN_ROOT / "plugin.json").read_text())[
         "version"
@@ -43,8 +43,8 @@ def test_apply_installs_rendered_kit_and_is_idempotent(repo: Path, capsys: pytes
     work = (repo / ".github/ISSUE_TEMPLATE/work.yml").read_text()
     assert "value: main" in work
     settings = json.loads((repo / ".github/copilot/settings.json").read_text())
-    assert settings["enabledPlugins"] == {"agentic-sdlc@agentic-sdlc": True}
-    assert "<!-- agentic-sdlc:begin" in (repo / ".github/copilot-instructions.md").read_text()
+    assert settings["enabledPlugins"] == {"splice@splice": True}
+    assert "<!-- splice:begin" in (repo / ".github/copilot-instructions.md").read_text()
 
     again = run(repo, capsys, "--apply")
     assert {r["action"] for r in again if "path" in r} <= {"unchanged", "keep"}
@@ -59,22 +59,22 @@ def test_existing_files_are_kept_and_instructions_block_upserted(
     (repo / ".github/copilot-instructions.md").write_text("# House rules\n\nBe kind.\n")
     records = run(repo, capsys, "--apply")
     ci = next(r for r in records if r.get("path") == ".github/workflows/pr-merge.yml")
-    assert ci["action"] == "keep" and "the agentic-sdlc CI gate job" in ci["note"]
+    assert ci["action"] == "keep" and "the SPLICE CI gate job" in ci["note"]
     assert (workflows / "pr-merge.yml").read_text() == "name: Existing\n"
     text = (repo / ".github/copilot-instructions.md").read_text()
-    assert text.startswith("# House rules\n\nBe kind.\n\n<!-- agentic-sdlc:begin")
-    assert text.endswith("<!-- agentic-sdlc:end -->\n")
+    assert text.startswith("# House rules\n\nBe kind.\n\n<!-- splice:begin")
+    assert text.endswith("<!-- splice:end -->\n")
     # A changed managed block is replaced in place, keeping surrounding content.
-    edited = text.replace("## Agentic Delivery", "## Old heading") + "\nAfter.\n"
+    edited = text.replace("## SPLICE Delivery", "## Old heading") + "\nAfter.\n"
     (repo / ".github/copilot-instructions.md").write_text(edited)
     run(repo, capsys, "--apply")
     final = (repo / ".github/copilot-instructions.md").read_text()
-    assert "## Agentic Delivery" in final and "Old heading" not in final and final.endswith("\nAfter.\n")
+    assert "## SPLICE Delivery" in final and "Old heading" not in final and final.endswith("\nAfter.\n")
 
 
 def test_unbalanced_block_is_refused() -> None:
     with pytest.raises(install.InstallError):
-        install.upsert_block("<!-- agentic-sdlc:begin x -->\nno end\n", "block")
+        install.upsert_block("<!-- splice:begin x -->\nno end\n", "block")
 
 
 @pytest.mark.parametrize(
@@ -177,7 +177,7 @@ def test_missing_tracked_hook_reports_once_and_succeeds(repo: Path, capsys: pyte
     tracked.unlink()
     result = checkout(repo, "-b", "plain")
     assert result.returncode == 0
-    notices = [line for line in result.stderr.splitlines() if line.startswith("agentic-sdlc:")]
+    notices = [line for line in result.stderr.splitlines() if line.startswith("splice:")]
     assert len(notices) == 1 and str(tracked) in notices[0] and "install.py files" in notices[0]
     # An earlier hook still runs, and its status is the checkout's.
     legacy = repo / ".git/hooks/post-checkout.legacy"
@@ -209,7 +209,7 @@ def test_hook_runs_sweep_only_on_worktree_creation(repo: Path, capsys: pytest.Ca
     run_git(repo, "add", ".")
     run_git(repo, "commit", "-m", "kit")
     assert install.main(["git-hook", "--target", str(repo), "--apply"]) == 0
-    log = repo / ".git/agentic-sdlc-clean.log"
+    log = repo / ".git/splice-clean.log"
     run_git(repo, "checkout", "-b", "plain")
     run_git(repo, "checkout", "main")
     assert not log.exists()
@@ -245,18 +245,19 @@ def test_rendered_yaml_templates_parse_for_any_command(
 
 
 def test_upgrade_removes_retired_scripts_and_flags_superseded_workflows(
-    repo: Path, capsys: pytest.CaptureFixture[str]
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    scripts = repo / ".github/agentic-sdlc/scripts"
+    scripts = repo / ".github/splice/scripts"
     scripts.mkdir(parents=True)
-    (scripts / "sdlc_contract.py").write_text("old\n")
+    (scripts / "splice_contract.py").write_text("old\n")
+    monkeypatch.setattr(install, "RETIRED", (install.KIT / "scripts/splice_contract.py",))
     workflows = repo / ".github/workflows"
     workflows.mkdir(parents=True)
     (workflows / "nightly.yml").write_text("name: Nightly\n")
     records = run(repo, capsys, "--apply")
-    retired = next(r for r in records if r.get("path", "").endswith("sdlc_contract.py"))
+    retired = next(r for r in records if r.get("path", "").endswith("splice_contract.py"))
     assert retired["action"] == "remove" and retired["applied"]
-    assert not (scripts / "sdlc_contract.py").exists()
+    assert not (scripts / "splice_contract.py").exists()
     superseded = next(r for r in records if r.get("path") == ".github/workflows/nightly.yml")
     assert superseded["action"] == "keep" and "preview-release.yml" in superseded["note"]
     assert (workflows / "nightly.yml").exists()
@@ -264,9 +265,9 @@ def test_upgrade_removes_retired_scripts_and_flags_superseded_workflows(
 
 def test_managed_files_cover_the_whole_kit_except_config() -> None:
     names = {str(path) for path in install.MANAGED}
-    assert ".github/agentic-sdlc/config.json" not in names
-    assert ".github/agentic-sdlc/scripts/sdlc_ci.py" in names
-    assert ".github/agentic-sdlc/hooks/post-checkout" in names
+    assert ".github/splice/config.json" not in names
+    assert ".github/splice/scripts/splice_ci.py" in names
+    assert ".github/splice/hooks/post-checkout" in names
 
 
 def test_upgrade_flags_an_incompatible_ci_workflow_and_missing_trusted_authors(
@@ -276,10 +277,10 @@ def test_upgrade_flags_an_incompatible_ci_workflow_and_missing_trusted_authors(
     workflows.mkdir(parents=True)
     old_ci = (
         'run-name: "CI ${{ github.event.pull_request.number }}"\n'
-        "jobs:\n  gate:\n    run: python3 x/sdlc_ci.py aggregate\n"
+        "jobs:\n  gate:\n    run: python3 x/splice_ci.py aggregate\n"
     )
     (workflows / "ci.yml").write_text(old_ci)
-    kit = repo / ".github/agentic-sdlc"
+    kit = repo / ".github/splice"
     kit.mkdir(parents=True)
     (kit / "config.json").write_text('{"schemaVersion": 1, "labels": {"nightlyFailure": "nightly-ci-failure"}}\n')
     (kit / "VERSION").write_text("0.4.0\n")
@@ -287,7 +288,7 @@ def test_upgrade_flags_an_incompatible_ci_workflow_and_missing_trusted_authors(
     ci = next(r for r in records if r.get("path") == ".github/workflows/ci.yml")
     assert "run-name" in ci["note"] and "suites" in ci["note"] and "CI gate job" not in ci["note"]
     assert "pr-merge.yml" in ci["note"]
-    config = next(r for r in records if r.get("path") == ".github/agentic-sdlc/config.json")
+    config = next(r for r in records if r.get("path") == ".github/splice/config.json")
     assert "trustedAuthors" in config["note"]
 
 
@@ -306,7 +307,7 @@ def test_upgrade_keeps_earlier_workflow_names_instead_of_seeding_duplicates(
     workflows.mkdir(parents=True)
     for earlier in install.RENAMED.values():
         (repo / earlier).write_text("name: Earlier\n")
-    kit = repo / ".github/agentic-sdlc"
+    kit = repo / ".github/splice"
     kit.mkdir(parents=True)
     (kit / "VERSION").write_text("0.4.0\n")
     records = run(repo, capsys, "--apply")
@@ -329,9 +330,9 @@ def test_fresh_install_seeds_new_workflow_names_beside_unrelated_ones(
 def test_dependency_upkeep_is_opt_in(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(repo, capsys, "--apply")
     assert not (repo / ".github/renovate.json").exists()
-    assert json.loads((repo / ".github/agentic-sdlc/config.json").read_text())["dependencyUpkeep"] == {"enabled": False}
+    assert json.loads((repo / ".github/splice/config.json").read_text())["dependencyUpkeep"] == {"enabled": False}
     records = run(repo, capsys, "--apply", "--dependency-upkeep")
-    config = next(r for r in records if r.get("path") == ".github/agentic-sdlc/config.json")
+    config = next(r for r in records if r.get("path") == ".github/splice/config.json")
     assert "dependencyUpkeep.enabled" in config["note"]
     assert json.loads((repo / ".github/renovate.json").read_text())["dependencyDashboardApproval"] is True
     assert yaml.safe_load((repo / ".github/workflows/dependency-dashboard.yml").read_text())["permissions"] == {
@@ -344,7 +345,7 @@ def test_upgrade_links_new_workflows_to_the_kept_earlier_ones(repo: Path, capsys
     workflows.mkdir(parents=True)
     (workflows / "ci.yml").write_text("name: CI\n")
     (workflows / "full-ci.yml").write_text("name: Full CI\n")
-    kit = repo / ".github/agentic-sdlc"
+    kit = repo / ".github/splice"
     kit.mkdir(parents=True)
     (kit / "VERSION").write_text("0.4.0\n")
     run(repo, capsys, "--apply")
@@ -358,7 +359,7 @@ def test_upgrade_from_a_nightly_kit_calls_the_kept_pr_workflow(repo: Path, capsy
     workflows.mkdir(parents=True)
     (workflows / "ci.yml").write_text("name: CI\n")
     (workflows / "nightly.yml").write_text("name: Nightly\n")
-    kit = repo / ".github/agentic-sdlc"
+    kit = repo / ".github/splice"
     kit.mkdir(parents=True)
     (kit / "VERSION").write_text("0.1.0\n")
     run(repo, capsys, "--apply")
@@ -371,7 +372,7 @@ def test_upgrade_from_a_nightly_kit_calls_the_kept_pr_workflow(repo: Path, capsy
 
 
 def setup_config(tmp_path: Path, **values: object) -> Path:
-    kit = tmp_path / ".github/agentic-sdlc"
+    kit = tmp_path / ".github/splice"
     kit.mkdir(parents=True)
     (kit / "config.json").write_text(json.dumps({"schemaVersion": 1, **values}))
     return tmp_path
@@ -483,7 +484,7 @@ def test_project_creates_profile_fields_only_with_profiles_and_apply(
 
 def test_execution_profiles_render_tiers_with_budget_ranges(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(repo, capsys, "--apply", "--execution-profiles", "low=fast-1,medium=main-2,high=deep-3")
-    tiers = json.loads((repo / ".github/agentic-sdlc/config.json").read_text())["executionProfiles"]["tiers"]
+    tiers = json.loads((repo / ".github/splice/config.json").read_text())["executionProfiles"]["tiers"]
     models = {name: tier["model"] for name, tier in tiers.items()}
     assert models == {"low": "fast-1", "medium": "main-2", "high": "deep-3"}
     assert tiers["high"]["effort"] == "high" and tiers["medium"]["budget"] == {"minimum": 150, "maximum": 800}
@@ -493,6 +494,6 @@ def test_execution_profiles_default_off_and_reject_incomplete_specs(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     run(repo, capsys, "--apply")
-    assert json.loads((repo / ".github/agentic-sdlc/config.json").read_text())["executionProfiles"] is None
+    assert json.loads((repo / ".github/splice/config.json").read_text())["executionProfiles"] is None
     assert install.main(["files", "--target", str(repo), "--execution-profiles", "low=a,medium=b"]) == 2
     assert "needs a model for high" in capsys.readouterr().out

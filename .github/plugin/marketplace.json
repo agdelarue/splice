@@ -1,17 +1,17 @@
 {
-  "name": "agentic-sdlc",
+  "name": "splice",
   "owner": {
     "name": "agdelarue"
   },
   "metadata": {
-    "description": "Agentic SDLC plugin for GitHub-native supervised delivery",
-    "version": "0.6.0"
+    "description": "SPLICE: a supervised software factory on GitHub Copilot and GitHub",
+    "version": "0.7.0"
   },
   "plugins": [
     {
-      "name": "agentic-sdlc",
-      "description": "Project Assistant agent and Delivery Lead role with GitHub issue contracts, a GitHub Actions CI gate and a safe delivery-resource sweep.",
-      "version": "0.6.0",
+      "name": "splice",
+      "description": "Factory Assistant agent, Delivery Lead role, GitHub issue contracts with gates, a single CI lane on GitHub Actions and a learning loop.",
+      "version": "0.7.0",
       "source": "./"
     }
   ]
