@@ -55,15 +55,15 @@ style: |
 <!-- _paginate: false -->
 
 <style scoped>
-  section { justify-content: flex-start; padding-top: 122px; }
+  section { justify-content: flex-start; padding-top: 60px; }
   h1 { font-size: 96px; letter-spacing: 0.06em; margin-bottom: 0; line-height: 1; }
   h2 { font-size: 34px; margin-top: -14px; }
-  .tag { font-size: 48px; font-weight: 800; color: #ffffff; margin: 26px 0 30px; letter-spacing: 0.01em; }
-  .ben { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 30px 44px; margin-top: 74px; }
+  .tag { font-size: 62px; font-weight: 800; color: #ffffff; margin: 82px 0 0; letter-spacing: 0.01em; line-height: 1.1; }
+  .ben { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 30px 44px; margin-top: 124px; }
   .ben div { white-space: nowrap; font-size: 20px; line-height: 1.3; color: #dfe7fb; display: flex; align-items: flex-start; gap: 12px; }
   .ben b { flex: none; display: inline-block; width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,0.16); border: 1.5px solid rgba(255,255,255,0.55); color: #ffffff; text-align: center; line-height: 36px; font-size: 20px; }
   .ben strong { display: block; color: #ffffff; font-size: 19px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 1px; }
-  img[alt="strands"] { position: absolute; right: 72px; top: 110px; width: 380px; opacity: 0.55; }
+  img[alt="strands"] { position: absolute; right: 72px; top: 44px; width: 380px; opacity: 0.55; }
 </style>
 
 ![strands](deck/diagrams/splice-strands.svg)
