@@ -47,15 +47,15 @@
 <path d="M356,200 C374,200 374,146 392,146" stroke="#3b6fd8" stroke-width="3" fill="none"/>
 <rect x="392" y="135" width="40" height="22" rx="5" fill="#fff" stroke="#3b6fd8" stroke-width="1.6"/>
 <text x="412" y="150.5" font-size="12" fill="#3b6fd8" text-anchor="middle" font-weight="700">#41</text>
-<path d="M432,146 L800,146 C840,146 830,380 852,380" stroke="#3b6fd8" stroke-width="4" fill="none"/>
+<path d="M432,146 L800,146 C836,146 822,340 842,340" stroke="#3b6fd8" stroke-width="4" fill="none"/>
 <path d="M356,200 C374,200 374,202 392,202" stroke="#7a5bc7" stroke-width="3" fill="none"/>
 <rect x="392" y="191" width="40" height="22" rx="5" fill="#fff" stroke="#7a5bc7" stroke-width="1.6"/>
 <text x="412" y="206.5" font-size="12" fill="#7a5bc7" text-anchor="middle" font-weight="700">#42</text>
-<path d="M432,202 L800,202 C840,202 830,380 852,380" stroke="#7a5bc7" stroke-width="4" fill="none"/>
-<path d="M356,200 C374,200 374,258 392,258" stroke="#12867f" stroke-width="3" fill="none"/>
-<rect x="392" y="247" width="40" height="22" rx="5" fill="#fff" stroke="#12867f" stroke-width="1.6"/>
-<text x="412" y="262.5" font-size="12" fill="#12867f" text-anchor="middle" font-weight="700">#43</text>
-<path d="M432,258 L800,258 C840,258 830,380 852,380" stroke="#12867f" stroke-width="4" fill="none"/>
+<path d="M432,202 L800,202 C836,202 822,340 842,340" stroke="#7a5bc7" stroke-width="4" fill="none"/>
+<path d="M356,200 C374,200 374,258 392,258" stroke="#d9822b" stroke-width="3" fill="none"/>
+<rect x="392" y="247" width="40" height="22" rx="5" fill="#fff" stroke="#d9822b" stroke-width="1.6"/>
+<text x="412" y="262.5" font-size="12" fill="#d9822b" text-anchor="middle" font-weight="700">#43</text>
+<path d="M432,258 L800,258 C836,258 822,340 842,340" stroke="#d9822b" stroke-width="4" fill="none"/>
 <rect x="471" y="134" width="8" height="24" rx="2" fill="#1d2433"/>
 <rect x="471" y="190" width="8" height="24" rx="2" fill="#1d2433"/>
 <rect x="471" y="246" width="8" height="24" rx="2" fill="#1d2433"/>
@@ -87,14 +87,16 @@
 <text x="800" y="299" font-size="11.5" fill="#c0392b" text-anchor="end" font-weight="700">impossible, enforced by the CLI</text>
 <circle cx="428" cy="288" r="11" fill="#3b6fd8"/><text x="428" y="292.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">I</text>
 <text x="444" y="292" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">own chat, worktree, branch</text>
-<path d="M150,380 L1108,380" stroke="#1d2433" stroke-width="7" stroke-linecap="round"/>
-<polygon points="1106,370 1126,380 1106,390" fill="#1d2433"/>
-<text x="160" y="402" font-size="12" fill="#1d2433" text-anchor="start" font-weight="700">main · always green</text>
-<polygon points="860,360 880,380 860,400 840,380" fill="#efe9fb" stroke="#7a5bc7" stroke-width="2"/>
-<text x="872" y="404" font-size="12" fill="#1d2433" text-anchor="start" font-weight="700">single CI lane</text>
-<text x="872" y="418" font-size="10.5" fill="#5b6578" text-anchor="start" font-weight="400">one proven change at a time</text>
-<circle cx="930" cy="380" r="6" fill="#fff" stroke="#1d2433" stroke-width="2.4"/>
-<circle cx="975" cy="380" r="6" fill="#fff" stroke="#1d2433" stroke-width="2.4"/>
+<path d="M150,380 L1108,380" stroke="#2e9e44" stroke-width="7" stroke-linecap="round"/>
+<polygon points="1106,370 1126,380 1106,390" fill="#2e9e44"/>
+<text x="160" y="402" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="700">main · always green</text>
+<path d="M878,340 C904,340 900,380 926,380" stroke="#2e9e44" stroke-width="5" fill="none"/>
+<polygon points="860,320 880,340 860,360 840,340" fill="#efe9fb" stroke="#7a5bc7" stroke-width="2"/>
+<text x="936" y="334" font-size="12" fill="#1d2433" text-anchor="start" font-weight="700">single CI lane</text>
+<text x="892" y="342" font-size="1" fill="#5b6578" text-anchor="start" font-weight="400"></text>
+<text x="936" y="349" font-size="10.5" fill="#5b6578" text-anchor="start" font-weight="400">one proven change at a time</text>
+<circle cx="950" cy="380" r="6" fill="#fff" stroke="#2e7d32" stroke-width="2.4"/>
+<circle cx="990" cy="380" r="6" fill="#fff" stroke="#2e7d32" stroke-width="2.4"/>
 <rect x="1040" y="392" width="62" height="20" rx="10" fill="#eef7ee" stroke="#3c8d40" stroke-width="1.4"/>
 <text x="1071" y="406" font-size="11.5" fill="#2e7d32" text-anchor="middle" font-weight="700">release</text>
 <rect x="126" y="434" width="152" height="68" rx="8" fill="#ffffff" stroke="#7a5bc7" stroke-width="1.4"/>
