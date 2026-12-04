@@ -80,17 +80,23 @@ Agents deliver your backlog in parallel and splice each proven change into `main
 <style scoped>
   section { padding-top: 26px; padding-bottom: 20px; }
   h2 { margin: 0 0 8px; font-size: 30px; white-space: nowrap; }
-  img[alt="factory"] { display: block; height: 560px; width: auto; max-width: 100%; margin: 0 auto 8px; }
-  .legend { display: flex; justify-content: space-between; align-items: center; font-size: 15px; color: #3a4252; white-space: nowrap; }
+  img[alt="factory"] { display: block; height: 600px; width: auto; max-width: 100%; margin: 0 auto 8px; }
+  .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .head h2 { margin: 0; }
+  .legend { font-size: 15px; color: #3a4252; white-space: nowrap; }
   .legend b { display: inline-block; width: 21px; height: 21px; border-radius: 50%; background: #3b6fd8; color: #fff; text-align: center; line-height: 21px; font-size: 12.5px; margin: 0 4px 0 9px; }
   .legend span:first-child b:first-child { margin-left: 0; }
 </style>
 
-## The SPLICE Factory. Supervised, proof-driven contract delivery.
+<div class="head">
 
-![factory](deck/diagrams/splice-factory.svg)
+## The SPLICE Factory
 
 <div class="legend"><span><b>S</b>Supervised <b>P</b>Parallel <b>L</b>Learning <b>I</b>Isolated <b>C</b>Contract-bound <b>E</b>Evidence-gated</span></div>
+
+</div>
+
+![factory](deck/diagrams/splice-factory.svg)
 
 ---
 
