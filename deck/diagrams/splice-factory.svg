@@ -163,5 +163,5 @@
 <text x="858" y="597" font-size="10.5" fill="#7a5bc7" text-anchor="middle" font-weight="700">learnings recorded on the issue</text>
 <path d="M834,510 L834,500 L672,500" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>
 <path d="M672,510 L672,500 Q672,496 668,496 L152,496 Q146,496 146,490 L146,361" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none" marker-end="url(#ag)"/>
-<text x="500" y="490" font-size="11.5" fill="#5b6578" text-anchor="middle" font-weight="400">chosen fixes and upgrades become new contracts</text>
+<text x="500" y="490" font-size="11.5" fill="#5b6578" text-anchor="middle" font-weight="400">upgrade and learning candidates become issues for the Assistant to triage</text>
 </svg>
