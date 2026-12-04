@@ -63,7 +63,7 @@ style: |
   .ben div { white-space: nowrap; font-size: 20px; line-height: 1.3; color: #dfe7fb; display: flex; align-items: flex-start; gap: 12px; }
   .ben b { flex: none; display: inline-block; width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,0.16); border: 1.5px solid rgba(255,255,255,0.55); color: #ffffff; text-align: center; line-height: 36px; font-size: 20px; }
   .ben strong { display: block; color: #ffffff; font-size: 19px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 1px; }
-  img[alt="strands"] { position: absolute; right: 72px; top: 44px; width: 380px; opacity: 0.55; }
+  img[alt="strands"] { position: absolute; right: 72px; top: 50px; width: 300px; opacity: 0.55; }
 </style>
 
 ![strands](deck/diagrams/splice-strands.svg)
