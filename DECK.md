@@ -78,7 +78,7 @@ style: |
 <div><b>S</b><span><strong>Supervised</strong>Few touchpoints, each one decisive</span></div>
 <div><b>P</b><span><strong>Parallel</strong>Many changes at once, no babysitting</span></div>
 <div><b>L</b><span><strong>Learning</strong>Sharper with every delivery</span></div>
-<div><b>I</b><span><strong>Isolated</strong>Agents never collide</span></div>
+<div><b>I</b><span><strong>Inspectable</strong>Every decision, proof and learning on record</span></div>
 <div><b>C</b><span><strong>Contract-bound</strong>No scope creep, no surprise spend</span></div>
 <div><b>E</b><span><strong>Evidence-gated</strong>Nothing lands unproven</span></div>
 </div>
@@ -100,7 +100,7 @@ style: |
 
 ## The SPLICE Factory
 
-<div class="legend"><span><b>S</b>Supervised <b>P</b>Parallel <b>L</b>Learning <b>I</b>Isolated <b>C</b>Contract-bound <b>E</b>Evidence-gated</span></div>
+<div class="legend"><span><b>S</b>Supervised <b>P</b>Parallel <b>L</b>Learning <b>I</b>Inspectable <b>C</b>Contract-bound <b>E</b>Evidence-gated</span></div>
 
 </div>
 
@@ -127,9 +127,9 @@ style: |
 
 <div class="props">
 <div><b>S</b><strong>Supervised</strong><p>Nothing starts without your go; decisions outside a contract come back to you.</p></div>
-<div><b>P</b><strong>Parallel</strong><p>One Lead per issue, as many at once as the work allows.</p></div>
+<div><b>P</b><strong>Parallel</strong><p>One Lead per issue, each in its own worktree and branch, as many at once as the work allows.</p></div>
 <div><b>L</b><strong>Learning</strong><p>Every delivery is measured and teaches the factory; you pick the fixes.</p></div>
-<div><b>I</b><strong>Isolated</strong><p>Each Lead has its own worktree and branch: parallel work never collides.</p></div>
+<div><b>I</b><strong>Inspectable</strong><p>Every contract, decision, proof and learning is recorded on the issue.</p></div>
 <div><b>C</b><strong>Contract-bound</strong><p>Scope, gates, model and budget agreed up front; Leads act freely within them.</p></div>
 <div><b>E</b><strong>Evidence-gated</strong><p>Done means proven per criterion, then spliced into <code>main</code> through one CI lane.</p></div>
 </div>
@@ -446,9 +446,9 @@ AC-3 | required | human: @alice
 </div>
 
 ---
-<p class="kicker">C · Contract-bound</p>
+<p class="kicker">C · I · Contract-bound and inspectable</p>
 
-<style scoped>img[alt~="diagram"] { max-height: 150px; } table { font-size: 18px; } td:first-child { width: 19%; white-space: nowrap; } .why { font-size: 18.5px; }</style>
+<style scoped>img[alt~="diagram"] { max-height: 135px; } table { font-size: 17px; } td:first-child { width: 19%; white-space: nowrap; } .why { font-size: 18.5px; }</style>
 
 ## Specs say what to build. Tests prove it was built.
 
@@ -463,7 +463,7 @@ AC-3 | required | human: @alice
 
 <div class="why">
 
-**Why it matters**: intent lives in the repository, not in a chat, and "done" is a passing test per requirement, checked in the Lead's proof and in CI. Requirements follow the OpenSpec style: one `SHALL` each, with Given/When/Then scenarios. Best on new projects; in an existing one, a spec is converted the first time a change touches it.
+**Why it matters**: the specs record **the what**, in the repository; the issue records **its contractual delivery**. Neither lives in a chat, and "done" is a passing test per requirement, checked in the Lead's proof and in CI. Requirements follow the OpenSpec style: one `SHALL` each, with Given/When/Then scenarios; an existing spec is converted the first time a change touches it.
 
 </div>
 
@@ -607,7 +607,7 @@ AC-3 | required | human: @alice
 
 ---
 
-<p class="kicker">P · I · Parallel and isolated</p>
+<p class="kicker">P · Parallel</p>
 
 ## More throughput, without collisions
 

@@ -41,8 +41,8 @@
 <rect x="1000" y="304" width="88" height="22" rx="11" fill="#eef7ee" stroke="#3c8d40"/><text x="1044" y="319" font-size="12" font-weight="700" text-anchor="middle" fill="#2e7d32">release</text><line x1="1044" y1="294" x2="1044" y2="304" stroke="#3c8d40" stroke-width="2"/>
 <circle cx="84" cy="98" r="13" fill="#3b6fd8"/><text x="84" y="103" font-size="14" font-weight="800" text-anchor="middle" fill="#ffffff">S</text>
 <circle cx="142" cy="236" r="13" fill="#3b6fd8"/><text x="142" y="241" font-size="14" font-weight="800" text-anchor="middle" fill="#ffffff">C</text><text x="142" y="266" font-size="12" text-anchor="middle" fill="#3b6fd8" font-weight="700">contracts</text>
-<circle cx="290" cy="236" r="13" fill="#3b6fd8"/><text x="290" y="241" font-size="14" font-weight="800" text-anchor="middle" fill="#ffffff">P</text><text x="290" y="266" font-size="12" text-anchor="middle" fill="#3b6fd8" font-weight="700">parallel</text>
-<circle cx="392" cy="236" r="13" fill="#3b6fd8"/><text x="392" y="241" font-size="14" font-weight="800" text-anchor="middle" fill="#ffffff">I</text><text x="392" y="266" font-size="12" text-anchor="middle" fill="#3b6fd8" font-weight="700">isolated</text>
+<circle cx="320" cy="236" r="13" fill="#3b6fd8"/><text x="320" y="241" font-size="14" font-weight="800" text-anchor="middle" fill="#ffffff">P</text><text x="320" y="266" font-size="12" text-anchor="middle" fill="#3b6fd8" font-weight="700">parallel, each isolated</text>
+<circle cx="840" cy="258" r="13" fill="#3b6fd8"/><text x="840" y="263" font-size="14" font-weight="800" text-anchor="middle" fill="#ffffff">I</text><text x="859" y="263" font-size="12" fill="#3b6fd8" font-weight="700">every step on record</text>
 <circle cx="492" cy="236" r="13" fill="#3b6fd8"/><text x="492" y="241" font-size="14" font-weight="800" text-anchor="middle" fill="#ffffff">E</text><text x="492" y="266" font-size="12" text-anchor="middle" fill="#3b6fd8" font-weight="700">proven</text>
 <circle cx="666" cy="150" r="13" fill="#3b6fd8"/><text x="666" y="155" font-size="14" font-weight="800" text-anchor="middle" fill="#ffffff">L</text>
 </svg>

@@ -44,9 +44,9 @@ other work.
 | Principle | Means | Does not mean |
 |---|---|---|
 | Supervised | Human bandwidth is preserved: the human shapes and approves contracts, starts work, and decides only where a decision is theirs | Approving every step, watching Leads work, or chasing status |
-| Parallel | One Lead per issue, as many at once as the work allows | Several agents on one issue or one checkout |
+| Parallel | One Lead per issue, as many at once as the work allows, each with its own chat, worktree and branch | Several agents on one issue or one checkout, or a sandbox or security boundary |
 | Learning | Every closure records what cost time and a proposed fix; the owner picks which ship, into the project layer | Editing SPLICE core in place, changing anything without approval, or applying releases automatically |
-| Isolated | Each issue has its own chat, worktree and branch | A sandbox or security boundary |
+| Inspectable | Every contract, approval, decision, proof, closure and learning is recorded on the issue | Reading agent transcripts, or trusting a chat's summary |
 | Contract-bound | Scope, boundaries, gates, model and budget are agreed up front | A rigid plan: contracts are amended, with approval, when facts change |
 | Evidence-gated | Required criteria are proven on the exact candidate before integration | Trusting summaries, or reading every line of code by hand |
 | Thin layer | Short skills, a standard-library engine, GitHub-native configuration | A platform, server, database or custom interface |
