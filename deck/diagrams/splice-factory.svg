@@ -158,8 +158,8 @@
 <text x="622" y="487" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">daily digest to triage</text>
 <rect x="774" y="434" width="152" height="68" rx="8" fill="#ffffff" stroke="#7a5bc7" stroke-width="1.4"/>
 <text x="784" y="453" font-size="12.5" fill="#1d2433" text-anchor="start" font-weight="700">Upgrades</text>
-<text x="784" y="471" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">Renovate, Dependabot</text>
-<text x="784" y="487" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">reports filed as issues</text>
+<text x="784" y="471" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">Renovate, Dependabot:</text>
+<text x="784" y="487" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">daily dependency reports</text>
 <rect x="936" y="434" width="152" height="68" rx="8" fill="#ffffff" stroke="#7a5bc7" stroke-width="1.4"/>
 <text x="946" y="453" font-size="12.5" fill="#1d2433" text-anchor="start" font-weight="700">Cleanup</text>
 <text x="946" y="471" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">finished worktrees</text>
