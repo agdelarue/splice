@@ -164,7 +164,7 @@
 </g>
 <path d="M688,568 L688,586 Q688,590 692,590 L1122,590 Q1128,590 1128,584 L1128,282 Q1128,274 1122,274 L1118,274" stroke="#7a5bc7" stroke-width="1.5" stroke-dasharray="5 4" fill="none" marker-end="url(#ap)"/>
 <text x="858" y="585" font-size="10.5" fill="#7a5bc7" text-anchor="middle" font-weight="700">closure and learnings recorded on the issue</text>
-<path d="M834,500 L834,486 L672,486" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>
-<path d="M672,500 L672,490 Q672,486 668,486 L202,486 Q196,486 196,480 L196,423" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none" marker-end="url(#ag)"/>
-<text x="500" y="476" font-size="11.5" fill="#5b6578" text-anchor="middle" font-weight="400">upgrade and learning candidates become issues for the Assistant to triage</text>
+<path d="M834,500 L834,476 L672,476" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>
+<path d="M672,500 L672,480 Q672,476 668,476 L202,476 Q196,476 196,470 L196,423" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none" marker-end="url(#ag)"/>
+<text x="500" y="469" font-size="11.5" fill="#5b6578" text-anchor="middle" font-weight="400">upgrade and learning candidates become issues for the Assistant to triage</text>
 </svg>
