@@ -173,11 +173,11 @@ Agents deliver your backlog in parallel and splice each proven change into `main
 
 <p class="kicker">Your role</p>
 
-## Two moments of your time per piece of work
+## Approve the contract. Review proof only where it's yours.
 
 <div class="two">
 <div><strong>1 · Approve the contract</strong>What gets done, why, its boundaries, and the gates that define done: tests, independent reviews, your sign-off. Then say go.</div>
-<div><strong>2 · Review the proof</strong>Each result comes back with evidence per criterion: passing checks, review verdicts, the merged change. Not a narrative to trust.</div>
+<div><strong>2 · Review proof, when the contract asks you</strong>Every criterion is proven by hard gates (tests, tools) and agentic gates (independent review). You review only where the contract names you in a human gate; everything else comes back as evidence, not a narrative to trust.</div>
 </div>
 
 <div class="why">
