@@ -1,18 +1,17 @@
-<svg viewBox="0 0 1136 620" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+<svg viewBox="0 0 1136 596" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
 <defs><marker id="ab" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3b6fd8"/></marker><marker id="ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a5bc7"/></marker><marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a919c"/></marker></defs>
 <rect x="0" y="0" width="1136" height="80" rx="10" fill="#fff8e6"/>
 <rect x="0" y="90" width="1136" height="214" rx="10" fill="#f3f7ff"/>
-<rect x="0" y="314" width="1136" height="90" rx="10" fill="#eef1f5"/>
-<rect x="0" y="414" width="1136" height="206" rx="10" fill="#f4f1fb"/>
+<rect x="0" y="314" width="1136" height="66" rx="10" fill="#eef1f5"/>
+<rect x="0" y="390" width="1136" height="206" rx="10" fill="#f4f1fb"/>
 <text x="14" y="34" font-size="14" fill="#8a6a10" text-anchor="start" font-weight="800">YOU</text>
 <text x="14" y="124" font-size="14" fill="#2f5bb7" text-anchor="start" font-weight="800">AGENTS</text>
 <text x="14" y="340" font-size="14" fill="#1f2328" text-anchor="start" font-weight="800">GITHUB</text>
-<text x="14" y="448" font-size="14" fill="#5b3fa6" text-anchor="start" font-weight="800">SPLICE CLI</text>
+<text x="14" y="424" font-size="14" fill="#5b3fa6" text-anchor="start" font-weight="800">SPLICE CLI</text>
 <text x="14" y="52" font-size="11.5" fill="#8a6a10" text-anchor="start" font-weight="400">only when it matters</text>
 <text x="14" y="142" font-size="11.5" fill="#2f5bb7" text-anchor="start" font-weight="400">can drift</text>
-<text x="14" y="358" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="400">issues and board:</text>
-<text x="14" y="373" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="400">the record</text>
-<text x="14" y="466" font-size="11.5" fill="#5b3fa6" text-anchor="start" font-weight="400">can't be skipped</text>
+<text x="14" y="358" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="400">issues and board</text>
+<text x="14" y="442" font-size="11.5" fill="#5b3fa6" text-anchor="start" font-weight="400">can't be skipped</text>
 <rect x="14" y="176" width="8" height="22" rx="2" fill="#1d2433"/>
 <text x="28" y="186" font-size="11.5" fill="#1d2433" text-anchor="start" font-weight="700">CLI check:</text>
 <text x="28" y="201" font-size="11" fill="#1d2433" text-anchor="start" font-weight="400">refuses anything</text>
@@ -34,20 +33,18 @@
 <path d="M370,76 L304,150" stroke="#c99a1a" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
 <path d="M546,76 L558,193" stroke="#c99a1a" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
 <path d="M693,76 L693,95" stroke="#c99a1a" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
-<rect x="140" y="322" width="112" height="20" rx="4" fill="#e4e7ec"/>
-<text x="196.0" y="336" font-size="11" fill="#424a53" text-anchor="middle" font-weight="700">Not ready</text>
-<rect x="256" y="322" width="180" height="20" rx="4" fill="#ddf4ff"/>
-<text x="346.0" y="336" font-size="11" fill="#0550ae" text-anchor="middle" font-weight="700">Ready</text>
-<rect x="440" y="322" width="304" height="20" rx="4" fill="#fff1cc"/>
-<text x="592.0" y="336" font-size="11" fill="#7d4e00" text-anchor="middle" font-weight="700">Running</text>
-<rect x="748" y="322" width="182" height="20" rx="4" fill="#efe9fb"/>
-<text x="905" y="336" font-size="11" fill="#5b3fa6" text-anchor="middle" font-weight="700">Merging</text>
-<rect x="934" y="322" width="176" height="20" rx="4" fill="#dafbe1"/>
-<text x="1022.0" y="336" font-size="11" fill="#1a7f37" text-anchor="middle" font-weight="700">Completed</text>
-<rect x="524" y="346" width="68" height="16" rx="8" fill="#ffebe9" stroke="#cf222e" stroke-width="1"/>
-<text x="558" y="358" font-size="10" fill="#cf222e" text-anchor="middle" font-weight="700">Needs input</text>
-<rect x="659" y="346" width="68" height="16" rx="8" fill="#ffebe9" stroke="#cf222e" stroke-width="1"/>
-<text x="693" y="358" font-size="10" fill="#cf222e" text-anchor="middle" font-weight="700">Needs input</text>
+<rect x="140" y="337" width="112" height="20" rx="4" fill="#e4e7ec"/>
+<text x="196.0" y="351" font-size="11" fill="#424a53" text-anchor="middle" font-weight="700">Not ready</text>
+<rect x="256" y="337" width="180" height="20" rx="4" fill="#ddf4ff"/>
+<text x="346.0" y="351" font-size="11" fill="#0550ae" text-anchor="middle" font-weight="700">Ready</text>
+<rect x="440" y="337" width="304" height="20" rx="4" fill="#fff1cc"/>
+<text x="592.0" y="351" font-size="11" fill="#7d4e00" text-anchor="middle" font-weight="700">Running</text>
+<rect x="748" y="337" width="182" height="20" rx="4" fill="#efe9fb"/>
+<text x="905" y="351" font-size="11" fill="#5b3fa6" text-anchor="middle" font-weight="700">Merging</text>
+<rect x="934" y="337" width="176" height="20" rx="4" fill="#dafbe1"/>
+<text x="1022.0" y="351" font-size="11" fill="#1a7f37" text-anchor="middle" font-weight="700">Completed</text>
+<text x="800" y="98" font-size="10.5" fill="#0550ae" text-anchor="middle" font-weight="700">proofs recorded on the issue</text>
+<path d="M722,102 L880,102 Q888,102 888,110 L888,198 Q888,206 894,206 L897,206" stroke="#0550ae" stroke-width="1.5" stroke-dasharray="5 4" fill="none" marker-end="url(#ab)"/>
 <rect x="900" y="100" width="214" height="196" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.4"/>
 <path d="M900,108 Q900,100 908,100 L1106,100 Q1114,100 1114,108 L1114,126 L900,126 Z" fill="#f6f8fa"/>
 <circle cx="914" cy="113" r="5" fill="none" stroke="#1a7f37" stroke-width="2"/>
@@ -63,7 +60,7 @@
 <text x="912" y="252" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="700">Learnings</text>
 <text x="912" y="267" font-size="10.5" fill="#59636e" text-anchor="start" font-weight="400">what cost time, a fix;</text>
 <text x="912" y="280" font-size="10.5" fill="#59636e" text-anchor="start" font-weight="400">report and usage</text>
-<path d="M1007.0,296 L1007.0,322" stroke="#8a919c" stroke-width="1.3" stroke-dasharray="2 2"/>
+<path d="M1007.0,296 L1007.0,337" stroke="#8a919c" stroke-width="1.3" stroke-dasharray="2 2"/>
 <rect x="140" y="172" width="104" height="48" rx="8" fill="#ffffff" stroke="#3b6fd8" stroke-width="1.8"/>
 <text x="192" y="192" font-size="12" fill="#1d2433" text-anchor="middle" font-weight="700">SPLICE Factory</text>
 <text x="192" y="208" font-size="12" fill="#1d2433" text-anchor="middle" font-weight="700">Assistant</text>
@@ -81,15 +78,15 @@
 <path d="M356,200 C374,200 374,146 392,146" stroke="#3b6fd8" stroke-width="3" fill="none"/>
 <rect x="392" y="135" width="40" height="22" rx="5" fill="#fff" stroke="#3b6fd8" stroke-width="1.6"/>
 <text x="412" y="150.5" font-size="12" fill="#3b6fd8" text-anchor="middle" font-weight="700">#41</text>
-<path d="M432,146 L800,146 C836,146 822,440 842,440" stroke="#3b6fd8" stroke-width="4" fill="none"/>
+<path d="M432,146 L800,146 C836,146 822,416 842,416" stroke="#3b6fd8" stroke-width="4" fill="none"/>
 <path d="M356,200 C374,200 374,202 392,202" stroke="#c2255c" stroke-width="3" fill="none"/>
 <rect x="392" y="191" width="40" height="22" rx="5" fill="#fff" stroke="#c2255c" stroke-width="1.6"/>
 <text x="412" y="206.5" font-size="12" fill="#c2255c" text-anchor="middle" font-weight="700">#42</text>
-<path d="M432,202 L800,202 C836,202 822,440 842,440" stroke="#c2255c" stroke-width="4" fill="none"/>
+<path d="M432,202 L800,202 C836,202 822,416 842,416" stroke="#c2255c" stroke-width="4" fill="none"/>
 <path d="M356,200 C374,200 374,258 392,258" stroke="#d9822b" stroke-width="3" fill="none"/>
 <rect x="392" y="247" width="40" height="22" rx="5" fill="#fff" stroke="#d9822b" stroke-width="1.6"/>
 <text x="412" y="262.5" font-size="12" fill="#d9822b" text-anchor="middle" font-weight="700">#43</text>
-<path d="M432,258 L800,258 C836,258 822,440 842,440" stroke="#d9822b" stroke-width="4" fill="none"/>
+<path d="M432,258 L800,258 C836,258 822,416 842,416" stroke="#d9822b" stroke-width="4" fill="none"/>
 <rect x="471" y="134" width="8" height="24" rx="2" fill="#1d2433"/>
 <rect x="471" y="190" width="8" height="24" rx="2" fill="#1d2433"/>
 <rect x="471" y="246" width="8" height="24" rx="2" fill="#1d2433"/>
@@ -121,7 +118,7 @@
 <text x="800" y="299" font-size="11.5" fill="#c0392b" text-anchor="end" font-weight="700">impossible, enforced by the CLI</text>
 <circle cx="428" cy="288" r="11" fill="#3b6fd8"/><text x="428" y="292.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">I</text>
 <text x="444" y="292" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">own chat, worktree, branch</text>
-<g transform="translate(0,100)">
+<g transform="translate(0,76)">
 <path d="M150,380 L1108,380" stroke="#2f6b3a" stroke-width="7" stroke-linecap="round"/>
 <polygon points="1106,370 1126,380 1106,390" fill="#2f6b3a"/>
 <text x="160" y="402" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="700">main · always green</text>
@@ -162,8 +159,8 @@
 <circle cx="910" cy="450" r="11" fill="#3b6fd8"/><text x="910" y="454.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">L</text>
 <text x="140" y="514" font-size="10.5" fill="#7a5bc7" text-anchor="start" font-weight="600">GitHub workflows and rulesets</text>
 </g>
-<path d="M688,602 L688,610 Q688,614 692,614 L1122,614 Q1128,614 1128,608 L1128,270 Q1128,262 1122,262 L1118,262" stroke="#7a5bc7" stroke-width="1.5" stroke-dasharray="5 4" fill="none" marker-end="url(#ap)"/>
-<path d="M834,534 L834,524 L672,524" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>
-<path d="M672,534 L672,524 Q672,520 668,520 L152,520 Q146,520 146,514 L146,346" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none" marker-end="url(#ag)"/>
-<text x="500" y="514" font-size="11.5" fill="#5b6578" text-anchor="middle" font-weight="400">chosen fixes and upgrades become new contracts</text>
+<path d="M688,578 L688,586 Q688,590 692,590 L1122,590 Q1128,590 1128,584 L1128,270 Q1128,262 1122,262 L1118,262" stroke="#7a5bc7" stroke-width="1.5" stroke-dasharray="5 4" fill="none" marker-end="url(#ap)"/>
+<path d="M834,510 L834,500 L672,500" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>
+<path d="M672,510 L672,500 Q672,496 668,496 L152,496 Q146,496 146,490 L146,361" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none" marker-end="url(#ag)"/>
+<text x="500" y="490" font-size="11.5" fill="#5b6578" text-anchor="middle" font-weight="400">chosen fixes and upgrades become new contracts</text>
 </svg>
