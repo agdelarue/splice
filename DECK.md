@@ -59,7 +59,7 @@ style: |
   h1 { font-size: 96px; letter-spacing: 0.06em; margin-bottom: 0; line-height: 1; }
   h2 { font-size: 34px; margin-top: -14px; }
   .tag { font-size: 62px; font-weight: 800; color: #ffffff; margin: 82px 0 0; letter-spacing: 0.01em; line-height: 1.1; }
-  .ben { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 30px 44px; margin-top: 124px; }
+  .ben { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 30px 36px; margin-top: 124px; }
   .ben div { white-space: nowrap; font-size: 20px; line-height: 1.3; color: #dfe7fb; display: flex; align-items: flex-start; gap: 12px; }
   .ben b { flex: none; display: inline-block; width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,0.16); border: 1.5px solid rgba(255,255,255,0.55); color: #ffffff; text-align: center; line-height: 36px; font-size: 20px; }
   .ben strong { display: block; color: #ffffff; font-size: 19px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 1px; }
@@ -75,7 +75,7 @@ style: |
 <p class="tag">Review proofs, not code.</p>
 
 <div class="ben">
-<div><b>S</b><span><strong>Supervised</strong>You decide what starts and ships</span></div>
+<div><b>S</b><span><strong>Supervised</strong>Few touchpoints, each one decisive</span></div>
 <div><b>P</b><span><strong>Parallel</strong>Many changes at once, no babysitting</span></div>
 <div><b>L</b><span><strong>Learning</strong>Sharper with every delivery</span></div>
 <div><b>I</b><span><strong>Isolated</strong>Agents never collide</span></div>
@@ -184,18 +184,21 @@ style: |
 
 ---
 
-<p class="kicker">Your role</p>
+<p class="kicker">S · Your role</p>
 
-## Approve the contract. Review proof only where it's yours.
+<style scoped>.two { grid-template-columns: repeat(3, 1fr); gap: 18px; } .two div { font-size: 19px; } .two strong { font-size: 24px; } .why { font-size: 19.5px; }</style>
+
+## Your bandwidth is the scarce resource. SPLICE spends it only where it matters.
 
 <div class="two">
-<div><strong>1 · Approve the contract</strong>What gets done, why, its boundaries, and the gates that define done: tests, independent reviews, your sign-off. Then say go.</div>
-<div><strong>2 · Review proof, when the contract asks you</strong>Every criterion is proven by hard gates (tests, tools) and agentic gates (independent review). You review only where the contract names you in a human gate; everything else comes back as evidence, not a narrative to trust.</div>
+<div><strong>1 · Shape and approve the contract</strong>What gets done, why, its boundaries, budget, and the gates that define done. Then say go. This is where your time has the most leverage.</div>
+<div><strong>2 · Decide at the edge</strong>Only when a Lead runs out of contract: a gap, a boundary to move, a budget reached. It comes to you with options and a recommendation.</div>
+<div><strong>3 · Review proof, if it's yours</strong>Hard and agentic gates prove every criterion. You review only where the contract names you in a human gate.</div>
 </div>
 
 <div class="why">
 
-**In between, you're pulled in only when it matters**: a decision outside the contract, a boundary that needs to move, or the contract itself needing a change. A waiting Lead shows as **`INPUT #N`** in your chat list, so you see exactly who needs you.
+**Everything else stays off your plate**: no babysitting, no status chasing, no re-checking "done". You delegate what the Assistant may decide for you, a waiting Lead shows as **`INPUT #N`**, and every outcome comes back as a recorded report with evidence. Fewer interactions, each with maximum impact.
 
 </div>
 

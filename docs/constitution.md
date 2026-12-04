@@ -43,7 +43,7 @@ other work.
 
 | Principle | Means | Does not mean |
 |---|---|---|
-| Supervised | Nothing starts without an explicit go; decisions outside a contract return to the human | Approving every step, or watching Leads work |
+| Supervised | Human bandwidth is preserved: the human shapes and approves contracts, starts work, and decides only where a decision is theirs | Approving every step, watching Leads work, or chasing status |
 | Parallel | One Lead per issue, as many at once as the work allows | Several agents on one issue or one checkout |
 | Learning | Every closure records what cost time and a proposed fix; the owner picks which ship, into the project layer | Editing SPLICE core in place, changing anything without approval, or applying releases automatically |
 | Isolated | Each issue has its own chat, worktree and branch | A sandbox or security boundary |

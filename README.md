@@ -20,7 +20,7 @@ uses no sub-agents, so it is always available to you.
 
 | | Property | Meaning |
 |---|---|---|
-| **S** | Supervised | Nothing starts without your go; decisions outside a contract come back to you. |
+| **S** | Supervised | Your bandwidth is the scarce resource: you shape and approve contracts, then step in only where a decision is yours. Nothing starts without your go. |
 | **P** | Parallel | One Lead per issue, as many at once as the work allows. |
 | **L** | Learning | Every closure records learnings and usage; a daily digest proposes fixes you pick; SPLICE upgrades arrive like any dependency. |
 | **I** | Isolated | Each Lead has its own chat, worktree and branch; parallel work never collides. |

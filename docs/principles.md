@@ -39,6 +39,12 @@ editable config. Native permissions, rulesets and required checks are the real e
 
 ## 4. Supervised, visible, interactive
 
+Human bandwidth is the scarce resource, and the process is designed to preserve it. The human's time goes where it
+has the most leverage: shaping and approving contracts (what to do and how it is verified), deciding at a contract's
+edge, and reviewing proof only where a contract names them in a human gate. Everything else is kept off their plate:
+no babysitting, no status chasing, no re-checking work that claims to be done. Fewer interactions, each with the
+most impact.
+
 Delivery is supervised by a human through the Factory Assistant. Every Lead runs in a visible native session the
 human can open and inspect. Questions reach the human through the Factory Assistant; permission prompts stay in the
 owning conversation, and nothing answers them automatically. There is no background scheduler or unattended launcher.
