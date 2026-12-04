@@ -114,6 +114,9 @@
 <text x="750" y="128" font-size="12.5" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">PR</text>
 <text x="598" y="174" font-size="11.5" fill="#5b6578" text-anchor="middle" font-weight="400">code · test</text>
 <circle cx="428" cy="118" r="11" fill="#3b6fd8"/><text x="428" y="122.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">P</text>
+<text x="192" y="233" font-size="10.5" fill="#3b6fd8" text-anchor="middle" font-weight="600">agent session</text>
+<text x="414" y="168" font-size="9.5" fill="#3b6fd8" text-anchor="middle" font-weight="600">agent</text>
+<text x="414" y="179" font-size="9.5" fill="#3b6fd8" text-anchor="middle" font-weight="600">sub-session</text>
 <text x="140" y="292" font-size="11.5" fill="#1d2433" text-anchor="start" font-weight="600">writes → you approve → dispatch on your go</text>
 <circle cx="558" cy="202" r="8" fill="#fff4d6" stroke="#c99a1a" stroke-width="1.8"/>
 <text x="558" y="206.5" font-size="12" fill="#8a6a10" text-anchor="middle" font-weight="800">!</text>
