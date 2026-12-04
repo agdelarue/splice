@@ -1,9 +1,9 @@
-<svg viewBox="0 0 1136 596" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+<svg viewBox="0 0 1136 612" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
 <defs><marker id="ab" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3b6fd8"/></marker><marker id="ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a5bc7"/></marker><marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a919c"/></marker></defs>
 <rect x="0" y="0" width="1136" height="80" rx="10" fill="#fff8e6"/>
 <rect x="0" y="90" width="1136" height="214" rx="10" fill="#f3f7ff"/>
 <rect x="0" y="314" width="1136" height="66" rx="10" fill="#eef1f5"/>
-<rect x="0" y="390" width="1136" height="206" rx="10" fill="#f4f1fb"/>
+<rect x="0" y="390" width="1136" height="222" rx="10" fill="#f4f1fb"/>
 <text x="14" y="34" font-size="14" fill="#8a6a10" text-anchor="start" font-weight="800">YOU</text>
 <text x="14" y="124" font-size="14" fill="#2f5bb7" text-anchor="start" font-weight="800">AGENTS</text>
 <text x="14" y="340" font-size="14" fill="#1f2328" text-anchor="start" font-weight="800">GITHUB</text>
@@ -159,7 +159,8 @@
 <circle cx="910" cy="450" r="11" fill="#3b6fd8"/><text x="910" y="454.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">L</text>
 <text x="140" y="514" font-size="10.5" fill="#7a5bc7" text-anchor="start" font-weight="600">GitHub workflows and rulesets</text>
 </g>
-<path d="M688,578 L688,586 Q688,590 692,590 L1122,590 Q1128,590 1128,584 L1128,270 Q1128,262 1122,262 L1118,262" stroke="#7a5bc7" stroke-width="1.5" stroke-dasharray="5 4" fill="none" marker-end="url(#ap)"/>
+<path d="M688,578 L688,598 Q688,602 692,602 L1122,602 Q1128,602 1128,596 L1128,270 Q1128,262 1122,262 L1118,262" stroke="#7a5bc7" stroke-width="1.5" stroke-dasharray="5 4" fill="none" marker-end="url(#ap)"/>
+<text x="858" y="597" font-size="10.5" fill="#7a5bc7" text-anchor="middle" font-weight="700">learnings recorded on the issue</text>
 <path d="M834,510 L834,500 L672,500" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>
 <path d="M672,510 L672,500 Q672,496 668,496 L152,496 Q146,496 146,490 L146,361" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none" marker-end="url(#ag)"/>
 <text x="500" y="490" font-size="11.5" fill="#5b6578" text-anchor="middle" font-weight="400">chosen fixes and upgrades become new contracts</text>
