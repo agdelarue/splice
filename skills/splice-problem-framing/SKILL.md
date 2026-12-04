@@ -50,7 +50,7 @@ in outcome.
 ### 4. Does the framing start from the product, not the code?
 
 Check intent before mechanism: the product's guiding principles (for example a constitution), then the owning
-requirement, then the owning spec (`splice-product-authority` skill). The code says what *is*; those say what *should be*.
+requirement, then the owning spec (`splice-spec-authoring` skill). The code says what *is*; those say what *should be*.
 
 ## Reporting
 

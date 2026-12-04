@@ -1,0 +1,104 @@
+<svg viewBox="0 0 1136 520" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+<defs><marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a919c"/></marker></defs>
+<rect x="0" y="0" width="1136" height="80" rx="10" fill="#fff8e6"/>
+<rect x="0" y="90" width="1136" height="214" rx="10" fill="#f3f7ff"/>
+<rect x="0" y="314" width="1136" height="206" rx="10" fill="#f4f1fb"/>
+<text x="14" y="34" font-size="14" fill="#8a6a10" text-anchor="start" font-weight="800">YOU</text>
+<text x="14" y="124" font-size="14" fill="#2f5bb7" text-anchor="start" font-weight="800">AGENTS</text>
+<text x="14" y="348" font-size="14" fill="#5b3fa6" text-anchor="start" font-weight="800">CODE</text>
+<text x="14" y="52" font-size="11.5" fill="#8a6a10" text-anchor="start" font-weight="400">3 moments per item</text>
+<text x="14" y="142" font-size="11.5" fill="#2f5bb7" text-anchor="start" font-weight="400">can drift</text>
+<text x="14" y="366" font-size="11.5" fill="#5b3fa6" text-anchor="start" font-weight="400">can't be skipped</text>
+<rect x="14" y="176" width="8" height="22" rx="2" fill="#1d2433"/>
+<text x="28" y="186" font-size="11.5" fill="#1d2433" text-anchor="start" font-weight="700">CLI check:</text>
+<text x="28" y="201" font-size="11" fill="#1d2433" text-anchor="start" font-weight="400">refuses anything</text>
+<text x="28" y="215" font-size="11" fill="#1d2433" text-anchor="start" font-weight="400">out of order</text>
+<rect x="160.0" y="25" width="230" height="30" rx="15" fill="#fff4d6" stroke="#c99a1a" stroke-width="1.6"/>
+<text x="275" y="44.5" font-size="13" fill="#1d2433" text-anchor="middle" font-weight="600">approve the contract · say go</text>
+<circle cx="146" cy="40" r="11" fill="#3b6fd8"/><text x="146" y="44.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">S</text>
+<rect x="450.0" y="25" width="220" height="30" rx="15" fill="#fff4d6" stroke="#c99a1a" stroke-width="1.6"/>
+<text x="560" y="44.5" font-size="13" fill="#1d2433" text-anchor="middle" font-weight="600">decide at a contract's edge</text>
+<rect x="900.0" y="25" width="170" height="30" rx="15" fill="#fff4d6" stroke="#c99a1a" stroke-width="1.6"/>
+<text x="985" y="44.5" font-size="13" fill="#1d2433" text-anchor="middle" font-weight="600">review the proof</text>
+<path d="M240,55 L205,170" stroke="#c99a1a" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
+<path d="M560,55 L520,196" stroke="#c99a1a" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
+<path d="M1000,55 L1066,392" stroke="#c99a1a" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
+<rect x="146" y="172" width="112" height="48" rx="8" fill="#ffffff" stroke="#3b6fd8" stroke-width="1.8"/>
+<text x="202" y="192" font-size="12" fill="#1d2433" text-anchor="middle" font-weight="700">SPLICE Factory</text>
+<text x="202" y="208" font-size="12" fill="#1d2433" text-anchor="middle" font-weight="700">Assistant</text>
+<circle cx="146" cy="166" r="11" fill="#3b6fd8"/><text x="146" y="170.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">C</text>
+<text x="202" y="236" font-size="11.5" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">approve · dispatch</text>
+<path d="M258,196 C276,196 276,146 294,146" stroke="#3b6fd8" stroke-width="3" fill="none"/>
+<rect x="294" y="135" width="40" height="22" rx="5" fill="#fff" stroke="#3b6fd8" stroke-width="1.6"/>
+<text x="314" y="150.5" font-size="12" fill="#3b6fd8" text-anchor="middle" font-weight="700">#41</text>
+<path d="M334,146 L790,146 C830,146 820,380 842,380" stroke="#3b6fd8" stroke-width="4" fill="none"/>
+<path d="M258,196 C276,196 276,202 294,202" stroke="#7a5bc7" stroke-width="3" fill="none"/>
+<rect x="294" y="191" width="40" height="22" rx="5" fill="#fff" stroke="#7a5bc7" stroke-width="1.6"/>
+<text x="314" y="206.5" font-size="12" fill="#7a5bc7" text-anchor="middle" font-weight="700">#42</text>
+<path d="M334,202 L790,202 C830,202 820,380 842,380" stroke="#7a5bc7" stroke-width="4" fill="none"/>
+<path d="M258,196 C276,196 276,258 294,258" stroke="#12867f" stroke-width="3" fill="none"/>
+<rect x="294" y="247" width="40" height="22" rx="5" fill="#fff" stroke="#12867f" stroke-width="1.6"/>
+<text x="314" y="262.5" font-size="12" fill="#12867f" text-anchor="middle" font-weight="700">#43</text>
+<path d="M334,258 L790,258 C830,258 820,380 842,380" stroke="#12867f" stroke-width="4" fill="none"/>
+<rect x="262" y="184" width="8" height="24" rx="2" fill="#1d2433"/>
+<rect x="396" y="134" width="8" height="24" rx="2" fill="#1d2433"/>
+<rect x="396" y="190" width="8" height="24" rx="2" fill="#1d2433"/>
+<rect x="396" y="246" width="8" height="24" rx="2" fill="#1d2433"/>
+<rect x="606" y="134" width="8" height="24" rx="2" fill="#1d2433"/>
+<rect x="606" y="190" width="8" height="24" rx="2" fill="#1d2433"/>
+<rect x="606" y="246" width="8" height="24" rx="2" fill="#1d2433"/>
+<rect x="716" y="134" width="8" height="24" rx="2" fill="#1d2433"/>
+<rect x="716" y="190" width="8" height="24" rx="2" fill="#1d2433"/>
+<rect x="716" y="246" width="8" height="24" rx="2" fill="#1d2433"/>
+<text x="400" y="128" font-size="12.5" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">start</text>
+<text x="610" y="128" font-size="12.5" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">proof</text>
+<circle cx="646" cy="124" r="11" fill="#3b6fd8"/><text x="646" y="128.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">E</text>
+<text x="720" y="128" font-size="12.5" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">queue</text>
+<text x="505" y="140" font-size="11.5" fill="#5b6578" text-anchor="middle" font-weight="400">build · test</text>
+<circle cx="300" cy="118" r="11" fill="#3b6fd8"/><text x="300" y="122.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">P</text>
+<path d="M470,258 C540,222 650,222 706,250" stroke="#c0392b" stroke-width="1.8" stroke-dasharray="5 4" fill="none"/>
+<path d="M703,243 L713,253 M713,243 L703,253" stroke="#c0392b" stroke-width="2.4"/>
+<text x="782" y="292" font-size="11.5" fill="#c0392b" text-anchor="end" font-weight="700">skips the proof? refused</text>
+<circle cx="346" cy="288" r="11" fill="#3b6fd8"/><text x="346" y="292.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">I</text>
+<text x="362" y="292" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">own chat, worktree, branch</text>
+<path d="M150,380 L1108,380" stroke="#1d2433" stroke-width="7" stroke-linecap="round"/>
+<polygon points="1106,370 1126,380 1106,390" fill="#1d2433"/>
+<text x="160" y="402" font-size="12" fill="#1d2433" text-anchor="start" font-weight="700">main · always green</text>
+<polygon points="860,360 880,380 860,400 840,380" fill="#efe9fb" stroke="#7a5bc7" stroke-width="2"/>
+<text x="872" y="404" font-size="12" fill="#1d2433" text-anchor="start" font-weight="700">single CI lane</text>
+<text x="872" y="418" font-size="10.5" fill="#5b6578" text-anchor="start" font-weight="400">one proven change at a time</text>
+<circle cx="930" cy="380" r="6" fill="#fff" stroke="#1d2433" stroke-width="2.4"/>
+<circle cx="975" cy="380" r="6" fill="#fff" stroke="#1d2433" stroke-width="2.4"/>
+<rect x="1040" y="392" width="62" height="20" rx="10" fill="#eef7ee" stroke="#3c8d40" stroke-width="1.4"/>
+<text x="1071" y="406" font-size="11.5" fill="#2e7d32" text-anchor="middle" font-weight="700">release</text>
+<rect x="126" y="434" width="152" height="68" rx="8" fill="#ffffff" stroke="#7a5bc7" stroke-width="1.4"/>
+<text x="136" y="453" font-size="12.5" fill="#1d2433" text-anchor="start" font-weight="700">CI gate</text>
+<text x="136" y="471" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">required check on</text>
+<text x="136" y="487" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">every PR; no bypass</text>
+<rect x="288" y="434" width="152" height="68" rx="8" fill="#ffffff" stroke="#7a5bc7" stroke-width="1.4"/>
+<text x="298" y="453" font-size="12.5" fill="#1d2433" text-anchor="start" font-weight="700">Full runs</text>
+<text x="298" y="471" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">tag previews; red</text>
+<text x="298" y="487" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">files a fix contract</text>
+<rect x="450" y="434" width="152" height="68" rx="8" fill="#ffffff" stroke="#7a5bc7" stroke-width="1.4"/>
+<text x="460" y="453" font-size="12.5" fill="#1d2433" text-anchor="start" font-weight="700">Ruleset</text>
+<text x="460" y="471" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">no direct push,</text>
+<text x="460" y="487" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">no force push</text>
+<rect x="612" y="434" width="152" height="68" rx="8" fill="#ffffff" stroke="#7a5bc7" stroke-width="1.4"/>
+<text x="622" y="453" font-size="12.5" fill="#1d2433" text-anchor="start" font-weight="700">Learnings</text>
+<text x="622" y="471" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">daily digest of what</text>
+<text x="622" y="487" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">each delivery taught</text>
+<rect x="774" y="434" width="152" height="68" rx="8" fill="#ffffff" stroke="#7a5bc7" stroke-width="1.4"/>
+<text x="784" y="453" font-size="12.5" fill="#1d2433" text-anchor="start" font-weight="700">Upgrades</text>
+<text x="784" y="471" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">daily dashboard,</text>
+<text x="784" y="487" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">SPLICE's own too</text>
+<rect x="936" y="434" width="152" height="68" rx="8" fill="#ffffff" stroke="#7a5bc7" stroke-width="1.4"/>
+<text x="946" y="453" font-size="12.5" fill="#1d2433" text-anchor="start" font-weight="700">Cleanup</text>
+<text x="946" y="471" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">finished worktrees</text>
+<text x="946" y="487" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">and branches go</text>
+<circle cx="748" cy="450" r="11" fill="#3b6fd8"/><text x="748" y="454.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">L</text>
+<circle cx="910" cy="450" r="11" fill="#3b6fd8"/><text x="910" y="454.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">L</text>
+<text x="1112" y="514" font-size="10.5" fill="#7a5bc7" text-anchor="end" font-weight="600">GitHub workflows and rulesets</text>
+<path d="M834,434 L834,424 L672,424" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>
+<path d="M672,434 L672,424 Q672,420 668,420 L132,420 Q124,420 124,412 L124,204 Q124,196 132,196 L144,196" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none" marker-end="url(#ag)"/>
+<text x="500" y="414" font-size="11.5" fill="#5b6578" text-anchor="middle" font-weight="400">learnings and upgrades become contracts you choose</text>
+</svg>

@@ -80,6 +80,24 @@ Agents deliver your backlog in parallel and splice each proven change into `main
 <p class="kicker">SPLICE</p>
 
 <style scoped>
+  section { padding-top: 30px; }
+  h2 { margin: 0 0 6px; font-size: 34px; }
+  img[alt="factory"] { display: block; width: 100%; height: auto; margin: 0 0 8px; }
+  .legend { display: flex; justify-content: space-between; font-size: 16px; color: #3a4252; }
+  .legend b { color: #3b6fd8; }
+</style>
+
+## Agents do the work. Code runs the factory.
+
+![factory](deck/diagrams/splice-factory.svg)
+
+<div class="legend"><span><b>S</b>upervised · <b>P</b>arallel · <b>L</b>earning · <b>I</b>solated · <b>C</b>ontract-bound · <b>E</b>vidence-gated</span><span>Runs on GitHub Issues, Projects, Actions and Copilot. Nothing to host.</span></div>
+
+---
+
+<p class="kicker">SPLICE</p>
+
+<style scoped>
   section { padding-top: 34px; }
   h2 { margin: 0 0 4px; }
   img[alt="splice line"] { display: block; width: 100%; height: auto; margin: 0 0 10px; }
@@ -138,7 +156,7 @@ Agents deliver your backlog in parallel and splice each proven change into `main
 
 <p class="kicker">The promise</p>
 
-## Talk to one Factory Assistant. Get proven, merged outcomes.
+## Talk to one SPLICE Factory Assistant. Get proven, merged outcomes.
 
 ![diagram](deck/diagrams/01-idea.svg)
 
@@ -216,6 +234,42 @@ Agents deliver your backlog in parallel and splice each proven change into `main
 - Each role is **a few lines of skill plus a CLI**: the rules live in code, not in long prompts.
 
 </div>
+
+---
+<p class="kicker">Code runs the factory</p>
+
+<style scoped>
+  img[alt="cli"] { display: block; width: 100%; height: auto; margin: 6px 0 14px; }
+  .why { font-size: 19px; }
+</style>
+
+## Every step is a command that checks before it acts
+
+![cli](deck/diagrams/splice-cli.svg)
+
+<div class="why">
+
+**Why it matters**: agents forget long instructions and wander. Here the rules live in code: each command proves who runs it and where, re-reads the contract's exact revision and the issue's state, writes its record, then acts. Out of order, it refuses with a code and moves nothing. Any agent, or you, can ask `status` what is allowed next.
+
+</div>
+
+---
+<p class="kicker">Code runs the factory</p>
+
+<style scoped>table { font-size: 18.5px; } td:first-child { width: 17%; white-space: nowrap; } td:nth-child(2) { width: 27%; }</style>
+
+## The machinery runs on its own
+
+| When | Machinery | What it guarantees |
+|---|---|---|
+| Every command | Lifecycle CLIs | No step out of order; every step recorded on the issue |
+| Every PR | `CI gate`, the required check | Nothing reaches `main` unproven; one PR in CI at a time |
+| Every push, hourly | Full runs | Every suite on `main`; green commits become previews; red files a fix contract |
+| Daily | Learnings Digest | What each delivery taught, gathered for you to pick fixes |
+| Daily | Dependency Dashboard, Dependabot | Upgrades and vulnerabilities, **SPLICE's own releases included**, become contracts you choose |
+| Every new worktree | Cleanup hook | Finished worktrees and branches removed; nothing unmerged is touched |
+| Every chat | `doctor` | The factory checks itself; anything missing is completed with you |
+| Always | Ruleset | No direct push, no force push, no way around the gate |
 
 ---
 
@@ -346,16 +400,19 @@ By default, every question a Lead can't settle within its contract comes to you.
 ### Work
 Users can export a report as CSV.
 
-### Outcome · Tier · Budget
-pull-request · medium · 400 AI credits
+### Outcome · Spec relation · Tier · Budget
+pull-request · delivers · medium · 400
+
+### Requirement IDs
+REPORT-EXPORT-1, REPORT-EXPORT-2
 
 ### Verifiable outcome
-AC-1  Every visible column, in order
+AC-1  REPORT-EXPORT-1 and -2 hold
 AC-2  Commas and quotes round-trip
 AC-3  Product owner accepts names
 
 ### Gates
-AC-1 | required | hard: test_csv_export
+AC-1 | required | hard: spec-conformance
 AC-2 | required | hard: test_csv_escaping
 AC-3 | required | human: @alice
 ```
@@ -373,6 +430,28 @@ AC-3 | required | human: @alice
 </div>
 
 ---
+<p class="kicker">C · Contract-bound</p>
+
+<style scoped>img[alt~="diagram"] { max-height: 150px; } table { font-size: 18px; } td:first-child { width: 19%; white-space: nowrap; } .why { font-size: 18.5px; }</style>
+
+## Specs say what to build. Tests prove it was built.
+
+![diagram](deck/diagrams/13-specs.svg)
+
+| Spec relation | The contract | Proof |
+|---|---|---|
+| `specifies` | Writes or changes specs only | A named human approves the exact features |
+| `delivers` | Builds named requirement IDs | Each scenario's test, marked with its ID, passes: `spec-conformance` |
+| `changes` · `fixes` | Changes approved behavior, or restores it | The spec delta, or a regression test marked with the restored ID |
+| `no-spec` | Refactor, tests, dependencies, CI repair | The PR touches no spec or spec-marked test |
+
+<div class="why">
+
+**Why it matters**: intent lives in the repository, not in a chat, and "done" is a passing test per requirement, checked in the Lead's proof and in CI. Requirements follow the OpenSpec style: one `SHALL` each, with Given/When/Then scenarios. Best on new projects; in an existing one, a spec is converted the first time a change touches it.
+
+</div>
+
+---
 
 <p class="kicker">C · Example contract · research</p>
 
@@ -384,7 +463,7 @@ AC-3 | required | human: @alice
   .issue .head span { color: #59636e; font-weight: 400; }
   .issue .head i { font-style: normal; font-size: 11px; font-weight: 600; color: #ffffff; background: #1a7f37; border-radius: 10px; padding: 1px 8px; margin-left: 8px; vertical-align: middle; }
   .issue b { display: block; font-size: 11.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: #1f2328; margin-bottom: 1px; }
-  .issue .meta { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; padding: 6px 14px; border-bottom: 1px solid #eaeef2; background: #fbfcfd; }
+  .issue .meta { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; padding: 6px 14px; border-bottom: 1px solid #eaeef2; background: #fbfcfd; }
   .issue .body { display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; padding: 6px 14px 2px; }
   .issue .sec { margin-bottom: 6px; }
   .issue ul { margin: 0; padding-left: 18px; } .issue li { margin: 0; }
@@ -403,7 +482,7 @@ AC-3 | required | human: @alice
 
 <div class="issue">
 <div class="head">Recommend a vector store for semantic search <span>#57</span><i>Ready</i></div>
-<div class="meta"><div><b>Outcome</b>evidence</div><div><b>PR target</b>none (evidence only)</div><div><b>Tier</b>high</div><div><b>Model</b>claude-opus-5.5</div><div><b>Budget (AI credits)</b>1,000</div></div>
+<div class="meta"><div><b>Outcome</b>evidence</div><div><b>Spec relation</b>none</div><div><b>PR target</b>none (evidence only)</div><div><b>Tier</b>high</div><div><b>Model</b>claude-opus-5.5</div><div><b>Budget (AI credits)</b>1,000</div></div>
 <div class="body">
 <div>
 <div class="sec"><b>Work</b>Choose the vector store for semantic search over the support-ticket corpus, so the search feature (#60) is built on a measured choice. Deliverable: a recommendation report with benchmark data, posted on this issue.</div>
@@ -430,7 +509,7 @@ AC-3 | required | human: @alice
   .issue .head span { color: #59636e; font-weight: 400; }
   .issue .head i { font-style: normal; font-size: 11px; font-weight: 600; color: #ffffff; background: #1a7f37; border-radius: 10px; padding: 1px 8px; margin-left: 8px; vertical-align: middle; }
   .issue b { display: block; font-size: 11.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: #1f2328; margin-bottom: 1px; }
-  .issue .meta { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; padding: 6px 14px; border-bottom: 1px solid #eaeef2; background: #fbfcfd; }
+  .issue .meta { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; padding: 6px 14px; border-bottom: 1px solid #eaeef2; background: #fbfcfd; }
   .issue .body { display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; padding: 6px 14px 2px; }
   .issue .sec { margin-bottom: 6px; }
   .issue ul { margin: 0; padding-left: 18px; } .issue li { margin: 0; }
@@ -448,21 +527,22 @@ AC-3 | required | human: @alice
 ## A delivery contract: one PR, proven before merge
 
 <div class="issue">
-<div class="head">Per-key rate limiting, API spec §4.2 <span>#58</span><i>Ready</i></div>
-<div class="meta"><div><b>Outcome</b>pull-request</div><div><b>PR target</b>main</div><div><b>Tier</b>medium</div><div><b>Model</b>gpt-6.1-sol</div><div><b>Budget (AI credits)</b>400</div></div>
+<div class="head">Per-key rate limiting <span>#58</span><i>Ready</i></div>
+<div class="meta"><div><b>Outcome</b>pull-request</div><div><b>Spec relation</b>delivers</div><div><b>PR target</b>main</div><div><b>Tier</b>medium</div><div><b>Model</b>gpt-6.1-sol</div><div><b>Budget (AI credits)</b>400</div></div>
 <div class="body">
 <div>
-<div class="sec"><b>Work</b>Implement per-key rate limiting as approved in the API spec §4.2, so one client can no longer starve the others during traffic spikes. Deliverable: the middleware and its tests, merged to <code>main</code>.</div>
-<div class="sec"><b>Verifiable outcome</b><ul><li>AC-1 A key over its limit gets 429 with a <code>Retry-After</code> header in seconds.</li><li>AC-2 Limits apply per API key and reset each minute; other keys are unaffected.</li><li>AC-3 Added latency stays within 2 ms at p95.</li><li>AC-4 Behavior matches every rule in §4.2, including the error body.</li></ul></div>
+<div class="sec"><b>Work</b>Implement per-key rate limiting as specified, so one client can no longer starve the others during traffic spikes. Deliverable: the middleware and its spec-marked tests, merged to <code>main</code>.</div>
+<div class="sec"><b>Verifiable outcome</b><ul><li>AC-1 A key over its limit gets 429 with a <code>Retry-After</code> header in seconds.</li><li>AC-2 Limits apply per API key and reset each minute; other keys are unaffected.</li><li>AC-3 Added latency stays within 2 ms at p95.</li><li>AC-4 API-RATE-1 to API-RATE-4 hold: every scenario has a passing test marked with its ID, and the feature is <code>implemented</code>.</li></ul></div>
 </div>
 <div>
 <div class="sec"><b>Boundaries</b>In: <code>src/api/middleware/</code>, <code>tests/api/</code>, config defaults. Out: per-plan quotas, UI, gateway configuration, changes to existing clients' behavior. No production data.</div>
-<div class="sec"><b>References and dependencies</b>API spec <code>docs/specs/api.md</code> §4.2. Blocked by #41 (key store): a technical prerequisite, the limiter reads keys from it.</div>
+<div class="sec"><b>Requirement IDs · Spec references</b>API-RATE-1, API-RATE-2, API-RATE-3, API-RATE-4 · <code>docs/product-specs/api/rate-limits.md#per-key-rate-limiting</code></div>
+<div class="sec"><b>References and dependencies</b>Blocked by #41 (key store): a technical prerequisite, the limiter reads keys from it.</div>
 </div>
 </div>
-<div class="gates"><b>Gates</b><table><tr><th>Criterion</th><th>Consequence</th><th>Evaluator</th><th>Subject/inputs</th><th>Pass rule</th><th>Evidence</th></tr><tr><td>AC-1</td><td>required</td><td><span class="hard">hard:</span> tests/api/test_rate_limit.py</td><td>candidate head vs main</td><td>new tests fail on main, pass at head</td><td>test output</td></tr><tr><td>AC-2</td><td>required</td><td><span class="hard">hard:</span> same tests, fake clock</td><td>59 s, 60 s and two-key cases</td><td>every case passes</td><td>test output</td></tr><tr><td>AC-3</td><td>required</td><td><span class="hard">hard:</span> bench/api_latency.py</td><td>10k requests, head vs main, same host</td><td>p95 delta at most 2 ms</td><td>benchmark output</td></tr><tr><td>AC-4</td><td>required</td><td><span class="soft">agentic:</span> read-only spec review</td><td>§4.2 against the PR diff</td><td>every rule maps to code and a test</td><td>verdict comment</td></tr></table></div>
+<div class="gates"><b>Gates</b><table><tr><th>Criterion</th><th>Consequence</th><th>Evaluator</th><th>Subject/inputs</th><th>Pass rule</th><th>Evidence</th></tr><tr><td>AC-1</td><td>required</td><td><span class="hard">hard:</span> tests/api/test_rate_limit.py</td><td>candidate head vs main</td><td>new tests fail on main, pass at head</td><td>test output</td></tr><tr><td>AC-2</td><td>required</td><td><span class="hard">hard:</span> same tests, fake clock</td><td>59 s, 60 s and two-key cases</td><td>every case passes</td><td>test output</td></tr><tr><td>AC-3</td><td>required</td><td><span class="hard">hard:</span> bench/api_latency.py</td><td>10k requests, head vs main, same host</td><td>p95 delta at most 2 ms</td><td>benchmark output</td></tr><tr><td>AC-4</td><td>required</td><td><span class="hard">hard:</span> spec-conformance</td><td>API-RATE-1 to API-RATE-4</td><td><code>splice_specs.py --contract</code> passes; each scenario's marked test fails on main, passes at head</td><td>spec check and test output</td></tr></table></div>
 </div>
-<p class="caption">Same template, checked by <code>validate</code> before you approve. Research leans on <span class="soft">agentic</span> and <span class="soft">human</span> gates; delivery leans on <span class="hard">hard</span> gates. One criterion can have several gates (AC-2 in #57).</p>
+<p class="caption">Same template, checked by <code>validate</code> before you approve. Research leans on <span class="soft">agentic</span> and <span class="soft">human</span> gates; delivery is <span class="hard">hard</span>-gated down to each requirement of its spec. One criterion can have several gates (AC-2 in #57).</p>
 
 ---
 <p class="kicker">C · Contract-bound</p>
@@ -506,29 +586,6 @@ AC-3 | required | human: @alice
 <div class="why">
 
 **Why it matters**: agents tend to report success early. `queue` **refuses until every required criterion is proven**, review is never done by the builder, and **you weigh in only where the judgment is yours**. CI, premerge and merge are added by code on every change.
-
-</div>
-
----
-
-<style scoped>img[alt~="diagram"] { max-height: 120px; } table { font-size: 20px; } .why { font-size: 20px; }</style>
-
-<p class="kicker">E · Evidence-gated</p>
-
-## The SPLICE CLI: hard gates for agents too
-
-![diagram](deck/diagrams/11-commands.svg)
-
-| Command | Refuses unless |
-|---|---|
-| `approve` | The contract is valid and your approval of its exact revision is recorded |
-| `start` | This chat was dispatched for this issue, in its bound worktree |
-| `queue` | The head is clean and every required criterion has current passing proof |
-| `merge` (code) | CI is green on the exact head with current `main` merged in, and premerge passes |
-
-<div class="why">
-
-**Why it matters**: agents drift from long instructions. Here every step is a SPLICE CLI command that **checks before it acts**, so the process holds even when an agent does not, and you can always ask `status` what is allowed next.
 
 </div>
 
@@ -595,7 +652,7 @@ AC-3 | required | human: @alice
 
 <p class="kicker">L · Learning</p>
 
-<style scoped>img[alt~="diagram"] { max-height: 150px; } .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 6px 0 16px; } .three div { background: #f4f6fb; border-radius: 10px; padding: 10px 14px; font-size: 17.5px; color: #3a4252; } .three strong { display: block; font-size: 21px; color: #1d2433; margin-bottom: 4px; }</style>
+<style scoped>img[alt~="diagram"] { max-height: 150px; } .three { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 6px 0 16px; } .three div { background: #f4f6fb; border-radius: 10px; padding: 10px 14px; font-size: 17.5px; color: #3a4252; } .three strong { display: block; font-size: 21px; color: #1d2433; margin-bottom: 4px; }</style>
 
 ## It measures itself and gets better with every delivery
 
@@ -603,35 +660,14 @@ AC-3 | required | human: @alice
 
 <div class="three">
 <div><strong>Measured</strong>Every delivery records AI credits, model calls, active and elapsed time, rework cycles and budget pauses, mirrored to the board.</div>
-<div><strong>Learned</strong>Every closure records what cost time or went wrong, with evidence and a proposed fix owned by a skill, instruction, CLI command, test or workflow.</div>
-<div><strong>Improved</strong>The fixes you choose ship as ordinary contracts: sharper skills, new skills, clearer CLI messages, new checks. Budgets calibrate from recorded usage.</div>
+<div><strong>Learned</strong>Every closure records what cost time or went wrong, with evidence and a proposed fix owned by a project skill, instruction, tool, test or workflow.</div>
+<div><strong>Improved</strong>The fixes you choose ship as ordinary contracts into your project layer: new and sharper project skills, instructions, tools and tests. Budgets calibrate from recorded usage.</div>
+<div><strong>Upgraded</strong>SPLICE itself is a dependency: the daily dashboard lists new releases, and you take a whole release as one contract. Your repository never edits SPLICE's core.</div>
 </div>
 
 <div class="why">
 
-**Why it matters**: the process adapts to your work instead of staying as configured on day one. It gets cheaper and more reliable with use, and you decide every change.
-
-</div>
-
----
-
-<p class="kicker">Upkeep</p>
-
-<style scoped>img[alt~="diagram"] { max-height: 140px; } .why { font-size: 19.5px; }</style>
-
-## A repository that maintains itself
-
-![diagram](deck/diagrams/10-upkeep.svg)
-
-<div class="why">
-
-**Why it matters**
-- Finished worktrees and branches **disappear on their own**. Nothing unmerged, uncommitted or still open is ever deleted.
-- **Full runs on `main`** test every suite and tag each green commit as a preview; blessing one releases it without rerunning tests.
-- A full-run failure **files a fix contract**; two failures in a row **freeze ordinary merges** until it is fixed.
-- Finished Lead chats are **archived into Done** once they close; you delete them when you choose.
-- **It learns**: every closure records what cost time and a proposed fix; a daily digest lets you pick the fixes worth making.
-- Optional **dependency upkeep**: alerts and a report-only dashboard become ordinary contracts, never bot PRs.
+**Why it matters**: the factory adapts to your project instead of staying as configured on day one, and it keeps up with SPLICE as SPLICE improves. It gets cheaper and more reliable with use, and you decide every change.
 
 </div>
 
@@ -710,13 +746,13 @@ AC-3 | required | human: @alice
 
 ## Running on your repository in minutes
 
-1. **Install the plugin**: *Chat: Install Plugin from Source* → `agdelarue/splice`
-2. **Set up your repository**: choose the **Factory Assistant** and say *"Set up SPLICE in this repository."* Every step is previewed before anything changes.
+1. **Install the plugin**: `copilot plugin install agdelarue/splice`, or in VS Code *Chat: Install Plugin from Source* → `agdelarue/splice`
+2. **Chat with the SPLICE Factory Assistant** in your repository: it checks what is in place and completes the setup with you. Every step is previewed before anything changes.
 3. **Ask for your first change**: approve the contract, say go, follow the Lead link, read the report.
 
 <div class="why">
 
-**Why it matters**: setup uses only the platforms' native building blocks: issue forms, a Project board, a ruleset and GitHub Actions.
+**Why it matters**: setup uses only the platforms' native building blocks: issue forms, a Project board, a ruleset and GitHub Actions. From then on every chat starts with the same check, so the factory stays complete.
 
 </div>
 

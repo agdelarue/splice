@@ -58,10 +58,20 @@ def contract_body(
     gates: str = GATES,
     outcome: str = "pull-request",
     profile: tuple[tuple[str, str], ...] = (),
+    typed: tuple[tuple[str, str], ...] | None = None,
 ) -> str:
+    """A contract body; `typed` replaces the Spec relation and its payload (by default `no-spec` with reason
+    `refactor` for a pull-request Outcome, `none` with a question for an evidence Outcome)."""
+    if typed is None:
+        typed = (
+            (("Spec relation", "none"), ("Questions to answer", "Does the synthetic fixture hold?"))
+            if outcome == "evidence"
+            else (("Spec relation", "no-spec"), ("No-spec reason", "refactor"))
+        )
     sections = (
         ("Work", work),
         ("Outcome", outcome),
+        *typed,
         ("Boundaries", "Synthetic fixtures only."),
         ("Verifiable outcome", "AC-1: fixtures pass."),
         ("Gates", gates),

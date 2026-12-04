@@ -1033,6 +1033,8 @@ def assert_valid_contract(body: str, branch: str) -> None:
     assert contract.post_merge_criteria(parsed) == () and contract.workflow_owned_criteria(parsed, branch) == ()
     sections = contract_sections(body)
     labels = [label for _, label in contract.CONTRACT_FIELDS]
+    labels.insert(labels.index("Spec relation") + 1, "No-spec reason")
+    assert contract.classification(parsed).summary == {"outcome": "pull-request", "relation": "no-spec"}
     if "Tier" in sections:
         at = labels.index("PR target") + 1
         labels[at:at] = [label for _, label in contract.PROFILE_FIELDS]
@@ -1345,6 +1347,10 @@ def test_template_workflow_gate_depends_on_every_configured_job() -> None:
     assert (TEMPLATE / ci.pr_merge.path).is_file() and (TEMPLATE / ci.preview_release.path).is_file()
     gate = workflow("pr-merge.yml")["jobs"]["gate"]
     assert ci.all_jobs <= set(gate["needs"])
+    # The spec check runs for docs and for any unmapped change, spec-marked tests included; other Markdown runs none.
+    assert select_suites(["docs/product-specs/a.md"], ci)["suites"] == ["specs"]
+    assert select_suites(["tests/test_a.py"], ci)["suites"] == ["checks", "specs"]
+    assert select_suites(["README.md"], ci)["suites"] == []
     assert ci.all_jobs <= set(workflow("pr-merge.yml")["jobs"])
     assert gate["name"] == ci.gate_job and gate["if"].startswith("always() && ")
     assert "!github.event.pull_request.draft" in gate["if"]

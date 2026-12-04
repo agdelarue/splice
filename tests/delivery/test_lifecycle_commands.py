@@ -1010,12 +1010,13 @@ def test_complete_refuses_a_pull_request_contract(world: World) -> None:
     assert refusal(outcome) == "not-evidence-only" and "Outcome is pull-request" in outcome["refusal"]["reason"]
 
 
-def test_approve_and_amend_record_the_outcome(world: World) -> None:
+def test_approve_and_amend_record_the_classification(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
-    assert world.gh.records(issue)[-1]["outcome"] == "pull-request"
+    typed = {"outcome": "pull-request", "relation": "no-spec"}
+    assert world.gh.records(issue)[-1]["classification"] == typed
     validation = world.assistant("validate", issue, None)["validation"]
-    assert validation == {"revision": lifecycle.revision(world.gh.issues[issue].body), "outcome": "pull-request"}
+    assert validation == {"revision": lifecycle.revision(world.gh.issues[issue].body), "classification": typed}
 
 
 def test_approve_refuses_an_outcome_changed_outside_amend(world: World) -> None:
@@ -1026,10 +1027,13 @@ def test_approve_refuses_an_outcome_changed_outside_amend(world: World) -> None:
     mark = len(world.gh.log)
     outcome = world.assistant("approve", issue, lifecycle.revision(EVIDENCE), APPROVAL, "human", None)
     assert refusal(outcome) == "classification-change"
-    assert "pull-request to evidence" in outcome["refusal"]["reason"] and writes(world, mark) == []
+    assert "'evidence'" in outcome["refusal"]["reason"] and writes(world, mark) == []
     world.gh.issues[issue].body = contract_body()
     amended = world.assistant("amend", issue, EVIDENCE, lifecycle.revision(contract_body()), APPROVAL)
-    assert amended["ok"] and world.gh.records(issue)[-1]["outcome"] == "evidence"
+    assert amended["ok"] and world.gh.records(issue)[-1]["classification"] == {
+        "outcome": "evidence",
+        "relation": "none",
+    }
     assert world.assistant("approve", issue, lifecycle.revision(EVIDENCE), APPROVAL, "human", None)["ok"]
 
 

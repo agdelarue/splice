@@ -1,6 +1,6 @@
 ---
 name: splice-github-issues
-description: "Read and write GitHub issue work contracts: their sections and Outcome, criterion-level gates (hard, agentic, human), hierarchy, dependencies and release membership. Use when listing, searching, viewing or writing issue contracts."
+description: "Read and write GitHub issue work contracts: their sections, Outcome and Spec relation with its payload, criterion-level gates (hard, agentic, human), hierarchy, dependencies and release membership. Use when listing, searching, viewing or writing issue contracts."
 ---
 
 # GitHub Issues
@@ -33,9 +33,9 @@ exception: one `ci-full-failure` contract at a time.
 
 1. Search for the same outcome first. Rework stays on its issue. Split only independently deliverable outcomes;
    follow-ups stand alone with the problem, user consequence, proposed outcome and source trace.
-2. Use the work form `.github/ISSUE_TEMPLATE/work.yml`: Work, Outcome (`evidence` or `pull-request`), Boundaries,
-   Verifiable outcome, Gates, References and dependencies and PR target, plus
-   Tier, Model and Budget when the repository configures execution profiles. Validate the exact body with
+2. Use the work form `.github/ISSUE_TEMPLATE/work.yml`: Work, Outcome (`evidence` or `pull-request`), Spec relation
+   and its payload ([Spec conformance](#spec-conformance)), Boundaries, Verifiable outcome, Gates, References and
+   dependencies and PR target, plus Tier, Model and Budget when the repository configures execution profiles. Validate the exact body with
    `assistant.py --issue N validate` (or `--body FILE` before creating or amending); it writes nothing. Validation
    proves structure, never approval.
 3. **State what, never how.** A contract states the work and why, its boundaries, verifiable outcomes, gates,
@@ -54,7 +54,7 @@ exception: one `ci-full-failure` contract at a time.
    relationships, not just body links. State whether each blocker is technical or deliberate sequencing, and why;
    avoid cycles.
 6. Amendments go through `amend` with an approved digest; they keep prior evidence and name affected criteria.
-   Changing the Outcome is an amendment the human must approve.
+   Changing the Outcome or Spec relation is an amendment the human must approve.
 
 | GitHub construct | Meaning |
 |---|---|
@@ -62,6 +62,38 @@ exception: one `ci-full-failure` contract at a time.
 | Sub-issue | Independently owned deliverable with its own contract. |
 | Blocked-by | Technical prerequisite or deliberate sequencing, reason stated. |
 | Milestone | Explicit release membership. |
+
+## Spec conformance
+
+Specs are approved and merged before implementation (`splice-spec-authoring` skill), except a `changes` delta
+approved with its contract. Every contract declares one **Outcome** and one **Spec relation**, filled from the
+work, never inferred from prose or the PR target:
+
+| Outcome | Spec relation | Meaning | Required payload | Must be empty |
+|---|---|---|---|---|
+| `pull-request` | `specifies` | Spec text only; only `docs/**` changes; features `proposed` or `approved` | Spec references (`docs/product-specs/<domain>/<file>.md#<feature>` or `technical-specs`) | Requirement IDs, Spec delta, Symptom, No-spec reason, Questions |
+| `pull-request` | `delivers` | Code for already-approved requirements; features end `implemented` | Requirement IDs that exist on the default branch as `approved` or `implemented` | Spec delta, Symptom, No-spec reason, Questions |
+| `pull-request` | `changes` | An approved spec delta plus its code, in one issue | Spec delta (the exact feature text) and every requirement ID in the delta's features | Symptom, No-spec reason, Questions |
+| `pull-request` | `fixes` | A bug investigation plus its fix | Symptom and reproduction | Requirement IDs (named at proof), Spec delta, No-spec reason, Questions |
+| `pull-request` | `no-spec` | No specified behavior changes | No-spec reason from the closed list | Every other payload field |
+| `evidence` | `none` | Criterion-level proof, no PR | Questions to answer | Every other payload field |
+
+- `delivers`, `changes` and `fixes` may also name Spec references. `validate` refuses a missing required field or a
+  filled one the relation must leave empty, and checks `delivers` IDs against the default branch's specs.
+- `delivers` needs a required `hard: spec-conformance` gate naming every ID in Subject/inputs: the Lead proves each
+  requirement → named scenario → passing spec-marked test, with `splice_specs.py --contract` passing.
+- `specifies` needs a required `human: @login` gate naming every Spec reference, and Tier `high` when execution
+  profiles configure it. Only that person's own comment passes it; the Assistant never answers it.
+- The `changes` Spec delta is the exact approved feature text in one fenced block longer than any fence inside it;
+  the PR's spec changes must equal it, only status lines flipped to `implemented`. Approving the contract approves
+  the delta.
+- `no-spec` reasons: `refactor`, `tests-only`, `dependency`, `message-wording`, `non-spec-docs`, `ci-repair`,
+  `structure-only`. Its PR changes no spec file or spec-marked test (`structure-only`: only headings and status
+  lines, plus frontmatter on a legacy document); it is never a bypass for a behavior change.
+- A `fixes` Lead names the restored requirement IDs at proof, each marked on a regression test in the fix. If the
+  spec is wrong or missing, it pauses; delivery continues only after an approved amendment to `changes`.
+- New behavior: a `specifies` contract first and a `delivers` contract after its merge, or one `changes` contract.
+  Splitting a large area into its own `specifies` issue is guidance, not a rule.
 
 ## Gates
 
@@ -77,7 +109,7 @@ AC-3 | required | human: @alice | sample export | explicit approval | approval c
 
 | Kind | Decided by | Use for |
 |---|---|---|
-| `hard:` | A deterministic local test or tool | Behavior, regressions, structure; prefer it wherever it can decide |
+| `hard:` | A deterministic local test or tool (`hard: spec-conformance`: the spec check and the spec-marked tests) | Behavior, regressions, structure; prefer it wherever it can decide |
 | `agentic:` | An independent reviewer in a separate read-only context, with a rubric fixed in advance | What tools cannot judge |
 | `human: @login` | The named GitHub account, by its own comment on the issue | Intent, taste, risk acceptance |
 

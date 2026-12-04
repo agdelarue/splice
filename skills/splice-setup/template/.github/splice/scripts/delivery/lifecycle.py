@@ -18,12 +18,16 @@ from delivery import learnings as closure
 from delivery import usage as session_usage
 from delivery.contract import (
     OUTCOMES,
+    RELATIONS,
     REVISION,
+    Classification,
     ContractError,
     ExecutionProfile,
     WorkContract,
+    classification,
     declared_outcome,
     declared_profile,
+    declared_relation,
     execution_profile,
     human_handle,
     post_merge_criteria,
@@ -58,6 +62,7 @@ from delivery.github import (
     remote_matches,
     utc_now,
 )
+from splice_specs import Catalog, SpecError, catalog, test_markers
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
@@ -246,8 +251,10 @@ def _require(condition: object) -> None:
 
 def _check_extension(data: dict[str, Any]) -> None:
     kind = data["kind"]
-    if "outcome" in data:
-        _require(data["outcome"] in OUTCOMES)
+    if "classification" in data:
+        typed = data["classification"]
+        _require(isinstance(typed, dict) and set(typed) == {"outcome", "relation"} and typed["outcome"] in OUTCOMES)
+        _require(typed["relation"] in RELATIONS[typed["outcome"]])
     if kind == "acknowledgement":
         ack = data["acknowledgement"]
         _require(
@@ -1687,8 +1694,10 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
     _require_lane(observed, RUNNING, command="proof")
     contract = _require_acknowledged(observed)
     _require_budget(ctx, contract)
-    if not isinstance(results, dict) or not set(results) <= {"criteria", "commands"}:
-        raise RefusalError("invalid-plan", "The results file must be a JSON object with criteria and commands only")
+    if not isinstance(results, dict) or not set(results) <= {"criteria", "commands", "requirements"}:
+        raise RefusalError(
+            "invalid-plan", "The results file must be a JSON object with criteria, commands and requirements only"
+        )
     problems = [p for p in proof_problems(contract, results) if not _verdict_problem(p, contract)]
     problems += _human_gate_problems(ctx, contract, results)
     commands = results.get("commands", [])
@@ -1698,6 +1707,7 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
     problems = _command_problems(ctx, commands, base, tip)
     if problems:
         raise RefusalError("invalid-plan", "; ".join(problems))
+    restored = _restored_requirements(ctx, contract, results, base, tip)
     data = _record(
         ctx,
         observed,
@@ -1709,10 +1719,48 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
         criteria=results["criteria"],
         commands=commands,
         proof={"base": base, "tip": tip, "diff": diff},
+        **({"requirements": restored} if restored is not None else {}),
     )
     holder: list[Record] = []
     changed = run_steps([record_step(ctx.gh, ctx.issue, data, holder)])
     return finish(ctx, "proof", data["operation"], changed, evidence=[holder[0].url])
+
+
+def _main_catalog(ctx: Context) -> Catalog:
+    """The spec catalog of the current default branch head."""
+    ctx.repo.fetch(ctx.settings.default_branch)
+    main = ctx.gh.main_sha()
+    try:
+        return catalog(ctx.repo.files(main, (ctx.settings.specs.root,)), ctx.settings.specs)
+    except (SpecError, UnicodeError) as error:
+        raise UnavailableError(f"Cannot read the specs of {ctx.settings.default_branch} at {main}: {error}") from error
+
+
+def _restored_requirements(
+    ctx: Context, contract: WorkContract, results: dict[str, Any], base: str, tip: str
+) -> list[str] | None:
+    """A `fixes` proof names the approved or implemented requirements of the default branch it restores, each
+    marked by a test the fix adds or changes; other relations record none."""
+    if declared_relation(contract) != "fixes":
+        return None
+    ids = results.get("requirements")
+    if not isinstance(ids, list) or not ids or not all(_strings(rid) for rid in ids) or len(set(ids)) != len(ids):
+        raise RefusalError("fix-requirements-missing", "A fixes proof needs distinct restored requirement IDs")
+    owned = _main_catalog(ctx)
+    changed = tuple(ctx.repo.changed_paths(base, tip))
+    try:
+        markers = test_markers(ctx.repo.files(tip, changed) if changed else {})
+    except SpecError as error:
+        raise RefusalError("fix-requirements-missing", str(error)) from error
+    for rid in ids:
+        definition = owned.requirements.get(rid)
+        if definition is None or definition[0].legacy or definition[1].status not in {"approved", "implemented"}:
+            raise RefusalError(
+                "fix-requirements-missing", f"{rid} is not an approved or implemented requirement of the default branch"
+            )
+        if not markers.get(rid):
+            raise RefusalError("fix-requirements-missing", f"{rid} has no regression test marked in this fix")
+    return list(ids)
 
 
 def _human_gate_problems(ctx: Context, contract: WorkContract, results: dict[str, Any]) -> list[str]:
@@ -2270,14 +2318,15 @@ def complete(ctx: Context, contract: str | None) -> dict[str, Any]:
     return _transition(ctx, "complete", observed, fresh, lambda _r: steps_after)
 
 
-def _profile_validation(ctx: Context, contract: WorkContract) -> dict[str, Any] | None:
+def _profile_validation(ctx: Context, contract: WorkContract, relation: str) -> dict[str, Any] | None:
     """With execution profiles: a known Tier, exactly its Model and a positive Budget, with the tier's budget range
-    as guidance only. Without them, None: Tier, Model and Budget are neither required nor checked."""
+    as guidance only, and Tier high for `specifies`. Without them, None: Tier, Model and Budget are neither required
+    nor checked."""
     known = ctx.settings.tiers
     if known is None:
         return None
     try:
-        profile = execution_profile(contract, known)
+        profile = execution_profile(contract, known, relation)
     except ContractError as error:
         raise RefusalError("invalid-contract", str(error)) from error
     span = known[profile.tier].budget_range
@@ -2289,15 +2338,23 @@ def _profile_validation(ctx: Context, contract: WorkContract) -> dict[str, Any] 
     }
 
 
-def _prior_outcome(observed: Observed) -> str | None:
-    """The Outcome the latest approval or approved amendment recorded."""
+def _prior_classification(observed: Observed) -> dict[str, str] | None:
+    """The Outcome and Spec relation the latest approval or approved amendment recorded."""
     for record in reversed(observed.records):
-        if record.kind in {"approval", "amendment"} and "outcome" in record.data:
-            return str(record.data["outcome"])
+        if record.kind in {"approval", "amendment"} and "classification" in record.data:
+            return dict(record.data["classification"])
     return None
 
 
-def _checked_contract(ctx: Context, text: str) -> tuple[WorkContract, dict[str, Any]]:
+def _classified(ctx: Context, contract: WorkContract) -> Classification:
+    """The contract's typed classification; `delivers` reads the default branch's specs."""
+    try:
+        return classification(contract, lambda: _main_catalog(ctx), specs_root=ctx.settings.specs.root)
+    except ContractError as error:
+        raise RefusalError("invalid-contract", str(error)) from error
+
+
+def _checked_contract(ctx: Context, text: str) -> tuple[WorkContract, dict[str, Any], Classification]:
     """The contract and its validation summary, or the refusal `validate`, `approve` and `amend` share."""
     try:
         contract = validate_contract(text, ctx.settings.default_branch)
@@ -2309,9 +2366,10 @@ def _checked_contract(ctx: Context, text: str) -> tuple[WorkContract, dict[str, 
     workflow = workflow_owned_criteria(contract, ctx.settings.default_branch)
     if workflow:
         raise RefusalError("invalid-contract", f"Required criteria assign workflow-owned gates: {', '.join(workflow)}")
-    validation = {"revision": contract.revision, "outcome": declared_outcome(contract)}
-    profile = _profile_validation(ctx, contract)
-    return contract, {**validation, **({"profile": profile} if profile is not None else {})}
+    kind = _classified(ctx, contract)
+    validation = {"revision": contract.revision, "classification": kind.summary}
+    profile = _profile_validation(ctx, contract, kind.relation)
+    return contract, {**validation, **({"profile": profile} if profile is not None else {})}, kind
 
 
 def validate(ctx: Context, body: str | None) -> dict[str, Any]:
@@ -2319,7 +2377,7 @@ def validate(ctx: Context, body: str | None) -> dict[str, Any]:
     step."""
     assistant_checkout(ctx)
     observed = observe(ctx.gh, ctx.issue)
-    contract, validation = _checked_contract(ctx, observed.issue.body if body is None else body)
+    contract, validation, _kind = _checked_contract(ctx, observed.issue.body if body is None else body)
     derived = derive(observed, ctx.role)
     return result(
         "validate",
@@ -2367,12 +2425,12 @@ def approve(
     def fresh(_holder: list[Record]) -> tuple[dict[str, Any], list[Step]]:
         if observed.issue.lane == READY and not approval_repairable(observed):
             raise RefusalError("owner-conflict", "Ready approval repair needs no prior approval, owner or reservation")
-        checked, _validation = _checked_contract(ctx, observed.issue.body)
-        outcome = declared_outcome(checked)
-        prior = _prior_outcome(observed)
-        if prior is not None and prior != outcome:
+        _checked, _validation, kind = _checked_contract(ctx, observed.issue.body)
+        prior = _prior_classification(observed)
+        if prior is not None and prior != kind.summary:
             raise RefusalError(
-                "classification-change", f"Outcome changed from {prior} to {outcome}: amend with the human's approval"
+                "classification-change",
+                f"Outcome/Spec relation changed from {prior} to {kind.summary}: amend with the human's approval",
             )
         data = _record(
             ctx,
@@ -2388,7 +2446,7 @@ def approve(
                 "source": source,
                 "delegation": delegation or None,
             },
-            outcome=outcome,
+            classification=kind.summary,
         )
         return data, after
 
@@ -2513,7 +2571,7 @@ def _affected(old: WorkContract, new: WorkContract) -> list[str]:
 
 def amend(ctx: Context, body: str, previous: str | None, approval: str | None) -> dict[str, Any]:
     """Replace the native body with an approved digest in Not ready or Needs input; the amendment records the new
-    Outcome, so an approved Outcome change goes through here."""
+    classification (Outcome and Spec relation), so an approved classification change goes through here."""
     assistant_checkout(ctx)
     observed = observe(ctx.gh, ctx.issue)
     gh, issue = ctx.gh, ctx.issue
@@ -2547,7 +2605,8 @@ def amend(ctx: Context, body: str, previous: str | None, approval: str | None) -
         raise RefusalError("invalid-contract", "Required criteria must be provable before merge")
     if not (approval and approval.strip()):
         raise RefusalError("approval-missing", "Record the explicit approval source of the proposed digest")
-    _profile_validation(ctx, new)
+    kind = _classified(ctx, new)
+    _profile_validation(ctx, new, kind.relation)
     old_approval = observed.approved(observed.revision)
     data = new_record(
         "amendment",
@@ -2561,7 +2620,7 @@ def amend(ctx: Context, body: str, previous: str | None, approval: str | None) -
         previous_contract=observed.revision,
         approval={"previous": old_approval.url if old_approval else None, "new": approval},
         affected=_affected(observed.contract, new) if observed.contract else list(required_criteria(new)),
-        outcome=declared_outcome(new),
+        classification=kind.summary,
     )
     holder: list[Record] = []
     changed = run_steps([record_step(gh, issue, data, holder), ("replace contract body", replace_body)])
@@ -2672,6 +2731,8 @@ def status(ctx: Context) -> dict[str, Any]:
                     "commands": [
                         {"command": command, "passed": 0, "failed": 0, "duration_seconds": 0} for command in commands
                     ],
+                    # A fixes proof names the restored requirement IDs, each marked on a regression test.
+                    **({"requirements": []} if declared_relation(observed.contract) == "fixes" else {}),
                 }
     return result(
         "status",

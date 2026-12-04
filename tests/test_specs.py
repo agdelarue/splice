@@ -1,0 +1,766 @@
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+import splice_specs as specs
+from conftest import run_git
+
+PRODUCT = "docs/product-specs/export/reports.md"
+TECHNICAL = "docs/technical-specs/export/reports.md"
+INDEX = "docs/README.md"
+
+
+def spec(
+    *,
+    kind: str = "product-spec",
+    status: str = "approved",
+    rid: str = "RPT-EXAMPLE-1",
+    implements: tuple[str, ...] = (),
+    dependencies: tuple[str, ...] = (),
+    requirement: str | None = None,
+    domain: str = "export",
+) -> str:
+    if requirement is None:
+        requirement = f"""### {rid}: Outcome
+
+WHEN an event occurs, the system SHALL report its outcome.
+
+#### Scenario: accepted event
+
+Given a valid event,
+When it is accepted,
+Then its outcome is reported.
+"""
+    return f"""---
+type: {kind}
+domain: {domain}
+summary: "The documented behavior."
+implements: {json.dumps(implements)}
+depends_on: {json.dumps(dependencies)}
+---
+
+# Reports
+
+## Reporting
+Status: {status}
+
+{requirement}"""
+
+
+def index(domain: str = "project", body: str = "") -> str:
+    return spec(kind="index", requirement="", domain=domain).replace("## Reporting\nStatus: approved", "") + body
+
+
+def python_test(*ids: str) -> str:
+    return f"""import pytest
+
+@pytest.mark.spec({", ".join(repr(rid) for rid in ids)})
+def test_outcome():
+    assert report(event) == expected
+"""
+
+
+def changes(
+    relation: str,
+    subjects: tuple[str, ...],
+    files: dict[str, str],
+    before: dict[str, str],
+    delta: str | None = None,
+    no_spec_reason: str | None = None,
+) -> list[str]:
+    return specs.classification_change_errors(
+        relation, subjects, delta, specs.catalog(files), specs.catalog(before), files, before, no_spec_reason
+    )
+
+
+def test_catalog_recognizes_product_and_technical_implementations() -> None:
+    result = specs.catalog(
+        {
+            PRODUCT: spec(),
+            TECHNICAL: spec(
+                kind="technical-spec", rid="RPT-TECH-1", implements=("RPT-EXAMPLE-1",), dependencies=(PRODUCT,)
+            ),
+        }
+    )
+    assert result.errors == []
+    assert set(result.requirements) == {"RPT-EXAMPLE-1", "RPT-TECH-1"}
+    assert result.counts() == {"approved": 2, "implemented": 0, "proposed": 0}
+
+
+def test_cross_domain_and_domain_directory_documents_declare_their_domain() -> None:
+    layout = specs.Layout("docs", "acme-app")
+
+    def errors(path: str, text: str) -> list[str]:
+        return specs.catalog({path: text}, layout, changed=[path]).errors
+
+    assert errors(INDEX, index("acme-app")) == []
+    assert any("root domain acme-app" in e for e in errors(INDEX, index("export")))
+    assert any("root domain" in e for e in errors("docs/roadmap.md", index("export")))
+    assert any("export/ domain directory" in e for e in errors(PRODUCT, spec(domain="other")))
+
+
+def test_layout_follows_the_configured_root_and_repository_name() -> None:
+    assert specs.layout_from({}, "My_Repo") == specs.Layout("docs", "my-repo")
+    layout = specs.layout_from({"specs": {"root": "spec/", "domain": "core"}}, "ignored")
+    assert layout == specs.Layout("spec", "core")
+    assert layout.managed("spec/product-specs/x.md", "# X\n") and not layout.managed(PRODUCT, spec())
+    assert specs.layout_from({"specs": {"domain": None}}, "123") == specs.Layout("docs", "project")
+    for root in ("", "../docs", "/docs", "a//b"):
+        with pytest.raises(specs.SpecError):
+            specs.Layout(root)
+
+
+def test_only_schema_documents_spec_trees_and_root_documents_take_part() -> None:
+    site = "---\nlayout: page\ntitle: Guide\n---\n\n# Guide\n"
+    files = {
+        "docs/guide.md": "# Guide\n",
+        "docs/site.md": site,
+        "docs/notes/plan.md": "plain\n",
+        "README.md": "# App\n",
+    }
+    assert specs.catalog(files, changed=list(files)).documents == {}
+    assert specs.catalog({"docs/roadmap.md": "---\ntype: index\n---\n"}, changed=["docs/roadmap.md"]).errors
+
+
+def test_unchanged_legacy_documents_are_reported_and_touched_ones_must_convert() -> None:
+    legacy = "# Reports\n\nPlain prose without the schema.\n"
+    before = {PRODUCT: legacy, INDEX: "# Docs\n"}
+    current = specs.catalog(before, changed=[])
+    assert current.errors == [] and current.legacy() == [INDEX, PRODUCT] and current.counts()["implemented"] == 0
+    assert specs.link_errors(current, before) == [] and current.unproven({}) == []
+    touched = {**before, PRODUCT: legacy + "More prose.\n"}
+    errors = specs.catalog(touched, changed=specs.changed_paths(touched, before)).errors
+    assert errors == [f"{PRODUCT}: missing YAML frontmatter (a changed document follows the spec schema)"]
+
+
+def changes_on_conversion(old: str, new: str) -> list[str]:
+    before, after = {PRODUCT: old}, {PRODUCT: new}
+    current = specs.catalog(after, changed=specs.changed_paths(after, before))
+    return [*current.errors, *specs.conformance_errors(current, specs.catalog(before), after, before)]
+
+
+LEGACY = "| ID | Requirement |\n|---|---|\n| `RPT-EXAMPLE-1` | The documented legacy wording. |\n"
+
+
+def test_converting_a_legacy_document_preserves_its_requirements_without_new_proof() -> None:
+    old = "# Reports\n\n## Reporting\n\n" + LEGACY
+    assert specs.catalog({PRODUCT: old}).requirements["RPT-EXAMPLE-1"][0].legacy
+    assert changes_on_conversion(old, spec(status="implemented", requirement=LEGACY)) == []
+    altered = spec(status="implemented", requirement=LEGACY.replace("documented legacy", "altered legacy"))
+    assert any("must be converted" in e for e in changes_on_conversion(old, altered))
+    hidden = spec(status="implemented", requirement="The system SHALL add a new outcome.\n\n" + LEGACY)
+    assert any("changed legacy feature must be converted" in e for e in changes_on_conversion(old, hidden))
+
+
+def test_conversion_preserves_split_legacy_prose_without_fabricated_ids() -> None:
+    old = "# Contract\n\n## Reporting\n\nA historical invariant.\n\nAn independent invariant.\n"
+    assert changes_on_conversion(old, spec(status="implemented", requirement="A historical invariant.\n")) == []
+    new = spec(status="implemented", requirement="A new invariant.\n")
+    assert changes_on_conversion(old, new) == [
+        f"{PRODUCT}#reporting: new or changed feature must define requirement IDs"
+    ]
+
+
+def test_conversion_allows_relabelled_links() -> None:
+    old = "# Contract\n\n## Reporting\n\nEvery [security proof](other.md#proof) stays navigable.\n"
+    relocated = "Every [Reports](reports.md#proof) stays navigable."
+    assert changes_on_conversion(old, spec(status="implemented", requirement=relocated)) == []
+    narrowed = relocated.replace("Every", "Only selected")
+    assert changes_on_conversion(old, spec(status="implemented", requirement=narrowed))
+
+
+def test_specifies_must_be_docs_only_and_proposed_or_approved() -> None:
+    subject = PRODUCT + "#reporting"
+    files = {PRODUCT: spec()}
+    assert changes("specifies", (subject,), files, {}) == []
+    files["src/changed.py"] = "value = 1"
+    files[PRODUCT] = spec(status="implemented")
+    errors = changes("specifies", (), files, {})
+    assert "specifies may change only docs/**: src/changed.py" in errors
+    assert any("author proposed or approved" in error for error in errors)
+    assert any("absent from Spec references" in error for error in errors)
+
+
+def test_delivered_features_must_finish_implemented_and_authoring_targets_must_exist() -> None:
+    files = {PRODUCT: spec()}
+    assert changes("delivers", ("RPT-EXAMPLE-1",), files, files)
+    assert changes("delivers", ("RPT-EXAMPLE-1",), {PRODUCT: spec(status="implemented")}, {}) == []
+    assert changes("specifies", (PRODUCT + "#unknown",), files, files)
+
+
+@pytest.mark.parametrize("path", ["Makefile", "web/package.json", ".github/workflows/check.yml", "image.png"])
+def test_specifies_docs_only_rule_names_non_source_file_changes(path: str) -> None:
+    old = {PRODUCT: spec(), path: specs._file_content(b"\xffold")}
+    files = {PRODUCT: spec(), path: specs._file_content(b"\xffnew")}
+    assert changes("specifies", (), files, old) == [f"specifies may change only docs/**: {path}"]
+
+
+DELTA = spec(rid="RPT-NEW-1").split("# Reports\n\n", 1)[1]
+
+
+def test_changes_must_apply_exactly_the_approved_delta() -> None:
+    before = {TECHNICAL: spec(kind="technical-spec", rid="RPT-TECH-1").replace("## Reporting", "## Telemetry")}
+    landed = {PRODUCT: spec(rid="RPT-NEW-1", status="implemented"), **before}
+    assert changes("changes", ("RPT-NEW-1",), landed, before, DELTA) == []
+    drift = {PRODUCT: spec(rid="RPT-NEW-1", status="implemented").replace("report its outcome", "log it"), **before}
+    assert changes("changes", ("RPT-NEW-1",), drift, before, DELTA) == [
+        f"{PRODUCT}#reporting: spec text differs from the approved delta"
+    ]
+    extra = {**landed, TECHNICAL: before[TECHNICAL].replace("outcome.", "result.")}
+    assert changes("changes", ("RPT-NEW-1",), extra, before, DELTA) == [
+        f"{TECHNICAL}#telemetry: spec change is outside the approved delta"
+    ]
+    appended = {TECHNICAL: before[TECHNICAL] + "\n" + DELTA.replace("Status: approved", "Status: implemented")}
+    assert changes("changes", ("RPT-NEW-1",), appended, before, DELTA) == []
+    assert changes("changes", ("RPT-NEW-1",), before, before, DELTA) == [
+        "RPT-NEW-1: delivered feature must finish implemented",
+        "Reporting: approved delta feature is missing",
+    ]
+
+
+def test_no_spec_must_not_change_specs_or_spec_marked_tests() -> None:
+    test_path = "tests/unit/test_reports.py"
+    before = {PRODUCT: spec(), test_path: python_test("RPT-EXAMPLE-1"), "src/app.py": "x = 1"}
+    refactor = {**before, "src/app.py": "x = 2", test_path: before[test_path] + "\n\ndef test_other():\n    pass\n"}
+    assert changes("no-spec", (), refactor, before) == []
+    edited_spec = {**before, PRODUCT: spec().replace("outcome.", "result.")}
+    assert changes("no-spec", (), edited_spec, before) == [f"no-spec must not change spec files: {PRODUCT}"]
+    edited_test = {**before, test_path: before[test_path].replace("expected", "other")}
+    assert changes("no-spec", (), edited_test, before) == [
+        f"no-spec must not change spec-marked tests: {test_path}::test_outcome"
+    ]
+
+
+def structured(text: str) -> str:
+    """Add a feature heading and Status line after every H2, as a structure-only migration would."""
+    return text.replace("\n## ", "\n## Feature\nStatus: approved\n\n### Detail\n\n## ")
+
+
+OLD_SPEC = """---
+type: technical-spec
+domain: export
+summary: "Export contracts."
+implements: []
+depends_on: []
+---
+
+# Export
+
+## Purpose
+
+Exports keep the on-screen column order.
+
+## Requirements
+
+The exporter writes a header row and escapes delimiters in every value it writes.
+
+```text
+# a fenced example, not a heading
+```
+"""
+
+
+def test_structure_only_may_add_headings_and_status_lines_to_an_old_spec() -> None:
+    before = {TECHNICAL: OLD_SPEC}
+    added = {TECHNICAL: structured(OLD_SPEC) + "\n\n## Appendix\nStatus: proposed\n"}
+    assert added[TECHNICAL] != OLD_SPEC
+    assert changes("no-spec", (), added, before, no_spec_reason="structure-only") == []
+
+
+def test_structure_only_conformance_accepts_id_less_features_preserved_from_the_base_document() -> None:
+    before = {TECHNICAL: OLD_SPEC}
+    added = {TECHNICAL: OLD_SPEC.replace("\n## Requirements\n", "\n## Requirements\nStatus: implemented\n", 1)}
+    current, previous = specs.catalog(added), specs.catalog(before)
+    assert [f.requirements for f in current.documents[TECHNICAL].features] == [[]]
+
+    def conformance(files: dict[str, str], *, structure_only: bool) -> list[str]:
+        return specs.conformance_errors(specs.catalog(files), previous, files, before, structure_only=structure_only)
+
+    refused = [f"{TECHNICAL}#requirements: new or changed feature must define requirement IDs"]
+    assert conformance(added, structure_only=True) == []
+    assert changes("no-spec", (), added, before, no_spec_reason="structure-only") == []
+    assert conformance(added, structure_only=False) == refused
+    reworded = {TECHNICAL: added[TECHNICAL].replace("every value it writes.", "every value. Reworded.")}
+    assert conformance(reworded, structure_only=True) == refused
+
+
+def test_structure_only_rejects_reworded_text_and_names_the_file() -> None:
+    before = {PRODUCT: spec(), TECHNICAL: spec(kind="technical-spec", rid="RPT-TECH-1")}
+    reworded = {**before, PRODUCT: structured(spec()).replace("report its outcome", "log it")}
+    assert changes("no-spec", (), reworded, before, no_spec_reason="structure-only") == [
+        f"structure-only may change only headings, Status lines and added frontmatter: {PRODUCT}"
+    ]
+    fenced = {PRODUCT: spec() + "\n```text\n# comment\n```\n"}
+    edited_fence = {PRODUCT: fenced[PRODUCT].replace("# comment", "# other")}
+    assert changes("no-spec", (), edited_fence, fenced, no_spec_reason="structure-only")
+    added_spec = {**before, "docs/technical-specs/export/new.md": "# New\n"}
+    assert changes("no-spec", (), added_spec, before, no_spec_reason="structure-only") == [
+        "structure-only may change only headings, Status lines and added frontmatter: "
+        "docs/technical-specs/export/new.md"
+    ]
+
+
+def test_structure_only_still_refuses_spec_marked_test_changes_and_other_reasons_any_spec_change() -> None:
+    test_path = "tests/unit/test_reports.py"
+    before = {PRODUCT: spec(), test_path: python_test("RPT-EXAMPLE-1")}
+    edited_test = {**before, test_path: before[test_path].replace("expected", "other")}
+    assert changes("no-spec", (), edited_test, before, no_spec_reason="structure-only") == [
+        f"no-spec must not change spec-marked tests: {test_path}::test_outcome"
+    ]
+    restructured = {**before, PRODUCT: structured(spec())}
+    for reason in ("refactor", "tests-only", "dependency", "message-wording", "non-spec-docs", "ci-repair"):
+        assert changes("no-spec", (), restructured, before, no_spec_reason=reason) == [
+            f"no-spec must not change spec files: {PRODUCT}"
+        ]
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "message"),
+    [
+        ("type: product-spec", "type: unknown", "type or domain"),
+        ("domain: export", "domain: Export", "type or domain"),
+        ('summary: "The documented behavior."', "summary: null", "scalar"),
+        ("implements: []", "implements: RPT-1", "JSON"),
+        ("implements: []", 'implements: ["RPT-1"]', "technical specs only"),
+        ("depends_on: []", 'depends_on: ["x", "x"]', "duplicates"),
+        ("domain: export", "domain: export\ndomain: other", "duplicate"),
+        ("domain: export", "domain: export\nstatus: approved", "unknown"),
+        ("domain: export\n", "", "exactly"),
+        ("Status: approved", "Status: built", "status"),
+        ("Status: approved", "\nStatus: approved", "immediately"),
+        ("# Reports", "# Spec: Reports", "H1"),
+        ("# Reports", "# Reports\n\n> **Status:** Approved", "lifecycle"),
+        ("# Reports", "# Reports\n\n> Status: Draft", "lifecycle"),
+    ],
+)
+def test_catalog_rejects_malformed_metadata_and_feature_syntax(before: str, after: str, message: str) -> None:
+    text = spec().replace(before, after)
+    assert any(message in error for error in specs.catalog({PRODUCT: text}, changed=[PRODUCT]).errors)
+
+
+def test_block_list_schema_and_empty_index_are_valid() -> None:
+    text = spec(kind="technical-spec", rid="RPT-TECH-1").replace("implements: []", 'implements:\n  - "RPT-EXAMPLE-1"')
+    assert specs.catalog({PRODUCT: spec(), TECHNICAL: text}).errors == []
+    assert specs.catalog({INDEX: index()}).errors == []
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "message"),
+    [
+        ("SHALL", "should", "SHALL"),
+        ("WHEN an event occurs", "After an event", "EARS"),
+        ("WHEN an event occurs", "IF an event occurs", "THEN"),
+        ("When it is accepted,", "Upon acceptance,", "Given/When/Then"),
+        ("Given a valid event,", "Given ", "Given/When/Then"),
+    ],
+)
+def test_converted_requirements_need_ears_and_complete_scenarios(before: str, after: str, message: str) -> None:
+    assert any(message in error for error in specs.catalog({PRODUCT: spec().replace(before, after)}).errors)
+
+
+def test_missing_or_duplicate_scenarios_are_rejected() -> None:
+    text = spec()
+    assert any("scenarios" in error for error in specs.catalog({PRODUCT: text.split("#### Scenario:")[0]}).errors)
+    text += "\n#### Scenario: accepted event\n\nGiven x\nWhen y\nThen z\n"
+    assert any("uniquely" in error for error in specs.catalog({PRODUCT: text}).errors)
+
+
+def test_legacy_definition_collides_with_converted_definition_but_references_do_not() -> None:
+    files = {PRODUCT: spec(), TECHNICAL: spec(kind="technical-spec", requirement=LEGACY)}
+    assert any("duplicate requirement RPT-EXAMPLE-1" in error for error in specs.catalog(files).errors)
+    files[TECHNICAL] = (
+        spec(kind="technical-spec", rid="RPT-TECH-1")
+        + """
+
+## Related requirements
+
+| Requirement | Governing spec |
+|---|---|
+| `RPT-EXAMPLE-1` | Product reference |
+"""
+    )
+    assert specs.catalog(files).errors == []
+    files[TECHNICAL] += "\n````markdown\n" + spec() + "\n````\n"
+    assert specs.catalog(files).errors == []
+
+
+@pytest.mark.parametrize("target", ["UNKNOWN-1", "RPT-TECH-1"])
+def test_implements_rejects_missing_and_technical_targets(target: str) -> None:
+    files = {PRODUCT: spec(), TECHNICAL: spec(kind="technical-spec", rid="RPT-TECH-1", implements=(target,))}
+    assert any("does not define a product" in error for error in specs.catalog(files).errors)
+
+
+@pytest.mark.parametrize("target", [PRODUCT, "docs/missing.md", "../outside.md"])
+def test_depends_on_rejects_self_missing_and_outside_targets(target: str) -> None:
+    assert any("depends_on" in error for error in specs.catalog({PRODUCT: spec(dependencies=(target,))}).errors)
+
+
+def test_markers_only_name_tests_and_not_comments_examples_or_assignments() -> None:
+    files = {
+        "tests/unit/test_outcome.py": python_test("RPT-EXAMPLE-1", "RPT-TECH-1"),
+        "pkg/outcome_test.py": python_test("RPT-EXAMPLE-4"),
+        "web/src/outcome.test.ts": """
+// it("[spec:FAKE-1]", () => {});
+/* test("[spec:FAKE-2]", () => {}); */
+const example = "[spec:FAKE-3]";
+const exampleCall = "it('[spec:FAKE-5]', () => {})";
+describe("[spec:RPT-EXAMPLE-2] outcomes", () => {
+  it("[spec:RPT-EXAMPLE-3] reports", () => expect(report(event)).toEqual(expected));
+});
+""",
+        "scripts/helpers.py": python_test("FAKE-4"),
+    }
+    markers = specs.test_markers(files)
+    assert set(markers) == {"RPT-EXAMPLE-1", "RPT-TECH-1", "RPT-EXAMPLE-2", "RPT-EXAMPLE-3", "RPT-EXAMPLE-4"}
+    assert markers["RPT-TECH-1"] == {"tests/unit/test_outcome.py"}
+
+
+def test_invalid_python_marker_is_not_silently_ignored() -> None:
+    with pytest.raises(specs.SpecError, match="literal strings"):
+        specs.test_markers({"tests/test_outcome.py": python_test("RPT-1").replace("'RPT-1'", "variable")})
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        '/"a"/',
+        "/don't/",
+        r"/a\/b/",
+        r"/[/'\"]+/gi",
+        '/it("[spec:FAKE-1]")/',
+        "value / divisor / count",
+        'value / divisor; const pattern = /"a"/',
+        '(() => { if (ready) /"a"/.test(value); })()',
+    ],
+)
+def test_js_markers_after_regular_expressions(expression: str) -> None:
+    path = "web/src/outcome.test.ts"
+    text = f"""expect({expression});
+it("[spec:DE-X-1] renders", () => expect(render()).toBe(true));
+"""
+    assert specs.test_markers({path: text}) == {"DE-X-1": {path}}
+
+
+def test_unread_marker_text_reports_file_and_line_but_not_dynamic_unmarked_titles() -> None:
+    path = "web/tests/outcome.spec.ts"
+    text = """test(dynamicTitle, () => {});
+test(`[spec:DE-X-1] ${name}`, () => {});
+const example = "[spec:DE-X-2]";
+// it("[spec:DE-X-3]", () => {});
+test("[spec:DE-X-4] " + name, () => {});
+test("[spec:bad]", () => {});
+test("[spec:DE-X-5] renders", () => {});
+"""
+    assert specs.test_markers({path: text}) == {"DE-X-5": {path}}
+    assert specs.unread_test_markers({path: text}) == [
+        f"{path}:{line}: unread [spec: text (not a literal test-title marker)" for line in range(2, 7)
+    ]
+    assert specs.unread_test_markers({path: "test(dynamicTitle, () => {});"}) == []
+
+
+def test_untracked_non_ignored_test_files_count(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, capture_output=True, timeout=10)
+    (tmp_path / ".gitignore").write_text("web/src/ignored.test.ts\n")
+    subprocess.run(["git", "-C", str(tmp_path), "add", ".gitignore"], check=True, capture_output=True, timeout=10)
+    web = tmp_path / "web/src"
+    web.mkdir(parents=True)
+    (web / "new.test.ts").write_text('it("[spec:DE-X-1] renders", () => {});\n')
+    (web / "ignored.test.ts").write_text('it("[spec:DE-X-2] ignored", () => {});\n')
+    files = specs.git_files(tmp_path)
+    assert "web/src/new.test.ts" in files
+    assert "web/src/ignored.test.ts" not in files
+    assert specs.test_markers(files) == {"DE-X-1": {"web/src/new.test.ts"}}
+
+
+def test_js_marked_test_signatures_ignore_formatting_but_detect_changed_behavior() -> None:
+    path = "web/src/outcome.test.ts"
+    text = 'it("[spec:RPT-1] renders", () => expect(render()).toBe(true));'
+    before = {path: text}
+    formatted = {path: "\n// A comment\n" + text.replace("=>", "=>\n")}
+    assert changes("no-spec", (), before, before) == []
+    assert changes("no-spec", (), formatted, before) == []
+    edited = {path: text.replace("true", "false")}
+    assert changes("no-spec", (), edited, before) == [f"no-spec must not change spec-marked tests: {path}"]
+
+
+def test_new_implemented_feature_requires_markers_but_approved_and_historical_do_not() -> None:
+    files = {PRODUCT: spec(status="implemented")}
+    current = specs.catalog(files)
+    assert any("no test marker" in error for error in specs.conformance_errors(current, specs.Catalog(), files, {}))
+    assert specs.conformance_errors(current, current, files, files) == []
+    assert specs.conformance_errors(specs.catalog({PRODUCT: spec()}), specs.Catalog(), {}, {}) == []
+    assert current.unproven({}) == [
+        {"document": PRODUCT, "feature": "Reporting", "requirements": ["RPT-EXAMPLE-1"]},
+    ]
+    assert current.unproven({"RPT-EXAMPLE-1": {"tests/test_x.py"}}) == []
+    assert specs.catalog({PRODUCT: spec(status="implemented", requirement="Legacy contract prose.")}).unproven({}) == [
+        {"document": PRODUCT, "feature": "Reporting", "requirements": []},
+    ]
+
+
+def test_changed_implemented_feature_requires_updated_tests_or_reset_to_approved() -> None:
+    test = "tests/unit/test_outcome.py"
+    before = {PRODUCT: spec(status="implemented"), test: python_test("RPT-EXAMPLE-1")}
+    after = {**before, PRODUCT: before[PRODUCT].replace("report its outcome", "publish its outcome")}
+    errors = specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before)
+    assert any("updated tests" in error for error in errors)
+    after[test] += "\n# A comment is not an updated test.\n"
+    errors = specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before)
+    assert any("updated tests" in e for e in errors)
+    after[test] = after[test].replace("== expected", "== published")
+    assert specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before) == []
+    after[PRODUCT] = after[PRODUCT].replace("Status: implemented", "Status: approved")
+    assert specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before) == []
+
+
+def test_unchanged_legacy_rows_move_and_semantic_edit_requires_conversion() -> None:
+    before = {PRODUCT: spec(status="implemented", requirement=LEGACY)}
+    moved = "docs/product-specs/export/moved.md"
+    after = {moved: before[PRODUCT]}
+    assert specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before) == []
+    after[moved] = after[moved].replace("documented legacy", "changed legacy")
+    errors = specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before)
+    assert any("must be converted" in e for e in errors)
+
+
+def test_js_parameterized_titles_and_class_markers_are_collected() -> None:
+    files = {
+        "web/src/outcome.test.ts": """
+it.each([["a", "b"]])("[spec:RPT-1] checks %s", (a, b) => expect(a).toBe(b));
+""",
+        "tests/test_outcome.py": """
+import pytest
+@pytest.mark.spec("RPT-2")
+class TestOutcome:
+    def test_outcome(self):
+        assert report(event) == expected
+""",
+    }
+    assert set(specs.test_markers(files)) == {"RPT-1", "RPT-2"}
+
+
+def test_new_features_cannot_evade_proof_by_omitting_ids() -> None:
+    files = {PRODUCT: spec(status="implemented", requirement="An unstructured new behavior.")}
+    current = specs.catalog(files)
+    errors = specs.conformance_errors(current, specs.Catalog(), files, {})
+    assert any("must define requirement IDs" in e for e in errors)
+    assert specs.conformance_errors(current, current, files, files) == []
+
+
+def test_disconnected_index_cannot_manufacture_coverage() -> None:
+    files = {
+        PRODUCT: spec(),
+        INDEX: index(),
+        "docs/disconnected.md": index(
+            body="\n- [Reports](product-specs/export/reports.md): The documented behavior.\n"
+        ),
+    }
+    errors = specs.link_errors(specs.catalog(files), files)
+    assert f"{PRODUCT}: missing index coverage" in errors
+
+
+def test_status_transition_requires_markers_for_every_requirement() -> None:
+    second = "### RPT-EXAMPLE-2:" + spec(rid="RPT-EXAMPLE-2").split("### RPT-EXAMPLE-2:", 1)[1]
+    before = {PRODUCT: spec() + "\n" + second}
+    after = {
+        PRODUCT: before[PRODUCT].replace("Status: approved", "Status: implemented"),
+        "tests/test_outcome.py": python_test("RPT-EXAMPLE-1"),
+    }
+    errors = specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before)
+    assert any("RPT-EXAMPLE-2" in e for e in errors)
+
+
+def test_link_resolution_anchors_labels_summaries_and_index_coverage() -> None:
+    files = {
+        PRODUCT: spec(),
+        INDEX: index(
+            body="\nSelf navigation: [Reports](#reports).\n"
+            + "\nFraming references [Reports](product-specs/export/reports.md#reporting).\n"
+            + "\n- [Reports](product-specs/export/reports.md): The documented behavior.\n"
+        ),
+    }
+    errors = specs.link_errors(specs.catalog(files), files)
+    assert not any("coverage" in e or "unresolved" in e or "summary" in e for e in errors)
+    assert errors == [
+        "docs/product-specs/: missing tree index",
+        "docs/product-specs/export: missing domain index",
+    ]
+    missing_summary = {**files, INDEX: files[INDEX].replace(": The documented behavior.", "")}
+    assert any("copy summary" in e for e in specs.link_errors(specs.catalog(missing_summary), missing_summary))
+    files[PRODUCT] += "\n[Unknown](#absent)\n[Wrong](reports.md)\n[Implementation](../../../src/action.py)\n"
+    files["src/action.py"] = "code"
+    errors = specs.link_errors(specs.catalog(files), files)
+    assert any("unresolved anchor" in e for e in errors)
+    assert any("link label" in e for e in errors)
+    assert any("code/test link" in e for e in errors)
+    del files[INDEX]
+    assert any("missing index coverage" in e for e in specs.link_errors(specs.catalog(files), files))
+
+
+def test_seeded_indexes_pass_the_check() -> None:
+    from conftest import TEMPLATE
+
+    files = {
+        str(path.relative_to(TEMPLATE)): path.read_text().replace("{{SPEC_DOMAIN}}", "acme")
+        for path in (TEMPLATE / "docs").rglob("*.md")
+    }
+    assert len(files) == 3
+    report = specs.report(files, files, specs.Layout("docs", "acme"))
+    assert report["errors"] == [] and report["legacy documents"] == []
+
+
+def index_doc(title: str, domain: str, *entries: tuple[str, str, str]) -> str:
+    """An index whose summary is the summary its own parent copies: Tree. for tree indexes, Domain. for domains."""
+    summary = {"Documentation": "Root.", "Product specs": "Tree.", "Export": "Domain."}[title]
+    lines = "".join(f"- [{label}]({target}): {text}\n" for label, target, text in entries)
+    return (
+        f'---\ntype: index\ndomain: {domain}\nsummary: "{summary}"\nimplements: []\ndepends_on: []\n---\n\n'
+        f"# {title}\n\n{lines}"
+    )
+
+
+def commit(repo: Path, files: dict[str, str], message: str) -> None:
+    for path, text in files.items():
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(text)
+    run_git(repo, "add", ".")
+    run_git(repo, "commit", "-q", "-m", message)
+
+
+def test_cli_checks_the_branch_against_its_base_and_a_contract(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    indexes = {
+        "docs/README.md": index_doc("Documentation", "project", ("Product specs", "product-specs/README.md", "Tree.")),
+        "docs/product-specs/README.md": index_doc(
+            "Product specs", "project", ("Export", "export/README.md", "Domain.")
+        ),
+        "docs/product-specs/export/README.md": index_doc(
+            "Export", "export", ("Reports", "reports.md", "The documented behavior.")
+        ),
+    }
+    commit(
+        repo, {".github/splice/config.json": json.dumps({"schemaVersion": 1, "specs": {"domain": "project"}})}, "kit"
+    )
+    commit(repo, {**indexes, PRODUCT: spec()}, "specs")
+    run_git(repo, "push", "-q", "origin", "main")
+    run_git(repo, "checkout", "-q", "-b", "work")
+    monkeypatch.chdir(repo)
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+
+    def check(*args: str) -> tuple[int, dict[str, object]]:
+        code = specs.main(list(args))
+        return code, json.loads(capsys.readouterr().out)
+
+    code, output = check()
+    assert code == 0 and output["errors"] == [] and output["counts"] == {"approved": 1, "implemented": 0, "proposed": 0}
+    commit(repo, {PRODUCT: spec(status="implemented")}, "deliver")
+    code, output = check()
+    assert code == 1 and output["errors"] == [
+        f"{PRODUCT}: RPT-EXAMPLE-1 newly/changed implemented requirement has no test marker"
+    ]
+    commit(repo, {"tests/test_reports.py": python_test("RPT-EXAMPLE-1")}, "prove")
+    body = tmp_path / "issue.md"
+    gates = "AC-1 | required | hard: spec-conformance | RPT-EXAMPLE-1 | every scenario passes | test output"
+    sections = {
+        "Work": "Deliver reports.",
+        "Outcome": "pull-request",
+        "Spec relation": "delivers",
+        "Requirement IDs": "RPT-EXAMPLE-1",
+        "Boundaries": "Reports only.",
+        "Verifiable outcome": "AC-1: reports conform.",
+        "Gates": gates,
+        "References and dependencies": "None.",
+        "PR target": "main",
+    }
+    body.write_text("".join(f"### {label}\n{value}\n\n" for label, value in sections.items()))
+    code, output = check("--contract", str(body))
+    assert code == 0 and output["classification"] == {"outcome": "pull-request", "relation": "delivers"}
+    assert output["implemented, unproven"] == [] and output["errors"] == []
+    body.write_text(
+        body.read_text()
+        .replace("delivers", "no-spec")
+        .replace("Requirement IDs\nRPT-EXAMPLE-1", "No-spec reason\nrefactor")
+    )
+    code, output = check("--contract", str(body))
+    assert code == 1 and f"no-spec must not change spec files: {PRODUCT}" in output["errors"]
+    code, output = check("--base", "")
+    assert code == 0 and output["errors"] == []
+
+
+def test_a_legacy_root_index_skips_coverage_for_the_seeded_tree_indexes() -> None:
+    from conftest import TEMPLATE
+
+    files = {
+        str(path.relative_to(TEMPLATE)): path.read_text().replace("{{SPEC_DOMAIN}}", "acme")
+        for path in (TEMPLATE / "docs").rglob("*.md")
+    }
+    files[INDEX] = "# Our docs\n\nA plain page that predates the specs.\n"
+    report = specs.report(files, files, specs.Layout("docs", "acme"))
+    assert report["errors"] == [] and report["legacy documents"] == [INDEX]
+    converted = {**files, INDEX: index("acme")}
+    errors = specs.report(converted, files, specs.Layout("docs", "acme"))["errors"]
+    assert "docs/product-specs/README.md: missing index coverage" in errors
+
+
+def test_changes_may_convert_the_legacy_document_it_lands_in() -> None:
+    before = {PRODUCT: "# Reports\n\nAn introduction.\n\n## Background\n\nWhy reports exist.\n"}
+    converted = spec(rid="RPT-NEW-1", status="implemented").replace(
+        "# Reports\n", "# Reports\n\nAn introduction.\n\n## Background\n\nWhy reports exist.\n", 1
+    )
+    assert changes("changes", ("RPT-NEW-1",), {PRODUCT: converted}, before, DELTA) == []
+    reworded = converted.replace(
+        "## Background\n\nWhy reports exist.", "## Background\nStatus: approved\n\nWhy reports matter."
+    )
+    assert changes("changes", ("RPT-NEW-1",), {PRODUCT: reworded}, before, DELTA) == [
+        f"{PRODUCT}#background: spec change is outside the approved delta"
+    ]
+
+
+def test_structure_only_may_add_frontmatter_when_converting_a_legacy_document() -> None:
+    before = {PRODUCT: "# Reports\n\n## Reporting\n\n" + LEGACY}
+    after = {PRODUCT: spec(status="implemented", requirement=LEGACY)}
+    assert changes("no-spec", (), after, before, no_spec_reason="structure-only") == []
+    assert changes_on_conversion(before[PRODUCT], after[PRODUCT]) == []
+    reworded = {PRODUCT: after[PRODUCT].replace("documented legacy", "altered legacy")}
+    assert changes("no-spec", (), reworded, before, no_spec_reason="structure-only") == [
+        f"structure-only may change only headings, Status lines and added frontmatter: {PRODUCT}"
+    ]
+    schema = {PRODUCT: spec()}
+    retyped = {PRODUCT: spec().replace('summary: "The documented behavior."', 'summary: "Another summary."')}
+    assert changes("no-spec", (), retyped, schema, no_spec_reason="structure-only")
+
+
+def test_cli_counts_only_changes_git_reports(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    (repo / "AGENTS.md").write_text("# Agents\n")
+    (repo / "CLAUDE.md").symlink_to("AGENTS.md")
+    config = json.dumps({"schemaVersion": 1, "specs": {"domain": "project"}})
+    commit(repo, {".github/splice/config.json": config, INDEX: index()}, "base")
+    run_git(repo, "push", "-q", "origin", "main")
+    run_git(repo, "checkout", "-q", "-b", "work")
+    monkeypatch.chdir(repo)
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    (repo / "docs/guide.md").write_text("# Guide\n")
+    body = tmp_path / "issue.md"
+    sections = {
+        "Work": "Write the guide.",
+        "Outcome": "pull-request",
+        "Spec relation": "specifies",
+        "Spec references": INDEX.replace("README.md", "product-specs/export/reports.md#reporting"),
+        "Boundaries": "Docs only.",
+        "Verifiable outcome": "AC-1: approved.",
+        "Gates": "AC-1 | required | human: @alice | docs/product-specs/export/reports.md#reporting | ok | link",
+        "References and dependencies": "None.",
+        "PR target": "main",
+    }
+    body.write_text("".join(f"### {label}\n{value}\n\n" for label, value in sections.items()))
+    assert specs.main(["--contract", str(body)]) == 1
+    errors = json.loads(capsys.readouterr().out)["errors"]
+    assert not any("CLAUDE.md" in error for error in errors)
+    assert errors == [f"{PRODUCT}#reporting: Spec references target must be an existing proposed/approved feature"]

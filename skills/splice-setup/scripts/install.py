@@ -39,6 +39,12 @@ fi
 exec sh -c 'script=$1; shift; . "$script"' "$0" "$script" "$@"
 """
 
+# The spec indexes setup seeds under the configured docs root (`specs.root`, written here as `docs/`).
+SPEC_INDEXES = (
+    Path("docs/README.md"),
+    Path("docs/product-specs/README.md"),
+    Path("docs/technical-specs/README.md"),
+)
 # Managed files are replaced on every apply; seeded files are written only when absent.
 SEEDED = (
     KIT / "config.json",
@@ -52,6 +58,7 @@ SEEDED = (
     Path(".github/ISSUE_TEMPLATE/work.yml"),
     Path(".github/pull_request_template.md"),
     Path(".github/copilot/settings.json"),
+    *SPEC_INDEXES,
 )
 # Managed files earlier kit versions installed and this version no longer ships; upgrades delete them.
 RETIRED: tuple[Path, ...] = ()
@@ -101,6 +108,21 @@ def ci_problems(text: str) -> list[str]:
     if not re.search(r"(?m)^\s+suites:\s*$", text):
         problems.append("the workflow_call `suites` input full CI passes")
     return problems
+
+
+SPEC_CHECK = "splice_specs.py"
+WORK_FORM = Path(".github/ISSUE_TEMPLATE/work.yml")
+
+
+def form_problems(text: str) -> list[str]:
+    """What an existing work form lacks for this kit version; empty when it is compatible."""
+    return [] if re.search(r"(?m)^\s+id:\s*spec_relation\s*$", text) else ["the Spec relation and its payload fields"]
+
+
+def spec_index(text: str) -> bool:
+    """Whether a root index already follows the spec schema (frontmatter declaring `type: index`)."""
+    head = text.split("\n---", 1)[0] if text.startswith("---\n") else ""
+    return re.search(r"(?m)^type:\s*index\s*$", head) is not None
 
 
 def full_problems(text: str) -> list[str]:
@@ -214,6 +236,27 @@ def detect_tests(target: Path) -> tuple[str, str, str]:
     return "none", "", placeholder
 
 
+def existing_config(target: Path) -> dict[str, Any]:
+    path = target / KIT / "config.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def spec_settings(target: Path) -> tuple[str, str]:
+    """The docs root and root domain: the existing config's, else `docs` and the repository name in kebab-case."""
+    specs = existing_config(target).get("specs") or {}
+    root = str(specs.get("root") or "docs").rstrip("/")
+    domain = specs.get("domain")
+    if not domain:
+        url = git(target, "remote", "get-url", "origin", check=False)
+        name = re.sub(r"\.git$", "", re.split(r"[/:]", url.rstrip("/"))[-1]) if url else target.name
+        domain = "-".join(re.findall(r"[a-z0-9]+", name.lower()))
+    return root, domain if re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", str(domain)) else "project"
+
+
 def render(text: str, values: dict[str, str]) -> str:
     if values.get("TEST_SETUP", "") == "":
         text = text.replace("{{TEST_SETUP}}\n", "")
@@ -302,9 +345,10 @@ def plan_files(target: Path, values: dict[str, str], *, profiles: dict[str, Any]
             state = "unchanged"
         actions.append({"path": str(path), "kind": "managed", "action": state, "content": content, "exec": executable})
     kept = kept_workflows(target)
+    spec_root, _domain = spec_settings(target)
     for path in SEEDED:
         content = link_workflows(path, render((TEMPLATE / path).read_text(encoding="utf-8"), values), target, kept)
-        shown = kept.get(path, path)
+        shown = Path(spec_root) / path.relative_to("docs") if path in SPEC_INDEXES else kept.get(path, path)
         renamed = shown != path
         current = target / shown
         state = "keep" if current.exists() else "create"
@@ -316,6 +360,19 @@ def plan_files(target: Path, values: dict[str, str], *, profiles: dict[str, Any]
             problems = ci_problems(text) if path == PR_MERGE else full_problems(text)
         if problems:
             notes.append(f"existing {shown.name} lacks {'; '.join(problems)}: copy them from the template")
+        if state == "keep" and path == WORK_FORM and form_problems(current.read_text(encoding="utf-8")):
+            notes.append(
+                "existing work.yml lacks the Spec relation and its payload fields, so contracts from it fail "
+                "validation: copy them from the template"
+            )
+        if state == "keep" and path == SPEC_INDEXES[0] and not spec_index(current.read_text(encoding="utf-8")):
+            notes.append(
+                f"{shown} is not a spec index yet: the spec check skips index coverage until you convert it "
+                "(frontmatter with type: index and the root domain, one line per tree index; see the "
+                "splice-spec-authoring skill) when you adopt specs"
+            )
+        if state == "keep" and path == PR_MERGE and SPEC_CHECK not in current.read_text(encoding="utf-8"):
+            notes.append("add the template's Spec check job (`specs`, running splice_specs.py) and the gate's need")
         if renamed:
             notes.append(
                 f"the kit now names this workflow {path.name}; keep {shown.name}, or rename it and its references "
@@ -329,6 +386,11 @@ def plan_files(target: Path, values: dict[str, str], *, profiles: dict[str, Any]
                 notes.append(
                     "config.json has no delivery.trustedAuthors: add the gh logins that run the lifecycle CLIs "
                     "(otherwise only the repository owner is trusted)"
+                )
+            if "specs" not in ((existing.get("ci") or {}).get("suites") or {}):
+                notes.append(
+                    'config.json has no specs suite: add the template\'s "specs" suite, its "specs" area and the '
+                    '"docs/" area rule, so docs changes run the Spec check'
                 )
             if profiles and not existing.get("executionProfiles"):
                 notes.append(
@@ -380,6 +442,7 @@ def files(
     kind, setup, command = detect_tests(root)
     values = {
         "DEFAULT_BRANCH": branch or default_branch(root),
+        "SPEC_DOMAIN": spec_settings(root)[1],
         "TRUSTED_AUTHORS": trusted_author(),
         "PLUGIN_REPOSITORY": plugin_repository(),
         "TEST_SETUP": setup,
@@ -520,6 +583,18 @@ def doctor(target: Path) -> int:
     checks.append(
         ("dependency-upkeep", not missing, "dashboard seeded" if not missing else f"missing {', '.join(missing)}")
     )
+    spec_root = spec_settings(root)[0]
+    gaps = [
+        str(Path(spec_root) / path.relative_to("docs"))
+        for path in SPEC_INDEXES
+        if not (root / spec_root / path.relative_to("docs")).is_file()
+    ]
+    if not (ci.is_file() and SPEC_CHECK in ci.read_text(encoding="utf-8")):
+        gaps.append(f"the Spec check job in {ci.relative_to(root)}")
+    checks.append(("specs", not gaps, "indexes and Spec check present" if not gaps else f"missing {', '.join(gaps)}"))
+    form = root / WORK_FORM
+    problems = form_problems(form.read_text(encoding="utf-8")) if form.is_file() else ["the whole form"]
+    checks.append(("work-form", not problems, "compatible" if not problems else f"lacks {'; '.join(problems)}"))
     instructions = root / INSTRUCTIONS
     block = instructions.exists() and BLOCK_BEGIN in instructions.read_text(encoding="utf-8")
     checks.append(("instructions", block, "managed block present" if block else "block missing"))

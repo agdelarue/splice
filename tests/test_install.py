@@ -546,3 +546,48 @@ def test_doctor_flags_local_edits_to_splice_core(
     lead.write_text(lead.read_text() + "# local tweak\n")
     core = doctor_checks(repo, capsys, monkeypatch)["core-intact"]
     assert core["ok"] is False and "scripts/lead.py" in str(core["detail"])
+
+
+def test_spec_indexes_are_seeded_once_under_the_configured_root(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run(repo, capsys, "--apply")
+    config = json.loads((repo / ".github/splice/config.json").read_text())
+    assert config["specs"] == {"root": "docs", "domain": "origin"}
+    assert config["ci"]["suites"]["specs"] == ["specs"]
+    for path in install.SPEC_INDEXES:
+        assert "domain: origin\n" in (repo / path).read_text()
+    assert doctor_checks(repo, capsys, monkeypatch)["specs"]["ok"] is True
+    (repo / "docs/README.md").write_text("# Ours\n")
+    records = run(repo, capsys, "--apply")
+    assert next(r for r in records if r.get("path") == "docs/README.md")["action"] == "keep"
+    assert (repo / "docs/README.md").read_text() == "# Ours\n"
+    (repo / "docs/technical-specs/README.md").unlink()
+    specs = doctor_checks(repo, capsys, monkeypatch)["specs"]
+    assert specs["ok"] is False and "docs/technical-specs/README.md" in str(specs["detail"])
+
+    config["specs"] = {"root": "spec", "domain": "acme"}
+    (repo / ".github/splice/config.json").write_text(json.dumps(config))
+    run(repo, capsys, "--apply")
+    assert "domain: acme\n" in (repo / "spec/product-specs/README.md").read_text()
+
+
+def test_upgrade_flags_a_work_form_without_the_spec_relation_and_a_legacy_root_index(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    form = repo / ".github/ISSUE_TEMPLATE/work.yml"
+    form.parent.mkdir(parents=True)
+    old_form = (TEMPLATE / install.WORK_FORM).read_text().replace("id: spec_relation", "id: relation")
+    form.write_text(old_form)
+    (repo / "docs").mkdir()
+    (repo / "docs/README.md").write_text("# Our docs\n")
+    records = run(repo, capsys, "--apply")
+    kept = next(r for r in records if r.get("path") == str(install.WORK_FORM))
+    assert kept["action"] == "keep" and "Spec relation" in kept["note"]
+    readme = next(r for r in records if r.get("path") == "docs/README.md")
+    assert readme["action"] == "keep" and "not a spec index yet" in readme["note"]
+    assert (repo / "docs/product-specs/README.md").is_file()
+    checks = doctor_checks(repo, capsys, monkeypatch)
+    assert checks["work-form"]["ok"] is False and "Spec relation" in str(checks["work-form"]["detail"])
+    form.write_text((TEMPLATE / install.WORK_FORM).read_text())
+    assert doctor_checks(repo, capsys, monkeypatch)["work-form"]["ok"] is True

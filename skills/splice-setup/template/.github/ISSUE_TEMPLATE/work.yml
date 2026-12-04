@@ -32,6 +32,79 @@ body:
         - pull-request
     validations:
       required: true
+  - type: dropdown
+    id: spec_relation
+    attributes:
+      label: Spec relation
+      description: |
+        none for an evidence Outcome. For a pull-request Outcome: specifies (spec text only), delivers (code for
+        approved requirements), changes (an approved spec delta plus its code), fixes (a bug investigation plus its
+        fix; restored requirement IDs are named at proof) or no-spec (no specified behavior changes).
+        Changing the Outcome or Spec relation after approval is an amendment needing the human's approval.
+      options:
+        - none
+        - specifies
+        - delivers
+        - changes
+        - fixes
+        - no-spec
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        Fill exactly the payload of the Spec relation; leave every other payload field empty.
+        specifies: Spec references. delivers: Requirement IDs approved or implemented on the default branch.
+        changes: Spec delta and every requirement ID in its features. fixes: Symptom and reproduction.
+        no-spec: No-spec reason. none: Questions to answer. delivers, changes and fixes may also name Spec references.
+  - type: textarea
+    id: requirement_ids
+    attributes:
+      label: Requirement IDs
+      description: |
+        Distinct IDs, comma-separated, no ranges. delivers needs a required "hard: spec-conformance" gate naming every
+        ID in its Subject/inputs; changes names every requirement ID in the Spec delta's features.
+  - type: textarea
+    id: spec_references
+    attributes:
+      label: Spec references
+      description: |
+        docs/product-specs/<domain>/<file>.md#<feature-anchor> or docs/technical-specs/..., one per line (the docs
+        root is specs.root in .github/splice/config.json). specifies needs a required human gate
+        (human: @login) naming every reference in its Subject/inputs.
+  - type: textarea
+    id: spec_delta
+    attributes:
+      label: Spec delta
+      description: |
+        The exact approved feature text, with its requirements and scenarios; the PR's spec changes must equal it,
+        with only the Status line flipped to implemented. Wrap it in one fenced block whose fence is longer than any
+        fence inside it, for example ````markdown.
+  - type: textarea
+    id: symptom
+    attributes:
+      label: Symptom and reproduction
+      description: What fails, and how to reproduce it. A spec found wrong or missing pauses for an amendment to changes.
+  - type: dropdown
+    id: no_spec_reason
+    attributes:
+      label: No-spec reason
+      description: >-
+        Why no specified behavior changes; the PR changes no spec-marked test, and no spec except structure-only
+        headings and Status lines (plus frontmatter on a legacy document). Never a waiver for a behavior change.
+      options:
+        - refactor
+        - tests-only
+        - dependency
+        - message-wording
+        - non-spec-docs
+        - ci-repair
+        - structure-only
+  - type: textarea
+    id: questions
+    attributes:
+      label: Questions to answer
+      description: The questions this evidence work answers.
   - type: textarea
     id: boundaries
     attributes:

@@ -1,0 +1,12 @@
+%%{init: {"themeVariables": {"edgeLabelBackground": "#ffffff"}}}%%
+flowchart LR
+    K["Constitution<br/>what the product is"] --> P["Product spec<br/>API-RATE-1: WHEN … SHALL …<br/>Scenario: Given · When · Then"]
+    P --> T["Technical spec<br/>implements API-RATE-1"]
+    P --> C["Contract<br/>delivers API-RATE-1 … 4"]
+    C --> M["Tests marked<br/>with each ID"]
+    M --> G{"spec-conformance<br/>hard gate"}
+    G -->|"every scenario passes"| D["Feature<br/>implemented"]
+    classDef ok fill:#eef7ee,stroke:#3c8d40
+    classDef gate fill:#efe9fb,stroke:#7a5bc7
+    class D ok
+    class G gate

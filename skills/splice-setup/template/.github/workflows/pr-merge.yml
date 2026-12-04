@@ -74,10 +74,29 @@ jobs:
       - name: Run tests
         run: {{TEST_COMMAND}}
 
+  # Suite "specs": spec schema, requirement identity, links, index coverage and requirement/test conformance of
+  # the PR's complete diff (an exact-commit run checks structure only). Selected when docs/ changes, and by every
+  # change outside a mapped area, spec-marked tests included.
+  specs:
+    name: Spec check
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'specs')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+      - name: Check specs
+        env:
+          SPEC_BASE: ${{ needs.scope.outputs.base }}
+        run: python3 .github/splice/scripts/splice_specs.py --base "$SPEC_BASE"
+
   gate:
     name: CI gate
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
-    needs: [scope, test]
+    needs: [scope, test, specs]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

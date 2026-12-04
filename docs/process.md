@@ -3,7 +3,7 @@
 How work flows from a conversation to an accepted outcome. Every lane change happens through a command of the
 lifecycle CLIs in `.github/splice/scripts/`, which check the facts before acting and refuse otherwise. Roles
 and their authority are in [Principles](principles.md); the contract format in [Work Contract](work-contract.md);
-CI in [CI](ci.md).
+product and technical specs in [Specs](specs.md); CI in [CI](ci.md).
 
 ## Overview
 
@@ -77,7 +77,9 @@ removes its card; a card left behind shows as the `undelivered-card` discrepancy
 1. Frame the request (`splice-problem-framing`): is it a decision, a defect or a new outcome? What does the user
    experience? What is the smallest sufficient change?
 2. Search for an existing issue with the same outcome. Rework stays on its issue.
-3. Write the [work contract](work-contract.md): what and why, never how. Before proposing it, check every claim it
+3. Write the [work contract](work-contract.md): what and why, never how, with its Spec relation. New behavior is
+   specified first ([Specs](specs.md)): a `specifies` contract you approve on its human gate, then a `delivers`
+   contract, or one `changes` contract carrying the approved spec delta. Before proposing it, check every claim it
    makes about existing code against the code. Run `assistant.py --issue N validate`, which checks it and writes
    nothing.
 4. Decompose only when outcomes need separate ownership or acceptance: a parent with sub-issues and explicit
@@ -137,8 +139,10 @@ dispatch.
 
 1. `start --token T` binds the worktree and acknowledges the exact contract revision: **Running**. The chat is
    renamed `Lead #N <title>`.
-2. Implement autonomously within the contract. Then copy the `proof_template` from `status` (each gate's exact
-   criterion and subject) and record the verdicts with `proof --results FILE`.
+2. Implement autonomously within the contract. Delivered specs are proven requirement → named scenario → passing
+   spec-marked test, with `splice_specs.py --contract` checking the change against the Spec relation. Then copy the
+   `proof_template` from `status` (each gate's exact criterion and subject) and record the verdicts with
+   `proof --results FILE`.
 3. `evidence` Outcome: `complete --contract REV` closes the issue as **Completed**, with no PR.
 4. `pull-request` Outcome: commit, then `queue`. It pushes the head to the remote branch named after the issue
    number (never cut short by a slow pre-push hook), opens or reuses a draft PR closing the issue, stamps the proven

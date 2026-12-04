@@ -43,6 +43,10 @@ DEFAULTS: dict[str, Any] = {
     # AI credits. None turns the Tier/Model/Budget contract fields, the model check and budget tracking off. Shape:
     # {"tiers": {"low": {"model": "...", "effort": null, "budget": {"minimum": 25, "maximum": 200}, "use": "..."}}}
     "executionProfiles": None,
+    # Product and technical specs (splice_specs.py): the docs root holding the constitution, the root index and the
+    # product-specs/ and technical-specs/ trees, and the root domain cross-domain documents declare. A null domain
+    # is the repository name in kebab-case.
+    "specs": {"root": "docs", "domain": None},
     "ci": {
         "workflow": ".github/workflows/pr-merge.yml",
         "fullWorkflow": ".github/workflows/preview-release.yml",

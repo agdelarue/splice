@@ -99,14 +99,15 @@ the gate's name stays stable. No label, comment or agent decision can waive it.
   "fullWorkflowAliases": [],
   "gateJob": "CI gate",
   "alwaysJobs": ["scope"],
-  "suites": {"lint": ["lint"], "unit": ["test"], "e2e": ["e2e"], "scale": ["load-test"]},
+  "suites": {"lint": ["lint"], "unit": ["test"], "specs": ["specs"], "e2e": ["e2e"], "scale": ["load-test"]},
   "fullOnlySuites": ["e2e", "scale"],
   "fullRunIntervalHours": 4,
-  "areas": {"docs": [], "frontend": ["lint", "unit"], "full": ["*"]},
+  "areas": {"specs": ["specs"], "docs": [], "frontend": ["lint", "unit", "specs"], "full": ["*"]},
   "areaRules": [
     {"area": "full", "paths": [".github/workflows/", ".github/splice/"]},
     {"area": "frontend", "paths": ["web/"]},
-    {"area": "docs", "paths": ["docs/", "*.md"]}
+    {"area": "specs", "paths": ["docs/"]},
+    {"area": "docs", "paths": ["*.md"]}
   ]
 }
 ```
@@ -125,6 +126,11 @@ the gate's name stays stable. No label, comment or agent decision can waive it.
 
 To add a suite: add the job to `pr-merge.yml` with its `if:` condition, add it to the gate's `needs`, and add it to
 `suites` and the relevant `areas`.
+
+The kit seeds a `specs` suite: job `specs` (**Spec check**) runs `splice_specs.py` against the PR's base, so the
+`CI gate` covers the [specs](specs.md). The `specs` area (`docs/`) selects it; an area that holds spec-marked tests
+should list it too (above, `frontend`), and unmapped paths select it like every other PR suite. An exact-commit run
+checks structure only.
 
 ## Renaming a workflow
 

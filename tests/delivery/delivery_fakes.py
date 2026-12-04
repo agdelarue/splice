@@ -204,6 +204,12 @@ class FakeRepo:
         changes = sorted((p, old.get(p), new.get(p)) for p in set(old) | set(new) if old.get(p) != new.get(p))
         return "sha256:" + hashlib.sha256(repr(changes).encode()).hexdigest()
 
+    def files(self, sha: str, paths: tuple[str, ...] = ()) -> dict[str, str]:
+        content = self.objects.files(self.rev_parse(sha))
+        if not paths:
+            return content
+        return {p: v for p, v in content.items() if any(p == q or p.startswith(q.rstrip("/") + "/") for q in paths)}
+
     # Test helpers: commit in this worktree, and merge the default branch into it like `git merge origin/trunk`.
     def edit(self, **files: str) -> str:
         content = self.objects.files(self.head)

@@ -137,11 +137,17 @@ def test_project_setup_reuses_recorded_project(tmp_path: Path, monkeypatch: pyte
 
 
 def test_work_contract_doc_examples_validate() -> None:
-    from delivery.contract import validate_contract
+    from delivery.contract import classification, validate_contract
+    from splice_specs import catalog
 
     doc = (ROOT / "docs/work-contract.md").read_text()
     full = re.search(r"### A feature, in full\n\n```markdown\n(.*?)```", doc, flags=re.DOTALL)[1]
     assert len(validate_contract(full).gates) == 5
+    feature = re.search(r"```markdown\n(## CSV export\n.*?)```", (ROOT / "docs/specs.md").read_text(), re.DOTALL)[1]
+    header = 'type: product-spec\ndomain: reports\nsummary: "Report export."\nimplements: []\ndepends_on: []'
+    specs = catalog({"docs/product-specs/reports/export.md": f"---\n{header}\n---\n\n# Export\n\n{feature}"})
+    assert specs.errors == []
+    assert classification(validate_contract(full), specs).relation == "delivers"
     gates = re.search(r"### Gates\n\n(.*?)\n\n### References", full, flags=re.DOTALL)[1]
     tables = re.findall(
         r"(?m)^### (?:Documentation or spec|Investigation, no repository change|Research)\n\n((?:\|.*\n)+)", doc

@@ -29,6 +29,15 @@ uses no sub-agents, so it is always available to you.
 
 The name is the mechanism: many strands of work, each proven on its own, spliced into one line that stays green.
 
+**Specs say what to build; tests prove it was built.** SPLICE brings an opinionated spec convention: a constitution,
+product specs for observable behavior and technical specs for contracts and invariants, written as OpenSpec-style
+requirements (one `SHALL` each, in EARS form) with Given/When/Then scenarios. Every contract states its relation to
+the specs: it specifies new behavior (approved by a named human), delivers named requirement IDs, changes or fixes
+them, or explains why no spec applies. A delivery is hard-gated on proof: every requirement maps to a scenario and a
+passing test marked with its ID, checked by `splice_specs.py` in the Lead's proof and in CI. It suits new projects
+best; in an existing one, new specs follow the templates and older documents are converted the first time a change
+touches them. See [Specs](docs/specs.md).
+
 Software is the factory's main product. The same line also delivers evidence-only work, such as research,
 reviews or a decision record: its Outcome is a recorded verdict instead of a pull request.
 
@@ -62,6 +71,7 @@ Step by step, with requirements and what gets installed: **[Installation](docs/i
 | Agents run ahead of you, or act on a passing thought | Nothing starts without your explicit go for that issue; re-discussing an issue pauses it first; questions are never taken as decisions |
 | One agent juggles several changes in one checkout | One owner, one worktree and one branch per issue, in parallel |
 | "Done" means the model stopped talking | Done means every required criterion was proven, recorded per criterion |
+| Intent drifts: nobody knows what the product should do | Product and technical specs state the desired behavior; each requirement is proven by a test marked with its ID |
 | Agents follow long procedures, sometimes loosely | Agents run commands; each checks context, revision and state, and refuses otherwise |
 | The process itself rots: dependencies age, the tooling falls behind | A daily dashboard lists upgrades, SPLICE's own included; each becomes a contract you choose |
 | CI is optional, runs overlap and merges race | A single CI lane run by code: one PR in CI at a time, a stable `CI gate`, premerge against the current default branch |
@@ -105,6 +115,7 @@ Learn more:
 - [Installation](docs/installation.md): requirements, setup steps, teammates, upgrading.
 - [Principles](docs/principles.md): ownership, authority, evidence and safety rules.
 - [Process](docs/process.md): lanes and commands, intake, dispatch, delivery, the queue step, cleanup and rework.
+- [Specs](docs/specs.md): product and technical specs, requirement IDs and spec-marked tests.
 - [Work Contract](docs/work-contract.md): the issue sections, gate rows and optional execution profile.
 - [CI](docs/ci.md): the PR fast gate, full runs with previews, bless releases and failure contracts.
 - [Dependency upkeep](docs/dependencies.md): security and upgrade tracks as ordinary contracts, SPLICE itself included.
@@ -117,7 +128,7 @@ Learn more:
 |---|---|
 | Agent | `SPLICE Factory Assistant` (`com.github.copilot/agents/`); every new chat starts with a readiness check |
 | Role | **Delivery Lead**: a standard agent session that loads the `splice-delivery-lead` skill |
-| Skills | Roles: `splice-factory-assistant`, `splice-delivery-lead`, `splice-delivery-workflow` (shared lifecycle). Knowledge: `splice-github-issues`, `splice-problem-framing`, `splice-product-authority`, `splice-local-command`. Setup: `splice-setup` (`skills/`) |
+| Skills | Roles: `splice-factory-assistant`, `splice-delivery-lead`, `splice-delivery-workflow` (shared lifecycle). Contracts and specs: `splice-github-issues`, `splice-spec-authoring`, `splice-roadmap`. Engineering: `splice-problem-framing`, `splice-local-command`, `splice-debugging`, `splice-refactoring`, `splice-ci-readiness`. Reviews usable as agentic gates: `splice-security-review`, `splice-performance-review`, `splice-ux-design`. Setup: `splice-setup` (`skills/`) |
 | Lifecycle CLIs | `assistant.py`, `lead.py`, `status.py` and the `delivery/` engine, installed into each repository; every lane change goes through them |
 | Repository kit | Installed into each repository by `splice-setup`: work-contract issue form; PR Merge (fast gate with a stable `CI gate`), Preview Release (full runs that tag previews), Preview Release Check (failure contracts), Preview Release Bless, Learnings Digest and Dependency Dashboard workflows; PR template, Copilot instructions block, the lifecycle CLIs and a guarded cleanup sweep, all Python standard library |
 | GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset and Dependabot alerts |

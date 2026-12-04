@@ -22,6 +22,7 @@ from typing import Any, Protocol
 
 from delivery.contract import Tier, tiers
 from splice_common import Workflow, workflows
+from splice_specs import Layout, git_files, layout_from
 
 NOT_READY, READY, RUNNING, NEEDS_INPUT, MERGING, COMPLETED = (
     "Not ready",
@@ -85,6 +86,8 @@ class Settings:
     tiers: dict[str, Tier] | None = field(default=None, compare=False)
     # Optional advisory local commands by CI suite name (`ci.localCommands`); proof never requires them.
     local_commands: dict[str, str] = field(default_factory=dict, compare=False)
+    # Where the product and technical specs live (config `specs`).
+    specs: Layout = field(default_factory=Layout, compare=False)
 
     @classmethod
     def from_config(cls, config: dict[str, Any], repository: str) -> Settings:
@@ -119,6 +122,7 @@ class Settings:
             config=config,
             tiers=tiers(config.get("executionProfiles")),
             local_commands=dict(local),
+            specs=layout_from(config, repository.split("/", 1)[1]),
         )
 
     @property
@@ -332,6 +336,7 @@ class Repo(Protocol):
     def merge_tree(self, first: str, second: str) -> str | None: ...
     def changed_paths(self, base: str, tip: str | None) -> list[str]: ...
     def diff_digest(self, base: str, tip: str) -> str: ...
+    def files(self, sha: str, paths: tuple[str, ...] = ()) -> dict[str, str]: ...
 
 
 def utc_now() -> str:
@@ -1117,6 +1122,13 @@ class GitRepo:
         if result.returncode:
             raise UnavailableError(f"git merge-tree failed: {str(result.stderr).strip()}")
         return str(result.stdout).split()[0]
+
+    def files(self, sha: str, paths: tuple[str, ...] = ()) -> dict[str, str]:
+        """Path -> text of the commit `sha` (binary files as a digest), limited to `paths` when given."""
+        try:
+            return git_files(Path(self.toplevel()), sha, paths)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            raise UnavailableError(f"Cannot read the files of {sha}: {error}") from error
 
     def changed_paths(self, base: str, tip: str | None) -> list[str]:
         """Paths changed from `base` to `tip`; with no tip, to the working tree, untracked files included."""

@@ -18,17 +18,42 @@ Lead acts on its own; anything outside them comes back to you, so there is no se
 
 ## Sections
 
-These seven sections are required, under consistent `##` or `###` headings.
+These eight sections are required, under consistent `##` or `###` headings.
 
 | Section | Meaning |
 |---|---|
 | Work | Outcome, motivation, requested deliverable and its location. Research, documents, planning, review and code are all valid work. |
 | Outcome | `pull-request` (merges a closing PR through the queue) or `evidence` (closes with criterion-level proof, no PR). `queue` refuses `evidence`; `complete` refuses `pull-request`. Changing it is an amendment you approve. |
+| Spec relation | How the work relates to the repository's [specs](specs.md): `none` for `evidence`; `specifies`, `delivers`, `changes`, `fixes` or `no-spec` for `pull-request`. Its payload sections follow it ([below](#spec-relation)). |
 | Boundaries | Included and excluded work, permitted paths, operations and environments, inherited constraints, and any exception to the model default (a separate session on a named model and effort). Issue text cannot grant authority. This is also the escalation rule: anything outside the boundaries, or an outcome the Lead can't reach within them, pauses it for a decision, so every exclusion is named here. |
 | Verifiable outcome | Acceptance criteria mapped to observable evidence and the revision or artifact being accepted. |
 | Gates | One row per criterion/evaluator: six pipe-separated cells (below). |
-| References and dependencies | Governing documents and requirement IDs, parent criteria, blockers with the reason for each, or explicit "none". Native relationships carry hierarchy and membership. |
+| References and dependencies | Governing documents, parent criteria, blockers with the reason for each, or explicit "none". Native relationships carry hierarchy and membership. |
 | PR target | Exactly the default branch for repository changes. Evidence-only work needs no PR. |
+
+### Spec relation
+
+The Spec relation states, by type rather than prose, what the work does to the specified behavior. Fill exactly its
+payload; `validate` refuses a missing payload section or one the relation must leave empty. `delivers`, `changes`
+and `fixes` may also name Spec references.
+
+| Outcome | Spec relation | The work | Payload | Also needs |
+|---|---|---|---|---|
+| `pull-request` | `specifies` | Spec text only: changes only `docs/**`, features `proposed` or `approved` | Spec references: `docs/product-specs/<domain>/<file>.md#<feature>` (or `technical-specs`), one per line | A required `human: @login` gate naming every reference; Tier `high` with execution profiles |
+| `pull-request` | `delivers` | Code for requirements already approved on the default branch; their features end `implemented` | Requirement IDs, distinct, no ranges | A required `hard: spec-conformance` gate naming every ID |
+| `pull-request` | `changes` | An approved spec delta plus its code, in one PR; the PR's spec changes equal the delta, only status lines flipped to `implemented` | Spec delta (the exact feature text, in one fenced block longer than any fence inside it) and every requirement ID in the delta's features | |
+| `pull-request` | `fixes` | A bug investigation and its fix | Symptom and reproduction | At proof, the restored requirement IDs, each marked on a regression test in the fix |
+| `pull-request` | `no-spec` | No specified behavior changes; no spec file or spec-marked test changes | No-spec reason: `refactor`, `tests-only`, `dependency`, `message-wording`, `non-spec-docs`, `ci-repair` or `structure-only` (headings and status lines, plus frontmatter when converting a legacy document) | |
+| `evidence` | `none` | Criterion-level proof, no PR | Questions to answer | |
+
+- `no-spec` is never a waiver for a behavior change.
+- `validate`, `approve` and `amend` check `delivers` IDs against the specs on the current default branch. A changed
+  Outcome or Spec relation is an amendment you approve: `approve` refuses it with `classification-change`.
+- A `fixes` Lead that finds the spec wrong or missing pauses; delivery continues after an approved amendment to
+  `changes` with the spec delta.
+- The Factory Assistant never answers a `specifies` human gate itself, even with delegated authority.
+- The Lead checks the candidate against the contract with
+  `python3 .github/splice/scripts/splice_specs.py --contract FILE` (see [Specs](specs.md#the-spec-check)).
 
 ### Execution profile
 
@@ -37,7 +62,7 @@ When `.github/splice/config.json` sets `executionProfiles`, three more sections 
 
 | Section | Meaning |
 |---|---|
-| Tier | One of the configured tiers, for example `low` (wording, small changes), `medium` (features and fixes) or `high` (key decisions, hard problems). |
+| Tier | One of the configured tiers, for example `low` (wording, small changes), `medium` (features and fixes) or `high` (key decisions, hard problems, and every `specifies` contract when a `high` tier is configured). |
 | Model | Exactly the tier's model from the config. The Lead's `start` refuses to run on another model. |
 | Budget (AI credits) | A positive whole number, normally within the tier's configured range, sized from the recorded usage of comparable deliveries. The Factory Assistant explains the figure, and any value outside the range, when proposing the contract; the rationale stays out of the contract. |
 
@@ -156,6 +181,18 @@ Deliverable: the export endpoint and a download button.
 
 pull-request
 
+### Spec relation
+
+delivers
+
+### Requirement IDs
+
+REPORT-EXPORT-1, REPORT-EXPORT-2
+
+### Spec references
+
+docs/product-specs/reports/export.md#csv-export
+
 ### Boundaries
 
 In scope: `src/reports/`, `web/reports/`. Out of scope: PDF export, scheduling, data outside `src/reports/`.
@@ -163,7 +200,8 @@ No production data.
 
 ### Verifiable outcome
 
-- AC-1: The CSV contains every visible column, in on-screen order, with a header row.
+- AC-1: REPORT-EXPORT-1 and REPORT-EXPORT-2 hold: every scenario has a passing spec-marked test and the feature
+  is `implemented`.
 - AC-2: Values with commas, quotes or line breaks round-trip correctly.
 - AC-3: The button and file name are clear to a first-time user.
 - AC-4: The product owner accepts the column naming.
@@ -173,7 +211,7 @@ No production data.
 
 | Criterion | Consequence | Evaluator | Subject/inputs | Pass rule | Evidence |
 |---|---|---|---|---|---|
-| AC-1 | required | hard: tests/test_csv_export.py | candidate head vs default base | new tests fail before the change and pass after | test output |
+| AC-1 | required | hard: spec-conformance | REPORT-EXPORT-1, REPORT-EXPORT-2 | `splice_specs.py --contract` passes; each scenario's marked test fails before the change and passes after | spec check and test output |
 | AC-2 | required | hard: tests/test_csv_escaping.py | escaping fixtures | all fixtures round-trip byte for byte | test output |
 | AC-3 | required | agentic: read-only UX review | screenshots at candidate head | no rubric item rated "unclear" | verdict comment |
 | AC-4 | required | human: @alice | sample export file | explicit approval | approval comment link |
@@ -181,23 +219,26 @@ No production data.
 
 ### References and dependencies
 
-Spec: docs/specs/reports.md (R-12). Blocked by #41 (export service), a technical prerequisite.
+Blocked by #41 (export service), a technical prerequisite.
 
 ### PR target
 
 main
 ```
 
-This contract mixes all three kinds: hard gates prove behavior, an agentic gate judges clarity, and a human gate
-owns the naming decision.
+This contract mixes all three kinds: hard gates prove the specified behavior, an agentic gate judges clarity, and a
+human gate owns the naming decision.
 
 ### Documentation or spec
 
 | Criterion | Consequence | Evaluator | Subject/inputs | Pass rule | Evidence |
 |---|---|---|---|---|---|
-| AC-1 | required | hard: markdown and link checker | changed docs | zero broken links or lint errors | checker output |
-| AC-2 | required | agentic: completeness rubric | spec vs requirement R-1…R-9 | every requirement mapped to a normative statement | verdict comment |
-| AC-3 | required | human: @bob | final spec text | approved as current desired state | approval comment link |
+| AC-1 | required | hard: splice_specs.py --contract | changed docs | zero errors | checker output |
+| AC-2 | required | agentic: completeness rubric | features vs the agreed scope | every behavior one requirement with a scenario | verdict comment |
+| AC-3 | required | human: @bob | docs/product-specs/reports/export.md#csv-export | approved as current desired state | approval comment link |
+
+A spec contract uses Spec relation `specifies`, naming `docs/product-specs/reports/export.md#csv-export` in Spec
+references: its human gate names that reference.
 
 ### Investigation, no repository change
 
@@ -207,8 +248,8 @@ owns the naming decision.
 | AC-2 | required | agentic: independent read-only review | root-cause write-up and logs | cause explains every observation; alternatives ruled out | verdict comment |
 | AC-3 | advisory | human: @bob | proposed fix options | preferred option chosen | comment link |
 
-With Outcome `evidence`, this closes with `lead.py complete`: criterion-level evidence and a verdict on the
-issue, no PR.
+With Outcome `evidence` and Spec relation `none` (the Questions to answer state what the investigation settles),
+this closes with `lead.py complete`: criterion-level evidence and a verdict on the issue, no PR.
 
 ### Research
 

@@ -1,5 +1,5 @@
-"""Native work-contract parsing, exact revision, Outcome, execution profile, criterion gates, proof results and
-completion evaluation."""
+"""Native work-contract parsing, exact revision, typed classification (Outcome and Spec relation), execution
+profile, criterion gates, proof results and completion evaluation."""
 
 from __future__ import annotations
 
@@ -10,11 +10,14 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
+
+    from splice_specs import Catalog
 
 CONTRACT_FIELDS = (
     ("work", "Work"),
     ("outcome", "Outcome"),
+    ("spec_relation", "Spec relation"),
     ("boundaries", "Boundaries"),
     ("verifiable_outcome", "Verifiable outcome"),
     ("gates", "Gates"),
@@ -28,8 +31,46 @@ PROFILE_FIELDS = (
     ("model", "Model"),
     ("budget", "Budget (AI credits)"),
 )
+# The Spec relation's payload fields: parsed when present; `classification` requires exactly the relation's payload.
+PAYLOAD_FIELDS = (
+    ("requirement_ids", "Requirement IDs"),
+    ("spec_references", "Spec references"),
+    ("spec_delta", "Spec delta"),
+    ("symptom", "Symptom and reproduction"),
+    ("no_spec_reason", "No-spec reason"),
+    ("questions", "Questions to answer"),
+)
 # `evidence` closes with criterion-level proof and no PR; `pull-request` merges one closing PR.
 OUTCOMES = ("evidence", "pull-request")
+# The Spec relations each Outcome allows.
+RELATIONS: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {"evidence": ("none",), "pull-request": ("specifies", "delivers", "changes", "fixes", "no-spec")}
+)
+NO_SPEC_REASONS = (
+    "refactor",
+    "tests-only",
+    "dependency",
+    "message-wording",
+    "non-spec-docs",
+    "ci-repair",
+    "structure-only",
+)
+# Per Spec relation: (required payload fields, optional payload fields); every other payload field must be empty.
+PAYLOAD: Mapping[str, tuple[frozenset[str], frozenset[str]]] = MappingProxyType(
+    {
+        "specifies": (frozenset({"spec_references"}), frozenset()),
+        "delivers": (frozenset({"requirement_ids"}), frozenset({"spec_references"})),
+        "changes": (frozenset({"spec_delta", "requirement_ids"}), frozenset({"spec_references"})),
+        "fixes": (frozenset({"symptom"}), frozenset({"spec_references"})),
+        "no-spec": (frozenset({"no_spec_reason"}), frozenset()),
+        "none": (frozenset({"questions"}), frozenset()),
+    }
+)
+REQUIREMENT_ID = r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+"
+# The hard gate a `delivers` contract proves its requirements with: spec check plus passing spec-marked tests.
+SPEC_CONFORMANCE = re.compile(r"hard:\s*spec-conformance", re.IGNORECASE)
+# The execution tier a `specifies` contract needs when execution profiles configure it.
+SPECIFIES_TIER = "high"
 # A human gate names the GitHub account whose own comment on the issue decides it, never a role.
 HUMAN_GATE = re.compile(r"human:\s*@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?![A-Za-z0-9-])", re.IGNORECASE)
 GATE_HEADER = ("criterion", "consequence", "evaluator", "subject/inputs", "pass rule", "evidence")
@@ -133,7 +174,7 @@ def _meaningful(value: str) -> bool:
 
 def _sections(body: str) -> dict[str, str]:
     labels = {label: key for key, label in CONTRACT_FIELDS}
-    optional = {label: key for key, label in PROFILE_FIELDS}
+    optional = {label: key for key, label in (*PROFILE_FIELDS, *PAYLOAD_FIELDS)}
     sections: dict[str, list[str]] = {}
     active: str | None = None
     level: int | None = None
@@ -249,6 +290,10 @@ def validate_contract(body: str, default_branch: str | None = None) -> WorkContr
     outcome = _enum(fields["outcome"])
     if outcome not in OUTCOMES:
         raise ContractError(f"Unknown Outcome {outcome!r}; use evidence or pull-request")
+    relation = _enum(fields["spec_relation"])
+    if relation not in RELATIONS[outcome]:
+        allowed = " or ".join(RELATIONS[outcome])
+        raise ContractError(f"A {outcome} Outcome needs Spec relation {allowed}, not {relation!r}")
     return WorkContract(revision(body), MappingProxyType(fields), _gates(fields["gates"]))
 
 
@@ -264,6 +309,124 @@ def _typed(contract: WorkContract, key: str) -> str | None:
 def declared_outcome(contract: WorkContract | None) -> str | None:
     """The contract's Outcome: `evidence` or `pull-request`; None without a valid contract."""
     return None if contract is None else _enum(_typed(contract, "outcome"))
+
+
+def declared_relation(contract: WorkContract | None) -> str | None:
+    """The contract's Spec relation; None without a valid contract."""
+    return None if contract is None else _enum(_typed(contract, "spec_relation"))
+
+
+@dataclass(frozen=True)
+class Classification:
+    """The typed two-level classification: Outcome, Spec relation and that relation's payload."""
+
+    outcome: str
+    relation: str
+    requirement_ids: tuple[str, ...] = ()
+    spec_references: tuple[str, ...] = ()
+    spec_delta: str | None = None
+    no_spec_reason: str | None = None
+
+    @property
+    def summary(self) -> dict[str, str]:
+        return {"outcome": self.outcome, "relation": self.relation}
+
+
+def _list(value: str, label: str, pattern: str) -> tuple[str, ...]:
+    items = tuple(item.strip("`") for item in re.split(r"[\s,;]+", value) if item.strip("`"))
+    if not items or len(set(items)) != len(items):
+        raise ContractError(f"{label} must be distinct and nonempty")
+    invalid = [item for item in items if not re.fullmatch(pattern, item)]
+    if invalid:
+        raise ContractError(f"{label} has invalid entries: {', '.join(invalid)}")
+    return items
+
+
+def delta_text(value: str) -> str:
+    """The spec delta without the single fenced block the work form renders around it."""
+    lines = value.strip().splitlines()
+    opening = re.fullmatch(r"\s{0,3}(`{3,}|~{3,})[\w-]*\s*", lines[0]) if lines else None
+    if opening and len(lines) > 1 and lines[-1].strip() == opening.group(1):
+        return "\n".join(lines[1:-1]).strip() + "\n"
+    return value.strip() + "\n"
+
+
+def _specs_root(specs_root: str | None) -> str:
+    import splice_common
+
+    return specs_root if specs_root is not None else str(splice_common.DEFAULTS["specs"]["root"])
+
+
+def _delta_ids(delta: str, specs_root: str) -> tuple[str, ...]:
+    import splice_specs
+
+    document, errors = splice_specs.delta_document(delta, splice_specs.Layout(specs_root))
+    if errors or document is None:
+        raise ContractError("Spec delta is not a valid spec feature: " + "; ".join(errors))
+    ids = tuple(r.id for feature in document.features for r in feature.requirements)
+    if not document.features or not ids:
+        raise ContractError("Spec delta needs at least one feature with requirement IDs")
+    return ids
+
+
+def classification(
+    contract: WorkContract,
+    catalog: Catalog | Callable[[], Catalog] | None = None,
+    *,
+    specs_root: str | None = None,
+) -> Classification:
+    """Validate the typed classification, its payload and the gates it needs; `delivers` IDs are checked on the
+    default branch's spec catalog (or a callable reading it), which only `delivers` reads."""
+    outcome = _enum(_typed(contract, "outcome"))
+    relation = _enum(_typed(contract, "spec_relation"))
+    if outcome not in OUTCOMES or relation is None or relation not in RELATIONS[outcome]:
+        raise ContractError("The contract needs one Outcome and a Spec relation that Outcome allows")
+    root = _specs_root(specs_root)
+    required, optional = PAYLOAD[relation]
+    labels = dict(PAYLOAD_FIELDS)
+    present = {key for key, _label in PAYLOAD_FIELDS if _typed(contract, key) is not None}
+    missing = [labels[key] for key, _label in PAYLOAD_FIELDS if key in required and key not in present]
+    if missing:
+        raise ContractError(f"Spec relation {relation} requires: {', '.join(missing)}")
+    forbidden = [labels[key] for key, _label in PAYLOAD_FIELDS if key in present - required - optional]
+    if forbidden:
+        raise ContractError(f"Spec relation {relation} must leave empty: {', '.join(forbidden)}")
+    ids = (
+        _list(_typed(contract, "requirement_ids") or "", "Requirement IDs", REQUIREMENT_ID)
+        if "requirement_ids" in present
+        else ()
+    )
+    reference = rf"{re.escape(root)}/(?:product|technical)-specs/[^#\s]+\.md#[^\s#]+"
+    references = (
+        _list(_typed(contract, "spec_references") or "", "Spec references", reference)
+        if "spec_references" in present
+        else ()
+    )
+    reason = _enum(_typed(contract, "no_spec_reason"))
+    if relation == "no-spec" and reason not in NO_SPEC_REASONS:
+        raise ContractError(f"Unknown no-spec reason {reason!r}; use one of {', '.join(NO_SPEC_REASONS)}")
+    delta = delta_text(_typed(contract, "spec_delta") or "") if relation == "changes" else None
+    if delta is not None and set(_delta_ids(delta, root)) != set(ids):
+        raise ContractError("Requirement IDs must be exactly the requirement IDs in the spec delta's features")
+    if relation == "delivers":
+        if callable(catalog):
+            catalog = catalog()
+        if catalog is None or catalog.errors:
+            raise ContractError("The default branch's spec catalog is unavailable or invalid")
+        for rid in ids:
+            definition = catalog.requirements.get(rid)
+            if definition is None or definition[0].legacy or definition[1].status not in {"approved", "implemented"}:
+                raise ContractError(f"{rid} must exist on the default branch in an approved or implemented feature")
+    gated: dict[str, tuple[tuple[str, ...], str, Callable[[Gate], bool]]] = {
+        "delivers": (ids, "hard: spec-conformance", lambda g: SPEC_CONFORMANCE.fullmatch(g.evaluator) is not None),
+        "specifies": (references, "human: @login", lambda g: human_handle(g) is not None),
+    }
+    if relation in gated:
+        subjects, label, kind = gated[relation]
+        gates = [gate for gate in contract.gates if gate.required and kind(gate)]
+        if not any(all(s in re.split(r"[\s,;`]+", gate.inputs) for s in subjects) for gate in gates):
+            raise ContractError(f"{relation} needs a required {label} gate naming every subject in Subject/inputs")
+    return Classification(outcome, relation, ids, references, delta, reason)
 
 
 @dataclass(frozen=True)
@@ -325,8 +488,11 @@ def _budget(value: str) -> int:
     return amount
 
 
-def execution_profile(contract: WorkContract, known: Mapping[str, Tier]) -> ExecutionProfile:
-    """A known Tier, exactly that Tier's model and a positive Budget; the tier's budget range is guidance only."""
+def execution_profile(
+    contract: WorkContract, known: Mapping[str, Tier], relation: str | None = None
+) -> ExecutionProfile:
+    """A known Tier, exactly that Tier's model and a positive Budget; the tier's budget range is guidance only. A
+    `specifies` contract needs Tier high when that tier is configured."""
     labels = dict(PROFILE_FIELDS)
     missing = [labels[key] for key, _label in PROFILE_FIELDS if _typed(contract, key) is None]
     if missing:
@@ -337,6 +503,8 @@ def execution_profile(contract: WorkContract, known: Mapping[str, Tier]) -> Exec
     model = _enum(_typed(contract, "model")) or ""
     if model != known[tier].model:
         raise ContractError(f"Tier {tier} runs on {known[tier].model}, not {model!r}")
+    if relation == "specifies" and SPECIFIES_TIER in known and tier != SPECIFIES_TIER:
+        raise ContractError(f"A specifies contract needs Tier {SPECIFIES_TIER}, not {tier}")
     return ExecutionProfile(tier, model, _budget(_typed(contract, "budget") or ""))
 
 

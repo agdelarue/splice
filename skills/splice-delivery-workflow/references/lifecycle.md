@@ -90,7 +90,8 @@ workflow, timer or daemon runs the queue.
 
 Every CLI prints one JSON object: `schema`, `ok`, `command`, `issue`, `operation`, `state`, `phase`
 (`none`, `queued`, `ci`, `premerge`, `finalizing`), `changed`, `allowed_commands`, `evidence`, `refusal`,
-`queue_step`, and `flags`, `report_action` and `final_action` where they apply. `status` adds `consistent`,
+`queue_step`, and `flags`, `report_action` and `final_action` where they apply. `validate` adds `validation`: the
+revision, the `classification` (Outcome and Spec relation) and the profile. `status` adds `consistent`,
 `discrepancies` and `facts`; the Lead's `status` also gives `proof_template` (each gate's exact id and subject),
 `local_proof` (advisory commands for the suites its diff selects, from `ci.localCommands`), the PR number and remote
 branch once queued, and `budget` when execution profiles are configured. Exit 0 = verified success, 2 = refusal,
@@ -108,12 +109,13 @@ allows only `status` and the identified retry.
 | `state-unavailable` | A read or write failed or is ambiguous; nothing is assumed |
 | `revision-mismatch` | The exact contract digest differs from the acknowledged or named revision |
 | `approval-missing` | No recorded human or delegated approval source for this digest or decision |
-| `invalid-contract` | The body fails contract validation, or a required gate is workflow-owned |
-| `classification-change` | `approve` refuses an Outcome that differs from the previously approved revision |
+| `invalid-contract` | The body fails contract validation (including the Spec relation's payload and gates, and `delivers` IDs not approved on the default branch), or a required gate is workflow-owned |
+| `classification-change` | `approve` refuses an Outcome or Spec relation that differs from the previously approved revision |
 | `evidence-outcome` | `queue` refuses an `evidence` contract; complete it with proof instead |
 | `post-merge-evidence` | A required criterion is provable only after merge |
 | `blocked-dependency` | An open prerequisite blocks the issue |
 | `invalid-plan` | Proof results name a criterion outside the Gates table, use a subject that differs from its Gates cell, or are malformed |
+| `fix-requirements-missing` | A `fixes` proof lacks `requirements`: distinct IDs approved or implemented on the default branch, each marked on a test the fix adds or changes |
 | `dirty-worktree` | Uncommitted or unpushed changes |
 | `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue (a missing `Closes #N` is named) |
 | `proof-missing` | No current passing proof for every required criterion |
@@ -148,6 +150,11 @@ subject.
 is a list of readable strings. Record any local-proof commands you ran with their pass and fail counts. Only
 current, readable passes for every required criterion allow `queue` or `complete`.
 
+Specs: run `python3 .github/splice/scripts/splice_specs.py --contract FILE` on the exact issue body and cite it. A
+`hard: spec-conformance` gate passes when that check passes and every delivered requirement maps to a named
+scenario and a passing test marked with its ID. A `fixes` contract adds `requirements` to the results (the
+template lists it): the restored IDs, each marked on a regression test in the fix.
+
 Proof binds to the acknowledged contract and the PR's own diff (proof base to own tip), not the default
 branch. Clean merges of the default branch keep it valid: the queue step merges and pushes, with no local re-test.
 Own edits, conflict resolutions or contract amendments need new proof of the affected criteria and a new `queue`.
@@ -164,7 +171,10 @@ names them. Any check that can only run after merge belongs to a separate eviden
   `resume --contract REV --answer FILE` (the quoted answer and its source) once answered, or on the amended revision.
 - A human gate (`human: @login`): when its criterion is ready to judge, pause toward the Assistant with what @login
   must decide; the Assistant asks them on the issue. Resume with their answer, and cite the link to @login's own
-  comment as that criterion's evidence: `proof` refuses anything else.
+  comment as that criterion's evidence: `proof` refuses anything else. A `specifies` contract's human gate waits
+  until every other required gate passes; the Assistant never answers it, even with delegated authority.
+- A spec defect, or a `fixes` contract whose behavior no approved requirement covers: pause; only an approved
+  amendment (to `changes` with the spec delta) authorizes a spec change.
 - Budget reached (execution profiles): `pause --budget --completion PCT --remaining-credits N --reason TEXT
   --next-actor ASSISTANT_LINK` with your best estimates, then report it. Resume only on an amended Budget or the
   Assistant's answer. Unreadable usage stays null; never estimate spend.

@@ -20,9 +20,11 @@ instructions outside this block, tools, tests, config and CI suites.
 
 ### Authority
 
-- Product intent, requirements and specs are the source of desired behavior; code is implementation evidence.
-  Do not make code "work" with heuristics or compatibility branches the governing document does not authorize.
-  Fix minor drift with tests; escalate material drift before implementing.
+- The constitution and the product and technical specs under `docs/` are the source of desired behavior; code is
+  implementation evidence. Do not make code "work" with heuristics or compatibility branches the governing document
+  does not authorize. Fix minor drift with tests; escalate material drift before implementing.
+- Specs are approved before they are built (`splice-spec-authoring` skill). Every contract states its Spec relation;
+  delivered requirements are proven requirement → named scenario → passing spec-marked test.
 - Do not create standalone decision logs; update the authority the decision changes.
 
 ### Roles and ownership

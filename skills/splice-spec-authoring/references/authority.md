@@ -1,0 +1,41 @@
+# Authority
+
+## Specs Are Desired State
+
+The constitution says what the product is, who it serves and which principles guide its decisions. Before
+implementing a feature or making a design choice, check it against the constitution; when a requirement conflicts
+with it, question the requirement and flag the conflict before proceeding.
+
+The codebase is implementation evidence, not the source of desired behavior, and it can drift from the specs.
+
+- Specs describe the **current desired state only**. Delivery history, migration notes, release labels and issue
+  references live in issues and pull requests; durable decisions live in the spec they change.
+- Before preserving, copying or extending a behavior, check its authority: the constitution for product intent,
+  technical specs for architecture and contracts, product specs for observable behavior, issues for selected
+  delivery, `.github` instructions and skills for how agents work, and executable fixtures where a spec delegates
+  details to tests.
+- When code and spec disagree, do not make the code "work" with retries, compatibility branches, local heuristics,
+  aliases or status exceptions the owning spec does not authorize.
+  - Minor mismatch, behavior already specified: fix it in the current task with tests that prove the spec.
+  - Major mismatch, a product change, an ownership boundary crossed, or a spec that looks wrong or incomplete:
+    stop, frame it (`splice-problem-framing`) and pause for the Factory Assistant; material intent changes go to
+    the human. The owning spec changes, with recorded approval, before the implementation does.
+- Reviewers treat unaddressed code/spec drift as a finding, not a matter of taste.
+
+## Source Of Truth And Discoverability
+
+- No standalone decision logs: decisions update the spec, instruction, skill, setup guidance or executable check
+  they affect.
+- `docs/` holds current product intent and specs. When a document moves, update its references instead of leaving
+  redirect stubs.
+- Documentation describes the current state only; one-time migration or rollout steps belong to the delivering
+  issue or pull request.
+- Every spec is reachable from `docs/README.md` through its tree and domain indexes; an index line copies its
+  target's H1 as the link label and its summary verbatim.
+
+## Native Work And Planning
+
+- Issues own work contracts, criterion gates, hierarchy, blockers, release membership and accepted evidence
+  (`splice-github-issues`). No spec is an execution ledger.
+- A roadmap, if kept, presents spec authority and candidates by release; it never copies issue status or implies
+  delivery. Milestones and past approvals never expand selected work.

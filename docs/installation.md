@@ -144,7 +144,7 @@ The Assistant runs these scripts from the plugin's `skills/splice-setup/scripts/
 | Ruleset | `github_setup.py ruleset` | Private repositories need a plan that supports rulesets. |
 | Alerts | `github_setup.py alerts` | |
 | Hook | `install.py git-hook` | Chains an existing `post-checkout` hook as `post-checkout.legacy`. |
-| Doctor | `install.py doctor` | Read-only. `kit-version` names which side is behind; `core-intact` flags local edits to SPLICE core. |
+| Doctor | `install.py doctor` | Read-only. `kit-version` names which side is behind; `core-intact` flags local edits to SPLICE core; `specs` checks the spec indexes and the Spec check job. |
 
 The lifecycle CLIs act with your `gh` login; setup adds it to `delivery.trustedAuthors`. The SPLICE Factory
 Assistant uses the native session tools (`create_session`, `send_message`, `list_sessions`, `get_session_context`,
@@ -155,11 +155,12 @@ Assistant uses the native session tools (`create_session`, `send_message`, `list
 ```text
 .github/
   splice/                  # SPLICE core, except config.json
-    config.json            # yours: default branch, labels, trusted authors, Project, CI suites, execution profiles
+    config.json            # yours: default branch, labels, trusted authors, Project, specs, CI suites, profiles
     VERSION, README.md     # the installed SPLICE release
     full-ci-failure.md     # the failure contract template
     scripts/               # assistant.py, lead.py, status.py, delivery/ engine,
-                           # splice_ci.py, splice_clean.py, splice_common.py, splice_learnings.py
+                           # splice_ci.py, splice_clean.py, splice_common.py, splice_learnings.py,
+                           # splice_specs.py (the spec check)
     hooks/post-checkout    # .git/hooks/post-checkout (install.py git-hook) runs it
   workflows/pr-merge.yml              # seeded: PR fast gate; scope -> suites -> CI gate
   workflows/preview-release.yml       # seeded: full runs on the default branch; tags previews
@@ -172,6 +173,8 @@ Assistant uses the native session tools (`create_session`, `send_message`, `list
   pull_request_template.md # seeded
   copilot/settings.json    # seeded: recommends the SPLICE plugin to collaborators
   copilot-instructions.md  # the SPLICE block only; the rest is yours
+docs/README.md, docs/product-specs/README.md, docs/technical-specs/README.md
+                           # seeded when absent: the spec indexes (see Specs)
 ```
 
 Seeded files are written once and then belong to your project layer; upgrades never overwrite them, and the

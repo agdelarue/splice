@@ -21,7 +21,7 @@ python3 <skill-dir>/scripts/install.py files --target <repo> --apply
 | Kind | Files | Behavior |
 |---|---|---|
 | managed | `.github/splice/{scripts/,hooks/,full-ci-failure.md,README.md,VERSION}` | Created or replaced on every apply; scripts a newer kit retired are removed. |
-| seeded | `config.json`, `workflows/pr-merge.yml`, `workflows/preview-release.yml`, `workflows/preview-release-check.yml`, `workflows/preview-release-bless.yml`, `workflows/dependency-dashboard.yml`, `renovate.json`, `ISSUE_TEMPLATE/work.yml`, `pull_request_template.md`, `copilot/settings.json` | Created only when absent; existing files are kept. |
+| seeded | `config.json`, `workflows/pr-merge.yml`, `workflows/preview-release.yml`, `workflows/preview-release-check.yml`, `workflows/preview-release-bless.yml`, `workflows/dependency-dashboard.yml`, `renovate.json`, `ISSUE_TEMPLATE/work.yml`, `pull_request_template.md`, `copilot/settings.json`, and the spec indexes `docs/README.md`, `docs/product-specs/README.md`, `docs/technical-specs/README.md` | Created only when absent; existing files are kept. |
 | block | `.github/copilot-instructions.md` | Only the `splice:begin`/`end` block is inserted or replaced. |
 
 The default branch comes from `origin/HEAD` (override `--default-branch`). `delivery.trustedAuthors` in the
@@ -111,6 +111,15 @@ what they need:
   and stay configured; the new names are not seeded beside them, since both copies would run. To adopt the new
   names, follow Renaming a workflow in the plugin's `docs/ci.md`.
 - `config.json` without `delivery.trustedAuthors`: add the `gh` logins that run the lifecycle CLIs.
+- A work form (`ISSUE_TEMPLATE/work.yml`) without the Spec relation and its payload fields: contracts written from
+  it fail validation; copy the fields from the template (`doctor` checks `work-form`).
+- An existing `docs/README.md` that is not a spec index is kept; the spec check skips index coverage until it is
+  converted (`type: index`, the root domain, one line per tree index) when the repository adopts specs.
+- A PR merge workflow without the Spec check job (`specs`, running `splice_specs.py`), or `config.json` without the
+  `specs` suite, its `specs` area and the `docs/` area rule: copy them from the template so the `CI gate` covers
+  the specs. The spec indexes under `docs/` are seeded when absent; `specs` in `config.json` sets the docs root and
+  the root domain (default: the repository name). Contracts without a Spec relation no longer validate: amend open
+  ones with their Spec relation and payload.
 - Superseded workflows (`nightly.yml` → `preview-release.yml`, `release.yml` → `preview-release-bless.yml`): adopt
   the new ones and delete the old.
 

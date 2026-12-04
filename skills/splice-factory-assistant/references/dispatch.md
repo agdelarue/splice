@@ -57,6 +57,31 @@ Originating Assistant: <exact Assistant link from get_current_session>
 | Open `ci-runner-failure` issue | A repository cause becomes an ordinary contract you write; a runner or host cause goes to the human. Close it once no longer relevant |
 | Dependency upkeep, SPLICE upgrades included | Follow [dependencies.md](dependencies.md) |
 
+## Specs
+
+Load the `splice-spec-authoring` skill before writing a contract that touches specified behavior, and pick the Spec
+relation from the work ([Spec conformance](../../splice-github-issues/SKILL.md#spec-conformance)), never from the
+PR target or prose:
+
+| The work | Spec relation |
+|---|---|
+| New or changed behavior with no approved spec | `specifies` first (spec text only); after it merges, `delivers` with the approved Requirement IDs. Or one `changes` contract carrying the exact approved spec delta and every requirement ID in its features |
+| Building requirements already approved on the default branch | `delivers`, with a required `hard: spec-conformance` gate naming every ID |
+| A bug against behavior a spec already states | `fixes`, with Symptom and reproduction |
+| No specified behavior changes (refactor, tests, dependency, wording, other docs, CI repair, structure-only conversion) | `no-spec` with its reason |
+| Evidence-only work | `none`, with Questions to answer |
+
+- A `specifies` contract needs a required `human: @login` gate naming every Spec reference, naming the person who
+  owns that intent (usually the human you work with), and Tier `high` when execution profiles configure it. When
+  its Lead pauses on that gate, post the question to @login; **never answer it yourself**, even under a delegation
+  or autopilot: the content of a spec is the human's decision.
+- `validate` checks `delivers` IDs against the default branch's specs: approve the `specifies` work first.
+- When no constitution exists yet, offer to draft `docs/constitution.md` with the human (the skill's template).
+  The human decides its content: deliver it as `no-spec` (reason `non-spec-docs`) with a required `human: @login`
+  gate on its text, and an index line in `docs/README.md`.
+- A Lead that pauses on a spec defect, or a `fixes` contract that needs a spec change, needs an amendment: to
+  `changes` with the exact spec delta, approved by the human like any Spec relation change.
+
 ## Execution profile
 
 Only when `.github/splice/config.json` sets `executionProfiles`. Every contract names a Tier, that Tier's Model

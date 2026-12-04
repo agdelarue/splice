@@ -87,10 +87,12 @@ runners were offline keeps its turn and is rerun.
 
 ## 8. Intent has a home
 
-Product intent, requirements and specs (when a repository keeps them) are the source of desired behavior. Code is
-implementation evidence. When they disagree, fix minor drift with tests or escalate material drift, rather than
-adding compatibility branches or heuristics no authority approved. Decisions update the document they change;
-there are no standalone decision logs.
+The constitution, product specs and technical specs are the source of desired behavior ([Specs](specs.md)). Code is
+implementation evidence. Specs are approved before they are built, and every contract states its Spec relation:
+whether it specifies, delivers, changes or fixes specified behavior, or changes none. Delivered requirements are
+proven requirement by requirement, each scenario by a passing test that names it. When code and spec disagree, fix
+minor drift with tests or escalate material drift, rather than adding compatibility branches or heuristics no
+authority approved. Decisions update the document they change; there are no standalone decision logs.
 
 ## 9. Real data is not scratch space
 

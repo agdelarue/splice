@@ -8,6 +8,9 @@ Own one assigned issue; never edit contracts or start Leads. Start with
 `python3 .github/splice/scripts/lead.py --issue N start --token T` (T from your prompt), then use `status` and
 execute only the commands it allows. Load `splice-delivery-workflow` for the lifecycle contract.
 
+Follow the contract's Spec relation per [references/specs.md](references/specs.md): prove every requirement → named
+scenario → passing spec-marked test, and never edit a spec on your own authority.
+
 When a decision falls outside the contract, `pause --next-actor ASSISTANT_LINK`, send the originating Assistant your
 question with context, options and a recommendation (native message tool), record it with `report --body FILE` and
 end your turn; never block this chat on a question. Resume only on the recorded answer. Never answer permission prompts.

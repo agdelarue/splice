@@ -12,6 +12,14 @@ Restore a green full CI run on `{default_branch}`. Full CI run [{run_id}]({run_u
 
 pull-request
 
+### Spec relation
+
+no-spec
+
+### No-spec reason
+
+ci-repair
+
 ### Boundaries
 
 **In scope:**
@@ -24,7 +32,7 @@ pull-request
 **Rules:**
 - Revert the culprit once it is identified unless a local, obvious fix-forward is ready.
 - Never weaken, skip or quarantine a failing test without a recorded root cause.
-- A flaky test is a repository defect: fix its root cause in the pull request. A pure infrastructure cause needs no repository change: pause with the evidence, so the Factory Assistant can bring it to the human and, with their approval, amend this contract's Outcome to `evidence`.
+- A flaky test is a repository defect: fix its root cause in the pull request. A pure infrastructure cause needs no repository change: pause with the evidence, so the Factory Assistant can bring it to the human and, with their approval, amend this contract's Outcome to `evidence` (Spec relation `none`, with the questions the evidence answers).
 - Follow-up, not a criterion of this issue: the Factory Assistant checks the next automatic full run on `{default_branch}` after this issue closes. A green run tags a preview; another failure is reported on the open `{label}` issue as usual.
 
 ### Verifiable outcome

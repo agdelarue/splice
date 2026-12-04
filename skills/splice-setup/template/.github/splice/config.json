@@ -21,6 +21,10 @@
     "statusPrefix": "splice/delivery"
   },
   "executionProfiles": {{EXECUTION_PROFILES}},
+  "specs": {
+    "root": "docs",
+    "domain": "{{SPEC_DOMAIN}}"
+  },
   "ci": {
     "workflow": ".github/workflows/pr-merge.yml",
     "fullWorkflow": ".github/workflows/preview-release.yml",
@@ -29,17 +33,20 @@
     "gateJob": "CI gate",
     "alwaysJobs": ["scope"],
     "suites": {
-      "checks": ["test"]
+      "checks": ["test"],
+      "specs": ["specs"]
     },
     "fullOnlySuites": [],
     "fullRunIntervalHours": 4,
     "areas": {
+      "specs": ["specs"],
       "docs": [],
       "full": ["*"]
     },
     "areaRules": [
       {"area": "full", "paths": [".github/workflows/", ".github/splice/"]},
-      {"area": "docs", "paths": ["docs/", "*.md", "LICENSE"]}
+      {"area": "specs", "paths": ["docs/"]},
+      {"area": "docs", "paths": ["*.md", "LICENSE"]}
     ]
   }
 }
