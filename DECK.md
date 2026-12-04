@@ -90,7 +90,7 @@ Agents deliver your backlog in parallel and splice each proven change into `main
 
 ![factory](deck/diagrams/splice-factory.svg)
 
-<div class="legend"><span><b>S</b>Supervised <b>P</b>Parallel <b>L</b>Learning <b>I</b>Isolated <b>C</b>Contract-bound <b>E</b>Evidence-gated</span><span>Runs on GitHub and Copilot. Nothing to host.</span></div>
+<div class="legend"><span><b>S</b>Supervised <b>P</b>Parallel <b>L</b>Learning <b>I</b>Isolated <b>C</b>Contract-bound <b>E</b>Evidence-gated</span></div>
 
 ---
 
