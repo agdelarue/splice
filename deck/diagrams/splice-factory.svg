@@ -1,9 +1,9 @@
-<svg viewBox="0 0 1136 612" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+<svg viewBox="0 0 1136 600" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
 <defs><marker id="ab" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3b6fd8"/></marker><marker id="ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a5bc7"/></marker><marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker><marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a919c"/></marker></defs>
 <rect x="0" y="0" width="1136" height="80" rx="10" fill="#fff8e6"/>
 <rect x="0" y="90" width="1136" height="212" rx="10" fill="#f3f7ff"/>
 <rect x="0" y="376" width="1136" height="66" rx="10" fill="#eef1f5"/>
-<rect x="0" y="452" width="1136" height="160" rx="10" fill="#f4f1fb"/>
+<rect x="0" y="452" width="1136" height="148" rx="10" fill="#f4f1fb"/>
 <text x="14" y="34" font-size="14" fill="#8a6a10" text-anchor="start" font-weight="800">YOU</text>
 <text x="14" y="124" font-size="14" fill="#2f5bb7" text-anchor="start" font-weight="800">AGENTS</text>
 <text x="14" y="336" font-size="14" fill="#2f6b3a" text-anchor="start" font-weight="800">MAIN</text>
@@ -135,7 +135,7 @@
 <circle cx="992" cy="356" r="6" fill="#fff" stroke="#2e7d32" stroke-width="2.4"/>
 <rect x="1056" y="322" width="58" height="20" rx="10" fill="#eef7ee" stroke="#3c8d40" stroke-width="1.4"/>
 <text x="1085" y="336" font-size="11.5" fill="#2e7d32" text-anchor="middle" font-weight="700">release</text>
-<g transform="translate(0,50)">
+<g transform="translate(0,66)">
 <rect x="126" y="434" width="152" height="68" rx="8" fill="#ffffff" stroke="#7a5bc7" stroke-width="1.4"/>
 <text x="136" y="453" font-size="12.5" fill="#1d2433" text-anchor="start" font-weight="700">CI gate</text>
 <text x="136" y="471" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">required check on</text>
@@ -164,9 +164,9 @@
 <circle cx="914" cy="434" r="11" fill="#3b6fd8"/><text x="914" y="438.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">L</text>
 <text x="140" y="514" font-size="10.5" fill="#7a5bc7" text-anchor="start" font-weight="600">GitHub workflows and rulesets</text>
 </g>
-<path d="M688,552 L688,598 Q688,602 692,602 L1122,602 Q1128,602 1128,596 L1128,282 Q1128,274 1122,274 L1118,274" stroke="#7a5bc7" stroke-width="1.5" stroke-dasharray="5 4" fill="none" marker-end="url(#ap)"/>
-<text x="858" y="597" font-size="10.5" fill="#7a5bc7" text-anchor="middle" font-weight="700">closure and learnings recorded on the issue</text>
-<path d="M834,484 L834,474 L672,474" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>
-<path d="M672,484 L672,474 Q672,470 668,470 L152,470 Q146,470 146,464 L146,423" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none" marker-end="url(#ag)"/>
-<text x="500" y="466" font-size="11.5" fill="#5b6578" text-anchor="middle" font-weight="400">upgrade and learning candidates become issues for the Assistant to triage</text>
+<path d="M688,568 L688,586 Q688,590 692,590 L1122,590 Q1128,590 1128,584 L1128,282 Q1128,274 1122,274 L1118,274" stroke="#7a5bc7" stroke-width="1.5" stroke-dasharray="5 4" fill="none" marker-end="url(#ap)"/>
+<text x="858" y="585" font-size="10.5" fill="#7a5bc7" text-anchor="middle" font-weight="700">closure and learnings recorded on the issue</text>
+<path d="M834,500 L834,486 L672,486" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>
+<path d="M672,500 L672,490 Q672,486 668,486 L202,486 Q196,486 196,480 L196,423" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none" marker-end="url(#ag)"/>
+<text x="500" y="476" font-size="11.5" fill="#5b6578" text-anchor="middle" font-weight="400">upgrade and learning candidates become issues for the Assistant to triage</text>
 </svg>
