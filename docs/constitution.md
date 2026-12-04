@@ -54,7 +54,8 @@ other work.
 
 ## What belongs in SPLICE
 
-A change belongs in SPLICE when all of these hold:
+SPLICE is the factory, not the craft. It owns how work is contracted, started, proven, integrated, recorded and
+improved; it does not teach how to engineer software. A change belongs in SPLICE when all of these hold:
 
 - It would help any repository that uses SPLICE, whatever its language, stack or domain.
 - It strengthens one of the principles above, or removes cost without weakening any.
@@ -63,6 +64,9 @@ A change belongs in SPLICE when all of these hold:
 
 ## What does not belong
 
+- Software-engineering practice: how to debug, refactor, design, review for security or performance, test a
+  stack or plan a roadmap. These belong in a repository's project layer, as its own skills and instructions, where
+  the factory's contracts and gates can use them.
 - Project-specific tools, stacks, frameworks, test environments or domain rules. They belong in that repository's
   project layer.
 - Anything that needs a server, daemon, database or hosted service.

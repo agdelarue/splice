@@ -128,7 +128,7 @@ Learn more:
 |---|---|
 | Agent | `SPLICE Factory Assistant` (`com.github.copilot/agents/`); every new chat starts with a readiness check |
 | Role | **Delivery Lead**: a standard agent session that loads the `splice-delivery-lead` skill |
-| Skills | Roles: `splice-factory-assistant`, `splice-delivery-lead`, `splice-delivery-workflow` (shared lifecycle). Contracts and specs: `splice-github-issues`, `splice-spec-authoring`, `splice-roadmap`. Engineering: `splice-problem-framing`, `splice-local-command`, `splice-debugging`, `splice-refactoring`, `splice-ci-readiness`. Reviews usable as agentic gates: `splice-security-review`, `splice-performance-review`, `splice-ux-design`. Setup: `splice-setup` (`skills/`) |
+| Skills | Roles: `splice-factory-assistant`, `splice-delivery-lead`, `splice-delivery-workflow` (shared lifecycle). Contracts and specs: `splice-github-issues`, `splice-spec-authoring`. Decisions at the edge: `splice-problem-framing`. Setup: `splice-setup` (`skills/`) |
 | Lifecycle CLIs | `assistant.py`, `lead.py`, `status.py` and the `delivery/` engine, installed into each repository; every lane change goes through them |
 | Repository kit | Installed into each repository by `splice-setup`: work-contract issue form; PR Merge (fast gate with a stable `CI gate`), Preview Release (full runs that tag previews), Preview Release Check (failure contracts), Preview Release Bless, Learnings Digest and Dependency Dashboard workflows; PR template, Copilot instructions block, the lifecycle CLIs and a guarded cleanup sweep, all Python standard library |
 | GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset and Dependabot alerts |

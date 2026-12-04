@@ -5,7 +5,7 @@
 <rect x="0" y="314" width="1136" height="206" rx="10" fill="#f4f1fb"/>
 <text x="14" y="34" font-size="14" fill="#8a6a10" text-anchor="start" font-weight="800">YOU</text>
 <text x="14" y="124" font-size="14" fill="#2f5bb7" text-anchor="start" font-weight="800">AGENTS</text>
-<text x="14" y="348" font-size="14" fill="#5b3fa6" text-anchor="start" font-weight="800">CODE</text>
+<text x="14" y="348" font-size="14" fill="#5b3fa6" text-anchor="start" font-weight="800">SPLICE CLI</text>
 <text x="14" y="52" font-size="11.5" fill="#8a6a10" text-anchor="start" font-weight="400">3 moments per item</text>
 <text x="14" y="142" font-size="11.5" fill="#2f5bb7" text-anchor="start" font-weight="400">can drift</text>
 <text x="14" y="366" font-size="11.5" fill="#5b3fa6" text-anchor="start" font-weight="400">can't be skipped</text>
