@@ -13,16 +13,16 @@
 <text x="28" y="186" font-size="11.5" fill="#1d2433" text-anchor="start" font-weight="700">CLI check:</text>
 <text x="28" y="201" font-size="11" fill="#1d2433" text-anchor="start" font-weight="400">refuses anything</text>
 <text x="28" y="215" font-size="11" fill="#1d2433" text-anchor="start" font-weight="400">out of order</text>
-<rect x="160.0" y="25" width="230" height="30" rx="15" fill="#fff4d6" stroke="#c99a1a" stroke-width="1.6"/>
-<text x="275" y="44.5" font-size="13" fill="#1d2433" text-anchor="middle" font-weight="600">approve the contract · say go</text>
+<rect x="160.0" y="25" width="190" height="30" rx="15" fill="#fff4d6" stroke="#c99a1a" stroke-width="1.6"/>
+<text x="255" y="44.5" font-size="13" fill="#1d2433" text-anchor="middle" font-weight="600">approve · say go</text>
 <circle cx="146" cy="40" r="11" fill="#3b6fd8"/><text x="146" y="44.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">S</text>
-<rect x="450.0" y="25" width="220" height="30" rx="15" fill="#fff4d6" stroke="#c99a1a" stroke-width="1.6"/>
-<text x="560" y="44.5" font-size="13" fill="#1d2433" text-anchor="middle" font-weight="600">decide at a contract's edge</text>
-<rect x="900.0" y="25" width="170" height="30" rx="15" fill="#fff4d6" stroke="#c99a1a" stroke-width="1.6"/>
-<text x="985" y="44.5" font-size="13" fill="#1d2433" text-anchor="middle" font-weight="600">review the proof</text>
-<path d="M240,55 L205,170" stroke="#c99a1a" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
-<path d="M560,55 L520,196" stroke="#c99a1a" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
-<path d="M1000,55 L1066,392" stroke="#c99a1a" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
+<rect x="362.0" y="25" width="180" height="30" rx="15" fill="#fff4d6" stroke="#c99a1a" stroke-width="1.6"/>
+<text x="452" y="44.5" font-size="13" fill="#1d2433" text-anchor="middle" font-weight="600">decide at the edge</text>
+<rect x="567.0" y="25" width="170" height="30" rx="15" fill="#fff4d6" stroke="#c99a1a" stroke-width="1.6"/>
+<text x="652" y="44.5" font-size="13" fill="#1d2433" text-anchor="middle" font-weight="600">review the proof</text>
+<path d="M230,55 L205,170" stroke="#c99a1a" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
+<path d="M452,55 L440,192" stroke="#c99a1a" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
+<path d="M640,55 L612,112" stroke="#c99a1a" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
 <rect x="146" y="172" width="112" height="48" rx="8" fill="#ffffff" stroke="#3b6fd8" stroke-width="1.8"/>
 <text x="202" y="192" font-size="12" fill="#1d2433" text-anchor="middle" font-weight="700">SPLICE Factory</text>
 <text x="202" y="208" font-size="12" fill="#1d2433" text-anchor="middle" font-weight="700">Assistant</text>
@@ -52,7 +52,7 @@
 <rect x="716" y="246" width="8" height="24" rx="2" fill="#1d2433"/>
 <text x="400" y="128" font-size="12.5" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">start</text>
 <text x="610" y="128" font-size="12.5" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">proof</text>
-<circle cx="646" cy="124" r="11" fill="#3b6fd8"/><text x="646" y="128.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">E</text>
+<circle cx="574" cy="124" r="11" fill="#3b6fd8"/><text x="574" y="128.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">E</text>
 <text x="720" y="128" font-size="12.5" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">queue</text>
 <text x="505" y="140" font-size="11.5" fill="#5b6578" text-anchor="middle" font-weight="400">build · test</text>
 <circle cx="300" cy="118" r="11" fill="#3b6fd8"/><text x="300" y="122.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">P</text>
