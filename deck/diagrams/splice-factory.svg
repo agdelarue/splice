@@ -148,9 +148,9 @@
 <text x="460" y="471" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">no direct push,</text>
 <text x="460" y="487" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">no force push</text>
 <rect x="612" y="434" width="152" height="68" rx="8" fill="#ffffff" stroke="#7a5bc7" stroke-width="1.4"/>
-<text x="622" y="453" font-size="12.5" fill="#1d2433" text-anchor="start" font-weight="700">Learnings</text>
-<text x="622" y="471" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">daily digest of what</text>
-<text x="622" y="487" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">each delivery taught</text>
+<text x="622" y="453" font-size="12.5" fill="#1d2433" text-anchor="start" font-weight="700">Closure &amp; Learnings</text>
+<text x="622" y="471" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">recorded by close;</text>
+<text x="622" y="487" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">daily digest to triage</text>
 <rect x="774" y="434" width="152" height="68" rx="8" fill="#ffffff" stroke="#7a5bc7" stroke-width="1.4"/>
 <text x="784" y="453" font-size="12.5" fill="#1d2433" text-anchor="start" font-weight="700">Upgrades</text>
 <text x="784" y="471" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">daily dashboard,</text>
@@ -159,12 +159,12 @@
 <text x="946" y="453" font-size="12.5" fill="#1d2433" text-anchor="start" font-weight="700">Cleanup</text>
 <text x="946" y="471" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">finished worktrees</text>
 <text x="946" y="487" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">and branches cleared</text>
-<circle cx="748" cy="450" r="11" fill="#3b6fd8"/><text x="748" y="454.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">L</text>
-<circle cx="910" cy="450" r="11" fill="#3b6fd8"/><text x="910" y="454.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">L</text>
+<circle cx="752" cy="434" r="11" fill="#3b6fd8"/><text x="752" y="438.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">L</text>
+<circle cx="914" cy="434" r="11" fill="#3b6fd8"/><text x="914" y="438.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">L</text>
 <text x="140" y="514" font-size="10.5" fill="#7a5bc7" text-anchor="start" font-weight="600">GitHub workflows and rulesets</text>
 </g>
 <path d="M688,578 L688,598 Q688,602 692,602 L1122,602 Q1128,602 1128,596 L1128,282 Q1128,274 1122,274 L1118,274" stroke="#7a5bc7" stroke-width="1.5" stroke-dasharray="5 4" fill="none" marker-end="url(#ap)"/>
-<text x="858" y="597" font-size="10.5" fill="#7a5bc7" text-anchor="middle" font-weight="700">learnings recorded on the issue</text>
+<text x="858" y="597" font-size="10.5" fill="#7a5bc7" text-anchor="middle" font-weight="700">closure and learnings recorded on the issue</text>
 <path d="M834,510 L834,500 L672,500" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>
 <path d="M672,510 L672,500 Q672,496 668,496 L152,496 Q146,496 146,490 L146,361" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none" marker-end="url(#ag)"/>
 <text x="500" y="490" font-size="11.5" fill="#5b6578" text-anchor="middle" font-weight="400">upgrade and learning candidates become issues for the Assistant to triage</text>
