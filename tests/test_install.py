@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -327,17 +328,17 @@ def test_fresh_install_seeds_new_workflow_names_beside_unrelated_ones(
     assert (workflows / "pr-merge.yml").is_file() and (workflows / "ci.yml").read_text() == "name: Their CI\n"
 
 
-def test_dependency_upkeep_is_opt_in(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_dependency_upkeep_ships_with_every_install_and_tracks_splice(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     run(repo, capsys, "--apply")
-    assert not (repo / ".github/renovate.json").exists()
-    assert json.loads((repo / ".github/splice/config.json").read_text())["dependencyUpkeep"] == {"enabled": False}
-    records = run(repo, capsys, "--apply", "--dependency-upkeep")
-    config = next(r for r in records if r.get("path") == ".github/splice/config.json")
-    assert "dependencyUpkeep.enabled" in config["note"]
-    assert json.loads((repo / ".github/renovate.json").read_text())["dependencyDashboardApproval"] is True
-    assert yaml.safe_load((repo / ".github/workflows/dependency-dashboard.yml").read_text())["permissions"] == {
-        "contents": "read"
-    }
+    renovate = json.loads((repo / ".github/renovate.json").read_text())
+    assert renovate["dependencyDashboardApproval"] is True
+    (splice,) = renovate["customManagers"]
+    assert splice["depNameTemplate"] == install.plugin_repository()
+    assert re.match(splice["matchStrings"][0].replace("(?<", "(?P<"), (repo / ".github/splice/VERSION").read_text())
+    workflow = yaml.safe_load((repo / ".github/workflows/dependency-dashboard.yml").read_text())
+    assert workflow["permissions"] == {"contents": "read", "issues": "write", "pull-requests": "read"}
 
 
 def test_upgrade_links_new_workflows_to_the_kept_earlier_ones(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -497,3 +498,51 @@ def test_execution_profiles_default_off_and_reject_incomplete_specs(
     assert json.loads((repo / ".github/splice/config.json").read_text())["executionProfiles"] is None
     assert install.main(["files", "--target", str(repo), "--execution-profiles", "low=a,medium=b"]) == 2
     assert "needs a model for high" in capsys.readouterr().out
+
+
+def doctor_checks(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> dict[str, dict[str, object]]:
+    real = subprocess.run
+
+    def gh_offline(command: list[str], *args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if command[0] == "gh":
+            return subprocess.CompletedProcess(command, 1, "", "")
+        return real(command, *args, **kwargs)  # type: ignore[call-overload,no-any-return]
+
+    monkeypatch.setattr(install.subprocess, "run", gh_offline)
+    install.doctor(repo)
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    return {record["check"]: record for record in records if "check" in record}
+
+
+def test_doctor_on_a_bare_repository_reports_only_that_splice_is_missing(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checks = doctor_checks(repo, capsys, monkeypatch)
+    assert set(checks) == {"installed", "gh-auth"}
+    assert checks["installed"]["ok"] is False
+
+
+@pytest.mark.parametrize(
+    ("installed", "advice"), [("0.0.1", "upgrade the repository kit"), ("99.0.0", "update your SPLICE plugin")]
+)
+def test_doctor_says_which_side_of_a_version_skew_to_update(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, installed: str, advice: str
+) -> None:
+    run(repo, capsys, "--apply")
+    (repo / ".github/splice/VERSION").write_text(installed + "\n")
+    checks = doctor_checks(repo, capsys, monkeypatch)
+    assert checks["kit-version"]["ok"] is False and advice in str(checks["kit-version"]["detail"])
+    assert "core-intact" not in checks
+
+
+def test_doctor_flags_local_edits_to_splice_core(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run(repo, capsys, "--apply")
+    assert doctor_checks(repo, capsys, monkeypatch)["core-intact"]["ok"] is True
+    lead = repo / ".github/splice/scripts/lead.py"
+    lead.write_text(lead.read_text() + "# local tweak\n")
+    core = doctor_checks(repo, capsys, monkeypatch)["core-intact"]
+    assert core["ok"] is False and "scripts/lead.py" in str(core["detail"])

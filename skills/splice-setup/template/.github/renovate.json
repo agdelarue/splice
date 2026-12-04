@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Report-only Dependency Dashboard for SPLICE dependency upkeep: never opens a branch or PR",
+  "description": "Report-only Dependency Dashboard for SPLICE dependency upkeep, SPLICE itself included: never opens a branch or PR",
   "extends": [
     "config:recommended"
   ],
@@ -9,5 +9,21 @@
   "vulnerabilityAlerts": {
     "enabled": false
   },
-  "minimumReleaseAge": "7 days"
+  "minimumReleaseAge": "7 days",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "SPLICE itself: the release installed in this repository, recorded in .github/splice/VERSION",
+      "managerFilePatterns": [
+        "/^\\.github/splice/VERSION$/"
+      ],
+      "matchStrings": [
+        "^(?<currentValue>\\d+\\.\\d+\\.\\d+)\\s*$"
+      ],
+      "depNameTemplate": "{{PLUGIN_REPOSITORY}}",
+      "packageNameTemplate": "{{PLUGIN_REPOSITORY}}",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    }
+  ]
 }

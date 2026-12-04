@@ -21,7 +21,7 @@ python3 <skill-dir>/scripts/install.py files --target <repo> --apply
 | Kind | Files | Behavior |
 |---|---|---|
 | managed | `.github/splice/{scripts/,hooks/,full-ci-failure.md,README.md,VERSION}` | Created or replaced on every apply; scripts a newer kit retired are removed. |
-| seeded | `config.json`, `workflows/pr-merge.yml`, `workflows/preview-release.yml`, `workflows/preview-release-check.yml`, `workflows/preview-release-bless.yml`, `ISSUE_TEMPLATE/work.yml`, `pull_request_template.md`, `copilot/settings.json` | Created only when absent; existing files are kept. |
+| seeded | `config.json`, `workflows/pr-merge.yml`, `workflows/preview-release.yml`, `workflows/preview-release-check.yml`, `workflows/preview-release-bless.yml`, `workflows/dependency-dashboard.yml`, `renovate.json`, `ISSUE_TEMPLATE/work.yml`, `pull_request_template.md`, `copilot/settings.json` | Created only when absent; existing files are kept. |
 | block | `.github/copilot-instructions.md` | Only the `splice:begin`/`end` block is inserted or replaced. |
 
 The default branch comes from `origin/HEAD` (override `--default-branch`). `delivery.trustedAuthors` in the
@@ -51,7 +51,11 @@ done directly by the coordinator; no issue contract is needed to install the pro
 python3 <skill-dir>/scripts/github_setup.py labels  --target <repo> [--apply]
 python3 <skill-dir>/scripts/github_setup.py project --target <repo> [--number N | --new] [--title T] [--apply]
 python3 <skill-dir>/scripts/github_setup.py ruleset --target <repo> [--apply]
+python3 <skill-dir>/scripts/github_setup.py alerts  --target <repo> [--apply]
 ```
+
+- `alerts`: Dependabot alerts on, its automatic fix PRs off; fixes arrive as contracts. With the seeded dependency
+  dashboard (which also tracks SPLICE's own releases), this is dependency upkeep, part of every install.
 
 - `labels`: creates or updates `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `ci-full-failure`,
   `ci-runner-failure`, `dependencies`, `security`, `learnings-digest` and `learnings-collected`.
@@ -86,13 +90,17 @@ worktrees and branches are removed without agent action. An existing hook is cha
 python3 <skill-dir>/scripts/install.py doctor --target <repo>
 ```
 
-All checks should report `ok: true`. Then confirm with a real but small issue: the Assistant writes and validates
+All checks should report `ok: true`. The SPLICE Factory Assistant runs `doctor` at the start of every chat, so a
+missing or broken piece is reported and completed with the human, and nothing is said when every check passes.
+`kit-version` names the side that is behind (the repository kit or this person's plugin); `core-intact` flags local
+edits to SPLICE core, which this repository never changes. Then confirm with a real but small issue: the Assistant writes and validates
 a contract, records your approval and dispatches a Lead. The Lead proves its criteria and queues; the queue step
 runs the PR through `CI scope` and `CI gate`, merges, and the issue ends Completed.
 
 ## Upgrade
 
-After updating the plugin, rerun `install.py files` (preview, then apply). Managed files and the instructions
+SPLICE is a dependency of the repository: the Dependency Dashboard lists newer releases, and the upgrade is a whole
+release delivered as a contract (see the Factory Assistant's dependencies reference). After updating the plugin, rerun `install.py files` (preview, then apply). Managed files and the instructions
 block update, and retired scripts are removed; your config and seeded files are untouched, so the preview flags
 what they need:
 

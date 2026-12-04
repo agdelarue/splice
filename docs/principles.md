@@ -46,7 +46,7 @@ owning conversation, and nothing answers them automatically. There is no backgro
 The human decides what starts. Approval and Ready select work; each dispatch still needs the human's explicit go
 for that issue, in the current conversation. Re-discussing an issue stops it first (the Lead pauses, or the
 dispatch or amendment is held), and questions are never taken as decisions. The only exceptions are urgent,
-pre-reviewed contracts: the full-run failure fix and, with dependency upkeep, malware and actively exploited
+pre-reviewed contracts: the full-run failure fix and malware and actively exploited
 security fixes, each reported to the human when dispatched.
 
 The Factory Assistant stays available to the human at all times. It uses no sub-agents, never waits on long tasks
@@ -106,7 +106,9 @@ the user values. Approval covers the option presented; material growth returns t
 ## 11. The process improves itself
 
 Every closure records what cost time or went wrong, with evidence and a proposed fix. A daily digest gathers them;
-the human chooses which fixes become contracts. When a skill, CLI or instruction does not work as stated, agents
+the human chooses which fixes become contracts. Fixes grow the project layer (its skills, instructions, tools and
+tests); SPLICE core is never edited in the repository and improves through its own releases, which the repository
+takes as a dependency. When a skill, CLI or instruction does not work as stated, agents
 stop and report the evidence instead of working around it, so the defect gets fixed rather than hidden.
 
 ## 12. Bounded effort, honest reporting

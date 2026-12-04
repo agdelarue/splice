@@ -1,12 +1,21 @@
-# Dependency Upkeep (optional)
+# Dependency Upkeep
 
-Keeps every third-party dependency supported and free of known high and critical vulnerabilities, using the same
-contracts, Leads and queue as any other work. Opt in with `install.py files --dependency-upkeep` (it sets
-`dependencyUpkeep.enabled` in `config.json` and seeds the dashboard) and `github_setup.py alerts`.
+Keeps every dependency supported and free of known high and critical vulnerabilities, SPLICE itself included, using
+the same contracts, Leads and queue as any other work. It is part of every install: setup seeds the dashboard
+workflow and `renovate.json`, and `github_setup.py alerts` turns on Dependabot alerts.
 
 **Why it matters:** dependency bots open PRs on their own schedule, outside your priorities, and each one competes
 for CI. Here, detection is automated but every change is a contract: it is reviewed, proven and merged through the
 queue like everything else, and only urgent security work skips the line.
+
+## SPLICE is a dependency too
+
+`.github/splice/VERSION` pins the SPLICE release installed in the repository, and `renovate.json` tracks it against
+SPLICE's GitHub releases, so a newer SPLICE shows up on the dashboard like any other update. You can also ask the
+SPLICE Factory Assistant to upgrade at any time. An upgrade is always a whole release: the Assistant shows the
+release notes since your version, and on your go one contract upgrades the repository kit and adapts your project
+layer; everyone working in the repository updates their plugin to match. `install.py doctor` names the side that is
+behind until they do. Your repository never edits SPLICE core, so an upgrade never has local changes to merge.
 
 ## Two tracks
 

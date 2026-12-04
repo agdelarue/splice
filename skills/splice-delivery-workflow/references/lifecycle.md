@@ -53,7 +53,8 @@ cleanup sweep keeps a completed issue's worktree until its `close` or `ack` is r
 
 **Closure learnings** (`close --learnings FILE`): `{"entries": [{category, what, evidence, cost, fix, fix_owner}]}`,
 each a single line: what cost time or went wrong, its evidence (a command, file or link; no raw logs or secrets),
-measured cost or `unknown`, and a proposed fix with its owning source (skill, instruction, CLI, test, workflow, code).
+measured cost or `unknown`, and a proposed fix with its owning source: a project skill, instruction, tool, test, config, workflow or code, or
+`SPLICE core` when only a change to SPLICE itself would fix it (never changed in this repository).
 An empty list means no learnings. A daily workflow gathers them into one `learnings-digest` issue for the Assistant.
 
 ## The Queue Step

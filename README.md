@@ -2,15 +2,19 @@
 
 **A supervised software factory on GitHub Copilot and GitHub.** Review proofs, not code.
 
-SPLICE turns your backlog into proven changes. You talk to one **Factory Assistant**. It writes each piece of work
-as a GitHub issue contract and, on your go, starts one **Delivery Lead** per issue, each in its own visible chat,
+SPLICE turns your backlog into proven changes. You talk to one **SPLICE Factory Assistant**. It writes each piece
+of work as a GitHub issue contract and, on your go, starts one **Delivery Lead** per issue, each in its own visible chat,
 Git worktree and branch. Leads work in parallel and on their own inside their contracts; a decision at a contract's
 edge goes to the Assistant, which answers within the authority you delegated or asks you. Work counts as done only
 when every required criterion is proven, and proven changes are then spliced into `main` one at a time through a
 single CI lane run by code. Every closure records learnings, and a daily digest turns them into fixes you choose.
 
-Every step goes through a small command-line engine that checks the facts and refuses anything out of order, so
-the process holds even when an agent drifts. The Assistant uses no sub-agents, so it is always available to you.
+**Agents do the work. Code runs the factory.** Agents forget instructions and wander; the factory's rules don't
+depend on them remembering. Every step of a delivery is a command of a small engine that checks the facts and
+refuses anything out of order. GitHub workflows run the rest of the machinery: the required `CI gate`, full runs and
+failure contracts, the daily learnings digest, the dependency dashboard that also brings SPLICE's own upgrades, and
+the cleanup of finished work. A GitHub ruleset keeps anyone, agent or human, from going around them. The Assistant
+uses no sub-agents, so it is always available to you.
 
 ## Six properties
 
@@ -18,7 +22,7 @@ the process holds even when an agent drifts. The Assistant uses no sub-agents, s
 |---|---|---|
 | **S** | Supervised | Nothing starts without your go; decisions outside a contract come back to you. |
 | **P** | Parallel | One Lead per issue, as many at once as the work allows. |
-| **L** | Learning | Every closure records learnings and usage; a daily digest proposes fixes you pick. |
+| **L** | Learning | Every closure records learnings and usage; a daily digest proposes fixes you pick; SPLICE upgrades arrive like any dependency. |
 | **I** | Isolated | Each Lead has its own chat, worktree and branch; parallel work never collides. |
 | **C** | Contract-bound | Scope, boundaries, gates, model and budget are agreed up front; Leads act freely within them. |
 | **E** | Evidence-gated | Done means proven per criterion; only proven changes enter the single CI lane to `main`. |
@@ -28,12 +32,24 @@ The name is the mechanism: many strands of work, each proven on its own, spliced
 Software is the factory's main product. The same line also delivers evidence-only work, such as research,
 reviews or a decision record: its Outcome is a recorded verdict instead of a pull request.
 
+## What SPLICE is, and is not
+
+**It is** a supervised software factory: a thin process layer over GitHub and GitHub Copilot that turns approved
+contracts into proven changes, delivered in parallel and integrated one at a time. Installed in your repository, it
+learns from its own deliveries by growing your project's skills, instructions and tools, and treats SPLICE itself as
+a dependency: new releases are offered to you, never imposed, and your repository never edits SPLICE's core.
+
+**It is not** an unattended agent runner, a hosted service, a sandbox, or a framework for a particular stack. It
+never starts work, accepts a result or sends anything to the SPLICE project without your say.
+
+The full definition, including what belongs in SPLICE and what does not: [Constitution](docs/constitution.md).
+
 ## Get started
 
 1. **Install the plugin**: `copilot plugin install agdelarue/splice`, or in VS Code **Chat: Install Plugin from
    Source** → `https://github.com/agdelarue/splice` ([all options](docs/installation.md#1-install-the-plugin)).
-2. **Set up your repository**: open it, choose **Factory Assistant** in the agent picker and say
-   *"Set up SPLICE in this repository."* Approve each step it previews.
+2. **Chat with the SPLICE Factory Assistant** in your repository. It checks what is in place and walks you through
+   completing the setup, previewing each step for your approval.
 3. **Merge the setup PR**, then ask for your first change.
 
 Step by step, with requirements and what gets installed: **[Installation](docs/installation.md)**.
@@ -47,6 +63,7 @@ Step by step, with requirements and what gets installed: **[Installation](docs/i
 | One agent juggles several changes in one checkout | One owner, one worktree and one branch per issue, in parallel |
 | "Done" means the model stopped talking | Done means every required criterion was proven, recorded per criterion |
 | Agents follow long procedures, sometimes loosely | Agents run commands; each checks context, revision and state, and refuses otherwise |
+| The process itself rots: dependencies age, the tooling falls behind | A daily dashboard lists upgrades, SPLICE's own included; each becomes a contract you choose |
 | CI is optional, runs overlap and merges race | A single CI lane run by code: one PR in CI at a time, a stable `CI gate`, premerge against the current default branch |
 | Agents guess when the brief runs out, or stall waiting | Inside the contract a Lead decides on its own; at its edge it pauses and asks the Assistant, which answers within the authority you delegated or asks you |
 | You chase agents for status, and reports get lost | Chat names mirror the board (`Lead #N`, `INPUT #N`, `DONE #N`); every pause and completion is flagged until its report is recorded |
@@ -58,7 +75,7 @@ Step by step, with requirements and what gets installed: **[Installation](docs/i
 
 ```mermaid
 flowchart LR
-    H["You"] <--> A["Factory Assistant<br/>agent"]
+    H["You"] <--> A["SPLICE Factory<br/>Assistant agent"]
     A -->|"validate, approve"| I["GitHub issue<br/>contract"]
     A -->|"dispatch<br/>on your go"| L1["Agent skilled as<br/>Delivery Lead #1"]
     A -->|"dispatch<br/>on your go"| L2["Agent skilled as<br/>Delivery Lead #2"]
@@ -67,7 +84,7 @@ flowchart LR
     Q & E2 -->|"recorded report"| A
 ```
 
-1. You describe an outcome to the **Factory Assistant**. It frames it, writes a work contract, validates it and
+1. You describe an outcome to the **SPLICE Factory Assistant**. It frames it, writes a work contract, validates it and
    asks you to approve. Your approval is recorded against the contract's exact revision.
 2. On your explicit go for that issue, it dispatches an **agent skilled as Delivery Lead** in a new chat with its
    own worktree, bound to the issue, and gives you the link.
@@ -84,12 +101,13 @@ flowchart LR
 
 Learn more:
 
+- [Constitution](docs/constitution.md): what SPLICE is and is not, and what belongs in it.
 - [Installation](docs/installation.md): requirements, setup steps, teammates, upgrading.
 - [Principles](docs/principles.md): ownership, authority, evidence and safety rules.
 - [Process](docs/process.md): lanes and commands, intake, dispatch, delivery, the queue step, cleanup and rework.
 - [Work Contract](docs/work-contract.md): the issue sections, gate rows and optional execution profile.
 - [CI](docs/ci.md): the PR fast gate, full runs with previews, bless releases and failure contracts.
-- [Dependency upkeep](docs/dependencies.md) (optional): security and upgrade tracks as ordinary contracts.
+- [Dependency upkeep](docs/dependencies.md): security and upgrade tracks as ordinary contracts, SPLICE itself included.
 - [Presentation deck](DECK.md): the whole solution as Marp slides (`make deck` exports HTML; diagram
   sources live in `deck/diagrams/`, re-rendered with `make deck-diagrams`).
 
@@ -97,12 +115,12 @@ Learn more:
 
 | Component | Contents |
 |---|---|
-| Agent | `Factory Assistant` (`com.github.copilot/agents/`) |
+| Agent | `SPLICE Factory Assistant` (`com.github.copilot/agents/`); every new chat starts with a readiness check |
 | Role | **Delivery Lead**: a standard agent session that loads the `splice-delivery-lead` skill |
 | Skills | Roles: `splice-factory-assistant`, `splice-delivery-lead`, `splice-delivery-workflow` (shared lifecycle). Knowledge: `splice-github-issues`, `splice-problem-framing`, `splice-product-authority`, `splice-local-command`. Setup: `splice-setup` (`skills/`) |
 | Lifecycle CLIs | `assistant.py`, `lead.py`, `status.py` and the `delivery/` engine, installed into each repository; every lane change goes through them |
-| Repository kit | Installed into each repository by `splice-setup`: work-contract issue form; PR Merge (fast gate with a stable `CI gate`), Preview Release (full runs that tag previews), Preview Release Check (failure contracts) and Preview Release Bless workflows; PR template, Copilot instructions block, the lifecycle CLIs and a guarded cleanup sweep, all Python standard library. Optional: a report-only dependency dashboard |
-| GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset; optionally Dependabot alerts |
+| Repository kit | Installed into each repository by `splice-setup`: work-contract issue form; PR Merge (fast gate with a stable `CI gate`), Preview Release (full runs that tag previews), Preview Release Check (failure contracts), Preview Release Bless, Learnings Digest and Dependency Dashboard workflows; PR template, Copilot instructions block, the lifecycle CLIs and a guarded cleanup sweep, all Python standard library |
+| GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset and Dependabot alerts |
 
 ## How it's built
 
@@ -115,7 +133,7 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 
 | Category | Responsibility | GitHub Copilot harness | GitHub |
 |---|---|---|---|
-| **Human control** | Conversation and intent | Chat with the Factory Assistant agent | — |
+| **Human control** | Conversation and intent | Chat with the SPLICE Factory Assistant agent | — |
 | | Decisions and permissions | Questions relayed through the Assistant's chat; permission prompts answered only by you | — |
 | | Start control | Your go in the Assistant chat, per issue | — |
 | | Attention and steering | Notifications; any Lead chat can be opened, read and answered | — |
@@ -144,7 +162,7 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 | | Full validation | — | Workflows on push and an hourly tick; each green run tags a preview |
 | | Release | — | Manually started bless workflow: tag and GitHub Release on a qualifying preview |
 | | Failure handling | — | `workflow_run` trigger files a failure contract issue; Actions runners API tells an outage from a failure |
-| | Dependency upkeep (optional) | — | Dependabot alerts; a report-only Renovate dashboard issue |
+| | Dependency upkeep | — | Dependabot alerts; a report-only Renovate dashboard issue that also tracks SPLICE |
 | **Lifecycle hygiene** | Knowing what is done | — | Issue state and Project lane |
 | | Removing finished work | `rename_chat`, `archive_chat`: finished Lead chats land in Done | Remote branch deletion (worktrees removed locally by a Git hook) |
 | **Limits** | Model and usage | Model selection; harness-enforced limits | Workflow timeouts and concurrency groups |
@@ -185,8 +203,12 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
   no Delivery Lead agent: one definition, no picker entry that could drift from it.
 - **Vendored, versioned kit.** GitHub Actions only sees the repository, so the CI script (`splice_ci.py`) must live
   there. The lifecycle CLIs, engine and cleanup sweep are copied alongside it so agents, the git hook and humans
-  share stable paths and one version per repository. Upgrades replace these managed files and never touch your
+  share stable paths and one version per repository. Upgrades replace these files and never touch your
   configuration.
+- **A core you take as a dependency, a project layer you grow.** The repository never edits SPLICE core (the
+  `splice-*` skills and agent, the kit, the SPLICE instructions block); `doctor` flags any local edit. Learnings
+  improve the project layer instead: its own skills, instructions, tools and tests. So a SPLICE upgrade never has
+  local changes to merge: it is one whole release, chosen from the dependency dashboard like any other.
 - **Consistency, not a sandbox.** The CLIs enforce the process for agents that use them; one GitHub account and a
   full checkout still expose raw tools. Real enforcement of integration comes from GitHub (required checks,
   rulesets) and native permissions, not from tool-call hooks that only look like enforcement.

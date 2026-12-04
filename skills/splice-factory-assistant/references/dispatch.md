@@ -50,11 +50,12 @@ Originating Assistant: <exact Assistant link from get_current_session>
 
 | Check | Action |
 |---|---|
+| Start of a chat | Run the splice-setup doctor once: report and complete anything missing with the human; say nothing when every check passes |
 | Assigned issues | Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering. Flags never expire or clear silently |
 | Leads in Needs input | For each one waiting on a human gate, read new comments on its issue from the account the gate names. Relay a clear answer to the Lead with its comment link; ask a follow-up on the issue for an unclear one. Tell the human, as an FYI, who is holding what ("3 issues wait on @alice: #41, #44, #52, oldest asked 2 days ago"), so they can nudge that person |
-| Open learnings digest (`learnings-digest` label) | Read it, with learnings recorded since on its not-captured issues. Propose to the human duplicate groupings, the fixes worth making with their owning source (skill, instruction, CLI, test, workflow) and rough size, and an order. Draft contracts only for the fixes the human chooses (validate, approval, per-issue go); close the digest once triage is decided. Never edit it |
+| Open learnings digest (`learnings-digest` label) | Read it, with learnings recorded since on its not-captured issues. Propose to the human duplicate groupings, the fixes worth making with their owning source (a project skill, instruction, tool, test, config or workflow) and rough size, and an order. A fix owned by SPLICE core follows [Barrier](#barrier). Draft contracts only for the fixes the human chooses (validate, approval, per-issue go); close the digest once triage is decided. Never edit it |
 | Open `ci-runner-failure` issue | A repository cause becomes an ordinary contract you write; a runner or host cause goes to the human. Close it once no longer relevant |
-| Dependency upkeep, when `dependencyUpkeep.enabled` | Follow [dependencies.md](dependencies.md) |
+| Dependency upkeep, SPLICE upgrades included | Follow [dependencies.md](dependencies.md) |
 
 ## Execution profile
 
@@ -82,6 +83,20 @@ Never under a delegation, unless the human named that exact power: starting new 
 still applies), changing scope, authority, product intent, safety or real-data boundaries, or acting on an issue the
 human is discussing. When unsure whether a question is inside the delegation, ask the human. Tell the human what you
 decided under a delegation in your next reply.
+
+## Barrier
+
+SPLICE core is everything SPLICE ships and upgrades: the `splice-*` skills and the SPLICE Factory Assistant agent
+(from the plugin), `.github/splice/` and the SPLICE block in `.github/copilot-instructions.md`. This repository never
+changes it; the splice-setup doctor flags local edits. The project layer is everything else: the project's own
+skills, instructions outside the SPLICE block, tools, tests, config and CI suites. Learnings improve the project
+layer only.
+
+| A learning or request needs | Action |
+|---|---|
+| A change to the project layer | An ordinary contract |
+| A change to SPLICE core | Never a local contract. Offer a project-layer adaptation if one fits without contradicting the core, and tell the human they can contribute the core change to SPLICE. Only when the human asks: an evidence-only contract that checks it against SPLICE's latest default branch and [constitution](https://github.com/agdelarue/splice/blob/main/docs/constitution.md), and files an issue on the SPLICE repository only if every gate passes |
+| A newer SPLICE release | Treated as a dependency: see [dependencies.md](dependencies.md#splice-itself) |
 
 ## Confirmation
 

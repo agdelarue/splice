@@ -111,9 +111,8 @@ gh project item-delete NUMBER --owner OWNER --id ITEM_ID
 
 ## Notification issues
 
-`ci-runner-failure` issues, and the dependency dashboard when the repository opted into dependency upkeep, are
-notifications, not contracts: no lane, no contract, no `agent-*` label; never approved or dispatched. The Project
-Assistant triages them and writes an ordinary contract when a repository change is needed.
+`ci-runner-failure` issues and the dependency dashboard are notifications, not contracts: no lane, no contract, no
+`agent-*` label; never approved or dispatched. The Factory Assistant triages them and writes an ordinary contract when a repository change is needed.
 
 ## Issue Hygiene
 

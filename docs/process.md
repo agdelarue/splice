@@ -210,7 +210,10 @@ Every closure records learnings, even an explicit "none". A daily **Learnings Di
 contract) gathers new entries into one `learnings-digest` issue, grouped by category, with the issues that recorded
 none. The Assistant reads it on its next turn and proposes duplicate groupings, the fixes worth making with their
 owner and size, and an order. Only the fixes you choose become contracts, approved and dispatched like any other
-work. This is how the process improves itself: most of its refinements started as a Lead's closure learning.
+work. Fixes land in the project layer: the project's own skills, instructions, tools, tests, config and CI suites.
+SPLICE core is never changed in the repository; when only SPLICE itself could fix something, the Assistant says so,
+offers a project-layer adaptation if one fits, and leaves contributing it to SPLICE to you. SPLICE releases reach the
+repository as a dependency, through the [dependency dashboard](dependencies.md#splice-is-a-dependency-too).
 
 Queue status, timing and progress stay in the Lead's chat. The issue receives only checkpoints, amendments,
 decisions, blockers and the final acceptance evidence.

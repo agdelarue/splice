@@ -1,6 +1,6 @@
 # Dependencies Reference
 
-Applies only when `.github/splice/config.json` has `dependencyUpkeep.enabled: true`. Every dependency change
+Part of every SPLICE install. Every dependency change, SPLICE itself included,
 is an ordinary issue contract a Lead delivers through the queue; no bot creates a branch, PR or CI run. Label every
 dependency issue `dependencies`, security issues also `security`. Never edit dependencies yourself.
 
@@ -46,6 +46,16 @@ branch:
 A major whose breaking changes need separate product or data work is held with the human's agreement: the PR
 records the item, its reason and, where published, the current version's support end date. Releases younger than
 7 days are not adopted, so registries can withdraw compromised releases first; security fixes are exempt.
+
+## SPLICE itself
+
+SPLICE is a dependency of this repository: `.github/splice/VERSION` pins the installed release, and the Dependency
+Dashboard lists newer SPLICE releases like any other update. When it does, or when the human asks to upgrade SPLICE,
+show the release notes between the installed and the latest release, including every breaking change to the project
+layer. On the human's go, the upgrade is one whole-release contract (no partial adoption): each person who works here
+first updates their SPLICE plugin to that release (the splice-setup doctor shows who is behind), then a Lead runs
+`install.py files --apply` from the updated plugin, adapts the project layer to any breaking change the notes list,
+and delivers it as one PR. Gates: the splice-setup doctor passes and the project's CI is green.
 
 ## Notification issues
 

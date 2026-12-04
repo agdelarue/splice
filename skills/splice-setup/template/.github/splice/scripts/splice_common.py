@@ -43,8 +43,6 @@ DEFAULTS: dict[str, Any] = {
     # AI credits. None turns the Tier/Model/Budget contract fields, the model check and budget tracking off. Shape:
     # {"tiers": {"low": {"model": "...", "effort": null, "budget": {"minimum": 25, "maximum": 200}, "use": "..."}}}
     "executionProfiles": None,
-    # Opt-in security and upgrade tracks the Factory Assistant runs (docs/dependencies.md in the plugin).
-    "dependencyUpkeep": {"enabled": False},
     "ci": {
         "workflow": ".github/workflows/pr-merge.yml",
         "fullWorkflow": ".github/workflows/preview-release.yml",

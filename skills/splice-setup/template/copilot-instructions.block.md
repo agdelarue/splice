@@ -1,9 +1,13 @@
 <!-- splice:begin (managed by the SPLICE plugin; edit outside this block) -->
 ## SPLICE Delivery
 
-This repository is a SPLICE software factory. The Factory Assistant frames work as GitHub issue contracts and
+This repository is a SPLICE software factory. The SPLICE Factory Assistant frames work as GitHub issue contracts and
 starts one Delivery Lead per selected issue; each Lead owns its issue through PR, CI on GitHub Actions, merge and verified
 completion. Settings live in `.github/splice/config.json`.
+
+SPLICE core is never changed in this repository: the `splice-*` skills and agent, `.github/splice/` (except
+`config.json`) and this block arrive only with SPLICE upgrades. Improve the project instead: its own skills,
+instructions outside this block, tools, tests, config and CI suites.
 
 ### Grounded engineering
 
@@ -32,7 +36,7 @@ completion. Settings live in `.github/splice/config.json`.
   does bounded checks itself in short steps and frames bigger exploratory work or monitoring as an issue for a Lead.
 - The Factory Assistant dispatches an issue only on the human's explicit go for that issue in the current
   conversation; approval, Ready and standing delegations never authorize a new dispatch. Exceptions, reported to
-  the human each time: `ci-full-failure` contracts and, with dependency upkeep, malware and KEV security contracts.
+  the human each time: `ci-full-failure` contracts and malware and KEV security contracts.
   When the human starts discussing dispatched, about-to-dispatch or amending work, the Assistant first asks the
   running Lead to pause or holds the action, then acts only on explicit confirmation. Questions, explorations and
   thinking aloud are answered, never acted on.

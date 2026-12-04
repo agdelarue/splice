@@ -3,7 +3,7 @@
 The kit uses ordinary GitHub Actions with no custom actions or external services. It works on any runner: the
 templates default to `runs-on: ubuntu-latest`; change `runs-on` to use self-hosted or larger runners.
 
-Four seeded workflows, plus one optional:
+Six seeded workflows:
 
 | Workflow | File | Does |
 |---|---|---|
@@ -11,7 +11,8 @@ Four seeded workflows, plus one optional:
 | Preview Release | `preview-release.yml` | Full runs of the default branch head; tags green commits as previews |
 | Preview Release Check | `preview-release-check.yml` | Files or updates the failure contract when a full run fails |
 | Preview Release Bless | `preview-release-bless.yml` | Releases a qualifying preview, without rerunning tests |
-| Dependency Dashboard (optional) | `dependency-dashboard.yml` | Report-only Renovate dashboard for [dependency upkeep](dependencies.md) |
+| Learnings Digest | `learnings-digest.yml` | Daily: gathers closure learnings into one issue for triage |
+| Dependency Dashboard | `dependency-dashboard.yml` | Report-only Renovate dashboard for [dependency upkeep](dependencies.md), SPLICE releases included |
 
 Two kinds of validation, each with one job:
 

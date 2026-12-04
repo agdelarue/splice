@@ -1337,7 +1337,6 @@ def test_template_workflow_gate_depends_on_every_configured_job() -> None:
         .read_text()
         .replace("{{DEFAULT_BRANCH}}", "main")
         .replace("{{TRUSTED_AUTHORS}}", "")
-        .replace("{{DEPENDENCY_UPKEEP}}", "false")
         .replace("{{EXECUTION_PROFILES}}", "null")
     )
     ci = CiConfig({**DEFAULTS, **data})

@@ -46,6 +46,8 @@ SEEDED = (
     Path(".github/workflows/preview-release.yml"),
     Path(".github/workflows/preview-release-check.yml"),
     Path(".github/workflows/preview-release-bless.yml"),
+    Path(".github/workflows/dependency-dashboard.yml"),
+    Path(".github/renovate.json"),
     Path(".github/workflows/learnings-digest.yml"),
     Path(".github/ISSUE_TEMPLATE/work.yml"),
     Path(".github/pull_request_template.md"),
@@ -75,7 +77,6 @@ TIER_DEFAULTS = {
 }
 PREVIEW_RELEASE = Path(".github/workflows/preview-release.yml")
 PREVIEW_CHECK = Path(".github/workflows/preview-release-check.yml")
-# Seeded only with --dependency-upkeep: the report-only Renovate dashboard (see docs/dependencies.md).
 UPKEEP = (Path(".github/workflows/dependency-dashboard.yml"), Path(".github/renovate.json"))
 
 
@@ -285,9 +286,7 @@ def execution_profiles(spec: str | None) -> dict[str, Any] | None:
     }
 
 
-def plan_files(
-    target: Path, values: dict[str, str], *, upkeep: bool = False, profiles: dict[str, Any] | None = None
-) -> list[dict[str, Any]]:
+def plan_files(target: Path, values: dict[str, str], *, profiles: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     actions: list[dict[str, Any]] = []
     version = str(plugin_manifest().get("version", "0.0.0")) + "\n"
     managed = [(path, (TEMPLATE / path).read_text(encoding="utf-8")) for path in MANAGED]
@@ -336,15 +335,9 @@ def plan_files(
                     "config.json has no executionProfiles: add the rendered block from --execution-profiles "
                     f"({json.dumps(profiles)})"
                 )
-            if upkeep and not (existing.get("dependencyUpkeep") or {}).get("enabled"):
-                notes.append("set dependencyUpkeep.enabled to true in config.json to opt into dependency upkeep")
             if notes:
                 action["note"] = "; ".join(notes)
         actions.append(action)
-    for path in UPKEEP if upkeep else ():
-        state = "keep" if (target / path).exists() else "create"
-        content = render((TEMPLATE / path).read_text(encoding="utf-8"), values)
-        actions.append({"path": str(path), "kind": "seeded", "action": state, "content": content})
     for path in RETIRED:
         if (target / path).exists():
             actions.append({"path": str(path), "kind": "retired", "action": "remove", "content": ""})
@@ -380,7 +373,6 @@ def files(
     apply: bool,
     branch: str | None,
     test_command: str | None,
-    upkeep: bool = False,
     profiles_spec: str | None = None,
 ) -> int:
     root = check_target(target)
@@ -393,10 +385,9 @@ def files(
         "TEST_SETUP": setup,
         # A JSON string is a valid YAML double-quoted scalar, so any command renders safely.
         "TEST_COMMAND": json.dumps(test_command or command),
-        "DEPENDENCY_UPKEEP": "true" if upkeep else "false",
         "EXECUTION_PROFILES": json.dumps(profiles, indent=2).replace("\n", "\n  ") if profiles else "null",
     }
-    actions = plan_files(root, values, upkeep=upkeep, profiles=profiles)
+    actions = plan_files(root, values, profiles=profiles)
     if apply:
         apply_files(root, actions)
     for action in actions:
@@ -442,10 +433,34 @@ def git_hook(target: Path, *, apply: bool) -> int:
     return 0
 
 
+def version_key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in re.findall(r"\d+", version)[:3])
+
+
+def version_skew(installed: str, plugin: str) -> str:
+    """Which side is behind: the repository's SPLICE kit or this person's SPLICE plugin."""
+    if not installed:
+        return f"no installed version; plugin {plugin}"
+    if installed == plugin:
+        return f"{installed}, matching the plugin"
+    if version_key(installed) < version_key(plugin):
+        return f"repository on {installed}, plugin {plugin}: upgrade the repository kit (install.py files)"
+    return f"repository on {installed}, plugin {plugin}: update your SPLICE plugin before working in this repository"
+
+
 def doctor(target: Path) -> int:
     """Read-only readiness report for an installed repository."""
     root = check_target(target)
     checks: list[tuple[str, bool, str]] = []
+    if not (root / KIT).is_dir():
+        auth = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True, timeout=30, check=False)
+        checks.append(("installed", False, f"SPLICE is not installed: no {KIT}/; run the setup steps"))
+        checks.append(
+            ("gh-auth", auth.returncode == 0, "authenticated" if auth.returncode == 0 else "run gh auth login")
+        )
+        for name, passed, detail in checks:
+            print(json.dumps({"check": name, "ok": passed, "detail": detail}))
+        return 1
     config_path = root / KIT / "config.json"
     config: dict[str, Any] = {}
     try:
@@ -457,14 +472,24 @@ def doctor(target: Path) -> int:
         (root / KIT / "VERSION").read_text(encoding="utf-8").strip() if (root / KIT / "VERSION").exists() else ""
     )
     expected = str(plugin_manifest().get("version"))
-    checks.append(("kit-version", installed == expected, f"installed {installed or 'none'}, plugin {expected}"))
-    stale = [
-        str(path)
-        for path in MANAGED
-        if not (root / path).exists()
-        or (root / path).read_text(encoding="utf-8") != (TEMPLATE / path).read_text(encoding="utf-8")
-    ]
-    checks.append(("managed-files", not stale, "current" if not stale else f"differ: {', '.join(stale)}"))
+    checks.append(("kit-version", installed == expected, version_skew(installed, expected)))
+    if installed == expected:
+        edited = [
+            str(path)
+            for path in MANAGED
+            if not (root / path).exists()
+            or (root / path).read_text(encoding="utf-8") != (TEMPLATE / path).read_text(encoding="utf-8")
+        ]
+        checks.append(
+            (
+                "core-intact",
+                not edited,
+                "SPLICE core files match the installed release"
+                if not edited
+                else f"SPLICE core edited or missing in this repository: {', '.join(edited)}; restore them with "
+                "install.py files --apply and adapt project files instead",
+            )
+        )
     ci = root / str((config.get("ci") or {}).get("workflow") or PR_MERGE)
     problems = ci_problems(ci.read_text(encoding="utf-8")) if ci.is_file() else ["the whole workflow"]
     checks.append(("ci-workflow", not problems, "compatible" if not problems else f"lacks {'; '.join(problems)}"))
@@ -491,15 +516,10 @@ def doctor(target: Path) -> int:
             }
         )
     )
-    if (config.get("dependencyUpkeep") or {}).get("enabled"):
-        missing = [str(path) for path in UPKEEP if not (root / path).is_file()]
-        checks.append(
-            (
-                "dependency-upkeep",
-                not missing,
-                "dashboard seeded" if not missing else f"enabled but missing {', '.join(missing)}",
-            )
-        )
+    missing = [str(path) for path in UPKEEP if not (root / path).is_file()]
+    checks.append(
+        ("dependency-upkeep", not missing, "dashboard seeded" if not missing else f"missing {', '.join(missing)}")
+    )
     instructions = root / INSTRUCTIONS
     block = instructions.exists() and BLOCK_BEGIN in instructions.read_text(encoding="utf-8")
     checks.append(("instructions", block, "managed block present" if block else "block missing"))
@@ -547,11 +567,6 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--default-branch")
             command.add_argument("--test-command")
             command.add_argument(
-                "--dependency-upkeep",
-                action="store_true",
-                help="Opt into dependency upkeep: seed the report-only dependency dashboard and enable it in config",
-            )
-            command.add_argument(
                 "--execution-profiles",
                 metavar="low=MODEL,medium=MODEL,high=MODEL",
                 help="Recommended: contracts declare a tier, its model and an AI-credit budget",
@@ -564,7 +579,6 @@ def main(argv: list[str] | None = None) -> int:
                 apply=args.apply,
                 branch=args.default_branch,
                 test_command=args.test_command,
-                upkeep=args.dependency_upkeep,
                 profiles_spec=args.execution_profiles,
             )
         if args.command == "git-hook":

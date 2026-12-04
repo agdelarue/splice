@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Prepare GitHub for SPLICE: agent labels, a Project with the six delivery lanes, a default-branch ruleset
-requiring the CI gate and, for dependency upkeep, Dependabot alerts. Every subcommand previews unless --apply."""
+requiring the CI gate, and Dependabot alerts for dependency upkeep. Every subcommand previews unless --apply."""
 
 from __future__ import annotations
 

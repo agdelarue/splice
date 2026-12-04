@@ -21,9 +21,6 @@
     "statusPrefix": "splice/delivery"
   },
   "executionProfiles": {{EXECUTION_PROFILES}},
-  "dependencyUpkeep": {
-    "enabled": {{DEPENDENCY_UPKEEP}}
-  },
   "ci": {
     "workflow": ".github/workflows/pr-merge.yml",
     "fullWorkflow": ".github/workflows/preview-release.yml",
