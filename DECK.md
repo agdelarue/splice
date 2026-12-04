@@ -57,9 +57,11 @@ style: |
 <style scoped>
   h1 { font-size: 96px; letter-spacing: 0.06em; margin-bottom: 0; line-height: 1; }
   h2 { font-size: 34px; margin-top: -14px; }
-  .tag { font-size: 40px; font-weight: 700; color: #ffffff; margin: 22px 0 18px; }
-  .exp { font-size: 26px; letter-spacing: 0.03em; color: #dfe7fb; }
-  .exp b { color: #ffffff; font-size: 34px; }
+  .tag { font-size: 48px; font-weight: 800; color: #ffffff; margin: 26px 0 30px; letter-spacing: 0.01em; }
+  .ben { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 16px 44px; margin-top: 8px; }
+  .ben div { white-space: nowrap; font-size: 20px; line-height: 1.3; color: #dfe7fb; display: flex; align-items: flex-start; gap: 12px; }
+  .ben b { flex: none; display: inline-block; width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,0.16); border: 1.5px solid rgba(255,255,255,0.55); color: #ffffff; text-align: center; line-height: 36px; font-size: 20px; }
+  .ben strong { display: block; color: #ffffff; font-size: 19px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 1px; }
   img[alt="strands"] { position: absolute; right: 72px; top: 110px; width: 380px; opacity: 0.55; }
 </style>
 
@@ -71,9 +73,14 @@ style: |
 
 <p class="tag">Review proofs, not code.</p>
 
-<p class="exp"><b>S</b>upervised · <b>P</b>arallel · <b>L</b>earning · <b>I</b>solated · <b>C</b>ontract-bound · <b>E</b>vidence-gated</p>
-
-Agents deliver your backlog in parallel and splice each proven change into `main`. Built on top of GitHub Copilot and GitHub.
+<div class="ben">
+<div><b>S</b><span><strong>Supervised</strong>You decide what starts and ships</span></div>
+<div><b>P</b><span><strong>Parallel</strong>Many changes at once, no babysitting</span></div>
+<div><b>L</b><span><strong>Learning</strong>Sharper with every delivery</span></div>
+<div><b>I</b><span><strong>Isolated</strong>Agents never collide</span></div>
+<div><b>C</b><span><strong>Contract-bound</strong>No scope creep, no surprise spend</span></div>
+<div><b>E</b><span><strong>Evidence-gated</strong>Nothing lands unproven</span></div>
+</div>
 
 ---
 
