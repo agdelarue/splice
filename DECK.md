@@ -83,15 +83,16 @@ Agents deliver your backlog in parallel and splice each proven change into `main
   section { padding-top: 30px; }
   h2 { margin: 0 0 6px; font-size: 34px; }
   img[alt="factory"] { display: block; width: 100%; height: auto; margin: 0 0 8px; }
-  .legend { display: flex; justify-content: space-between; font-size: 16px; color: #3a4252; }
-  .legend b { color: #3b6fd8; }
+  .legend { display: flex; justify-content: space-between; align-items: center; font-size: 15px; color: #3a4252; white-space: nowrap; }
+  .legend b { display: inline-block; width: 21px; height: 21px; border-radius: 50%; background: #3b6fd8; color: #fff; text-align: center; line-height: 21px; font-size: 12.5px; margin: 0 4px 0 9px; }
+  .legend span:first-child b:first-child { margin-left: 0; }
 </style>
 
 ## Agents do the work. Code runs the factory.
 
 ![factory](deck/diagrams/splice-factory.svg)
 
-<div class="legend"><span><b>S</b>upervised · <b>P</b>arallel · <b>L</b>earning · <b>I</b>solated · <b>C</b>ontract-bound · <b>E</b>vidence-gated</span><span>Runs on GitHub Issues, Projects, Actions and Copilot. Nothing to host.</span></div>
+<div class="legend"><span><b>S</b>Supervised <b>P</b>Parallel <b>L</b>Learning <b>I</b>Isolated <b>C</b>Contract-bound <b>E</b>Evidence-gated</span><span>Runs on GitHub and Copilot. Nothing to host.</span></div>
 
 ---
 

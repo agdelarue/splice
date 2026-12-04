@@ -25,7 +25,7 @@
 <text x="702" y="70" font-size="10.5" fill="#8a6a10" text-anchor="middle" font-weight="400">only for a human gate</text>
 <path d="M318,76 L300,150" stroke="#c99a1a" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
 <path d="M528,76 L520,196" stroke="#c99a1a" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
-<path d="M717,76 L717,98" stroke="#c99a1a" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
+<path d="M693,76 L693,95" stroke="#c99a1a" stroke-width="1.4" stroke-dasharray="3 3" fill="none"/>
 <rect x="140" y="172" width="104" height="48" rx="8" fill="#ffffff" stroke="#3b6fd8" stroke-width="1.8"/>
 <text x="192" y="192" font-size="12" fill="#1d2433" text-anchor="middle" font-weight="700">SPLICE Factory</text>
 <text x="192" y="208" font-size="12" fill="#1d2433" text-anchor="middle" font-weight="700">Assistant</text>
@@ -63,22 +63,23 @@
 <rect x="746" y="246" width="8" height="24" rx="2" fill="#1d2433"/>
 <text x="475" y="128" font-size="12.5" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">start</text>
 <text x="640" y="128" font-size="12.5" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">proof</text>
-<circle cx="566" cy="106" r="11" fill="#3b6fd8"/><text x="566" y="110.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">E</text>
-<rect x="584" y="98" width="42" height="16" rx="8" fill="#ddf4ff" stroke="#0550ae" stroke-width="1.2"/>
-<text x="605.0" y="110" font-size="10.5" fill="#0550ae" text-anchor="middle" font-weight="700">hard</text>
-<rect x="630" y="98" width="58" height="16" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="1.2"/>
-<text x="659.0" y="110" font-size="10.5" fill="#9a6700" text-anchor="middle" font-weight="700">agentic</text>
-<rect x="692" y="98" width="50" height="16" rx="8" fill="#fffbef" stroke="#c99a1a" stroke-width="1.2" stroke-dasharray="4 2"/>
-<text x="717.0" y="110" font-size="10.5" fill="#c99a1a" text-anchor="middle" font-weight="700">human</text>
+<circle cx="604" cy="124" r="11" fill="#3b6fd8"/><text x="604" y="128.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">E</text>
+<rect x="664" y="95" width="58" height="14" rx="7" fill="#fffbef" stroke="#c99a1a" stroke-width="1.2" stroke-dasharray="4 2"/>
+<text x="693" y="105.5" font-size="10" fill="#c99a1a" text-anchor="middle" font-weight="700">human</text>
+<rect x="664" y="111" width="58" height="14" rx="7" fill="#fff8c5" stroke="#9a6700" stroke-width="1.2"/>
+<text x="693" y="121.5" font-size="10" fill="#9a6700" text-anchor="middle" font-weight="700">agentic</text>
+<rect x="664" y="127" width="58" height="14" rx="7" fill="#ddf4ff" stroke="#0550ae" stroke-width="1.2"/>
+<text x="693" y="137.5" font-size="10" fill="#0550ae" text-anchor="middle" font-weight="700">hard</text>
 <text x="750" y="128" font-size="12.5" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">PR</text>
 <text x="562" y="140" font-size="11.5" fill="#5b6578" text-anchor="middle" font-weight="400">build · test</text>
 <circle cx="428" cy="118" r="11" fill="#3b6fd8"/><text x="428" y="122.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">P</text>
-<text x="140" y="292" font-size="11.5" fill="#1d2433" text-anchor="start" font-weight="600">writes contracts → you approve → dispatch on your go</text>
+<text x="140" y="292" font-size="11.5" fill="#1d2433" text-anchor="start" font-weight="600">writes → you approve → dispatch on your go</text>
 <path d="M525,258 C590,222 680,222 732,250" stroke="#c0392b" stroke-width="1.8" stroke-dasharray="5 4" fill="none"/>
 <path d="M731,243 L741,253 M741,243 L731,253" stroke="#c0392b" stroke-width="2.4"/>
-<text x="800" y="292" font-size="11.5" fill="#c0392b" text-anchor="end" font-weight="700">skips the proof? refused</text>
-<circle cx="482" cy="288" r="11" fill="#3b6fd8"/><text x="482" y="292.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">I</text>
-<text x="498" y="292" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">own chat, worktree, branch</text>
+<text x="800" y="284" font-size="11.5" fill="#c0392b" text-anchor="end" font-weight="700">skip the proof?</text>
+<text x="800" y="299" font-size="11.5" fill="#c0392b" text-anchor="end" font-weight="700">impossible, enforced by the CLI</text>
+<circle cx="428" cy="288" r="11" fill="#3b6fd8"/><text x="428" y="292.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">I</text>
+<text x="444" y="292" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">own chat, worktree, branch</text>
 <path d="M150,380 L1108,380" stroke="#1d2433" stroke-width="7" stroke-linecap="round"/>
 <polygon points="1106,370 1126,380 1106,390" fill="#1d2433"/>
 <text x="160" y="402" font-size="12" fill="#1d2433" text-anchor="start" font-weight="700">main · always green</text>
