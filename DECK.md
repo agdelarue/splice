@@ -76,7 +76,7 @@ style: |
 
 <div class="ben">
 <div><b>S</b><span><strong>Supervised</strong>Few touchpoints, each one decisive</span></div>
-<div><b>P</b><span><strong>Parallel</strong>Many changes at once, no babysitting</span></div>
+<div><b>P</b><span><strong>Parallel</strong>Many changes at once, none colliding</span></div>
 <div><b>L</b><span><strong>Learning</strong>Sharper with every delivery</span></div>
 <div><b>I</b><span><strong>Inspectable</strong>Every decision, proof and learning on record</span></div>
 <div><b>C</b><span><strong>Contract-bound</strong>No scope creep, no surprise spend</span></div>
