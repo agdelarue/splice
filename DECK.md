@@ -55,8 +55,8 @@ style: |
 <!-- _paginate: false -->
 
 <style scoped>
-  h1 { font-size: 96px; letter-spacing: 0.06em; margin-bottom: 0; }
-  h2 { font-size: 34px; margin-top: 4px; }
+  h1 { font-size: 96px; letter-spacing: 0.06em; margin-bottom: 0; line-height: 1; }
+  h2 { font-size: 34px; margin-top: -14px; }
   .tag { font-size: 40px; font-weight: 700; color: #ffffff; margin: 22px 0 18px; }
   .exp { font-size: 26px; letter-spacing: 0.03em; color: #dfe7fb; }
   .exp b { color: #ffffff; font-size: 34px; }
