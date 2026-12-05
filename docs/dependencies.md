@@ -44,10 +44,9 @@ KEV 7 days, critical 14, high or unscored 30, medium 90, low 180 (normally the n
 | Dependabot alerts | `github_setup.py alerts` enables alerts and disables Dependabot's automatic fix PRs | The Assistant reads open alerts with one read-only `gh api` call per turn and files security issues |
 | Dependency Dashboard | `dependency-dashboard.yml` (daily, and on demand) runs Renovate with `.github/renovate.json` | Renovate lists available updates in one dashboard issue and never opens a branch or PR (`dependencyDashboardApproval`); releases younger than 7 days are held back so registries can withdraw compromised ones |
 
-The dashboard needs a GitHub App you create and install on the repository with **Contents: read, Issues: read and
-write, Pull requests: read** and nothing else. Store its ID as the repository variable `DASHBOARD_APP_ID` and its
-private key as the secret `DASHBOARD_APP_PRIVATE_KEY`; until both exist, the workflow skips with a notice. The App
-cannot push, so a stray dashboard tick fails instead of creating work outside the queue.
+The workflow runs on the job's own `github.token` with **contents: read, issues: write, pull-requests: read**: it can
+edit the dashboard issue but never push a branch or open a PR, so a stray dashboard tick fails instead of creating
+work outside the queue. No GitHub App or extra secret is needed.
 
 The dashboard issue is a notification, not a contract: it never gets a lane or an `agent-*` label, and nobody ticks
 or edits it. If it is more than 2 days stale at release planning, the Assistant tells you before filing.

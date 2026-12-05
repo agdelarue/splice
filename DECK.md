@@ -446,6 +446,111 @@ Each command prints **one JSON result**: exit 0 done, 2 **refused with a reason 
 
 </div>
 
+
+---
+
+<p class="kicker">The splice</p>
+
+<style scoped>
+  .lane { display: grid; grid-template-columns: 190px 1fr; gap: 14px; align-items: center; margin: 10px 0; }
+  .lane .lab { font-size: 17px; line-height: 1.3; color: #5b6578; }
+  .lane .lab b { display: block; font-size: 20px; color: #1d2433; }
+  .steps { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+  .steps div { background: #f3f7ff; border: 1.5px solid #9db6ea; border-radius: 9px; padding: 7px 11px; font-size: 15.5px; line-height: 1.3; color: #1d2433; }
+  .steps div small { display: block; color: #5b6578; font-size: 13px; }
+  .steps .ok { background: #eef7ee; border-color: #3c8d40; }
+  .steps .ko { background: #fff4ef; border-color: #c0392b; }
+  .steps .gate { background: #efe9fb; border-color: #7a5bc7; }
+  .steps span { color: #8a919c; font-size: 20px; }
+  .steps i { font-style: normal; font-size: 13px; font-weight: 700; color: #2e7d32; }
+  .steps i.r { color: #c0392b; }
+  .why { font-size: 18.5px; margin-top: 14px; }
+</style>
+
+## Two speeds of CI: fast merges, a release that stays healthy
+
+<div class="lane"><div class="lab"><b>Every PR</b>fast gate, one at a time</div>
+<div class="steps"><div>CI scope<small>maps changed paths to suites</small></div><span>→</span><div>Selected fast suites<small>only what the diff touches</small></div><span>→</span><div class="gate">CI gate<small>the one required check</small></div><span>→</span><div class="ok">Merge<small>into <code>main</code></small></div></div></div>
+
+<div class="lane"><div class="lab"><b>Every few hours</b>full run of <code>main</code> (default 4 h)</div>
+<div class="steps"><div>Untested head<small>at most once per interval</small></div><span>→</span><div>Every suite<small>slow ones included</small></div><span>→</span><i>green</i><div class="ok">Preview tag<small><code>vX.Y.Z-preview.N</code></small></div><span>→</span><div class="ok">Release<small>bless, no rerun</small></div></div></div>
+
+<div class="lane"><div class="lab"></div>
+<div class="steps" style="margin-left: 372px"><i class="r">red</i><div class="ko">Failure contract<small>filed automatically</small></div><span>→</span><div class="ko">A Lead fixes it<small>dispatched on pickup; its PR goes first</small></div></div></div>
+
+<div class="why">
+
+**Why it matters**: a single CI lane is only as fast as each run. PRs run only the suites their diff selects, so merges stay quick; the full run checks everything out of the merge path. A red full run becomes a contract a Lead picks up without waiting for your go, its fix jumps the line, and two red runs in a row freeze ordinary merges. **Release health maintains itself.**
+
+</div>
+
+---
+
+<p class="kicker">L · Learning</p>
+
+<style scoped>
+  .loop { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; margin-top: 14px; }
+  .loop > div { position: relative; background: #f3f7ff; border-top: 6px solid #3b6fd8; border-radius: 10px; padding: 10px 14px; margin-right: 26px; font-size: 16.5px; line-height: 1.35; color: #3a4252; }
+  .loop > div:not(:last-child)::after { content: "→"; position: absolute; right: -24px; top: 38%; color: #8a919c; font-size: 22px; }
+  .loop > div:last-child { margin-right: 0; background: #eef7ee; border-color: #3c8d40; }
+  .loop .you { background: #fff4d6; border-color: #c99a1a; }
+  .loop strong { display: block; font-size: 20px; color: #1d2433; margin-bottom: 4px; }
+  .loop small { display: block; margin-top: 6px; color: #5b6578; font-size: 14px; }
+  .back { margin: 10px 26px 0; border: 2px dashed #8a919c; border-top: none; height: 18px; border-radius: 0 0 12px 12px; }
+  .backlab { text-align: center; font-size: 15px; color: #5b6578; margin-top: 4px; }
+  .why { font-size: 18.5px; margin-top: 14px; }
+</style>
+
+## Every delivery teaches the factory
+
+<div class="loop">
+<div><strong>Close</strong>The Lead records what cost time or tokens, the evidence, and a proposed fix with its owner.<small>Even "none" is recorded, with usage per run</small></div>
+<div><strong>Digest</strong>A daily workflow gathers new learnings into one issue, grouped by category.<small>No agent, no contract</small></div>
+<div><strong>Triage</strong>The Assistant groups duplicates and proposes the fixes worth making, with owner, size and order.</div>
+<div class="you"><strong>You pick</strong>Only the fixes you choose become contracts, approved and dispatched like any work.</div>
+<div><strong>Project layer</strong>The fix lands in the project's own skills, instructions, tools, tests, config or CI suites.</div>
+</div>
+<div class="back"></div>
+<div class="backlab">the next deliveries run on the improved factory</div>
+
+<div class="why">
+
+**Why it matters**: the factory improves from measured friction, not opinions, and you stay in charge of every change. SPLICE core is never edited in the repository: what only SPLICE can fix arrives later as a SPLICE release, through dependency upkeep.
+
+</div>
+
+---
+
+<p class="kicker">L · Learning</p>
+
+<style scoped>
+  .tracks { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-top: 12px; }
+  .tracks > div { background: #f3f7ff; border-top: 6px solid #3b6fd8; border-radius: 10px; padding: 12px 18px; font-size: 17px; line-height: 1.38; color: #3a4252; }
+  .tracks .sec { background: #fff4ef; border-color: #c0392b; }
+  .tracks .own { background: #f4f1fb; border-color: #7a5bc7; }
+  .tracks strong { display: block; font-size: 22px; color: #1d2433; margin-bottom: 2px; }
+  .tracks .sub { font-size: 14.5px; color: #5b6578; margin-bottom: 6px; }
+  .tracks ul { margin: 0; padding-left: 18px; }
+  .why { font-size: 18.5px; margin-top: 16px; }
+</style>
+
+## The stack stays current, SPLICE included
+
+<div class="tracks">
+<div class="sec"><strong>Security</strong><div class="sub">Dependabot and malware alerts, read every Assistant turn</div>
+<ul><li>Each alert becomes a security issue</li><li>Malware and actively exploited: dispatched on pickup, reported to you</li><li>Fix deadlines from 1 day (malware) to 180 (low)</li></ul></div>
+<div><strong>Upgrades</strong><div class="sub">A daily Renovate dashboard, report only</div>
+<ul><li>One upgrade issue per ecosystem, at release planning</li><li>Releases younger than 7 days held back</li><li>Proof: the ecosystem's tests pass and each major's upgrade guide is addressed</li></ul></div>
+<div class="own"><strong>SPLICE itself</strong><div class="sub">A dependency like any other</div>
+<ul><li>The installed release is pinned; Renovate tracks new ones</li><li>Always a whole release, on your go, with the release notes</li><li>One contract upgrades the kit and adapts the project layer</li></ul></div>
+</div>
+
+<div class="why">
+
+**Why it matters**: detection is automated, but bots never open PRs that compete for the lane. Every update is a contract, proven and merged through the single CI lane like any other work, so the stack never drifts out of support and no update reaches <code>main</code> unproven.
+
+</div>
+
 ---
 
 <p class="kicker">Code runs the factory</p>
