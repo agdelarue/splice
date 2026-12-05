@@ -58,8 +58,8 @@ style: |
   section { justify-content: flex-start; padding-top: 60px; }
   h1 { font-size: 120px; letter-spacing: 0.06em; margin-bottom: 0; line-height: 1; white-space: nowrap; }
   h2 { font-size: 34px; margin-top: -14px; }
-  .tag { font-size: 62px; font-weight: 800; color: #ffffff; margin: 108px 0 0; letter-spacing: 0.01em; line-height: 1.1; }
-  .sum { font-size: 25px; line-height: 1.42; color: #dfe7fb; margin: 18px 0 0; max-width: 1136px; }
+  .tag { font-size: 62px; font-weight: 800; color: #ffffff; margin: 80px 0 0; letter-spacing: 0.01em; line-height: 1.1; }
+  .sum { font-size: 25px; line-height: 1.42; color: #dfe7fb; margin: 36px 0 0; max-width: 1136px; }
   .ben { display: flex; justify-content: space-between; margin-top: 40px; }
   .ben div { white-space: nowrap; font-size: 21px; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 10px; }
   .ben b { flex: none; display: inline-block; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,0.16); border: 1.5px solid rgba(255,255,255,0.55); color: #ffffff; text-align: center; line-height: 38px; font-size: 21px; }
