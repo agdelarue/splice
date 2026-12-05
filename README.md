@@ -1,6 +1,6 @@
 # SPLICE
 
-**A software factory for code you can trust, built at agent speed**, on GitHub Copilot and GitHub. Review proofs,
+**A software factory to build code you can trust at agent speed**, on GitHub Copilot and GitHub. Review proofs,
 not code.
 
 SPLICE turns your backlog into proven changes. You talk to one **SPLICE Factory Assistant**. It writes each piece
