@@ -118,7 +118,7 @@ style: |
   .sum b { color: #ffffff; }
 </style>
 
-## Agents write fast. Without a factory, slop piles up.
+## Without structure, agent work erodes the codebase.
 
 <div class="pains">
 <div><strong>Drift</strong>Scope creeps mid-run; side changes ride along with the fix.</div>
@@ -129,7 +129,7 @@ style: |
 <div><strong>Lost lessons</strong>Chats vanish; the same mistakes repeat and cost shows up after the fact.</div>
 </div>
 
-<div class="sum"><b>The result:</b> code that ships fast, that nobody fully trusts, and that gets harder to maintain with every change.</div>
+<div class="sum"><b>The result:</b> a codebase nobody fully trusts, harder to maintain with every change.</div>
 
 ---
 
