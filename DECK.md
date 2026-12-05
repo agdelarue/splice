@@ -1,7 +1,7 @@
 ---
 marp: true
 title: SPLICE
-description: A software factory to build code you can trust at agent speed. Review proofs, not code.
+description: An agentic software factory to build code you can trust. Review proofs, not code.
 paginate: true
 size: 16:9
 style: |
@@ -69,7 +69,7 @@ style: |
 
 # SPLICE ![strands](deck/diagrams/splice-strands.svg)
 
-## A software factory to build code you can trust at agent speed.
+## An agentic software factory to build code you can trust.
 
 <p class="tag">Review proofs, not code.</p>
 
