@@ -72,7 +72,7 @@ style: |
 
 <p class="tag">Review proofs, not code.</p>
 
-<p class="sum">You agree on what to build; agents deliver it within the contract, and only proven work is merged. Every change stays on record, and every delivery makes the factory better.</p>
+<p class="sum">SPLICE is a self-improving factory that turns agreed contracts into proven, merged code. Agents work freely within each contract; the factory holds them to its proof and keeps every change on record.</p>
 
 <div class="ben">
 <div><b>S</b>Supervised</div>
