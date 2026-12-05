@@ -1,7 +1,7 @@
 ---
 marp: true
 title: SPLICE
-description: A supervised agentic software factory to build code you can trust. Review proofs, not code.
+description: A contract- and evidence-driven agentic software factory to build code you can trust. Review proofs, not code.
 paginate: true
 size: 16:9
 style: |
@@ -57,10 +57,10 @@ style: |
 <style scoped>
   section { justify-content: flex-start; padding-top: 60px; }
   h1 { font-size: 120px; letter-spacing: 0.06em; margin-bottom: 0; line-height: 1; white-space: nowrap; }
-  h2 { font-size: 34px; margin-top: -14px; }
-  .tag { font-size: 62px; font-weight: 800; color: #ffffff; margin: 80px 0 0; letter-spacing: 0.01em; line-height: 1.1; }
-  .sum { font-size: 25px; line-height: 1.42; color: #dfe7fb; margin: 36px 0 0; max-width: 1136px; }
-  .ben { display: flex; justify-content: space-between; margin-top: 40px; }
+  h2 { font-size: 34px; margin-top: -10px; line-height: 1.3; }
+  .tag { font-size: 62px; font-weight: 800; color: #ffffff; margin: 56px 0 0; letter-spacing: 0.01em; line-height: 1.1; }
+  .sum { font-size: 23px; line-height: 1.42; color: #dfe7fb; margin: 28px 0 0; max-width: 1136px; }
+  .ben { display: flex; justify-content: space-between; margin-top: 34px; }
   .ben div { white-space: nowrap; font-size: 21px; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 10px; }
   .ben b { flex: none; display: inline-block; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,0.16); border: 1.5px solid rgba(255,255,255,0.55); color: #ffffff; text-align: center; line-height: 38px; font-size: 21px; }
   h1 img[alt="strands"] { height: 100px; width: auto; vertical-align: -6px; margin-left: 14px; opacity: 0.6; }
@@ -68,11 +68,11 @@ style: |
 
 # SPLICE ![strands](deck/diagrams/splice-strands.svg)
 
-## A supervised agentic software factory to build code you can trust.
+## A contract- and evidence-driven agentic software factory<br>to build code you can trust.
 
 <p class="tag">Review proofs, not code.</p>
 
-<p class="sum">SPLICE is a contract- and evidence-driven framework that turns approved work into proven, merged code. Agents work at full speed, held to their contract, their proof and the record, so the codebase stays one you can trust, and every change one you can inspect.</p>
+<p class="sum">SPLICE turns approved contracts into proven, merged code. Agents work at full speed; the factory holds them to the contract, the proof and the record, so the codebase stays one you can trust, and every change one you can inspect. Self-learning and self-maintaining: every delivery sharpens it, and it keeps its own stack current and its release green.</p>
 
 <div class="ben">
 <div><b>S</b>Supervised</div>

@@ -1,7 +1,7 @@
 # SPLICE
 
-**A supervised agentic software factory to build code you can trust**, on GitHub Copilot and GitHub. Review proofs,
-not code.
+**A contract- and evidence-driven agentic software factory to build code you can trust**, on GitHub Copilot
+and GitHub. Review proofs, not code.
 
 SPLICE turns your backlog into proven changes. You talk to one **SPLICE Factory Assistant**. It writes each piece
 of work as a GitHub issue contract and, on your go, starts one **Delivery Lead** per issue, each in its own visible chat,
