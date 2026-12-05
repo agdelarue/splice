@@ -108,6 +108,391 @@ style: |
 
 ---
 
+<p class="kicker">The pain</p>
+
+<style scoped>
+  .pains { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 14px; }
+  .pains div { background: #fff4ef; border-left: 6px solid #c0392b; border-radius: 10px; padding: 12px 18px; font-size: 19px; line-height: 1.35; color: #3a4252; }
+  .pains strong { display: block; font-size: 23px; color: #1d2433; margin-bottom: 4px; }
+  .sum { margin-top: 22px; background: #1d2a4a; color: #ffffff; border-radius: 10px; padding: 14px 22px; font-size: 22px; }
+  .sum b { color: #ffffff; }
+</style>
+
+## Agents write fast. Without a factory, slop piles up.
+
+<div class="pains">
+<div><strong>Drift</strong>Scope creeps mid-run; side changes ride along with the fix.</div>
+<div><strong>Polluted context</strong>Long chats, stale plans and old delivery notes crowd out what the code should be.</div>
+<div><strong>Fake "done"</strong>Success reported early; tests skipped, weakened or never run.</div>
+<div><strong>Review bottleneck</strong>No one can read every diff; the reviewer becomes the throttle and the weak point.</div>
+<div><strong>Collisions</strong>Agents share a checkout; parallel merges break <code>main</code>.</div>
+<div><strong>Lost lessons</strong>Chats vanish; the same mistakes repeat and cost shows up after the fact.</div>
+</div>
+
+<div class="sum"><b>The result:</b> code that ships fast, that nobody fully trusts, and that gets harder to maintain with every change.</div>
+
+---
+
+<p class="kicker">What it takes</p>
+
+<style scoped>
+  .needs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-top: 18px; }
+  .needs div { background: #f3f7ff; border-top: 6px solid #3b6fd8; border-radius: 10px; padding: 14px 16px; font-size: 18px; line-height: 1.35; color: #3a4252; }
+  .needs strong { display: block; font-size: 22px; color: #1d2433; margin-bottom: 6px; line-height: 1.2; }
+  .needs em { display: block; font-style: normal; margin-top: 10px; color: #2f5bb7; font-weight: 600; font-size: 16px; }
+</style>
+
+## What an effective software factory must guarantee
+
+<div class="needs">
+<div><strong>Verifiable work</strong>Done means proven per criterion, by something other than the builder's word.<em>kills fake "done"</em></div>
+<div><strong>Clean agent context</strong>Agents work from what the system is and should be, not from how past work was delivered.<em>kills polluted context, drift</em></div>
+<div><strong>No collisions</strong>An isolated workspace per change, and one integration line that keeps <code>main</code> green.<em>kills collisions</em></div>
+<div><strong>Human time for decisions only</strong>Approve the what, decide at the edges. No babysitting, no re-reading diffs.<em>kills the review bottleneck</em></div>
+<div><strong>A record and a loop</strong>Every delivery recorded and measured; the factory improves from evidence.<em>kills lost lessons</em></div>
+</div>
+
+---
+
+<p class="kicker">What it takes</p>
+
+<style scoped>
+  .rec { display: grid; grid-template-columns: 1fr 150px 1fr; gap: 0; align-items: stretch; margin-top: 14px; }
+  .rec .box { border-radius: 12px; padding: 14px 22px; font-size: 19px; line-height: 1.4; color: #3a4252; }
+  .rec .what { background: #eef7ee; border: 2px solid #3c8d40; }
+  .rec .how { background: #f3f7ff; border: 2px solid #3b6fd8; }
+  .rec h3 { margin: 0 0 2px; font-size: 25px; color: #1d2433; }
+  .rec .sub { font-size: 16px; color: #5b6578; margin-bottom: 8px; }
+  .rec ul { margin: 0; padding-left: 20px; }
+  .rec .tag { margin-top: 10px; font-weight: 700; font-size: 18px; }
+  .rec .what .tag { color: #2e7d32; } .rec .how .tag { color: #2f5bb7; }
+  .rec .link { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; font-size: 15px; color: #5b6578; padding: 0 10px; }
+  .rec .link b { font-size: 30px; color: #8a919c; line-height: 1; }
+  .why { font-size: 19px; margin-top: 16px; }
+</style>
+
+## Two systems of record: what is built, and how it was delivered
+
+<div class="rec">
+<div class="box what">
+<h3>The repository: the what</h3>
+<div class="sub">What exists, or should</div>
+<ul>
+<li>The code</li>
+<li>Specs: requirements with IDs and scenarios</li>
+<li>Tests marked with those IDs</li>
+<li>The constitution</li>
+</ul>
+<div class="tag">Current state only. What agents read.</div>
+</div>
+<div class="link"><b>⇄</b>a contract names requirement IDs; its proof is their marked tests passing</div>
+<div class="box how">
+<h3>GitHub issues: the delivery</h3>
+<div class="sub">How one change was agreed and delivered</div>
+<ul>
+<li>The contract and its approval</li>
+<li>Proofs, decisions at the edge</li>
+<li>Closure report, learnings, usage</li>
+<li>The PR, its checks, the merge</li>
+</ul>
+<div class="tag">Closed when done. What you audit.</div>
+</div>
+</div>
+
+<div class="why">
+
+**Why it matters**: delivery history is noise for the next agent. Old plans, abandoned options and superseded decisions mislead it. SPLICE keeps that history on the issue and keeps the repository about the present: specs hold no delivery notes, and a decision updates the spec it changes. A Lead gets its one contract; the specs and tests give it the rest.
+
+</div>
+
+---
+
+<p class="kicker">How SPLICE is built</p>
+
+<style scoped>
+  .lev { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 10px; }
+  .lev div { background: #f4f6fb; border-radius: 10px; padding: 12px 18px; font-size: 17.5px; line-height: 1.38; color: #3a4252; }
+  .lev strong { display: block; font-size: 22px; color: #1d2433; margin-bottom: 4px; }
+  .lev em { display: block; font-style: normal; margin-top: 8px; color: #2f5bb7; font-weight: 700; font-size: 17px; }
+  .lev .own { background: #f4f1fb; border: 2px solid #7a5bc7; }
+  .lev .own em { color: #5b3fa6; }
+  .chain { display: grid; grid-template-columns: 1fr 26px 1fr 26px 1fr 26px 1fr; align-items: center; margin-top: 20px; }
+  .chain div { background: #1d2a4a; color: #ffffff; border-radius: 10px; padding: 10px 14px; font-size: 17px; line-height: 1.3; text-align: center; min-height: 66px; display: flex; align-items: center; justify-content: center; }
+  .chain div:last-child { background: #3b6fd8; }
+  .chain span { text-align: center; font-size: 24px; color: #8a919c; }
+</style>
+
+## Three levers, one chain of trust
+
+<div class="lev">
+<div><strong>GitHub Copilot harness</strong>Agent sessions and sub-sessions, a Git worktree per session, skills, a model per Lead, messages between chats.<em>→ isolated agents, in parallel</em></div>
+<div><strong>GitHub</strong>Issues and forms, a Project board, Actions, a required check, a ruleset, Renovate and Dependabot.<em>→ the record, the gate, the CI</em></div>
+<div class="own"><strong>SPLICE's opinions</strong>Specs with requirement IDs and marked tests; contracts with gates and a budget; a CLI that enforces the lifecycle.<em>→ the verifiable what</em></div>
+</div>
+
+<div class="chain">
+<div>You focus on the verifiable what</div><span>→</span>
+<div>Every contract provably implemented</div><span>→</span>
+<div>A codebase you trust, kept current</div><span>→</span>
+<div>Confidence to run many Leads at once</div>
+</div>
+
+---
+
+<p class="kicker">C · I · Contract-bound and inspectable</p>
+
+<style scoped>img[alt~="diagram"] { max-height: 135px; } table { font-size: 17px; } td:first-child { width: 19%; white-space: nowrap; } .why { font-size: 18.5px; }</style>
+
+## Specs say what to build. Tests prove it was built.
+
+![diagram](deck/diagrams/13-specs.svg)
+
+| Spec relation | The contract | Proof |
+|---|---|---|
+| `specifies` | Writes or changes specs only | A named human approves the exact features |
+| `delivers` | Builds named requirement IDs | Each scenario's test, marked with its ID, passes: `spec-conformance` |
+| `changes` · `fixes` | Changes approved behavior, or restores it | The spec delta, or a regression test marked with the restored ID |
+| `no-spec` | Refactor, tests, dependencies, CI repair | The PR touches no spec or spec-marked test |
+
+<div class="why">
+
+**Why it matters**: the specs record **the what**, in the repository; the issue records **its contractual delivery**. Neither lives in a chat, and "done" is a passing test per requirement, checked in the Lead's proof and in CI. Requirements follow the OpenSpec style: one `SHALL` each, with Given/When/Then scenarios; an existing spec is converted the first time a change touches it.
+
+</div>
+
+---
+
+<p class="kicker">C · Contract-bound</p>
+
+## Every change starts as a contract
+
+<div class="cols">
+<div>
+
+```text
+### Work
+Users can export a report as CSV.
+
+### Outcome · Spec relation · Tier · Budget
+pull-request · delivers · medium · 400
+
+### Requirement IDs
+REPORT-EXPORT-1, REPORT-EXPORT-2
+
+### Verifiable outcome
+AC-1  REPORT-EXPORT-1 and -2 hold
+AC-2  Commas and quotes round-trip
+AC-3  Product owner accepts names
+
+### Gates
+AC-1 | required | hard: spec-conformance
+AC-2 | required | hard: test_csv_escaping
+AC-3 | required | human: @alice
+```
+
+</div>
+<div class="why">
+
+**Why it matters**
+- You approve **once, up front**: scope, boundaries, what "done" means, and the **budget** in AI credits.
+- The Lead knows **exactly when it is finished**, so no gold-plating and no early stops.
+- Standard sections, **checked automatically**. Any later edit changes the contract's fingerprint, so stale evidence is caught.
+- It lives on the issue, so it **outlives every chat**.
+
+</div>
+</div>
+
+---
+
+<p class="kicker">Inside SPLICE</p>
+
+<style scoped>
+  .roles { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 8px; }
+  .roles > div { border-radius: 12px; padding: 12px 20px; font-size: 18px; line-height: 1.38; color: #3a4252; }
+  .roles .as { background: #f3f7ff; border-top: 6px solid #3b6fd8; }
+  .roles .ld { background: #f3f7ff; border-top: 6px solid #0f8b8d; }
+  .roles h3 { margin: 0 0 2px; font-size: 24px; color: #1d2433; }
+  .roles .sub { font-size: 15.5px; color: #5b6578; margin-bottom: 6px; }
+  .roles ul { margin: 0; padding-left: 20px; }
+  .roles code { font-size: 0.82em; }
+  .why { font-size: 19px; margin-top: 16px; }
+</style>
+
+## Two roles, each a dozen lines of skill
+
+<div class="roles">
+<div class="as">
+<h3>SPLICE Factory Assistant</h3>
+<div class="sub">The agent you talk to · owns contracts</div>
+<ul>
+<li>Frames the work and writes the contract with you</li>
+<li>Asks <code>assistant.py status</code>; runs only what it allows</li>
+<li>Dispatches a Lead only on your go</li>
+<li>Answers Leads within what you delegated; brings the rest to you</li>
+<li>Uses no sub-agents, so it is always free to listen</li>
+<li>Never steers delivery, code, PRs or CI</li>
+</ul>
+</div>
+<div class="ld">
+<h3>Delivery Lead</h3>
+<div class="sub">One per issue · own chat, worktree and branch</div>
+<ul>
+<li>Starts with <code>lead.py start</code>; runs only what <code>status</code> allows</li>
+<li>Proves every requirement with its marked, passing test</li>
+<li>Never edits a contract or a spec on its own authority</li>
+<li>Out of contract: <code>pause</code>, sends options and a recommendation, ends its turn</li>
+<li>Done: <code>close</code> with learnings and a report, then <code>DONE #N</code></li>
+</ul>
+</div>
+</div>
+
+<div class="why">
+
+**Why it matters**: the skills only say who you are and to ask the CLI. The rules of the lifecycle live in code, so a short prompt can't be followed loosely, and nothing drifts after a context summary.
+
+</div>
+
+---
+
+<p class="kicker">Inside SPLICE</p>
+
+<style scoped>
+  .cmds { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 6px; }
+  .cmds table { font-size: 16px; width: 100%; display: table; }
+  .cmds td:first-child { white-space: nowrap; width: 30%; }
+  .cmds h3 { margin: 0 0 6px; font-size: 20px; color: #1d2433; }
+  .why { font-size: 18px; margin-top: 12px; }
+</style>
+
+## The commands agents run
+
+<div class="cmds">
+<div>
+
+### Assistant: `assistant.py --issue N`
+
+| Command | What it does |
+|---|---|
+| `status` | State, and the commands allowed now |
+| `validate` | Checks a contract; writes nothing |
+| `approve` | Records your approval of the exact revision |
+| `dispatch` | Reserves the issue, then records the Lead chat |
+| `amend` | Replaces the contract with an approved revision |
+| `shelve` | Back to Not ready, on your decision |
+| `ack` | Settles a completion its Lead can't close |
+
+</div>
+<div>
+
+### Lead: `lead.py --issue N`
+
+| Command | What it does |
+|---|---|
+| `start` | Binds this worktree, checks the model: Running |
+| `proof` | Records each criterion's evidence |
+| `queue` | Submits the proven, pushed head: Merging |
+| `watch` | Runs the lane until merged or released |
+| `pause` · `resume` | To Needs input with your question, and back |
+| `report` | Records the question sent to the Assistant |
+| `complete` | Evidence-only work: Completed |
+| `close` | Learnings, usage and the final report |
+
+</div>
+</div>
+
+<div class="why">
+
+Each command prints **one JSON result**: exit 0 done, 2 **refused with a reason code**, 3 partial. GitHub Actions run the rest of the engine: the CI gate, the spec check and the learnings digest; a worktree hook runs cleanup.
+
+</div>
+
+---
+
+<p class="kicker">Code runs the factory</p>
+
+<style scoped>
+  img[alt="cli"] { display: block; width: 100%; height: auto; margin: 6px 0 14px; }
+  .why { font-size: 19px; }
+</style>
+
+## Every step is a command that checks before it acts
+
+![cli](deck/diagrams/splice-cli.svg)
+
+<div class="why">
+
+**Why it matters**: agents forget long instructions and wander. Here the rules live in code: each command proves who runs it and where, re-reads the contract's exact revision and the issue's state, writes its record, then acts. Out of order, it refuses with a code and moves nothing. Any agent, or you, can ask `status` what is allowed next.
+
+</div>
+
+---
+
+<p class="kicker">The splice</p>
+
+<style scoped>img[alt~="diagram"] { max-height: 230px; } .why { font-size: 20px; }</style>
+
+## Parallel work, a single CI lane, run by code
+
+![diagram](deck/diagrams/06-integration.svg)
+
+<div class="why">
+
+**Why it matters**
+- Leads code **in parallel**; only the final validation runs in **a single CI lane**, one PR at a time.
+- Once queued, **code owns the rest**: promotion, CI, premerge, merge, release. No Lead ever holds the line.
+- Only proven work enters: a **stamp written by `queue`** authorizes a PR; a hand-added label is removed.
+- A red run is **released back to its Lead** and the next PR starts at once. Waiting PRs use no runners.
+- An **offline runner isn't a code failure**: the PR keeps its turn, reruns when runners return, and you get one notification issue.
+
+</div>
+
+---
+
+<p class="kicker">Code runs the factory</p>
+
+<style scoped>table { font-size: 18.5px; } td:first-child { width: 17%; white-space: nowrap; } td:nth-child(2) { width: 27%; }</style>
+
+## The machinery runs on its own
+
+| When | Machinery | What it guarantees |
+|---|---|---|
+| Every command | Lifecycle CLIs | No step out of order; every step recorded on the issue |
+| Every PR | `CI gate`, the required check | Nothing reaches `main` unproven; one PR in CI at a time |
+| Every push, hourly | Full runs | Every suite on `main`; green commits become previews; red files a fix contract |
+| Daily | Learnings Digest | What each delivery taught, gathered for you to pick fixes |
+| Daily | Dependency Dashboard, Dependabot | Upgrades and vulnerabilities, **SPLICE's own releases included**, become contracts you choose |
+| Every new worktree | Cleanup hook | Finished worktrees and branches removed; nothing unmerged is touched |
+| Every chat | `doctor` | The factory checks itself; anything missing is completed with you |
+| Always | Ruleset | No direct push, no force push, no way around the gate |
+
+---
+
+<p class="kicker">Get started</p>
+
+## Running on your repository in minutes
+
+1. **Install the plugin**: `copilot plugin install agdelarue/splice`, or in VS Code *Chat: Install Plugin from Source* → `agdelarue/splice`
+2. **Chat with the SPLICE Factory Assistant** in your repository: it checks what is in place and completes the setup with you. Every step is previewed before anything changes.
+3. **Ask for your first change**: approve the contract, say go, follow the Lead link, read the report.
+
+<div class="why">
+
+**Why it matters**: setup uses only the platforms' native building blocks: issue forms, a Project board, a ruleset and GitHub Actions. From then on every chat starts with the same check, so the factory stays complete.
+
+</div>
+
+---
+
+<!-- _class: lead -->
+
+## Appendix
+
+# The previous deck, for review
+
+Slides 3 to 32 of the earlier version, in their original order, minus those moved into the main deck: the contract, specs, CLI enforcement, CI lane, machinery and get started slides.
+
+---
+
 <p class="kicker">SPLICE</p>
 
 <style scoped>
@@ -252,42 +637,6 @@ style: |
 </div>
 
 ---
-<p class="kicker">Code runs the factory</p>
-
-<style scoped>
-  img[alt="cli"] { display: block; width: 100%; height: auto; margin: 6px 0 14px; }
-  .why { font-size: 19px; }
-</style>
-
-## Every step is a command that checks before it acts
-
-![cli](deck/diagrams/splice-cli.svg)
-
-<div class="why">
-
-**Why it matters**: agents forget long instructions and wander. Here the rules live in code: each command proves who runs it and where, re-reads the contract's exact revision and the issue's state, writes its record, then acts. Out of order, it refuses with a code and moves nothing. Any agent, or you, can ask `status` what is allowed next.
-
-</div>
-
----
-<p class="kicker">Code runs the factory</p>
-
-<style scoped>table { font-size: 18.5px; } td:first-child { width: 17%; white-space: nowrap; } td:nth-child(2) { width: 27%; }</style>
-
-## The machinery runs on its own
-
-| When | Machinery | What it guarantees |
-|---|---|---|
-| Every command | Lifecycle CLIs | No step out of order; every step recorded on the issue |
-| Every PR | `CI gate`, the required check | Nothing reaches `main` unproven; one PR in CI at a time |
-| Every push, hourly | Full runs | Every suite on `main`; green commits become previews; red files a fix contract |
-| Daily | Learnings Digest | What each delivery taught, gathered for you to pick fixes |
-| Daily | Dependency Dashboard, Dependabot | Upgrades and vulnerabilities, **SPLICE's own releases included**, become contracts you choose |
-| Every new worktree | Cleanup hook | Finished worktrees and branches removed; nothing unmerged is touched |
-| Every chat | `doctor` | The factory checks itself; anything missing is completed with you |
-| Always | Ruleset | No direct push, no force push, no way around the gate |
-
----
 
 <style scoped>img[alt~="diagram"] { max-height: 110px; }</style>
 
@@ -405,70 +754,6 @@ By default, every question a Lead can't settle within its contract comes to you.
 
 ---
 
-<p class="kicker">C · Contract-bound</p>
-
-## Every change starts as a contract
-
-<div class="cols">
-<div>
-
-```text
-### Work
-Users can export a report as CSV.
-
-### Outcome · Spec relation · Tier · Budget
-pull-request · delivers · medium · 400
-
-### Requirement IDs
-REPORT-EXPORT-1, REPORT-EXPORT-2
-
-### Verifiable outcome
-AC-1  REPORT-EXPORT-1 and -2 hold
-AC-2  Commas and quotes round-trip
-AC-3  Product owner accepts names
-
-### Gates
-AC-1 | required | hard: spec-conformance
-AC-2 | required | hard: test_csv_escaping
-AC-3 | required | human: @alice
-```
-
-</div>
-<div class="why">
-
-**Why it matters**
-- You approve **once, up front**: scope, boundaries, what "done" means, and the **budget** in AI credits.
-- The Lead knows **exactly when it is finished**, so no gold-plating and no early stops.
-- Standard sections, **checked automatically**. Any later edit changes the contract's fingerprint, so stale evidence is caught.
-- It lives on the issue, so it **outlives every chat**.
-
-</div>
-</div>
-
----
-<p class="kicker">C · I · Contract-bound and inspectable</p>
-
-<style scoped>img[alt~="diagram"] { max-height: 135px; } table { font-size: 17px; } td:first-child { width: 19%; white-space: nowrap; } .why { font-size: 18.5px; }</style>
-
-## Specs say what to build. Tests prove it was built.
-
-![diagram](deck/diagrams/13-specs.svg)
-
-| Spec relation | The contract | Proof |
-|---|---|---|
-| `specifies` | Writes or changes specs only | A named human approves the exact features |
-| `delivers` | Builds named requirement IDs | Each scenario's test, marked with its ID, passes: `spec-conformance` |
-| `changes` · `fixes` | Changes approved behavior, or restores it | The spec delta, or a regression test marked with the restored ID |
-| `no-spec` | Refactor, tests, dependencies, CI repair | The PR touches no spec or spec-marked test |
-
-<div class="why">
-
-**Why it matters**: the specs record **the what**, in the repository; the issue records **its contractual delivery**. Neither lives in a chat, and "done" is a passing test per requirement, checked in the Lead's proof and in CI. Requirements follow the OpenSpec style: one `SHALL` each, with Given/When/Then scenarios; an existing spec is converted the first time a change touches it.
-
-</div>
-
----
-
 <p class="kicker">C · Example contract · research</p>
 
 <style scoped>
@@ -511,7 +796,6 @@ AC-3 | required | human: @alice
 </div>
 <div class="gates"><b>Gates</b><table><tr><th>Criterion</th><th>Consequence</th><th>Evaluator</th><th>Subject/inputs</th><th>Pass rule</th><th>Evidence</th></tr><tr><td>AC-1</td><td>required</td><td><span class="hard">hard:</span> bench/run.py</td><td>100k sample, 3 candidates, same host</td><td>all four metrics per candidate; a rerun lands within 5%</td><td>script and raw CSV</td></tr><tr><td>AC-2</td><td>required</td><td><span class="hard">hard:</span> link checker</td><td>links in the report</td><td>every link resolves</td><td>checker output</td></tr><tr><td>AC-2</td><td>required</td><td><span class="soft">agentic:</span> read-only source review</td><td>report against its cited sources</td><td>no unsupported claim</td><td>verdict comment</td></tr><tr><td>AC-3</td><td>required</td><td><span class="soft">agentic:</span> trade-off rubric</td><td>final report</td><td>every rubric item rated; none "missing"</td><td>verdict comment</td></tr><tr><td>AC-4</td><td>required</td><td><span class="soft">human:</span> @agdelarue</td><td>final report</td><td>explicit acceptance</td><td>approval comment link</td></tr></table></div>
 </div>
-
 
 ---
 
@@ -561,6 +845,7 @@ AC-3 | required | human: @alice
 <p class="caption">Same template, checked by <code>validate</code> before you approve. Research leans on <span class="soft">agentic</span> and <span class="soft">human</span> gates; delivery is <span class="hard">hard</span>-gated down to each requirement of its spec. One criterion can have several gates (AC-2 in #57).</p>
 
 ---
+
 <p class="kicker">C · Contract-bound</p>
 
 <style scoped>table { font-size: 21px; } .why { font-size: 20px; }</style>
@@ -619,27 +904,6 @@ AC-3 | required | human: @alice
 - Each Lead works in **its own worktree and branch**, so parallel changes never overwrite each other.
 - **Dependencies are respected**: #42 starts only once #41 is merged.
 - You are **interrupted only for real decisions**, and they reach you through the Factory Assistant.
-
-</div>
-
----
-
-<p class="kicker">The splice</p>
-
-<style scoped>img[alt~="diagram"] { max-height: 230px; } .why { font-size: 20px; }</style>
-
-## Parallel work, a single CI lane, run by code
-
-![diagram](deck/diagrams/06-integration.svg)
-
-<div class="why">
-
-**Why it matters**
-- Leads code **in parallel**; only the final validation runs in **a single CI lane**, one PR at a time.
-- Once queued, **code owns the rest**: promotion, CI, premerge, merge, release. No Lead ever holds the line.
-- Only proven work enters: a **stamp written by `queue`** authorizes a PR; a hand-added label is removed.
-- A red run is **released back to its Lead** and the next PR starts at once. Waiting PRs use no runners.
-- An **offline runner isn't a code failure**: the PR keeps its turn, reruns when runners return, and you get one notification issue.
 
 </div>
 
@@ -742,6 +1006,7 @@ AC-3 | required | human: @alice
 | **The process improves itself** | L | Every closure teaches the factory; you choose which fixes ship. |
 
 ---
+
 <p class="kicker">Limits</p>
 
 <style scoped>table { font-size: 21px; } td:first-child { width: 30%; }</style>
@@ -758,21 +1023,6 @@ AC-3 | required | human: @alice
 
 ---
 
-<p class="kicker">Get started</p>
-
-## Running on your repository in minutes
-
-1. **Install the plugin**: `copilot plugin install agdelarue/splice`, or in VS Code *Chat: Install Plugin from Source* → `agdelarue/splice`
-2. **Chat with the SPLICE Factory Assistant** in your repository: it checks what is in place and completes the setup with you. Every step is previewed before anything changes.
-3. **Ask for your first change**: approve the contract, say go, follow the Lead link, read the report.
-
-<div class="why">
-
-**Why it matters**: setup uses only the platforms' native building blocks: issue forms, a Project board, a ruleset and GitHub Actions. From then on every chat starts with the same check, so the factory stays complete.
-
-</div>
-
----
 <!-- _class: lead -->
 
 <style scoped>h1 { font-size: 40px; line-height: 1.25; } li { font-size: 24px; }</style>
@@ -784,6 +1034,6 @@ AC-3 | required | human: @alice
 - **S**upervised: nothing starts without your go
 - **P**arallel: more done at once
 - **L**earning: better with every delivery, and you choose the fixes
-- **I**solated: one chat, worktree and branch per issue
+- **I**nspectable: every decision, proof and learning on record
 - **C**ontract-bound: never past what you approved
 - **E**vidence-gated: proof with every result, no slop, no debt
