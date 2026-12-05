@@ -1,7 +1,7 @@
 ---
 marp: true
 title: SPLICE
-description: A supervised agentic software factory to build code you can trust. Review proofs, not code.
+description: A software factory to build code you can trust. Review proofs, not code.
 paginate: true
 size: 16:9
 style: |
@@ -68,11 +68,11 @@ style: |
 
 # SPLICE ![strands](deck/diagrams/splice-strands.svg)
 
-## A supervised agentic software factory to build code you can trust.
+## A software factory to build code you can trust.
 
 <p class="tag">Review proofs, not code.</p>
 
-<p class="sum">SPLICE is a self-improving factory that turns approved contracts into proven, merged code. Agents work freely within each contract's boundaries, while the factory holds them to its proof and the record, so the codebase stays one you can trust, and every change one you can inspect.</p>
+<p class="sum">You agree on what to build; agents deliver it within the contract, and only proven work is merged. Every change stays on record, and every delivery makes the factory better.</p>
 
 <div class="ben">
 <div><b>S</b>Supervised</div>
