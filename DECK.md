@@ -72,7 +72,7 @@ style: |
 
 <p class="tag">Review proofs, not code.</p>
 
-<p class="sum">SPLICE turns approved contracts into proven, merged code. Agents work at full speed; the factory holds them to the contract, the proof and the record, so the codebase stays one you can trust, and every change one you can inspect.</p>
+<p class="sum">SPLICE turns approved contracts into proven, merged code. Agents work freely within each contract's boundaries, while the factory holds them to its proof and the record, so the codebase stays one you can trust, and every change one you can inspect.</p>
 
 <div class="ben">
 <div><b>S</b>Supervised</div>
