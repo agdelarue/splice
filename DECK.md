@@ -59,10 +59,10 @@ style: |
   h1 { font-size: 120px; letter-spacing: 0.06em; margin-bottom: 0; line-height: 1; white-space: nowrap; }
   h2 { font-size: 34px; margin-top: -14px; }
   .tag { font-size: 62px; font-weight: 800; color: #ffffff; margin: 108px 0 0; letter-spacing: 0.01em; line-height: 1.1; }
-  .ben { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 30px 28px; margin-top: 46px; }
-  .ben div { white-space: nowrap; font-size: 18.5px; line-height: 1.3; color: #dfe7fb; display: flex; align-items: flex-start; gap: 12px; }
-  .ben b { flex: none; display: inline-block; width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,0.16); border: 1.5px solid rgba(255,255,255,0.55); color: #ffffff; text-align: center; line-height: 36px; font-size: 20px; }
-  .ben strong { display: block; color: #ffffff; font-size: 19px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 1px; }
+  .sum { font-size: 25px; line-height: 1.4; color: #dfe7fb; margin: 18px 0 0; max-width: 1080px; }
+  .ben { display: flex; justify-content: space-between; margin-top: 40px; }
+  .ben div { white-space: nowrap; font-size: 21px; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 10px; }
+  .ben b { flex: none; display: inline-block; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,0.16); border: 1.5px solid rgba(255,255,255,0.55); color: #ffffff; text-align: center; line-height: 38px; font-size: 21px; }
   h1 img[alt="strands"] { height: 100px; width: auto; vertical-align: -6px; margin-left: 14px; opacity: 0.6; }
 </style>
 
@@ -72,13 +72,15 @@ style: |
 
 <p class="tag">Review proofs, not code.</p>
 
+<p class="sum">You approve each contract and decide only at its edges. Agents deliver many changes at once, prove every one before it lands, record every step, and get sharper with every delivery.</p>
+
 <div class="ben">
-<div><b>S</b><span><strong>Supervised</strong>Few touchpoints, each one decisive</span></div>
-<div><b>P</b><span><strong>Parallel</strong>Many changes at once, none colliding</span></div>
-<div><b>L</b><span><strong>Learning</strong>Sharper with every delivery</span></div>
-<div><b>I</b><span><strong>Inspectable</strong>Every decision, proof and learning on record</span></div>
-<div><b>C</b><span><strong>Contract-bound</strong>No scope creep, no surprise spend</span></div>
-<div><b>E</b><span><strong>Evidence-gated</strong>Nothing lands unproven</span></div>
+<div><b>S</b>Supervised</div>
+<div><b>P</b>Parallel</div>
+<div><b>L</b>Learning</div>
+<div><b>I</b>Inspectable</div>
+<div><b>C</b>Contract-bound</div>
+<div><b>E</b>Evidence-gated</div>
 </div>
 
 ---
