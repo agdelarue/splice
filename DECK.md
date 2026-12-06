@@ -72,7 +72,7 @@ style: |
 
 <p class="tag">Review proofs, not code.</p>
 
-<p class="sum">SPLICE turns collaboratively written contracts into proven, merged code. Agents work freely within each contract's boundaries, while the factory holds them to its proof and the record, so the codebase stays one you can trust, and every change one you can inspect.</p>
+<p class="sum">SPLICE turns what you want built into contracts, and contracts into proven, merged code. Agents work freely within each contract's boundaries, while the factory holds them to its proof and the record, so the codebase stays one you can trust, and every change one you can inspect.</p>
 
 <div class="ben">
 <div><b>S</b>Supervised</div>
@@ -111,9 +111,9 @@ style: |
 <p class="kicker">The pain</p>
 
 <style scoped>
-  .pains { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 14px; }
-  .pains div { background: #fff4ef; border-left: 6px solid #c0392b; border-radius: 10px; padding: 12px 18px; font-size: 19px; line-height: 1.35; color: #3a4252; }
-  .pains strong { display: block; font-size: 23px; color: #1d2433; margin-bottom: 4px; }
+  .pains { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 12px; }
+  .pains div { background: #fff4ef; border-left: 6px solid #c0392b; border-radius: 10px; padding: 10px 14px; font-size: 17px; line-height: 1.33; color: #3a4252; }
+  .pains strong { display: block; font-size: 21px; color: #1d2433; margin-bottom: 4px; }
   .sum { margin-top: 22px; background: #1d2a4a; color: #ffffff; border-radius: 10px; padding: 14px 22px; font-size: 22px; }
   .sum b { color: #ffffff; }
 </style>
@@ -123,8 +123,10 @@ style: |
 <div class="pains">
 <div><strong>Drift</strong>Scope creeps mid-run; side changes ride along with the fix.</div>
 <div><strong>Polluted context</strong>Long chats, stale plans and old delivery notes crowd out what the code should be.</div>
+<div><strong>Docs rot</strong>Code changes faster than its docs; the next agent reads the stale docs as truth.</div>
 <div><strong>Fake "done"</strong>Success reported early; tests skipped, weakened or never run.</div>
 <div><strong>Review bottleneck</strong>No one can read every diff; the reviewer becomes the throttle and the weak point.</div>
+<div><strong>Babysitting</strong>Watching sessions, chasing status, answering the same questions again.</div>
 <div><strong>Collisions</strong>Agents share a checkout; parallel merges break <code>main</code>.</div>
 <div><strong>Lost lessons</strong>Chats vanish; the same mistakes repeat and cost shows up after the fact.</div>
 </div>
@@ -136,19 +138,20 @@ style: |
 <p class="kicker">What it takes</p>
 
 <style scoped>
-  .needs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-top: 18px; }
-  .needs div { background: #f3f7ff; border-top: 6px solid #3b6fd8; border-radius: 10px; padding: 14px 16px; font-size: 18px; line-height: 1.35; color: #3a4252; }
+  .needs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }
+  .needs div { background: #f3f7ff; border-top: 6px solid #3b6fd8; border-radius: 10px; padding: 10px 16px; font-size: 17px; line-height: 1.33; color: #3a4252; }
   .needs strong { display: block; font-size: 22px; color: #1d2433; margin-bottom: 6px; line-height: 1.2; }
-  .needs em { display: block; font-style: normal; margin-top: 10px; color: #2f5bb7; font-weight: 600; font-size: 16px; }
+  .needs em { display: block; font-style: normal; margin-top: 6px; color: #2f5bb7; font-weight: 600; font-size: 15px; }
 </style>
 
 ## What an effective software factory must guarantee
 
 <div class="needs">
+<div><strong>Bounded work</strong>Every change agreed up front: scope, boundaries, what done means, a budget. Written for you, not by you.<em>kills drift</em></div>
 <div><strong>Verifiable work</strong>Done means proven per criterion, by something other than the builder's word.<em>kills fake "done"</em></div>
-<div><strong>Clean agent context</strong>Agents work from what the system is and should be, not from how past work was delivered.<em>kills polluted context, drift</em></div>
+<div><strong>Docs that stay true</strong>Specs match the code at every merge; agents work from what the system is and should be.<em>kills docs rot, polluted context</em></div>
 <div><strong>No collisions</strong>An isolated workspace per change, and one integration line that keeps <code>main</code> green.<em>kills collisions</em></div>
-<div><strong>Human time for decisions only</strong>Approve the what, decide at the edges. No babysitting, no re-reading diffs.<em>kills the review bottleneck</em></div>
+<div><strong>Human time for decisions only</strong>Shape the what, decide at the edges. No babysitting, no re-reading diffs.<em>kills the review bottleneck, babysitting</em></div>
 <div><strong>A record and a loop</strong>Every delivery recorded and measured; the factory improves from evidence.<em>kills lost lessons</em></div>
 </div>
 
@@ -237,6 +240,39 @@ style: |
 <div>Confidence to run many Leads at once</div>
 </div>
 
+
+---
+
+<p class="kicker">How work flows</p>
+
+<style scoped>
+  .flow { display: grid; grid-template-columns: 1fr 26px 1fr 26px 1fr 26px 1fr; align-items: stretch; margin-top: 10px; }
+  .flow > div { border-radius: 10px; padding: 10px 14px; font-size: 16.5px; line-height: 1.33; color: #3a4252; }
+  .flow strong { display: block; font-size: 19px; color: #1d2433; margin-bottom: 4px; }
+  .flow small { display: block; margin-top: 6px; font-size: 14px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  .flow .you, .flow .hitl { background: #fff4d6; border-top: 6px solid #c99a1a; }
+  .flow .you small, .flow .hitl small { color: #8a6a10; }
+  .flow .spec { background: #eef7ee; border-top: 6px solid #3c8d40; } .flow .spec small { color: #2e7d32; }
+  .flow .afk { background: #f3f7ff; border-top: 6px solid #3b6fd8; } .flow .afk small { color: #2f5bb7; }
+  .flow > span { display: flex; align-items: center; justify-content: center; color: #8a919c; font-size: 24px; }
+  .why { font-size: 18.5px; margin-top: 16px; }
+</style>
+
+## You agree on the what. SPLICE writes the contracts.
+
+<div class="flow">
+<div class="you"><strong>Say what you want</strong>Talk to the Factory Assistant. It frames the problem and drafts the contract.<small>you + Assistant</small></div><span>→</span>
+<div class="hitl"><strong>Shape it: HITL</strong>Research or spec work. A Lead works with you in its own chat, in rounds; every decision is yours and lands in the spec.<small>human in the loop</small></div><span>→</span>
+<div class="spec"><strong>The spec merges</strong>Requirements with IDs and scenarios, in the repository: the agreed what.<small>the source of truth</small></div><span>→</span>
+<div class="afk"><strong>Build it: AFK</strong>The Assistant drafts one contract per deliverable; you approve and say go. Leads deliver alone and prove every requirement.<small>away from keyboard</small></div>
+</div>
+
+<div class="why">
+
+**Why it matters**: you never write a contract. Your time goes where judgment is needed, defining the what; delivery runs without you. Writing good contracts is SPLICE's job, and it improves at it: every closure records cost and rework, and new budgets are sized from comparable deliveries.
+
+</div>
+
 ---
 
 <p class="kicker">C · I · Contract-bound and inspectable</p>
@@ -260,11 +296,39 @@ style: |
 
 </div>
 
+
+---
+
+<p class="kicker">Specs stay true</p>
+
+<style scoped>
+  .rot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 10px; }
+  .rot div { background: #f3f7ff; border-top: 6px solid #3b6fd8; border-radius: 10px; padding: 12px 18px; font-size: 17px; line-height: 1.38; color: #3a4252; }
+  .rot .adopt { background: #eef7ee; border-color: #3c8d40; }
+  .rot strong { display: block; font-size: 21px; color: #1d2433; margin-bottom: 6px; }
+  .rot ul { margin: 0; padding-left: 18px; }
+  .why { font-size: 18.5px; margin-top: 16px; }
+</style>
+
+## Docs that never rot: keeping specs true is part of the proof
+
+<div class="rot">
+<div><strong>Every behavior change carries its spec</strong><ul><li>New behavior is specified before it is built</li><li>A change lands its approved spec delta in the same PR</li><li>A feature turns <code>implemented</code> only with its marked tests passing</li><li>Leads resolve or record any drift in the area they touch</li></ul></div>
+<div><strong>Code checks it, every time</strong><ul><li>The spec check runs in the Lead's proof and in CI on every PR</li><li>Schema, links, index coverage, requirement-to-test conformance</li><li>A change classed as no-spec cannot touch a spec</li></ul></div>
+<div class="adopt"><strong>Works on existing repositories</strong><ul><li>Touch it, convert it: legacy docs are listed, never failed</li><li>The first change to a document brings it to the spec format</li><li>Specs grow where the work happens, and get better the more areas you touch</li></ul></div>
+</div>
+
+<div class="why">
+
+**Why it matters**: on most AI-driven projects, docs rot is the default: agents change code faster than anyone updates the docs, and the next agent trusts the stale docs. In SPLICE it is built in, not a chore you remember.
+
+</div>
+
 ---
 
 <p class="kicker">C · Contract-bound</p>
 
-## Every change starts as a contract
+## Every change runs on a contract SPLICE writes
 
 <div class="cols">
 <div>
@@ -273,8 +337,8 @@ style: |
 ### Work
 Users can export a report as CSV.
 
-### Outcome · Spec relation · Tier · Budget
-pull-request · delivers · medium · 400
+### Outcome · Spec relation · Mode · Tier · Budget
+pull-request · delivers · AFK · medium · 400
 
 ### Requirement IDs
 REPORT-EXPORT-1, REPORT-EXPORT-2
@@ -294,10 +358,10 @@ AC-3 | required | human: @alice
 <div class="why">
 
 **Why it matters**
-- You approve **once, up front**: scope, boundaries, what "done" means, and the **budget** in AI credits.
+- The Assistant **writes it for you**, from your conversation or an approved spec, and validates it before you see it.
+- You approve **once, up front**: scope, boundaries, what "done" means, the **mode** and the **budget** in AI credits.
 - The Lead knows **exactly when it is finished**, so no gold-plating and no early stops.
 - Standard sections, **checked automatically**. Any later edit changes the contract's fingerprint, so stale evidence is caught.
-- It lives on the issue, so it **outlives every chat**.
 
 </div>
 </div>
@@ -325,7 +389,7 @@ AC-3 | required | human: @alice
 <h3>SPLICE Factory Assistant</h3>
 <div class="sub">The agent you talk to · owns contracts</div>
 <ul>
-<li>Frames the work and writes the contract with you</li>
+<li>Writes every contract for you, from your conversation or an approved spec</li>
 <li>Asks <code>assistant.py status</code>; runs only what it allows</li>
 <li>Dispatches a Lead only on your go</li>
 <li>Answers Leads within what you delegated; brings the rest to you</li>
@@ -340,7 +404,7 @@ AC-3 | required | human: @alice
 <li>Starts with <code>lead.py start</code>; runs only what <code>status</code> allows</li>
 <li>Proves every requirement with its marked, passing test</li>
 <li>Never edits a contract or a spec on its own authority</li>
-<li>Out of contract: <code>pause</code>, sends options and a recommendation, ends its turn</li>
+<li><code>HITL</code>: defines the work with you in its chat. <code>AFK</code>: works alone, pauses only when blocked</li>
 <li>Done: <code>close</code> with learnings and a report, then <code>DONE #N</code></li>
 </ul>
 </div>
@@ -515,7 +579,7 @@ Each command prints **one JSON result**: exit 0 done, 2 **refused with a reason 
 
 <div class="why">
 
-**Why it matters**: the factory improves from measured friction, not opinions, and you stay in charge of every change. SPLICE core is never edited in the repository: what only SPLICE can fix arrives later as a SPLICE release, through dependency upkeep.
+**Why it matters**: the factory improves from measured friction, not opinions, and you stay in charge of every change. Contracts sharpen too: tiers and budgets are sized from the recorded usage and rework of comparable deliveries. SPLICE core is never edited in the repository: what only SPLICE can fix arrives later as a SPLICE release, through dependency upkeep.
 
 </div>
 
