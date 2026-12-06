@@ -35,7 +35,9 @@ exception: one `ci-full-failure` contract at a time.
    follow-ups stand alone with the problem, user consequence, proposed outcome and source trace.
 2. Use the work form `.github/ISSUE_TEMPLATE/work.yml`: Work, Outcome (`evidence` or `pull-request`), Spec relation
    and its payload ([Spec conformance](#spec-conformance)), Boundaries, Verifiable outcome, Gates, References and
-   dependencies and PR target, plus Tier, Model and Budget when the repository configures execution profiles. Validate the exact body with
+   dependencies, PR target and Mode (`HITL` to define work with the human, `AFK` to deliver it alone;
+   [Modes](../splice-factory-assistant/references/dispatch.md#modes)), plus Tier, Model and Budget when the
+   repository configures execution profiles. Validate the exact body with
    `assistant.py --issue N validate` (or `--body FILE` before creating or amending); it writes nothing. Validation
    proves structure, never approval.
 3. **State what, never how.** A contract states the work and why, its boundaries, verifiable outcomes, gates,
@@ -83,7 +85,8 @@ work, never inferred from prose or the PR target:
 - `delivers` needs a required `hard: spec-conformance` gate naming every ID in Subject/inputs: the Lead proves each
   requirement → named scenario → passing spec-marked test, with `splice_specs.py --contract` passing.
 - `specifies` needs a required `human: @login` gate naming every Spec reference, and Tier `high` when execution
-  profiles configure it. Only that person's own comment passes it; the Assistant never answers it.
+  profiles configure it; it is `HITL` work. Only that person's own comment passes it; the Lead asks them directly,
+  and the Assistant never relays or answers it.
 - The `changes` Spec delta is the exact approved feature text in one fenced block longer than any fence inside it;
   the PR's spec changes must equal it, only status lines flipped to `implemented`. Approving the contract approves
   the delta.
@@ -111,7 +114,7 @@ AC-3 | required | human: @alice | sample export | explicit approval | approval c
 |---|---|---|
 | `hard:` | A deterministic local test or tool (`hard: spec-conformance`: the spec check and the spec-marked tests) | Behavior, regressions, structure; prefer it wherever it can decide |
 | `agentic:` | An independent reviewer in a separate read-only context, with a rubric fixed in advance | What tools cannot judge |
-| `human: @login` | The named GitHub account, by its own comment on the issue | Intent, taste, risk acceptance |
+| `human: @login` | The named GitHub account, by its own comment on the issue; the Lead asks them directly, in its chat or on the issue | Intent, taste, risk acceptance |
 
 - `Consequence` is `required` or `advisory`; at least one gate is required. Each criterion/evaluator pair is unique.
 - Every required criterion of a repository-changing issue is provable **before** merge. A check that can only run

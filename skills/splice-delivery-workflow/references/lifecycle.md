@@ -162,17 +162,35 @@ Own edits, conflict resolutions or contract amendments need new proof of the aff
 CI, premerge and merge are workflow-owned gates, never task criteria: `validate` refuses a required gate that
 names them. Any check that can only run after merge belongs to a separate evidence-only issue.
 
+## Modes
+
+Every contract declares a Mode, `HITL` or `AFK`, with no default: `validate`, `approve` and `amend` refuse a
+missing or unknown Mode. A contract approved before Mode existed runs as `AFK`; it gains a Mode on its next
+amendment. Completed contracts are never changed.
+
+| Mode | For | How the Lead works |
+|---|---|---|
+| `HITL` | Defining work: Outcome `evidence` (research, discussion) or Spec relation `specifies` (spec work); Tier `high` when execution profiles are on | With the human in your own chat, in rounds. Take every design decision from them, never from your own answer or a sub-agent review. Decisions land in the output (the research report or the spec), not in issue comments. Pause toward the Assistant only for a contract change (scope, boundaries or Budget) |
+| `AFK` | Delivering defined work | Alone. Pause toward the Assistant only for budget, a tooling or environment failure you could not work around, a boundary conflict or a spec defect |
+
+Both modes report completion to the Assistant and take human gates directly, below.
+
 ## Pausing And Escalation
 
-- A contract problem, or a decision outside the contract: `pause --reason TEXT --next-actor ASSISTANT_LINK`, send the
+- Toward the Assistant (what your Mode allows): `pause --reason TEXT --next-actor ASSISTANT_LINK`, send the
   Assistant your question with context, options, your recommendation and your chat link, record it with
   `report --body FILE`, follow the `INPUT #N` rename and end your turn. Never block your chat on a question: the
   Assistant answers within authority the human delegated, or asks the human. Resume with
   `resume --contract REV --answer FILE` (the quoted answer and its source) once answered, or on the amended revision.
-- A human gate (`human: @login`): when its criterion is ready to judge, pause toward the Assistant with what @login
-  must decide; the Assistant asks them on the issue. Resume with their answer, and cite the link to @login's own
-  comment as that criterion's evidence: `proof` refuses anything else. A `specifies` contract's human gate waits
-  until every other required gate passes; the Assistant never answers it, even with delegated authority.
+- A human gate (`human: @login`), in either Mode: when its criterion is ready to judge (for `specifies`, once every
+  other required gate passes), `pause` and `report` as above (the recorded Assistant link is not a request to relay
+  the gate), then ask directly. If @login is the account your `gh` runs as, they are the human in your chat: ask
+  them here with the criteria, the exact commit, PR or artifact and the judgment needed, then post their answer as
+  a reply on the issue, quoting it and noting it came from this chat. Otherwise post the question on the issue,
+  mentioning @login, and end your turn; the Assistant tells you when their comment arrives. Resume with the answer
+  and cite the link to @login's own comment as that criterion's evidence: `proof` refuses anything else. Never post
+  an answer for anyone else. The Assistant never relays or answers a human gate, even with delegated authority. A
+  rejection means rework and a new review.
 - A spec defect, or a `fixes` contract whose behavior no approved requirement covers: pause; only an approved
   amendment (to `changes` with the spec delta) authorizes a spec change.
 - Budget reached (execution profiles): `pause --budget --completion PCT --remaining-credits N --reason TEXT

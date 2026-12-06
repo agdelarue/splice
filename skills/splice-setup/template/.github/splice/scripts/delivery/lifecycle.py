@@ -25,6 +25,7 @@ from delivery.contract import (
     ExecutionProfile,
     WorkContract,
     classification,
+    contract_mode,
     declared_outcome,
     declared_profile,
     declared_relation,
@@ -2338,6 +2339,14 @@ def _profile_validation(ctx: Context, contract: WorkContract, relation: str) -> 
     }
 
 
+def _mode(ctx: Context, contract: WorkContract, kind: Classification) -> str:
+    """The contract's required Mode, `HITL` or `AFK`, or the `invalid-contract` refusal."""
+    try:
+        return contract_mode(contract, kind.relation, ctx.settings.tiers)
+    except ContractError as error:
+        raise RefusalError("invalid-contract", str(error)) from error
+
+
 def _prior_classification(observed: Observed) -> dict[str, str] | None:
     """The Outcome and Spec relation the latest approval or approved amendment recorded."""
     for record in reversed(observed.records):
@@ -2367,7 +2376,7 @@ def _checked_contract(ctx: Context, text: str) -> tuple[WorkContract, dict[str, 
     if workflow:
         raise RefusalError("invalid-contract", f"Required criteria assign workflow-owned gates: {', '.join(workflow)}")
     kind = _classified(ctx, contract)
-    validation = {"revision": contract.revision, "classification": kind.summary}
+    validation = {"revision": contract.revision, "classification": kind.summary, "mode": _mode(ctx, contract, kind)}
     profile = _profile_validation(ctx, contract, kind.relation)
     return contract, {**validation, **({"profile": profile} if profile is not None else {})}, kind
 
@@ -2606,6 +2615,7 @@ def amend(ctx: Context, body: str, previous: str | None, approval: str | None) -
     if not (approval and approval.strip()):
         raise RefusalError("approval-missing", "Record the explicit approval source of the proposed digest")
     kind = _classified(ctx, new)
+    _mode(ctx, new, kind)
     _profile_validation(ctx, new, kind.relation)
     old_approval = observed.approved(observed.revision)
     data = new_record(

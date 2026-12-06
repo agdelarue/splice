@@ -18,7 +18,7 @@ Lead acts on its own; anything outside them comes back to you, so there is no se
 
 ## Sections
 
-These eight sections are required, under consistent `##` or `###` headings.
+These nine sections are required, under consistent `##` or `###` headings.
 
 | Section | Meaning |
 |---|---|
@@ -30,6 +30,7 @@ These eight sections are required, under consistent `##` or `###` headings.
 | Gates | One row per criterion/evaluator: six pipe-separated cells (below). |
 | References and dependencies | Governing documents, parent criteria, blockers with the reason for each, or explicit "none". Native relationships carry hierarchy and membership. |
 | PR target | Exactly the default branch for repository changes. Evidence-only work needs no PR. |
+| Mode | `HITL` or `AFK`, with no default ([below](#mode)). |
 
 ### Spec relation
 
@@ -51,9 +52,23 @@ and `fixes` may also name Spec references.
   Outcome or Spec relation is an amendment you approve: `approve` refuses it with `classification-change`.
 - A `fixes` Lead that finds the spec wrong or missing pauses; delivery continues after an approved amendment to
   `changes` with the spec delta.
-- The Factory Assistant never answers a `specifies` human gate itself, even with delegated authority.
+- The Factory Assistant never relays or answers a human gate, even with delegated authority.
 - The Lead checks the candidate against the contract with
   `python3 .github/splice/scripts/splice_specs.py --contract FILE` (see [Specs](specs.md#the-spec-check)).
+
+### Mode
+
+How much the work needs you. `validate`, `approve` and `amend` refuse a contract without one.
+
+| Mode | For | How it runs |
+|---|---|---|
+| `HITL` (human in the loop) | Defining work: research and discussion (Outcome `evidence`) or spec work (`specifies`). Tier `high` when execution profiles are on | You work with the Lead directly in its chat, in rounds. It takes every design decision from you, never from its own answer or a sub-agent review, and the decisions land in the output (the research report or the spec), not in issue comments |
+| `AFK` (away from keyboard) | Delivering defined work: `delivers`, `changes`, `fixes`, `no-spec` | The Lead works alone. It pauses toward the Assistant only for budget, a tooling or environment failure, a boundary conflict or a spec defect |
+
+In both modes the Lead asks you directly for its human gates and reports completion to the Assistant. The usual
+path: a `HITL` `specifies` contract shapes the spec with you; once it merges, the Assistant drafts the `AFK`
+`delivers` contracts for its requirements, and you approve them and say go. A contract approved before Mode existed
+runs as `AFK` and gains a Mode on its next amendment.
 
 ### Execution profile
 
@@ -125,11 +140,12 @@ Rules between them:
 Write the kind at the start of the Evaluator cell (`hard:`, `agentic:`, `human:`); the prefix makes the mix of gates
 visible at a glance. The checker requires `human: @login` for human gates and otherwise treats the prefix as text.
 
-**Human gates name a GitHub account**, never a role: `human: @alice`. When the Lead reaches one, it pauses; the
-Factory Assistant posts the question on the issue, mentioning @alice, so GitHub notifies her. The gate passes only
-when the proof links her own reply on the issue: `proof` refuses evidence that is not a comment by that account.
-When you are the named person and working with the Assistant, answer in its chat; it posts your answer as your
-comment (its `gh` runs as you). A role such as "product owner" is refused, because nothing could tell who that is.
+**Human gates name a GitHub account**, never a role: `human: @alice`. When the Lead reaches one, it pauses and asks
+directly. When you are the named person, it asks you in its own chat and posts your answer as your comment on the
+issue (its `gh` runs as you). For anyone else, it posts the question on the issue, mentioning @alice, so GitHub
+notifies her. The gate passes only when the proof links her own comment on the issue: `proof` refuses evidence that
+is not a comment by that account. The Factory Assistant never relays or answers a human gate. A role such as
+"product owner" is refused, because nothing could tell who that is.
 
 ### Required and advisory
 
@@ -224,6 +240,10 @@ Blocked by #41 (export service), a technical prerequisite.
 ### PR target
 
 main
+
+### Mode
+
+AFK
 ```
 
 This contract mixes all three kinds: hard gates prove the specified behavior, an agentic gate judges clarity, and a
@@ -237,8 +257,9 @@ human gate owns the naming decision.
 | AC-2 | required | agentic: completeness rubric | features vs the agreed scope | every behavior one requirement with a scenario | verdict comment |
 | AC-3 | required | human: @bob | docs/product-specs/reports/export.md#csv-export | approved as current desired state | approval comment link |
 
-A spec contract uses Spec relation `specifies`, naming `docs/product-specs/reports/export.md#csv-export` in Spec
-references: its human gate names that reference.
+A spec contract uses Spec relation `specifies` and Mode `HITL`, naming
+`docs/product-specs/reports/export.md#csv-export` in Spec references: its human gate names that reference. Its
+Lead writes the spec with @bob in its chat, in rounds.
 
 ### Investigation, no repository change
 
@@ -249,7 +270,8 @@ references: its human gate names that reference.
 | AC-3 | advisory | human: @bob | proposed fix options | preferred option chosen | comment link |
 
 With Outcome `evidence` and Spec relation `none` (the Questions to answer state what the investigation settles),
-this closes with `lead.py complete`: criterion-level evidence and a verdict on the issue, no PR.
+this closes with `lead.py complete`: criterion-level evidence and a verdict on the issue, no PR. Its Mode is `AFK`
+when the Lead can settle it alone, `HITL` when it is a discussion to have with you.
 
 ### Research
 

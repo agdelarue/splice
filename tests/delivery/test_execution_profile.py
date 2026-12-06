@@ -377,3 +377,50 @@ def test_lead_cli_reads_the_named_session_log_and_records_a_budget_pause(
         "completion_pct": 40.0,
         "remaining_credits": 60.0,
     }
+
+
+# Mode ----------------------------------------------------------------------------------------------------------
+
+SPECIFIES = (("Spec relation", "specifies"), ("Spec references", "docs/product-specs/reports.md#reporting"))
+SPEC_GATE = "AC-1 | required | human: @alice | docs/product-specs/reports.md#reporting | approved | comment link"
+
+
+@pytest.mark.parametrize(("mode", "reason"), [(None, "needs a Mode"), ("hitl", "Unknown Mode 'hitl'")])
+def test_validate_and_approve_refuse_a_missing_or_unknown_mode(world: World, mode: str | None, reason: str) -> None:
+    issue = world.issue(contract_body(mode=mode))
+    refused = world.assistant("validate", issue, None)
+    assert refused["refusal"]["code"] == "invalid-contract" and reason in refused["refusal"]["reason"]
+    revision = lifecycle.revision(world.gh.issues[issue].body)
+    approved = world.assistant("approve", issue, revision, "agent-host-session://h", "human", None)
+    assert approved["refusal"]["code"] == "invalid-contract"
+
+
+@pytest.mark.parametrize(
+    ("outcome", "typed", "gates"),
+    [("evidence", None, None), ("pull-request", SPECIFIES, SPEC_GATE)],
+)
+def test_hitl_defines_work_research_or_specs(
+    world: World, outcome: str, typed: tuple[tuple[str, str], ...] | None, gates: str | None
+) -> None:
+    body = contract_body(outcome=outcome, typed=typed, mode="HITL", **({"gates": gates} if gates else {}))
+    outcome_ = validated(world, body)
+    assert outcome_["ok"], outcome_
+    assert outcome_["validation"]["mode"] == "HITL"
+
+
+@pytest.mark.parametrize("relation", ["delivers", "changes", "fixes", "no-spec"])
+def test_hitl_refuses_code_delivery(relation: str) -> None:
+    from delivery.contract import ContractError, contract_mode, validate_contract
+    from delivery_world import DEFAULT_BRANCH
+
+    body = contract_body(typed=(("Spec relation", relation),), mode="HITL")
+    with pytest.raises(ContractError, match="Mode HITL needs Outcome evidence or Spec relation specifies"):
+        contract_mode(validate_contract(body, DEFAULT_BRANCH), relation)
+
+
+def test_a_profiled_hitl_contract_needs_tier_high(profiled: World) -> None:
+    medium = validated(profiled, contract_body(outcome="evidence", profile=PROFILE, mode="HITL"))
+    assert medium["refusal"]["code"] == "invalid-contract"
+    assert "Mode HITL needs Tier high" in medium["refusal"]["reason"]
+    high = profile("high", "example-model-high", "500")
+    assert validated(profiled, contract_body(outcome="evidence", profile=high, mode="HITL"))["ok"]

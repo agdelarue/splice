@@ -128,7 +128,7 @@ def test_native_and_programmatic_heading_formats_match(heading: str) -> None:
 
 def test_canonical_fields_match_native_issue_form() -> None:
     """The form carries every contract field, required, with the optional Spec relation payload after the Spec
-    relation and the optional execution profile fields after PR target."""
+    relation, then the required Mode and the optional execution profile fields after PR target."""
     text = (TEMPLATE / ".github/ISSUE_TEMPLATE/work.yml").read_text()
     keys = [key for key, _label in delivery.CONTRACT_FIELDS]
     relation, split = keys.index("spec_relation") + 1, keys.index("pr_target") + 1
@@ -136,17 +136,19 @@ def test_canonical_fields_match_native_issue_form() -> None:
         *delivery.CONTRACT_FIELDS[:relation],
         *delivery.PAYLOAD_FIELDS,
         *delivery.CONTRACT_FIELDS[relation:split],
+        delivery.MODE_FIELD,
         *delivery.PROFILE_FIELDS,
         *delivery.CONTRACT_FIELDS[split:],
     )
     assert tuple(re.findall(r"^    id: (.+)$", text, re.MULTILINE)) == tuple(key for key, _label in fields)
     assert tuple(re.findall(r"^      label: (.+)$", text, re.MULTILINE)) == tuple(label for _key, label in fields)
-    assert text.count("required: true") == len(delivery.CONTRACT_FIELDS)
+    assert text.count("required: true") == len(delivery.CONTRACT_FIELDS) + 1
 
     def options(key: str) -> list[str]:
         return re.findall(r"^        - (.+)$", text.split(f"id: {key}\n", 1)[1].split("- type:", 1)[0], re.MULTILINE)
 
     assert options("outcome") == list(delivery.OUTCOMES)
+    assert options("mode") == list(delivery.MODES)
     assert options("spec_relation") == list(dict.fromkeys(r for rs in delivery.RELATIONS.values() for r in rs))
     assert options("no_spec_reason") == list(delivery.NO_SPEC_REASONS)
 

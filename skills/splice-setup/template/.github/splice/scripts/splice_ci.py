@@ -20,6 +20,7 @@ from urllib.parse import quote
 from delivery.contract import (
     ContractError,
     classification,
+    contract_mode,
     execution_profile,
     post_merge_criteria,
     tiers,
@@ -814,6 +815,7 @@ def validate_failure_contract(body: str, ci: CiConfig) -> None:
         contract = validate_contract(body, ci.default_branch)
         kind = classification(contract)
         known = tiers(ci.execution_profiles)
+        contract_mode(contract, kind.relation, known)
         if known is not None:
             execution_profile(contract, known, kind.relation)
     except (ContractError, ValueError) as error:

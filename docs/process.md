@@ -170,9 +170,14 @@ flowchart LR
     R --> W
 ```
 
+What reaches you, and where, depends on the contract's [Mode](work-contract.md#mode). A `HITL` Lead defines the
+work with you directly in its own chat, in rounds, and pauses toward the Assistant only for a contract change. An
+`AFK` Lead works alone and pauses only for budget, a tooling or environment failure, a boundary conflict or a spec
+defect. In both, the Lead asks the named person directly for a human gate; the Assistant never relays or answers it.
+
 `pause` moves the issue to **Needs input**; the Lead sends the Assistant its question with context, options and a
-recommendation, records it with `report --body FILE`, and the chat is renamed `INPUT #N <title>`. Every question
-reaches you through one front door, the Assistant:
+recommendation, records it with `report --body FILE`, and the chat is renamed `INPUT #N <title>`. Those questions
+reach you through one front door, the Assistant:
 
 - **Within authority you delegated** for that scope (for example "you decide technical choices inside contracts under
   #40"), the Assistant answers itself, citing your delegation, and tells you what it decided.

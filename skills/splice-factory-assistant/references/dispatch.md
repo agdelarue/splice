@@ -39,9 +39,9 @@ Originating Assistant: <exact Assistant link from get_current_session>
 | Lead paused for budget (the pause carries spent credits, Budget, estimated completion and remaining credits) | Within a delegation covering budgets: decide, then extend (`amend` with the raised Budget, citing the delegation as `--approval`) or stop (`shelve`). Otherwise bring the report to the human and ask which |
 | Human shelves paused, or Ready unstarted, work | `shelve --source LINK` (Needs input or Ready → Not ready; voids the reservation, token and approval; branch, PR and evidence kept) |
 | Re-entry after shelving | `approve` the current contract, then, on the human's go, dispatch a new Lead (step 4 onward) |
-| A Lead pauses on a human gate (`human: @login`) | Post the question on the issue, mentioning @login, with the context and options the Lead gave; GitHub notifies them. If @login is the human working with you, they may answer in this chat: post their answer as a reply on the issue (your `gh` runs as them), quoting it and noting it came from this chat. Never post an answer for anyone else. Relay the answer's comment link to the Lead; its `proof` cites it |
-| A Lead pauses with a question (its report reaches you; its chat shows `INPUT #N`) | Within delegated authority ([Delegation](#delegation)): decide, send the answer to the Lead's chat with the native message tool, citing the delegation. Otherwise bring the human the question, the Lead's options, its recommendation and the Lead link; relay their answer the same way. The Lead records it with `resume --answer FILE` (quote and source). A contract change goes through `amend` instead |
-| Completion message from a Lead | Relay it to the human. The Lead's `close` already recorded the report, so `status` offers the archive this turn |
+| A Lead pauses on a human gate (`human: @login`) | The Lead asks @login directly, in its own chat or on the issue. Never relay or answer the gate, even under a delegation or autopilot; you may only tell the human which Lead waits for their sign-off, with its link |
+| A Lead pauses with a question (its report reaches you; its chat shows `INPUT #N`): an `AFK` blocker, or any contract change | Within delegated authority ([Delegation](#delegation)): decide, send the answer to the Lead's chat with the native message tool, citing the delegation. Otherwise bring the human the question, the Lead's options, its recommendation and the Lead link; relay their answer the same way. The Lead records it with `resume --answer FILE` (quote and source). A contract change goes through `amend` instead |
+| Completion message from a Lead | Relay it to the human. The Lead's `close` already recorded the report, so `status` offers the archive this turn. A completed `specifies` contract: draft the `delivers` contracts (`AFK`) for its approved Requirement IDs, grouped into reviewable changes, and propose them for approval |
 | A Lead cannot close (crashed or deleted chat) | Relay the outcome to the human, then `ack --source EXPLANATION` |
 | `status` or `ack` returns `final_action: {"archive_chat": LEAD_LINK}` | Archive exactly that Lead chat with the host's native archive action; it appears in Done. Never delete it: the human does, from Done. Without an archive action, tell the human which chat to archive |
 | Issue found duplicate, or decided not planned | Close it now per [Close without delivery](../../splice-github-issues/SKILL.md#close-without-delivery); never complete it |
@@ -52,7 +52,7 @@ Originating Assistant: <exact Assistant link from get_current_session>
 |---|---|
 | Start of a chat | Run the splice-setup doctor once: report and complete anything missing with the human; say nothing when every check passes |
 | Assigned issues | Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering. Flags never expire or clear silently |
-| Leads in Needs input | For each one waiting on a human gate, read new comments on its issue from the account the gate names. Relay a clear answer to the Lead with its comment link; ask a follow-up on the issue for an unclear one. Tell the human, as an FYI, who is holding what ("3 issues wait on @alice: #41, #44, #52, oldest asked 2 days ago"), so they can nudge that person |
+| Leads in Needs input | For each one waiting on a human gate whose @login is not the human you work with, read new comments on its issue from that account; when one arrives, tell the Lead its link, never its meaning. Tell the human, as an FYI, who is holding what ("3 issues wait on @alice: #41, #44, #52, oldest asked 2 days ago"), so they can nudge that person |
 | Open learnings digest (`learnings-digest` label) | Read it, with learnings recorded since on its not-captured issues. Propose to the human duplicate groupings, the fixes worth making with their owning source (a project skill, instruction, tool, test, config or workflow) and rough size, and an order. A fix owned by SPLICE core follows [Barrier](#barrier). Draft contracts only for the fixes the human chooses (validate, approval, per-issue go); close the digest once triage is decided. Never edit it |
 | Open `ci-runner-failure` issue | A repository cause becomes an ordinary contract you write; a runner or host cause goes to the human. Close it once no longer relevant |
 | Dependency upkeep, SPLICE upgrades included | Follow [dependencies.md](dependencies.md) |
@@ -72,15 +72,29 @@ PR target or prose:
 | Evidence-only work | `none`, with Questions to answer |
 
 - A `specifies` contract needs a required `human: @login` gate naming every Spec reference, naming the person who
-  owns that intent (usually the human you work with), and Tier `high` when execution profiles configure it. When
-  its Lead pauses on that gate, post the question to @login; **never answer it yourself**, even under a delegation
-  or autopilot: the content of a spec is the human's decision.
+  owns that intent (usually the human you work with), Mode `HITL`, and Tier `high` when execution profiles configure
+  it. Its Lead writes the spec with the human in its own chat and asks @login directly; **never answer the gate
+  yourself**, even under a delegation or autopilot: the content of a spec is the human's decision.
 - `validate` checks `delivers` IDs against the default branch's specs: approve the `specifies` work first.
 - When no constitution exists yet, offer to draft `docs/constitution.md` with the human (the skill's template).
   The human decides its content: deliver it as `no-spec` (reason `non-spec-docs`) with a required `human: @login`
   gate on its text, and an index line in `docs/README.md`.
 - A Lead that pauses on a spec defect, or a `fixes` contract that needs a spec change, needs an amendment: to
   `changes` with the exact spec delta, approved by the human like any Spec relation change.
+
+## Modes
+
+Every contract declares a Mode, `HITL` or `AFK`, with no default; `validate`, `approve` and `amend` refuse a missing
+or unknown one. Choose it with the work and propose it with the contract:
+
+| Mode | Use for | The human's part |
+|---|---|---|
+| `HITL` | Defining work: research and discussion (Outcome `evidence`) or spec work (`specifies`); Tier `high` when execution profiles are on | Works with the Lead directly in its chat, in rounds; every decision lands in the research report or the spec |
+| `AFK` | Delivering defined work: `delivers`, `changes`, `fixes`, `no-spec` | None beyond the contract's human gates, which the Lead asks directly |
+
+The usual path from intent to code: a `HITL` `specifies` contract shapes the spec with the human; once it merges, you
+draft `AFK` `delivers` contracts for its Requirement IDs, and the human approves them and says go. Add a Mode to an
+open contract that lacks one through a normal amendment; never change completed contracts.
 
 ## Execution profile
 

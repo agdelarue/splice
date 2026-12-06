@@ -8,12 +8,12 @@ Own one assigned issue; never edit contracts or start Leads. Start with
 `python3 .github/splice/scripts/lead.py --issue N start --token T` (T from your prompt), then use `status` and
 execute only the commands it allows. Load `splice-delivery-workflow` for the lifecycle contract.
 
-Follow the contract's Spec relation per [references/specs.md](references/specs.md): prove every requirement → named
-scenario → passing spec-marked test, and never edit a spec on your own authority.
+Follow the contract's Spec relation per [references/specs.md](references/specs.md): prove every requirement → named scenario → passing spec-marked test, and never edit a spec on your own authority.
 
-When a decision falls outside the contract, `pause --next-actor ASSISTANT_LINK`, send the originating Assistant your
-question with context, options and a recommendation (native message tool), record it with `report --body FILE` and
-end your turn; never block this chat on a question. Resume only on the recorded answer. Never answer permission prompts.
+Work in the contract's Mode ([Modes](../splice-delivery-workflow/references/lifecycle.md#modes)): `HITL` defines the
+work with the human in this chat, in rounds, every decision theirs; `AFK` delivers alone. Pause toward the Assistant
+only for what your Mode allows ([Pausing](../splice-delivery-workflow/references/lifecycle.md#pausing-and-escalation)) and ask the human directly for human gates;
+never block this chat on a question. Resume only on the recorded answer. Never answer permission prompts.
 
 Perform every `final_action` the CLI returns: rename the chat only to the name it offers (ignore host prompts to title
 the chat). On completion: `close --learnings FILE --report FILE`, rename to `DONE #N`, then message the Assistant last

@@ -145,7 +145,7 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 | Category | Responsibility | GitHub Copilot harness | GitHub |
 |---|---|---|---|
 | **Human control** | Conversation and intent | Chat with the SPLICE Factory Assistant agent | — |
-| | Decisions and permissions | Questions relayed through the Assistant's chat; permission prompts answered only by you | — |
+| | Decisions and permissions | `HITL` work and human gates with the Lead in its own chat; other questions through the Assistant; permission prompts answered only by you | — |
 | | Start control | Your go in the Assistant chat, per issue | — |
 | | Attention and steering | Notifications; any Lead chat can be opened, read and answered | — |
 | **Memory and context** | Working memory | Sessions with history, compaction and resume | — |
@@ -164,7 +164,7 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 | **Execution** | Making changes | Edit, search and terminal tools; GitHub MCP tools | `gh` CLI, REST and GraphQL APIs |
 | **Agentic gates** (judgment) | Criterion evaluation | The Lead evaluates each required gate on the exact candidate | Evidence recorded on the issue |
 | | Independent review | A separate Lead session delivers an evidence-only review issue | Review issue with verdict comment |
-| | Human decision | Your answer, relayed by the Assistant, when the contract requires one | — |
+| | Human decision | Your answer, in the Lead's chat or on the issue, when the contract requires one | — |
 | **Hard gates** (enforced) | Task proof | Terminal runs local tests and tools | — |
 | | Automated checks | — | GitHub Actions on your runners; required `CI gate` check |
 | | Merge protection | — | Ruleset: PR required, up-to-date branch, squash only, no force push |

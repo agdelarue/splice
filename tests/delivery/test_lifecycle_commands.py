@@ -1016,7 +1016,11 @@ def test_approve_and_amend_record_the_classification(world: World) -> None:
     typed = {"outcome": "pull-request", "relation": "no-spec"}
     assert world.gh.records(issue)[-1]["classification"] == typed
     validation = world.assistant("validate", issue, None)["validation"]
-    assert validation == {"revision": lifecycle.revision(world.gh.issues[issue].body), "classification": typed}
+    assert validation == {
+        "revision": lifecycle.revision(world.gh.issues[issue].body),
+        "classification": typed,
+        "mode": "AFK",
+    }
 
 
 def test_approve_refuses_an_outcome_changed_outside_amend(world: World) -> None:

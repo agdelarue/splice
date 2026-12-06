@@ -127,7 +127,9 @@ Every work contract declares an Outcome and a **Spec relation**, with that relat
 
 Specs are approved and merged before implementation (`specifies`, then `delivers`), unless a `changes` contract
 carries the approved delta. A spec found wrong or missing pauses the Lead; only an approved amendment changes it.
-The Factory Assistant never answers a `specifies` human gate itself.
+Spec work is `HITL`: you shape the spec with its Lead directly in its chat, and sign it off there. Once it merges,
+the Factory Assistant drafts the `AFK` `delivers` contracts for its requirements. The Assistant never answers a
+`specifies` human gate itself.
 
 ## Adopting specs
 

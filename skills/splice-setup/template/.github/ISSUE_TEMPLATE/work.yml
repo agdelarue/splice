@@ -161,6 +161,20 @@ body:
       value: {{DEFAULT_BRANCH}}
     validations:
       required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      description: |
+        HITL: define work with the human in the Lead's chat, in rounds; only for Outcome evidence (research) or Spec
+        relation specifies (spec work), and Tier high when execution profiles are configured. Decisions land in the
+        research report or the spec, not in issue comments.
+        AFK: deliver defined work alone; the Lead asks the human directly only for human gates.
+      options:
+        - HITL
+        - AFK
+    validations:
+      required: true
   - type: input
     id: tier
     attributes:

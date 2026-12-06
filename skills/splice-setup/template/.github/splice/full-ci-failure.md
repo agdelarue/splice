@@ -61,4 +61,8 @@ AC-3 | required | Review | Pull request body | Classification, culprit, fix head
 
 {default_branch}
 
+### Mode
+
+AFK
+
 {execution_profile}

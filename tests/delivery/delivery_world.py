@@ -59,9 +59,11 @@ def contract_body(
     outcome: str = "pull-request",
     profile: tuple[tuple[str, str], ...] = (),
     typed: tuple[tuple[str, str], ...] | None = None,
+    mode: str | None = "AFK",
 ) -> str:
-    """A contract body; `typed` replaces the Spec relation and its payload (by default `no-spec` with reason
-    `refactor` for a pull-request Outcome, `none` with a question for an evidence Outcome)."""
+    """A contract body (`mode` None omits the Mode); `typed` replaces the Spec relation and its payload (by
+    default `no-spec` with reason `refactor` for a pull-request Outcome, `none` with a question for an evidence
+    Outcome)."""
     if typed is None:
         typed = (
             (("Spec relation", "none"), ("Questions to answer", "Does the synthetic fixture hold?"))
@@ -77,6 +79,7 @@ def contract_body(
         ("Gates", gates),
         ("PR target", DEFAULT_BRANCH),
         *profile,
+        *((("Mode", mode),) if mode is not None else ()),
         # Last, so tests that append text to the body change a free-text section.
         ("References and dependencies", "None."),
     )

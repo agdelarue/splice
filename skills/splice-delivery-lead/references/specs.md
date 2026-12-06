@@ -24,6 +24,7 @@ Spec relation and its payload (the `splice-github-issues` skill, Spec conformanc
   amendment authorizes correcting a spec in your PR; a `fixes` contract that needs a spec change is amended to
   `changes`.
 - Resolve or explicitly record drift in the area you touch; unaddressed drift blocks completion.
-- `specifies` human gate: once every other required gate passes, pause toward the Assistant with the criteria, the
-  exact commit or PR and the judgment the named person must make. Resume on their answer: a pass cites the link to
-  their own comment on the issue; a rejection means rework and a new review.
+- `specifies` work is `HITL`: write the spec with the human in your chat, in rounds, every decision theirs. Its human
+  gate comes once every other required gate passes: ask the named person directly
+  ([Pausing](../../splice-delivery-workflow/references/lifecycle.md#pausing-and-escalation)). A pass cites the link
+  to their own comment on the issue; a rejection means rework and a new review.

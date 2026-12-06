@@ -1035,9 +1035,9 @@ def assert_valid_contract(body: str, branch: str) -> None:
     labels = [label for _, label in contract.CONTRACT_FIELDS]
     labels.insert(labels.index("Spec relation") + 1, "No-spec reason")
     assert contract.classification(parsed).summary == {"outcome": "pull-request", "relation": "no-spec"}
-    if "Tier" in sections:
-        at = labels.index("PR target") + 1
-        labels[at:at] = [label for _, label in contract.PROFILE_FIELDS]
+    assert contract.contract_mode(parsed, "no-spec") == "AFK"
+    at = labels.index("PR target") + 1
+    labels[at:at] = ["Mode", *([label for _, label in contract.PROFILE_FIELDS] if "Tier" in sections else [])]
     assert list(sections) == labels
     assert all(sections.values())
     assert sections["PR target"] == branch

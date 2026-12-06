@@ -116,7 +116,8 @@ WORK_FORM = Path(".github/ISSUE_TEMPLATE/work.yml")
 
 def form_problems(text: str) -> list[str]:
     """What an existing work form lacks for this kit version; empty when it is compatible."""
-    return [] if re.search(r"(?m)^\s+id:\s*spec_relation\s*$", text) else ["the Spec relation and its payload fields"]
+    wanted = (("spec_relation", "the Spec relation and its payload fields"), ("mode", "the Mode field"))
+    return [label for field, label in wanted if not re.search(rf"(?m)^\s+id:\s*{field}\s*$", text)]
 
 
 def spec_index(text: str) -> bool:
@@ -362,8 +363,8 @@ def plan_files(target: Path, values: dict[str, str], *, profiles: dict[str, Any]
             notes.append(f"existing {shown.name} lacks {'; '.join(problems)}: copy them from the template")
         if state == "keep" and path == WORK_FORM and form_problems(current.read_text(encoding="utf-8")):
             notes.append(
-                "existing work.yml lacks the Spec relation and its payload fields, so contracts from it fail "
-                "validation: copy them from the template"
+                f"existing work.yml lacks {' and '.join(form_problems(current.read_text(encoding='utf-8')))}, so "
+                "contracts from it fail validation: copy them from the template"
             )
         if state == "keep" and path == SPEC_INDEXES[0] and not spec_index(current.read_text(encoding="utf-8")):
             notes.append(

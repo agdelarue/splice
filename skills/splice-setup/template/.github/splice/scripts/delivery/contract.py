@@ -31,6 +31,10 @@ PROFILE_FIELDS = (
     ("model", "Model"),
     ("budget", "Budget (AI credits)"),
 )
+# How the Lead works with the human: `HITL` defines work with them in the Lead's chat (research or spec work);
+# `AFK` delivers defined work alone. Required on validation, approval and amendment (`contract_mode`).
+MODE_FIELD = ("mode", "Mode")
+MODES = ("HITL", "AFK")
 # The Spec relation's payload fields: parsed when present; `classification` requires exactly the relation's payload.
 PAYLOAD_FIELDS = (
     ("requirement_ids", "Requirement IDs"),
@@ -174,7 +178,7 @@ def _meaningful(value: str) -> bool:
 
 def _sections(body: str) -> dict[str, str]:
     labels = {label: key for key, label in CONTRACT_FIELDS}
-    optional = {label: key for key, label in (*PROFILE_FIELDS, *PAYLOAD_FIELDS)}
+    optional = {label: key for key, label in (*PROFILE_FIELDS, MODE_FIELD, *PAYLOAD_FIELDS)}
     sections: dict[str, list[str]] = {}
     active: str | None = None
     level: int | None = None
@@ -314,6 +318,23 @@ def declared_outcome(contract: WorkContract | None) -> str | None:
 def declared_relation(contract: WorkContract | None) -> str | None:
     """The contract's Spec relation; None without a valid contract."""
     return None if contract is None else _enum(_typed(contract, "spec_relation"))
+
+
+def contract_mode(contract: WorkContract, relation: str | None, known: Mapping[str, Tier] | None = None) -> str:
+    """The required Mode, `HITL` or `AFK` with no default. `HITL` only defines work, Outcome `evidence` or Spec
+    relation `specifies`, and needs Tier high when execution profiles configure it."""
+    mode = _enum(_typed(contract, MODE_FIELD[0]))
+    if mode is None:
+        raise ContractError("The contract needs a Mode: HITL or AFK")
+    if mode not in MODES:
+        raise ContractError(f"Unknown Mode {mode!r}; use HITL or AFK")
+    if mode == "HITL":
+        if declared_outcome(contract) != "evidence" and relation != "specifies":
+            raise ContractError("Mode HITL needs Outcome evidence or Spec relation specifies")
+        tier = _enum(_typed(contract, "tier"))
+        if known is not None and SPECIFIES_TIER in known and tier != SPECIFIES_TIER:
+            raise ContractError(f"Mode HITL needs Tier {SPECIFIES_TIER}, not {tier}")
+    return mode
 
 
 @dataclass(frozen=True)

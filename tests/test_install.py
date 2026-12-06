@@ -591,3 +591,14 @@ def test_upgrade_flags_a_work_form_without_the_spec_relation_and_a_legacy_root_i
     assert checks["work-form"]["ok"] is False and "Spec relation" in str(checks["work-form"]["detail"])
     form.write_text((TEMPLATE / install.WORK_FORM).read_text())
     assert doctor_checks(repo, capsys, monkeypatch)["work-form"]["ok"] is True
+
+
+def test_doctor_flags_a_work_form_without_the_mode(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    form = repo / ".github/ISSUE_TEMPLATE/work.yml"
+    form.parent.mkdir(parents=True)
+    form.write_text((TEMPLATE / install.WORK_FORM).read_text().replace("id: mode", "id: style"))
+    run(repo, capsys, "--apply")
+    checks = doctor_checks(repo, capsys, monkeypatch)
+    assert checks["work-form"]["ok"] is False and "Mode" in str(checks["work-form"]["detail"])
