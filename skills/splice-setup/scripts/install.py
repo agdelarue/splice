@@ -45,6 +45,8 @@ SPEC_INDEXES = (
     Path("docs/product-specs/README.md"),
     Path("docs/technical-specs/README.md"),
 )
+# The research rules' root README, under the configured research root (`research`, written here as `research/`).
+RESEARCH_README = Path("research/README.md")
 # Managed files are replaced on every apply; seeded files are written only when absent.
 SEEDED = (
     KIT / "config.json",
@@ -55,17 +57,19 @@ SEEDED = (
     Path(".github/workflows/dependency-dashboard.yml"),
     Path(".github/renovate.json"),
     Path(".github/workflows/learnings-digest.yml"),
-    Path(".github/ISSUE_TEMPLATE/work.yml"),
+    Path(".github/ISSUE_TEMPLATE/contract.yml"),
     Path(".github/pull_request_template.md"),
     Path(".github/copilot/settings.json"),
     *SPEC_INDEXES,
+    RESEARCH_README,
 )
 # Managed files earlier kit versions installed and this version no longer ships; upgrades delete them.
 RETIRED: tuple[Path, ...] = ()
-# Seeded workflows earlier versions installed; they are yours, so upgrades only point them out.
+# Seeded files earlier versions installed; they are yours, so upgrades only point them out.
 SUPERSEDED = {
     Path(".github/workflows/nightly.yml"): ".github/workflows/preview-release.yml",
     Path(".github/workflows/release.yml"): ".github/workflows/preview-release-bless.yml",
+    Path(".github/ISSUE_TEMPLATE/work.yml"): ".github/ISSUE_TEMPLATE/contract.yml",
 }
 # Seeded workflows earlier kit versions installed under another name. On upgrade, while the earlier file exists, the
 # new one is not seeded (both copies would run); the earlier file stays configured until you rename it yourself.
@@ -111,13 +115,20 @@ def ci_problems(text: str) -> list[str]:
 
 
 SPEC_CHECK = "splice_specs.py"
-WORK_FORM = Path(".github/ISSUE_TEMPLATE/work.yml")
+CONTRACT_FORM = Path(".github/ISSUE_TEMPLATE/contract.yml")
+FORM_FIELDS = ("goal", "kind", "boundaries", "criteria", "references", "tier_budget")
 
 
 def form_problems(text: str) -> list[str]:
-    """What an existing work form lacks for this kit version; empty when it is compatible."""
-    wanted = (("spec_relation", "the Spec relation and its payload fields"), ("mode", "the Mode field"))
-    return [label for field, label in wanted if not re.search(rf"(?m)^\s+id:\s*{field}\s*$", text)]
+    """What an existing contract form lacks for this kit version; empty when it is compatible."""
+    missing = [field for field in FORM_FIELDS if not re.search(rf"(?m)^\s+id:\s*{field}\s*$", text)]
+    return [f"the fields {', '.join(missing)}"] if missing else []
+
+
+def research_root(target: Path) -> str | None:
+    """The research root: the existing config's `research`, else `research`; None when the rules are off."""
+    value = existing_config(target).get("research", "research")
+    return str(value).rstrip("/") if value else None
 
 
 def spec_index(text: str) -> bool:
@@ -347,9 +358,17 @@ def plan_files(target: Path, values: dict[str, str], *, profiles: dict[str, Any]
         actions.append({"path": str(path), "kind": "managed", "action": state, "content": content, "exec": executable})
     kept = kept_workflows(target)
     spec_root, _domain = spec_settings(target)
+    research = research_root(target)
     for path in SEEDED:
+        if path == RESEARCH_README and research is None:
+            continue
         content = link_workflows(path, render((TEMPLATE / path).read_text(encoding="utf-8"), values), target, kept)
-        shown = Path(spec_root) / path.relative_to("docs") if path in SPEC_INDEXES else kept.get(path, path)
+        if path in SPEC_INDEXES:
+            shown = Path(spec_root) / path.relative_to("docs")
+        elif path == RESEARCH_README:
+            shown = Path(str(research)) / "README.md"
+        else:
+            shown = kept.get(path, path)
         renamed = shown != path
         current = target / shown
         state = "keep" if current.exists() else "create"
@@ -361,9 +380,9 @@ def plan_files(target: Path, values: dict[str, str], *, profiles: dict[str, Any]
             problems = ci_problems(text) if path == PR_MERGE else full_problems(text)
         if problems:
             notes.append(f"existing {shown.name} lacks {'; '.join(problems)}: copy them from the template")
-        if state == "keep" and path == WORK_FORM and form_problems(current.read_text(encoding="utf-8")):
+        if state == "keep" and path == CONTRACT_FORM and form_problems(current.read_text(encoding="utf-8")):
             notes.append(
-                f"existing work.yml lacks {' and '.join(form_problems(current.read_text(encoding='utf-8')))}, so "
+                f"existing contract.yml lacks {'; '.join(form_problems(current.read_text(encoding='utf-8')))}, so "
                 "contracts from it fail validation: copy them from the template"
             )
         if state == "keep" and path == SPEC_INDEXES[0] and not spec_index(current.read_text(encoding="utf-8")):
@@ -406,7 +425,7 @@ def plan_files(target: Path, values: dict[str, str], *, profiles: dict[str, Any]
             actions.append({"path": str(path), "kind": "retired", "action": "remove", "content": ""})
     for path, successor in SUPERSEDED.items():
         if (target / path).exists():
-            note = f"superseded by {successor}; remove it once you have adopted the new workflow"
+            note = f"superseded by {successor}; remove it once you have adopted the new file"
             actions.append({"path": str(path), "kind": "seeded", "action": "keep", "content": "", "note": note})
     block = (TEMPLATE / "copilot-instructions.block.md").read_text(encoding="utf-8")
     current_text = (target / INSTRUCTIONS).read_text(encoding="utf-8") if (target / INSTRUCTIONS).exists() else ""
@@ -593,9 +612,9 @@ def doctor(target: Path) -> int:
     if not (ci.is_file() and SPEC_CHECK in ci.read_text(encoding="utf-8")):
         gaps.append(f"the Spec check job in {ci.relative_to(root)}")
     checks.append(("specs", not gaps, "indexes and Spec check present" if not gaps else f"missing {', '.join(gaps)}"))
-    form = root / WORK_FORM
+    form = root / CONTRACT_FORM
     problems = form_problems(form.read_text(encoding="utf-8")) if form.is_file() else ["the whole form"]
-    checks.append(("work-form", not problems, "compatible" if not problems else f"lacks {'; '.join(problems)}"))
+    checks.append(("contract-form", not problems, "compatible" if not problems else f"lacks {'; '.join(problems)}"))
     instructions = root / INSTRUCTIONS
     block = instructions.exists() and BLOCK_BEGIN in instructions.read_text(encoding="utf-8")
     checks.append(("instructions", block, "managed block present" if block else "block missing"))

@@ -14,14 +14,15 @@ from delivery.github import COMPLETED, LANES, UnavailableError
 from delivery_world import (
     ANSWER,
     ASSISTANT_LINK,
-    EVIDENCE,
+    DECIDE,
     LEARNING,
-    PROFILE,
+    LEGACY_PROFILE,
+    LEGACY_RESULTS,
     RESULTS,
     SESSION,
     Lead,
     World,
-    contract_body,
+    legacy_body,
 )
 
 if TYPE_CHECKING:
@@ -59,9 +60,16 @@ def closed_final_action(lead: Lead, value: dict[str, Any], summary: str = "Deliv
 
 
 def completed(world: World) -> Lead:
-    lead = world.lead(contract_body(outcome="evidence", profile=PROFILE) if world.gh.settings.tiers else EVIDENCE)
-    lead.prove()
-    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
+    """A completed no-PR contract: a hitl-decide, or with execution profiles a medium-tier evidence contract approved
+    in the legacy work form (usage does not depend on the contract form)."""
+    if world.gh.settings.tiers:
+        lead = world.lead(legacy_body(outcome="evidence", profile=LEGACY_PROFILE), legacy=True)
+        lead.prove(LEGACY_RESULTS)
+        assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
+        return lead
+    lead = world.lead(DECIDE)
+    record = lead.decide()
+    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)["ok"]
     return lead
 
 
@@ -80,7 +88,7 @@ def test_close_records_learnings_and_the_report_content_in_order_without_a_messa
     assert world.gh.fields == {}
     assert set(report["report"]) == {"event", "flag", "assistant", "content"} and "message" not in report["report"]
     assert report["report"]["flag"] == "completion-unreported" and report["report"]["assistant"] == ASSISTANT_LINK
-    assert report["report"]["content"]["criteria"] == RESULTS["criteria"]
+    assert report["report"]["content"]["criteria"] == acceptance.data["criteria"]
     assert report["report"]["content"]["summary"] == "All criteria pass."
     assert learnings["operation"] == report["operation"]
     again = lead.close([LEARNING], "All criteria pass.")
@@ -235,11 +243,11 @@ def test_the_completion_message_is_the_recorded_report_and_comes_after_the_renam
 
 
 def test_an_unreported_pause_is_reported_before_the_rename_and_the_completion_message(world: World) -> None:
-    lead = world.lead(EVIDENCE)
+    lead = world.lead(DECIDE)
     lead.run("pause", "question", ASSISTANT_LINK)
     lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body), {**ANSWER, "source": "human"})
-    lead.prove()
-    value = lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))
+    record = lead.decide()
+    value = lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)
     assert value["flags"] == ["pause-unreported", "completion-unreported"] and "close" in value["final_action"]
     value = lead.close()
     assert value["flags"] == ["pause-unreported"]

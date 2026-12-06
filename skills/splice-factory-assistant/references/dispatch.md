@@ -7,16 +7,16 @@ same command).
 | Step | Action | Writes |
 |---|---|---|
 | 1 | `validate` (optionally `--body FILE` for a candidate body) | Nothing: prints the result and the exact revision |
-| 2 | Obtain explicit human approval, or delegated approval within a scoped human delegation | None |
-| 3 | `approve --contract REV --source LINK [--authority delegated-assistant --delegation LINK]` (re-runs every validate check) | Approval checkpoint; lane Ready; `agent-ready` |
+| 2 | Obtain approval per [Approval](#approval) | None |
+| 3 | `approve --contract REV --source LINK --authority human\|assistant` (or `--authority delegated-assistant --delegation LINK`); it re-runs every validate check | Approval checkpoint; lane Ready; `agent-ready` |
 | 4 | Only after the human's explicit go for this issue in the current conversation ([Confirmation](#confirmation)): `dispatch --assistant ASSISTANT_LINK` | Reservation with this Assistant chat and a token digest; `agent-taken`. The result prints the token once |
-| 5 | Create one visible native Lead chat (`create_session` in the current session, `worktree: true`) with the prompt below, on the contract's Model when the repository configures execution profiles | None |
+| 5 | Create one visible native Lead chat (`create_session` in the current session, `worktree: true`) with the prompt below, on the contract Tier's model when the repository configures execution profiles | None |
 | 6 | `dispatch --lead LEAD_LINK` with the chat link the host returned | Lead-chat record that archiving targets; the Lead never waits for it |
 
-`REV` is the `contract` revision that `validate` reports. `LINK` is the exact chat message where the human
-approved. `ASSISTANT_LINK` is this chat's exact link from `get_current_session`; Leads report to it.
+`REV` is the `contract` revision that `validate` reports. `LINK` is the exact chat message where the human gave
+their go, or, for a contract you approve yourself, the acceptance it traces to. `ASSISTANT_LINK` is this chat's exact link from `get_current_session`; Leads report to it.
 
-The Lead's `start --token` binds its own fresh worktree to the issue, checks its model against the contract's (when
+The Lead's `start --token` binds its own fresh worktree to the issue, checks its model against the contract Tier's (when
 profiles are configured; `model-mismatch` otherwise) and moves the issue to Running. Parallel dispatches never
 collide: each Lead binds itself. If a Lead was never created, lost its token, or `dispatch` failed before printing
 one, dispatch again: the new token voids the earlier one.
@@ -35,13 +35,13 @@ Originating Assistant: <exact Assistant link from get_current_session>
 | Situation | Command |
 |---|---|
 | Human starts discussing a dispatched, about-to-dispatch or amending issue | Message its running Lead to pause, or hold the dispatch or amendment; ask the human and act only on their explicit confirmation |
-| Lead paused on a contract problem | `validate --body FILE`, approval of that digest, then `amend --body FILE --contract OLD --approval LINK` |
+| Lead paused on a contract problem | `validate --body FILE`, approval of that digest ([Approval](#approval)), then `amend --body FILE --contract OLD --approval LINK` |
 | Lead paused for budget (the pause carries spent credits, Budget, estimated completion and remaining credits) | Within a delegation covering budgets: decide, then extend (`amend` with the raised Budget, citing the delegation as `--approval`) or stop (`shelve`). Otherwise bring the report to the human and ask which |
 | Human shelves paused, or Ready unstarted, work | `shelve --source LINK` (Needs input or Ready → Not ready; voids the reservation, token and approval; branch, PR and evidence kept) |
 | Re-entry after shelving | `approve` the current contract, then, on the human's go, dispatch a new Lead (step 4 onward) |
-| A Lead pauses on a human gate (`human: @login`) | The Lead asks @login directly, in its own chat or on the issue. Never relay or answer the gate, even under a delegation or autopilot; you may only tell the human which Lead waits for their sign-off, with its link |
-| A Lead pauses with a question (its report reaches you; its chat shows `INPUT #N`): an `AFK` blocker, or any contract change | Within delegated authority ([Delegation](#delegation)): decide, send the answer to the Lead's chat with the native message tool, citing the delegation. Otherwise bring the human the question, the Lead's options, its recommendation and the Lead link; relay their answer the same way. The Lead records it with `resume --answer FILE` (quote and source). A contract change goes through `amend` instead |
-| Completion message from a Lead | Relay it to the human. The Lead's `close` already recorded the report, so `status` offers the archive this turn. A completed `specifies` contract: draft the `delivers` contracts (`AFK`) for its approved Requirement IDs, grouped into reviewable changes, and propose them for approval |
+| A Lead pauses on a human criterion (`human: @login`) | The Lead asks @login directly, in its own chat or on the issue. Never relay or answer the criterion, even under a delegation or autopilot; you may only tell the human which Lead waits for their sign-off, with its link |
+| A Lead pauses with a question (its report reaches you; its chat shows `INPUT #N`): an `afk-` blocker, or any contract change | Within delegated authority ([Delegation](#delegation)): decide, send the answer to the Lead's chat with the native message tool, citing the delegation. Otherwise bring the human the question, the Lead's options, its recommendation and the Lead link; relay their answer the same way. The Lead records it with `resume --answer FILE` (quote and source). A contract change goes through `amend` instead |
+| Completion message from a Lead | Relay it to the human. The Lead's `close` already recorded the report, so `status` offers the archive this turn. Draft the follow-on contracts: a completed `hitl-decide` leads to the `afk-spec` contract writing its decision record into the specs; a merged `afk-spec` leads to `afk-deliver` contracts for its approved requirement IDs, grouped into reviewable changes |
 | A Lead cannot close (crashed or deleted chat) | Relay the outcome to the human, then `ack --source EXPLANATION` |
 | `status` or `ack` returns `final_action: {"archive_chat": LEAD_LINK}` | Archive exactly that Lead chat with the host's native archive action; it appears in Done. Never delete it: the human does, from Done. Without an archive action, tell the human which chat to archive |
 | Issue found duplicate, or decided not planned | Close it now per [Close without delivery](../../splice-github-issues/SKILL.md#close-without-delivery); never complete it |
@@ -52,58 +52,65 @@ Originating Assistant: <exact Assistant link from get_current_session>
 |---|---|
 | Start of a chat | Run the splice-setup doctor once: report and complete anything missing with the human; say nothing when every check passes |
 | Assigned issues | Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering. Flags never expire or clear silently |
-| Leads in Needs input | For each one waiting on a human gate whose @login is not the human you work with, read new comments on its issue from that account; when one arrives, tell the Lead its link, never its meaning. Tell the human, as an FYI, who is holding what ("3 issues wait on @alice: #41, #44, #52, oldest asked 2 days ago"), so they can nudge that person |
+| Leads in Needs input | For each one waiting on a human criterion whose @login is not the human you work with, read new comments on its issue from that account; when one arrives, tell the Lead its link, never its meaning. Tell the human, as an FYI, who is holding what ("3 issues wait on @alice: #41, #44, #52, oldest asked 2 days ago"), so they can nudge that person |
 | Open learnings digest (`learnings-digest` label) | Read it, with learnings recorded since on its not-captured issues. Propose to the human duplicate groupings, the fixes worth making with their owning source (a project skill, instruction, tool, test, config or workflow) and rough size, and an order. A fix owned by SPLICE core follows [Barrier](#barrier). Draft contracts only for the fixes the human chooses (validate, approval, per-issue go); close the digest once triage is decided. Never edit it |
 | Open `ci-runner-failure` issue | A repository cause becomes an ordinary contract you write; a runner or host cause goes to the human. Close it once no longer relevant |
 | Dependency upkeep, SPLICE upgrades included | Follow [dependencies.md](dependencies.md) |
 
-## Specs
+## Approval
 
-Load the `splice-spec-authoring` skill before writing a contract that touches specified behavior, and pick the Spec
-relation from the work ([Spec conformance](../../splice-github-issues/SKILL.md#spec-conformance)), never from the
-PR target or prose:
+The human never writes a contract; you write every one.
 
-| The work | Spec relation |
+| Kind | Approval |
 |---|---|
-| New or changed behavior with no approved spec | `specifies` first (spec text only); after it merges, `delivers` with the approved Requirement IDs. Or one `changes` contract carrying the exact approved spec delta and every requirement ID in its features |
-| Building requirements already approved on the default branch | `delivers`, with a required `hard: spec-conformance` gate naming every ID |
-| A bug against behavior a spec already states | `fixes`, with Symptom and reproduction |
-| No specified behavior changes (refactor, tests, dependency, wording, other docs, CI repair, structure-only conversion) | `no-spec` with its reason |
-| Evidence-only work | `none`, with Questions to answer |
+| `afk-research`, `hitl-decide` | Show the human the one-screen [contract review card](contract-review-card.md) in chat and approve only on their go: `approve --contract REV --source LINK --authority human`. A requested change means fixing the contract, validating again and showing the card again |
+| `afk-spec`, `afk-deliver`, `afk-fix` | The contract traces to something the human already accepted (a decision record, approved requirements, a reproduced symptom): approve the contract yourself with `approve --contract REV --authority assistant --source LINK`, LINK being that traced acceptance. `approve` refuses `--authority assistant` for `afk-research` and `hitl-decide` (`approval-missing`) |
 
-- A `specifies` contract needs a required `human: @login` gate naming every Spec reference, naming the person who
-  owns that intent (usually the human you work with), Mode `HITL`, and Tier `high` when execution profiles configure
-  it. Its Lead writes the spec with the human in its own chat and asks @login directly; **never answer the gate
-  yourself**, even under a delegation or autopilot: the content of a spec is the human's decision.
-- `validate` checks `delivers` IDs against the default branch's specs: approve the `specifies` work first.
-- When no constitution exists yet, offer to draft `docs/constitution.md` with the human (the skill's template).
-  The human decides its content: deliver it as `no-spec` (reason `non-spec-docs`) with a required `human: @login`
-  gate on its text, and an index line in `docs/README.md`.
-- A Lead that pauses on a spec defect, or a `fixes` contract that needs a spec change, needs an amendment: to
-  `changes` with the exact spec delta, approved by the human like any Spec relation change.
+Anything needing a new decision becomes a `hitl-decide` first. Under a delegation covering contract changes
+([Delegation](#delegation)), approve with `--authority delegated-assistant --delegation LINK`. Approval never
+dispatches: each dispatch still needs the human's explicit go ([Confirmation](#confirmation)).
 
-## Modes
+## Kinds
 
-Every contract declares a Mode, `HITL` or `AFK`, with no default; `validate`, `approve` and `amend` refuse a missing
-or unknown one. Choose it with the work and propose it with the contract:
+Load the `splice-spec-authoring` skill before writing a contract that touches specified behavior, and pick the Kind
+from the work ([Kinds](../../splice-github-issues/SKILL.md#kinds)), never from prose:
 
-| Mode | Use for | The human's part |
-|---|---|---|
-| `HITL` | Defining work: research and discussion (Outcome `evidence`) or spec work (`specifies`); Tier `high` when execution profiles are on | Works with the Lead directly in its chat, in rounds; every decision lands in the research report or the spec |
-| `AFK` | Delivering defined work: `delivers`, `changes`, `fixes`, `no-spec` | None beyond the contract's human gates, which the Lead asks directly |
+| The work | Kind |
+|---|---|
+| Findings, mock variants, a prototype, measurements or a benchmark, without choosing between options | `afk-research` |
+| A decision with the human: what the product should do, or any new or changed behavior | `hitl-decide` (Tier `high` when execution profiles are on), then `afk-spec`, then `afk-deliver` |
+| Writing an accepted decision record (or code truth) into the specs | `afk-spec`, naming its source in References |
+| Building requirements approved or implemented on the default branch, or a change touching no specified behavior (refactor, tests, dependency, wording, other docs, structure-only conversion) | `afk-deliver` |
+| A bug or CI failure, with its reproduction | `afk-fix` |
 
-The usual path from intent to code: a `HITL` `specifies` contract shapes the spec with the human; once it merges, you
-draft `AFK` `delivers` contracts for its Requirement IDs, and the human approves them and says go. Add a Mode to an
-open contract that lacks one through a normal amendment; never change completed contracts.
+- The usual path: a `hitl-decide` contract shapes the what with the human; an `afk-spec` contract writes its
+  decision record into the specs; `afk-deliver` contracts build the approved requirement IDs. Draft the follow-on
+  contracts when one completes.
+- A `hitl-decide` contract needs a required `human: @login` criterion accepting the decision record, naming the
+  person who owns that intent (usually the human you work with). Its Lead decides with the human in its own chat and
+  asks @login directly; **never answer the criterion yourself**, even under a delegation or autopilot: what the
+  product does is the human's decision.
+- `validate` checks `afk-deliver` IDs against the default branch's specs: the `afk-spec` work merges first.
+- When no constitution exists yet, offer to draft `docs/constitution.md` with the human (the skill's template):
+  a `hitl-decide` on its content, then an `afk-spec` writing it, with an index line in `docs/README.md`.
+- An `afk-fix` that finds the spec wrong or missing pauses: file a `hitl-decide` contract the fix waits on (native
+  blocked-by). Any other pause on a spec defect needs a new decision too: a `hitl-decide` first.
+- A Kind change is an amendment the human approves. After a SPLICE upgrade to the contract form, rewrite every open
+  contract into the new form through a normal amendment; never change completed contracts.
+
+| Mode | The human's part |
+|---|---|
+| `hitl-` | Works with the Lead directly in its chat, one topic at a time; every decision lands in the decision record |
+| `afk-` | None beyond the contract's `human:` criteria, which the Lead asks directly |
 
 ## Execution profile
 
-Only when `.github/splice/config.json` sets `executionProfiles`. Every contract names a Tier, that Tier's Model
-and a Budget in AI credits; `validate`, `approve` and `amend` refuse a missing or mismatched profile. Propose the
-Tier and Budget with the contract for the human to approve: the Tier from the work's difficulty and stakes (the
-config's `use` text per tier), the Budget within the Tier's range from the item's estimated complexity and the
-recorded `usage` of comparable deliveries. Explain the Budget, and any value outside the range, in your message
-proposing the contract; keep that rationale out of the contract, where it would only distract the Lead. A separate
+Only when `.github/splice/config.json` sets `executionProfiles`. Every contract fills Tier and Budget as
+`<tier>, <AI credits>` (for example `medium, 600`); the model follows the Tier from the config. `validate`,
+`approve` and `amend` refuse a missing or invalid profile. Choose the Tier from the work's difficulty and stakes
+(the config's `use` text per tier) and the Budget within the Tier's range from the item's estimated complexity and
+the recorded `usage` of comparable deliveries. Explain the Budget, and any value outside the range, in the review
+card or your message; keep that rationale out of the contract, where it would only distract the Lead. A separate
 model session (naming model and effort) is a permission: write it in Boundaries.
 
 ## Delegation
@@ -134,7 +141,7 @@ layer only.
 | A learning or request needs | Action |
 |---|---|
 | A change to the project layer | An ordinary contract |
-| A change to SPLICE core | Never a local contract. Offer a project-layer adaptation if one fits without contradicting the core, and tell the human they can contribute the core change to SPLICE. Only when the human asks: an evidence-only contract that checks it against SPLICE's latest default branch and [constitution](https://github.com/agdelarue/splice/blob/main/docs/constitution.md), and files an issue on the SPLICE repository only if every gate passes |
+| A change to SPLICE core | Never a local contract. Offer a project-layer adaptation if one fits without contradicting the core, and tell the human they can contribute the core change to SPLICE. Only when the human asks: an `afk-research` contract that checks it against SPLICE's latest default branch and [constitution](https://github.com/agdelarue/splice/blob/main/docs/constitution.md), and files an issue on the SPLICE repository only if every criterion passes |
 | A newer SPLICE release | Treated as a dependency: see [dependencies.md](dependencies.md#splice-itself) |
 
 ## Confirmation

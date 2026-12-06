@@ -8,16 +8,19 @@ from __future__ import annotations
 
 import itertools
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
+from unittest.mock import patch
 
 from delivery import lifecycle, queue_step
+from delivery.contract import WorkContract, parse_contract
 from delivery.github import Settings, Worktree
 from delivery.queue_step import QueueStep, host_lock
 from delivery.usage import SessionUsage
 from delivery_fakes import (
     DEFAULT_BRANCH,
+    OWNER_LOGIN,
     FakeGitHub,
     FakeRepo,
     Objects,
@@ -31,7 +34,21 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
 
+# Legacy work-form gates, for contracts approved before the contract form.
 GATES = "AC-1 | required | Unit tests | fixtures | all pass | run link\nAC-2 | advisory | Review | diff | ok | note"
+# The default contract's criterion; its statement is the proof subject.
+SUBJECT = "Fixtures pass; no specified behavior changes"
+CRITERIA = (
+    f"| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n| AC-1 | {SUBJECT} | hard: unit tests | run link |"
+)
+DECISION = "The decision record is accepted"
+DECIDE_CRITERIA = (
+    "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
+    f"| AC-1 | {DECISION} | human: @{OWNER_LOGIN} | acceptance comment |"
+)
+BOUNDARIES = (
+    "**Decided:**\n- None\n\n**In scope:**\n- Synthetic fixtures only.\n\n**Out of scope:**\n- Everything else."
+)
 MODEL = "example-model-medium"
 # The execution profiles a profiled world configures; the default world has none.
 PROFILES = {
@@ -41,7 +58,10 @@ PROFILES = {
         "high": {"model": "example-model-high", "effort": "high", "budget": {"minimum": 250, "maximum": 3500}},
     }
 }
-PROFILE = (("Tier", "medium"), ("Model", MODEL), ("Budget (AI credits)", "500"))
+# A profiled contract's Tier and Budget; a hitl-decide needs Tier high.
+PROFILE = "medium, 500"
+HIGH = "high, 500"
+LEGACY_PROFILE = (("Tier", "medium"), ("Model", MODEL), ("Budget (AI credits)", "500"))
 SESSION = SessionUsage(
     model=MODEL,
     effort="medium",
@@ -54,6 +74,34 @@ SESSION = SessionUsage(
 
 
 def contract_body(
+    goal: str = "Synthetic delivery.",
+    kind: str = "afk-deliver",
+    criteria: str | None = None,
+    profile: str = "",
+    boundaries: str = BOUNDARIES,
+    references: str = "None.",
+) -> str:
+    """A contract-form body; `criteria` defaults to the Kind's required criterion (`hitl-decide`: the human accepting
+    the decision record; otherwise a hard criterion stating that no specified behavior changes)."""
+    if criteria is None:
+        criteria = DECIDE_CRITERIA if kind == "hitl-decide" else CRITERIA
+    sections = (
+        ("Goal", goal),
+        ("Kind", kind),
+        ("Boundaries", boundaries),
+        ("Acceptance criteria", criteria),
+        ("References", references),
+        *((("Tier and Budget", profile),) if profile else ()),
+    )
+    return "\n\n".join(f"### {label}\n{value}" for label, value in sections) + "\n"
+
+
+def legacy_validation(body: str, default_branch: str | None = None, **_: Any) -> WorkContract:
+    """What validation accepted before the contract form: the legacy work form."""
+    return parse_contract(body, default_branch)
+
+
+def legacy_body(
     work: str = "Synthetic delivery.",
     gates: str = GATES,
     outcome: str = "pull-request",
@@ -61,7 +109,8 @@ def contract_body(
     typed: tuple[tuple[str, str], ...] | None = None,
     mode: str | None = "AFK",
 ) -> str:
-    """A contract body (`mode` None omits the Mode); `typed` replaces the Spec relation and its payload (by
+    """A legacy work-form body (`mode` None omits the Mode), as contracts approved before the contract form carry;
+    `typed` replaces the Spec relation and its payload (by
     default `no-spec` with reason `refactor` for a pull-request Outcome, `none` with a question for an evidence
     Outcome)."""
     if typed is None:
@@ -86,9 +135,10 @@ def contract_body(
     return "\n\n".join(f"### {label}\n{value}" for label, value in sections) + "\n"
 
 
-# An evidence contract: it completes with its proof and produces no PR.
-EVIDENCE = contract_body(outcome="evidence")
-RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": "fixtures", "evidence": ["log://unit"]}]}
+# A hitl-decide contract: it completes with its decision record and produces no PR.
+DECIDE = contract_body(kind="hitl-decide")
+RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": ["log://unit"]}]}
+LEGACY_RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": "fixtures", "evidence": ["log://unit"]}]}
 ASSISTANT_LINK = "agent-host-session://assistant"
 ANSWER = {"quote": "Proceed with the own diff.", "source": ASSISTANT_LINK}
 APPROVAL = "agent-host-session://human/approval"
@@ -161,6 +211,19 @@ class Lead:
     def prove(self, results: dict[str, Any] | None = None) -> None:
         outcome = self.run("proof", results or RESULTS)
         assert outcome["ok"], outcome
+
+    def decide(self) -> str:
+        """A hitl-decide's work: post the decision record as the human (the Lead's gh runs as them), record proof
+        that the human accepted it, and return the record's link for `complete`."""
+        record = self.world.gh.comment(self.issue, "## Decision record\n\n1. Keep the fixture synthetic.\n").url
+        evidence = {"id": "AC-1", "verdict": "pass", "subject": DECISION, "evidence": [record]}
+        self.prove({"criteria": [evidence]})
+        return record
+
+    def complete(self) -> dict[str, Any]:
+        """Decide, then complete with the decision record."""
+        record = self.decide()
+        return self.run("complete", lifecycle.revision(self.world.gh.issues[self.issue].body), record)
 
     def deliver(self, **files: str) -> dict[str, Any]:
         """Implement, push, prove and queue."""
@@ -242,13 +305,16 @@ class World:
         return lifecycle.execute(ctx, command, lambda: functions[command](ctx, *args))
 
     def issue(self, body: str | None = None, **extra: Any) -> int:
-        default = contract_body(profile=PROFILE if self.gh.settings.tiers is not None else ())
+        default = contract_body(profile=PROFILE if self.gh.settings.tiers is not None else "")
         return self.gh.add_issue(f"Synthetic issue {self.gh.number + 1}", body or default, **extra)
 
-    def approve(self, issue: int) -> None:
+    def approve(self, issue: int, *, legacy: bool = False) -> None:
+        """Validate and approve the current body. `legacy`: approve a legacy work-form body as an earlier kit version
+        did, so it runs as a contract approved before the contract form."""
         revision = lifecycle.revision(self.gh.issues[issue].body)
-        assert self.assistant("validate", issue, None)["ok"]
-        assert self.assistant("approve", issue, revision, APPROVAL, "human", None)["ok"]
+        with patch.object(lifecycle, "validate_contract", legacy_validation) if legacy else nullcontext():
+            assert self.assistant("validate", issue, None)["ok"]
+            assert self.assistant("approve", issue, revision, APPROVAL, "human", None)["ok"]
 
     def dispatch(self, issue: int, branch: str | None = None, owner: str | None = None) -> Lead:
         """Reserve with a token, create the Lead in a fresh linked worktree and record its chat link."""
@@ -262,10 +328,10 @@ class World:
         self.gh.branches[repo.current_branch or ""] = repo.head
         return Lead(self, issue, repo, owner, reserved["token"])
 
-    def lead(self, body: str | None = None, **extra: Any) -> Lead:
-        """An approved, dispatched and started Lead."""
+    def lead(self, body: str | None = None, *, legacy: bool = False, **extra: Any) -> Lead:
+        """An approved, dispatched and started Lead (`legacy`: on a contract approved in the legacy work form)."""
         issue = self.issue(body, **extra)
-        self.approve(issue)
+        self.approve(issue, legacy=legacy)
         lead = self.dispatch(issue)
         started = lead.run("start")
         assert started["ok"], started

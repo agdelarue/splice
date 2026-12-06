@@ -14,7 +14,7 @@ The six lanes of the GitHub Project Status field are the lifecycle. PR existence
 | Running → Merging | `queue` | Lead |
 | Merging → Running | `release` | Queue step |
 | Merging → Completed | `merge` | Queue step |
-| Running → Completed | `complete` (evidence only) | Lead |
+| Running → Completed | `complete --decision-record URL` (`hitl-decide` only, no PR) | Lead |
 | Running → Needs input | `pause` | Lead |
 | Needs input → Running | `resume` | Same Lead |
 | Needs input or Ready (unstarted) → Not ready | `shelve` (voids reservation, token and approval) | Assistant |
@@ -36,7 +36,7 @@ their content (`report --body FILE`, `resume --answer FILE`); sending the native
 | Flag | Raised by | Cleared by |
 |---|---|---|
 | `pause-unreported` | A pause naming the recorded Assistant chat as next actor, including a pause request in Merging | Lead `report`, or a `resume --answer` |
-| `completion-unreported` | Acceptance by merge or evidence-only `complete` | Lead `close`, or Assistant `ack --source` when the Lead cannot close |
+| `completion-unreported` | Acceptance by merge or by a `hitl-decide` `complete` | Lead `close`, or Assistant `ack --source` when the Lead cannot close |
 
 Flags are reporting obligations, not lanes or errors; they never expire, change the queue or clear silently. The
 cleanup sweep keeps a completed issue's worktree until its `close` or `ack` is recorded (`closure-pending`).
@@ -91,8 +91,8 @@ workflow, timer or daemon runs the queue.
 Every CLI prints one JSON object: `schema`, `ok`, `command`, `issue`, `operation`, `state`, `phase`
 (`none`, `queued`, `ci`, `premerge`, `finalizing`), `changed`, `allowed_commands`, `evidence`, `refusal`,
 `queue_step`, and `flags`, `report_action` and `final_action` where they apply. `validate` adds `validation`: the
-revision, the `classification` (Outcome and Spec relation) and the profile. `status` adds `consistent`,
-`discrepancies` and `facts`; the Lead's `status` also gives `proof_template` (each gate's exact id and subject),
+revision, the `classification` (the Kind) and the profile. `status` adds `consistent`, `discrepancies` and `facts`; the Lead's `status`
+also gives `proof_template` (each criterion's exact id and subject),
 `local_proof` (advisory commands for the suites its diff selects, from `ci.localCommands`), the PR number and remote
 branch once queued, and `budget` when execution profiles are configured. Exit 0 = verified success, 2 = refusal,
 3 = partial or unavailable (`remaining` lists unfinished writes; retry the same command). Inconsistent state
@@ -104,25 +104,27 @@ allows only `status` and the identified retry.
 |---|---|
 | `illegal-transition` | The command is not legal from the observed lane |
 | `wrong-context` | Wrong checkout, worktree, branch binding or start token; `start` outside a fresh linked worktree |
-| `model-mismatch` | `start` runs on a session model other than the contract's Model, or cannot read it (execution profiles only) |
+| `model-mismatch` | `start` runs on a session model other than the contract Tier's model, or cannot read it (execution profiles only) |
 | `owner-conflict` | Another owner, reservation or binding exists |
 | `state-unavailable` | A read or write failed or is ambiguous; nothing is assumed |
 | `revision-mismatch` | The exact contract digest differs from the acknowledged or named revision |
-| `approval-missing` | No recorded human or delegated approval source for this digest or decision |
-| `invalid-contract` | The body fails contract validation (including the Spec relation's payload and gates, and `delivers` IDs not approved on the default branch), or a required gate is workflow-owned |
-| `classification-change` | `approve` refuses an Outcome or Spec relation that differs from the previously approved revision |
-| `evidence-outcome` | `queue` refuses an `evidence` contract; complete it with proof instead |
-| `post-merge-evidence` | A required criterion is provable only after merge |
+| `approval-missing` | No recorded approval source for this digest or decision, or `--authority assistant` on an `afk-research` or `hitl-decide` contract |
+| `invalid-contract` | The body fails contract validation (its sections, its Kind's required criterion, `afk-deliver` requirement IDs not approved or implemented on the default branch, or the old work form), or a criterion is workflow-owned |
+| `kind-change` | `approve` refuses a Kind that differs from the previously approved revision without an approved amendment |
+| `no-pr-kind` | `queue` refuses a `hitl-decide` contract; it completes with its decision record instead |
+| `evidence-outcome`, `classification-change` | The equivalents of `no-pr-kind` and `kind-change` for a contract still in the old work form |
+| `post-merge-evidence` | A criterion is provable only after merge |
 | `blocked-dependency` | An open prerequisite blocks the issue |
-| `invalid-plan` | Proof results name a criterion outside the Gates table, use a subject that differs from its Gates cell, or are malformed |
-| `fix-requirements-missing` | A `fixes` proof lacks `requirements`: distinct IDs approved or implemented on the default branch, each marked on a test the fix adds or changes |
+| `invalid-plan` | Proof results name a criterion outside the Acceptance criteria table, use a subject that differs from its Criterion text, or are malformed; or `complete --decision-record` on a contract that is not `hitl-decide` |
+| `fix-requirements-missing` | An `afk-fix` proof names neither restored requirement IDs (approved or implemented on the default branch, each marked on a test the fix adds or changes) nor `"no-behavior-change"`, or names `no-behavior-change` while its own diff changes spec text or a spec-marked test |
+| `decision-record-missing` | `complete` on a `hitl-decide` contract without a decision record: a comment on the issue cited as evidence by the passing `human:` criterion |
 | `dirty-worktree` | Uncommitted or unpushed changes |
 | `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue (a missing `Closes #N` is named) |
-| `proof-missing` | No current passing proof for every required criterion |
+| `proof-missing` | No current passing proof for every criterion |
 | `proof-stale` | Proof predates the contract revision, or the PR's own diff changed |
 | `reason-missing` | `pause` needs a reason and the accountable next actor |
 | `answer-missing` | `resume` needs `--answer FILE` with the quoted answer and its source |
-| `not-evidence-only` | A PR or own diff exists, or the Outcome is `pull-request`; repository changes merge through the queue |
+| `not-evidence-only` | `complete` on a contract that is not `hitl-decide`, or a PR or own diff exists; every `afk-` kind merges a PR through the queue |
 | `unresolved-wait` | An unsettled pause blocks the command |
 | `queue-active` | A queue entry, slot or PR run is still active |
 | `invalid-report` | The report body is empty, unreadable or malformed, or no Assistant destination was recorded |
@@ -146,53 +148,75 @@ subject.
 ## Proof
 
 `proof --results FILE` records each criterion's verdict (`pass`, `fail`, `inconclusive`) with evidence. Copy the
-`proof_template` from `status`: each `subject` must equal its Gates `Subject/inputs` cell verbatim, and `evidence`
+`proof_template` from `status`: each `subject` must equal its criterion's Criterion text verbatim, and `evidence`
 is a list of readable strings. Record any local-proof commands you ran with their pass and fail counts. Only
-current, readable passes for every required criterion allow `queue` or `complete`.
+current, readable passes for every criterion allow `queue` or `complete`.
 
 Specs: run `python3 .github/splice/scripts/splice_specs.py --contract FILE` on the exact issue body and cite it. A
-`hard: spec-conformance` gate passes when that check passes and every delivered requirement maps to a named
-scenario and a passing test marked with its ID. A `fixes` contract adds `requirements` to the results (the
-template lists it): the restored IDs, each marked on a regression test in the fix.
+`hard: spec-conformance` criterion passes when that check passes and every delivered requirement maps to a named
+scenario and a passing test marked with its ID. An `afk-fix` adds `requirements` to the results (the template lists
+it): the restored IDs, each marked on a regression test in the fix, or `"no-behavior-change"` for a fix of tests, CI
+or tooling, whose own diff then changes no spec text or spec-marked test.
 
 Proof binds to the acknowledged contract and the PR's own diff (proof base to own tip), not the default
 branch. Clean merges of the default branch keep it valid: the queue step merges and pushes, with no local re-test.
 Own edits, conflict resolutions or contract amendments need new proof of the affected criteria and a new `queue`.
 
-CI, premerge and merge are workflow-owned gates, never task criteria: `validate` refuses a required gate that
-names them. Any check that can only run after merge belongs to a separate evidence-only issue.
+Every criterion is required and provable before merge. CI, premerge and merge are workflow-owned, never criteria:
+`validate` refuses a criterion that names them. A check that can only run after merge belongs to a separate
+`afk-research` contract.
 
-## Modes
+## Kinds And Working Modes
 
-Every contract declares a Mode, `HITL` or `AFK`, with no default: `validate`, `approve` and `amend` refuse a
-missing or unknown Mode. A contract approved before Mode existed runs as `AFK`; it gains a Mode on its next
-amendment. Completed contracts are never changed.
+Every contract declares one Kind; its prefix is the working mode. `hitl-` (human in the loop) works with the human
+in your own chat; `afk-` (away from keyboard) works alone. A Kind change is an amendment the human approves
+(`approve` refuses it otherwise with `kind-change`).
 
-| Mode | For | How the Lead works |
+| Kind | Output | Required criterion |
 |---|---|---|
-| `HITL` | Defining work: Outcome `evidence` (research, discussion) or Spec relation `specifies` (spec work); Tier `high` when execution profiles are on | With the human in your own chat, in rounds. Take every design decision from them, never from your own answer or a sub-agent review. Decisions land in the output (the research report or the spec), not in issue comments. Pause toward the Assistant only for a contract change (scope, boundaries or Budget) |
-| `AFK` | Delivering defined work | Alone. Pause toward the Assistant only for budget, a tooling or environment failure you could not work around, a boundary conflict or a spec defect |
+| `afk-research` | One new folder `research/<date>-<slug>/` (report, mock variants, prototype, measurements, benchmark, deck) through a PR; it never chooses between options | One naming the folder |
+| `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `high` when execution profiles are on | One judged by `human: @login` accepting the decision record |
+| `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted decision record (or from code truth), through a PR; nothing outside the specs root | One judged by `agentic:` that the spec matches its source (named in References) |
+| `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter) |
+| `afk-fix` | A bug or CI fix with its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof you name the restored requirement IDs (results key `requirements`), or `"no-behavior-change"` for a fix of tests, CI or tooling |
 
-Both modes report completion to the Assistant and take human gates directly, below.
+| Mode | How you work |
+|---|---|
+| `hitl-` | In plain chat: a conversation, one topic at a time, each with your view and reason. Every decision comes from the human, never from your own answer or a sub-agent review; never reopen a Decided boundary unless the human does. Use question or user-input forms only for a very simple choice. Decisions land in the decision record, not in issue comments. Pause toward the Assistant only for a contract change (scope, boundaries or Budget) |
+| `afk-` | Alone. Pause toward the Assistant only for budget, a tooling or environment failure you could not work around, a boundary conflict or a spec defect |
+
+Both modes ask the person a `human:` criterion names directly (below) and report completion to the Assistant.
+`complete` is for `hitl-decide` only; every `afk-` kind merges a PR through the queue.
+
+**Decision record** (`hitl-decide`): one comment on the issue, never edited; a newer record supersedes it. It holds
+the topic and goal; numbered decisions (desired behavior, what not how, each with its reason); rejected options
+with reasons; what is not decided; the facts relied on, cited (research folders included); the specs it affects;
+and the earlier records it supersedes. Complete with `complete --contract REV --decision-record URL`: the URL must
+be a comment on the issue cited as evidence by the passing `human:` criterion, and the completion checkpoint freezes
+its full text. Research folders and decision records are dated inputs, never authority: only specs state desired
+behavior.
+
+Contracts approved in the old work form keep moving (`status`, `proof`, `queue`, `shelve`, `complete`); `validate`,
+`approve` and `amend` refuse that form, naming the contract form. Completed contracts are never changed.
 
 ## Pausing And Escalation
 
-- Toward the Assistant (what your Mode allows): `pause --reason TEXT --next-actor ASSISTANT_LINK`, send the
+- Toward the Assistant (what your mode allows): `pause --reason TEXT --next-actor ASSISTANT_LINK`, send the
   Assistant your question with context, options, your recommendation and your chat link, record it with
   `report --body FILE`, follow the `INPUT #N` rename and end your turn. Never block your chat on a question: the
   Assistant answers within authority the human delegated, or asks the human. Resume with
   `resume --contract REV --answer FILE` (the quoted answer and its source) once answered, or on the amended revision.
-- A human gate (`human: @login`), in either Mode: when its criterion is ready to judge (for `specifies`, once every
-  other required gate passes), `pause` and `report` as above (the recorded Assistant link is not a request to relay
-  the gate), then ask directly. If @login is the account your `gh` runs as, they are the human in your chat: ask
-  them here with the criteria, the exact commit, PR or artifact and the judgment needed, then post their answer as
-  a reply on the issue, quoting it and noting it came from this chat. Otherwise post the question on the issue,
-  mentioning @login, and end your turn; the Assistant tells you when their comment arrives. Resume with the answer
-  and cite the link to @login's own comment as that criterion's evidence: `proof` refuses anything else. Never post
-  an answer for anyone else. The Assistant never relays or answers a human gate, even with delegated authority. A
-  rejection means rework and a new review.
-- A spec defect, or a `fixes` contract whose behavior no approved requirement covers: pause; only an approved
-  amendment (to `changes` with the spec delta) authorizes a spec change.
+- A human criterion (`human: @login`), in either mode: asked last, once every other criterion passes. `pause` and
+  `report` as above (the recorded Assistant link is not a request to relay it), then ask directly. If @login is the
+  account your `gh` runs as, they are the human in your chat: ask them here with the criterion, the exact commit,
+  PR, artifact or decision record and the judgment needed, then post their answer as a reply on the issue, quoting
+  it and noting it came from this chat. Otherwise post the question on the issue, mentioning @login, and end your
+  turn; the Assistant tells you when their comment arrives. Resume with the answer and cite the link to @login's own
+  comment as that criterion's evidence: `proof` refuses anything else. Never post an answer for anyone else. The
+  Assistant never relays or answers a human criterion, even with delegated authority. A rejection means rework and
+  a new review.
+- A spec defect, or an `afk-fix` that finds the spec wrong or missing: pause; the Assistant files a `hitl-decide`
+  contract the fix waits on.
 - Budget reached (execution profiles): `pause --budget --completion PCT --remaining-credits N --reason TEXT
   --next-actor ASSISTANT_LINK` with your best estimates, then report it. Resume only on an amended Budget or the
   Assistant's answer. Unreadable usage stays null; never estimate spend.
@@ -201,8 +225,9 @@ Both modes report completion to the Assistant and take human gates directly, bel
 
 ## Execution Profile
 
-Active only when `config.json` sets `executionProfiles`. The contract's Tier fixes your Model; delegate only to
-sub-agents that inherit your model, unless the contract's Boundaries allow a separate model and effort.
+Active only when `config.json` sets `executionProfiles`. The contract's Tier and Budget section reads
+`<tier>, <AI credits>`; the Tier fixes your model from the config. Delegate only to sub-agents that inherit your
+model, unless the contract's Boundaries allow a separate model and effort.
 `status` reports `budget`: your cumulative AI credits from your session log, sub-agents included, against the
 Budget. `close` records a `usage` checkpoint (credits, model calls, active and elapsed minutes, rework cycles,
 budget pauses) and mirrors it to the Project's usage fields when they exist.

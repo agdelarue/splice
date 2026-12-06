@@ -1,4 +1,5 @@
-"""Typed contract classification: Outcome, Spec relation and payload, enforced by validate, approve, amend and proof."""
+"""Typed contract classification: the contract-form Kind, enforced by validate, approve, amend, proof, queue and
+complete; and the legacy Outcome, Spec relation and payload that contracts approved before the contract form keep."""
 
 from __future__ import annotations
 
@@ -7,9 +8,19 @@ from typing import TYPE_CHECKING
 import pytest
 
 from delivery import lifecycle
-from delivery.contract import ContractError, classification, execution_profile, tiers, validate_contract
+from delivery.contract import ContractError, classification, execution_profile, parse_contract, tiers
 from delivery_fakes import DEFAULT_BRANCH
-from delivery_world import ANSWER, APPROVAL, ASSISTANT_LINK, GATES, PROFILE, PROFILES, RESULTS, contract_body
+from delivery_world import (
+    APPROVAL,
+    GATES,
+    HIGH,
+    LEGACY_PROFILE,
+    LEGACY_RESULTS,
+    PROFILE,
+    PROFILES,
+    contract_body,
+    legacy_body,
+)
 from splice_specs import catalog
 from test_specs import PRODUCT, python_test, spec
 
@@ -34,11 +45,11 @@ def typed(outcome: str, relation: str, *, gates: str = GATES, **payload: str) ->
         "questions": "Questions to answer",
     }
     fields = (("Spec relation", relation), *((labels[key], value) for key, value in payload.items()))
-    return contract_body(gates=gates, outcome=outcome, typed=fields)
+    return legacy_body(gates=gates, outcome=outcome, typed=fields)
 
 
 def classify(text: str) -> object:
-    return classification(validate_contract(text, DEFAULT_BRANCH), catalog({PRODUCT: spec()}))
+    return classification(parse_contract(text, DEFAULT_BRANCH), catalog({PRODUCT: spec()}))
 
 
 VALID = {
@@ -86,13 +97,13 @@ def test_spec_delta_with_inner_code_blocks_uses_a_longer_outer_fence() -> None:
 def test_the_spec_relation_is_a_required_section(relation: str | None) -> None:
     fields = () if relation is None else (("Spec relation", relation),)
     with pytest.raises(ContractError, match="Spec relation"):
-        validate_contract(contract_body(typed=fields), DEFAULT_BRANCH)
+        parse_contract(legacy_body(typed=fields), DEFAULT_BRANCH)
 
 
 @pytest.mark.parametrize(("outcome", "relation"), [("evidence", "delivers"), ("pull-request", "none")])
 def test_relation_must_match_the_outcome(outcome: str, relation: str) -> None:
     with pytest.raises(ContractError, match="needs Spec relation"):
-        validate_contract(typed(outcome, relation, gates=CONFORMANCE, requirement_ids="RPT-EXAMPLE-1"), DEFAULT_BRANCH)
+        parse_contract(typed(outcome, relation, gates=CONFORMANCE, requirement_ids="RPT-EXAMPLE-1"), DEFAULT_BRANCH)
 
 
 def test_payload_fields_the_relation_must_leave_empty_are_refused() -> None:
@@ -104,7 +115,7 @@ def test_payload_fields_the_relation_must_leave_empty_are_refused() -> None:
 
 
 def test_delivers_ids_must_be_approved_on_the_default_branch_with_a_conformance_gate() -> None:
-    value = validate_contract(VALID["delivers"], DEFAULT_BRANCH)
+    value = parse_contract(VALID["delivers"], DEFAULT_BRANCH)
     with pytest.raises(ContractError, match="approved or implemented"):
         classification(value, catalog({PRODUCT: spec(status="proposed")}))
     with pytest.raises(ContractError, match="approved or implemented"):
@@ -132,7 +143,7 @@ def test_specifies_requires_a_required_human_gate_naming_every_reference() -> No
 def test_specifies_needs_tier_high_when_profiles_configure_it() -> None:
     known = tiers(PROFILES)
     assert known is not None
-    medium = validate_contract(contract_body(profile=PROFILE), DEFAULT_BRANCH)
+    medium = parse_contract(legacy_body(profile=LEGACY_PROFILE), DEFAULT_BRANCH)
     assert execution_profile(medium, known, "no-spec").tier == "medium"
     with pytest.raises(ContractError, match="needs Tier high"):
         execution_profile(medium, known, "specifies")
@@ -145,85 +156,128 @@ def test_structure_only_is_a_closed_no_spec_reason() -> None:
     assert (kind.relation, kind.no_spec_reason) == ("no-spec", "structure-only")
 
 
+HEADER = "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
+DELIVER = contract_body(
+    criteria=HEADER + "| AC-1 | RPT-EXAMPLE-1 holds | hard: spec-conformance RPT-EXAMPLE-1 | test output |"
+)
+FIX = "| AC-1 | A regression test fails before the fix and passes after | hard: tests/test_fix.py | test output |"
+FIX_SUBJECT = "A regression test fails before the fix and passes after"
+FIX_RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": FIX_SUBJECT, "evidence": ["log://fix"]}]}
+
+
 def test_validation_reads_the_default_branch_specs_and_never_candidate_specs(world: World) -> None:
-    issue = world.issue(VALID["delivers"])
+    issue = world.issue(DELIVER)
     refused = world.assistant("validate", issue, None)
     assert refused["refusal"]["code"] == "invalid-contract" and "default branch" in refused["refusal"]["reason"]
     world.gh.advance_main(**{PRODUCT: spec()})
     outcome = world.assistant("validate", issue, None)
     assert outcome["ok"], outcome
-    assert outcome["validation"]["classification"] == {"outcome": "pull-request", "relation": "delivers"}
+    assert outcome["validation"]["classification"] == {"kind": "afk-deliver"}
     world.gh.advance_main(**{PRODUCT: spec(rid="RPT-OTHER-1")})
     assert "on the default branch" in world.assistant("validate", issue, None)["refusal"]["reason"]
 
 
-FIXES = (("Spec relation", "fixes"), ("Symptom and reproduction", "Reports stop."))
-CHANGES = (("Spec relation", "changes"), ("Requirement IDs", "RPT-NEW-1"), ("Spec delta", DELTA))
+def test_validate_refuses_the_legacy_work_form(world: World) -> None:
+    refused = world.assistant("validate", world.issue(legacy_body()), None)
+    assert refused["refusal"]["code"] == "invalid-contract" and "contract form" in refused["refusal"]["reason"]
 
 
-def test_classification_change_is_refused_at_approve_unless_amended(world: World) -> None:
-    edited = world.issue(contract_body(typed=FIXES))
+def test_a_kind_change_is_refused_at_approve_unless_amended(world: World) -> None:
+    edited = world.issue(contract_body(kind="afk-fix", criteria=HEADER + FIX))
     world.approve(edited)
-    assert world.gh.records(edited)[-1]["classification"] == {"outcome": "pull-request", "relation": "fixes"}
+    assert world.gh.records(edited)[-1]["classification"] == {"kind": "afk-fix"}
     assert world.assistant("shelve", edited, "agent-host-session://human/shelve")["ok"]
-    world.gh.edit_body(edited, contract_body(typed=CHANGES))
+    world.gh.edit_body(edited, contract_body(kind="hitl-decide"))
     assert world.assistant("validate", edited, None)["ok"]
     digest = lifecycle.revision(world.gh.issues[edited].body)
     refused = world.assistant("approve", edited, digest, APPROVAL, "human", None)
-    assert refused["refusal"]["code"] == "classification-change"
+    assert refused["refusal"]["code"] == "kind-change"
 
-    amended = world.issue(contract_body(typed=FIXES))
+    amended = world.issue(contract_body(kind="afk-fix", criteria=HEADER + FIX))
     world.approve(amended)
     assert world.assistant("shelve", amended, "agent-host-session://human/shelve")["ok"]
     previous = lifecycle.revision(world.gh.issues[amended].body)
-    assert world.assistant("amend", amended, contract_body(typed=CHANGES), previous, APPROVAL)["ok"]
+    assert world.assistant("amend", amended, contract_body(kind="hitl-decide"), previous, APPROVAL)["ok"]
     digest = lifecycle.revision(world.gh.issues[amended].body)
     assert world.assistant("approve", amended, digest, APPROVAL, "human", None)["ok"]
 
 
-def test_fix_needing_a_spec_change_pauses_until_amended_to_changes(world: World) -> None:
-    lead = world.lead(contract_body(typed=FIXES))
-    paused = lead.run("pause", "No requirement covers the behavior; amend to changes", ASSISTANT_LINK)
-    assert paused["state"] == "Needs input"
-    previous = lifecycle.revision(world.gh.issues[lead.issue].body)
-    assert world.assistant("amend", lead.issue, contract_body(typed=CHANGES), previous, APPROVAL)["ok"]
-    assert world.gh.records(lead.issue)[-1]["classification"] == {"outcome": "pull-request", "relation": "changes"}
-    current = lifecycle.revision(world.gh.issues[lead.issue].body)
-    resumed = lead.run("resume", current, ANSWER)
-    assert resumed["ok"] and resumed["state"] == "Running"
+@pytest.mark.parametrize(("kind", "allowed"), [("afk-deliver", True), ("hitl-decide", False)])
+def test_the_assistant_approves_only_traced_kinds_itself(world: World, kind: str, allowed: bool) -> None:
+    issue = world.issue(contract_body(kind=kind))
+    digest = lifecycle.revision(world.gh.issues[issue].body)
+    outcome = world.assistant("approve", issue, digest, "https://example.test/decision", "assistant", None)
+    if allowed:
+        assert outcome["ok"], outcome
+        assert world.gh.records(issue)[-1]["approval"]["authority"] == "assistant"
+    else:
+        assert outcome["refusal"]["code"] == "approval-missing"
 
 
-def test_fixes_proof_names_restored_requirements_with_marked_regression_tests(world: World) -> None:
+def test_a_fix_proof_names_restored_requirements_with_marked_regression_tests(world: World) -> None:
     world.gh.advance_main(**{PRODUCT: spec()})
-    lead = world.lead(contract_body(typed=FIXES))
+    lead = world.lead(contract_body(kind="afk-fix", criteria=HEADER + FIX))
     assert lead.run("status")["proof_template"]["requirements"] == []
     lead.commit(**{"src/fix.py": "fixed = True\n"})
-    missing = lead.run("proof", RESULTS)
+    missing = lead.run("proof", FIX_RESULTS)
     assert missing["refusal"]["code"] == "fix-requirements-missing"
-    unmarked = lead.run("proof", {**RESULTS, "requirements": ["RPT-EXAMPLE-1"]})
+    assert "no-behavior-change" in missing["refusal"]["reason"]
+    unmarked = lead.run("proof", {**FIX_RESULTS, "requirements": ["RPT-EXAMPLE-1"]})
     assert "no regression test" in unmarked["refusal"]["reason"]
-    unknown = lead.run("proof", {**RESULTS, "requirements": ["RPT-UNKNOWN-1"]})
+    unknown = lead.run("proof", {**FIX_RESULTS, "requirements": ["RPT-UNKNOWN-1"]})
     assert "not an approved or implemented" in unknown["refusal"]["reason"]
     lead.commit(**{"tests/test_fix.py": python_test("RPT-EXAMPLE-1")})
-    assert lead.run("proof", {**RESULTS, "requirements": ["RPT-EXAMPLE-1"]})["ok"]
+    assert lead.run("proof", {**FIX_RESULTS, "requirements": ["RPT-EXAMPLE-1"]})["ok"]
     assert world.gh.records(lead.issue)[-1]["requirements"] == ["RPT-EXAMPLE-1"]
 
 
-def test_other_relations_record_no_restored_requirements(world: World) -> None:
+def test_a_tooling_fix_records_no_behavior_change_and_keeps_it(world: World) -> None:
+    world.gh.advance_main(**{PRODUCT: spec()})
+    lead = world.lead(contract_body(kind="afk-fix", criteria=HEADER + FIX))
+    lead.commit(**{"tests/test_flaky.py": "def test_stable() -> None:\n    assert True\n"})
+    assert lead.run("proof", {**FIX_RESULTS, "requirements": "no-behavior-change"})["ok"]
+    assert world.gh.records(lead.issue)[-1]["requirements"] == "no-behavior-change"
+    lead.commit(**{"tests/test_fix.py": python_test("RPT-EXAMPLE-1")})
+    refused = lead.run("proof", {**FIX_RESULTS, "requirements": "no-behavior-change"})
+    assert refused["refusal"]["code"] == "fix-requirements-missing" and "spec-marked" in refused["refusal"]["reason"]
+
+
+def test_other_kinds_record_no_restored_requirements(world: World) -> None:
     lead = world.lead()
     assert "requirements" not in lead.run("status")["proof_template"]
     lead.prove()
     assert "requirements" not in world.gh.records(lead.issue)[-1]
 
 
-def test_a_profiled_specifies_contract_needs_tier_high(profiled: World) -> None:
-    body = contract_body(
-        profile=PROFILE, gates=HUMAN, typed=(("Spec relation", "specifies"), ("Spec references", REFERENCE))
-    )
-    refused = profiled.assistant("validate", profiled.issue(body), None)
+def test_a_decide_contract_cannot_queue_a_pr(world: World) -> None:
+    lead = world.lead(contract_body(kind="hitl-decide"))
+    lead.decide()
+    assert lead.run("queue")["refusal"]["code"] == "no-pr-kind"
+
+
+def test_a_decide_contract_completes_with_the_frozen_decision_record(world: World) -> None:
+    lead = world.lead(contract_body(kind="hitl-decide"))
+    record = lead.decide()
+    revision = lifecycle.revision(world.gh.issues[lead.issue].body)
+    assert lead.run("complete", revision)["refusal"]["code"] == "decision-record-missing"
+    other = world.gh.comment(lead.issue, "An unrelated note.").url
+    assert lead.run("complete", revision, other)["refusal"]["code"] == "decision-record-missing"
+    done = lead.run("complete", revision, record)
+    assert done["ok"], done
+    acceptance = world.gh.records(lead.issue)[-1]
+    assert acceptance["decision_record"]["url"] == record
+    assert acceptance["decision_record"]["text"].startswith("## Decision record")
+
+
+def test_only_a_decide_contract_completes_with_a_decision_record(world: World) -> None:
+    lead = world.lead(legacy_body(outcome="evidence"), legacy=True)
+    lead.prove(LEGACY_RESULTS)
+    revision = lifecycle.revision(world.gh.issues[lead.issue].body)
+    assert lead.run("complete", revision, "https://example.test/c/1")["refusal"]["code"] == "invalid-plan"
+    assert lead.run("complete", revision)["ok"]
+
+
+def test_a_profiled_decide_contract_needs_tier_high(profiled: World) -> None:
+    refused = profiled.assistant("validate", profiled.issue(contract_body(kind="hitl-decide", profile=PROFILE)), None)
     assert refused["refusal"]["code"] == "invalid-contract" and "Tier high" in refused["refusal"]["reason"]
-    high = (("Tier", "high"), ("Model", "example-model-high"), ("Budget (AI credits)", "500"))
-    body = contract_body(
-        profile=high, gates=HUMAN, typed=(("Spec relation", "specifies"), ("Spec references", REFERENCE))
-    )
-    assert profiled.assistant("validate", profiled.issue(body), None)["ok"]
+    assert profiled.assistant("validate", profiled.issue(contract_body(kind="hitl-decide", profile=HIGH)), None)["ok"]

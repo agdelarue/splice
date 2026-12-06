@@ -10,7 +10,7 @@ SPLICE has two parts. You install the plugin; the SPLICE Factory Assistant insta
 
 | | Plugin | Repository kit |
 |---|---|---|
-| **What it is** | The factory's know-how: the SPLICE Factory Assistant agent, the `splice-*` skills that tell each role how to work, and the installer | The factory's machinery: the CLIs that enforce the lifecycle, the CI, release, learnings and dependency workflows, the work-contract form and the config |
+| **What it is** | The factory's know-how: the SPLICE Factory Assistant agent, the `splice-*` skills that tell each role how to work, and the installer | The factory's machinery: the CLIs that enforce the lifecycle, the CI, release, learnings and dependency workflows, the contract form, the research folder rules and the config |
 | **Where it lives** | In your Copilot install, once per person | In your repository under `.github/`, committed like any code |
 | **Used by** | Copilot, in your chats | Agents, people, the Git hook and GitHub Actions |
 | **Why there** | The same roles work across all your repositories | GitHub Actions only sees the repository, and everyone working in it must run the same CLI version |
@@ -69,7 +69,7 @@ a preview and changes nothing until you approve:
 
 | Step | What it does |
 |---|---|
-| Files | Writes the repository kit into `.github/` (see [layout](#repository-layout-after-install)). It asks which model to use for low, medium and high tiers, so each contract carries a model and a budget. |
+| Files | Writes the repository kit into `.github/` (see [layout](#repository-layout-after-install)). It asks which model to use for low, medium and high tiers, so each contract carries a tier and a budget. |
 | Labels | Creates the labels the process uses. |
 | Project | Creates a GitHub Project board with the six lanes. |
 | Ruleset | Protects the default branch: PR required, the `CI gate` check, squash merges, no force push. |
@@ -85,7 +85,8 @@ Commit the new files through a normal pull request. It is also the first run of 
 ## 4. Deliver your first change
 
 1. Ask the Assistant for something small and real. It writes the contract as a GitHub issue.
-2. Approve the contract, then say go.
+2. A research or decision contract: approve it on its review card. Other contracts trace to something you already
+   accepted, and the Assistant approves the contract itself. Then say go.
 3. A Delivery Lead opens in its own chat and worktree. It proves every criterion, and its PR goes through the
    single CI lane into `main`.
 4. Follow along on the Project board, or by chat name: `Lead #N` working, `INPUT #N` waiting on a decision,
@@ -125,7 +126,7 @@ Dashboard lists newer ones next to your other dependencies. You can also just as
 ## Uninstalling
 
 Uninstall the plugin from VS Code or the Copilot CLI. In the repository, remove `.github/splice/`, the SPLICE block in
-`.github/copilot-instructions.md`, `.github/copilot/settings.json` if unused, the work form and the workflows you
+`.github/copilot-instructions.md`, `.github/copilot/settings.json` if unused, the contract form, `research/README.md` and the workflows you
 no longer want. Delete the ruleset in repository settings, and remove `.git/hooks/post-checkout` (restoring
 `post-checkout.legacy` if present).
 
@@ -138,13 +139,13 @@ The Assistant runs these scripts from the plugin's `skills/splice-setup/scripts/
 
 | Step | Command | Options |
 |---|---|---|
-| Files | `install.py files` | `--execution-profiles low=MODEL,medium=MODEL,high=MODEL` (recommended): a tier, model and AI-credit [budget](work-contract.md#execution-profile) per contract. |
+| Files | `install.py files` | `--execution-profiles low=MODEL,medium=MODEL,high=MODEL` (recommended): a tier (which sets the model) and an AI-credit [budget](work-contract.md#execution-profile) per contract. |
 | Labels | `github_setup.py labels` | |
 | Project | `github_setup.py project` | `--number N` to reuse a Project, `--new` to force one. With execution profiles, also creates the usage fields. |
 | Ruleset | `github_setup.py ruleset` | Private repositories need a plan that supports rulesets. |
 | Alerts | `github_setup.py alerts` | |
 | Hook | `install.py git-hook` | Chains an existing `post-checkout` hook as `post-checkout.legacy`. |
-| Doctor | `install.py doctor` | Read-only. `kit-version` names which side is behind; `core-intact` flags local edits to SPLICE core; `specs` checks the spec indexes and the Spec check job. |
+| Doctor | `install.py doctor` | Read-only. `kit-version` names which side is behind; `core-intact` flags local edits to SPLICE core; `contract-form` flags a missing contract form; `specs` checks the spec indexes and the Spec check job. |
 
 The lifecycle CLIs act with your `gh` login; setup adds it to `delivery.trustedAuthors`. The SPLICE Factory
 Assistant uses the native session tools (`create_session`, `send_message`, `list_sessions`, `get_session_context`,
@@ -155,7 +156,7 @@ Assistant uses the native session tools (`create_session`, `send_message`, `list
 ```text
 .github/
   splice/                  # SPLICE core, except config.json
-    config.json            # yours: default branch, labels, trusted authors, Project, specs, CI suites, profiles
+    config.json            # yours: default branch, labels, trusted authors, Project, specs, research, CI suites, profiles
     VERSION, README.md     # the installed SPLICE release
     full-ci-failure.md     # the failure contract template
     scripts/               # assistant.py, lead.py, status.py, delivery/ engine,
@@ -169,12 +170,13 @@ Assistant uses the native session tools (`create_session`, `send_message`, `list
   workflows/learnings-digest.yml      # seeded: daily digest of closure learnings
   workflows/dependency-dashboard.yml  # seeded: daily report-only dashboard of upgrades, SPLICE included
   renovate.json                       # seeded: dashboard settings and SPLICE tracking
-  ISSUE_TEMPLATE/work.yml  # seeded: the work contract form
+  ISSUE_TEMPLATE/contract.yml # seeded: the contract form
   pull_request_template.md # seeded
   copilot/settings.json    # seeded: recommends the SPLICE plugin to collaborators
   copilot-instructions.md  # the SPLICE block only; the rest is yours
 docs/README.md, docs/product-specs/README.md, docs/technical-specs/README.md
                            # seeded when absent: the spec indexes (see Specs)
+research/README.md         # seeded when absent: the research folder rules
 ```
 
 Seeded files are written once and then belong to your project layer; upgrades never overwrite them, and the

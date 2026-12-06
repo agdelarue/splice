@@ -15,13 +15,15 @@ from delivery import lifecycle, usage
 from delivery_world import (
     ANSWER,
     ASSISTANT_LINK,
-    PROFILE,
+    LEGACY_PROFILE,
+    LEGACY_RESULTS,
     PROFILES,
     RESULTS,
     SESSION,
     Lead,
     World,
     contract_body,
+    legacy_body,
 )
 
 if TYPE_CHECKING:
@@ -31,11 +33,6 @@ if TYPE_CHECKING:
 pytest_plugins = ["delivery_fixtures"]
 
 
-def profile(tier: str | None, model: str | None, budget: str | None) -> tuple[tuple[str, str], ...]:
-    values = (("Tier", tier), ("Model", model), ("Budget (AI credits)", budget))
-    return tuple((label, value) for label, value in values if value is not None)
-
-
 def validated(world: World, body: str) -> dict[str, Any]:
     return world.assistant("validate", world.issue(body), None)
 
@@ -43,7 +40,7 @@ def validated(world: World, body: str) -> dict[str, Any]:
 @pytest.mark.parametrize("tier", ["low", "medium", "high"])
 def test_each_tier_validates_with_its_model_and_reports_the_profile(profiled: World, tier: str) -> None:
     model = PROFILES["tiers"][tier]["model"]
-    outcome = validated(profiled, contract_body(profile=profile(tier, model, "2,000")))
+    outcome = validated(profiled, contract_body(profile=f"{tier}, 2,000"))
     assert outcome["ok"], outcome
     span = PROFILES["tiers"][tier]["budget"]
     assert outcome["validation"]["profile"] == {"tier": tier, "model": model, "budget": 2000, "budget_range": span}
@@ -52,18 +49,15 @@ def test_each_tier_validates_with_its_model_and_reports_the_profile(profiled: Wo
 @pytest.mark.parametrize(
     ("declared", "reason"),
     [
-        (profile(None, "example-model-medium", "500"), "missing: Tier"),
-        (profile("medium", None, "500"), "missing: Model"),
-        (profile("medium", "example-model-medium", None), "missing: Budget (AI credits)"),
-        ((), "missing: Tier, Model, Budget (AI credits)"),
-        (profile("medium", "example-model-low", "500"), "Tier medium runs on example-model-medium"),
-        (profile("extreme", "example-model-medium", "500"), "Unknown Tier 'extreme'"),
-        (profile("medium", "example-model-medium", "0"), "positive whole number"),
-        (profile("medium", "example-model-medium", "lots"), "positive whole number"),
+        ("", "missing: Tier and Budget"),
+        ("medium", "must read `<tier>, <AI credits>`"),
+        ("extreme, 500", "Unknown Tier 'extreme'"),
+        ("medium, 0", "positive whole number"),
+        ("medium, lots", "positive whole number"),
     ],
 )
 def test_validate_approve_and_amend_refuse_a_missing_or_mismatched_profile(
-    profiled: World, declared: tuple[tuple[str, str], ...], reason: str
+    profiled: World, declared: str, reason: str
 ) -> None:
     world = profiled
     issue = world.issue(contract_body(profile=declared))
@@ -82,7 +76,7 @@ def test_validate_approve_and_amend_refuse_a_missing_or_mismatched_profile(
 
 def test_without_execution_profiles_no_profile_field_is_required_or_checked(world: World) -> None:
     assert world.gh.settings.tiers is None
-    for declared in ((), profile("unknown", "any-model", "lots")):
+    for declared in ("", "unknown, lots"):
         outcome = validated(world, contract_body(profile=declared))
         assert outcome["ok"] and "profile" not in outcome["validation"]
     lead = world.lead()
@@ -233,7 +227,7 @@ def test_an_amended_budget_resumes_the_lead_past_its_old_budget(profiled: World)
     estimate = {"completion_pct": 80, "remaining_credits": 150}
     assert lead.run("pause", "Budget reached", ASSISTANT_LINK, estimate)["ok"]
     previous = lifecycle.revision(world.gh.issues[lead.issue].body)
-    extended = contract_body(profile=(*PROFILE[:2], ("Budget (AI credits)", "800")))
+    extended = contract_body(profile="medium, 800")
     decision = ASSISTANT_LINK + "/extend-budget"
     assert world.assistant("amend", lead.issue, extended, previous, decision)["ok"]
     assert lead.run("resume", lifecycle.revision(extended), None)["ok"]
@@ -243,9 +237,14 @@ def test_an_amended_budget_resumes_the_lead_past_its_old_budget(profiled: World)
 # Usage record and Project mirror ------------------------------------------------------------------------
 
 
+# Usage does not depend on the contract form: these complete a medium-tier evidence contract approved in the legacy
+# work form, which keeps completing without a PR.
+EVIDENCE = legacy_body(outcome="evidence", profile=LEGACY_PROFILE)
+
+
 def completed(world: World) -> Lead:
-    lead = world.lead(contract_body(outcome="evidence", profile=PROFILE))
-    lead.prove()
+    lead = world.lead(EVIDENCE, legacy=True)
+    lead.prove(LEGACY_RESULTS)
     assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
     return lead
 
@@ -316,12 +315,12 @@ def test_an_interrupted_mirror_finishes_on_retry_without_a_second_record(profile
 
 def test_budget_pauses_and_rework_are_counted_in_the_usage_record(profiled: World) -> None:
     world = profiled
-    lead = world.lead(contract_body(outcome="evidence", profile=PROFILE))
+    lead = world.lead(EVIDENCE, legacy=True)
     world.session = replace(SESSION, credits_used=600.0)
     assert lead.run("pause", "Budget reached", ASSISTANT_LINK, {"completion_pct": 90, "remaining_credits": 50})["ok"]
     assert lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body), ANSWER)["ok"]
     world.session = SESSION
-    lead.prove()
+    lead.prove(LEGACY_RESULTS)
     assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
     assert lead.close()["ok"]
     data = usage_records(world, lead.issue)[0]["usage"]
@@ -331,7 +330,7 @@ def test_budget_pauses_and_rework_are_counted_in_the_usage_record(profiled: Worl
 def test_a_contract_without_a_profile_still_records_usage_before_the_report(profiled: World) -> None:
     world = profiled
     lead = completed(world)
-    world.gh.issues[lead.issue].body = contract_body(outcome="evidence")
+    world.gh.issues[lead.issue].body = legacy_body(outcome="evidence")
     assert lead.close()["ok"]
     data = usage_records(world, lead.issue)[0]["usage"]
     assert (data["tier"], data["budget_credits"]) == (None, None)
@@ -377,50 +376,3 @@ def test_lead_cli_reads_the_named_session_log_and_records_a_budget_pause(
         "completion_pct": 40.0,
         "remaining_credits": 60.0,
     }
-
-
-# Mode ----------------------------------------------------------------------------------------------------------
-
-SPECIFIES = (("Spec relation", "specifies"), ("Spec references", "docs/product-specs/reports.md#reporting"))
-SPEC_GATE = "AC-1 | required | human: @alice | docs/product-specs/reports.md#reporting | approved | comment link"
-
-
-@pytest.mark.parametrize(("mode", "reason"), [(None, "needs a Mode"), ("hitl", "Unknown Mode 'hitl'")])
-def test_validate_and_approve_refuse_a_missing_or_unknown_mode(world: World, mode: str | None, reason: str) -> None:
-    issue = world.issue(contract_body(mode=mode))
-    refused = world.assistant("validate", issue, None)
-    assert refused["refusal"]["code"] == "invalid-contract" and reason in refused["refusal"]["reason"]
-    revision = lifecycle.revision(world.gh.issues[issue].body)
-    approved = world.assistant("approve", issue, revision, "agent-host-session://h", "human", None)
-    assert approved["refusal"]["code"] == "invalid-contract"
-
-
-@pytest.mark.parametrize(
-    ("outcome", "typed", "gates"),
-    [("evidence", None, None), ("pull-request", SPECIFIES, SPEC_GATE)],
-)
-def test_hitl_defines_work_research_or_specs(
-    world: World, outcome: str, typed: tuple[tuple[str, str], ...] | None, gates: str | None
-) -> None:
-    body = contract_body(outcome=outcome, typed=typed, mode="HITL", **({"gates": gates} if gates else {}))
-    outcome_ = validated(world, body)
-    assert outcome_["ok"], outcome_
-    assert outcome_["validation"]["mode"] == "HITL"
-
-
-@pytest.mark.parametrize("relation", ["delivers", "changes", "fixes", "no-spec"])
-def test_hitl_refuses_code_delivery(relation: str) -> None:
-    from delivery.contract import ContractError, contract_mode, validate_contract
-    from delivery_world import DEFAULT_BRANCH
-
-    body = contract_body(typed=(("Spec relation", relation),), mode="HITL")
-    with pytest.raises(ContractError, match="Mode HITL needs Outcome evidence or Spec relation specifies"):
-        contract_mode(validate_contract(body, DEFAULT_BRANCH), relation)
-
-
-def test_a_profiled_hitl_contract_needs_tier_high(profiled: World) -> None:
-    medium = validated(profiled, contract_body(outcome="evidence", profile=PROFILE, mode="HITL"))
-    assert medium["refusal"]["code"] == "invalid-contract"
-    assert "Mode HITL needs Tier high" in medium["refusal"]["reason"]
-    high = profile("high", "example-model-high", "500")
-    assert validated(profiled, contract_body(outcome="evidence", profile=high, mode="HITL"))["ok"]

@@ -21,7 +21,7 @@ from delivery_fakes import (
     QUEUE_LABEL,
     SLOT_CONTEXT,
 )
-from delivery_world import ASSISTANT_LINK, EVIDENCE, Lead, World, contract_body
+from delivery_world import ASSISTANT_LINK, DECIDE, Lead, World, contract_body
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -348,9 +348,9 @@ def test_q6_read_failures_never_free_or_grant_a_slot(world: World, read: str) ->
 
 
 def test_evidence_only_issue_completes_without_pr_stamp_or_ci(world: World) -> None:
-    lead = world.lead(EVIDENCE)
-    lead.prove()
-    assert lead.run("complete", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
+    lead = world.lead(DECIDE)
+    record = lead.decide()
+    assert lead.run("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)["ok"]
     world.step()
     assert not world.gh.pulls and not world.gh.run_list and lane(world, lead) == "Completed"
 

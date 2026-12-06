@@ -1,5 +1,9 @@
-"""Native work-contract parsing, exact revision, typed classification (Outcome and Spec relation), execution
-profile, criterion gates, proof results and completion evaluation."""
+"""Native work-contract parsing, exact revision, typed classification, execution profile, criterion gates, proof
+results and completion evaluation.
+
+New and amended contracts use the contract form: Goal, Kind, Boundaries, Acceptance criteria, References, and Tier
+and Budget. The legacy work form (Outcome, Spec relation and its payload, Gates, PR target) still parses so contracts
+approved before the contract form keep moving, but validation refuses it."""
 
 from __future__ import annotations
 
@@ -31,10 +35,29 @@ PROFILE_FIELDS = (
     ("model", "Model"),
     ("budget", "Budget (AI credits)"),
 )
-# How the Lead works with the human: `HITL` defines work with them in the Lead's chat (research or spec work);
-# `AFK` delivers defined work alone. Required on validation, approval and amendment (`contract_mode`).
+# The legacy work form's Mode (`HITL` or `AFK`); the contract form's Kind prefix carries the mode instead.
 MODE_FIELD = ("mode", "Mode")
 MODES = ("HITL", "AFK")
+# The contract form: these sections, in this order. Tier and Budget is required only with execution profiles.
+FORM_SECTIONS = (
+    ("goal", "Goal"),
+    ("kind", "Kind"),
+    ("boundaries", "Boundaries"),
+    ("criteria", "Acceptance criteria"),
+    ("references", "References"),
+    ("tier_budget", "Tier and Budget"),
+)
+FORM_NAME = "the contract form: " + ", ".join(label for _key, label in FORM_SECTIONS)
+# The Kind's prefix is the mode: `hitl-` works with the human in the Lead's chat, `afk-` works alone.
+KINDS = ("afk-research", "hitl-decide", "afk-spec", "afk-deliver", "afk-fix")
+# Kinds whose contract traces to something the human already accepted: the Factory Assistant approves them itself.
+TRACED_KINDS = frozenset({"afk-spec", "afk-deliver", "afk-fix"})
+BOUNDARY_PARTS = ("Decided", "In scope", "Out of scope")
+CRITERIA_HEADER = ("ac", "criterion", "judged by", "evidence")
+JUDGE = re.compile(r"(hard|agentic|human):\s*\S")
+JUDGE_PREFIX = re.compile(r"^(?:hard|agentic|human):\s*")
+NO_BEHAVIOR_CHANGE = re.compile(r"\bno specified behaviou?r changes?\b", re.IGNORECASE)
+DECIDE_TIER = "high"
 # The Spec relation's payload fields: parsed when present; `classification` requires exactly the relation's payload.
 PAYLOAD_FIELDS = (
     ("requirement_ids", "Requirement IDs"),
@@ -105,6 +128,8 @@ class WorkContract:
     revision: str
     fields: Mapping[str, str]
     gates: tuple[Gate, ...]
+    # `contract` for the contract form, `legacy` for a contract approved in the legacy work form.
+    form: str = "legacy"
 
 
 @dataclass(frozen=True)
@@ -226,9 +251,9 @@ def _sections(body: str) -> dict[str, str]:
     return fields
 
 
-def _gates(text: str) -> tuple[Gate, ...]:
-    gates: list[Gate] = []
-    keys: set[tuple[str, str]] = set()
+def _table_rows(text: str, header: tuple[str, ...]) -> list[tuple[str, ...]]:
+    """Pipe-table rows outside fences, without the header and delimiter rows."""
+    rows: list[tuple[str, ...]] = []
     fence: tuple[str, int] | None = None
     for line in text.splitlines():
         fenced = re.match(r"^\s{0,3}(`{3,}|~{3,})(.*)$", line)
@@ -247,10 +272,18 @@ def _gates(text: str) -> tuple[Gate, ...]:
         if row.endswith("|") and not row.endswith(r"\|"):
             row = row[:-1]
         cells = tuple(cell.strip().replace(r"\|", "|") for cell in re.split(r"(?<!\\)\|", row))
-        if tuple(cell.casefold() for cell in cells) == GATE_HEADER:
+        if tuple(cell.casefold() for cell in cells) == header:
             continue
         if cells and all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells):
             continue
+        rows.append(cells)
+    return rows
+
+
+def _gates(text: str) -> tuple[Gate, ...]:
+    gates: list[Gate] = []
+    keys: set[tuple[str, str]] = set()
+    for cells in _table_rows(text, GATE_HEADER):
         if len(cells) != 6 or not all(_meaningful(cell) for cell in cells):
             raise ContractError(
                 "Each gate needs six nonempty cells: criterion, consequence, evaluator, inputs, rule, evidence"
@@ -284,9 +317,209 @@ def kit_default_branch() -> str:
     return str(splice_common.DEFAULTS["defaultBranch"])
 
 
-def validate_contract(body: str, default_branch: str | None = None) -> WorkContract:
-    """The parsed contract; its PR target must be exactly the configured default branch (the engine always passes
-    it; None means the kit default)."""
+def _headings(body: str) -> list[str]:
+    """Level-two and level-three heading labels outside fenced blocks."""
+    found: list[str] = []
+    fence: tuple[str, int] | None = None
+    for line in body.splitlines():
+        fenced = re.match(r"^\s{0,3}(`{3,}|~{3,})(.*)$", line)
+        if fenced:
+            marker = fenced.group(1)
+            if fence is None:
+                fence = (marker[0], len(marker))
+            elif marker[0] == fence[0] and len(marker) >= fence[1] and not fenced.group(2).strip():
+                fence = None
+            continue
+        heading = re.fullmatch(r"(#{2,3})\s+(.+?)\s*#*\s*", line) if fence is None else None
+        if heading:
+            found.append(heading.group(2))
+    return found
+
+
+def is_contract_form(body: str) -> bool:
+    """Whether the body uses the contract form rather than the legacy work form."""
+    return bool(set(_headings(body)) & {"Goal", "Kind", "Acceptance criteria", "Tier and Budget"})
+
+
+def _form_sections(body: str) -> dict[str, str]:
+    """The contract-form sections, in order; any other section at their level is refused."""
+    keys = {label: key for key, label in FORM_SECTIONS}
+    legacy = {label for _key, label in (*CONTRACT_FIELDS, *PROFILE_FIELDS, *PAYLOAD_FIELDS)} - {"Boundaries"}
+    sections: dict[str, list[str]] = {}
+    order: list[str] = []
+    active: str | None = None
+    level: int | None = None
+    fence: tuple[str, int] | None = None
+    for line in body.splitlines():
+        fenced = re.match(r"^\s{0,3}(`{3,}|~{3,})(.*)$", line)
+        if fenced:
+            marker = fenced.group(1)
+            if fence is None:
+                fence = (marker[0], len(marker))
+            elif marker[0] == fence[0] and len(marker) >= fence[1] and not fenced.group(2).strip():
+                fence = None
+            if active:
+                sections[active].append(line)
+            continue
+        heading = re.fullmatch(r"(#{1,6})\s+(.+?)\s*#*\s*", line) if fence is None else None
+        if heading and (level is None or len(heading.group(1)) <= level):
+            depth, label = len(heading.group(1)), heading.group(2)
+            known = label in keys or label in legacy or label == MODE_FIELD[1]
+            if level is None and not known:
+                continue
+            if depth not in (2, 3) or (level is not None and depth != level):
+                raise ContractError(f"Contract sections need consistent level-two or level-three headings: {FORM_NAME}")
+            level = depth
+            if label == MODE_FIELD[1]:
+                raise ContractError("Mode is not a section: the Kind's prefix is the mode (hitl- or afk-)")
+            if label not in keys:
+                reason = "is a legacy work-form section" if label in legacy else "is not a contract section"
+                raise ContractError(f"{label} {reason}; use {FORM_NAME}")
+            active = keys[label]
+            if active in sections:
+                raise ContractError(f"Duplicate contract section: {label}")
+            sections[active] = []
+            order.append(active)
+            continue
+        if active:
+            sections[active].append(line)
+    if fence is not None:
+        raise ContractError("Unclosed fenced code block in work contract")
+    fields = {key: "\n".join(lines).strip() for key, lines in sections.items()}
+    missing = [label for key, label in FORM_SECTIONS[:-1] if not _meaningful(fields.get(key, ""))]
+    if missing:
+        raise ContractError("Missing contract sections: " + ", ".join(missing) + f"; use {FORM_NAME}")
+    if order != [key for key, _label in FORM_SECTIONS if key in order]:
+        raise ContractError(f"Contract sections are out of order; use {FORM_NAME}")
+    return fields
+
+
+def _criteria(text: str) -> tuple[Gate, ...]:
+    """The Acceptance criteria table: every criterion is required and judged by hard:, agentic: or human: @login.
+    A criterion's statement is also its proof subject."""
+    gates: list[Gate] = []
+    for cells in _table_rows(text, CRITERIA_HEADER):
+        if len(cells) != 4 or not all(_meaningful(cell) for cell in cells):
+            raise ContractError(
+                "Each acceptance criterion needs four nonempty cells: AC, Criterion, Judged by, Evidence"
+            )
+        criterion, statement, judged, evidence = cells
+        if not JUDGE.match(judged):
+            raise ContractError(f"{criterion}: Judged by must start with hard:, agentic: or human: @login")
+        if judged.casefold().startswith("human:") and not HUMAN_GATE.match(judged):
+            raise ContractError(
+                f"{criterion}: a human criterion names the GitHub account that decides (human: @login), not a role"
+            )
+        if any(gate.criterion == criterion for gate in gates):
+            raise ContractError(f"Duplicate acceptance criterion {criterion}")
+        gates.append(Gate(criterion, True, judged, statement, statement, evidence))
+    if not gates:
+        raise ContractError("Acceptance criteria need a table AC | Criterion | Judged by | Evidence with one row")
+    return tuple(gates)
+
+
+def judge(gate: Gate) -> str | None:
+    """Who judges a criterion: hard, agentic or human."""
+    match = JUDGE.match(gate.evaluator)
+    return match.group(1) if match else None
+
+
+def conformance_ids(gates: Sequence[Gate]) -> tuple[str, ...]:
+    """Requirement IDs named by `hard: spec-conformance` criteria, in order."""
+    ids: list[str] = []
+    for gate in gates:
+        if re.match(r"hard:\s*`?spec-conformance\b", gate.evaluator, re.IGNORECASE):
+            text = " ".join((gate.evaluator, gate.inputs))
+            ids.extend(rid for rid in re.findall(rf"\b{REQUIREMENT_ID}\b", text) if rid not in ids)
+    return tuple(ids)
+
+
+def research_folder(research_root: str | None) -> re.Pattern[str] | None:
+    """A new research folder, `<research root>/<date>-<slug>/`; None when the research rules are off."""
+    if research_root is None:
+        return None
+    return re.compile(rf"{re.escape(research_root)}/\d{{4}}-\d{{2}}-\d{{2}}-[a-z0-9]+(?:-[a-z0-9]+)*/")
+
+
+def research_folders(gates: Sequence[Gate], research_root: str | None = "research") -> tuple[str, ...]:
+    """The research folders the criteria name."""
+    pattern = research_folder(research_root)
+    if pattern is None:
+        return ()
+    found = (pattern.findall(" ".join((g.inputs, g.evidence, g.evaluator))) for g in gates)
+    return tuple(dict.fromkeys(folder for group in found for folder in group))
+
+
+def _kind_problems(kind: str, gates: Sequence[Gate], research_root: str | None) -> list[str]:
+    """The acceptance criteria each Kind requires."""
+    if kind == "afk-research" and not research_folders(gates, research_root):
+        if research_root is None:
+            return ["afk-research needs the research rules on (config `research`)"]
+        return [f"afk-research needs a criterion naming its {research_root}/<date>-<slug>/ folder"]
+    if kind == "hitl-decide" and not any(
+        judge(g) == "human" and re.search(r"decision record", g.inputs, re.IGNORECASE) for g in gates
+    ):
+        return ["hitl-decide needs a criterion judged by human: @login accepting the decision record"]
+    if kind == "afk-spec" and not any(
+        judge(g) == "agentic" and re.search(r"\bspecs?\b", g.inputs, re.IGNORECASE) for g in gates
+    ):
+        return ["afk-spec needs a criterion judged by agentic: that the spec matches its source"]
+    if kind == "afk-deliver" and not (
+        conformance_ids(gates) or any(NO_BEHAVIOR_CHANGE.search(g.inputs) for g in gates)
+    ):
+        return [
+            "afk-deliver needs a criterion judged by hard: spec-conformance naming the requirement IDs, "
+            "or one stating that no specified behavior changes"
+        ]
+    if kind == "afk-fix" and not any(
+        re.search(r"regression test", g.inputs, re.IGNORECASE) and re.search(r"fails?\b.*\bbefore", g.inputs, re.I)
+        for g in gates
+    ):
+        return ["afk-fix needs a criterion requiring a regression test that fails before the fix and passes after"]
+    return []
+
+
+def _form_contract(body: str, research_root: str | None) -> WorkContract:
+    fields = _form_sections(body)
+    kind = _enum(fields["kind"]) or ""
+    if kind not in KINDS:
+        raise ContractError(f"Unknown Kind {kind!r}; use one of {', '.join(KINDS)}")
+    absent = [
+        part
+        for part in BOUNDARY_PARTS
+        if not re.search(rf"(?im)^\s*(?:[-*]\s*)?(?:\*\*|#{{4,6}}\s*)?{part}\b", fields["boundaries"])
+    ]
+    if absent:
+        raise ContractError("Boundaries need Decided, In scope and Out of scope parts; missing: " + ", ".join(absent))
+    gates = _criteria(fields["criteria"])
+    problems = _kind_problems(kind, gates, research_root)
+    if problems:
+        raise ContractError("; ".join(problems))
+    return WorkContract(revision(body), MappingProxyType({**fields, "kind": kind}), gates, "contract")
+
+
+def parse_contract(
+    body: str, default_branch: str | None = None, *, research_root: str | None = "research"
+) -> WorkContract:
+    """Either form: contracts approved in the legacy work form keep moving through status, proof, queue, complete
+    and shelve."""
+    if is_contract_form(body):
+        return _form_contract(body, research_root)
+    return _legacy_contract(body, default_branch)
+
+
+def validate_contract(
+    body: str, default_branch: str | None = None, *, research_root: str | None = "research"
+) -> WorkContract:
+    """A new or amended contract: the contract form only. `default_branch` checks a legacy body's PR target."""
+    if not is_contract_form(body):
+        raise ContractError(f"The legacy work form is no longer accepted; use {FORM_NAME}")
+    return _form_contract(body, research_root)
+
+
+def _legacy_contract(body: str, default_branch: str | None = None) -> WorkContract:
+    """A legacy work-form contract; its PR target must be exactly the configured default branch (None means the kit
+    default)."""
     default_branch = default_branch if default_branch is not None else kit_default_branch()
     fields = _sections(body)
     if fields["pr_target"] != default_branch:
@@ -310,19 +543,33 @@ def _typed(contract: WorkContract, key: str) -> str | None:
     return value.strip() if _meaningful(value) else None
 
 
+def declared_kind(contract: WorkContract | None) -> str | None:
+    """The Kind of a contract-form contract; None for a legacy one or without a contract."""
+    return contract.fields["kind"] if contract is not None and contract.form == "contract" else None
+
+
 def declared_outcome(contract: WorkContract | None) -> str | None:
-    """The contract's Outcome: `evidence` or `pull-request`; None without a valid contract."""
-    return None if contract is None else _enum(_typed(contract, "outcome"))
+    """`evidence` (no PR: `hitl-decide`, or a legacy evidence Outcome) or `pull-request`; None without a contract."""
+    if contract is None:
+        return None
+    kind = declared_kind(contract)
+    if kind is not None:
+        return "evidence" if kind == "hitl-decide" else "pull-request"
+    return _enum(_typed(contract, "outcome"))
 
 
 def declared_relation(contract: WorkContract | None) -> str | None:
-    """The contract's Spec relation; None without a valid contract."""
-    return None if contract is None else _enum(_typed(contract, "spec_relation"))
+    """A legacy contract's Spec relation; None for a contract-form contract or without a contract."""
+    return None if contract is None or contract.form == "contract" else _enum(_typed(contract, "spec_relation"))
 
 
 def contract_mode(contract: WorkContract, relation: str | None, known: Mapping[str, Tier] | None = None) -> str:
-    """The required Mode, `HITL` or `AFK` with no default. `HITL` only defines work, Outcome `evidence` or Spec
-    relation `specifies`, and needs Tier high when execution profiles configure it."""
+    """The mode: a contract-form Kind's prefix (`hitl-` or `afk-`), or a legacy contract's required Mode, `HITL` or
+    `AFK` with no default. Legacy `HITL` only defines work, Outcome `evidence` or Spec relation `specifies`, and needs
+    Tier high when execution profiles configure it."""
+    kind = declared_kind(contract)
+    if kind is not None:
+        return "HITL" if kind.startswith("hitl-") else "AFK"
     mode = _enum(_typed(contract, MODE_FIELD[0]))
     if mode is None:
         raise ContractError("The contract needs a Mode: HITL or AFK")
@@ -339,7 +586,7 @@ def contract_mode(contract: WorkContract, relation: str | None, known: Mapping[s
 
 @dataclass(frozen=True)
 class Classification:
-    """The typed two-level classification: Outcome, Spec relation and that relation's payload."""
+    """The typed classification: the contract-form Kind, or a legacy Outcome, Spec relation and its payload."""
 
     outcome: str
     relation: str
@@ -347,9 +594,12 @@ class Classification:
     spec_references: tuple[str, ...] = ()
     spec_delta: str | None = None
     no_spec_reason: str | None = None
+    kind: str | None = None
 
     @property
     def summary(self) -> dict[str, str]:
+        if self.kind is not None:
+            return {"kind": self.kind}
         return {"outcome": self.outcome, "relation": self.relation}
 
 
@@ -396,8 +646,24 @@ def classification(
     *,
     specs_root: str | None = None,
 ) -> Classification:
-    """Validate the typed classification, its payload and the gates it needs; `delivers` IDs are checked on the
-    default branch's spec catalog (or a callable reading it), which only `delivers` reads."""
+    """Validate the typed classification; delivered requirement IDs (`afk-deliver`, legacy `delivers`) are checked on
+    the default branch's spec catalog (or a callable reading it), which only they read."""
+    kind = declared_kind(contract)
+    if kind is not None:
+        ids = conformance_ids(contract.gates) if kind == "afk-deliver" else ()
+        if ids:
+            owned = catalog() if callable(catalog) else catalog
+            if owned is None or owned.errors:
+                raise ContractError("The default branch's spec catalog is unavailable or invalid")
+            for rid in ids:
+                definition = owned.requirements.get(rid)
+                if (
+                    definition is None
+                    or definition[0].legacy
+                    or definition[1].status not in {"approved", "implemented"}
+                ):
+                    raise ContractError(f"{rid} must exist on the default branch in an approved or implemented feature")
+        return Classification(declared_outcome(contract) or "pull-request", kind, ids, kind=kind)
     outcome = _enum(_typed(contract, "outcome"))
     relation = _enum(_typed(contract, "spec_relation"))
     if outcome not in OUTCOMES or relation is None or relation not in RELATIONS[outcome]:
@@ -513,7 +779,10 @@ def execution_profile(
     contract: WorkContract, known: Mapping[str, Tier], relation: str | None = None
 ) -> ExecutionProfile:
     """A known Tier, exactly that Tier's model and a positive Budget; the tier's budget range is guidance only. A
-    `specifies` contract needs Tier high when that tier is configured."""
+    `hitl-decide` (or legacy `specifies`) contract needs Tier high when that tier is configured. In the contract
+    form the model follows the Tier."""
+    if contract.form == "contract":
+        return _form_profile(contract, known)
     labels = dict(PROFILE_FIELDS)
     missing = [labels[key] for key, _label in PROFILE_FIELDS if _typed(contract, key) is None]
     if missing:
@@ -527,6 +796,21 @@ def execution_profile(
     if relation == "specifies" and SPECIFIES_TIER in known and tier != SPECIFIES_TIER:
         raise ContractError(f"A specifies contract needs Tier {SPECIFIES_TIER}, not {tier}")
     return ExecutionProfile(tier, model, _budget(_typed(contract, "budget") or ""))
+
+
+def _form_profile(contract: WorkContract, known: Mapping[str, Tier]) -> ExecutionProfile:
+    value = contract.fields.get("tier_budget", "")
+    if not _meaningful(value):
+        raise ContractError("The contract needs an execution profile; missing: Tier and Budget")
+    match = re.fullmatch(r"`?([\w-]+)`?\s*[,;]\s*(.+)", value.strip())
+    if match is None:
+        raise ContractError(f"Tier and Budget must read `<tier>, <AI credits>`, not {value!r}")
+    tier = match.group(1)
+    if tier not in known:
+        raise ContractError(f"Unknown Tier {tier!r}; use one of {', '.join(known)}")
+    if contract.fields["kind"] == "hitl-decide" and DECIDE_TIER in known and tier != DECIDE_TIER:
+        raise ContractError(f"A hitl-decide contract needs Tier {DECIDE_TIER}, not {tier}")
+    return ExecutionProfile(tier, known[tier].model, _budget(match.group(2)))
 
 
 def declared_profile(contract: WorkContract | None, known: Mapping[str, Tier] | None) -> ExecutionProfile | None:
@@ -646,7 +930,7 @@ def workflow_owned_criteria(contract: WorkContract, default_branch: str | None =
             if gate.required
             and (
                 any(
-                    WORKFLOW_EVALUATOR.fullmatch(value.strip())
+                    WORKFLOW_EVALUATOR.fullmatch(JUDGE_PREFIX.sub("", value.strip()))
                     for value in (gate.evaluator, gate.inputs, gate.pass_rule, gate.evidence)
                 )
                 or proof.search(" ".join((gate.evaluator, gate.inputs, gate.pass_rule, gate.evidence)))

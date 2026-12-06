@@ -17,20 +17,26 @@ from urllib.parse import parse_qsl, urlsplit
 from delivery import learnings as closure
 from delivery import usage as session_usage
 from delivery.contract import (
+    KINDS as CONTRACT_KINDS,
+)
+from delivery.contract import (
     OUTCOMES,
     RELATIONS,
     REVISION,
+    TRACED_KINDS,
     Classification,
     ContractError,
     ExecutionProfile,
     WorkContract,
     classification,
     contract_mode,
+    declared_kind,
     declared_outcome,
     declared_profile,
     declared_relation,
     execution_profile,
     human_handle,
+    parse_contract,
     post_merge_criteria,
     proof_problems,
     required_criteria,
@@ -63,7 +69,7 @@ from delivery.github import (
     remote_matches,
     utc_now,
 )
-from splice_specs import Catalog, SpecError, catalog, test_markers
+from splice_specs import Catalog, SpecError, catalog, classification_change_errors, test_markers
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
@@ -102,6 +108,11 @@ USAGE_PROJECT_FIELDS = (
     ("Resource coverage", "coverage"),
 )
 BUDGET_FIELDS = ("spent", "budget", "completion_pct", "remaining_credits")
+# `assistant`: the Factory Assistant approves an afk-spec, afk-deliver or afk-fix contract itself, citing what the
+# human already accepted (a decision record, approved requirements, a reproduced symptom) as the source.
+APPROVAL_AUTHORITIES = frozenset({"human", "delegated-assistant", "assistant"})
+# What an afk-fix of tests, CI or tooling records instead of restored requirement IDs.
+NO_BEHAVIOR_CHANGE = "no-behavior-change"
 ACTORS = frozenset({"lead", "assistant", "workflow"})
 PHASES = ("none", "queued", "ci", "premerge", "finalizing")
 # Terminal laneless state of an issue closed as duplicate or not planned with no item in the configured Project.
@@ -254,8 +265,11 @@ def _check_extension(data: dict[str, Any]) -> None:
     kind = data["kind"]
     if "classification" in data:
         typed = data["classification"]
-        _require(isinstance(typed, dict) and set(typed) == {"outcome", "relation"} and typed["outcome"] in OUTCOMES)
-        _require(typed["relation"] in RELATIONS[typed["outcome"]])
+        _require(isinstance(typed, dict) and set(typed) in ({"outcome", "relation"}, {"kind"}))
+        if "kind" in typed:
+            _require(typed["kind"] in CONTRACT_KINDS)
+        else:
+            _require(typed["outcome"] in OUTCOMES and typed["relation"] in RELATIONS[typed["outcome"]])
     if kind == "acknowledgement":
         ack = data["acknowledgement"]
         _require(
@@ -268,8 +282,8 @@ def _check_extension(data: dict[str, Any]) -> None:
         approval = data["approval"]
         _require(isinstance(approval, dict) and REVISION.fullmatch(str(approval.get("revision"))))
         _require(approval.get("decision") == "approved" and _strings(approval.get("source")))
-        _require(approval.get("authority") in {"human", "delegated-assistant"})
-        _require(_strings(approval.get("delegation"), nullable=approval["authority"] == "human"))
+        _require(approval.get("authority") in APPROVAL_AUTHORITIES)
+        _require(_strings(approval.get("delegation"), nullable=approval["authority"] != "delegated-assistant"))
     elif kind == "amendment":
         _require(REVISION.fullmatch(str(data["previous_contract"])))
         approval = data["approval"]
@@ -329,6 +343,10 @@ def _check_extension(data: dict[str, Any]) -> None:
             _require(isinstance(refusal, dict) and _strings(refusal.get("code")))
         if kind == "acceptance":
             _require(isinstance(data["criteria"], list))
+            if "decision_record" in data:
+                record = data["decision_record"]
+                _require(isinstance(record, dict) and set(record) == {"url", "text"})
+                _require(_strings(record["url"]) and _strings(record["text"]))
     elif kind == "dispatch":
         dispatch = data["dispatch"]
         _require(isinstance(dispatch, dict) and dispatch.get("phase") in {"reservation", "lead"})
@@ -766,7 +784,9 @@ def observe(gh: GitHub, number: int, pulls: list[Pull] | None = None) -> Observe
     issue = gh.issue(number)
     records, malformed = read_records(gh.comments(number), number, settings.trusted_authors)
     try:
-        contract: WorkContract | None = validate_contract(issue.body, settings.default_branch)
+        contract: WorkContract | None = parse_contract(
+            issue.body, settings.default_branch, research_root=settings.specs.research
+        )
     except ContractError:
         contract = None
     associated = associated_pulls(gh.open_pulls() if pulls is None else pulls, number, settings.default_branch)
@@ -1739,12 +1759,33 @@ def _main_catalog(ctx: Context) -> Catalog:
 
 def _restored_requirements(
     ctx: Context, contract: WorkContract, results: dict[str, Any], base: str, tip: str
-) -> list[str] | None:
-    """A `fixes` proof names the approved or implemented requirements of the default branch it restores, each
-    marked by a test the fix adds or changes; other relations record none."""
-    if declared_relation(contract) != "fixes":
+) -> list[str] | str | None:
+    """An `afk-fix` (or legacy `fixes`) proof names the approved or implemented requirements of the default branch
+    it restores, each marked by a test the fix adds or changes. An `afk-fix` of tests, CI or tooling may instead
+    record `no-behavior-change`, which its own diff must keep: no spec text beyond structure, no spec-marked test.
+    Other contracts record none."""
+    fix = declared_kind(contract) == "afk-fix"
+    if declared_relation(contract) != "fixes" and not fix:
         return None
     ids = results.get("requirements")
+    if fix and ids == NO_BEHAVIOR_CHANGE:
+        changed = tuple(ctx.repo.changed_paths(base, tip))
+        try:
+            after, before = (ctx.repo.files(tip, changed), ctx.repo.files(base, changed)) if changed else ({}, {})
+            empty = catalog({}, ctx.settings.specs)
+            errors = classification_change_errors(
+                "no-spec", (), None, empty, empty, after, before, "structure-only", ctx.settings.specs
+            )
+        except SpecError as error:
+            raise RefusalError("fix-requirements-missing", str(error)) from error
+        if errors:
+            raise RefusalError("fix-requirements-missing", "; ".join(errors))
+        return NO_BEHAVIOR_CHANGE
+    if fix and not isinstance(ids, list):
+        raise RefusalError(
+            "fix-requirements-missing",
+            f'An afk-fix proof needs "requirements": the restored requirement IDs, or "{NO_BEHAVIOR_CHANGE}"',
+        )
     if not isinstance(ids, list) or not ids or not all(_strings(rid) for rid in ids) or len(set(ids)) != len(ids):
         raise RefusalError("fix-requirements-missing", "A fixes proof needs distinct restored requirement IDs")
     owned = _main_catalog(ctx)
@@ -1839,6 +1880,10 @@ def queue(ctx: Context) -> dict[str, Any]:
     def fresh(holder: list[Record]) -> tuple[dict[str, Any], list[Step]]:
         _require_lane(observed, RUNNING, command="queue")
         contract = _require_acknowledged(observed)
+        if declared_kind(contract) == "hitl-decide":
+            raise RefusalError(
+                "no-pr-kind", "A hitl-decide contract produces no PR; complete it with its decision record"
+            )
         if declared_outcome(contract) == "evidence":
             raise RefusalError("evidence-outcome", "An evidence contract produces no PR; complete it with its proof")
         _require_budget(ctx, contract)
@@ -2276,8 +2321,35 @@ def close(ctx: Context, learnings_body: object, report_body: object) -> dict[str
     return finish(ctx, "close", operation, changed, evidence=evidence, **extra)
 
 
-def complete(ctx: Context, contract: str | None) -> dict[str, Any]:
-    """Evidence-only completion: Running to Completed with no delivery PR, own diff, wait or integration."""
+def _decision_record(ctx: Context, observed: Observed, proof: Record, url: str | None) -> dict[str, str] | None:
+    """A hitl-decide completion freezes the full text of the decision record the human accepted: a comment on this
+    issue, not a checkpoint, that a passing human-judged criterion cites as evidence."""
+    if declared_kind(observed.contract) != "hitl-decide":
+        if url is not None:
+            raise RefusalError("invalid-plan", "Only a hitl-decide contract completes with a decision record")
+        return None
+    if not url:
+        raise RefusalError("decision-record-missing", "Complete a hitl-decide contract with --decision-record URL")
+    assert observed.contract is not None
+    human = {gate.criterion for gate in observed.contract.gates if human_handle(gate)}
+    cited = any(
+        entry["id"] in human and entry["verdict"] == "pass" and any(url in str(item) for item in entry["evidence"])
+        for entry in proof.data["criteria"]
+    )
+    if not cited:
+        raise RefusalError("decision-record-missing", f"No passing human-judged criterion cites {url} as evidence")
+    records = {record.url for record in observed.records}
+    comment = next(
+        (c for c in ctx.gh.comments(ctx.issue) if c.url == url and c.url not in records and c.body.strip()), None
+    )
+    if comment is None:
+        raise RefusalError("decision-record-missing", f"{url} is not a decision record comment on this issue")
+    return {"url": url, "text": comment.body}
+
+
+def complete(ctx: Context, contract: str | None, decision_record: str | None = None) -> dict[str, Any]:
+    """Evidence-only completion (`hitl-decide`, or a legacy evidence Outcome): Running to Completed with no delivery
+    PR, own diff, wait or integration."""
     observed, owner, branch = lead_observe(ctx)
     steps_after = [lane_step(ctx.gh, ctx.issue, COMPLETED), close_step(ctx.gh, ctx.issue)]
 
@@ -2285,7 +2357,7 @@ def complete(ctx: Context, contract: str | None) -> dict[str, Any]:
         _require_lane(observed, RUNNING, command="complete")
         work = _require_acknowledged(observed)
         if declared_outcome(work) != "evidence":
-            raise RefusalError("not-evidence-only", "The contract Outcome is pull-request; queue its PR instead")
+            raise RefusalError("not-evidence-only", "This contract merges a pull request; queue its PR instead")
         _require_budget(ctx, work)
         if contract != observed.revision:
             raise RefusalError("revision-mismatch", f"The exact current contract is {observed.revision}")
@@ -2301,6 +2373,7 @@ def complete(ctx: Context, contract: str | None) -> dict[str, Any]:
         if base != tip or ctx.repo.dirty():
             raise RefusalError("not-evidence-only", "This worktree has changes; evidence-only work changes nothing")
         proof = current_proof(observed, work)
+        record = _decision_record(ctx, observed, proof, decision_record)
         data = _record(
             ctx,
             observed,
@@ -2308,11 +2381,12 @@ def complete(ctx: Context, contract: str | None) -> dict[str, Any]:
             owner,
             RUNNING,
             COMPLETED,
-            evidence=[proof.url],
+            evidence=[proof.url, *([record["url"]] if record else [])],
             criteria=proof.data["criteria"],
             ci=None,
             premerge=None,
             integration=None,
+            **({"decision_record": record} if record else {}),
         )
         return data, steps_after
 
@@ -2366,7 +2440,7 @@ def _classified(ctx: Context, contract: WorkContract) -> Classification:
 def _checked_contract(ctx: Context, text: str) -> tuple[WorkContract, dict[str, Any], Classification]:
     """The contract and its validation summary, or the refusal `validate`, `approve` and `amend` share."""
     try:
-        contract = validate_contract(text, ctx.settings.default_branch)
+        contract = validate_contract(text, ctx.settings.default_branch, research_root=ctx.settings.specs.research)
     except ContractError as error:
         raise RefusalError("invalid-contract", str(error)) from error
     late = post_merge_criteria(contract)
@@ -2419,8 +2493,14 @@ def approve(
         raise RefusalError("invalid-contract", "The native contract is invalid")
     if contract != observed.revision:
         raise RefusalError("revision-mismatch", f"Approve the exact current revision {observed.revision}")
-    if not (source and source.strip()) or authority not in {"human", "delegated-assistant"}:
+    if not (source and source.strip()) or authority not in APPROVAL_AUTHORITIES:
         raise RefusalError("approval-missing", "Record the exact native approval source and authority")
+    if authority == "assistant" and declared_kind(observed.contract) not in TRACED_KINDS:
+        raise RefusalError(
+            "approval-missing",
+            "Only an afk-spec, afk-deliver or afk-fix contract, which traces to something the human accepted, is "
+            "approved by the Assistant itself; show this one to the human and approve it on their go",
+        )
     if authority == "delegated-assistant" and not (delegation and delegation.strip()):
         raise RefusalError("approval-missing", "Delegated approval needs the human's scoped delegation source")
     if (
@@ -2437,6 +2517,10 @@ def approve(
         _checked, _validation, kind = _checked_contract(ctx, observed.issue.body)
         prior = _prior_classification(observed)
         if prior is not None and prior != kind.summary:
+            if "kind" in prior or kind.kind is not None:
+                raise RefusalError(
+                    "kind-change", f"Kind changed from {prior} to {kind.summary}: amend with the human's approval"
+                )
             raise RefusalError(
                 "classification-change",
                 f"Outcome/Spec relation changed from {prior} to {kind.summary}: amend with the human's approval",
@@ -2607,7 +2691,7 @@ def amend(ctx: Context, body: str, previous: str | None, approval: str | None) -
     if previous != observed.revision:
         raise RefusalError("revision-mismatch", f"The current revision is {observed.revision}")
     try:
-        new = validate_contract(body, ctx.settings.default_branch)
+        new = validate_contract(body, ctx.settings.default_branch, research_root=ctx.settings.specs.research)
     except ContractError as error:
         raise RefusalError("invalid-contract", str(error)) from error
     if post_merge_criteria(new):
@@ -2741,8 +2825,14 @@ def status(ctx: Context) -> dict[str, Any]:
                     "commands": [
                         {"command": command, "passed": 0, "failed": 0, "duration_seconds": 0} for command in commands
                     ],
-                    # A fixes proof names the restored requirement IDs, each marked on a regression test.
-                    **({"requirements": []} if declared_relation(observed.contract) == "fixes" else {}),
+                    # A fix proof names the restored requirement IDs, each marked on a regression test (an afk-fix
+                    # of tests, CI or tooling: "no-behavior-change").
+                    **(
+                        {"requirements": []}
+                        if declared_relation(observed.contract) == "fixes"
+                        or declared_kind(observed.contract) == "afk-fix"
+                        else {}
+                    ),
                 }
     return result(
         "status",

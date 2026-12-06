@@ -12,7 +12,7 @@ import pytest
 from conftest import SCRIPTS
 from delivery import lifecycle
 from delivery.github import UnavailableError
-from delivery_world import ANSWER, ASSISTANT_LINK, EVIDENCE, RESULTS, Lead, World
+from delivery_world import ANSWER, ASSISTANT_LINK, DECIDE, Lead, World
 
 pytest_plugins = ["delivery_fixtures"]
 
@@ -21,9 +21,9 @@ REPORT = "Paused on AC-2: which subject applies? Options: the own diff, or the m
 
 def completed(world: World) -> Lead:
     """A completed evidence-only Lead that has not yet closed."""
-    lead = world.lead(EVIDENCE)
-    lead.prove()
-    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
+    lead = world.lead(DECIDE)
+    record = lead.decide()
+    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)["ok"]
     return lead
 
 
@@ -125,11 +125,11 @@ def test_the_same_report_text_for_a_later_pause_records_a_new_report(world: Worl
 
 
 def test_completion_does_not_silently_clear_a_previous_unreported_pause(world: World) -> None:
-    lead = world.lead(EVIDENCE)
+    lead = world.lead(DECIDE)
     lead.run("pause", "question", ASSISTANT_LINK)
     lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body), {**ANSWER, "source": "human"})
-    lead.prove()
-    value = lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))
+    record = lead.decide()
+    value = lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)
     assert value["flags"] == ["pause-unreported", "completion-unreported"]
     first = lead.cli("report", REPORT)
     assert first["flags"] == ["completion-unreported"]
@@ -142,7 +142,9 @@ def test_completion_reports_criteria_before_rename_and_ack_is_idempotent(world: 
     lead = completed(world)
     status = world.assistant("status", lead.issue)
     assert status["flags"] == ["completion-unreported"] and "ack" in status["allowed_commands"]
-    assert status["report_action"]["send_message"]["message"]["criteria"] == RESULTS["criteria"]
+    acceptance = lifecycle.observe(world.gh, lead.issue).latest("acceptance")
+    assert acceptance is not None
+    assert status["report_action"]["send_message"]["message"]["criteria"] == acceptance.data["criteria"]
     value = world.assistant("ack", lead.issue, "Lead chat deleted; completion relayed to human")
     assert value["ok"] and not value["flags"]
     assert world.assistant("ack", lead.issue, "Lead chat deleted; completion relayed to human")["changed"] is False

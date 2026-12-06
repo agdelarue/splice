@@ -47,11 +47,16 @@ class Layout:
 
     root: str = "docs"
     domain: str = "project"
+    # The research root (config `research`): one `<root>/<date>-<slug>/` folder per piece of research. None: off.
+    research: str | None = "research"
 
     def __post_init__(self) -> None:
-        parts = self.root.split("/")
-        if not self.root or any(part in {"", ".", ".."} for part in parts) or self.root.startswith("/"):
-            raise SpecError(f"specs.root must be a plain repository-relative directory, not {self.root!r}")
+        for name, value in (("specs.root", self.root), ("research", self.research)):
+            if value is None and name == "research":
+                continue
+            parts = str(value).split("/")
+            if not value or any(part in {"", ".", ".."} for part in parts) or str(value).startswith("/"):
+                raise SpecError(f"{name} must be a plain repository-relative directory, not {value!r}")
         if not re.fullmatch(DOMAIN, self.domain):
             raise SpecError(f"specs.domain must be lowercase kebab-case, not {self.domain!r}")
 
@@ -105,7 +110,10 @@ def layout_from(config: Mapping[str, Any], repository_name: str) -> Layout:
     domain = specs.get("domain") or kebab(repository_name)
     if not re.fullmatch(DOMAIN, domain):
         domain = "project"
-    return Layout(str(specs.get("root") or "docs").rstrip("/"), str(domain))
+    research = config.get("research", "research")
+    if research is not None and not isinstance(research, str):
+        raise SpecError('research must be a directory such as "research", or null')
+    return Layout(str(specs.get("root") or "docs").rstrip("/"), str(domain), research.rstrip("/") if research else None)
 
 
 LAYOUT = Layout()
@@ -919,6 +927,75 @@ def classification_change_errors(
     return errors
 
 
+def research_errors(files: Mapping[str, str], before: Mapping[str, str], layout: Layout = LAYOUT) -> list[str]:
+    """Research is never edited or deleted (a move with identical content is allowed), and nothing new sits loose
+    directly in the research root besides its README.md; loose files an older repository already had are kept."""
+    if layout.research is None:
+        return []
+    root = layout.research + "/"
+    readme = root + "README.md"
+    errors = []
+    added = Counter(text for path, text in files.items() if path.startswith(root) and path not in before)
+    for path, text in sorted(before.items()):
+        if not path.startswith(root) or path == readme or files.get(path) == text:
+            continue
+        if path in files:
+            errors.append(f"{path}: existing research is never edited")
+        elif added[text]:
+            added[text] -= 1
+        else:
+            errors.append(f"{path}: existing research is never deleted")
+    errors.extend(
+        f"{path}: {root} holds only README.md and {root}<date>-<slug>/ folders"
+        for path in sorted(files)
+        if path.startswith(root) and "/" not in path[len(root) :] and path != readme and path not in before
+    )
+    return errors
+
+
+def kind_change_errors(
+    kind: str,
+    ids: tuple[str, ...],
+    current: Catalog,
+    previous: Catalog,
+    files: Mapping[str, str],
+    before: Mapping[str, str],
+    layout: Layout = LAYOUT,
+) -> list[str]:
+    """The candidate's changes against its contract-form Kind."""
+    from delivery.contract import research_folder
+
+    paths = changed_paths(files, before)
+    if kind == "hitl-decide":
+        return ["hitl-decide produces no PR: " + ", ".join(paths)] if paths else []
+    if kind == "afk-spec":
+        outside = [path for path in paths if not layout.contains(path)]
+        return [f"afk-spec may change only {layout.root}/**: " + ", ".join(outside)] if outside else []
+    if kind == "afk-research":
+        pattern = research_folder(layout.research)
+        if pattern is None:
+            return ["afk-research needs the research rules on (config `research`)"]
+        folders = {match.group(0) for path in paths if (match := pattern.match(path))}
+        outside = [path for path in paths if not pattern.match(path)]
+        errors = [f"afk-research may add only one new {layout.research}/<date>-<slug>/ folder: " + ", ".join(outside)]
+        errors = errors if outside else []
+        if len(folders) > 1:
+            errors.append("afk-research adds exactly one folder, not " + ", ".join(sorted(folders)))
+        errors.extend(
+            f"{folder}: afk-research adds a new folder"
+            for folder in sorted(folders)
+            if any(p.startswith(folder) for p in before)
+        )
+        return errors
+    if kind == "afk-deliver":
+        if ids:
+            return classification_change_errors("delivers", ids, None, current, previous, files, before, layout=layout)
+        return classification_change_errors(
+            "no-spec", (), None, current, previous, files, before, "structure-only", layout
+        )
+    return []
+
+
 def _file_content(content: bytes) -> str:
     try:
         return content.decode("utf-8")
@@ -994,16 +1071,23 @@ def report(
     previous = catalog(before, layout)
     kind = None
     if contract is not None:
-        from delivery.contract import classification, validate_contract
+        from delivery.contract import classification, parse_contract
 
-        kind = classification(validate_contract(contract, default_branch), previous, specs_root=layout.root)
-    structure_only = kind is not None and kind.relation == "no-spec" and kind.no_spec_reason == "structure-only"
+        parsed = parse_contract(contract, default_branch, research_root=layout.research)
+        kind = classification(parsed, previous, specs_root=layout.root)
+    structure_only = kind is not None and (
+        (kind.relation == "no-spec" and kind.no_spec_reason == "structure-only")
+        or (kind.kind == "afk-deliver" and not kind.requirement_ids)
+    )
     errors = [
         *current.errors,
         *link_errors(current, files, layout),
         *conformance_errors(current, previous, files, before, structure_only=structure_only),
+        *research_errors(files, before, layout),
     ]
-    if kind is not None:
+    if kind is not None and kind.kind is not None:
+        errors.extend(kind_change_errors(kind.kind, kind.requirement_ids, current, previous, files, before, layout))
+    elif kind is not None:
         subjects = kind.spec_references if kind.relation == "specifies" else kind.requirement_ids
         errors.extend(
             classification_change_errors(

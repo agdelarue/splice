@@ -47,6 +47,9 @@ DEFAULTS: dict[str, Any] = {
     # product-specs/ and technical-specs/ trees, and the root domain cross-domain documents declare. A null domain
     # is the repository name in kebab-case.
     "specs": {"root": "docs", "domain": None},
+    # Research (splice_specs.py): one `<root>/<date>-<slug>/` folder per piece of research, never edited. None turns
+    # the research rules off.
+    "research": "research",
     "ci": {
         "workflow": ".github/workflows/pr-merge.yml",
         "fullWorkflow": ".github/workflows/preview-release.yml",

@@ -13,7 +13,7 @@ flowchart LR
     A -->|"validate · approve"| I["Issue<br/>Ready"]
     A -->|"dispatch<br/>on your go"| L["Lead<br/>own chat + worktree"]
     L -->|"start · prove · queue"| Q["Queue step<br/>CI · premerge · merge"]
-    L -->|"complete<br/>evidence only"| C["Closed<br/>Completed"]
+    L -->|"complete<br/>hitl-decide"| C["Closed<br/>Completed"]
     Q --> C
     C -->|"close, DONE,<br/>report"| A
     L -.->|"pause: needs input"| H
@@ -21,10 +21,10 @@ flowchart LR
 
 | Who | Does | With |
 |---|---|---|
-| Factory Assistant | Writes contracts, records your approval, dispatches Leads on your go, amends and shelves, archives finished Lead chats, triages the learnings digest | `assistant.py` |
-| Delivery Lead | Works autonomously inside its contract: implements, proves every criterion, submits proven work; pauses at the contract's edge; closes with learnings and a report | `lead.py` |
+| Factory Assistant | Writes every contract; approves it on your go (`afk-research`, `hitl-decide`) or itself when it traces to something you accepted (`afk-spec`, `afk-deliver`, `afk-fix`); dispatches Leads on your go, amends and shelves, archives finished Lead chats, triages the learnings digest | `assistant.py` |
+| Delivery Lead | Works inside its contract, with you in its chat (`hitl-`) or alone (`afk-`): produces its Kind's output, proves every criterion, submits proven work; pauses at the contract's edge; closes with learnings and a report | `lead.py` |
 | Queue step | Everything inside Merging: CI turn, current default branch, premerge, merge, release | Run inside every mutating CLI command |
-| You | Approve contracts and amendments, give the go for each dispatch, answer decisions, grant permissions | Native chat answers |
+| You | Approve research and decision contracts on their review card, make every decision (in `hitl-decide` chats and at contracts' edges), sign off `human:` criteria, give the go for each dispatch, grant permissions | Native chat answers |
 
 ## Lanes And Commands
 
@@ -55,10 +55,10 @@ flowchart LR
 | Not ready → Ready | `approve` | Assistant | A valid contract and a recorded approval of its exact revision |
 | Ready → Running | `start --token T` | Lead | The current dispatch token, a fresh worktree it binds to the issue, the contract's model (with execution profiles), accepted prerequisites |
 | Ready → Not ready | `shelve` | Assistant | A recorded human decision; no Lead started yet. Voids the reservation, token and approval |
-| Running → Merging | `queue` | Lead | A `pull-request` Outcome, a clean pushed head and current passing proof of every required criterion |
+| Running → Merging | `queue` | Lead | An `afk-` Kind, a clean pushed head and current passing proof of every criterion |
 | Merging → Completed | `merge` | Queue step | Green current-head CI, the current default branch included, a successful premerge |
 | Merging → Running | `release` | Queue step | (On red CI, a premerge refusal, a conflict or a pause request) |
-| Running → Completed | `complete` | Lead | An `evidence` Outcome: no PR or own diff, every criterion proven |
+| Running → Completed | `complete` | Lead | A `hitl-decide` Kind: no PR or own diff, every criterion proven, and its decision record |
 | Running → Needs input | `pause` | Lead | A reason and the accountable next actor |
 | Needs input → Running | `resume` | Same Lead | The exact answer, or an approved amendment |
 | Needs input → Not ready | `shelve` | Assistant | A recorded human decision; nothing queued |
@@ -77,23 +77,26 @@ removes its card; a card left behind shows as the `undelivered-card` discrepancy
 1. Frame the request (`splice-problem-framing`): is it a decision, a defect or a new outcome? What does the user
    experience? What is the smallest sufficient change?
 2. Search for an existing issue with the same outcome. Rework stays on its issue.
-3. Write the [work contract](work-contract.md): what and why, never how, with its Spec relation. New behavior is
-   specified first ([Specs](specs.md)): a `specifies` contract you approve on its human gate, then a `delivers`
-   contract, or one `changes` contract carrying the approved spec delta. Before proposing it, check every claim it
-   makes about existing code against the code. Run `assistant.py --issue N validate`, which checks it and writes
-   nothing.
+3. Write the [contract](work-contract.md): what and why, never how, with its Kind. Every behavior change goes
+   `hitl-decide` (you decide the what, in a decision record) → `afk-spec` (the spec is written from it) →
+   `afk-deliver` (the approved requirements are built) ([Specs](specs.md)). Before proposing a contract, check
+   every claim it makes about existing code against the code. Run `assistant.py --issue N validate`, which checks
+   it and writes nothing.
 4. Decompose only when outcomes need separate ownership or acceptance: a parent with sub-issues and explicit
    blocking edges, each with a stated reason. Once a direction is decided, file every known step at once and show
    you the map. Assign milestones explicitly.
-5. With your explicit approval in chat, `approve --contract REV --source LINK` moves the issue to **Ready**.
-   You can delegate approval for a scoped set of work; the record then names that delegation. Ready records
-   approval and selection, not a dispatch. Changed your mind before dispatch? `shelve` returns it to Not ready
-   and voids the approval.
+5. `approve` moves the issue to **Ready**. For `afk-research` and `hitl-decide` contracts, the Assistant shows
+   you a one-screen contract review card in chat and approves only on your go (`--authority human`). `afk-spec`,
+   `afk-deliver` and `afk-fix` contracts trace to something you already accepted (a decision record, approved
+   requirements, a reproduced symptom): the Assistant approves the contract itself (`--authority assistant`,
+   citing that acceptance). Anything needing a new decision becomes a `hitl-decide` first. You can delegate
+   approval for a scoped set of work; the record then names that delegation. Ready records approval and selection,
+   not a dispatch. Changed your mind before dispatch? `shelve` returns it to Not ready and voids the approval.
 
 The Assistant stays available to you throughout: it uses no sub-agents, never waits on long tasks and does only
 short, bounded checks itself (no watch commands, sleeps or poll loops). Bigger exploratory work or monitoring (a
-deep investigation, a review, a mockup, watching a long run) becomes its own issue, delivered by a Lead;
-evidence-only issues close without a PR.
+deep investigation, a review, a mockup, watching a long run) becomes its own `afk-research` contract, delivered
+by a Lead as a research folder.
 
 **You stay in control of what starts.** Three rules keep a fast assistant from running ahead of you:
 
@@ -115,8 +118,8 @@ For each Ready issue whose prerequisites are accepted, on your explicit go (the 
 
 1. `dispatch --assistant ASSISTANT_LINK` reserves the issue (`agent-taken`), records the Assistant chat the Lead
    reports to, and prints a one-time start token.
-2. Native `create_session` opens a visible Lead chat with its own worktree (on the contract's model, when the
-   repository configures [execution profiles](work-contract.md#execution-profile)) and this prompt:
+2. Native `create_session` opens a visible Lead chat with its own worktree (on the contract Tier's model, when
+   the repository configures [execution profiles](work-contract.md#execution-profile)) and this prompt:
 
    ```text
    Deliver <issue URL> (contract revision <revision>)
@@ -139,12 +142,13 @@ dispatch.
 
 1. `start --token T` binds the worktree and acknowledges the exact contract revision: **Running**. The chat is
    renamed `Lead #N <title>`.
-2. Implement autonomously within the contract. Delivered specs are proven requirement → named scenario → passing
-   spec-marked test, with `splice_specs.py --contract` checking the change against the Spec relation. Then copy the
-   `proof_template` from `status` (each gate's exact criterion and subject) and record the verdicts with
-   `proof --results FILE`.
-3. `evidence` Outcome: `complete --contract REV` closes the issue as **Completed**, with no PR.
-4. `pull-request` Outcome: commit, then `queue`. It pushes the head to the remote branch named after the issue
+2. Produce the Kind's output within the contract. Delivered specs are proven requirement → named scenario →
+   passing spec-marked test, with `splice_specs.py --contract` checking the change against the Kind. Then copy the
+   `proof_template` from `status` (each criterion's exact id and subject, its Criterion text verbatim) and record
+   the verdicts with `proof --results FILE`.
+3. `hitl-decide`: `complete --contract REV --decision-record URL` closes the issue as **Completed**, with no PR;
+   the checkpoint freezes the decision record's full text.
+4. Every `afk-` Kind: commit, then `queue`. It pushes the head to the remote branch named after the issue
    number (never cut short by a slow pre-push hook), opens or reuses a draft PR closing the issue, stamps the proven
    head and moves to **Merging**. `status` then shows the PR number.
 5. `watch` runs queue steps until the PR merges (**Completed**) or is released back to **Running** with the
@@ -170,10 +174,11 @@ flowchart LR
     R --> W
 ```
 
-What reaches you, and where, depends on the contract's [Mode](work-contract.md#mode). A `HITL` Lead defines the
-work with you directly in its own chat, in rounds, and pauses toward the Assistant only for a contract change. An
-`AFK` Lead works alone and pauses only for budget, a tooling or environment failure, a boundary conflict or a spec
-defect. In both, the Lead asks the named person directly for a human gate; the Assistant never relays or answers it.
+What reaches you, and where, depends on the contract's [Kind](work-contract.md#kinds). A `hitl-` Lead works with
+you in plain chat, one topic at a time, takes every decision from you and pauses toward the Assistant only for a
+contract change. An `afk-` Lead works alone and pauses only for budget, a tooling or environment failure, a boundary
+conflict or a spec defect. In both, the Lead asks the person a `human:` criterion names directly; the Assistant
+never relays or answers it.
 
 `pause` moves the issue to **Needs input**; the Lead sends the Assistant its question with context, options and a
 recommendation, records it with `report --body FILE`, and the chat is renamed `INPUT #N <title>`. Those questions
@@ -331,7 +336,7 @@ flowchart LR
   merge mean unmerged work, so the target is kept.
 - **Bound** means `git config branch.<branch>.splice-issue <N>`, written at dispatch. A bound branch is matched
   to the merged PR from remote branch `N`, and that remote branch is the one removed. The binding also maps
-  evidence-only work that has no PR. A binding that contradicts the PR's closing issue is kept as a conflict.
+  `hitl-decide` work, which has no PR. A binding that contradicts the PR's closing issue is kept as a conflict.
 
 Once mapped, the issue decides:
 

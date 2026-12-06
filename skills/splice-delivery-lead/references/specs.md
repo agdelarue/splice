@@ -1,30 +1,32 @@
 # Specs In Delivery
 
-Load the `splice-spec-authoring` skill whenever your contract's Spec relation is not `none`, or your work touches
-`docs/` or a spec-marked test. Specs state the desired behavior; code is evidence. Read the contract's Outcome and
-Spec relation and its payload (the `splice-github-issues` skill, Spec conformance), and stay inside them.
+Load the `splice-spec-authoring` skill whenever your Kind is `afk-spec`, `afk-deliver` or `afk-fix`, or your work
+touches `docs/` or a spec-marked test. Specs state the desired behavior; code is evidence. Read the contract's Goal,
+Kind, Boundaries and References (the `splice-github-issues` skill, Kinds), and stay inside them.
 
-| Spec relation | Your change | Your proof |
+| Kind | Your change | Your proof |
 |---|---|---|
-| `specifies` | Only `docs/**`; authored or changed features `proposed` or `approved`; every changed feature is in Spec references | The spec check with `--contract`, then the human gate (below) |
-| `delivers` | Code for the named Requirement IDs; their features flip to `implemented` | The `hard: spec-conformance` gate: every requirement → named scenario → passing test marked with its ID |
-| `changes` | The contract's Spec delta landed verbatim (only status lines flipped to `implemented`) and its code | As `delivers`, for every requirement ID in the delta's features |
-| `fixes` | The fix and a regression test marked with each restored requirement ID | `requirements` in the proof results: the restored IDs, approved or implemented on the default branch, each marked on a test this fix adds or changes; otherwise `proof` refuses with `fix-requirements-missing` |
-| `no-spec` | No spec file or spec-marked test changes (`structure-only`: headings and status lines, plus frontmatter on a legacy document) | The spec check with `--contract` |
-| `none` | No repository change | Criterion-level evidence answering the Questions; `complete`, no PR |
+| `afk-research` | One new folder `research/<date>-<slug>/` and nothing else; it never chooses between options | The criterion naming the folder; the spec check with `--contract` |
+| `hitl-decide` | No repository change: the decision record, one comment on the issue | The `human:` criterion accepting the record, then `complete --contract REV --decision-record URL` (no PR) |
+| `afk-spec` | Only the specs root (`docs/`), from the source named in References (an accepted decision record, or code truth); authored or changed features `proposed` or `approved` | The `agentic:` criterion that the spec matches its source; the spec check with `--contract` |
+| `afk-deliver` | Code for the named requirement IDs; their features flip to `implemented`. When its criterion states no specified behavior changes: no spec text or spec-marked test changes beyond structure-only conversion (headings, status lines, frontmatter) | The `hard: spec-conformance` criterion: every requirement → named scenario → passing marked test; otherwise the spec check with `--contract` |
+| `afk-fix` | The fix and a regression test that fails before the fix and passes after | `requirements` in the proof results: the restored IDs, approved or implemented on the default branch, each marked on a test this fix adds or changes; or `"no-behavior-change"` for a fix of tests, CI or tooling, whose own diff changes no spec text or spec-marked test. Otherwise `proof` refuses with `fix-requirements-missing` |
 
 - Run `python3 .github/splice/scripts/splice_specs.py --contract FILE` (FILE: the exact issue body) before proof
-  and cite its output: it checks the spec schema, links, conformance and your change against the Spec relation.
+  and cite its output: it checks the spec schema, links, conformance, the research rules and your change against
+  the Kind.
 - Mark real tests that exercise each named scenario: `@pytest.mark.spec("ID")`, or `[spec:ID]` in a JavaScript or
   TypeScript test title. Record the passing runs; a marker alone proves nothing. A changed implemented feature
   needs updated tests in the PR, or returns to `approved`.
+- Research folders and decision records are dated inputs, never authority: only specs state desired behavior. Read
+  a research folder only when your contract names it.
 - Before changing an implemented feature with unproven requirements, verify it against code and tests. If they
   disagree, pause and ask the Assistant which side is desired.
-- A spec defect (wrong, missing or contradictory) always pauses delivery toward the Assistant. Only an approved
-  amendment authorizes correcting a spec in your PR; a `fixes` contract that needs a spec change is amended to
-  `changes`.
+- A spec defect (wrong, missing or contradictory) always pauses delivery toward the Assistant. An `afk-fix` that
+  finds the spec wrong or missing pauses; the Assistant files a `hitl-decide` contract the fix waits on.
 - Resolve or explicitly record drift in the area you touch; unaddressed drift blocks completion.
-- `specifies` work is `HITL`: write the spec with the human in your chat, in rounds, every decision theirs. Its human
-  gate comes once every other required gate passes: ask the named person directly
+- `hitl-decide` work: shape the decision with the human in your chat, one topic at a time, every decision theirs.
+  Write it as a decision record ([Kinds](../../splice-delivery-workflow/references/lifecycle.md#kinds-and-working-modes)).
+  Its `human:` criterion comes once every other criterion passes: ask the named person directly
   ([Pausing](../../splice-delivery-workflow/references/lifecycle.md#pausing-and-escalation)). A pass cites the link
   to their own comment on the issue; a rejection means rework and a new review.

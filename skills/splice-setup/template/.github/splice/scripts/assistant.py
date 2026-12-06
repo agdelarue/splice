@@ -29,7 +29,12 @@ def parser() -> argparse.ArgumentParser:
     )
     approve.add_argument("--contract", required=True, help="Exact revision identifier sha256:<digest>, not a file path")
     approve.add_argument("--source", required=True, help="Literal exact native approval message link")
-    approve.add_argument("--authority", choices=("human", "delegated-assistant"), default="human")
+    approve.add_argument(
+        "--authority",
+        choices=("human", "delegated-assistant", "assistant"),
+        default="human",
+        help="assistant: an afk-spec, afk-deliver or afk-fix contract, with --source naming what the human accepted",
+    )
     approve.add_argument("--delegation", help="Literal scoped human delegation link, for delegated approval")
     dispatch = commands.add_parser(
         "dispatch", help="Reserve with a new start token before Lead creation, or record the created Lead chat"

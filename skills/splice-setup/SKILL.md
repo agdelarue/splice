@@ -1,6 +1,6 @@
 ---
 name: splice-setup
-description: "Install, upgrade or verify the SPLICE repository kit in a Git repository: work-contract form, lifecycle CLIs, PR Merge fast gate, Preview Release full runs with previews, bless and failure reporting, managed Copilot instructions, agent labels, the delivery-lane Project, the default-branch ruleset and the local cleanup hook. Use when a repository lacks .github/splice/config.json, when upgrading the plugin, or when asked to set up SPLICE or agentic delivery."
+description: "Install, upgrade or verify the SPLICE repository kit in a Git repository: contract form, research folder rules, lifecycle CLIs, PR Merge fast gate, Preview Release full runs with previews, bless and failure reporting, managed Copilot instructions, agent labels, the delivery-lane Project, the default-branch ruleset and the local cleanup hook. Use when a repository lacks .github/splice/config.json, when upgrading the plugin, or when asked to set up SPLICE or agentic delivery."
 ---
 
 # SPLICE Setup
@@ -21,7 +21,7 @@ python3 <skill-dir>/scripts/install.py files --target <repo> --apply
 | Kind | Files | Behavior |
 |---|---|---|
 | managed | `.github/splice/{scripts/,hooks/,full-ci-failure.md,README.md,VERSION}` | Created or replaced on every apply; scripts a newer kit retired are removed. |
-| seeded | `config.json`, `workflows/pr-merge.yml`, `workflows/preview-release.yml`, `workflows/preview-release-check.yml`, `workflows/preview-release-bless.yml`, `workflows/dependency-dashboard.yml`, `renovate.json`, `ISSUE_TEMPLATE/work.yml`, `pull_request_template.md`, `copilot/settings.json`, and the spec indexes `docs/README.md`, `docs/product-specs/README.md`, `docs/technical-specs/README.md` | Created only when absent; existing files are kept. |
+| seeded | `config.json`, `workflows/pr-merge.yml`, `workflows/preview-release.yml`, `workflows/preview-release-check.yml`, `workflows/preview-release-bless.yml`, `workflows/dependency-dashboard.yml`, `renovate.json`, `ISSUE_TEMPLATE/contract.yml`, `pull_request_template.md`, `copilot/settings.json`, the spec indexes `docs/README.md`, `docs/product-specs/README.md`, `docs/technical-specs/README.md`, and `research/README.md` (the research folder rules) | Created only when absent; existing files are kept. |
 | block | `.github/copilot-instructions.md` | Only the `splice:begin`/`end` block is inserted or replaced. |
 
 The default branch comes from `origin/HEAD` (override `--default-branch`). `delivery.trustedAuthors` in the
@@ -32,8 +32,8 @@ match the test job fails with a message until configured: CI must never pass sil
 
 **Execution profiles (recommended).** Ask the human which model each tier should run on (`low` for wording and small
 changes, `medium` for features and fixes, `high` for key decisions and hard problems), then add
-`--execution-profiles low=MODEL,medium=MODEL,high=MODEL`. Every contract then declares a Tier, its Model and a Budget
-in AI credits; Leads run on that model, pause when the budget is reached, and record usage at closure. The starting
+`--execution-profiles low=MODEL,medium=MODEL,high=MODEL`. Every contract then fills Tier and Budget
+(`<tier>, <AI credits>`); Leads run on the Tier's model, pause when the budget is reached, and record usage at closure. The starting
 budget ranges (low 25–200, medium 150–800, high 250–3500 credits) can be tuned in `config.json`. Without the option,
 contracts carry no budget; `doctor` keeps recommending it.
 
@@ -92,9 +92,9 @@ python3 <skill-dir>/scripts/install.py doctor --target <repo>
 
 All checks should report `ok: true`. The SPLICE Factory Assistant runs `doctor` at the start of every chat, so a
 missing or broken piece is reported and completed with the human, and nothing is said when every check passes.
-`kit-version` names the side that is behind (the repository kit or this person's plugin); `core-intact` flags local
-edits to SPLICE core, which this repository never changes. Then confirm with a real but small issue: the Assistant writes and validates
-a contract, records your approval and dispatches a Lead. The Lead proves its criteria and queues; the queue step
+`kit-version` names the side that is behind (the repository kit or this person's plugin); `contract-form` flags a
+missing contract form; `core-intact` flags local edits to SPLICE core, which this repository never changes. Then confirm with a real but small issue: the Assistant writes and validates
+a contract, approves it and, on your go, dispatches a Lead. The Lead proves its criteria and queues; the queue step
 runs the PR through `CI scope` and `CI gate`, merges, and the issue ends Completed.
 
 ## Upgrade
@@ -111,15 +111,18 @@ what they need:
   and stay configured; the new names are not seeded beside them, since both copies would run. To adopt the new
   names, follow Renaming a workflow in the plugin's `docs/ci.md`.
 - `config.json` without `delivery.trustedAuthors`: add the `gh` logins that run the lifecycle CLIs.
-- A work form (`ISSUE_TEMPLATE/work.yml`) without the Spec relation and its payload fields: contracts written from
-  it fail validation; copy the fields from the template (`doctor` checks `work-form`).
+- No contract form (`ISSUE_TEMPLATE/contract.yml`): copy it from the template; `validate`, `approve` and `amend`
+  refuse the old work form (`work.yml`), naming the contract form (`doctor` checks `contract-form`). Contracts
+  already approved in the old form keep moving; the Factory Assistant rewrites every open contract into the new form
+  through a normal amendment. Completed contracts are never changed.
+- No `research/README.md`: it is seeded when absent. `"research": "research"` in `config.json` sets the research
+  root (`null` turns the research rules off); research-only PRs select the `docs` CI area.
 - An existing `docs/README.md` that is not a spec index is kept; the spec check skips index coverage until it is
   converted (`type: index`, the root domain, one line per tree index) when the repository adopts specs.
 - A PR merge workflow without the Spec check job (`specs`, running `splice_specs.py`), or `config.json` without the
   `specs` suite, its `specs` area and the `docs/` area rule: copy them from the template so the `CI gate` covers
   the specs. The spec indexes under `docs/` are seeded when absent; `specs` in `config.json` sets the docs root and
-  the root domain (default: the repository name). Contracts without a Spec relation no longer validate: amend open
-  ones with their Spec relation and payload.
+  the root domain (default: the repository name).
 - Superseded workflows (`nightly.yml` → `preview-release.yml`, `release.yml` → `preview-release-bless.yml`): adopt
   the new ones and delete the old.
 

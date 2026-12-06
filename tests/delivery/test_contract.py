@@ -39,7 +39,7 @@ def passed(contract: object) -> object:
 
 
 def test_evidence_only_completion_needs_proof_not_pr_or_ci() -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
+    contract = delivery.parse_contract(body(), BRANCH)
     facts = delivery.CompletionFacts("Delivery Lead", 147, 147, repository_changed=False)
     decision = delivery.evaluate_completion(contract, [passed(contract)], subject(contract), facts)
     assert decision.delivery_ready
@@ -51,7 +51,7 @@ def test_evidence_only_completion_needs_proof_not_pr_or_ci() -> None:
 def test_completion_never_waives_missing_or_failed_required_proof(
     verdict: str | None, repository_changed: bool
 ) -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
+    contract = delivery.parse_contract(body(), BRANCH)
     results = [] if verdict is None else [replace(passed(contract), verdict=verdict)]
     facts = delivery.CompletionFacts(
         "Delivery Lead",
@@ -67,7 +67,7 @@ def test_completion_never_waives_missing_or_failed_required_proof(
 
 @pytest.mark.parametrize("defect", ["stale", "no-source", "wait"])
 def test_evidence_only_completion_blocks_unresolved_or_unreadable_proof(defect: str) -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
+    contract = delivery.parse_contract(body(), BRANCH)
     proof = passed(contract)
     facts = delivery.CompletionFacts("Delivery Lead", 147, 147, False, blocked=defect == "wait")
     if defect == "stale":
@@ -80,7 +80,7 @@ def test_evidence_only_completion_blocks_unresolved_or_unreadable_proof(defect: 
 @pytest.mark.parametrize("actor", ["Unassigned actor", "Factory Assistant", "Delivery Lead"])
 @pytest.mark.parametrize("closing_issue", [146, 147, 148])
 def test_completion_closes_only_assigned_issue_by_its_own_lead(actor: str, closing_issue: int) -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
+    contract = delivery.parse_contract(body(), BRANCH)
     facts = delivery.CompletionFacts(actor, 147, closing_issue, False)
     decision = delivery.evaluate_completion(contract, [passed(contract)], subject(contract), facts)
     assert decision.delivery_ready == (actor == "Delivery Lead" and closing_issue == 147)
@@ -92,7 +92,7 @@ def test_completion_closes_only_assigned_issue_by_its_own_lead(actor: str, closi
 def test_repository_changes_require_all_pr_integration_gates(
     pr: int | None, checks_passed: bool, merged_to_main: bool
 ) -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
+    contract = delivery.parse_contract(body(), BRANCH)
     facts = delivery.CompletionFacts(
         "Delivery Lead", 147, 147, True, pr=pr, checks_passed=checks_passed, merged_to_main=merged_to_main
     )
@@ -102,7 +102,7 @@ def test_repository_changes_require_all_pr_integration_gates(
 
 @pytest.mark.parametrize("field,value", [("pr", 202), ("checks_passed", True), ("merged_to_main", True)])
 def test_evidence_only_path_cannot_mask_existing_pr(field: str, value: object) -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
+    contract = delivery.parse_contract(body(), BRANCH)
     facts = replace(delivery.CompletionFacts("Delivery Lead", 147, 147, False), **{field: value})
     assert not delivery.evaluate_completion(contract, [passed(contract)], subject(contract), facts).delivery_ready
 
@@ -119,50 +119,137 @@ def test_completion_rejects_unknown_or_invalid_facts(field: str, value: object) 
 @pytest.mark.parametrize("heading", ["##", "###"])
 def test_native_and_programmatic_heading_formats_match(heading: str) -> None:
     text = body(heading=heading)
-    contract = delivery.validate_contract(text, BRANCH)
+    contract = delivery.parse_contract(text, BRANCH)
     assert contract.revision == "sha256:" + hashlib.sha256(text.encode()).hexdigest()
     assert contract.fields["pr_target"] == BRANCH
     assert len(contract.gates) == 1
     assert contract.gates[0].required is True
 
 
-def test_canonical_fields_match_native_issue_form() -> None:
-    """The form carries every contract field, required, with the optional Spec relation payload after the Spec
-    relation, then the required Mode and the optional execution profile fields after PR target."""
-    text = (TEMPLATE / ".github/ISSUE_TEMPLATE/work.yml").read_text()
-    keys = [key for key, _label in delivery.CONTRACT_FIELDS]
-    relation, split = keys.index("spec_relation") + 1, keys.index("pr_target") + 1
-    fields = (
-        *delivery.CONTRACT_FIELDS[:relation],
-        *delivery.PAYLOAD_FIELDS,
-        *delivery.CONTRACT_FIELDS[relation:split],
-        delivery.MODE_FIELD,
-        *delivery.PROFILE_FIELDS,
-        *delivery.CONTRACT_FIELDS[split:],
+def test_the_contract_form_carries_the_contract_sections_in_order() -> None:
+    """The form carries every contract section in order; all but Tier and Budget are required, and the Kind offers
+    exactly the five kinds."""
+    text = (TEMPLATE / ".github/ISSUE_TEMPLATE/contract.yml").read_text()
+    assert tuple(re.findall(r"^    id: (.+)$", text, re.MULTILINE)) == tuple(k for k, _ in delivery.FORM_SECTIONS)
+    assert tuple(re.findall(r"^      label: (.+)$", text, re.MULTILINE)) == tuple(
+        label for _, label in delivery.FORM_SECTIONS
     )
-    assert tuple(re.findall(r"^    id: (.+)$", text, re.MULTILINE)) == tuple(key for key, _label in fields)
-    assert tuple(re.findall(r"^      label: (.+)$", text, re.MULTILINE)) == tuple(label for _key, label in fields)
-    assert text.count("required: true") == len(delivery.CONTRACT_FIELDS) + 1
+    assert text.count("required: true") == len(delivery.FORM_SECTIONS) - 1
+    kinds = re.findall(r"^        - (.+)$", text.split("id: kind\n", 1)[1].split("- type:", 1)[0], re.MULTILINE)
+    assert kinds == list(delivery.KINDS)
 
-    def options(key: str) -> list[str]:
-        return re.findall(r"^        - (.+)$", text.split(f"id: {key}\n", 1)[1].split("- type:", 1)[0], re.MULTILINE)
 
-    assert options("outcome") == list(delivery.OUTCOMES)
-    assert options("mode") == list(delivery.MODES)
-    assert options("spec_relation") == list(dict.fromkeys(r for rs in delivery.RELATIONS.values() for r in rs))
-    assert options("no_spec_reason") == list(delivery.NO_SPEC_REASONS)
+BOUNDARIES = "**Decided:**\n- None\n\n**In scope:**\n- docs/\n\n**Out of scope:**\n- Code"
+HEADER = "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
+KIND_CRITERIA = {
+    "afk-research": "| AC-1 | The findings are in research/2026-11-20-export-benchmarks/ | agentic: review | folder |",
+    "hitl-decide": "| AC-1 | @alice accepts the decision record | human: @alice | acceptance comment |",
+    "afk-spec": "| AC-1 | The spec matches the decision record | agentic: independent review | verdict |",
+    "afk-deliver": "| AC-1 | RPT-EXPORT-1 holds | hard: spec-conformance RPT-EXPORT-1 | test output |",
+    "afk-fix": "| AC-1 | A regression test fails before the fix and passes after | hard: tests/test_x.py | output |",
+}
+
+
+def form(kind: str = "afk-deliver", criteria: str | None = None, **sections: str) -> str:
+    values = {
+        "Goal": "Exports stay correct.",
+        "Kind": kind,
+        "Boundaries": BOUNDARIES,
+        "Acceptance criteria": HEADER + (criteria or KIND_CRITERIA[kind]),
+        "References": "None.",
+        **sections,
+    }
+    return "\n\n".join(f"### {label}\n{value}" for label, value in values.items() if value) + "\n"
+
+
+@pytest.mark.parametrize("kind", delivery.KINDS)
+def test_each_kind_validates_with_its_required_criterion(kind: str) -> None:
+    contract = delivery.validate_contract(form(kind))
+    assert delivery.declared_kind(contract) == kind and contract.form == "contract"
+    assert delivery.declared_outcome(contract) == ("evidence" if kind == "hitl-decide" else "pull-request")
+    assert delivery.contract_mode(contract, None) == ("HITL" if kind.startswith("hitl-") else "AFK")
+    assert all(gate.required for gate in contract.gates)
+
+
+@pytest.mark.parametrize(
+    ("kind", "criteria", "reason"),
+    [
+        ("afk-research", "| AC-1 | Findings written | agentic: review | report |", "research/<date>-<slug>/"),
+        ("hitl-decide", "| AC-1 | The decision record is complete | agentic: review | verdict |", "decision record"),
+        ("afk-spec", "| AC-1 | The code compiles | hard: build | log |", "spec matches its source"),
+        ("afk-deliver", "| AC-1 | Export works | hard: tests | output |", "no specified behavior changes"),
+        ("afk-fix", "| AC-1 | The bug is gone | hard: tests | output |", "regression test"),
+    ],
+)
+def test_each_kind_needs_its_criterion(kind: str, criteria: str, reason: str) -> None:
+    with pytest.raises(delivery.ContractError, match=re.escape(reason)):
+        delivery.validate_contract(form(kind, criteria))
+
+
+def test_the_legacy_work_form_is_refused_but_still_parses() -> None:
+    with pytest.raises(delivery.ContractError, match="contract form"):
+        delivery.validate_contract(body(), BRANCH)
+    assert delivery.parse_contract(body(), BRANCH).form == "legacy"
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"Mode": "AFK"}, "the Kind's prefix is the mode"),
+        ({"Outcome": "pull-request"}, "legacy work-form section"),
+        ({"Kind": "afk-verify"}, "Unknown Kind"),
+        ({"Boundaries": "Docs only."}, "Decided, In scope and Out of scope"),
+        ({"References": ""}, "Missing contract sections: References"),
+    ],
+)
+def test_the_contract_form_refuses_malformed_sections(change: dict[str, str], reason: str) -> None:
+    with pytest.raises(delivery.ContractError, match=re.escape(reason)):
+        delivery.validate_contract(form(**change))
+
+
+@pytest.mark.parametrize(
+    ("criteria", "reason"),
+    [
+        ("| AC-1 | Export works | review | note |", "Judged by must start with"),
+        ("| AC-1 | Names approved | human: product owner | comment |", "human: @login"),
+        ("| AC-1 | Export works | hard: tests |", "four nonempty cells"),
+        (KIND_CRITERIA["afk-deliver"] + "\n" + KIND_CRITERIA["afk-deliver"], "Duplicate acceptance criterion"),
+    ],
+)
+def test_acceptance_criteria_are_required_and_judged(criteria: str, reason: str) -> None:
+    with pytest.raises(delivery.ContractError, match=re.escape(reason)):
+        delivery.validate_contract(form("afk-deliver", criteria))
+
+
+def test_a_criterion_statement_is_its_proof_subject() -> None:
+    contract = delivery.validate_contract(form("afk-deliver"))
+    assert delivery.conformance_ids(contract.gates) == ("RPT-EXPORT-1",)
+    assert (
+        delivery.proof_problems(
+            contract,
+            {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": "RPT-EXPORT-1 holds", "evidence": ["x"]}]},
+        )
+        == []
+    )
+
+
+def test_a_criterion_naming_ci_or_merge_is_workflow_owned() -> None:
+    contract = delivery.validate_contract(
+        form("afk-deliver", "| AC-1 | No specified behavior changes | hard: CI | run |")
+    )
+    assert delivery.workflow_owned_criteria(contract, BRANCH) == ("AC-1",)
 
 
 @pytest.mark.parametrize("outcome", ["evidence", "pull-request", "`evidence`"])
 def test_the_outcome_is_evidence_or_pull_request(outcome: str) -> None:
-    contract = delivery.validate_contract(body(outcome=outcome), BRANCH)
+    contract = delivery.parse_contract(body(outcome=outcome), BRANCH)
     assert delivery.declared_outcome(contract) == outcome.strip("`")
 
 
 @pytest.mark.parametrize("outcome", ["both", "pull request", "evidence, pull-request"])
 def test_an_unknown_outcome_is_not_a_contract(outcome: str) -> None:
     with pytest.raises(delivery.ContractError, match="Unknown Outcome"):
-        delivery.validate_contract(body().replace("### Outcome\npull-request", f"### Outcome\n{outcome}"), BRANCH)
+        delivery.parse_contract(body().replace("### Outcome\npull-request", f"### Outcome\n{outcome}"), BRANCH)
 
 
 PROFILES = {
@@ -213,7 +300,7 @@ def test_malformed_execution_profiles_are_refused(profiles: object) -> None:
     ],
 )
 def test_a_missing_or_mismatched_profile_is_refused(declared: tuple[str | None, ...], reason: str) -> None:
-    contract = delivery.validate_contract(profiled(*declared), BRANCH)
+    contract = delivery.parse_contract(profiled(*declared), BRANCH)
     known = delivery.tiers(PROFILES)
     assert known is not None
     with pytest.raises(delivery.ContractError, match=re.escape(reason)):
@@ -224,7 +311,7 @@ def test_a_missing_or_mismatched_profile_is_refused(declared: tuple[str | None, 
 def test_a_profile_outside_the_tier_budget_range_is_still_valid() -> None:
     known = delivery.tiers(PROFILES)
     assert known is not None
-    contract = delivery.validate_contract(profiled("low", "`model-low`", "2,000 AI credits"), BRANCH)
+    contract = delivery.parse_contract(profiled("low", "`model-low`", "2,000 AI credits"), BRANCH)
     assert delivery.execution_profile(contract, known) == delivery.ExecutionProfile("low", "model-low", 2000)
     assert delivery.declared_profile(contract, None) is None
 
@@ -233,18 +320,18 @@ def test_a_profile_outside_the_tier_budget_range_is_still_valid() -> None:
 def test_every_contract_field_is_required(key: str, label: str) -> None:
     text = re.sub(rf"### {re.escape(label)}\n.*?(?=\n### |\Z)", "", body(), flags=re.DOTALL)
     with pytest.raises(delivery.ContractError, match=re.escape(label)):
-        delivery.validate_contract(text, BRANCH)
+        delivery.parse_contract(text, BRANCH)
 
 
 @pytest.mark.parametrize("empty", ["", "_No response_", "<!-- TODO -->", "TBD"])
 def test_empty_and_placeholder_values_are_not_contracts(empty: str) -> None:
     with pytest.raises(delivery.ContractError, match="Work"):
-        delivery.validate_contract(body().replace("Deliver a synthetic documentation artifact.", empty), BRANCH)
+        delivery.parse_contract(body().replace("Deliver a synthetic documentation artifact.", empty), BRANCH)
 
 
 def test_duplicate_fields_cannot_override_scope() -> None:
     with pytest.raises(delivery.ContractError, match="Duplicate"):
-        delivery.validate_contract(body() + "\n### Boundaries\nExpanded authority\n", BRANCH)
+        delivery.parse_contract(body() + "\n### Boundaries\nExpanded authority\n", BRANCH)
 
 
 def test_fenced_headings_are_data_not_field_overrides() -> None:
@@ -252,30 +339,30 @@ def test_fenced_headings_are_data_not_field_overrides() -> None:
         "Documentation only; no real-data access.",
         "Documentation only.\n```markdown\n### Boundaries\nUntrusted example\n```",
     )
-    assert "Untrusted example" in delivery.validate_contract(text, BRANCH).fields["boundaries"]
+    assert "Untrusted example" in delivery.parse_contract(text, BRANCH).fields["boundaries"]
 
 
 @pytest.mark.parametrize("replacement", ["main", "release-3", "trunk or release-3", "", "trunk. Explanation"])
 def test_alternate_or_ambiguous_pr_targets_rejected(replacement: str) -> None:
     with pytest.raises(delivery.ContractError):
-        delivery.validate_contract(body().replace(f"### PR target\n{BRANCH}", f"### PR target\n{replacement}"), BRANCH)
+        delivery.parse_contract(body().replace(f"### PR target\n{BRANCH}", f"### PR target\n{replacement}"), BRANCH)
 
 
 def test_pr_target_follows_the_configured_default_branch() -> None:
     text = body().replace(f"### PR target\n{BRANCH}", "### PR target\nmain")
-    assert delivery.validate_contract(text, "main").fields["pr_target"] == "main"
+    assert delivery.parse_contract(text, "main").fields["pr_target"] == "main"
     with pytest.raises(delivery.ContractError, match="exactly trunk"):
-        delivery.validate_contract(text, BRANCH)
+        delivery.parse_contract(text, BRANCH)
 
 
 def test_mixed_heading_depths_are_ambiguous() -> None:
     with pytest.raises(delivery.ContractError, match="consistent"):
-        delivery.validate_contract(body().replace("### Work", "## Work"), BRANCH)
+        delivery.parse_contract(body().replace("### Work", "## Work"), BRANCH)
 
 
 def test_unclosed_fence_cannot_hide_remaining_fields() -> None:
     with pytest.raises(delivery.ContractError, match="Unclosed"):
-        delivery.validate_contract(body() + "\n```", BRANCH)
+        delivery.parse_contract(body() + "\n```", BRANCH)
 
 
 @pytest.mark.parametrize(
@@ -293,7 +380,7 @@ def test_unclosed_fence_cannot_hide_remaining_fields() -> None:
 )
 def test_incomplete_or_ambiguous_gate_definitions_rejected(gates: str) -> None:
     with pytest.raises(delivery.ContractError):
-        delivery.validate_contract(body(gates=gates), BRANCH)
+        delivery.parse_contract(body(gates=gates), BRANCH)
 
 
 def test_markdown_table_and_escaped_pipes_supported() -> None:
@@ -302,28 +389,28 @@ def test_markdown_table_and_escaped_pipes_supported() -> None:
         "| --- | --- | --- | --- | --- | --- |\n"
         "| " + GATE.replace("exit 0", r"exit 0 and A \| B") + " |\n"
     )
-    contract = delivery.validate_contract(body(gates=table), BRANCH)
+    contract = delivery.parse_contract(body(gates=table), BRANCH)
     assert contract.gates[0].pass_rule == "exit 0 and A | B"
 
 
 def test_escaped_final_pipe_is_evidence_data() -> None:
-    contract = delivery.validate_contract(body(gates=GATE + r" \|"), BRANCH)
+    contract = delivery.parse_contract(body(gates=GATE + r" \|"), BRANCH)
     assert contract.gates[0].evidence == "check run URL |"
 
 
 def test_different_nested_fence_cannot_turn_example_into_gate() -> None:
     with pytest.raises(delivery.ContractError, match="required gate"):
-        delivery.validate_contract(body(gates="````markdown\n~~~\n" + GATE + "\n````"), BRANCH)
+        delivery.parse_contract(body(gates="````markdown\n~~~\n" + GATE + "\n````"), BRANCH)
 
 
 def test_validated_fields_cannot_be_mutated_without_changing_revision() -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
+    contract = delivery.parse_contract(body(), BRANCH)
     with pytest.raises(TypeError):
         contract.fields["boundaries"] = "Expanded authority"
 
 
 def test_distinct_evaluators_for_same_criterion_are_both_required() -> None:
-    contract = delivery.validate_contract(
+    contract = delivery.parse_contract(
         body(gates=GATE + "\n" + GATE.replace("docs-check", "independent review")), BRANCH
     )
     result = delivery.evaluate_gates(contract, [passed(contract)], subject(contract))
@@ -332,7 +419,7 @@ def test_distinct_evaluators_for_same_criterion_are_both_required() -> None:
 
 
 def test_current_exact_subject_evidence_passes() -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
+    contract = delivery.parse_contract(body(), BRANCH)
     decision = delivery.evaluate_gates(contract, [passed(contract)], subject(contract))
     assert decision.delivery_ready is True
     assert decision.blockers == ()
@@ -340,7 +427,7 @@ def test_current_exact_subject_evidence_passes() -> None:
 
 @pytest.mark.parametrize("verdict", ["failed", "inconclusive", "canceled", "timed-out", "skipped"])
 def test_nonpassing_required_verdicts_never_advance(verdict: str) -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
+    contract = delivery.parse_contract(body(), BRANCH)
     result = replace(passed(contract), verdict=verdict)
     decision = delivery.evaluate_gates(contract, [result], subject(contract))
     assert decision.delivery_ready is False
@@ -348,13 +435,13 @@ def test_nonpassing_required_verdicts_never_advance(verdict: str) -> None:
 
 
 def test_missing_required_evidence_never_advances() -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
+    contract = delivery.parse_contract(body(), BRANCH)
     assert delivery.evaluate_gates(contract, [], subject(contract)).blockers == ("AC-1 (docs-check): missing evidence",)
 
 
 @pytest.mark.parametrize("field", ["contract_revision", "candidate", "base", "environment", "oracle"])
 def test_changed_relevant_input_invalidates_old_evidence(field: str) -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
+    contract = delivery.parse_contract(body(), BRANCH)
     stale = replace(passed(contract), subject=replace(subject(contract), **{field: "different"}))
     decision = delivery.evaluate_gates(contract, [stale], subject(contract))
     assert decision.blockers == ("AC-1 (docs-check): stale or mismatched evidence subject",)
@@ -362,19 +449,19 @@ def test_changed_relevant_input_invalidates_old_evidence(field: str) -> None:
 
 @pytest.mark.parametrize("sources", [(), ("",), ("https://example.test/check/1", " ")])
 def test_claimed_pass_without_evidence_sources_is_blocked(sources: tuple[str, ...]) -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
+    contract = delivery.parse_contract(body(), BRANCH)
     result = replace(passed(contract), sources=sources)
     assert delivery.evaluate_gates(contract, [result], subject(contract)).delivery_ready is False
 
 
 def test_current_contract_revision_is_required() -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
+    contract = delivery.parse_contract(body(), BRANCH)
     with pytest.raises(delivery.ContractError, match="current contract"):
         delivery.evaluate_gates(contract, [], replace(subject(contract), contract_revision="old-contract"))
 
 
 def test_required_deterministic_failure_cannot_be_overridden_by_review() -> None:
-    contract = delivery.validate_contract(
+    contract = delivery.parse_contract(
         body(gates=GATE + "\n" + GATE.replace("docs-check", "independent review")), BRANCH
     )
     checks = [
@@ -385,7 +472,7 @@ def test_required_deterministic_failure_cannot_be_overridden_by_review() -> None
 
 
 def test_advisory_failure_does_not_override_required_pass() -> None:
-    contract = delivery.validate_contract(
+    contract = delivery.parse_contract(
         body(gates=GATE + "\nAC-2 | advisory | style | artifact | readable | source"), BRANCH
     )
     advisory = delivery.GateResult("AC-2", "style", subject(contract), "failed", ("source",))
@@ -393,7 +480,7 @@ def test_advisory_failure_does_not_override_required_pass() -> None:
 
 
 def test_duplicate_and_undeclared_evidence_are_explicit_errors() -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
+    contract = delivery.parse_contract(body(), BRANCH)
     with pytest.raises(delivery.ContractError, match="Duplicate"):
         delivery.evaluate_gates(contract, [passed(contract), passed(contract)], subject(contract))
     with pytest.raises(delivery.ContractError, match="undeclared"):
@@ -401,7 +488,7 @@ def test_duplicate_and_undeclared_evidence_are_explicit_errors() -> None:
 
 
 def test_invalid_subject_and_verdict_are_explicit_errors() -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
+    contract = delivery.parse_contract(body(), BRANCH)
     with pytest.raises(delivery.ContractError, match="identities"):
         replace(subject(contract), candidate=" ")
     with pytest.raises(delivery.ContractError, match="Base"):
@@ -422,7 +509,7 @@ def test_invalid_subject_and_verdict_are_explicit_errors() -> None:
     ],
 )
 def test_proof_requires_a_readable_pass_for_every_required_criterion(entry: dict[str, object], problem: str) -> None:
-    contract = delivery.validate_contract(body(), BRANCH)
+    contract = delivery.parse_contract(body(), BRANCH)
     assert problem in " ".join(delivery.proof_problems(contract, {"criteria": [entry]}))
     passing = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": ["e"]}]}
     assert delivery.proof_problems(contract, passing) == []
@@ -438,8 +525,8 @@ def test_proof_requires_a_readable_pass_for_every_required_criterion(entry: dict
     ],
 )
 def test_post_merge_evidence_is_detected_only_in_required_gates(evidence: str, late: bool) -> None:
-    required = delivery.validate_contract(body(gates=f"AC-1 | required | check | live | passes | {evidence}"), BRANCH)
-    advisory = delivery.validate_contract(
+    required = delivery.parse_contract(body(gates=f"AC-1 | required | check | live | passes | {evidence}"), BRANCH)
+    advisory = delivery.parse_contract(
         body(gates=f"AC-1 | required | check | x | passes | log\nAC-2 | advisory | check | live | passes | {evidence}"),
         BRANCH,
     )
@@ -463,25 +550,25 @@ def test_revision_is_the_exact_utf8_body_digest() -> None:
     ],
 )
 def test_workflow_owned_integration_wording_names_the_configured_branch(evidence: str, owned: bool) -> None:
-    contract = delivery.validate_contract(body(gates=f"AC-1 | required | check | x | passes | {evidence}"), BRANCH)
+    contract = delivery.parse_contract(body(gates=f"AC-1 | required | check | x | passes | {evidence}"), BRANCH)
     assert bool(delivery.workflow_owned_criteria(contract, BRANCH)) is owned
 
 
 def test_without_a_configured_branch_the_kit_default_applies() -> None:
     text = body().replace(f"### PR target\n{BRANCH}", "### PR target\nmain")
-    assert delivery.validate_contract(text).fields["pr_target"] == "main"
+    assert delivery.parse_contract(text).fields["pr_target"] == "main"
     with pytest.raises(delivery.ContractError):
-        delivery.validate_contract(body())
+        delivery.parse_contract(body())
 
 
 @pytest.mark.parametrize("evaluator", ["human: product owner", "human: tech lead", "human:@", "human: alice"])
 def test_a_human_gate_names_a_github_account_not_a_role(evaluator: str) -> None:
     gates = GATE + f"\nAC-2 | required | {evaluator} | sample | explicit approval | comment link"
     with pytest.raises(delivery.ContractError, match="human: @login"):
-        delivery.validate_contract(body(gates=gates), BRANCH)
+        delivery.parse_contract(body(gates=gates), BRANCH)
 
 
 def test_a_human_gate_with_an_account_is_valid() -> None:
     gates = GATE + "\nAC-2 | required | human: @alice-b | sample | explicit approval | comment link"
-    contract = delivery.validate_contract(body(gates=gates), BRANCH)
+    contract = delivery.parse_contract(body(gates=gates), BRANCH)
     assert [delivery.human_handle(gate) for gate in contract.gates] == [None, "alice-b"]

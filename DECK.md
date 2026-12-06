@@ -185,6 +185,7 @@ style: |
 <li>Specs: requirements with IDs and scenarios</li>
 <li>Tests marked with those IDs</li>
 <li>The constitution</li>
+<li>Research folders: dated inputs, never authority</li>
 </ul>
 <div class="tag">Current state only. What agents read.</div>
 </div>
@@ -194,6 +195,7 @@ style: |
 <div class="sub">How one change was agreed and delivered</div>
 <ul>
 <li>The contract and its approval</li>
+<li>Decision records you accepted</li>
 <li>Proofs, decisions at the edge</li>
 <li>Closure report, learnings, usage</li>
 <li>The PR, its checks, the merge</li>
@@ -230,7 +232,7 @@ style: |
 <div class="lev">
 <div><strong>GitHub Copilot harness</strong>Agent sessions and sub-sessions, a Git worktree per session, skills, a model per Lead, messages between chats.<em>→ isolated agents, in parallel</em></div>
 <div><strong>GitHub</strong>Issues and forms, a Project board, Actions, a required check, a ruleset, Renovate and Dependabot.<em>→ the record, the gate, the CI</em></div>
-<div class="own"><strong>SPLICE's opinions</strong>Specs with requirement IDs and marked tests; contracts with gates and a budget; a CLI that enforces the lifecycle.<em>→ the verifiable what</em></div>
+<div class="own"><strong>SPLICE's opinions</strong>Specs with requirement IDs and marked tests; contracts of five kinds with acceptance criteria and a budget; a CLI that enforces the lifecycle.<em>→ the verifiable what</em></div>
 </div>
 
 <div class="chain">
@@ -261,15 +263,15 @@ style: |
 ## You agree on the what. SPLICE writes the contracts.
 
 <div class="flow">
-<div class="you"><strong>Say what you want</strong>Talk to the Factory Assistant. It frames the problem and drafts the contract.<small>you + Assistant</small></div><span>→</span>
-<div class="hitl"><strong>Shape it: HITL</strong>Research or spec work. A Lead works with you in its own chat, in rounds; every decision is yours and lands in the spec.<small>human in the loop</small></div><span>→</span>
-<div class="spec"><strong>The spec merges</strong>Requirements with IDs and scenarios, in the repository: the agreed what.<small>the source of truth</small></div><span>→</span>
-<div class="afk"><strong>Build it: AFK</strong>The Assistant drafts one contract per deliverable; you approve and say go. Leads deliver alone and prove every requirement.<small>away from keyboard</small></div>
+<div class="you"><strong>Say what you want</strong>Talk to the Factory Assistant. It frames the problem, writes the contract and shows you a one-screen review card.<small>you + Assistant</small></div><span>→</span>
+<div class="hitl"><strong>Decide it: <code>hitl-decide</code></strong>A Lead talks it through with you in plain chat, one topic at a time. Every decision is yours; you accept the decision record.<small>human in the loop</small></div><span>→</span>
+<div class="spec"><strong>Specify it: <code>afk-spec</code></strong>A Lead writes the spec from your record; an independent review checks it matches. The spec is the agreed what.<small>away from keyboard</small></div><span>→</span>
+<div class="afk"><strong>Build it: <code>afk-deliver</code></strong>Leads build the approved requirements alone and prove each one with its marked test.<small>away from keyboard</small></div>
 </div>
 
 <div class="why">
 
-**Why it matters**: you never write a contract. Your time goes where judgment is needed, defining the what; delivery runs without you. Writing good contracts is SPLICE's job, and it improves at it: every closure records cost and rework, and new budgets are sized from comparable deliveries.
+**Why it matters**: you never write a contract. Your time goes where judgment is needed, deciding the what; the rest runs without you. You review the card for research and decisions; spec, deliver and fix contracts trace to what you accepted, so the Assistant approves those contracts itself, and every start still needs your go. Writing good contracts is SPLICE's job, and it improves at it: every closure records cost and rework.
 
 </div>
 
@@ -277,22 +279,23 @@ style: |
 
 <p class="kicker">C · I · Contract-bound and inspectable</p>
 
-<style scoped>img[alt~="diagram"] { max-height: 135px; } table { font-size: 17px; } td:first-child { width: 19%; white-space: nowrap; } .why { font-size: 18.5px; }</style>
+<style scoped>img[alt~="diagram"] { max-height: 112px; margin: 2px auto 8px; } table { font-size: 15.5px; } td:first-child { width: 16%; white-space: nowrap; } .why { font-size: 17px; }</style>
 
 ## Specs say what to build. Tests prove it was built.
 
 ![diagram](deck/diagrams/13-specs.svg)
 
-| Spec relation | The contract | Proof |
+| Kind | Produces | Required proof |
 |---|---|---|
-| `specifies` | Writes or changes specs only | A named human approves the exact features |
-| `delivers` | Builds named requirement IDs | Each scenario's test, marked with its ID, passes: `spec-conformance` |
-| `changes` · `fixes` | Changes approved behavior, or restores it | The spec delta, or a regression test marked with the restored ID |
-| `no-spec` | Refactor, tests, dependencies, CI repair | The PR touches no spec or spec-marked test |
+| `afk-research` | One new `research/<date>-<slug>/` folder; it never chooses | A criterion naming the folder |
+| `hitl-decide` | A decision record agreed with you; no PR | Your acceptance of the record |
+| `afk-spec` | Spec changes only, from an accepted record or code truth | An independent review: the spec matches its source |
+| `afk-deliver` | Code for approved requirement IDs, or no specified change | Each scenario's marked test passes: `spec-conformance` |
+| `afk-fix` | A fix and its regression test | Fails before, passes after; restored IDs named |
 
 <div class="why">
 
-**Why it matters**: the specs record **the what**, in the repository; the issue records **its contractual delivery**. Neither lives in a chat, and "done" is a passing test per requirement, checked in the Lead's proof and in CI. Requirements follow the OpenSpec style: one `SHALL` each, with Given/When/Then scenarios; an existing spec is converted the first time a change touches it.
+**Why it matters**: the specs record **the what**, in the repository; the issue records **its contractual delivery**. The Kind's prefix is the mode: `hitl-` works with you, `afk-` works alone. "Done" is a passing test per requirement (one `SHALL` each, with Given/When/Then scenarios), checked in the Lead's proof and in CI.
 
 </div>
 
@@ -313,8 +316,8 @@ style: |
 ## Docs that never rot: keeping specs true is part of the proof
 
 <div class="rot">
-<div><strong>Every behavior change carries its spec</strong><ul><li>New behavior is specified before it is built</li><li>A change lands its approved spec delta in the same PR</li><li>A feature turns <code>implemented</code> only with its marked tests passing</li><li>Leads resolve or record any drift in the area they touch</li></ul></div>
-<div><strong>Code checks it, every time</strong><ul><li>The spec check runs in the Lead's proof and in CI on every PR</li><li>Schema, links, index coverage, requirement-to-test conformance</li><li>A change classed as no-spec cannot touch a spec</li></ul></div>
+<div><strong>Every behavior change carries its spec</strong><ul><li>Decided with you, specified, then built: <code>hitl-decide</code> → <code>afk-spec</code> → <code>afk-deliver</code></li><li>A spec change may touch nothing but specs</li><li>A feature turns <code>implemented</code> only with its marked tests passing</li><li>Leads resolve or record any drift in the area they touch</li></ul></div>
+<div><strong>Code checks it, every time</strong><ul><li>The spec check runs in the Lead's proof and in CI on every PR</li><li>Schema, links, index coverage, requirement-to-test conformance</li><li>A delivery with no requirement IDs cannot touch a spec</li></ul></div>
 <div class="adopt"><strong>Works on existing repositories</strong><ul><li>Touch it, convert it: legacy docs are listed, never failed</li><li>The first change to a document brings it to the spec format</li><li>Specs grow where the work happens, and get better the more areas you touch</li></ul></div>
 </div>
 
@@ -328,40 +331,46 @@ style: |
 
 <p class="kicker">C · Contract-bound</p>
 
+<style scoped>pre { font-size: 17px; line-height: 1.3; } .why { font-size: 21px; }</style>
+
 ## Every change runs on a contract SPLICE writes
 
 <div class="cols">
 <div>
 
 ```text
-### Work
+### Goal
 Users can export a report as CSV.
 
-### Outcome · Spec relation · Mode · Tier · Budget
-pull-request · delivers · AFK · medium · 400
+### Kind
+afk-deliver
 
-### Requirement IDs
-REPORT-EXPORT-1, REPORT-EXPORT-2
+### Boundaries
+Decided:  quoted CSV, UTF-8 (decision record #57)
+In scope: reports/export/, its tests
+Out of scope: other formats, the report UI
 
-### Verifiable outcome
-AC-1  REPORT-EXPORT-1 and -2 hold
+### Acceptance criteria
+AC-1  REPORT-EXPORT-1, -2 hold
+      hard: spec-conformance
 AC-2  Commas and quotes round-trip
-AC-3  Product owner accepts names
+      hard: test_csv_escaping
 
-### Gates
-AC-1 | required | hard: spec-conformance
-AC-2 | required | hard: test_csv_escaping
-AC-3 | required | human: @alice
+### References
+Spec: reports/export.md · #57
+
+### Tier and Budget
+medium, 400
 ```
 
 </div>
 <div class="why">
 
 **Why it matters**
-- The Assistant **writes it for you**, from your conversation or an approved spec, and validates it before you see it.
-- You approve **once, up front**: scope, boundaries, what "done" means, the **mode** and the **budget** in AI credits.
-- The Lead knows **exactly when it is finished**, so no gold-plating and no early stops.
-- Standard sections, **checked automatically**. Any later edit changes the contract's fingerprint, so stale evidence is caught.
+- The Assistant **writes it for you**, from your conversation, a decision record or an approved spec.
+- **Decided** carries your decisions: the Lead builds on them, never reopens them.
+- Every criterion is **required** and names its judge: a test, a review, or you.
+- **Checked automatically**; any later edit changes the contract's fingerprint, so stale evidence is caught.
 
 </div>
 </div>
@@ -389,7 +398,8 @@ AC-3 | required | human: @alice
 <h3>SPLICE Factory Assistant</h3>
 <div class="sub">The agent you talk to · owns contracts</div>
 <ul>
-<li>Writes every contract for you, from your conversation or an approved spec</li>
+<li>Writes every contract; shows you a review card for research and decisions</li>
+<li>Approves spec, deliver and fix contracts itself: they trace to what you accepted</li>
 <li>Asks <code>assistant.py status</code>; runs only what it allows</li>
 <li>Dispatches a Lead only on your go</li>
 <li>Answers Leads within what you delegated; brings the rest to you</li>
@@ -404,7 +414,7 @@ AC-3 | required | human: @alice
 <li>Starts with <code>lead.py start</code>; runs only what <code>status</code> allows</li>
 <li>Proves every requirement with its marked, passing test</li>
 <li>Never edits a contract or a spec on its own authority</li>
-<li><code>HITL</code>: defines the work with you in its chat. <code>AFK</code>: works alone, pauses only when blocked</li>
+<li><code>hitl-</code>: decides with you in plain chat, one topic at a time. <code>afk-</code>: works alone, pauses only when blocked</li>
 <li>Done: <code>close</code> with learnings and a report, then <code>DONE #N</code></li>
 </ul>
 </div>
@@ -439,7 +449,7 @@ AC-3 | required | human: @alice
 |---|---|
 | `status` | State, and the commands allowed now |
 | `validate` | Checks a contract; writes nothing |
-| `approve` | Records your approval of the exact revision |
+| `approve` | Records the approval of the exact revision: yours, or its own for traced kinds |
 | `dispatch` | Reserves the issue, then records the Lead chat |
 | `amend` | Replaces the contract with an approved revision |
 | `shelve` | Back to Not ready, on your decision |
@@ -458,7 +468,7 @@ AC-3 | required | human: @alice
 | `watch` | Runs the lane until merged or released |
 | `pause` · `resume` | To Needs input with your question, and back |
 | `report` | Records the question sent to the Assistant |
-| `complete` | Evidence-only work: Completed |
+| `complete` | `hitl-decide`: freezes the decision record you accepted |
 | `close` | Learnings, usage and the final report |
 
 </div>

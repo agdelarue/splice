@@ -9,7 +9,7 @@ Investigation drags you downward. You end up with a precise understanding of a l
 present that, in its vocabulary, as if the shape of the code were the shape of the problem. It isn't. This skill
 is the discipline of climbing back out before you speak.
 
-Questions, explanations, reviews and read-only investigation need no delivery gate. When a conversation may
+Questions, explanations, reviews and read-only investigation need no contract. When a conversation may
 authorize a change, use this skill to frame the decision before work is approved or delegated.
 
 ## The two failures this prevents

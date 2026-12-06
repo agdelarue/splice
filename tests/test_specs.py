@@ -764,3 +764,64 @@ def test_cli_counts_only_changes_git_reports(
     errors = json.loads(capsys.readouterr().out)["errors"]
     assert not any("CLAUDE.md" in error for error in errors)
     assert errors == [f"{PRODUCT}#reporting: Spec references target must be an existing proposed/approved feature"]
+
+
+# Research and the contract-form kinds ---------------------------------------------------------------------------
+
+FOLDER = "research/2026-11-20-export-benchmarks/"
+
+
+def test_research_is_never_edited_or_deleted_and_holds_only_folders() -> None:
+    before = {"research/README.md": "rules\n", FOLDER + "report.md": "r\n", "research/old-notes.md": "legacy\n"}
+    assert specs.research_errors({**before, FOLDER + "data.csv": "1\n"}, before) == []
+    assert specs.research_errors({**before, "research/README.md": "new rules\n"}, before) == []
+    edited = specs.research_errors({**before, FOLDER + "report.md": "changed\n"}, before)
+    assert edited == [f"{FOLDER}report.md: existing research is never edited"]
+    deleted = {k: v for k, v in before.items() if k != FOLDER + "report.md"}
+    assert specs.research_errors(deleted, before) == [f"{FOLDER}report.md: existing research is never deleted"]
+    moved = {**deleted, "research/2026-11-21-moved/report.md": "r\n"}
+    assert specs.research_errors(moved, before) == []
+    loose = specs.research_errors({**before, "research/notes.md": "n\n"}, before)
+    assert loose == ["research/notes.md: research/ holds only README.md and research/<date>-<slug>/ folders"]
+    off = specs.Layout("docs", "acme", None)
+    assert specs.research_errors({**before, FOLDER + "report.md": "changed\n"}, before, off) == []
+
+
+def kind_errors(kind: str, files: dict[str, str], before: dict[str, str], ids: tuple[str, ...] = ()) -> list[str]:
+    return specs.kind_change_errors(kind, ids, specs.catalog(files), specs.catalog(before), files, before)
+
+
+def test_each_kind_changes_only_what_it_produces() -> None:
+    before = {"README.md": "x\n", "src/app.py": "a = 1\n"}
+    code = {**before, "src/app.py": "a = 2\n"}
+    assert kind_errors("hitl-decide", code, before) == ["hitl-decide produces no PR: src/app.py"]
+    assert kind_errors("afk-spec", code, before) == ["afk-spec may change only docs/**: src/app.py"]
+    assert kind_errors("afk-research", {**before, FOLDER + "report.md": "r\n"}, before) == []
+    research_and_code = {**code, FOLDER + "report.md": "r\n"}
+    assert kind_errors("afk-research", research_and_code, before) == [
+        "afk-research may add only one new research/<date>-<slug>/ folder: src/app.py"
+    ]
+    two = {**before, FOLDER + "a.md": "a\n", "research/2026-11-21-other/b.md": "b\n"}
+    assert "exactly one folder" in kind_errors("afk-research", two, before)[0]
+    existing = {**before, FOLDER + "a.md": "a\n"}
+    assert kind_errors("afk-research", {**existing, FOLDER + "b.md": "b\n"}, existing) == [
+        f"{FOLDER}: afk-research adds a new folder"
+    ]
+    assert kind_errors("afk-deliver", code, before) == []
+    marked = {**code, "tests/test_report.py": python_test("RPT-EXAMPLE-1")}
+    assert "spec-marked tests" in kind_errors("afk-deliver", marked, before)[0]
+
+
+def test_a_contract_check_applies_the_kind_and_the_research_rules() -> None:
+    layout = specs.Layout("docs", "acme")
+    before = {"docs/README.md": index("acme"), "research/2026-01-01-old/r.md": "r\n"}
+    files = {**before, "research/2026-01-01-old/r.md": "edited\n", "src/a.py": "a\n"}
+    contract = (
+        "### Goal\nDecide.\n\n### Kind\nhitl-decide\n\n### Boundaries\n**Decided:**\n- None\n\n**In scope:**\n- x\n\n"
+        "**Out of scope:**\n- y\n\n### Acceptance criteria\n"
+        "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
+        "| AC-1 | @alice accepts the decision record | human: @alice | comment |\n\n### References\nNone.\n"
+    )
+    errors = specs.report(files, before, layout, contract)["errors"]
+    assert "research/2026-01-01-old/r.md: existing research is never edited" in errors
+    assert any(error.startswith("hitl-decide produces no PR") for error in errors)

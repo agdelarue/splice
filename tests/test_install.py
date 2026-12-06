@@ -41,8 +41,10 @@ def test_apply_installs_rendered_kit_and_is_idempotent(repo: Path, capsys: pytes
     assert "branches: [main]" in ci and 'run: "make test"' in ci and "{{" not in ci.replace("${{", "")
     config = json.loads((kit / "config.json").read_text())
     assert config["defaultBranch"] == "main"
-    work = (repo / ".github/ISSUE_TEMPLATE/work.yml").read_text()
-    assert "value: main" in work
+    assert "id: kind" in (repo / ".github/ISSUE_TEMPLATE/contract.yml").read_text()
+    assert not (repo / ".github/ISSUE_TEMPLATE/work.yml").exists()
+    assert "never authority" in (repo / "research/README.md").read_text()
+    assert config["research"] == "research"
     settings = json.loads((repo / ".github/copilot/settings.json").read_text())
     assert settings["enabledPlugins"] == {"splice@splice": True}
     assert "<!-- splice:begin" in (repo / ".github/copilot-instructions.md").read_text()
@@ -240,7 +242,7 @@ def test_rendered_yaml_templates_parse_for_any_command(
         ".github/workflows/preview-release.yml",
         ".github/workflows/preview-release-check.yml",
         ".github/workflows/preview-release-bless.yml",
-        ".github/ISSUE_TEMPLATE/work.yml",
+        ".github/ISSUE_TEMPLATE/contract.yml",
     ):
         assert yaml.safe_load((repo / path).read_text())
 
@@ -572,33 +574,40 @@ def test_spec_indexes_are_seeded_once_under_the_configured_root(
     assert "domain: acme\n" in (repo / "spec/product-specs/README.md").read_text()
 
 
-def test_upgrade_flags_a_work_form_without_the_spec_relation_and_a_legacy_root_index(
+def test_upgrade_seeds_the_contract_form_and_flags_the_superseded_work_form(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    form = repo / ".github/ISSUE_TEMPLATE/work.yml"
-    form.parent.mkdir(parents=True)
-    old_form = (TEMPLATE / install.WORK_FORM).read_text().replace("id: spec_relation", "id: relation")
-    form.write_text(old_form)
+    old = repo / ".github/ISSUE_TEMPLATE/work.yml"
+    old.parent.mkdir(parents=True)
+    old.write_text("name: Work contract\n")
     (repo / "docs").mkdir()
     (repo / "docs/README.md").write_text("# Our docs\n")
     records = run(repo, capsys, "--apply")
-    kept = next(r for r in records if r.get("path") == str(install.WORK_FORM))
-    assert kept["action"] == "keep" and "Spec relation" in kept["note"]
+    kept = next(r for r in records if r.get("path") == str(old.relative_to(repo)))
+    assert kept["action"] == "keep" and "superseded by .github/ISSUE_TEMPLATE/contract.yml" in kept["note"]
+    assert (repo / install.CONTRACT_FORM).is_file() and old.is_file()
     readme = next(r for r in records if r.get("path") == "docs/README.md")
     assert readme["action"] == "keep" and "not a spec index yet" in readme["note"]
     assert (repo / "docs/product-specs/README.md").is_file()
-    checks = doctor_checks(repo, capsys, monkeypatch)
-    assert checks["work-form"]["ok"] is False and "Spec relation" in str(checks["work-form"]["detail"])
-    form.write_text((TEMPLATE / install.WORK_FORM).read_text())
-    assert doctor_checks(repo, capsys, monkeypatch)["work-form"]["ok"] is True
+    assert doctor_checks(repo, capsys, monkeypatch)["contract-form"]["ok"] is True
 
 
-def test_doctor_flags_a_work_form_without_the_mode(
+def test_doctor_flags_a_contract_form_without_the_kind(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    form = repo / ".github/ISSUE_TEMPLATE/work.yml"
+    form = repo / install.CONTRACT_FORM
     form.parent.mkdir(parents=True)
-    form.write_text((TEMPLATE / install.WORK_FORM).read_text().replace("id: mode", "id: style"))
-    run(repo, capsys, "--apply")
+    form.write_text((TEMPLATE / install.CONTRACT_FORM).read_text().replace("id: kind", "id: style"))
+    records = run(repo, capsys, "--apply")
+    kept = next(r for r in records if r.get("path") == str(install.CONTRACT_FORM))
+    assert kept["action"] == "keep" and "kind" in kept["note"]
     checks = doctor_checks(repo, capsys, monkeypatch)
-    assert checks["work-form"]["ok"] is False and "Mode" in str(checks["work-form"]["detail"])
+    assert checks["contract-form"]["ok"] is False and "kind" in str(checks["contract-form"]["detail"])
+
+
+def test_research_off_seeds_no_research_readme(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    kit = repo / ".github/splice"
+    kit.mkdir(parents=True)
+    (kit / "config.json").write_text(json.dumps({"research": None}))
+    run(repo, capsys, "--apply")
+    assert not (repo / "research").exists()

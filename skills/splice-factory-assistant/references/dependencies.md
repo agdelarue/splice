@@ -1,8 +1,9 @@
 # Dependencies Reference
 
 Part of every SPLICE install. Every dependency change, SPLICE itself included,
-is an ordinary issue contract a Lead delivers through the queue; no bot creates a branch, PR or CI run. Label every
-dependency issue `dependencies`, security issues also `security`. Never edit dependencies yourself.
+is an ordinary `afk-deliver` contract in the contract form, delivered by a Lead through the queue; no bot creates
+a branch, PR or CI run. Its required criterion states that no specified behavior changes. Label every dependency
+issue `dependencies`, security issues also `security`. Never edit dependencies yourself.
 
 ## Two tracks
 
@@ -11,7 +12,7 @@ dependency issue `dependencies`, security issues also `security`. Never edit dep
 | Trigger | An open Dependabot or malware alert | Release planning |
 | Unit | Malware and KEV alerts: one issue per triage. Other fixable critical, high and medium alerts: one issue per triage. Low alerts join their ecosystem's next upgrade issue. A fix needing a major or a replacement gets its own issue | One issue and PR per ecosystem (one lockfile or manifest family) with pending updates, plus that ecosystem's held items |
 | Proof | Before merge: the advisory no longer applies to the PR head's locks (an audit or scanner the repository runs), or a recorded waiver | The ecosystem's tests pass on the updated lock; each major's upgrade-guide items are addressed in the PR; holds are recorded in the PR |
-| Contract approval | You alone for malware and KEV contracts; the human for every other contract, replacement and waiver | The human |
+| Contract approval | You alone for malware and KEV contracts (`--authority assistant`, citing the alert); the human for every other contract, replacement and waiver (`--authority human`) | The human (`--authority human`) |
 
 ## Each turn: alerts
 
@@ -55,7 +56,9 @@ show the release notes between the installed and the latest release, including e
 layer. On the human's go, the upgrade is one whole-release contract (no partial adoption): each person who works here
 first updates their SPLICE plugin to that release (the splice-setup doctor shows who is behind), then a Lead runs
 `install.py files --apply` from the updated plugin, adapts the project layer to any breaking change the notes list,
-and delivers it as one PR. Gates: the splice-setup doctor passes and the project's CI is green.
+and delivers it as one `afk-deliver` PR. Criteria: the splice-setup doctor passes and the project's tests pass
+before merge. After it merges, rewrite every open contract into the release's contract form through a normal
+amendment, when the release changes it.
 
 ## Notification issues
 

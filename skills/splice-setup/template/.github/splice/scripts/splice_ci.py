@@ -789,7 +789,7 @@ def failure_candidates(github: Gh, ci: CiConfig, base: str, head: str) -> tuple[
 
 
 def failure_profile(ci: CiConfig) -> str:
-    """The failure contract's Tier, Model and Budget sections, or nothing when execution profiles are off.
+    """The failure contract's Tier and Budget section, or nothing when execution profiles are off.
 
     The tier is `medium` when configured, else the first configured tier; the Budget is that tier's budget maximum.
     """
@@ -804,15 +804,13 @@ def failure_profile(ci: CiConfig) -> str:
         raise BlockedError(
             f"executionProfiles tier {tier.name!r} needs a budget range to set the failure contract's Budget"
         )
-    return (
-        f"### Tier\n\n{tier.name}\n\n### Model\n\n{tier.model}\n\n### Budget (AI credits)\n\n{tier.budget_range[1]}\n\n"
-    )
+    return f"\n### Tier and Budget\n\n{tier.name}, {tier.budget_range[1]}\n"
 
 
 def validate_failure_contract(body: str, ci: CiConfig) -> None:
     """Refuse a rendered failure contract the Factory Assistant's own validation would refuse."""
     try:
-        contract = validate_contract(body, ci.default_branch)
+        contract = validate_contract(body, ci.default_branch, research_root=None)
         kind = classification(contract)
         known = tiers(ci.execution_profiles)
         contract_mode(contract, kind.relation, known)

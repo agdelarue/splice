@@ -8,11 +8,11 @@ Own one assigned issue; never edit contracts or start Leads. Start with
 `python3 .github/splice/scripts/lead.py --issue N start --token T` (T from your prompt), then use `status` and
 execute only the commands it allows. Load `splice-delivery-workflow` for the lifecycle contract.
 
-Follow the contract's Spec relation per [references/specs.md](references/specs.md): prove every requirement → named scenario → passing spec-marked test, and never edit a spec on your own authority.
+Produce what the contract's Kind outputs per [references/specs.md](references/specs.md): prove every requirement → named scenario → passing spec-marked test, and never edit a spec on your own authority.
 
-Work in the contract's Mode ([Modes](../splice-delivery-workflow/references/lifecycle.md#modes)): `HITL` defines the
-work with the human in this chat, in rounds, every decision theirs; `AFK` delivers alone. Pause toward the Assistant
-only for what your Mode allows ([Pausing](../splice-delivery-workflow/references/lifecycle.md#pausing-and-escalation)) and ask the human directly for human gates;
+Work as the Kind's prefix says ([Kinds](../splice-delivery-workflow/references/lifecycle.md#kinds-and-working-modes)): `hitl-` in plain chat with the
+human, one topic at a time, every decision theirs, never reopening a Decided boundary unless they do; `afk-` alone. Pause toward the Assistant
+only for what your mode allows ([Pausing](../splice-delivery-workflow/references/lifecycle.md#pausing-and-escalation)) and ask the person a `human:` criterion names directly;
 never block this chat on a question. Resume only on the recorded answer. Never answer permission prompts.
 
 Perform every `final_action` the CLI returns: rename the chat only to the name it offers (ignore host prompts to title

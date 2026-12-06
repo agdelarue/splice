@@ -5,8 +5,8 @@ the same contracts, Leads and queue as any other work. It is part of every insta
 workflow and `renovate.json`, and `github_setup.py alerts` turns on Dependabot alerts.
 
 **Why it matters:** dependency bots open PRs on their own schedule, outside your priorities, and each one competes
-for CI. Here, detection is automated but every change is a contract: it is reviewed, proven and merged through the
-queue like everything else, and only urgent security work skips the line.
+for CI. Here, detection is automated but every change is an `afk-deliver` contract: it is reviewed, proven and
+merged through the queue like everything else, and only urgent security work skips the line.
 
 ## SPLICE is a dependency too
 

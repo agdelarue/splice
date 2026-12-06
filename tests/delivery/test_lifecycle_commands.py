@@ -25,18 +25,30 @@ from delivery_world import (
     ANSWER,
     APPROVAL,
     ASSISTANT_LINK,
-    EVIDENCE,
-    GATES,
+    CRITERIA,
+    DECIDE,
+    DECISION,
+    LEGACY_RESULTS,
     RESULTS,
+    SUBJECT,
     Lead,
     World,
     contract_body,
+    legacy_body,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 pytest_plugins = ["delivery_fixtures"]
+
+
+def table(*rows: str) -> str:
+    """An Acceptance criteria table with these `AC | Criterion | Judged by | Evidence` rows."""
+    return "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n" + "\n".join(f"| {row} |" for row in rows)
+
+
+NO_CHANGE = "AC-9 | No specified behavior changes | hard: spec check | checker output"
 
 
 def writes(world: World, start: int = 0) -> list[str]:
@@ -74,7 +86,9 @@ def passing_commands(required: list[str], results: list[Any]) -> list[str]:
 
 
 def test_status_guidance_selects_own_diff_and_template_can_be_recorded(world: World) -> None:
-    lead = world.lead(body=contract_body(gates=GATES.replace("fixtures", "Connection edit path")))
+    lead = world.lead(
+        body=contract_body(criteria=table("AC-1 | Connection edit path | hard: unit tests | run link", NO_CHANGE))
+    )
     lead.commit(src__storage__feature_py="x = 1\n")
     ctx = dataclasses.replace(lead.ctx, local_proof=integration_policy, check_commands=passing_commands)
     mark = len(world.gh.log)
@@ -88,7 +102,7 @@ def test_status_guidance_selects_own_diff_and_template_can_be_recorded(world: Wo
     assert outcome["proof_template"] == {
         "criteria": [
             {"id": "AC-1", "verdict": "inconclusive", "subject": "Connection edit path", "evidence": []},
-            {"id": "AC-2", "verdict": "inconclusive", "subject": "diff", "evidence": []},
+            {"id": "AC-9", "verdict": "inconclusive", "subject": "No specified behavior changes", "evidence": []},
         ],
         "commands": [{"command": INTEGRATION, "passed": 0, "failed": 0, "duration_seconds": 0}],
     }
@@ -312,31 +326,32 @@ def test_report_after_settling_pause_says_no_report_is_owed(world: World) -> Non
 
 
 def test_complete_evidence_only_checkpoints_lane_then_closes(world: World) -> None:
-    lead = world.lead(EVIDENCE)
-    lead.prove()
+    lead = world.lead(DECIDE)
+    record = lead.decide()
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     mark = len(world.gh.log)
-    outcome = lead.run("complete", revision)
+    outcome = lead.run("complete", revision, record)
     assert outcome["ok"] and outcome["state"] == "Completed"
     assert writes(world, mark) == ["comment", "lane", "close"]
     acceptance = world.gh.records(lead.issue)[-1]
-    assert acceptance["kind"] == "acceptance" and acceptance["criteria"] == RESULTS["criteria"]
+    decided = [{"id": "AC-1", "verdict": "pass", "subject": DECISION, "evidence": [record]}]
+    assert acceptance["kind"] == "acceptance" and acceptance["criteria"] == decided
     assert acceptance["ci"] is None and not world.gh.pulls
 
 
 @pytest.mark.parametrize("merged", [False, True], ids=["closed", "merged"])
 def test_complete_ignores_a_historical_branch_pr_closing_another_issue(world: World, merged: bool) -> None:
-    lead = world.lead(EVIDENCE)
+    lead = world.lead(DECIDE)
     foreign = world.issue()
     pull = world.gh.create_pull(lead.repo.current_branch or "", "Historical delivery", f"Closes #{foreign}\n")
     historical = world.gh.pulls[pull.number]
     historical.state = "closed"
     historical.merge_commit = lead.repo.head if merged else None
     previous = copy.deepcopy(historical)
-    lead.prove()
+    record = lead.decide()
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     mark = len(world.gh.log)
-    outcome = lead.run("complete", revision)
+    outcome = lead.run("complete", revision, record)
     assert outcome["ok"] and outcome["state"] == "Completed"
     assert writes(world, mark) == ["comment", "lane", "close"]
     assert world.gh.issues[foreign].state == "open" and world.gh.pulls[pull.number] == previous
@@ -346,15 +361,15 @@ def test_complete_ignores_a_historical_branch_pr_closing_another_issue(world: Wo
     ("closes", "state"), [("other", "open"), ("own", "open"), ("own", "closed"), ("own", "merged")]
 )
 def test_complete_refuses_an_open_branch_pr_or_one_closing_this_issue(world: World, closes: str, state: str) -> None:
-    lead = world.lead(EVIDENCE)
+    lead = world.lead(DECIDE)
     closing = lead.issue if closes == "own" else world.issue()
     pull = world.gh.create_pull(lead.repo.current_branch or "", "Delivery", f"Closes #{closing}\n")
     world.gh.pulls[pull.number].state = "open" if state == "open" else "closed"
     world.gh.pulls[pull.number].merge_commit = lead.repo.head if state == "merged" else None
-    lead.prove()
+    record = lead.decide()
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     mark = len(world.gh.log)
-    assert refusal(lead.run("complete", revision)) == "not-evidence-only"
+    assert refusal(lead.run("complete", revision, record)) == "not-evidence-only"
     assert writes(world, mark) == [] and world.gh.issues[lead.issue].state == "open"
 
 
@@ -377,9 +392,9 @@ def test_validate_prints_the_result_and_writes_nothing(world: World, monkeypatch
 @pytest.mark.parametrize("defect", ["missing-field", "post-merge"])
 def test_approve_refuses_an_invalid_contract_without_recording_an_approval(world: World, defect: str) -> None:
     """Approval re-runs every validate check and records nothing for an invalid contract."""
-    late = "AC-1 | required | Live check | staging | passes after merge | log"
-    body = contract_body().replace(f"### PR target\n{DEFAULT_BRANCH}\n\n", "") if defect == "missing-field" else None
-    issue = world.issue(body or contract_body(gates=late))
+    late = table("AC-1 | The live check on staging passes after merge | hard: live check | log", NO_CHANGE)
+    body = contract_body().replace("### References\nNone.\n", "") if defect == "missing-field" else None
+    issue = world.issue(body or contract_body(criteria=late))
     mark = len(world.gh.log)
     revision = lifecycle.revision(world.gh.issues[issue].body)
     outcome = world.assistant("approve", issue, revision, APPROVAL, "human", None)
@@ -391,7 +406,7 @@ def test_approve_refuses_an_invalid_contract_without_recording_an_approval(world
 def test_amend_records_old_and_new_approval_then_replaces_the_body(world: World) -> None:
     issue = world.issue()
     old = lifecycle.revision(world.gh.issues[issue].body)
-    new_body = contract_body(gates=GATES.replace("all pass", "all pass twice"))
+    new_body = contract_body(criteria=CRITERIA.replace("Fixtures pass", "Fixtures pass twice"))
     mark = len(world.gh.log)
     outcome = world.assistant("amend", issue, new_body, old, APPROVAL)
     assert outcome["ok"] and outcome["contract"] == lifecycle.revision(new_body)
@@ -501,13 +516,13 @@ def test_ready_lane_after_shelving_offers_only_the_shelve_retry(world: World) ->
 
 
 def test_proof_records_results_for_the_gates_table_as_one_checkpoint(world: World) -> None:
-    """Results for AC-1 and AC-2 make one proof checkpoint; no plan record is required."""
-    lead = world.lead()
+    """Results for AC-1 and AC-9 make one proof checkpoint; no plan record is required."""
+    lead = world.lead(contract_body(criteria=table("AC-1 | Unit tests pass | hard: unit tests | run link", NO_CHANGE)))
     tip = lead.commit(src__y_py="y\n")
     results = {
         "criteria": [
-            {"id": "AC-1", "verdict": "pass", "subject": "fixtures", "evidence": ["log://unit"]},
-            {"id": "AC-2", "verdict": "pass", "subject": "diff", "evidence": ["review note"]},
+            {"id": "AC-1", "verdict": "pass", "subject": "Unit tests pass", "evidence": ["log://unit"]},
+            {"id": "AC-9", "verdict": "pass", "subject": "No specified behavior changes", "evidence": ["spec check"]},
         ]
     }
     before = kinds(world, lead.issue)
@@ -519,7 +534,7 @@ def test_proof_records_results_for_the_gates_table_as_one_checkpoint(world: Worl
 
 
 def test_proof_accepts_no_local_commands_for_an_empty_own_diff(world: World) -> None:
-    lead = world.lead(EVIDENCE)
+    lead = world.lead()
     ctx = dataclasses.replace(lead.ctx, local_proof=integration_policy, check_commands=passing_commands)
     results = {**RESULTS, "commands": []}
 
@@ -583,10 +598,10 @@ def _resume(world: World) -> Callable[[], dict[str, Any]]:
 
 
 def _complete(world: World) -> Callable[[], dict[str, Any]]:
-    lead = world.lead(EVIDENCE)
-    lead.prove()
+    lead = world.lead(DECIDE)
+    record = lead.decide()
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
-    return lambda: lead.run("complete", revision)
+    return lambda: lead.run("complete", revision, record)
 
 
 def _shelve(world: World) -> Callable[[], dict[str, Any]]:
@@ -750,7 +765,7 @@ def test_queue_refusals(world: World) -> None:
     lead.push()
     assert refusal(lead.run("queue")) == "proof-missing"
     assert lead.run("proof", RESULTS)["ok"]
-    failing = {"criteria": [{"id": "AC-1", "verdict": "fail", "subject": "fixtures", "evidence": ["log://f"]}]}
+    failing = {"criteria": [{"id": "AC-1", "verdict": "fail", "subject": SUBJECT, "evidence": ["log://f"]}]}
     assert lead.run("proof", failing)["ok"]
     assert refusal(lead.run("queue")) == "proof-missing"
     assert lead.run("proof", RESULTS)["ok"]
@@ -798,7 +813,7 @@ def test_queue_refuses_approval_missing(world: World) -> None:
 
 
 def test_pause_resume_and_complete_refusals(world: World) -> None:
-    lead = world.lead(EVIDENCE)
+    lead = world.lead(DECIDE)
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     assert refusal(lead.run("pause", " ", ASSISTANT_LINK)) == "reason-missing"
     assert refusal(lead.run("resume", revision, ANSWER)) == "illegal-transition"
@@ -806,8 +821,8 @@ def test_pause_resume_and_complete_refusals(world: World) -> None:
     lead.run("proof", RESULTS)
     assert refusal(lead.run("complete", "sha256:" + "1" * 64)) == "revision-mismatch"
     lead.commit(src__c_py="c\n")
-    lead.prove()
-    assert refusal(lead.run("complete", revision)) == "not-evidence-only"
+    record = lead.decide()
+    assert refusal(lead.run("complete", revision, record)) == "not-evidence-only"
     lead.run("pause", "q", ASSISTANT_LINK)
     assert refusal(lead.run("resume", revision, None)) == "answer-missing"
     assert refusal(lead.run("resume", "sha256:" + "2" * 64, ANSWER)) == "revision-mismatch"
@@ -817,8 +832,8 @@ def test_pause_resume_and_complete_refusals(world: World) -> None:
 
 
 def test_complete_refuses_unresolved_wait_and_stale_proof(world: World) -> None:
-    lead = world.lead(EVIDENCE)
-    lead.prove()
+    lead = world.lead(DECIDE)
+    record = lead.decide()
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     pause = lifecycle.new_record(
         "pause",
@@ -834,12 +849,12 @@ def test_complete_refuses_unresolved_wait_and_stale_proof(world: World) -> None:
         pending="release-then-pause",
     )
     world.gh.comment(lead.issue, lifecycle.format_record(pause))
-    assert refusal(lead.run("complete", revision)) == "unresolved-wait"
+    assert refusal(lead.run("complete", revision, record)) == "unresolved-wait"
     world.gh.comments_by_issue[lead.issue].pop()
     proof = world.gh.comments_by_issue[lead.issue][-1]
     stale = proof.body.replace(revision, "sha256:" + "3" * 64)
     world.gh.comments_by_issue[lead.issue][-1] = type(proof)(proof.id, proof.url, stale, proof.author, proof.created_at)
-    assert refusal(lead.run("complete", revision)) == "proof-stale"
+    assert refusal(lead.run("complete", revision, record)) == "proof-stale"
 
 
 def test_proof_refusals(world: World) -> None:
@@ -859,11 +874,13 @@ def test_proof_refusals(world: World) -> None:
 def test_validate_refusals(world: World) -> None:
     issue = world.issue()
     assert refusal(world.assistant("validate", issue, "nope")) == "invalid-contract"
-    late = contract_body(gates="AC-1 | required | Live check | queue | passes | post-merge run link")
+    late = contract_body(
+        criteria=table("AC-1 | The live check passes | hard: live check | post-merge run link", NO_CHANGE)
+    )
     assert refusal(world.assistant("validate", issue, late)) == "post-merge-evidence"
 
 
-@pytest.mark.parametrize("field", [2, 3, 4, 5])
+@pytest.mark.parametrize("field", [1, 2, 3])
 @pytest.mark.parametrize(
     "workflow",
     [
@@ -881,9 +898,9 @@ def test_validate_refusals(world: World) -> None:
 )
 def test_validate_refuses_required_workflow_owned_criteria(world: World, field: int, workflow: str) -> None:
     issue = world.issue()
-    cells = ["AC-1", "required", "Unit tests", "fixtures", "all pass", "test names"]
-    cells[field] = workflow
-    result = world.assistant("validate", issue, contract_body(gates=" | ".join(cells)))
+    cells = ["AC-1", "Unit tests pass", "hard: unit tests", "test names"]
+    cells[field] = f"hard: {workflow}" if field == 2 else workflow
+    result = world.assistant("validate", issue, contract_body(criteria=table(" | ".join(cells), NO_CHANGE)))
     assert refusal(result) == "invalid-contract"
     assert "workflow-owned" in result["refusal"]["reason"]
     assert not world.gh.records(issue)
@@ -892,19 +909,16 @@ def test_validate_refuses_required_workflow_owned_criteria(world: World, field: 
 @pytest.mark.parametrize(
     "gate",
     [
-        "AC-1 | required | Unit tests | CI configuration fixtures | all pass | test names",
-        "AC-1 | required | Review | premerge source | policy implemented | source diff",
-        "AC-1 | required | Unit tests | fast gate configuration fixtures | all pass | test names",
-        "AC-1 | required | Unit tests | merge result fixtures | merged flag is true | test names",
-        "AC-1 | required | Integration tests | merge algorithm fixtures | all pass | test names",
-        "AC-1 | advisory | CI | current-head run | fast gate passes | CI run URL",
+        "AC-1 | Unit tests over CI configuration fixtures pass | hard: unit tests | test names",
+        "AC-1 | The premerge source implements the policy | agentic: review | source diff",
+        "AC-1 | Unit tests over fast gate configuration fixtures pass | hard: unit tests | test names",
+        "AC-1 | The merged flag is true for merge result fixtures | hard: unit tests | test names",
+        "AC-1 | Integration tests over merge algorithm fixtures pass | hard: integration tests | test names",
     ],
 )
 def test_validate_allows_local_proof_and_ci_source_review(world: World, gate: str) -> None:
     issue = world.issue()
-    if "advisory" in gate:
-        gate = GATES.splitlines()[0] + "\n" + gate.replace("AC-1", "AC-2")
-    assert world.assistant("validate", issue, contract_body(gates=gate))["ok"]
+    assert world.assistant("validate", issue, contract_body(criteria=table(gate, NO_CHANGE)))["ok"]
 
 
 def test_amend_refusals(world: World) -> None:
@@ -993,11 +1007,11 @@ def test_queue_rereads_a_lagging_pr_readback_for_up_to_60_seconds(
 # Outcome -------------------------------------------------------------------------------------------------------
 
 
-def test_queue_refuses_an_evidence_contract(world: World) -> None:
-    lead = world.lead(EVIDENCE)
+def test_queue_refuses_a_legacy_evidence_contract(world: World) -> None:
+    lead = world.lead(legacy_body(outcome="evidence"), legacy=True)
     lead.commit(src__e_py="e\n")
     lead.push()
-    lead.prove()
+    lead.prove(LEGACY_RESULTS)
     mark = len(world.gh.log)
     assert refusal(lead.run("queue")) == "evidence-outcome"
     assert writes(world, mark) == [] and not world.gh.pulls
@@ -1007,13 +1021,13 @@ def test_complete_refuses_a_pull_request_contract(world: World) -> None:
     lead = world.lead()
     lead.prove()
     outcome = lead.run("complete", lifecycle.revision(world.gh.issues[lead.issue].body))
-    assert refusal(outcome) == "not-evidence-only" and "Outcome is pull-request" in outcome["refusal"]["reason"]
+    assert refusal(outcome) == "not-evidence-only" and "queue its PR" in outcome["refusal"]["reason"]
 
 
 def test_approve_and_amend_record_the_classification(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
-    typed = {"outcome": "pull-request", "relation": "no-spec"}
+    typed = {"kind": "afk-deliver"}
     assert world.gh.records(issue)[-1]["classification"] == typed
     validation = world.assistant("validate", issue, None)["validation"]
     assert validation == {
@@ -1023,31 +1037,29 @@ def test_approve_and_amend_record_the_classification(world: World) -> None:
     }
 
 
-def test_approve_refuses_an_outcome_changed_outside_amend(world: World) -> None:
+def test_approve_refuses_a_kind_changed_outside_amend(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
     assert world.assistant("shelve", issue, "agent-host-session://human/shelve")["ok"]
-    world.gh.issues[issue].body = EVIDENCE
+    world.gh.issues[issue].body = DECIDE
     mark = len(world.gh.log)
-    outcome = world.assistant("approve", issue, lifecycle.revision(EVIDENCE), APPROVAL, "human", None)
-    assert refusal(outcome) == "classification-change"
-    assert "'evidence'" in outcome["refusal"]["reason"] and writes(world, mark) == []
+    outcome = world.assistant("approve", issue, lifecycle.revision(DECIDE), APPROVAL, "human", None)
+    assert refusal(outcome) == "kind-change"
+    assert "'hitl-decide'" in outcome["refusal"]["reason"] and writes(world, mark) == []
     world.gh.issues[issue].body = contract_body()
-    amended = world.assistant("amend", issue, EVIDENCE, lifecycle.revision(contract_body()), APPROVAL)
-    assert amended["ok"] and world.gh.records(issue)[-1]["classification"] == {
-        "outcome": "evidence",
-        "relation": "none",
-    }
-    assert world.assistant("approve", issue, lifecycle.revision(EVIDENCE), APPROVAL, "human", None)["ok"]
+    amended = world.assistant("amend", issue, DECIDE, lifecycle.revision(contract_body()), APPROVAL)
+    assert amended["ok"] and world.gh.records(issue)[-1]["classification"] == {"kind": "hitl-decide"}
+    assert world.assistant("approve", issue, lifecycle.revision(DECIDE), APPROVAL, "human", None)["ok"]
 
 
 def test_a_human_gate_passes_only_with_a_comment_by_the_named_account(world: World) -> None:
-    gates = GATES + "\nAC-3 | required | human: @alice | sample | explicit approval | comment link"
-    lead = world.lead(body=contract_body(gates=gates))
-    unit = {"id": "AC-1", "verdict": "pass", "subject": "fixtures", "evidence": ["log://unit"]}
+    lead = world.lead(
+        body=contract_body(criteria=CRITERIA + "\n| AC-3 | The sample is approved | human: @alice | comment link |")
+    )
+    unit = {"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": ["log://unit"]}
 
     def prove(link: str) -> dict[str, Any]:
-        human = {"id": "AC-3", "verdict": "pass", "subject": "sample", "evidence": [link]}
+        human = {"id": "AC-3", "verdict": "pass", "subject": "The sample is approved", "evidence": [link]}
         return lead.run("proof", {"criteria": [unit, human]})
 
     mine = world.gh.comment(lead.issue, "Approved.")

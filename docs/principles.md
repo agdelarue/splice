@@ -20,9 +20,9 @@ ended turn does not release it.
 
 | Role | May | May not |
 |---|---|---|
-| Human | Decide intent, approve scope, give the go for each dispatch, answer native questions and permissions, accept outcomes that need a human decision. | Be answered for by an agent, or have a question taken as a decision. |
-| Factory Assistant | Own contracts: write, validate, record approval, dispatch Leads on the human's go, amend, shelve; relay outcomes; archive finished Lead chats; triage learnings. | Touch delivery code, branches, PRs, CI or the queue; steer a running Lead beyond asking it to pause; delete a chat. |
-| Delivery Lead | Own one issue: implement, prove every criterion, submit proven work, pause on problems, complete evidence-only work. | Edit contracts, create issues, start Leads; promote, merge or release PRs. |
+| Human | Decide intent (in `hitl-decide` chats and decision records), approve research and decision contracts, give the go for each dispatch, answer native questions and permissions, sign off `human:` criteria. | Be answered for by an agent, or have a question taken as a decision. |
+| Factory Assistant | Own contracts: write every one, validate, record the human's approval or approve a contract that traces to the human's acceptance, dispatch Leads on the human's go, amend, shelve; relay outcomes; archive finished Lead chats; triage learnings. | Touch delivery code, branches, PRs, CI or the queue; steer a running Lead beyond asking it to pause; delete a chat. |
+| Delivery Lead | Own one issue: produce its Kind's output, prove every criterion, submit proven work, pause on problems, complete a `hitl-decide` with its decision record. | Edit contracts, create issues, start Leads; promote, merge or release PRs. |
 | Queue step (code) | Everything inside Merging: the CI turn, the current default branch, premerge, merge, release. | Approve contracts, rework code, make human decisions. |
 
 Factory Assistant is a custom agent. Delivery Lead is a role: a standard agent session that loads the
@@ -40,8 +40,9 @@ editable config. Native permissions, rulesets and required checks are the real e
 ## 4. Supervised, visible, interactive
 
 Human bandwidth is the scarce resource, and the process is designed to preserve it. The human's time goes where it
-has the most leverage: shaping and approving contracts (what to do and how it is verified), deciding at a contract's
-edge, and reviewing proof only where a contract names them in a human gate. Everything else is kept off their plate:
+has the most leverage: deciding what the product should do (in `hitl-decide` chats), approving research and decision
+contracts on a one-screen review card, deciding at a contract's edge, and signing off only where a contract names
+them in a `human:` criterion. Everything else is kept off their plate:
 no babysitting, no status chasing, no re-checking work that claims to be done. Fewer interactions, each with the
 most impact.
 
@@ -57,7 +58,7 @@ security fixes, each reported to the human when dispatched.
 
 The Factory Assistant stays available to the human at all times. It uses no sub-agents, never waits on long tasks
 (no watch commands, sleeps or poll loops), does bounded checks itself in short steps, and turns bigger exploratory
-work or monitoring into an issue for a Lead.
+work or monitoring into an `afk-research` contract for a Lead.
 
 Autonomy is bounded, and the bounds pull the human in. Inside its contract a Lead decides on its own and persists
 through failures. At the contract's edge (an ambiguity, a gap, a fix that would cross a boundary) it stops and asks the
@@ -78,9 +79,9 @@ disproved claims where they were made.
 
 ## 6. Acceptance is gated, not narrated
 
-Each required criterion has an evaluator, inputs, a pass rule fixed in advance, and evidence tied to the exact
-candidate. The Lead records a proof plan and its verdicts; `queue` and `complete` refuse without current passing
-proof of every required criterion, and proof goes stale when the contract or the PR's own diff changes. A builder's
+Every criterion is required and has a judge (`hard:`, `agentic:` or `human: @login`) fixed in advance, and evidence
+tied to the exact candidate. The Lead records its verdicts; `queue` and `complete` refuse without current passing
+proof of every criterion, and proof goes stale when the contract or the PR's own diff changes. A builder's
 confidence never replaces an oracle, and an oracle is never weakened to pass the attempt that weakened it.
 
 ## 7. Integration is protected by GitHub
@@ -93,12 +94,14 @@ runners were offline keeps its turn and is rerun.
 
 ## 8. Intent has a home
 
-The constitution, product specs and technical specs are the source of desired behavior ([Specs](specs.md)). Code is
-implementation evidence. Specs are approved before they are built, and every contract states its Spec relation:
-whether it specifies, delivers, changes or fixes specified behavior, or changes none. Delivered requirements are
-proven requirement by requirement, each scenario by a passing test that names it. When code and spec disagree, fix
-minor drift with tests or escalate material drift, rather than adding compatibility branches or heuristics no
-authority approved. Decisions update the document they change; there are no standalone decision logs.
+The constitution, product specs and technical specs are the single source of desired behavior
+([Specs](specs.md)). Code is implementation evidence; research folders and decision records are dated inputs, never
+authority. Every behavior change goes `hitl-decide` (the human decides, in a decision record) → `afk-spec` (the spec
+is written from it) → `afk-deliver` (the approved requirements are built), and every contract states its Kind.
+Delivered requirements are proven requirement by requirement, each scenario by a passing test that names it; the
+spec check runs in each Lead's proof and in CI. When code and spec disagree, fix minor drift with tests or escalate
+material drift, rather than adding compatibility branches or heuristics no authority approved. Decisions update the
+document they change; there are no standalone decision logs.
 
 ## 9. Real data is not scratch space
 

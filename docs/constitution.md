@@ -22,7 +22,7 @@ other work.
 
 - People and teams who own a GitHub repository and want agents to deliver real work while they keep control of
   what starts, what is accepted and what it costs.
-- Software first; also evidence-only work, such as research, reviews and decision records, that lives in files.
+- Software first; also research and decision records, recorded in the repository and on its issues.
 - Not those who want agents to run unattended, or a hosted service.
 
 ## Core beliefs
@@ -47,7 +47,7 @@ other work.
 | Parallel | One Lead per issue, as many at once as the work allows, each with its own chat, worktree and branch | Several agents on one issue or one checkout, or a sandbox or security boundary |
 | Learning | Every closure records what cost time and a proposed fix; the owner picks which ship, into the project layer | Editing SPLICE core in place, changing anything without approval, or applying releases automatically |
 | Inspectable | Every contract, approval, decision, proof, closure and learning is recorded on the issue | Reading agent transcripts, or trusting a chat's summary |
-| Contract-bound | Scope, boundaries, gates, model and budget are agreed up front | A rigid plan: contracts are amended, with approval, when facts change |
+| Contract-bound | Goal, boundaries, acceptance criteria, tier and budget are agreed up front | A rigid plan: contracts are amended, with approval, when facts change |
 | Evidence-gated | Required criteria are proven on the exact candidate before integration | Trusting summaries, or reading every line of code by hand |
 | Thin layer | Short skills, a standard-library engine, GitHub-native configuration | A platform, server, database or custom interface |
 | Honest failure | Refuse, pause and report with evidence | Retries, fallbacks or guesses that hide a defect |
@@ -66,7 +66,7 @@ improved; it does not teach how to engineer software. A change belongs in SPLICE
 
 - Software-engineering practice: how to debug, refactor, design, review for security or performance, test a
   stack or plan a roadmap. These belong in a repository's project layer, as its own skills and instructions, where
-  the factory's contracts and gates can use them.
+  the factory's contracts and acceptance criteria can use them.
 - Project-specific tools, stacks, frameworks, test environments or domain rules. They belong in that repository's
   project layer.
 - Anything that needs a server, daemon, database or hosted service.

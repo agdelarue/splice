@@ -1022,31 +1022,26 @@ def contract_sections(body: str) -> dict[str, str]:
     return {name: "\n".join(lines).strip() for name, lines in sections.items()}
 
 
-def gate_rows(text: str) -> list[list[str]]:
+def criteria_rows(text: str) -> list[list[str]]:
     rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in text.splitlines() if "|" in line]
-    return [row for row in rows if row[0].casefold() != "criterion" and not set("".join(row)) <= set("-: ")]
+    return [row for row in rows if row[0].casefold() != "ac" and not set("".join(row)) <= set("-: ")]
 
 
 def assert_valid_contract(body: str, branch: str) -> None:
-    """The Factory Assistant's own validation accepts the contract; required gates name no workflow or late proof."""
-    parsed = contract.validate_contract(body, branch)
+    """The Factory Assistant's own validation accepts the contract, an afk-fix in the contract form; no criterion
+    names a workflow gate or late proof."""
+    parsed = contract.validate_contract(body, branch, research_root=None)
     assert contract.post_merge_criteria(parsed) == () and contract.workflow_owned_criteria(parsed, branch) == ()
     sections = contract_sections(body)
-    labels = [label for _, label in contract.CONTRACT_FIELDS]
-    labels.insert(labels.index("Spec relation") + 1, "No-spec reason")
-    assert contract.classification(parsed).summary == {"outcome": "pull-request", "relation": "no-spec"}
-    assert contract.contract_mode(parsed, "no-spec") == "AFK"
-    at = labels.index("PR target") + 1
-    labels[at:at] = ["Mode", *([label for _, label in contract.PROFILE_FIELDS] if "Tier" in sections else [])]
-    assert list(sections) == labels
+    assert contract.classification(parsed).summary == {"kind": "afk-fix"}
+    assert contract.contract_mode(parsed, None) == "AFK"
+    labels = [label for _, label in contract.FORM_SECTIONS]
+    assert list(sections) == (labels if "Tier and Budget" in sections else labels[:-1])
     assert all(sections.values())
-    assert sections["PR target"] == branch
-    rows = gate_rows(sections["Gates"])
-    assert rows and all(len(row) == 6 for row in rows)
-    assert all(row[1] in {"required", "advisory"} for row in rows)
+    rows = criteria_rows(sections["Acceptance criteria"])
+    assert rows and all(len(row) == 4 for row in rows)
     for row in rows:
-        if row[1] == "required":
-            assert not re.search(r"\bCI\b|premerge|merged?\b|full run", " ".join(row[2:5]), re.I), row
+        assert not re.search(r"\bCI\b|premerge|merged?\b|full run", " ".join(row[2:]), re.I), row
 
 
 def failure_gh(
@@ -1097,9 +1092,9 @@ def test_full_failure_creates_a_valid_escaped_contract(kit: Path) -> None:
     assert "- validate / Tests" in body and "@someone" not in body and "&#64;someone" in body
     assert (
         "validate / CI gate" in body
-        and "select" not in contract_sections(body)["Work"].split("**Failed jobs:**")[1].split("**Candidate")[0]
+        and "select" not in contract_sections(body)["Goal"].split("**Failed jobs:**")[1].split("**Candidate")[0]
     )
-    candidates = contract_sections(body)["Work"].split("**Candidate commits**")[1]
+    candidates = contract_sections(body)["Goal"].split("**Candidate commits**")[1]
     assert re.search(r"`[0-9a-f]{40}` \(no associated pull request\); suites: checks", candidates)
     assert f"`{head}` (no associated pull request); suites: none" in candidates
     assert gh.writes("/labels") == [
@@ -1114,21 +1109,17 @@ def test_full_failure_creates_a_valid_escaped_contract(kit: Path) -> None:
     ("profiles", "expected"),
     [
         (None, None),
-        (PROFILES, ("medium", "model-m", "800")),
-        (
-            {"tiers": {"high": {"model": "model-h", "budget": {"minimum": 1, "maximum": 2000}}}},
-            ("high", "model-h", "2000"),
-        ),
+        (PROFILES, "medium, 800"),
+        ({"tiers": {"high": {"model": "model-h", "budget": {"minimum": 1, "maximum": 2000}}}}, "high, 2000"),
     ],
 )
 def test_full_failure_declares_the_configured_execution_profile(
-    kit: Path, profiles: dict[str, Any] | None, expected: tuple[str, str, str] | None
+    kit: Path, profiles: dict[str, Any] | None, expected: str | None
 ) -> None:
     gh, _, head = failure_gh(kit)
     assert full_failure(gh, config(executionProfiles=profiles), head, 7, 1)["state"] == "created"
     sections = contract_sections(gh.writes("/issues")[0]["body"])
-    found = tuple(sections[name] for name in ("Tier", "Model", "Budget (AI credits)") if name in sections)
-    assert found == (expected or ())
+    assert sections.get("Tier and Budget") == expected
 
 
 def test_full_failure_refuses_a_profile_without_a_budget(kit: Path) -> None:
@@ -1234,8 +1225,8 @@ def test_full_failure_reports_a_run_under_any_recognized_file(kit: Path, path: s
 @pytest.mark.parametrize(
     ("old", "new", "match"),
     [
-        ("AC-2 | required | Local test run |", "AC-2 | required | CI gate |", "workflow gates: AC-2"),
-        ("Each previously failing test passes locally |", "Each failing test passes after the merge |", "AC-2"),
+        ("| hard: the previously failing tests, run locally |", "| hard: CI gate |", "workflow gates: AC-2"),
+        ("pass on the fix head", "pass after the merge", "AC-2"),
         ("### Boundaries\n", "### Notes\n", "not a valid contract"),
     ],
 )
@@ -1297,13 +1288,12 @@ def test_rendered_failure_template_passes_contract_validation(branch: str, profi
         execution_profile=splice_ci.failure_profile(config(executionProfiles=profiles)),
     )
     assert_valid_contract(body, branch)
-    assert ("### Tier" in body) == (profiles is not None)
+    assert ("### Tier and Budget" in body) == (profiles is not None)
+    parsed = contract.validate_contract(body, branch, research_root=None)
     if profiles is not None:
         known = contract.tiers(profiles)
-        assert contract.execution_profile(contract.validate_contract(body, branch), known) == contract.ExecutionProfile(
-            "medium", "model-m", 800
-        )
-    assert contract.required_criteria(contract.validate_contract(body, branch)) == ("AC-1", "AC-2", "AC-3")
+        assert contract.execution_profile(parsed, known) == contract.ExecutionProfile("medium", "model-m", 800)
+    assert contract.required_criteria(parsed) == ("AC-1", "AC-2", "AC-3")
     assert f"Factory Assistant checks the next automatic full run on `{branch}`" in body
 
 

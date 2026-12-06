@@ -20,26 +20,27 @@ uses no sub-agents, so it is always available to you.
 
 | | Property | Meaning |
 |---|---|---|
-| **S** | Supervised | Your bandwidth is the scarce resource: you shape and approve contracts, then step in only where a decision is yours. Nothing starts without your go. |
+| **S** | Supervised | Your bandwidth is the scarce resource: you decide what the product does, approve research and decision contracts on one screen, then step in only where a decision is yours. Nothing starts without your go. |
 | **P** | Parallel | One Lead per issue, as many at once as the work allows; each has its own chat, worktree and branch, so parallel work never collides. |
 | **L** | Learning | Every closure records learnings and usage; a daily digest proposes fixes you pick; SPLICE upgrades arrive like any dependency. |
 | **I** | Inspectable | Every contract, approval, decision, proof, closure and learning is recorded on the GitHub issue; the board shows where all work stands. |
-| **C** | Contract-bound | Scope, boundaries, gates, model and budget are agreed up front; Leads act freely within them. |
+| **C** | Contract-bound | Goal, boundaries, acceptance criteria, tier and budget are agreed up front; Leads act freely within them. |
 | **E** | Evidence-gated | Done means proven per criterion; only proven changes enter the single CI lane to `main`. |
 
 The name is the mechanism: many strands of work, each proven on its own, spliced into one line that stays green.
 
 **Specs say what to build; tests prove it was built.** SPLICE brings an opinionated spec convention: a constitution,
 product specs for observable behavior and technical specs for contracts and invariants, written as OpenSpec-style
-requirements (one `SHALL` each, in EARS form) with Given/When/Then scenarios. Every contract states its relation to
-the specs: it specifies new behavior (approved by a named human), delivers named requirement IDs, changes or fixes
-them, or explains why no spec applies. A delivery is hard-gated on proof: every requirement maps to a scenario and a
-passing test marked with its ID, checked by `splice_specs.py` in the Lead's proof and in CI. It suits new projects
-best; in an existing one, new specs follow the templates and older documents are converted the first time a change
-touches them. See [Specs](docs/specs.md).
+requirements (one `SHALL` each, in EARS form) with Given/When/Then scenarios. Specs are the single source of
+desired behavior, so docs never rot: every behavior change goes `hitl-decide` (you decide the what with a Lead, in a
+decision record) → `afk-spec` (the spec is written from it) → `afk-deliver` (the approved requirement IDs are built).
+A delivery is hard-gated on proof: every requirement maps to a scenario and a passing test marked with its ID,
+checked by `splice_specs.py` in the Lead's proof and in CI. It suits new projects best; in an existing one, new specs
+follow the templates and older documents are converted chunk by chunk, the first time a change touches them
+("touch it, convert it"). See [Specs](docs/specs.md).
 
-Software is the factory's main product. The same line also delivers evidence-only work, such as research,
-reviews or a decision record: its Outcome is a recorded verdict instead of a pull request.
+Software is the factory's main product. The same line also delivers research (a dated `research/` folder, an input,
+never authority) and decisions (a decision record on the issue, with no pull request).
 
 ## What SPLICE is, and is not
 
@@ -90,19 +91,21 @@ flowchart LR
     A -->|"dispatch<br/>on your go"| L1["Agent skilled as<br/>Delivery Lead #1"]
     A -->|"dispatch<br/>on your go"| L2["Agent skilled as<br/>Delivery Lead #2"]
     L1 -->|"prove, queue"| Q["Single CI lane<br/>CI gate, premerge, merge"]
-    L2 -->|"prove, complete"| E2["evidence-only verdict"]
+    L2 -->|"decide, complete"| E2["decision record"]
     Q & E2 -->|"recorded report"| A
 ```
 
-1. You describe an outcome to the **SPLICE Factory Assistant**. It frames it, writes a work contract, validates it and
-   asks you to approve. Your approval is recorded against the contract's exact revision.
+1. You describe an outcome to the **SPLICE Factory Assistant**. It frames it, writes the contract and validates it.
+   You approve research and decision contracts on a one-screen review card; the Assistant approves `afk-spec`,
+   `afk-deliver` and `afk-fix` contracts itself, because they trace to something you already accepted. Every approval is recorded against
+   the contract's exact revision.
 2. On your explicit go for that issue, it dispatches an **agent skilled as Delivery Lead** in a new chat with its
    own worktree, bound to the issue, and gives you the link.
 3. The Lead implements, then records proof of every required criterion. `queue` refuses until that proof is
    complete and current.
 4. The queue step, run inside the CLIs, takes one PR at a time through the fast-gate CI and premerge against the
    current default branch, merges it and closes the issue. A red run releases it back to the same Lead.
-   Evidence-only work ends with a recorded verdict instead of a PR.
+   A `hitl-decide` ends with its decision record instead of a PR.
 5. If a decision falls outside the contract, the Lead pauses and its chat becomes `INPUT #<issue>`. The question
    comes to the Assistant, which answers within the authority you delegated or brings it to you. When done, it records its learnings and report with `close`, renames its chat `DONE #<issue>` and
    messages the Assistant, which archives it. Full runs
@@ -116,7 +119,7 @@ Learn more:
 - [Principles](docs/principles.md): ownership, authority, evidence and safety rules.
 - [Process](docs/process.md): lanes and commands, intake, dispatch, delivery, the queue step, cleanup and rework.
 - [Specs](docs/specs.md): product and technical specs, requirement IDs and spec-marked tests.
-- [Work Contract](docs/work-contract.md): the issue sections, gate rows and optional execution profile.
+- [Work Contract](docs/work-contract.md): the six sections, the five Kinds, acceptance criteria and the optional execution profile.
 - [CI](docs/ci.md): the PR fast gate, full runs with previews, bless releases and failure contracts.
 - [Dependency upkeep](docs/dependencies.md): security and upgrade tracks as ordinary contracts, SPLICE itself included.
 - [Presentation deck](DECK.md): the whole solution as Marp slides (`make deck` exports HTML; diagram
@@ -130,7 +133,7 @@ Learn more:
 | Role | **Delivery Lead**: a standard agent session that loads the `splice-delivery-lead` skill |
 | Skills | Roles: `splice-factory-assistant`, `splice-delivery-lead`, `splice-delivery-workflow` (shared lifecycle). Contracts and specs: `splice-github-issues`, `splice-spec-authoring`. Decisions at the edge: `splice-problem-framing`. Setup: `splice-setup` (`skills/`) |
 | Lifecycle CLIs | `assistant.py`, `lead.py`, `status.py` and the `delivery/` engine, installed into each repository; every lane change goes through them |
-| Repository kit | Installed into each repository by `splice-setup`: work-contract issue form; PR Merge (fast gate with a stable `CI gate`), Preview Release (full runs that tag previews), Preview Release Check (failure contracts), Preview Release Bless, Learnings Digest and Dependency Dashboard workflows; PR template, Copilot instructions block, the lifecycle CLIs and a guarded cleanup sweep, all Python standard library |
+| Repository kit | Installed into each repository by `splice-setup`: contract issue form; research folder rules; PR Merge (fast gate with a stable `CI gate`), Preview Release (full runs that tag previews), Preview Release Check (failure contracts), Preview Release Bless, Learnings Digest and Dependency Dashboard workflows; PR template, Copilot instructions block, the lifecycle CLIs and a guarded cleanup sweep, all Python standard library |
 | GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset and Dependabot alerts |
 
 ## How it's built
@@ -145,7 +148,7 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 | Category | Responsibility | GitHub Copilot harness | GitHub |
 |---|---|---|---|
 | **Human control** | Conversation and intent | Chat with the SPLICE Factory Assistant agent | — |
-| | Decisions and permissions | `HITL` work and human gates with the Lead in its own chat; other questions through the Assistant; permission prompts answered only by you | — |
+| | Decisions and permissions | `hitl-` work and `human:` criteria with the Lead in its own chat; other questions through the Assistant; permission prompts answered only by you | — |
 | | Start control | Your go in the Assistant chat, per issue | — |
 | | Attention and steering | Notifications; any Lead chat can be opened, read and answered | — |
 | **Memory and context** | Working memory | Sessions with history, compaction and resume | — |
@@ -162,8 +165,8 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 | **Isolation** | Source isolation | Per-session Git worktree | One branch per issue |
 | | Execution safety | Tool permissions, approval prompts, sandboxing where available | Least-privilege workflow tokens |
 | **Execution** | Making changes | Edit, search and terminal tools; GitHub MCP tools | `gh` CLI, REST and GraphQL APIs |
-| **Agentic gates** (judgment) | Criterion evaluation | The Lead evaluates each required gate on the exact candidate | Evidence recorded on the issue |
-| | Independent review | A separate Lead session delivers an evidence-only review issue | Review issue with verdict comment |
+| **Agentic gates** (judgment) | Criterion evaluation | The Lead evaluates each criterion on the exact candidate | Evidence recorded on the issue |
+| | Independent review | An `agentic:` criterion judged in a separate read-only context | Verdict recorded on the issue |
 | | Human decision | Your answer, in the Lead's chat or on the issue, when the contract requires one | — |
 | **Hard gates** (enforced) | Task proof | Terminal runs local tests and tools | — |
 | | Automated checks | — | GitHub Actions on your runners; required `CI gate` check |
@@ -183,12 +186,12 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 
 | Category | What the plugin adds |
 |---|---|
-| **Human control** | Role skills (Assistant, Lead) a few lines long; recorded approval of each exact contract revision; explicit go per dispatch, pause on re-discussion, `shelve` before start; an Assistant that never waits on long tasks; `splice-problem-framing` turns choices into outcome-shaped decisions |
-| **Memory and context** | The work contract with its typed Outcome; versioned checkpoint records (approval, start, proof, pause, report, acceptance, learnings, usage, ack); `pause-unreported`/`completion-unreported` flags; managed instructions block; chats hold timing and progress |
-| **Planning** | `assistant.py validate`: structure, no workflow-owned or post-merge gates; dependency and readiness checks |
-| **Orchestration and parallelism** | `assistant.py dispatch` (reservation and one-time start token; each Lead binds its own worktree, so parallel starts never collide); optional execution profiles (tier → model and AI-credit budget, with budget pauses and usage records); the local queue step: one PR in CI, oldest first, failure fixes first, freeze on a broken default branch, rerun through runner outages |
+| **Human control** | Role skills (Assistant, Lead) a few lines long; a one-screen contract review card; recorded approval of each exact contract revision; explicit go per dispatch, pause on re-discussion, `shelve` before start; an Assistant that never waits on long tasks; `splice-problem-framing` turns choices into outcome-shaped decisions |
+| **Memory and context** | The contract with its typed Kind; decision records; versioned checkpoint records (approval, start, proof, pause, report, acceptance, learnings, usage, ack); `pause-unreported`/`completion-unreported` flags; managed instructions block; chats hold timing and progress |
+| **Planning** | `assistant.py validate`: structure, each Kind's required criterion, no workflow-owned or post-merge criteria; dependency and readiness checks |
+| **Orchestration and parallelism** | `assistant.py dispatch` (reservation and one-time start token; each Lead binds its own worktree, so parallel starts never collide); optional execution profiles (tier → model, and an AI-credit budget, with budget pauses and usage records); the local queue step: one PR in CI, oldest first, failure fixes first, freeze on a broken default branch, rerun through runner outages |
 | **Isolation** | Context proofs: the Assistant only in the primary checkout, a Lead only in its bound worktree; one owner per issue |
-| **Agentic gates** | Gate rows with `hard:`/`agentic:`/`human:` evaluators; `lead.py proof` records criterion verdicts on the exact subjects `status` prints |
+| **Agentic gates** | Acceptance criteria judged `hard:`, `agentic:` or `human:`; `lead.py proof` records criterion verdicts, each citing its Criterion text as subject |
 | **Hard gates** | `queue` and `complete` refuse without current proof; premerge and merge in code; `pr-merge.yml` scope → suites → `CI gate`; ruleset setup |
 | **Integration and release** | `preview-release.yml` with preview tags; `preview-release-bless.yml`; `preview-release-check.yml` with its contract template; workflow identity that survives renames; optional dependency tracks |
 | **Lifecycle hygiene** | `splice_clean.py` guarded sweep, triggered by a `post-checkout` hook; CLI-driven chat names; three-step closure (`close`, `DONE #N`, message) then `archive_chat`; closure learnings and a daily Learnings Digest workflow; duplicates closed as not delivered |

@@ -107,7 +107,7 @@ the gate's name stays stable. No label, comment or agent decision can waive it.
     {"area": "full", "paths": [".github/workflows/", ".github/splice/"]},
     {"area": "frontend", "paths": ["web/"]},
     {"area": "specs", "paths": ["docs/"]},
-    {"area": "docs", "paths": ["*.md"]}
+    {"area": "docs", "paths": ["research/", "*.md"]}
   ]
 }
 ```
@@ -123,6 +123,7 @@ the gate's name stays stable. No label, comment or agent decision can waive it.
 - `areaRules`: first match wins. A pattern ending in `/` is a prefix, a pattern with `*?[` is a glob over the whole
   path (`*` crosses directories), anything else is an exact path.
 - An unmapped path or an empty diff selects **every** PR suite. Only mapped paths can narrow CI.
+- Research-only PRs (the [research](specs.md#research) root) select the `docs` area, which runs no suites.
 
 To add a suite: add the job to `pr-merge.yml` with its `if:` condition, add it to the gate's `needs`, and add it to
 `suites` and the relevant `areas`.
@@ -190,8 +191,9 @@ and actions read) if the default `GITHUB_TOKEN` is refused; the workflows fall b
 `preview-release-check.yml` runs when a push or scheduled full run fails (never on success, skip or cancellation). It
 comments on the open `ci-full-failure` issue, or files one from the reviewed contract template
 `.github/splice/full-ci-failure.md`, with the run link, tested commit, the range since the newest preview,
-failed jobs and candidate commits. With `executionProfiles` configured, the contract declares Tier `medium` (or the
-first configured tier), that tier's Model, and its budget maximum as the Budget. It is the only automated contract
-writer, and the filed contract passes the same validation as any other. The Factory Assistant dispatches it on
+failed jobs and candidate commits. The contract is an `afk-fix`. With `executionProfiles` configured, its Tier and
+Budget is `medium` (or the first configured tier) with that tier's budget maximum. It is the only automated contract
+writer, and the filed contract passes the same validation as any other. A proven infrastructure or flaky cause that
+needs no repository change pauses the Lead toward the Factory Assistant, which closes the issue. The Factory Assistant dispatches it on
 pickup, without waiting for a per-issue go, and reports each dispatch to you; amending it needs your go. A PR that
 closes it gets queue priority, and two consecutive failed full runs freeze ordinary promotions until it is fixed.

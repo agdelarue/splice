@@ -1,12 +1,12 @@
 ---
 name: splice-github-issues
-description: "Read and write GitHub issue work contracts: their sections, Outcome and Spec relation with its payload, criterion-level gates (hard, agentic, human), hierarchy, dependencies and release membership. Use when listing, searching, viewing or writing issue contracts."
+description: "Read and write GitHub issue contracts: their six sections, the five Kinds, acceptance criteria judged hard, agentic or human, decision records, hierarchy, dependencies and release membership. Use when listing, searching, viewing or writing issue contracts."
 ---
 
 # GitHub Issues
 
-GitHub issues are the delivery contracts. An issue states the outcome, scope, acceptance criteria and dependencies;
-it never grants extra permissions. Lanes, approval, dispatch, amendment and shelving are lifecycle commands
+GitHub issues are the delivery contracts. An issue states the goal, kind, boundaries, acceptance criteria and
+references; it never grants extra permissions. Lanes, approval, dispatch, amendment and shelving are lifecycle commands
 (`splice-delivery-workflow`), never manual issue, label or board edits.
 
 Use authenticated `gh`. Derive `owner/repo` from `git remote get-url origin`, never from
@@ -23,29 +23,37 @@ gh api repos/owner/repo/issues/123/dependencies/blocked_by
 python3 .github/splice/scripts/status.py --issue 123 --role assistant
 ```
 
-Read the selected issue before its history; fetch a specific checkpoint, decision or evidence comment only when
-needed. A milestone is release membership, not readiness. Closed as duplicate or not planned proves nothing.
+Read the selected issue before its history; fetch a specific checkpoint, decision record or evidence comment only
+when needed. A milestone is release membership, not readiness. Closed as duplicate or not planned proves nothing.
 
 ## Write Contracts (Factory Assistant only)
 
-Only the Factory Assistant writes contracts. The full-CI failure reporter's template is the sole automated
-exception: one `ci-full-failure` contract at a time.
+Only the Factory Assistant writes contracts; the human never writes one. The full-CI failure reporter's template is
+the sole automated exception: one `ci-full-failure` contract at a time.
 
-1. Search for the same outcome first. Rework stays on its issue. Split only independently deliverable outcomes;
-   follow-ups stand alone with the problem, user consequence, proposed outcome and source trace.
-2. Use the work form `.github/ISSUE_TEMPLATE/work.yml`: Work, Outcome (`evidence` or `pull-request`), Spec relation
-   and its payload ([Spec conformance](#spec-conformance)), Boundaries, Verifiable outcome, Gates, References and
-   dependencies, PR target and Mode (`HITL` to define work with the human, `AFK` to deliver it alone;
-   [Modes](../splice-factory-assistant/references/dispatch.md#modes)), plus Tier, Model and Budget when the
-   repository configures execution profiles. Validate the exact body with
-   `assistant.py --issue N validate` (or `--body FILE` before creating or amending); it writes nothing. Validation
-   proves structure, never approval.
-3. **State what, never how.** A contract states the work and why, its boundaries, verifiable outcomes, gates,
-   references and execution profile. Boundaries are also the escalation rule: anything outside them, or an outcome
-   the Lead can't reach within them, pauses it, so name every exclusion there. It never tells the Lead how: no
-   restated role rules, tool choices or step-by-step procedure. A model exception (a separate session on a named model and effort)
-   is a permission, so it goes in Boundaries; the Lead's own model use is otherwise its default. How the contract was
-   decided (budget sizing, alternatives) stays in your proposal message to the human, not in the contract.
+1. Search for the same goal first. Rework stays on its issue. Split only independently deliverable goals;
+   follow-ups stand alone with the problem, user consequence, proposed goal and source trace.
+2. Use the contract form `.github/ISSUE_TEMPLATE/contract.yml`: exactly these sections, in this order, under
+   consistent `##` or `###` headings:
+
+   | Section | Content |
+   |---|---|
+   | Goal | What will be true, and why it matters (for `afk-fix`: the symptom and its reproduction) |
+   | Kind | `afk-research`, `hitl-decide`, `afk-spec`, `afk-deliver` or `afk-fix` ([Kinds](#kinds)) |
+   | Boundaries | **Decided** (the human's decisions, with their source; the Lead builds on them and never reopens them unless the human does), **In scope**, **Out of scope** |
+   | Acceptance criteria | One table `\| AC \| Criterion \| Judged by \| Evidence \|` ([Acceptance criteria](#acceptance-criteria)) |
+   | References | Inputs (decision records, research folders, specs), related issues and blockers (technical prerequisite or deliberate sequencing, and why; also set native blocked-by), or "none" |
+   | Tier and Budget | `<tier>, <AI credits>` (for example `medium, 600`); the model follows the Tier from config `executionProfiles`. Required only when the repository configures execution profiles; empty otherwise |
+
+   Validate the exact body with `assistant.py --issue N validate` (or `--body FILE` before creating or amending); it
+   writes nothing. Validation proves structure, never approval. `validate`, `approve` and `amend` refuse the old work
+   form (`work.yml`), naming the contract form; contracts already approved in it keep moving.
+3. **State what, never how.** A contract states the goal and why, its boundaries, criteria, references and
+   execution profile. Boundaries are also the escalation rule: anything outside them, or a goal the Lead can't
+   reach within them, pauses it, so name every exclusion there. It never tells the Lead how: no restated role rules,
+   tool choices or step-by-step procedure. A separate model session (a named model and effort) is a permission, so
+   it goes in Boundaries; the Lead's own model use is otherwise its default. How the contract was decided (budget
+   sizing, alternatives) stays in your message or review card, not in the contract.
 4. **Verify existing-state claims before approval.** When a contract describes existing behavior, find each named
    part in the code and leave unbuilt behavior out; check "only"/"never" claims across the whole repository; check
    schema claims against migrations; make sure the contract does not contradict itself. A contract that is wrong
@@ -56,75 +64,70 @@ exception: one `ci-full-failure` contract at a time.
    relationships, not just body links. State whether each blocker is technical or deliberate sequencing, and why;
    avoid cycles.
 6. Amendments go through `amend` with an approved digest; they keep prior evidence and name affected criteria.
-   Changing the Outcome or Spec relation is an amendment the human must approve.
+   Changing the Kind is an amendment the human must approve.
 
 | GitHub construct | Meaning |
 |---|---|
-| Parent issue | Combined outcome and acceptance gates. Can be approved; never dispatched. |
+| Parent issue | Combined goal and acceptance criteria. Can be approved; never dispatched. |
 | Sub-issue | Independently owned deliverable with its own contract. |
 | Blocked-by | Technical prerequisite or deliberate sequencing, reason stated. |
 | Milestone | Explicit release membership. |
 
-## Spec conformance
+## Kinds
 
-Specs are approved and merged before implementation (`splice-spec-authoring` skill), except a `changes` delta
-approved with its contract. Every contract declares one **Outcome** and one **Spec relation**, filled from the
-work, never inferred from prose or the PR target:
+Specs are the single source of desired behavior (`splice-spec-authoring` skill). Every contract declares one Kind,
+filled from the work, never inferred from prose. The prefix is the mode: `hitl-` (human in the loop) works with the
+human in the Lead's own chat; `afk-` (away from keyboard) works alone.
 
-| Outcome | Spec relation | Meaning | Required payload | Must be empty |
-|---|---|---|---|---|
-| `pull-request` | `specifies` | Spec text only; only `docs/**` changes; features `proposed` or `approved` | Spec references (`docs/product-specs/<domain>/<file>.md#<feature>` or `technical-specs`) | Requirement IDs, Spec delta, Symptom, No-spec reason, Questions |
-| `pull-request` | `delivers` | Code for already-approved requirements; features end `implemented` | Requirement IDs that exist on the default branch as `approved` or `implemented` | Spec delta, Symptom, No-spec reason, Questions |
-| `pull-request` | `changes` | An approved spec delta plus its code, in one issue | Spec delta (the exact feature text) and every requirement ID in the delta's features | Symptom, No-spec reason, Questions |
-| `pull-request` | `fixes` | A bug investigation plus its fix | Symptom and reproduction | Requirement IDs (named at proof), Spec delta, No-spec reason, Questions |
-| `pull-request` | `no-spec` | No specified behavior changes | No-spec reason from the closed list | Every other payload field |
-| `evidence` | `none` | Criterion-level proof, no PR | Questions to answer | Every other payload field |
+| Kind | Output | Required criterion |
+|---|---|---|
+| `afk-research` | One new folder `research/<date>-<slug>/` (report, mock variants, prototype, measurements, benchmark, deck) through a PR; it never chooses between options | One naming the folder |
+| `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `high` when execution profiles are on | One judged by `human: @login` accepting the decision record |
+| `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted decision record (or from code truth), through a PR; nothing outside the specs root | One judged by `agentic:` that the spec matches its source (named in References) |
+| `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter) |
+| `afk-fix` | A bug or CI fix with its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof the Lead names the restored requirement IDs (results key `requirements`), or `"no-behavior-change"` for a fix of tests, CI or tooling |
 
-- `delivers`, `changes` and `fixes` may also name Spec references. `validate` refuses a missing required field or a
-  filled one the relation must leave empty, and checks `delivers` IDs against the default branch's specs.
-- `delivers` needs a required `hard: spec-conformance` gate naming every ID in Subject/inputs: the Lead proves each
-  requirement → named scenario → passing spec-marked test, with `splice_specs.py --contract` passing.
-- `specifies` needs a required `human: @login` gate naming every Spec reference, and Tier `high` when execution
-  profiles configure it; it is `HITL` work. Only that person's own comment passes it; the Lead asks them directly,
-  and the Assistant never relays or answers it.
-- The `changes` Spec delta is the exact approved feature text in one fenced block longer than any fence inside it;
-  the PR's spec changes must equal it, only status lines flipped to `implemented`. Approving the contract approves
-  the delta.
-- `no-spec` reasons: `refactor`, `tests-only`, `dependency`, `message-wording`, `non-spec-docs`, `ci-repair`,
-  `structure-only`. Its PR changes no spec file or spec-marked test (`structure-only`: only headings and status
-  lines, plus frontmatter on a legacy document); it is never a bypass for a behavior change.
-- A `fixes` Lead names the restored requirement IDs at proof, each marked on a regression test in the fix. If the
-  spec is wrong or missing, it pauses; delivery continues only after an approved amendment to `changes`.
-- New behavior: a `specifies` contract first and a `delivers` contract after its merge, or one `changes` contract.
-  Splitting a large area into its own `specifies` issue is guidance, not a rule.
+- Every behavior change goes `hitl-decide` → `afk-spec` → `afk-deliver`. `validate` checks `afk-deliver` IDs against
+  the default branch's specs.
+- An `afk-fix` that finds the spec wrong or missing pauses; the Assistant files a `hitl-decide` contract the fix
+  waits on.
+- `queue` refuses a `hitl-decide` (`no-pr-kind`); `complete` is for `hitl-decide` only, with its decision record.
+- Only the person a `human:` criterion names passes it, by their own comment; the Lead asks them directly, and the
+  Assistant never relays or answers it.
 
-## Gates
+**Decision record** (`hitl-decide`): one issue comment holding the topic and goal; numbered decisions (desired
+behavior, what not how, each with its reason); rejected options with reasons; what is not decided; facts relied on,
+cited (research folders included); the specs it affects; earlier records it supersedes. It is never edited; a newer
+record supersedes it. Research folders and decision records are dated inputs, never authority: specs alone state
+desired behavior.
 
-The Gates section is the definition of done, fixed before work starts. One row per criterion and evaluator, six
-pipe-separated cells, with the evaluator kind first:
+## Acceptance criteria
+
+The Acceptance criteria table is the definition of done, fixed before work starts. Every criterion is required:
 
 ```text
-Criterion | Consequence | Evaluator | Subject/inputs | Pass rule | Evidence
-AC-1 | required | hard: tests/test_export.py | candidate head | new tests fail before, pass after | test output
-AC-2 | required | agentic: independent read-only review | PR diff | no unresolved correctness finding | verdict
-AC-3 | required | human: @alice | sample export | explicit approval | approval comment link
+| AC | Criterion | Judged by | Evidence |
+|---|---|---|---|
+| AC-1 | Values with commas, quotes or line breaks round-trip byte for byte | hard: tests/test_csv_escaping.py | test output |
+| AC-2 | No unresolved correctness finding in the PR diff | agentic: independent read-only review | verdict |
+| AC-3 | The column naming is accepted | human: @alice | @alice's comment link |
 ```
 
-| Kind | Decided by | Use for |
+| Judged by | Decided by | Use for |
 |---|---|---|
-| `hard:` | A deterministic local test or tool (`hard: spec-conformance`: the spec check and the spec-marked tests) | Behavior, regressions, structure; prefer it wherever it can decide |
+| `hard:` | A deterministic local test or tool (`hard: spec-conformance`: the spec check plus the spec-marked tests) | Behavior, regressions, structure; prefer it wherever it can decide |
 | `agentic:` | An independent reviewer in a separate read-only context, with a rubric fixed in advance | What tools cannot judge |
-| `human: @login` | The named GitHub account, by its own comment on the issue; the Lead asks them directly, in its chat or on the issue | Intent, taste, risk acceptance |
+| `human: @login` | The named GitHub account's sign-off, by its own comment on the issue, asked last, after every other criterion passes; the Lead asks them directly | Intent, taste, risk acceptance |
 
-- `Consequence` is `required` or `advisory`; at least one gate is required. Each criterion/evaluator pair is unique.
-- Every required criterion of a repository-changing issue is provable **before** merge. A check that can only run
-  after merge belongs to a separate evidence-only issue; `validate` refuses `post-merge-evidence`.
-- CI, premerge and merge are workflow-owned gates that always apply; `validate` refuses a required gate that names
-  them. Use local tests and task-specific review as the proof instead.
-- A comparative gate (duration, size, cost against a reference) names a current baseline: the default branch just
-  before the change, or the same commit with and without it. A historical figure is context, not a baseline.
-- An agentic verdict never overrides a failed hard gate or a missing human decision. The builder never judges its
-  own work.
+- Every criterion of a PR is provable **before** merge. A check that can only run after merge belongs to a separate
+  contract; `validate` refuses `post-merge-evidence`.
+- CI, premerge and merge are workflow-owned and always apply, never criteria; `validate` refuses a criterion that
+  names them. Use local tests and task-specific review as the proof instead.
+- Proof results cite each criterion's Criterion text verbatim as its subject.
+- A comparative criterion (duration, size, cost against a reference) names a current baseline: the default branch
+  just before the change, or the same commit with and without it. A historical figure is context, not a baseline.
+- An agentic verdict never overrides a failed hard criterion or a missing human sign-off. The builder never judges
+  its own work.
 
 ## Close without delivery
 
@@ -151,6 +154,6 @@ gh project item-delete NUMBER --owner OWNER --id ITEM_ID
 
 ## Issue Hygiene
 
-Issue comments are limited to lifecycle checkpoints, contract amendments, decisions and blockers. Timing, queue
+Issue comments are limited to lifecycle checkpoints, contract amendments, decision records and blockers. Timing, queue
 waits and progress narration stay in the Lead's chat. Use commit-pinned links for evidence. Never put secrets,
 credentials, personal data or real customer/account identifiers in an issue.

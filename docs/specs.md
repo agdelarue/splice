@@ -1,7 +1,8 @@
 # Specs
 
-Intent has a home ([principle 8](principles.md#8-intent-has-a-home)): the repository's constitution and specs state
-the **current desired behavior**; code is implementation evidence; issues and pull requests own execution. SPLICE
+Intent has a home ([principle 8](principles.md#8-intent-has-a-home)): the repository's constitution and specs are
+the single source of the **current desired behavior**; code is implementation evidence; issues and pull requests own
+execution; research folders and decision records are dated inputs, never authority. SPLICE
 ships the convention (the `splice-spec-authoring` skill), seeds the indexes, and checks every change with
 `splice_specs.py` in CI and in each Lead's proof.
 
@@ -16,7 +17,8 @@ The test between the two kinds: **if the implementation could change without any
 the content is technical.** A technical spec lists the product requirement IDs it implements.
 
 Specs describe the desired state only, compactly: no document status, history, release labels, issue references,
-coverage tables or links into code. Decisions update the spec they change; there are no decision logs.
+coverage tables or links into code. A decision lives in its decision record only until an `afk-spec` contract
+writes it into the spec it changes; there are no decision logs.
 
 ## Format
 
@@ -99,37 +101,50 @@ scenario → passing test. Markers on comments, fixtures or strings do not count
 
 ```bash
 python3 .github/splice/scripts/splice_specs.py                       # against origin/<default branch>
-python3 .github/splice/scripts/splice_specs.py --contract issue.md   # also against a work contract
+python3 .github/splice/scripts/splice_specs.py --contract issue.md   # also against a contract
 ```
 
 It checks frontmatter, statuses, requirement and scenario form, ID uniqueness, `implements` and `depends_on`
-targets, links (labels match the target's H1, anchors resolve, no links into code) and index coverage. Against the
+targets, links (labels match the target's H1, anchors resolve, no links into code), index coverage and the
+[research folder](#research) rules. Against the
 baseline it also checks conformance: a feature that becomes or changes while `implemented` needs a marked test for
 each requirement, and a changed implemented feature needs updated tests. It prints the feature counts, the
 **implemented, unproven** backlog and the legacy documents, and exits 1 on any error.
 
 In CI the PR fast gate runs it as the `specs` suite (job `Spec check`) whenever `docs/` changes, and with every
 change outside a mapped area, which includes spec-marked tests (see [CI](ci.md#configuring-suites)). With
-`--contract`, it also checks the change against the contract's Spec relation; Leads include that run in their proof.
+`--contract`, it also checks the change against the contract's Kind; Leads include that run in their proof.
 
 ## Specs and contracts
 
-Every work contract declares an Outcome and a **Spec relation**, with that relation's payload (see
-[Work Contract](work-contract.md#spec-relation)):
+Every behavior change goes `hitl-decide` → `afk-spec` → `afk-deliver` (see [Work Contract](work-contract.md#kinds)):
 
-| Spec relation | The PR | Needs |
+| Kind | What it does to the specs | Required criterion |
 |---|---|---|
-| `specifies` | Writes or changes spec text only, features `proposed` or `approved` | A required `human: @login` gate naming every referenced feature; Tier `high` with execution profiles |
-| `delivers` | Builds approved requirements and flips their features to `implemented` | Requirement IDs approved on the default branch; a required `hard: spec-conformance` gate naming them |
-| `changes` | Lands an approved spec delta and its code together | The exact delta and every requirement ID in its features |
-| `fixes` | Restores behavior an approved requirement already states | At proof, the restored IDs, each marked on a regression test in the fix |
-| `no-spec` | Changes no specified behavior | A reason from a closed list; no spec or spec-marked test changes |
+| `hitl-decide` | Nothing yet: you and its Lead agree a decision record on the issue (desired behavior, what not how) | `human: @login` accepting the decision record |
+| `afk-spec` | Writes the accepted decision record (or code truth) into the specs; changes nothing outside the specs root | `agentic:`: the spec matches its source, named in References |
+| `afk-deliver` | Builds approved requirements and flips their features to `implemented`, or changes no specified behavior | `hard: spec-conformance` naming the requirement IDs, or a criterion stating that no specified behavior changes |
+| `afk-fix` | Restores behavior a requirement already states | A regression test that fails before and passes after; at proof, the restored IDs or `"no-behavior-change"` |
+| `afk-research` | Nothing: one research folder, never authority | One naming the folder |
 
-Specs are approved and merged before implementation (`specifies`, then `delivers`), unless a `changes` contract
-carries the approved delta. A spec found wrong or missing pauses the Lead; only an approved amendment changes it.
-Spec work is `HITL`: you shape the spec with its Lead directly in its chat, and sign it off there. Once it merges,
-the Factory Assistant drafts the `AFK` `delivers` contracts for its requirements. The Assistant never answers a
-`specifies` human gate itself.
+The content of a spec is decided by you in the decision record; the `afk-spec` contract's agentic criterion checks
+that the spec matches it. A spec found wrong or missing pauses the Lead, and the Assistant files a `hitl-decide`
+contract the work waits on. The Assistant never answers a `human:` criterion itself. The spec check runs in each
+Lead's proof and in CI, so specs and code cannot drift apart unnoticed.
+
+## Research
+
+One folder per piece of research, `research/<date>-<slug>/`: a report, mock variants, a prototype, measurements, a
+benchmark or a deck, delivered by an `afk-research` contract. The root `research/README.md`, seeded by setup, states
+the rules, which the spec check enforces:
+
+- Folders are dated and are not authority: specs alone state desired behavior.
+- A folder is never edited or deleted; an unchanged move is allowed.
+- A folder is read only when a contract names it.
+- Nothing lies loose directly in `research/` except `README.md`. Loose files already in an older repository are
+  tolerated; no new ones.
+
+Research-only PRs select the `docs` CI area (no suites).
 
 ## Adopting specs
 
@@ -137,13 +152,15 @@ The convention fits new projects best: write the constitution with the Factory A
 before delivering them. Setup seeds `docs/README.md`, `docs/product-specs/README.md` and
 `docs/technical-specs/README.md` when they are absent; the constitution is yours to write.
 
-On an existing project, adopt it as you go: **touch it, convert it.**
+On an existing project, adopt it as you go: **touch it, convert it.** Specs are converted chunk by chunk, the
+first time a change touches them.
 
 - A document under the spec trees, or the root index or constitution, that lacks the schema is **legacy**. The check
   lists it and never fails it, or its features for missing markers, while it is unchanged.
 - A change to a legacy document converts it: frontmatter, status lines, and requirements in the format above for
   every feature the change adds or semantically changes. Converting existing wording verbatim needs no new tests;
-  a `no-spec` contract with reason `structure-only` may add only frontmatter, headings and status lines.
+  an `afk-deliver` contract stating that no specified behavior changes may add only frontmatter, headings and
+  status lines.
 - New specs follow the templates from the start. While `docs/README.md` is legacy, index coverage is not checked;
   converting it (setup flags it) makes every spec reachable from the root index.
 - Other Markdown under `docs/` (guides, notes, site pages) is outside the spec system unless its frontmatter
@@ -159,3 +176,9 @@ On an existing project, adopt it as you go: **touch it, convert it.**
 
 `root` moves the whole tree (constitution, indexes, both spec trees); `domain` is the root domain, defaulting to
 the repository name in kebab-case.
+
+```json
+"research": "research"
+```
+
+`research` is the research root; `null` turns the research rules off.

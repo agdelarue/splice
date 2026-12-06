@@ -12,7 +12,7 @@ import pytest
 from delivery import lifecycle
 from delivery.github import Worktree
 from delivery_fakes import BINDING_KEY, DEFAULT_BRANCH, TAKEN_LABEL, lead_checkout
-from delivery_world import EVIDENCE, Lead, World
+from delivery_world import DECIDE, Lead, World
 
 pytest_plugins = ["delivery_fixtures"]
 
@@ -167,7 +167,7 @@ def test_without_execution_profiles_start_checks_no_model(world: World, model: s
 
 
 def test_the_assistant_records_the_lead_chat_after_start_without_changing_the_lane(world: World) -> None:
-    issue, token = reserved(world, EVIDENCE)
+    issue, token = reserved(world, DECIDE)
     lead = fresh_lead(world, issue, token)
     assert lead.run("start")["ok"]
     status = world.assistant("status", issue)
@@ -182,18 +182,18 @@ def test_the_assistant_records_the_lead_chat_after_start_without_changing_the_la
     again = world.assistant("dispatch", issue, LEAD_CHAT)
     assert again["ok"] and not again["changed"]
     assert refusal(world.assistant("dispatch", issue, "agent-host-session://lead/other")) == "owner-conflict"
-    lead.prove()
-    assert lead.run("complete", lifecycle.revision(world.gh.issues[issue].body))["ok"]
+    record = lead.decide()
+    assert lead.run("complete", lifecycle.revision(world.gh.issues[issue].body), record)["ok"]
     assert lead.close()["ok"]
     assert world.assistant("status", issue)["final_action"] == {"archive_chat": LEAD_CHAT}
 
 
 def test_archiving_waits_for_the_lead_chat(world: World) -> None:
-    issue, token = reserved(world, EVIDENCE)
+    issue, token = reserved(world, DECIDE)
     lead = fresh_lead(world, issue, token)
     assert lead.run("start")["ok"]
-    lead.prove()
-    assert lead.run("complete", lifecycle.revision(world.gh.issues[issue].body))["ok"]
+    record = lead.decide()
+    assert lead.run("complete", lifecycle.revision(world.gh.issues[issue].body), record)["ok"]
     assert lead.close()["ok"]
     status = world.assistant("status", issue)
     assert "final_action" not in status and "dispatch" in status["allowed_commands"]
@@ -259,7 +259,7 @@ def test_a_start_with_a_token_a_re_dispatch_voided_stays_unbound_and_inert(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A Lead reads before a re-dispatch and starts with the voided token after it: it loses cleanly."""
-    issue, first = reserved(world, EVIDENCE)
+    issue, first = reserved(world, DECIDE)
     stale = lifecycle.observe(world.gh, issue)
     second = world.assistant("dispatch", issue)["token"]
     late = fresh_lead(world, issue, first, "late")
@@ -275,8 +275,8 @@ def test_a_start_with_a_token_a_re_dispatch_voided_stays_unbound_and_inert(
     assert lead.run("start")["ok"] and binding(world, lead) == [str(issue)]
     assert lead.run("status")["facts"]["owner"] == lead.identity
     assert world.assistant("dispatch", issue, LEAD_CHAT)["ok"]
-    lead.prove()
-    assert lead.run("complete", lifecycle.revision(world.gh.issues[issue].body))["ok"]
+    record = lead.decide()
+    assert lead.run("complete", lifecycle.revision(world.gh.issues[issue].body), record)["ok"]
     assert lead.close()["ok"]
     assert world.assistant("status", issue)["final_action"] == {"archive_chat": LEAD_CHAT}
 
