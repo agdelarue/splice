@@ -50,6 +50,12 @@ def parser() -> argparse.ArgumentParser:
         "shelve", help="Needs input, or Ready with no started Lead, to Not ready on a recorded human decision"
     )
     shelve.add_argument("--source", required=True, help="Literal link or text of the human's decision")
+    outcome = commands.add_parser(
+        "learning-outcome", help="Record the human's outcome for a SPLICE-owned learnings entry of the issue"
+    )
+    outcome.add_argument("--entry", type=int, required=True, help="The entry's number among the issue's SPLICE entries")
+    outcome.add_argument("--result", required=True, choices=("reported", "rejected"))
+    outcome.add_argument("--source", required=True, help="The link to the report to SPLICE, or the human's reason")
     ack = commands.add_parser("ack", help="Settle an unreported completion whose Lead cannot close it")
     ack.add_argument("--source", required=True, help="Literal explanation, e.g. crashed or deleted Lead chat")
     close_parent = commands.add_parser(
@@ -85,6 +91,8 @@ def main(argv: list[str] | None = None) -> int:
             return lifecycle.dispatch(ctx, args.assistant, args.lead)
         if args.command == "amend":
             return lifecycle.amend(ctx, body(args.body), args.contract, args.approval, args.budget_reason)
+        if args.command == "learning-outcome":
+            return lifecycle.learning_outcome(ctx, args.entry, args.result, args.source)
         if args.command == "ack":
             return lifecycle.ack(ctx, args.source)
         if args.command == "close-parent":

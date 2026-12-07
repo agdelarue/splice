@@ -22,6 +22,16 @@ CATEGORIES = (
     "other",
 )
 FIELDS = ("category", "what", "evidence", "cost", "fix", "fix_owner")
+# The fixed `fix_owner` of a fix that belongs to SPLICE core (its plugin, skills, agent, splice.py or reusable
+# workflows), which the learnings digest lists in its own section until the human reports or rejects it.
+SPLICE_OWNER = "splice"
+# A `fix_owner` naming SPLICE core in another form; it must be exactly `splice`. A project's own `.github/splice/`
+# configuration is the project's, not SPLICE core.
+_SPLICE_NAMED = re.compile(
+    r"(?i)^\s*splice\s*$|\bsplice\s+(core|plugin|skills?|agent|engine|cli)\b|skills/splice-|\bsplice\.py\b"
+    r"|\bsplice-(cli|setup|delivery|factory|github|spec)"
+)
+OUTCOMES = ("reported", "rejected")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -39,6 +49,20 @@ def entry_problems(entry: object, index: int) -> list[str]:
     if not problems and entry["cost"] != "unknown" and not re.search(r"\d", entry["cost"]):
         problems.append(f"entry {index}: cost is a measured time or `unknown`")
     return problems
+
+
+def owner_problems(entries: list[dict[str, str]]) -> list[str]:
+    """Entries whose `fix_owner` names SPLICE core other than as exactly `splice`; checked when a Lead records them."""
+    return [
+        f"entry {index}: a fix owned by SPLICE core names fix_owner exactly `{SPLICE_OWNER}`, "
+        f"not {entry['fix_owner']!r}"
+        for index, entry in enumerate(entries, 1)
+        if entry["fix_owner"] != SPLICE_OWNER and _SPLICE_NAMED.search(entry["fix_owner"])
+    ]
+
+
+def splice_owned(entry: dict[str, str]) -> bool:
+    return entry["fix_owner"] == SPLICE_OWNER
 
 
 def parse_entries(body: object) -> list[dict[str, str]]:

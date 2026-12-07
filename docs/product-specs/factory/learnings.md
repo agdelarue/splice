@@ -12,7 +12,7 @@ Every delivery closes with learnings: what cost time or went wrong, with evidenc
 owner. A daily workflow gathers them, mechanically, into one digest issue; the Factory Assistant triages it with the
 human ([Factory Assistant](factory-assistant.md#learnings-upkeep-and-upgrades)), and only the fixes the human chooses
 become contracts. Fixes land in the project layer; when only SPLICE itself could fix something, the proposed owner is
-`SPLICE core`.
+`splice`, and the digest lists it in its own section until the human reports it to SPLICE or rejects it.
 
 ## Closure learnings
 Status: implemented
@@ -171,3 +171,64 @@ Then it says to cite each proposed fix's evidence and state how certain it is.
 Given a digest entry observed in one delivery with cost `unknown`,
 When the Assistant proposes its fix,
 Then it names the entry's evidence, says it was observed once, and drafts no contract until the human chooses the fix.
+
+## SPLICE-owned learnings
+Status: implemented
+
+Some fixes only SPLICE itself can make. Their entries name `fix_owner: splice`; the digest lists them in their own
+section, and each keeps reappearing until the human reports it to SPLICE (the `afk-research` route) or rejects it,
+an outcome the Factory Assistant records on the entry's issue.
+
+### LEARN-SPLICE-1: SPLICE core is named exactly `splice`
+
+IF a learnings entry's `fix_owner` names SPLICE core in any form other than exactly `splice` (such as `SPLICE`,
+`SPLICE core`, a SPLICE skill or `splice.py`), THEN `close` SHALL refuse with `invalid-learnings` and record nothing.
+
+#### Scenario: owner spelled another way
+
+Given an entry whose fix belongs to SPLICE and whose `fix_owner` is `SPLICE core`,
+When the Lead runs `close`,
+Then the command refuses with `invalid-learnings`, asking for `fix_owner` exactly `splice`.
+
+#### Scenario: the project's SPLICE configuration
+
+Given an entry whose `fix_owner` is `.github/splice/config.json`, the project's own configuration,
+When the Lead runs `close`,
+Then the learnings are recorded.
+
+### LEARN-SPLICE-2: SPLICE entries have their own section
+
+WHEN the digest renders issues with `fix_owner: splice` entries, it SHALL list those entries in a `SPLICE core`
+section, numbered per issue and with their category, and not in the category sections.
+
+#### Scenario: mixed learnings
+
+Given an issue closing with one `slow-or-flaky` entry owned by a project test and one `harness` entry owned by
+`splice`,
+When the digest renders it,
+Then the `slow-or-flaky` entry is under its category and the other is listed as `SPLICE entry 1 (harness)` under
+`SPLICE core`.
+
+### LEARN-SPLICE-3: Unsettled SPLICE entries reappear
+
+WHILE a SPLICE entry has no recorded outcome, every later digest SHALL list it in its `SPLICE core` section, marked
+not yet reported, even when its issue belongs to an earlier digest.
+
+#### Scenario: a later digest
+
+Given a SPLICE entry on issue 41 from a digest the human closed without acting on it,
+When the next digest is rendered for issue 57,
+Then its `SPLICE core` section lists issue 41's entry, marked not yet reported and carried from an earlier digest.
+
+### LEARN-SPLICE-4: A recorded outcome settles the entry
+
+WHEN the Factory Assistant runs `learning-outcome --entry K --result reported|rejected --source LINK-OR-REASON` for a
+SPLICE entry of the issue, the system SHALL record that outcome once, refusing a conflicting second outcome or an
+entry number with no SPLICE entry with `invalid-learnings`, so that later digests stop listing the entry once its
+issue has left the open digest.
+
+#### Scenario: reported to SPLICE
+
+Given issue 41's unsettled SPLICE entry 1,
+When the human reports it to SPLICE and the Assistant records `--result reported` with the report's link,
+Then a later digest for issue 57 no longer lists it, and recording `--result rejected` for it is refused.

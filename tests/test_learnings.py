@@ -77,6 +77,9 @@ class FakeSource:
     def comments(self, number: int) -> list[Comment]:
         return self.comments_by_issue.get(number, [])
 
+    def repository_comments(self, since: str | None = None) -> list[tuple[int, Comment]]:
+        return [(number, comment) for number, comments in self.comments_by_issue.items() for comment in comments]
+
     def labels(self) -> set[str]:
         return set(self.existing_labels)
 

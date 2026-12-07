@@ -266,6 +266,9 @@ class Source:
     def comments(self, _number: int) -> list[object]:
         return []
 
+    def repository_comments(self, _since: str | None = None) -> list[object]:
+        return []
+
     def labels(self) -> set[str]:
         return {"learnings-digest", "learnings-collected"}
 

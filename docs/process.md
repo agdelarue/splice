@@ -179,7 +179,8 @@ chats. See [Delivery lifecycle](product-specs/factory/lifecycle.md#complete-and-
 
 Every closure records learnings, even an explicit "none". A daily **Learnings Digest** workflow gathers new entries
 into one `learnings-digest` issue; the Assistant reads it on its next turn and proposes groupings, fixes worth making
-and an order. Only the fixes you choose become contracts. Fixes land in the project layer; SPLICE core is never
+and an order. Only the fixes you choose become contracts. Fixes only SPLICE itself can make (`fix_owner: splice`)
+have their own digest section and stay listed in later digests until you report them to SPLICE or reject them. Fixes land in the project layer; SPLICE core is never
 changed in the repository, and SPLICE releases arrive as a dependency through the
 [dependency dashboard](dependencies.md#splice-is-a-dependency-too). See [Learnings](product-specs/factory/learnings.md).
 
