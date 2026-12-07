@@ -36,6 +36,7 @@ def listed(*paths: str) -> list[dict[str, Any]]:
 
 
 @pytest.mark.parametrize("stage", sorted(STAGES))
+@pytest.mark.spec("CONFIG-CI-1")
 def test_pr_ci_runs_are_listed_repository_wide_under_every_recognized_file(
     monkeypatch: pytest.MonkeyPatch, stage: str
 ) -> None:
@@ -70,6 +71,7 @@ def queued(world: World) -> Lead:
 
 @pytest.mark.parametrize("stage", sorted(STAGES))
 @pytest.mark.parametrize("path", [OLD, NEW])
+@pytest.mark.spec("CONFIG-CI-1")
 def test_queue_merges_a_pr_whose_ci_ran_under_any_recognized_file(tmp_path: Path, stage: str, path: str) -> None:
     world = renamed_world(tmp_path, stage, path)
     lead = queued(world)

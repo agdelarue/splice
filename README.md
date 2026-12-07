@@ -116,6 +116,8 @@ flowchart LR
 
 Learn more:
 
+- [Specs index](docs/README.md): SPLICE's own product and technical specs, the authoritative statement of its
+  behavior, each requirement proven by a marked test. The guides below explain and link to them.
 - [Constitution](docs/constitution.md): what SPLICE is and is not, and what belongs in it.
 - [Installation](docs/installation.md): requirements, setup steps, teammates, upgrading.
 - [Principles](docs/principles.md): ownership, authority, evidence and safety rules.

@@ -1,0 +1,409 @@
+---
+type: product-spec
+domain: factory
+summary: "The spec convention SPLICE ships and checks: the constitution, product and technical specs, requirements, scenarios and test markers, conformance, gradual adoption, research folders and their configuration."
+implements: []
+depends_on: ["docs/product-specs/factory/contracts.md"]
+---
+
+# Specs and research
+
+A repository's constitution and specs are the single source of its current desired behavior; code is evidence,
+issues and pull requests own execution, and research folders and decision records are dated inputs, never
+authority. SPLICE ships the convention, seeds the indexes and runs the spec check in every Lead's proof and in the
+PR fast gate. What each contract Kind may change in the specs is in [Contracts and kinds](contracts.md).
+
+## Spec documents
+Status: implemented
+
+Under the specs root (`docs` by default) live the constitution (`constitution.md`), the root index
+(`README.md`), product specs under `product-specs/<domain>/` (what a user observes) and technical specs under
+`technical-specs/<domain>/` (contracts, data and invariants). Each starts with five frontmatter keys: `type`,
+`domain`, `summary`, `implements` and `depends_on`. A feature is a level-two section with a status line directly
+below its heading: `proposed`, `approved` or `implemented`. A requirement has a stable ID heading, one SHALL
+sentence in an EARS form and at least one named Given/When/Then scenario.
+
+### SPEC-DOC-1: Which documents take part
+
+The spec check SHALL treat as specs the documents in the product and technical spec trees, the root index, the constitution, and any other Markdown under the specs root whose frontmatter declares a `type`, leaving other Markdown under the specs root outside the spec system.
+
+#### Scenario: a guide without type
+
+Given `docs/guide.md` with no frontmatter,
+When the spec check runs,
+Then the guide is neither checked nor listed.
+
+### SPEC-DOC-2: Convention errors fail the check
+
+IF a changed or schema-following spec has malformed frontmatter, a wrong domain, a status line not directly below its feature heading, an unknown status, a requirement without exactly one normative sentence in an EARS form, or a scenario without Given, When and Then in order, THEN the spec check SHALL fail, naming the document and the problem.
+
+#### Scenario: requirement without scenario
+
+Given a product spec requirement with no `#### Scenario:`,
+When the spec check runs,
+Then it fails, naming the document and the requirement ID.
+
+#### Scenario: wrong domain
+
+Given a document under `docs/product-specs/reports/` declaring domain `billing`,
+When the spec check runs,
+Then it fails, stating that documents under the reports directory declare domain reports.
+
+### SPEC-DOC-3: Requirement IDs are unique
+
+IF two requirements anywhere under the specs root share an ID, THEN the spec check SHALL fail, naming the duplicate.
+
+#### Scenario: reused ID
+
+Given REPORT-EXPORT-1 defined in two documents,
+When the spec check runs,
+Then it fails with a duplicate requirement REPORT-EXPORT-1.
+
+### SPEC-DOC-4: Technical specs implement product requirements
+
+IF a technical spec's `implements` names an ID that is not a product spec requirement, or a `depends_on` entry is not another spec document under the specs root, THEN the spec check SHALL fail, naming the entry.
+
+#### Scenario: implements a missing requirement
+
+Given a technical spec implementing REPORT-EXPORT-9, which no product spec defines,
+When the spec check runs,
+Then it fails, naming REPORT-EXPORT-9.
+
+### SPEC-DOC-5: Links stay honest
+
+IF a spec link does not resolve, its anchor is missing, its label differs from the target document's H1, or it points into code or tests, THEN the spec check SHALL fail, naming the link.
+
+#### Scenario: link into code
+
+Given a technical spec linking to a source file,
+When the spec check runs,
+Then it fails, stating that code links are forbidden.
+
+#### Scenario: stale label
+
+Given a link labeled with an old title of its target spec,
+When the spec check runs,
+Then it fails, stating that the label must match the target's H1.
+
+### SPEC-DOC-6: Every spec is reachable from the root index
+
+WHILE the root index follows the spec schema, the spec check SHALL fail any spec not reachable from it through index links.
+
+#### Scenario: unindexed spec
+
+Given a new product spec that no domain index links,
+When the spec check runs,
+Then it fails, reporting missing index coverage for that spec.
+
+### SPEC-DOC-7: Indexes copy summaries
+
+The spec check SHALL fail an index entry that does not copy its target's summary, and a spec tree or domain directory holding specs without its own index.
+
+#### Scenario: edited summary
+
+Given a product spec whose summary changed while its domain index line keeps the old sentence,
+When the spec check runs,
+Then it fails, stating that the index entry must copy the summary.
+
+#### Scenario: domain without index
+
+Given a new domain directory under `docs/product-specs/` holding one spec and no `README.md`,
+When the spec check runs,
+Then it fails, reporting the missing domain index.
+
+### SPEC-DOC-8: Desired state only
+
+IF a spec carries a document lifecycle header or a coverage table, THEN the spec check SHALL fail it.
+
+#### Scenario: status header
+
+Given a spec with a blockquoted `Status: Draft` line under its title,
+When the spec check runs,
+Then it fails, stating that lifecycle headers and coverage tables are forbidden.
+
+### SPEC-DOC-9: A constitution with the human
+
+The plugin SHALL instruct the Factory Assistant, when the repository has no constitution, to offer to draft it with the human, as a `hitl-decide` contract on its content followed by an `afk-spec` contract writing it with its root index line.
+
+#### Scenario: new project
+
+Given a repository whose specs root has no `constitution.md`,
+When the human asks the Assistant for the first feature,
+Then the instructions tell the Assistant to offer to draft the constitution first through a `hitl-decide` and an `afk-spec` contract.
+
+## Test markers and conformance
+Status: implemented
+
+A requirement is proven when each of its scenarios has a passing test that names its ID: requirement, named
+scenario, passing marked test.
+
+### SPEC-MARK-1: What counts as a marker
+
+The spec check SHALL count as markers only `@pytest.mark.spec("ID")` with literal IDs on Python test functions or classes, and a literal `[spec:ID]` in a JavaScript or TypeScript `it`, `test` or `describe` title.
+
+#### Scenario: marker in a comment
+
+Given a Python test file whose only mention of REPORT-EXPORT-1 is a comment,
+When the spec check reads markers,
+Then REPORT-EXPORT-1 has no marked test.
+
+#### Scenario: title marker
+
+Given a test file `export.test.ts` with `it("[spec:REPORT-EXPORT-1] writes columns in order", ...)`,
+When the spec check reads markers,
+Then REPORT-EXPORT-1 is marked by that file.
+
+### SPEC-MARK-2: Unread markers are reported
+
+IF a JavaScript or TypeScript test file contains `[spec:` text that is not a literal test-title marker, THEN the spec check SHALL list that file and line under `unread markers`.
+
+#### Scenario: marker in a template title
+
+Given a test whose title is a template string with an interpolation and `[spec:REPORT-EXPORT-1]`,
+When the spec check runs,
+Then its report lists that file and line as an unread marker.
+
+### SPEC-MARK-3: New test files count
+
+WHEN a marked test file is untracked and not ignored by Git, the spec check SHALL count its markers.
+
+#### Scenario: new unstaged test file
+
+Given a new, unstaged test file marking REPORT-EXPORT-1,
+When the spec check runs in that working tree,
+Then REPORT-EXPORT-1 is marked by that file.
+
+### SPEC-CONF-1: Implemented requirements need tests
+
+IF a feature becomes `implemented`, or changes while `implemented`, and one of its requirements has no marked test, THEN the spec check SHALL fail, naming the requirement.
+
+#### Scenario: flipped without a test
+
+Given a change that flips a feature to `implemented` while REPORT-EXPORT-2 has no marked test,
+When the spec check runs against the default branch,
+Then it fails, naming REPORT-EXPORT-2.
+
+### SPEC-CONF-2: Changed implemented features need updated tests
+
+IF an `implemented` feature's text changes and no test marking its requirements changes in the same change, THEN the spec check SHALL fail, naming the requirements.
+
+#### Scenario: reworded behavior
+
+Given a change that rewords an implemented requirement and leaves its marked tests untouched,
+When the spec check runs against the default branch,
+Then it fails, stating that the changed implemented feature needs updated tests.
+
+### SPEC-CONF-3: New features define requirements
+
+IF a new or changed feature under the spec schema defines no requirement IDs, THEN the spec check SHALL fail, naming the feature.
+
+#### Scenario: prose-only feature
+
+Given a new `approved` feature with only an explanatory paragraph,
+When the spec check runs,
+Then it fails, stating that the feature must define requirement IDs.
+
+### SPEC-CONF-4: The report
+
+WHEN the spec check runs, it SHALL print one JSON report with the feature counts per status, the implemented-but-unproven backlog, the unread markers, the legacy documents and the errors, and exit 1 when any error exists.
+
+#### Scenario: clean change with a backlog
+
+Given an implemented feature whose requirements have no markers and is unchanged by the candidate,
+When the spec check runs,
+Then it exits 0 and lists that feature under `implemented, unproven`.
+
+## The spec check in proof and CI
+Status: implemented
+
+### SPEC-RUN-1: Against the default branch
+
+The spec check SHALL compare the working tree with its merge base with `origin/<default branch>` unless another base is given, an empty base checking only structure, links and coverage.
+
+#### Scenario: Lead's branch
+
+Given a Lead worktree two commits ahead of the default branch,
+When the spec check runs without `--base`,
+Then conformance is judged against the merge base with `origin/<default branch>`.
+
+### SPEC-RUN-2: Against the contract
+
+WHEN the spec check runs with `--contract FILE`, it SHALL also check the candidate's changes against that contract's Kind and report its classification.
+
+#### Scenario: spec contract
+
+Given an `afk-spec` contract body saved to a file,
+When the Lead runs the spec check with `--contract` on its branch,
+Then the report includes the classification and any change outside the specs root as an error.
+
+### SPEC-RUN-3: In every Lead's proof
+
+The plugin SHALL instruct a Lead whose Kind is `afk-research`, `afk-spec`, `afk-deliver` or `afk-fix` to run the spec check with `--contract` on the exact issue body before `proof` and cite its output.
+
+#### Scenario: deliver proof
+
+Given an `afk-deliver` Lead ready to prove its criteria,
+When it records proof,
+Then the instructions tell it to cite a spec check run with `--contract` on the current revision's body as evidence.
+
+### SPEC-RUN-4: In the PR fast gate
+
+WHERE a repository uses the seeded test plan, the PR fast gate SHALL run the spec check as the `specs` suite whenever a pull request changes the specs root or any path no area rule maps.
+
+#### Scenario: docs change
+
+Given a pull request that changes only `docs/product-specs/reports/export.md`,
+When CI selects suites,
+Then the Spec check job runs and the gate requires it.
+
+#### Scenario: research only
+
+Given a pull request that adds only a research folder,
+When CI selects suites,
+Then the docs area selects no suite, and the research rules were checked in the Lead's proof.
+
+## Adopting specs
+Status: implemented
+
+Existing projects adopt the convention as they go: touch it, convert it.
+
+### SPEC-ADOPT-1: Legacy documents are tolerated while unchanged
+
+WHILE a document under the spec system lacks the schema and the change does not touch it, the spec check SHALL list it under `legacy documents` and never fail it or its features for missing markers.
+
+#### Scenario: old spec untouched
+
+Given a legacy product spec without frontmatter,
+When a change elsewhere runs the spec check,
+Then the legacy spec is listed and causes no error.
+
+### SPEC-ADOPT-2: Touching a legacy document converts it
+
+IF a change touches a legacy document without converting it to the schema, or semantically changes a legacy feature without writing its requirements in the format, THEN the spec check SHALL fail, naming the document or feature.
+
+#### Scenario: edit without conversion
+
+Given a change that edits one paragraph of a legacy spec and adds no frontmatter,
+When the spec check runs,
+Then it fails, stating that a changed document follows the spec schema.
+
+### SPEC-ADOPT-3: Verbatim conversion needs no new tests
+
+WHEN a change converts a legacy document while preserving its feature wording, the spec check SHALL require no new markers for the preserved features.
+
+#### Scenario: structure-only conversion
+
+Given a change that adds frontmatter, status lines and requirement headings around a legacy spec's unchanged wording,
+When the spec check runs,
+Then it passes without new tests.
+
+### SPEC-ADOPT-4: Index coverage waits for the root index
+
+WHILE the root index is legacy, the spec check SHALL NOT check index coverage.
+
+#### Scenario: legacy root index
+
+Given a repository whose `docs/README.md` has no spec frontmatter and a new product spec no index links,
+When the spec check runs,
+Then it reports no missing index coverage.
+
+### SPEC-ADOPT-5: Seeded indexes
+
+WHEN install runs, install SHALL seed the root index and the product and technical spec tree indexes under the specs root when they are absent, keeping an existing root index and noting when it is not yet a spec index, and never writing a constitution.
+
+#### Scenario: new repository
+
+Given a repository without a `docs/` directory,
+When install applies,
+Then `docs/README.md`, `docs/product-specs/README.md` and `docs/technical-specs/README.md` exist and `docs/constitution.md` does not.
+
+#### Scenario: existing docs readme
+
+Given a repository whose `docs/README.md` has no spec frontmatter,
+When install previews the setup,
+Then it keeps the file and notes that index coverage is skipped until it is converted.
+
+## Research folders
+Status: implemented
+
+Each piece of research is one folder `<research root>/<date>-<slug>/`, delivered by an `afk-research` contract:
+a report, mock variants, a prototype, measurements, a benchmark or a deck. It is dated input, never authority.
+
+### SPEC-RES-1: Research is never edited
+
+IF a change edits an existing file under the research root other than its `README.md`, THEN the spec check SHALL fail, naming the file.
+
+#### Scenario: rewriting old research
+
+Given a change that edits a report already on the default branch under `research/`,
+When the spec check runs,
+Then it fails, stating that existing research is never edited.
+
+### SPEC-RES-2: Research is never deleted
+
+IF a change deletes an existing research file without adding a file of identical content, THEN the spec check SHALL fail, naming the file.
+
+#### Scenario: moving research into a folder
+
+Given a change that moves a loose research file unchanged into a dated folder,
+When the spec check runs,
+Then it passes.
+
+#### Scenario: deleting research
+
+Given a change that deletes a research report,
+When the spec check runs,
+Then it fails, stating that existing research is never deleted.
+
+### SPEC-RES-3: Nothing new lies loose
+
+IF a change adds a file directly in the research root other than `README.md`, THEN the spec check SHALL fail, naming the file, while loose files already on the base are tolerated.
+
+#### Scenario: loose research file
+
+Given a change that adds `research/notes.md`,
+When the spec check runs,
+Then it fails, stating that the research root holds only `README.md` and dated folders.
+
+### SPEC-RES-4: The rules are written down once
+
+WHEN install runs with the research rules on, install SHALL seed the research root's `README.md`, when absent, stating that research is dated input and never authority, one folder per piece of research, never edited or deleted, read only when a contract names it.
+
+#### Scenario: seeded research readme
+
+Given a repository without a research root,
+When install applies,
+Then `research/README.md` states the research rules.
+
+### SPEC-RES-5: Research is read only when named
+
+The plugin SHALL instruct the Lead to read a research folder only when its contract names it.
+
+#### Scenario: unrelated research
+
+Given a research folder on export benchmarks and a contract that does not name it,
+When the Lead works on that contract,
+Then the instructions tell it not to consult the folder.
+
+## Configuration
+Status: implemented
+
+### SPEC-CONFIG-1: Specs root and root domain
+
+WHERE `.github/splice/config.json` sets `specs.root` or `specs.domain`, the spec check SHALL look for the constitution, the root index and both spec trees under that root, and require that root domain of the documents directly under it and of the tree indexes, the domain defaulting to the repository name in kebab-case.
+
+#### Scenario: moved specs root
+
+Given `"specs": {"root": "handbook", "domain": "my-app"}`,
+When the spec check runs,
+Then it checks `handbook/README.md`, `handbook/constitution.md` and the trees under `handbook/`, requiring domain my-app of the root documents.
+
+### SPEC-CONFIG-2: Research root
+
+WHERE `.github/splice/config.json` sets `research`, the spec check SHALL apply the research rules under that directory, and with `null` apply none, in which case `afk-research` contracts are refused.
+
+#### Scenario: research turned off
+
+Given `"research": null`,
+When the Assistant validates an `afk-research` contract,
+Then validation refuses it, stating that it needs the research rules on.

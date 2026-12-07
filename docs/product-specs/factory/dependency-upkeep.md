@@ -1,0 +1,209 @@
+---
+type: product-spec
+domain: factory
+summary: "How every dependency, SPLICE included, stays supported and free of known high and critical vulnerabilities through ordinary contracts, Leads and the CI lane."
+implements: []
+depends_on: ["docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/lifecycle.md"]
+---
+
+# Dependency upkeep
+
+Dependency upkeep is part of every install. Detection is automated, but no bot creates a branch, pull request or CI
+run: every dependency change is a contract a Lead delivers through the CI lane like any other work, and only urgent
+security work skips the line. Two tracks feed it: security, from alerts read each Assistant turn, and upgrades, from
+a report-only dashboard read at release planning.
+
+## Detection
+Status: implemented
+
+### DEP-DETECT-1: Alerts on, automatic fix pull requests off
+
+WHEN `splice.py github-setup alerts --apply` runs, the system SHALL enable the repository's Dependabot alerts and disable Dependabot's automatic security fix pull requests, a run without `--apply` only previewing that change.
+
+#### Scenario: enabling detection
+
+Given a repository with Dependabot automatic security fixes enabled,
+When `github-setup alerts --apply` runs,
+Then Dependabot alerts are enabled and automatic security fix pull requests are disabled.
+
+### DEP-DETECT-2: Alerts read each turn
+
+The plugin SHALL instruct the Factory Assistant to read the open Dependabot alerts with one read-only call each turn and file or amend security issues for alerts that no open security issue names.
+
+#### Scenario: new high alert
+
+Given a new open high-severity alert that no open issue names,
+When the Assistant's turn starts,
+Then the instructions tell it to file a security contract naming that alert.
+
+## Dependency dashboard
+Status: implemented
+
+### DEP-DASH-1: Report only
+
+The Dependency Dashboard workflow SHALL run Renovate daily and on demand so that it lists available updates in one dashboard issue and never opens a branch or pull request.
+
+#### Scenario: stray tick
+
+Given someone ticks an update on the dashboard issue,
+When the dashboard workflow runs,
+Then no branch or pull request is created, because its job token can read contents and pull requests and write only issues.
+
+### DEP-DASH-2: Young releases held back
+
+The Dependency Dashboard SHALL hold back releases younger than 7 days, so that registries can withdraw compromised ones before an upgrade adopts them.
+
+#### Scenario: release published yesterday
+
+Given a dependency release published one day ago,
+When the dashboard workflow runs,
+Then that release is not offered as an update yet.
+
+### DEP-DASH-3: The dashboard is a notification
+
+The plugin SHALL instruct the Factory Assistant to treat the dashboard issue as a notification: no lane, contract or agent label, never approved or dispatched.
+
+#### Scenario: dashboard on the board
+
+Given the dashboard issue exists,
+When the Assistant reads it at release planning,
+Then the instructions tell it to file upgrade contracts from it, giving the dashboard issue itself no lane, approval or dispatch.
+
+### DEP-DASH-4: Stale dashboard reported
+
+The plugin SHALL instruct the Factory Assistant, when the dashboard was last updated more than 2 days before release planning, to tell the human before filing upgrade issues.
+
+#### Scenario: failed dashboard runs
+
+Given a dashboard last updated three days ago,
+When the Assistant starts release planning,
+Then the instructions tell it to tell the human the dashboard is stale before filing anything.
+
+### DEP-DASH-5: SPLICE releases on the dashboard
+
+The Dependency Dashboard SHALL list newer SPLICE releases against the pinned `spliceVersion`, grouping the pin as one SPLICE update.
+
+#### Scenario: new SPLICE release
+
+Given a repository pinning SPLICE `1.2.0` and a published SPLICE release `1.3.0` older than 7 days,
+When the dashboard workflow runs,
+Then the dashboard lists a SPLICE update to `1.3.0`.
+
+## Dependency contracts
+Status: implemented
+
+### DEP-CONTRACT-1: Every change is an ordinary contract
+
+The plugin SHALL instruct the Factory Assistant to file every dependency change as an `afk-deliver` contract whose required criterion states that no specified behavior changes, labelled `dependencies` and, for security work, also `security`, never editing dependencies itself.
+
+#### Scenario: upgrade filed
+
+Given pending updates for one ecosystem,
+When the Assistant files the upgrade,
+Then the instructions make the issue an `afk-deliver` contract labelled `dependencies` that a Lead delivers through the CI lane.
+
+### DEP-CONTRACT-2: Security units
+
+The plugin SHALL instruct the Factory Assistant, triaging open alerts, to file malware and KEV alerts as one issue per triage, other fixable critical, high and medium alerts as one issue per triage, a fix needing a major update or a replacement as its own issue, and add low alerts to their ecosystem's next upgrade issue.
+
+#### Scenario: mixed alerts
+
+Given one KEV alert, two high alerts and one low alert,
+When the Assistant triages them,
+Then the instructions tell it to file one KEV issue and one issue for both high alerts, the low alert joining the next upgrade.
+
+### DEP-CONTRACT-3: Upgrade units
+
+The plugin SHALL instruct the Factory Assistant, planning upgrades, to file one upgrade issue per ecosystem with pending updates, carrying every pending patch, minor, digest and major update of that ecosystem and its held items.
+
+#### Scenario: two ecosystems
+
+Given pending updates for npm packages and for GitHub Actions,
+When the Assistant plans upgrades,
+Then the instructions tell it to file two upgrade issues, one per ecosystem.
+
+### DEP-CONTRACT-4: Security proof before merge
+
+The plugin SHALL instruct the Factory Assistant to require, as a security contract's proof before merge, that the advisory no longer applies to the pull request head's lock files, or a recorded waiver the human approved.
+
+#### Scenario: fixed advisory
+
+Given a security contract for one advisory,
+When its Lead records proof,
+Then the instructions require evidence that the repository's audit or scanner no longer reports that advisory on the pull request head.
+
+### DEP-CONTRACT-5: Upgrade proof before merge
+
+The plugin SHALL instruct the Factory Assistant to require, as an upgrade contract's proof before merge, the ecosystem's tests passing on the updated lock, each major update's upgrade-guide items addressed in the pull request and every held item recorded in it.
+
+#### Scenario: major update
+
+Given an upgrade contract including a major update,
+When its Lead records proof,
+Then the instructions require the pull request to show how each upgrade-guide item was addressed.
+
+### DEP-CONTRACT-6: Holds
+
+WHERE the human agrees to hold a major update whose breaking changes need separate product or data work, the plugin SHALL instruct the Factory Assistant to have the held item recorded in the upgrade pull request with its reason and, where published, its support end date, and carry it into the next release planning's upgrade issue, nearest support end first.
+
+#### Scenario: held major
+
+Given a major update held in the last upgrade pull request with a support end date,
+When the Assistant files the next upgrade issue for that ecosystem,
+Then the instructions list the held item in it, ordered by its support end.
+
+## Security handling
+Status: implemented
+
+### DEP-SEC-1: Handling times
+
+The plugin SHALL instruct the Factory Assistant to plan each security fix, or its approved waiver, to reach the default branch within its handling time from the alert's creation or its KEV listing: malware within 1 day, KEV within 7 days, critical within 14, high or unscored within 30, medium within 90 and low within 180.
+
+#### Scenario: critical alert
+
+Given a critical alert created on the 1st,
+When the Assistant plans its security contract,
+Then the instructions make the contract due on the default branch by the 15th.
+
+### DEP-SEC-2: Who approves security work
+
+The plugin SHALL instruct the Factory Assistant to approve a malware or KEV security contract itself with authority `assistant` citing the alert, while every other security contract, replacement and waiver needs the human's approval.
+
+#### Scenario: high alert
+
+Given a high-severity, non-KEV security contract,
+When the Assistant has validated it,
+Then the instructions tell it to show the contract to the human and approve it only on their go.
+
+### DEP-SEC-3: Malware reaches the human at once
+
+The plugin SHALL instruct the Factory Assistant, when an alert is classified as malware, to notify the human at once so that they identify every machine and image that installed the package and rotate the credentials it could read, and to record their containment on the issue.
+
+#### Scenario: malicious package
+
+Given a Dependabot alert classified as malware,
+When the Assistant reads it,
+Then the instructions tell it to tell the human immediately and record their containment on the issue.
+
+## SPLICE upgrades
+Status: implemented
+
+### DEP-SPLICE-1: One whole-release upgrade contract
+
+The plugin SHALL instruct the Factory Assistant to make a SPLICE upgrade, on the human's go, one `afk-deliver` contract whose Lead runs `splice.py install --apply` in its worktree, moving the pin and every SPLICE workflow tag together in one pull request and adapting the project layer to the release's breaking changes.
+
+#### Scenario: upgrade pull request
+
+Given an approved SPLICE upgrade contract to `1.3.0`,
+When its Lead runs `splice.py install --apply` in its worktree,
+Then `install --apply` moves `spliceVersion` and every SPLICE workflow tag to `1.3.0` together, so that the pull request's CI runs `1.3.0`.
+
+### DEP-SPLICE-2: Upgrade proof
+
+The plugin SHALL instruct the Factory Assistant to give a SPLICE upgrade contract the criteria that doctor and the project's tests pass before merge.
+
+#### Scenario: doctor fails after install
+
+Given an upgrade whose new release adds a doctor check the repository fails,
+When the Lead runs doctor,
+Then the contract's criteria require doctor to pass before merge, so the Lead fixes the project layer until it does.

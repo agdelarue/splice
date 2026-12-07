@@ -171,6 +171,7 @@ def test_no_task_agent_role_or_supporting_tasks() -> None:
     assert offenders == []
 
 
+@pytest.mark.spec("ASSIST-AVAIL-1")
 def test_assistant_uses_no_sub_agents() -> None:
     agent = ROOT / "com.github.copilot/agents/splice-factory-assistant.agent.md"
     meta = frontmatter(agent)

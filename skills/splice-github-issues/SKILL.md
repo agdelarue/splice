@@ -92,8 +92,9 @@ human in the Lead's own chat; `afk-` (away from keyboard) works alone.
 - A behavior change goes `afk-spec` → `afk-deliver`, the `afk-spec` citing its accepted source in References (the
   human's request, an approved PRD, an accepted research recommendation); only something undecided goes
   `hitl-decide` first. `validate` checks `afk-deliver` IDs against the default branch's specs.
-- An `afk-fix` that finds the spec wrong or missing pauses; the Assistant files a `hitl-decide` contract the fix
-  waits on.
+- A Lead that finds the spec wrong, missing or contradictory pauses; the Assistant amends its contract to cover the
+  spec fix, so the Lead fixes the spec in the same PR, filing a `hitl-decide` the work waits on only when the fix
+  needs an undecided product decision.
 - `queue` refuses a `hitl-decide` (`no-pr-kind`); `complete` is for `hitl-decide` only, with its decision record.
 - Only the person a `human:` criterion names passes it, by their own comment; the Lead asks them directly, and the
   Assistant never relays or answers it.

@@ -127,6 +127,7 @@ def digest(source: FakeSource, *, dry_run: bool = False) -> dict[str, Any]:
     return splice_learnings.digest(source, SETTINGS, dry_run=dry_run)
 
 
+@pytest.mark.spec("LEARN-DIGEST-1", "LEARN-LABEL-1")
 def test_selection_is_exactly_issues_closed_as_completed_without_the_collected_label() -> None:
     assert splice_learnings.select(world().issues, COLLECTED) == [1, 7, 8]
 
@@ -137,6 +138,7 @@ def test_nothing_to_collect_is_a_no_op() -> None:
     assert source.writes == []
 
 
+@pytest.mark.spec("LEARN-DIGEST-1", "LEARN-DIGEST-2", "LEARN-LABEL-1")
 def test_a_new_digest_groups_entries_by_category_and_lists_no_learnings_and_not_captured() -> None:
     source = world()
     result = digest(source)
@@ -157,6 +159,7 @@ def test_a_new_digest_groups_entries_by_category_and_lists_no_learnings_and_not_
     assert f"https://github.com/{REPO}/actions/workflows/learnings-digest.yml" in body
 
 
+@pytest.mark.spec("LEARN-DIGEST-1", "LEARN-LABEL-2")
 def test_only_the_selected_issues_are_labeled_collected() -> None:
     source = world()
     digest(source)
@@ -169,6 +172,7 @@ def test_only_the_selected_issues_are_labeled_collected() -> None:
     assert {name for kind, name, *_ in source.writes if kind == "label"} == {COLLECTED, DIGEST}
 
 
+@pytest.mark.spec("LEARN-LABEL-2")
 def test_configured_label_names_are_used() -> None:
     source = world()
     renamed = splice_learnings.Digest("triage-digest", "triaged", SETTINGS.trusted)
@@ -179,6 +183,7 @@ def test_configured_label_names_are_used() -> None:
     assert ("add", 1, "triaged") in source.writes
 
 
+@pytest.mark.spec("LEARN-DIGEST-1")
 def test_an_open_digest_is_extended_instead_of_opening_another() -> None:
     source = world()
     digest(source)
@@ -206,6 +211,7 @@ def test_learnings_recorded_after_collection_appear_at_the_next_rewrite() -> Non
     assert "- #8: Late closure learning" in opened["body"] and "## Not captured\n\n- #20" in opened["body"]
 
 
+@pytest.mark.spec("LEARN-LABEL-1")
 def test_a_closed_digest_is_never_selected_later() -> None:
     source = world()
     digest(source)
@@ -213,6 +219,8 @@ def test_a_closed_digest_is_never_selected_later() -> None:
     assert digest(source)["state"] == "noop"
 
 
+@pytest.mark.spec("LEARN-DIGEST-6")
+@pytest.mark.spec("CLI-TOOL-6")
 def test_dry_run_renders_and_writes_nothing() -> None:
     source = world()
     result = digest(source, dry_run=True)
@@ -233,6 +241,7 @@ def test_untrusted_or_malformed_records_count_as_not_captured() -> None:
     assert body.split("## Not captured", 1)[1].strip() == "- #1\n- #2\n- #3"
 
 
+@pytest.mark.spec("LEARN-DIGEST-4")
 def test_entry_text_cannot_mention_or_inject_markup() -> None:
     source = FakeSource(issues=[issue(1)])
     source.comments_by_issue[1] = [learnings_comment(1, [{**ENTRY, "what": "Ask @someone <!-- x -->"}])]
@@ -241,6 +250,7 @@ def test_entry_text_cannot_mention_or_inject_markup() -> None:
 
 
 @pytest.mark.parametrize("body", ["", "edited by hand"])
+@pytest.mark.spec("LEARN-DIGEST-5")
 def test_an_open_digest_without_its_marker_is_not_rewritten(body: str) -> None:
     source = world()
     source.issues.append(issue(30, reason=None, state="open", labels=(DIGEST,), body=body))
@@ -249,6 +259,7 @@ def test_an_open_digest_without_its_marker_is_not_rewritten(body: str) -> None:
     assert source.writes == []
 
 
+@pytest.mark.spec("LEARN-DIGEST-5")
 def test_several_open_digests_refuse() -> None:
     source = world()
     for number in (30, 31):
@@ -258,6 +269,7 @@ def test_several_open_digests_refuse() -> None:
     assert source.writes == []
 
 
+@pytest.mark.spec("LEARN-DIGEST-5")
 def test_an_oversized_digest_refuses_before_writing(monkeypatch: pytest.MonkeyPatch) -> None:
     source = world()
     monkeypatch.setattr(splice_learnings, "BODY_LIMIT", 100)
@@ -266,6 +278,7 @@ def test_an_oversized_digest_refuses_before_writing(monkeypatch: pytest.MonkeyPa
     assert source.writes == []
 
 
+@pytest.mark.spec("LEARN-LABEL-2", "LEARN-DIGEST-6")
 def test_cli_reads_configured_labels_and_trusted_authors(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -301,6 +314,7 @@ def test_cli_reads_configured_labels_and_trusted_authors(
     assert json.loads(capsys.readouterr().out.splitlines()[0])["state"] == "blocked"
 
 
+@pytest.mark.spec("LEARN-DIGEST-1", "LEARN-DIGEST-6")
 def test_template_workflow_runs_the_digest_with_issue_write_only() -> None:
     text = (TEMPLATE / ".github/workflows/learnings-digest.yml").read_text()
     data = yaml.safe_load(

@@ -1,0 +1,154 @@
+---
+type: product-spec
+domain: factory
+summary: "Closure learnings every Lead records, and the daily digest that gathers them into one notification issue for triage."
+implements: []
+depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/factory-assistant.md"]
+---
+
+# Learnings
+
+Every delivery closes with learnings: what cost time or went wrong, with evidence, cost and a proposed fix and its
+owner. A daily workflow gathers them, mechanically, into one digest issue; the Factory Assistant triages it with the
+human ([Factory Assistant](factory-assistant.md#learnings-upkeep-and-upgrades)), and only the fixes the human chooses
+become contracts. Fixes land in the project layer; when only SPLICE itself could fix something, the proposed owner is
+`SPLICE core`.
+
+## Closure learnings
+Status: implemented
+
+### LEARN-ENTRY-1: Every closure records learnings
+
+WHEN a Lead closes a Completed issue, `close` SHALL require a learnings body `{"entries": [...]}`, an empty list recording an explicit "no learnings".
+
+#### Scenario: nothing to learn
+
+Given a delivery that went smoothly,
+When its Lead runs `close` with `{"entries": []}`,
+Then the issue carries a learnings checkpoint with no entries.
+
+### LEARN-ENTRY-2: Entry fields
+
+IF a learnings entry does not hold exactly the fields `category`, `what`, `evidence`, `cost`, `fix` and `fix_owner`, each nonempty single-line text, THEN `close` SHALL refuse with `invalid-learnings` and record nothing.
+
+#### Scenario: multi-line evidence
+
+Given an entry whose `evidence` spans two lines,
+When the Lead runs `close`,
+Then the command refuses with `invalid-learnings`.
+
+### LEARN-ENTRY-3: Categories
+
+IF a learnings entry's category is not one of `contract`, `context`, `dead-end`, `tool-misuse`, `missing-tool`, `slow-or-flaky`, `environment`, `harness`, `drift`, `rework`, `human-wait` or `other`, THEN `close` SHALL refuse with `invalid-learnings`.
+
+#### Scenario: unknown category
+
+Given an entry with category `misc`,
+When the Lead runs `close`,
+Then the command refuses naming the allowed categories.
+
+### LEARN-ENTRY-4: Measured cost or unknown
+
+IF a learnings entry's cost is neither a measured amount nor `unknown`, THEN `close` SHALL refuse with `invalid-learnings`.
+
+#### Scenario: vague cost
+
+Given an entry whose cost is "a while",
+When the Lead runs `close`,
+Then the command refuses, and the same entry with cost "40 min" is accepted.
+
+### LEARN-ENTRY-5: Learnings are recorded once
+
+IF learnings are already recorded for an acceptance and a retry of `close` carries different entries, THEN `close` SHALL refuse with `invalid-learnings`.
+
+#### Scenario: changed retry
+
+Given a `close` that recorded learnings and then failed before its report,
+When the Lead retries with different entries,
+Then the command refuses, and a retry with the same entries finishes the closure.
+
+## Daily learnings digest
+Status: implemented
+
+### LEARN-DIGEST-1: Uncollected learnings gathered
+
+WHEN the Learnings Digest workflow runs, daily or on demand, it SHALL add every issue closed as completed that lacks the collected label to the one open learnings digest issue, creating it when none is open, and then label exactly those issues collected.
+
+#### Scenario: daily run
+
+Given two issues closed as completed since the last run and an open digest,
+When the workflow runs,
+Then the digest lists both issues' entries and both issues carry the collected label.
+
+### LEARN-DIGEST-2: Grouped by category, gaps listed
+
+The learnings digest SHALL group entries by category, each with its issue, evidence, cost, fix and owning source, and list separately the issues that recorded no learnings and those with no learnings record.
+
+#### Scenario: issue closed without close
+
+Given an issue closed as completed whose Lead never ran `close`,
+When the digest is rewritten,
+Then the issue appears under "Not captured".
+
+### LEARN-DIGEST-3: Mechanical, never a contract
+
+The Learnings Digest workflow SHALL run no agent or model and file no contract, stating in the digest issue that it is a notification with no lane, approval or dispatch.
+
+#### Scenario: digest created
+
+Given no open digest,
+When the workflow creates one,
+Then the issue body states it is a notification for Factory Assistant triage and the issue has no lane.
+
+### LEARN-DIGEST-4: Entries are inert
+
+The learnings digest SHALL render each entry as one line of plain text that cannot open HTML or mention anyone.
+
+#### Scenario: entry with a mention
+
+Given an entry whose text contains `@alice`,
+When the digest is rendered,
+Then the digest does not notify @alice.
+
+### LEARN-DIGEST-5: Ambiguity writes nothing
+
+IF several digest issues are open, the open digest lost its issues marker, or the rewritten body would exceed GitHub's issue body limit, THEN the workflow SHALL fail without writing.
+
+#### Scenario: two open digests
+
+Given two open `learnings-digest` issues,
+When the workflow runs,
+Then it fails asking to close all but one, and no issue is labelled collected.
+
+### LEARN-DIGEST-6: Dry run
+
+WHEN the workflow runs with `dry_run`, it SHALL render the digest in its log and write nothing.
+
+#### Scenario: previewing the digest
+
+Given uncollected learnings,
+When the human runs the workflow with `dry_run` set,
+Then the log shows the digest body and no issue or label changes.
+
+## Collected labels
+Status: implemented
+
+### LEARN-LABEL-1: Selection by label only
+
+The Learnings Digest workflow SHALL select issues only by the collected label, never by dates, giving the digest issue itself the collected label so its own closure is never collected.
+
+#### Scenario: triaged digest closed
+
+Given a digest the Assistant closed after triage,
+When the workflow next runs,
+Then the closed digest is not added to a new digest.
+
+### LEARN-LABEL-2: Configured label names
+
+The Learnings Digest workflow SHALL use the label names configured as `labels.learningsDigest` and `labels.learningsCollected`, by default `learnings-digest` and `learnings-collected`, and create them when missing.
+
+#### Scenario: fresh repository
+
+Given a repository without the two labels,
+When the workflow first writes a digest,
+Then both labels exist with their descriptions.

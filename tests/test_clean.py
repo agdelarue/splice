@@ -85,6 +85,7 @@ def remote_branches(repo: Path) -> str:
     return run_git(repo, "ls-remote", "--heads", "origin")
 
 
+@pytest.mark.spec("CLEAN-DONE-1")
 def test_done_rules() -> None:
     assert done_reason(issue()) is None
     assert done_reason(issue(lane=None)) is None
@@ -93,6 +94,8 @@ def test_done_rules() -> None:
     assert "Merging" in done_reason(issue(lane="Merging"))
 
 
+@pytest.mark.spec("CLEAN-RUN-1", "CLEAN-RUN-5", "CLEAN-MAP-2", "CLEAN-REMOVE-1", "CLEAN-RETIRE-1")
+@pytest.mark.spec("LIFE-CLEAN-3", "CLI-TOOL-3")
 def test_preview_is_read_only_then_apply_removes_merged_delivery(repo: Path) -> None:
     path, tip = worktree(repo)
     github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(),))]})
@@ -115,6 +118,7 @@ def test_preview_is_read_only_then_apply_removes_merged_delivery(repo: Path) -> 
     ("state", "lane", "reason"),
     [("OPEN", None, "open"), ("CLOSED", "Merging", "Project lane is Merging")],
 )
+@pytest.mark.spec("CLEAN-DONE-1")
 def test_unfinished_issues_are_retained(repo: Path, state: str, lane: str | None, reason: str) -> None:
     path, tip = worktree(repo)
     github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(state=state, lane=lane),))]})
@@ -123,6 +127,7 @@ def test_unfinished_issues_are_retained(repo: Path, state: str, lane: str | None
     assert path.is_dir()
 
 
+@pytest.mark.spec("CLEAN-SAFE-1", "CLEAN-MAP-4")
 def test_dirty_worktree_and_moved_tip_are_retained(repo: Path) -> None:
     path, tip = worktree(repo)
     github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(),))]})
@@ -136,6 +141,7 @@ def test_dirty_worktree_and_moved_tip_are_retained(repo: Path) -> None:
     assert path.is_dir()
 
 
+@pytest.mark.spec("CLEAN-SAFE-2")
 def test_remote_ahead_of_merged_head_is_retained(repo: Path) -> None:
     path, tip = worktree(repo)
     (path / "more.txt").write_text("later\n")
@@ -148,6 +154,7 @@ def test_remote_ahead_of_merged_head_is_retained(repo: Path) -> None:
     assert by_branch(records, "agents/issue-7")["reason"] == "remote branch tip differs from the merged PR head"
 
 
+@pytest.mark.spec("CLEAN-MAP-3", "CLEAN-REMOVE-1")
 def test_bound_evidence_only_branch_is_removed_with_its_config(repo: Path) -> None:
     path, _ = worktree(repo, push=False)
     run_git(repo, "config", "branch.agents/issue-7.splice-issue", "7")
@@ -159,6 +166,7 @@ def test_bound_evidence_only_branch_is_removed_with_its_config(repo: Path) -> No
     assert run_git(repo, "config", "--local", "--list").count("agents/issue-7") == 0
 
 
+@pytest.mark.spec("CLEAN-MAP-3")
 def test_unbound_branch_without_merged_pr_is_unmapped(repo: Path) -> None:
     path, _ = worktree(repo)
     _, records = sweep(repo, FakeGitHub(), apply=True)
@@ -166,6 +174,7 @@ def test_unbound_branch_without_merged_pr_is_unmapped(repo: Path) -> None:
     assert path.is_dir()
 
 
+@pytest.mark.spec("CLEAN-MAP-4")
 def test_binding_conflicting_with_merged_pr_is_retained(repo: Path) -> None:
     path, tip = worktree(repo)
     run_git(repo, "config", "branch.agents/issue-7.splice-issue", "8")
@@ -175,6 +184,7 @@ def test_binding_conflicting_with_merged_pr_is_retained(repo: Path) -> None:
     assert path.is_dir()
 
 
+@pytest.mark.spec("CLEAN-REMOVE-3")
 def test_orphan_agent_config_is_removed_but_other_config_kept(repo: Path) -> None:
     run_git(repo, "config", "branch.agents/gone.splice-issue", "3")
     run_git(repo, "config", "branch.feature/gone.splice-issue", "4")
@@ -184,6 +194,7 @@ def test_orphan_agent_config_is_removed_but_other_config_kept(repo: Path) -> Non
     assert "branch.agents/gone" not in config and "branch.feature/gone" in config
 
 
+@pytest.mark.spec("CLEAN-RUN-4")
 def test_issue_filter_limits_output_and_actions(repo: Path) -> None:
     path, tip = worktree(repo)
     github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(),))]})
@@ -192,6 +203,7 @@ def test_issue_filter_limits_output_and_actions(repo: Path) -> None:
     assert path.is_dir()
 
 
+@pytest.mark.spec("CLEAN-RUN-2")
 def test_concurrent_apply_is_skipped(repo: Path) -> None:
     common = Path(run_git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     handle = os.open(common / LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o600)
@@ -203,6 +215,7 @@ def test_concurrent_apply_is_skipped(repo: Path) -> None:
     assert code == 0 and records == [{"result": "skipped", "reason": "another delivery sweep is running"}]
 
 
+@pytest.mark.spec("CLEAN-RUN-3")
 def test_github_unavailable_fails_before_any_action(repo: Path) -> None:
     from delivery.clean import SweepError
 
@@ -216,6 +229,7 @@ def test_github_unavailable_fails_before_any_action(repo: Path) -> None:
     assert path.is_dir()
 
 
+@pytest.mark.spec("CONFIG-FILE-3")
 def test_sweep_from_subdirectory_uses_repository_config_and_fails_closed_without_it(repo: Path) -> None:
     from delivery.common import BlockedError
 
@@ -230,6 +244,7 @@ def test_sweep_from_subdirectory_uses_repository_config_and_fails_closed_without
     assert Sweep(repo / "sub", FakeGitHub(), repository=REPO).config["project"]["id"] == "PVT_x"
 
 
+@pytest.mark.spec("CLEAN-MAP-3", "CLEAN-REMOVE-1")
 def test_bound_branch_queued_as_issue_number_removes_remote_issue_branch(repo: Path) -> None:
     path, tip = worktree(repo, push=False)
     run_git(path, "push", "origin", "HEAD:refs/heads/7")
@@ -243,6 +258,7 @@ def test_bound_branch_queued_as_issue_number_removes_remote_issue_branch(repo: P
     assert "agents/issue-7" not in branches(repo)
 
 
+@pytest.mark.spec("CLEAN-SAFE-2")
 def test_bound_issue_branch_with_newer_remote_commit_is_retained(repo: Path) -> None:
     path, tip = worktree(repo, push=False)
     run_git(path, "push", "origin", "HEAD:refs/heads/7")
@@ -277,6 +293,7 @@ def test_merged_pr_head_ahead_of_local_tip_after_default_branch_merge_is_removed
     assert not path.exists() and "agents/issue-7" not in branches(repo)
 
 
+@pytest.mark.spec("CLEAN-MAP-4")
 def test_local_commits_not_in_the_merged_pr_are_retained(repo: Path) -> None:
     path, tip = worktree(repo, push=False)
     run_git(path, "push", "origin", "HEAD:refs/heads/7")
@@ -290,6 +307,8 @@ def test_local_commits_not_in_the_merged_pr_are_retained(repo: Path) -> None:
     assert path.is_dir()
 
 
+@pytest.mark.spec("CLEAN-DONE-2")
+@pytest.mark.spec("LIFE-CLEAN-2")
 def test_a_done_target_is_retained_until_its_lead_closes_or_the_assistant_acks(repo: Path) -> None:
     path, tip = worktree(repo)
     run_git(repo, "config", "branch.agents/issue-7.splice-issue", "7")
@@ -370,6 +389,7 @@ def delivered(*settled: str) -> list[dict[str, Any]]:
         (("untrusted-ack",), True),
     ],
 )
+@pytest.mark.spec("CLEAN-DONE-2")
 def test_client_holds_a_completion_until_close_or_ack_with_the_engines_records(
     monkeypatch: pytest.MonkeyPatch, settled: tuple[str, ...], held: bool
 ) -> None:
@@ -384,6 +404,8 @@ def cleanup_config(command: str) -> dict[str, Any]:
     return config
 
 
+@pytest.mark.spec("CLEAN-CMD-1", "CLEAN-RUN-1")
+@pytest.mark.spec("LIFE-CLEAN-3")
 def test_the_project_cleanup_command_runs_for_each_done_issue_before_removal(repo: Path) -> None:
     path, tip = worktree(repo)
     calls = repo.parent / "calls"
@@ -401,6 +423,8 @@ def test_the_project_cleanup_command_runs_for_each_done_issue_before_removal(rep
     assert calls.read_text() == f"7|{path}|agents/issue-7|7|{repo.resolve()}\n" and not path.exists()
 
 
+@pytest.mark.spec("CLEAN-CMD-2", "CLEAN-RUN-5")
+@pytest.mark.spec("LIFE-CLEAN-4")
 def test_a_failing_cleanup_command_keeps_the_target_and_reports_it(repo: Path) -> None:
     path, tip = worktree(repo)
     github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(),))]})

@@ -1,0 +1,542 @@
+---
+type: product-spec
+domain: factory
+summary: "The contract form, its Kinds and what each may change, its approval, amendment, Tier and Budget, and how behavior changes and spec defects route through contracts."
+implements: []
+depends_on: ["docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/budget-and-usage.md", "docs/product-specs/factory/specs-and-research.md"]
+---
+
+# Contracts and kinds
+
+Every delivered issue is a contract: a GitHub issue written by the Factory Assistant from SPLICE's contract form. It
+states what and why, never how. The Assistant validates it, approves it with the authority its Kind needs, and
+amends it when facts change. Who judges each criterion and how a human signs off are in
+[Human gates](human-gates.md); spend against the Budget is in [Budget and usage](budget-and-usage.md).
+
+## Contract form
+Status: implemented
+
+A contract has exactly six sections, in order: Goal, Kind, Boundaries, Acceptance criteria, References, and Tier and
+Budget. Validation proves structure and refuses criteria the lifecycle cannot honor; it grants nothing.
+
+### CONTRACT-FORM-1: Six sections in order
+
+WHEN a contract body is validated, approved or amended, the system SHALL refuse it with `invalid-contract` unless its sections are exactly Goal, Kind, Boundaries, Acceptance criteria, References, and Tier and Budget, in that order, under consistent level-two or level-three headings.
+
+#### Scenario: out-of-order sections
+
+Given a contract whose References section comes before its Acceptance criteria,
+When the Assistant validates it,
+Then validation refuses it with `invalid-contract`, naming the contract form's sections.
+
+#### Scenario: extra Escalation section
+
+Given a contract with an Escalation section between Boundaries and Acceptance criteria,
+When the Assistant validates it,
+Then validation refuses it, stating that Escalation is not a contract section.
+
+### CONTRACT-FORM-2: The Kind carries the mode
+
+IF a contract declares a Mode section, THEN the system SHALL refuse it, stating that the Kind's prefix is the mode.
+
+#### Scenario: declared mode
+
+Given a contract with a Mode section reading `AFK`,
+When the Assistant validates it,
+Then validation refuses it, stating that `hitl-` or `afk-` in the Kind is the mode.
+
+### CONTRACT-FORM-3: Old work form refused for new revisions
+
+IF a body uses the old work form (Outcome, Spec relation, Gates), THEN `validate`, `approve` and `amend` SHALL refuse it, naming the contract form.
+
+#### Scenario: old work form
+
+Given a new issue body with Outcome and Spec relation sections,
+When the Assistant validates it,
+Then validation refuses it with `invalid-contract`, naming the six sections of the contract form.
+
+### CONTRACT-FORM-4: Approved old-form contracts keep moving
+
+WHILE a contract approved in the old work form is open, the system SHALL let `status`, `proof`, `queue`, `shelve` and `complete` act on it.
+
+#### Scenario: in-flight old contract
+
+Given a Running contract approved in the old work form before an upgrade,
+When its Lead records proof and queues,
+Then both commands accept it, and the Assistant rewrites it into the contract form only through a normal amendment.
+
+### CONTRACT-FORM-5: Boundaries parts
+
+WHEN a contract is validated, the system SHALL refuse Boundaries that lack any of the Decided, In scope and Out of scope parts, naming the missing parts.
+
+#### Scenario: no out of scope
+
+Given a contract whose Boundaries list Decided and In scope only,
+When the Assistant validates it,
+Then validation refuses it, naming Out of scope.
+
+### CONTRACT-FORM-6: Acceptance criteria table
+
+WHEN a contract is validated, the system SHALL require one Acceptance criteria table `AC | Criterion | Judged by | Evidence` with at least one row, four nonempty cells per row and unique AC identifiers, every criterion being required.
+
+#### Scenario: duplicate criterion
+
+Given a contract whose table has two rows labeled AC-2,
+When the Assistant validates it,
+Then validation refuses it, naming the duplicate AC-2.
+
+### CONTRACT-FORM-7: Criteria provable before merge
+
+IF a required criterion can be proven only after merge, THEN `validate` and `approve` SHALL refuse the contract with `post-merge-evidence`, naming the criterion.
+
+#### Scenario: post-merge criterion
+
+Given a criterion requiring a metric observed once the change is merged,
+When the Assistant validates the contract,
+Then it is refused with `post-merge-evidence` naming that criterion.
+
+### CONTRACT-FORM-8: Workflow-owned checks are not criteria
+
+IF a required criterion names CI, the fast gate, premerge or the merged state as its proof, THEN the system SHALL refuse the contract with `invalid-contract`, naming the criterion.
+
+#### Scenario: CI as a criterion
+
+Given a criterion judged by `hard: CI` that requires a green CI run,
+When the Assistant validates the contract,
+Then validation refuses it, stating that the criterion assigns a workflow-owned gate.
+
+### CONTRACT-FORM-9: Validation writes nothing
+
+WHEN the Assistant runs `validate` on an issue or a candidate body, the system SHALL report the contract's revision, the `sha256:` digest of the exact body, and write nothing to GitHub.
+
+#### Scenario: candidate amendment
+
+Given a candidate body in a file for an issue in Needs input,
+When the Assistant validates it with `--body`,
+Then the result carries the candidate's revision and the issue, its labels and its lane are unchanged.
+
+## Kinds
+Status: implemented
+
+Each contract declares one Kind; the prefix is the mode (`hitl-` works with the human in the Lead's own chat,
+`afk-` works alone). Each Kind requires one acceptance criterion.
+
+| Kind | Output | Required criterion |
+|---|---|---|
+| `afk-research` | One new research folder, through a PR | One naming the folder |
+| `hitl-decide` | A decision record, one comment on the issue; no PR | One judged by `human: @login` accepting the decision record |
+| `afk-spec` | Spec changes under the specs root, through a PR | One judged by `agentic:` that the spec matches its source |
+| `afk-deliver` | Code for approved requirements, or a change touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming requirement IDs, or one stating that no specified behavior changes |
+| `afk-fix` | A fix and its regression test, through a PR | One requiring a regression test that fails before the fix and passes after |
+
+### CONTRACT-KIND-1: Exactly one known Kind
+
+WHEN a contract is validated, the system SHALL refuse a Kind other than `afk-research`, `hitl-decide`, `afk-spec`, `afk-deliver` or `afk-fix`.
+
+#### Scenario: missing kind
+
+Given a contract whose Kind section reads `investigate`,
+When the Assistant validates it,
+Then validation refuses it, listing the five Kinds.
+
+### CONTRACT-KIND-2: Required criterion per Kind
+
+WHEN a contract is validated, the system SHALL refuse it unless its acceptance criteria include the criterion its Kind requires.
+
+#### Scenario: deliver without conformance
+
+Given an `afk-deliver` contract with neither a `hard: spec-conformance` criterion nor one stating that no specified behavior changes,
+When the Assistant validates it,
+Then validation refuses it with `invalid-contract`, naming the criterion `afk-deliver` needs.
+
+#### Scenario: decide without human acceptance
+
+Given a `hitl-decide` contract with no criterion judged by `human: @login` accepting the decision record,
+When the Assistant validates it,
+Then validation refuses it.
+
+#### Scenario: research without a folder
+
+Given an `afk-research` contract whose criteria name no `research/<date>-<slug>/` folder,
+When the Assistant validates it,
+Then validation refuses it, naming the folder criterion.
+
+### CONTRACT-KIND-3: Delivered requirements exist and are approved
+
+WHERE an `afk-deliver` contract's spec-conformance criterion names requirement IDs, the system SHALL refuse the contract unless each ID belongs to an `approved` or `implemented` feature on the default branch.
+
+#### Scenario: proposed requirement
+
+Given an `afk-deliver` contract naming a requirement whose feature is `proposed` on the default branch,
+When the Assistant validates it,
+Then validation refuses it, naming that requirement ID.
+
+## What each Kind may change
+Status: implemented
+
+The Lead's spec check with `--contract` and the lifecycle commands hold each Kind to its output.
+
+### CONTRACT-CHANGE-1: Decisions produce no pull request
+
+WHEN a Lead runs `queue` on a `hitl-decide` contract, the system SHALL refuse with `no-pr-kind`, directing it to complete the contract with its decision record.
+
+#### Scenario: decide contract queued
+
+Given a Running `hitl-decide` contract with recorded proof,
+When its Lead runs `queue`,
+Then the command refuses with `no-pr-kind`.
+
+### CONTRACT-CHANGE-2: Only decisions complete without a pull request
+
+IF a Lead runs `complete` on a contract that is not `hitl-decide`, or while its branch has an own diff or a pull request, THEN the system SHALL refuse with `not-evidence-only`.
+
+#### Scenario: deliver contract completed directly
+
+Given a Running `afk-deliver` contract,
+When its Lead runs `complete`,
+Then the command refuses with `not-evidence-only`, stating that the contract merges a pull request.
+
+### CONTRACT-CHANGE-3: Spec contracts change only the specs root
+
+IF an `afk-spec` contract's change touches a path outside the specs root, THEN the spec check with `--contract` SHALL fail, naming the paths.
+
+#### Scenario: code in a spec change
+
+Given an `afk-spec` contract whose branch also edits a source file,
+When the Lead runs the spec check with `--contract`,
+Then it fails, naming the source file.
+
+### CONTRACT-CHANGE-4: Research adds one new folder
+
+IF an `afk-research` contract's change touches anything other than one new research folder, THEN the spec check with `--contract` SHALL fail, naming the paths or folders.
+
+#### Scenario: research edits code
+
+Given an `afk-research` change that adds `research/2026-11-20-export-benchmarks/report.md` and edits a source file,
+When the Lead runs the spec check with `--contract`,
+Then it fails, naming the source file.
+
+#### Scenario: two research folders
+
+Given an `afk-research` change that adds two dated folders,
+When the Lead runs the spec check with `--contract`,
+Then it fails, stating that the Kind adds exactly one folder.
+
+### CONTRACT-CHANGE-5: Delivered features finish implemented
+
+WHERE an `afk-deliver` contract names requirement IDs, the spec check with `--contract` SHALL fail unless every named requirement's feature is `implemented` in the candidate.
+
+#### Scenario: feature left approved
+
+Given an `afk-deliver` contract naming REPORT-EXPORT-1 whose feature is still `approved` on the branch,
+When the Lead runs the spec check with `--contract`,
+Then it fails, stating that the delivered feature must finish implemented.
+
+### CONTRACT-CHANGE-6: No-behavior-change deliveries leave specs alone
+
+WHERE an `afk-deliver` contract names no requirement IDs, the spec check with `--contract` SHALL fail its change if it changes a spec-marked test or any spec text beyond headings, `Status:` lines and added frontmatter.
+
+#### Scenario: structure added
+
+Given such a change that adds frontmatter, feature headings and status lines to a legacy spec,
+When the Lead runs the spec check with `--contract`,
+Then it passes.
+
+#### Scenario: wording changed
+
+Given the same change also rewording one sentence of the spec,
+When the Lead runs the spec check with `--contract`,
+Then it fails, naming the file.
+
+### CONTRACT-CHANGE-7: Fixes name what they restore
+
+WHEN a Lead records proof for an `afk-fix` contract, the system SHALL refuse with `fix-requirements-missing` unless the results name the restored requirement IDs, each approved or implemented on the default branch and marked on a test the fix adds or changes, or name `no-behavior-change`.
+
+#### Scenario: fix without requirement
+
+Given an `afk-fix` proof whose results name neither requirement IDs nor `no-behavior-change`,
+When the Lead records it,
+Then proof refuses with `fix-requirements-missing`.
+
+#### Scenario: unmarked restored requirement
+
+Given an `afk-fix` proof naming REPORT-EXPORT-2 while no test changed by the fix carries that marker,
+When the Lead records it,
+Then proof refuses, stating that REPORT-EXPORT-2 has no regression test marked in this fix.
+
+### CONTRACT-CHANGE-8: No-behavior-change fixes leave specs alone
+
+IF an `afk-fix` proof names `no-behavior-change` while the fix's own diff changes spec text beyond structure or a spec-marked test, THEN the system SHALL refuse it with `fix-requirements-missing`.
+
+#### Scenario: CI fix
+
+Given an `afk-fix` that repairs a broken workflow and changes no spec or spec-marked test,
+When the Lead records proof naming `no-behavior-change`,
+Then proof accepts it.
+
+#### Scenario: hidden behavior change
+
+Given an `afk-fix` naming `no-behavior-change` whose diff edits a spec-marked test,
+When the Lead records proof,
+Then proof refuses with `fix-requirements-missing`.
+
+## Approval and amendment
+Status: implemented
+
+`approve` re-runs every validation check and records who approved the exact revision and on what source. The
+human never writes a contract; the Assistant writes every one.
+
+| Kind | Approved by |
+|---|---|
+| `afk-research`, `hitl-decide` | The human, on the contract review card (`--authority human`) |
+| `afk-spec`, `afk-deliver`, `afk-fix` | The Assistant itself, citing the acceptance it traces to (`--authority assistant`) |
+| Any Kind, under a scoped delegation | The Assistant (`--authority delegated-assistant --delegation LINK`) |
+| The full-run failure contract | Its reporter (`--authority full-failure-reporter`) |
+
+### CONTRACT-APPROVE-1: Approval of the exact revision
+
+WHEN the Assistant runs `approve`, the system SHALL refuse with `revision-mismatch` unless the named revision is the issue's current body, and with `approval-missing` unless a source and an authority are given.
+
+#### Scenario: body edited after validation
+
+Given a contract validated at one revision and edited afterwards,
+When the Assistant approves the earlier revision,
+Then `approve` refuses with `revision-mismatch`, naming the current revision.
+
+### CONTRACT-APPROVE-2: The human approves research and decisions
+
+WHEN the Assistant drafts an `afk-research` or `hitl-decide` contract, the Factory Assistant skill SHALL instruct it to show the human a one-screen contract review card in chat, with one row each for Issue, Goal, Kind, Decided, In scope, Out of scope, Acceptance criteria, References and Tier and Budget, and to approve only on the human's go with `--authority human`.
+
+#### Scenario: decide contract drafted
+
+Given a drafted `hitl-decide` contract,
+When the Assistant would approve it,
+Then it has shown the review card in chat and records the human's go message as the approval source.
+
+### CONTRACT-APPROVE-3: Self-approval only for traced Kinds
+
+IF the Assistant approves with `--authority assistant` a contract whose Kind is not `afk-spec`, `afk-deliver` or `afk-fix`, THEN the system SHALL refuse with `approval-missing`.
+
+#### Scenario: assistant approves research
+
+Given an `afk-research` contract,
+When the Assistant runs `approve --authority assistant`,
+Then it is refused with `approval-missing`, directing the Assistant to show the contract to the human.
+
+#### Scenario: traced spec contract
+
+Given an `afk-spec` contract whose References cite the human's accepted request,
+When the Assistant runs `approve --authority assistant --source LINK` with LINK that acceptance,
+Then the contract becomes Ready with the approval recorded.
+
+### CONTRACT-APPROVE-4: Delegated approval names its delegation
+
+IF the Assistant approves with `--authority delegated-assistant` without the link of the human's scoped delegation, THEN the system SHALL refuse with `approval-missing`.
+
+#### Scenario: missing delegation
+
+Given a contract within a delegation the human gave earlier,
+When the Assistant approves it as `delegated-assistant` without `--delegation`,
+Then `approve` refuses with `approval-missing`.
+
+### CONTRACT-APPROVE-5: The failure reporter approves only its own contract
+
+IF `approve` runs with `--authority full-failure-reporter` on a contract that is not an `afk-fix` carrying the full-run failure label, THEN the system SHALL refuse with `approval-missing`.
+
+#### Scenario: reporter approves another issue
+
+Given an `afk-deliver` contract without the `ci-full-failure` label,
+When an approval names the `full-failure-reporter` authority,
+Then it is refused with `approval-missing`.
+
+### CONTRACT-APPROVE-6: A Kind change is an amendment
+
+IF the Kind of a contract differs from its previously approved revision without a recorded approved amendment, THEN `approve` SHALL refuse with `kind-change`.
+
+#### Scenario: fix becomes decide
+
+Given an approved `afk-fix` contract whose body is rewritten with Kind `hitl-decide`,
+When the Assistant re-approves it without amending,
+Then `approve` refuses with `kind-change`.
+
+### CONTRACT-APPROVE-7: Amendments in Not ready or Needs input
+
+WHEN the Assistant amends a contract, the system SHALL accept the amendment only in Not ready or Needs input, with the current revision, a validated new body and its approval source, replace the body with exactly that digest, and record which criteria the change affects.
+
+#### Scenario: steering a paused delivery
+
+Given a Lead paused in Needs input and a validated new body approved by the human,
+When the Assistant runs `amend --body FILE --contract OLD --approval LINK`,
+Then the issue body becomes the new revision and the amendment record lists the affected criteria the Lead must prove again.
+
+#### Scenario: amending a running delivery
+
+Given a contract whose Lead is Running,
+When the Assistant runs `amend`,
+Then the command refuses, and the Lead must pause first.
+
+### CONTRACT-APPROVE-8: Unapproved edits stop the lifecycle
+
+IF a contract body is edited other than through `amend`, THEN every later lifecycle command on that issue SHALL refuse with `revision-mismatch`.
+
+#### Scenario: hand edit
+
+Given a Running contract whose body someone edits on GitHub,
+When its Lead runs `proof`,
+Then proof refuses with `revision-mismatch`.
+
+## Tier and Budget
+Status: implemented
+
+Every contract declares `<tier>, <AI credits>`, for example `medium, 600`. The Tier names the difficulty and stakes
+(and, with execution profiles, the model); the Budget is the AI credits the delivery may spend.
+
+### CONTRACT-TIER-1: Tier and Budget required
+
+WHEN a contract is validated, approved or amended, the system SHALL refuse it with `invalid-contract` unless its Tier and Budget section reads `<tier>, <AI credits>` with a known tier and a positive whole number of credits.
+
+#### Scenario: missing budget
+
+Given a contract whose Tier and Budget section reads `medium`,
+When the Assistant validates it,
+Then validation refuses it, showing the `<tier>, <AI credits>` form.
+
+#### Scenario: unknown tier
+
+Given a contract declaring `urgent, 300` in a repository whose tiers are low, medium and high,
+When the Assistant validates it,
+Then validation refuses it, listing the known tiers.
+
+### CONTRACT-TIER-2: Human-in-the-loop Kinds are Tier high
+
+WHERE a contract's Kind starts with `hitl-`, the system SHALL refuse any Tier other than `high`.
+
+#### Scenario: medium decide
+
+Given a `hitl-decide` contract declaring `medium, 600`,
+When the Assistant validates it,
+Then validation refuses it, stating that it needs Tier high.
+
+### CONTRACT-TIER-3: Default tiers
+
+WHERE the repository configures no execution profiles, the system SHALL accept the tiers `low`, `medium` and `high`, with budget ranges of 25 to 200, 150 to 800 and 250 to 3500 AI credits and no model.
+
+#### Scenario: default ranges
+
+Given a repository without execution profiles,
+When the Assistant validates a contract declaring `low, 120`,
+Then validation accepts it, reporting Tier low, no model and the range 25 to 200.
+
+### CONTRACT-TIER-4: A Budget outside its range needs a reason
+
+IF a contract's Budget lies outside its Tier's range, THEN `approve` and `amend` SHALL refuse with `invalid-budget` unless `--budget-reason` is given, which they record with the approval.
+
+#### Scenario: large budget
+
+Given a `medium, 1200` contract with the medium range 150 to 800,
+When the Assistant approves it without `--budget-reason`,
+Then `approve` refuses with `invalid-budget`, naming the range.
+
+#### Scenario: reason recorded
+
+Given the same contract,
+When the Assistant approves it with `--budget-reason` explaining the size,
+Then the approval record carries that reason.
+
+### CONTRACT-TIER-5: Budget rationale stays out of the contract
+
+WHEN the Factory Assistant sets a contract's Budget, its instructions SHALL require it to size the Budget from the Tier's range and the recorded usage of comparable deliveries and to explain the figure in the review card or its message, never in the contract body.
+
+#### Scenario: explained budget
+
+Given the Assistant proposing `medium, 600` for a feature,
+When it presents the contract,
+Then its message cites comparable deliveries' recorded usage, and the Tier and Budget section holds only `medium, 600`.
+
+## Behavior change route
+Status: implemented
+
+The Assistant classifies each request as a decision (something still undecided), a defect (the product does not
+do what was decided) or a new outcome (already decided), and the class picks the Kind.
+
+### CONTRACT-ROUTE-1: Decided behavior goes spec, then deliver
+
+WHEN a requested behavior change is already decided by an accepted source (the human's request, an approved PRD, an accepted research recommendation or a decision record), the Factory Assistant's instructions SHALL require it to file an `afk-spec` contract citing that source in References, followed by `afk-deliver` contracts for the requirement IDs it approves.
+
+#### Scenario: decided request
+
+Given the human asks for CSV export with the columns in on-screen order,
+When the Assistant writes the contracts,
+Then the first is an `afk-spec` whose References cite the human's message, and the `afk-deliver` contracts follow once it merges.
+
+### CONTRACT-ROUTE-2: Decide only what is undecided
+
+WHERE a requested behavior change leaves something about what the product does undecided, the Factory Assistant's instructions SHALL require it to file a `hitl-decide` contract first and draft the `afk-spec` contract from its decision record once it completes.
+
+#### Scenario: open design choice
+
+Given a request whose export format is not yet decided,
+When the Assistant writes the contracts,
+Then it files a `hitl-decide` contract first and the `afk-spec` contract only after the decision record is accepted.
+
+## Spec defects
+Status: implemented
+
+A spec found wrong, missing or contradictory during delivery is fixed through the contract, never on the Lead's
+own authority.
+
+### CONTRACT-DEFECT-1: A spec defect pauses the Lead
+
+IF a Lead finds the spec governing its work wrong, missing or contradictory, THEN the Delivery Lead's instructions SHALL require it to pause toward the Assistant instead of editing the spec on its own authority.
+
+#### Scenario: spec gap found in a fix
+
+Given an `afk-fix` investigation that finds no requirement covering the broken behavior,
+When the Lead classifies it,
+Then the Lead pauses toward the Assistant with the defect and leaves the spec unchanged.
+
+### CONTRACT-DEFECT-2: The fix rides in the same pull request
+
+WHEN a Lead pauses on a spec defect, the Factory Assistant's instructions SHALL require it to amend the contract to cover the spec fix, approved like any amendment, so that the Lead fixes the spec in the same pull request, filing a `hitl-decide` contract the work waits on only when the fix needs an undecided product decision.
+
+#### Scenario: contradictory requirement
+
+Given an `afk-deliver` Lead paused because two approved requirements contradict each other and the human's request settles which holds,
+When the Assistant handles the pause,
+Then it amends the contract to include the spec correction, and the Lead resumes and fixes the spec in its pull request.
+
+## Boundaries
+Status: implemented
+
+Boundaries carry every limit: Decided (the human's decisions with their sources), In scope and Out of scope. There
+is no separate escalation section.
+
+### CONTRACT-BOUND-1: Outside the boundaries is a pause
+
+IF the Lead's work needs anything outside the contract's Boundaries, or the goal cannot be reached within them, THEN the delivery instructions SHALL require the Lead to pause toward the Assistant for a decision instead of crossing them.
+
+#### Scenario: fix crossing a boundary
+
+Given an `afk-fix` whose only fix would change a service the Boundaries list as out of scope,
+When the Lead finds it,
+Then it pauses toward the Assistant with the options and its recommendation.
+
+### CONTRACT-BOUND-2: Decided is not reopened
+
+WHILE a decision is listed under Decided, the delivery instructions SHALL require the Lead to build on it and never reopen it unless the human does.
+
+#### Scenario: decided format
+
+Given a contract whose Decided part says CSV only,
+When the Lead works,
+Then it builds CSV export and does not propose other formats.
+
+### CONTRACT-BOUND-3: Separate model sessions are a permission
+
+WHERE a Lead delegates model work, the delivery instructions SHALL require it to use only sub-agents that inherit its model unless the Boundaries authorize a separate model session naming its model and effort.
+
+#### Scenario: no authorized separate session
+
+Given a contract whose Boundaries authorize no separate model session,
+When the Lead needs an independent review,
+Then it runs the review in a sub-agent that inherits its model.

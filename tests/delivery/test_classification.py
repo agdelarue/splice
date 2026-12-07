@@ -165,6 +165,7 @@ FIX_SUBJECT = "A regression test fails before the fix and passes after"
 FIX_RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": FIX_SUBJECT, "evidence": ["log://fix"]}]}
 
 
+@pytest.mark.spec("CONTRACT-KIND-3")
 def test_validation_reads_the_default_branch_specs_and_never_candidate_specs(world: World) -> None:
     issue = world.issue(DELIVER)
     refused = world.assistant("validate", issue, None)
@@ -177,11 +178,13 @@ def test_validation_reads_the_default_branch_specs_and_never_candidate_specs(wor
     assert "on the default branch" in world.assistant("validate", issue, None)["refusal"]["reason"]
 
 
+@pytest.mark.spec("CONTRACT-FORM-3")
 def test_validate_refuses_the_legacy_work_form(world: World) -> None:
     refused = world.assistant("validate", world.issue(legacy_body()), None)
     assert refused["refusal"]["code"] == "invalid-contract" and "contract form" in refused["refusal"]["reason"]
 
 
+@pytest.mark.spec("CONTRACT-APPROVE-6")
 def test_a_kind_change_is_refused_at_approve_unless_amended(world: World) -> None:
     edited = world.issue(contract_body(kind="afk-fix", criteria=HEADER + FIX))
     world.approve(edited)
@@ -203,6 +206,7 @@ def test_a_kind_change_is_refused_at_approve_unless_amended(world: World) -> Non
 
 
 @pytest.mark.parametrize(("kind", "allowed"), [("afk-deliver", True), ("hitl-decide", False)])
+@pytest.mark.spec("CONTRACT-APPROVE-3")
 def test_the_assistant_approves_only_traced_kinds_itself(world: World, kind: str, allowed: bool) -> None:
     issue = world.issue(contract_body(kind=kind))
     digest = lifecycle.revision(world.gh.issues[issue].body)
@@ -214,6 +218,7 @@ def test_the_assistant_approves_only_traced_kinds_itself(world: World, kind: str
         assert outcome["refusal"]["code"] == "approval-missing"
 
 
+@pytest.mark.spec("CONTRACT-CHANGE-7")
 def test_a_fix_proof_names_restored_requirements_with_marked_regression_tests(world: World) -> None:
     world.gh.advance_main(**{PRODUCT: spec()})
     lead = world.lead(contract_body(kind="afk-fix", criteria=HEADER + FIX))
@@ -231,6 +236,7 @@ def test_a_fix_proof_names_restored_requirements_with_marked_regression_tests(wo
     assert world.gh.records(lead.issue)[-1]["requirements"] == ["RPT-EXAMPLE-1"]
 
 
+@pytest.mark.spec("CONTRACT-CHANGE-8")
 def test_a_tooling_fix_records_no_behavior_change_and_keeps_it(world: World) -> None:
     world.gh.advance_main(**{PRODUCT: spec()})
     lead = world.lead(contract_body(kind="afk-fix", criteria=HEADER + FIX))
@@ -249,12 +255,14 @@ def test_other_kinds_record_no_restored_requirements(world: World) -> None:
     assert "requirements" not in world.gh.records(lead.issue)[-1]
 
 
+@pytest.mark.spec("CONTRACT-CHANGE-1")
 def test_a_decide_contract_cannot_queue_a_pr(world: World) -> None:
     lead = world.lead(contract_body(kind="hitl-decide"))
     lead.decide()
     assert lead.run("queue")["refusal"]["code"] == "no-pr-kind"
 
 
+@pytest.mark.spec("GATE-DECIDE-1", "GATE-DECIDE-2")
 def test_a_decide_contract_completes_with_the_frozen_decision_record(world: World) -> None:
     lead = world.lead(contract_body(kind="hitl-decide"))
     record = lead.decide()
@@ -277,6 +285,7 @@ def test_only_a_decide_contract_completes_with_a_decision_record(world: World) -
     assert lead.run("complete", revision)["ok"]
 
 
+@pytest.mark.spec("CONTRACT-TIER-2")
 def test_a_profiled_decide_contract_needs_tier_high(profiled: World) -> None:
     refused = profiled.assistant("validate", profiled.issue(contract_body(kind="hitl-decide", profile=PROFILE)), None)
     assert refused["refusal"]["code"] == "invalid-contract" and "Tier high" in refused["refusal"]["reason"]

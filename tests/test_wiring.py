@@ -76,6 +76,7 @@ def test_a_wired_workflow_passes_every_wiring_check(tmp_path: Path) -> None:
     assert wiring.plan_references(plan_, WIRED, tmp_path)[0] is True
 
 
+@pytest.mark.spec("INSTALL-ADOPT-1")
 def test_the_gate_must_need_every_suite_job() -> None:
     ok, detail = wiring.gate_needs(ci(), WIRED.replace("needs: [scope, unit, vm, vm-2, image]", "needs: [scope, unit]"))
     assert not ok and "missing from the gate's needs (the gate refuses every run): image, vm, vm-2" in detail
@@ -83,6 +84,7 @@ def test_the_gate_must_need_every_suite_job() -> None:
     assert not ok and "suite jobs not in the workflow: image, vm, vm-2" in detail
 
 
+@pytest.mark.spec("INSTALL-ADOPT-2")
 def test_every_suite_job_runs_only_when_scope_selects_its_suite() -> None:
     text = workflow(
         job("unit", condition=""),
@@ -100,6 +102,7 @@ def test_every_suite_job_runs_only_when_scope_selects_its_suite() -> None:
     assert not ok and "unit does not need scope" in detail
 
 
+@pytest.mark.spec("INSTALL-ADOPT-3")
 def test_suite_jobs_check_out_the_exact_candidate() -> None:
     text = workflow(
         job("unit", ref=CANDIDATE),
@@ -112,6 +115,7 @@ def test_suite_jobs_check_out_the_exact_candidate() -> None:
     assert "unit" not in detail and "vm " not in detail
 
 
+@pytest.mark.spec("INSTALL-ADOPT-4")
 def test_the_plan_names_only_real_jobs_and_commands(tmp_path: Path) -> None:
     without = WIRED[: WIRED.index("  vm-2:")] + WIRED[WIRED.index("  image:") :]
     ok, detail = wiring.plan_references(ci(scopeCommand="tools/scope --json"), without, tmp_path)
@@ -132,6 +136,7 @@ def test_the_plan_names_only_real_jobs_and_commands(tmp_path: Path) -> None:
         ([[GATE]], ["build"], False, "also requires 'build'"),
     ],
 )
+@pytest.mark.spec("INSTALL-ADOPT-5")
 def test_the_default_branch_requires_exactly_the_gate(
     rulesets: list[list[str]], classic: list[str], ok: bool, says: str
 ) -> None:
@@ -144,6 +149,8 @@ def test_the_default_branch_requires_exactly_the_gate(
     assert wiring.required_check(GATE, None)[0] is False
 
 
+@pytest.mark.spec("CI-GATE-2")
+@pytest.mark.spec("INSTALL-ADOPT-6", "INSTALL-START-1")
 def test_the_ruleset_step_updates_the_existing_ruleset_instead_of_adding_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -196,6 +203,8 @@ def test_the_ruleset_step_updates_the_existing_ruleset_instead_of_adding_one(
     assert not any(args[1] == "repos/octo/app/rulesets" for args, _ in sent)
 
 
+@pytest.mark.spec("PLAN-SHOW-2")
+@pytest.mark.spec("CLI-TOOL-4")
 def test_plan_explain_shows_what_each_sample_path_selects() -> None:
     plan_ = ci()
     samples = plan.default_samples(plan_)

@@ -54,6 +54,7 @@ def splice(cwd: Path, env: dict[str, str], *args: str) -> subprocess.CompletedPr
     )
 
 
+@pytest.mark.spec("PIN-RUN-1", "PIN-RUN-3", "INSTALL-TEAM-5")
 def test_a_newer_plugin_runs_the_checkouts_pinned_release_fetched_once(
     tmp_path: Path, repo: Path, environment: dict[str, str]
 ) -> None:
@@ -70,6 +71,7 @@ def test_a_newer_plugin_runs_the_checkouts_pinned_release_fetched_once(
     assert json.loads(splice(repo, environment, "doctor").stdout)["argv"] == ["doctor"]
 
 
+@pytest.mark.spec("PIN-CI-1", "PIN-INSTALL-1")
 def test_install_and_ci_never_hand_over_and_a_matching_pin_runs_here(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -88,6 +90,8 @@ def test_install_and_ci_never_hand_over_and_a_matching_pin_runs_here(
         assert release.pinned_release("lead", []) is None
 
 
+@pytest.mark.spec("PIN-RUN-5", "INSTALL-TEAM-3")
+@pytest.mark.spec("CLI-CONTEXT-4")
 def test_an_older_plugin_is_told_to_update_instead_of_handing_over(repo: Path, environment: dict[str, str]) -> None:
     pin(repo, "99.0.0")
     ran = splice(repo, environment, "status", "--issue", "7", "--role", "lead")
@@ -96,6 +100,8 @@ def test_an_older_plugin_is_told_to_update_instead_of_handing_over(repo: Path, e
     assert refusal["code"] == "version-skew" and "update your SPLICE plugin to 99.0.0" in refusal["reason"]
 
 
+@pytest.mark.spec("PIN-RUN-4")
+@pytest.mark.spec("CLI-ENTRY-2")
 def test_a_tag_not_holding_its_release_is_refused(
     tmp_path: Path, repo: Path, environment: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -110,6 +116,7 @@ def test_a_tag_not_holding_its_release_is_refused(
     assert ran.returncode == 3 and f"Cannot fetch SPLICE {PINNED}" in json.loads(ran.stdout)["error"]
 
 
+@pytest.mark.spec("PIN-INSTALL-1")
 def test_install_in_a_worktree_moves_that_checkouts_pin_to_the_plugin(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

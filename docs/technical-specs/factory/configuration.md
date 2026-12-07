@@ -1,0 +1,367 @@
+---
+type: technical-spec
+domain: factory
+summary: "The schema of .github/splice/config.json: its keys, their defaults and the values SPLICE refuses."
+implements: ["PLAN-SUITE-2", "PLAN-SELECT-1", "PLAN-SELECT-2", "CI-RUN-1", "SPEC-CONFIG-1", "SPEC-CONFIG-2", "CONTRACT-TIER-3", "BUDGET-PROFILE-1", "LEARN-LABEL-2", "INSTALL-DOCTOR-9", "INSTALL-DOCTOR-11"]
+depends_on: ["docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/contracts.md"]
+---
+
+# Configuration
+
+Every repository SPLICE runs in keeps one configuration file, `.github/splice/config.json`. It is the only place a
+repository tells SPLICE about itself: its default branch, labels, Project, trusted authors, test plan, CI workflows,
+cleanup command, specs layout and execution profiles. SPLICE's code reads it; nothing else in the repository
+configures SPLICE.
+
+## Configuration file
+Status: implemented
+
+The file is one JSON object. Keys a repository leaves out take SPLICE's defaults:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `schemaVersion` | `1` | The configuration schema; only `1` is accepted |
+| `spliceVersion` | none | The one SPLICE release the checkout runs (see [Pinned execution](pinned-execution.md)) |
+| `defaultBranch` | `main` | The branch every PR targets and every full run validates |
+| `branchPrefix` | `agents/` | The prefix of Lead branches whose Git config the sweep may remove |
+| `issueBindingKey` | `splice-issue` | The Git config key binding a Lead branch to its issue: `branch.<branch>.<key>` |
+| `labels` | see below | Label names by role |
+| `project` | `null` | The delivery Project record written by `github-setup project` |
+| `delivery` | see below | Trusted authors and the commit status prefix |
+| `executionProfiles` | `null` | The Tier to model mapping, off when null |
+| `specs` | `{"root": "docs", "domain": null}` | The docs root and the root domain |
+| `research` | `research` | The research root; null turns the research rules off |
+| `cleanup` | `{"command": null}` | The project command the sweep runs per done issue |
+| `ci` | see below | The test plan, CI workflows and full-run settings |
+
+`labels` maps the roles `intake`, `ready`, `taken`, `queued`, `fullFailure`, `runnerFailure`, `dependencies`,
+`security`, `learningsDigest` and `learningsCollected` to `agent-intake`, `agent-ready`, `agent-taken`,
+`queued-for-ci`, `ci-full-failure`, `ci-runner-failure`, `dependencies`, `security`, `learnings-digest` and
+`learnings-collected`.
+
+### CONFIG-FILE-1: Schema version
+
+IF `.github/splice/config.json` is not a JSON object whose `schemaVersion` is `1`, THEN every SPLICE command that
+reads it SHALL stop without acting on the repository, naming the file and schema version 1.
+
+#### Scenario: unknown schema version
+
+Given a configuration file with `"schemaVersion": 2`,
+When a Lead runs `splice.py lead --issue 7 status`,
+Then the command reports `state-unavailable`, naming the configuration file and schema version 1, and writes nothing.
+
+### CONFIG-FILE-2: Defaults merged under the file
+
+WHEN SPLICE loads the configuration, it SHALL merge the file over the defaults key by key, recursing into objects
+present in both and taking the file's value whole for every list and scalar.
+
+#### Scenario: one label renamed
+
+Given a configuration whose `labels` object holds only `"queued": "in-ci"`,
+When the queue step reads its labels,
+Then the queue label is `in-ci` and every other label keeps its default name.
+
+#### Scenario: list replaced whole
+
+Given a configuration whose `ci.alwaysJobs` is `["scope", "lint"]`,
+When the CI gate reads its always-run jobs,
+Then it requires exactly `scope` and `lint`.
+
+### CONFIG-FILE-3: Missing configuration refused
+
+IF a command that works on a SPLICE repository (`lead`, `assistant`, `status`, `ci`, `clean`, `plan`, `learnings`,
+`usage`) runs in a checkout without `.github/splice/config.json`, THEN it SHALL stop without acting, naming the
+splice-setup skill.
+
+#### Scenario: sweep in an unconfigured clone
+
+Given a Git checkout without `.github/splice/config.json`,
+When `splice.py clean` runs,
+Then it prints one failed result naming the splice-setup skill and removes nothing.
+
+## Delivery keys
+Status: implemented
+
+`delivery` holds `trustedAuthors` (default `[]`) and `statusPrefix` (default `splice/delivery`). `project`, once
+`github-setup project` records it, is `{"owner", "number", "id", "url", "statusField": {"id", "options"}}`, where
+`options` maps each lane name to its Status option id.
+
+### CONFIG-DELIVERY-1: Trusted authors default to the owner
+
+WHERE `delivery.trustedAuthors` is empty, the system SHALL trust only the login that owns the repository as the
+author of delivery records, queue stamps and queue steps.
+
+#### Scenario: no trusted authors configured
+
+Given `delivery.trustedAuthors` is `[]` in repository `acme/shop`,
+When a delivery record comment written by `bob` is read,
+Then it is not trusted, and a record written by `acme` is.
+
+### CONFIG-DELIVERY-2: Status contexts from the prefix
+
+The system SHALL name its commit status contexts `<prefix>/queue`, `<prefix>/slot` and `<prefix>/premerge`, where
+`<prefix>` is `delivery.statusPrefix` without a trailing slash.
+
+#### Scenario: custom prefix
+
+Given `delivery.statusPrefix` is `acme/delivery/`,
+When `queue` stamps a proven head,
+Then the stamp's context is `acme/delivery/queue`.
+
+### CONFIG-DELIVERY-3: Incomplete Project record
+
+IF `project` lacks its `id`, its Status field `id`, or an option id for any of the six lanes `Not ready`, `Ready`,
+`Running`, `Needs input`, `Merging` and `Completed`, THEN every lane read or write SHALL be unavailable rather than
+guessed.
+
+#### Scenario: lane option missing
+
+Given a `project` record whose Status options lack `Needs input`,
+When a Lead runs `pause`,
+Then the command reports `state-unavailable`, naming the missing lane and `github-setup project`.
+
+## CI keys
+Status: implemented
+
+`ci` holds the PR workflow `workflow` (default `.github/workflows/pr-merge.yml`) and full workflow `fullWorkflow`
+(default `.github/workflows/preview-release.yml`) with their `workflowAliases` and `fullWorkflowAliases` (default
+`[]`), `gateJob` (default `gate / CI gate`), `alwaysJobs` (default `["scope"]`), the test plan `suites`, `areas` and
+`areaRules`, `fullRunIntervalHours` (default `4`), and the optional `revertAfterMinutes`, `scopeCommand` and
+`runsOn` (default `ubuntu-latest`).
+
+### CONFIG-CI-1: Workflow identity with aliases
+
+WHEN SPLICE decides whether a GitHub Actions run belongs to the PR workflow or the full workflow, it SHALL accept a
+run whose path, without any `@ref` suffix, is the configured file or one of that workflow's aliases.
+
+#### Scenario: renamed workflow file
+
+Given `ci.workflow` is `.github/workflows/pr.yml` and `ci.workflowAliases` is `[".github/workflows/ci.yml"]`,
+When the queue step looks for the slot holder's run and finds a run of `.github/workflows/ci.yml@refs/pull/9/merge`,
+Then that run counts as the holder's PR CI run.
+
+### CONFIG-CI-2: Scalar CI settings validated
+
+IF `ci.fullRunIntervalHours` is not a positive number, `ci.revertAfterMinutes` is neither null nor a positive whole
+number, or `ci.scopeCommand` is neither null nor a nonempty shell command, THEN every command that reads the CI
+configuration SHALL refuse, naming the setting.
+
+#### Scenario: zero interval
+
+Given `ci.fullRunIntervalHours` is `0`,
+When `splice.py ci full-candidate` runs in a full run,
+Then it refuses with `ci.fullRunIntervalHours must be a positive number`.
+
+#### Scenario: boolean revert deadline
+
+Given `ci.revertAfterMinutes` is `true`,
+When `splice.py plan` runs,
+Then it reports blocked, naming `ci.revertAfterMinutes`.
+
+### CONFIG-CI-3: Runner setting
+
+IF `ci.runsOn` is neither a nonempty runner label nor a nonempty list of nonempty labels, THEN `install` and `doctor`
+SHALL reject it: `install` refuses and the `doctor` check `workflow-runners` fails.
+
+#### Scenario: empty runner list
+
+Given `ci.runsOn` is `[]`,
+When `splice.py doctor` runs,
+Then the `workflow-runners` check fails, naming `ci.runsOn`.
+
+## Test plan keys
+Status: implemented
+
+`ci.suites` maps each suite name to an object with the keys `jobs` (workflow job ids), `stages` (any of `local`,
+`pr`, `full`), `local` (shell command), `narrow` (shell command), `junit` (job id to JUnit artifact name globs),
+`skippable` and `exemptWhenTargeted` (job ids), or to a plain list of job ids. A suite with only the `full` stage is
+a full-only suite. `ci.areas` maps each area to the suites it selects (`"*"` for every suite); `ci.areaRules` is an
+ordered list of `{"paths": [...], "area": "<area>", "add": [...]}` rules with an area, added suites, or both.
+
+### CONFIG-SUITE-1: Suite object keys and stages
+
+IF a suite object has a key outside `jobs`, `stages`, `local`, `narrow`, `junit`, `skippable` and
+`exemptWhenTargeted`, or its `stages` is not a nonempty list of `local`, `pr` and `full`, THEN every command that
+reads the test plan SHALL refuse, naming the suite.
+
+#### Scenario: misspelled stage
+
+Given a suite `unit` with `"stages": ["local", "ci"]`,
+When `splice.py plan` runs,
+Then it reports blocked, naming `ci.suites.unit.stages`.
+
+### CONFIG-SUITE-2: Stages need their commands and jobs
+
+IF a suite has the `local` stage without a nonempty `local` command, a `local` command without the `local` stage, or
+a `pr` or `full` stage without jobs, THEN the test plan SHALL be refused, naming the suite.
+
+#### Scenario: local stage without command
+
+Given a suite `unit` with `"stages": ["local", "pr"]`, `"jobs": ["unit"]` and no `local` key,
+When `splice.py plan` runs,
+Then it reports blocked: a local stage needs a local command.
+
+### CONFIG-SUITE-3: Narrowing references
+
+IF a suite's `narrow` is not a nonempty command of a suite with the `local` stage, or its `local` command contains
+`{files}` without a `narrow` command, THEN the test plan SHALL be refused, naming the suite.
+
+#### Scenario: files placeholder without narrowing
+
+Given a suite with the `local` stage whose `local` is `pytest {files}` and which has no `narrow`,
+When `splice.py plan` runs,
+Then it reports blocked: `{files}` needs a narrow command that lists them.
+
+### CONFIG-SUITE-4: Job references stay inside the suite
+
+IF a suite's `junit`, `skippable` or `exemptWhenTargeted` names a job outside the suite's `jobs`, or `junit` maps a
+job to an empty list of artifact names, THEN the test plan SHALL be refused, naming the suite and key.
+
+#### Scenario: skippable foreign job
+
+Given a suite `e2e` with `"jobs": ["e2e"]` and `"skippable": ["lint"]`,
+When `splice.py ci aggregate` runs in the CI gate,
+Then it refuses: `ci.suites.e2e.skippable` must list jobs of the suite.
+
+### CONFIG-SUITE-5: Job-list form
+
+WHEN a suite is a plain list of job ids, the system SHALL give it the `pr` and `full` stages (only `full` when
+`ci.fullOnlySuites` names it), plus the `local` stage with the command `ci.localCommands` gives it.
+
+#### Scenario: full-only list suite
+
+Given `"suites": {"unit": ["unit"], "load": ["load"]}` and `"fullOnlySuites": ["load"]`,
+When a PR's scope is computed,
+Then `load` is never selected for the PR and runs only in full runs.
+
+### CONFIG-SUITE-6: Job-list settings name job-list suites
+
+IF `ci.fullOnlySuites` or `ci.localCommands` names a suite that is unknown or written in the object form, or
+`ci.localCommands` maps a suite to an empty command, THEN the test plan SHALL be refused.
+
+#### Scenario: stage given twice
+
+Given an object-form suite `unit` with its own `stages` that `ci.fullOnlySuites` also lists,
+When `splice.py plan` runs,
+Then it reports blocked: give its stages in the suite, not in `fullOnlySuites`.
+
+### CONFIG-AREA-1: Areas name known suites
+
+IF an entry of `ci.areas` names a suite that is not in `ci.suites`, THEN the test plan SHALL be refused.
+
+#### Scenario: area with an unknown suite
+
+Given `"areas": {"web": ["ui"]}` and no suite `ui`,
+When `splice.py plan` runs,
+Then it reports blocked: `ci.areas.web names an unknown suite`.
+
+### CONFIG-AREA-2: Area rule shape
+
+IF an area rule lacks `paths`, has neither `area` nor `add`, has a key besides `paths`, `area` and `add`, names an
+area missing from `ci.areas`, or adds an unknown suite, THEN the test plan SHALL be refused.
+
+#### Scenario: rule with an undefined area
+
+Given an area rule `{"area": "web", "paths": ["web/"]}` and no `web` entry in `ci.areas`,
+When `splice.py plan --explain` runs,
+Then it reports blocked: `ci.areaRules uses undefined areas: web`.
+
+### CONFIG-AREA-3: Path patterns
+
+WHEN an area rule pattern is matched against a repository-relative path, the system SHALL treat a pattern ending in
+`/` as a directory prefix, a pattern containing `*`, `?` or `[` as a glob over the whole path in which `*` crosses
+directories, and any other pattern as one exact path.
+
+#### Scenario: glob across directories
+
+Given an area rule with the pattern `*.md`,
+When the path `docs/guide/intro.md` is classified,
+Then the rule matches it.
+
+## Cleanup, specs and research keys
+Status: implemented
+
+### CONFIG-CLEAN-1: Cleanup command value
+
+IF `cleanup.command` is neither null nor a nonempty shell command, THEN the sweep and `doctor` SHALL reject it: the
+sweep stops before inspecting any target and the `doctor` check `cleanup` fails.
+
+#### Scenario: blank cleanup command
+
+Given `"cleanup": {"command": " "}`,
+When `splice.py clean` runs,
+Then it prints one failed result, `cleanup.command must be a shell command or null`, and removes nothing.
+
+### CONFIG-SPECS-1: Root domain
+
+WHEN the spec check resolves the root domain, it SHALL use `specs.domain`, else the repository name in lowercase
+kebab-case, falling back to `project` when the result is not a lowercase kebab-case domain.
+
+#### Scenario: domain from the repository name
+
+Given `"specs": {"root": "docs", "domain": null}` in repository `acme/Shop_Front`,
+When the spec check runs,
+Then documents directly under `docs/` must declare domain `shop-front`.
+
+### CONFIG-SPECS-2: Plain directories
+
+IF `specs.root` is not a plain repository-relative directory, or `research` is neither null nor one, THEN the spec
+check SHALL refuse before reading any document.
+
+#### Scenario: root outside the repository
+
+Given `"specs": {"root": "../docs"}`,
+When `splice.py specs` runs,
+Then it prints an error naming `specs.root` and exits 1.
+
+### CONFIG-SPECS-3: Research rules off
+
+WHERE `research` is null, the spec check SHALL apply no research folder rule.
+
+#### Scenario: research rules off
+
+Given `"research": null`,
+When a change edits a file under `research/`,
+Then the spec check reports no research error.
+
+## Execution profiles
+Status: implemented
+
+`executionProfiles` is null or `{"tiers": {"<tier>": {"model", "effort", "budget": {"minimum", "maximum"}, "use"}}}`.
+Without it every contract still declares a Tier and Budget over the default tiers `low` (25 to 200 AI credits),
+`medium` (150 to 800) and `high` (250 to 3500). `install --execution-profiles low=MODEL,medium=MODEL,high=MODEL`
+writes the three tiers with those ranges, effort `high` on the `high` tier and none on the others.
+
+### CONFIG-TIER-1: Tier entries validated
+
+IF `executionProfiles` is not null and its `tiers` is not a nonempty object whose every tier has a nonempty `model`,
+an `effort` that is text or null, a `use` that is text when present, and a `budget` that when present has positive
+whole `minimum` and `maximum` with `minimum` not above `maximum`, THEN the system SHALL refuse the configuration,
+naming the tier.
+
+#### Scenario: tier without a model
+
+Given `"executionProfiles": {"tiers": {"low": {"effort": null}}}`,
+When the Factory Assistant runs `validate` on a contract,
+Then the command does not succeed and names tier `low` as needing a model.
+
+### CONFIG-TIER-2: Configured tiers replace the defaults
+
+WHERE execution profiles are configured, the system SHALL accept only a configured tier name as a contract's Tier
+and run its Lead on that tier's model.
+
+#### Scenario: unknown tier with profiles
+
+Given execution profiles configuring only `low`, `medium` and `high`,
+When a contract declares `Tier and Budget` as `xl, 400`,
+Then validation refuses the contract with `Unknown Tier 'xl'`.
+
+### CONFIG-TIER-3: High tier present
+
+WHERE execution profiles are configured, `doctor` SHALL fail its `tiers` check unless a tier named `high` exists.
+
+#### Scenario: profiles without high
+
+Given execution profiles configuring only `low` and `medium`,
+When `splice.py doctor` runs,
+Then the `tiers` check fails: every `hitl-` contract is Tier high.

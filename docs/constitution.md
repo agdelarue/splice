@@ -1,6 +1,12 @@
-# Constitution: SPLICE
+---
+type: product-spec
+domain: splice
+summary: "What SPLICE is, who it serves and the principles that guide its decisions."
+implements: []
+depends_on: []
+---
 
-> Status: Draft
+# SPLICE constitution
 
 ## What SPLICE is
 

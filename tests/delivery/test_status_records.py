@@ -65,6 +65,7 @@ def test_not_ready_consistent_and_with_queue_artifacts(world: World) -> None:
     assert any(item.startswith("queue-label") for item in outcome["discrepancies"])
 
 
+@pytest.mark.spec("LIFE-STATUS-1", "REC-STATE-5")
 def test_ready_needs_an_approval_of_the_current_revision(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
@@ -82,6 +83,7 @@ def test_unapproved_ready_status_offers_approval_repair_not_dispatch(world: Worl
     assert not world.gh.records(issue)
 
 
+@pytest.mark.spec("REC-STATE-5")
 def test_running_consistent_and_with_a_non_draft_pr_or_stamp(world: World) -> None:
     lead = world.lead()
     outcome = lead.run("status")
@@ -114,6 +116,7 @@ def test_needs_input_consistent_and_without_a_pause_checkpoint(world: World) -> 
     assert not outcome["consistent"] and any("pause-missing" in item for item in outcome["discrepancies"])
 
 
+@pytest.mark.spec("REC-STATE-6")
 def test_merging_phases_queued_ci_premerge_finalizing(world: World) -> None:
     lead = world.lead()
     assert lead.deliver()["ok"]
@@ -174,6 +177,7 @@ def test_completed_consistent_and_open_issue_inconsistent(world: World) -> None:
     )
 
 
+@pytest.mark.spec("LIFE-STATUS-2", "CLI-REFUSE-1")
 def test_incomplete_operation_allows_only_status_and_the_identified_retry(world: World) -> None:
     lead = world.lead()
     lead.commit(src__i_py="i\n")
@@ -200,6 +204,7 @@ def test_unavailable_lane_and_ambiguous_pr_are_reported_not_guessed(world: World
 
 
 @pytest.mark.parametrize("reason", ["duplicate", "not_planned"])
+@pytest.mark.spec("LIFE-LANE-3", "REC-STATE-7")
 def test_undelivered_closure_without_a_project_item_is_terminal_and_consistent(world: World, reason: str) -> None:
     issue = world.issue(lane=None, state="closed", reason=reason, has_item=False)
     outcome = status(world, issue)
@@ -209,6 +214,7 @@ def test_undelivered_closure_without_a_project_item_is_terminal_and_consistent(w
 
 
 @pytest.mark.parametrize("lane", ["Not ready", None])
+@pytest.mark.spec("LIFE-STATUS-2", "REC-STATE-8")
 def test_undelivered_closure_with_a_board_card_names_its_removal(world: World, lane: str | None) -> None:
     issue = world.issue(lane=lane, state="closed", reason="duplicate")
     outcome = status(world, issue)
@@ -225,6 +231,7 @@ def test_completed_closure_without_a_project_item_stays_unavailable(world: World
     assert outcome["discrepancies"] == ["lane-unavailable: None"]
 
 
+@pytest.mark.spec("LIFE-STATUS-1")
 def test_status_never_writes(world: World) -> None:
     lead = world.lead()
     lead.deliver()
@@ -247,6 +254,7 @@ def test_every_lane_offers_each_role_its_own_commands_only(lane: str) -> None:
 # Section 3: exact formats -----------------------------------------------------------------------------------------
 
 
+@pytest.mark.spec("REC-FORMAT-1")
 def test_checkpoint_is_the_marker_and_one_fenced_compact_json_object(world: World) -> None:
     lead = world.lead()
     body = world.gh.comments_by_issue[lead.issue][-1].body
@@ -284,6 +292,7 @@ def test_checkpoint_is_the_marker_and_one_fenced_compact_json_object(world: Worl
         ({"acknowledgement": {"revision": "sha256:" + "0" * 64}}, "malformed"),
     ],
 )
+@pytest.mark.spec("REC-FORMAT-2", "REC-FORMAT-3")
 def test_malformed_records_are_rejected(world: World, change: dict[str, Any], error: str) -> None:
     lead = world.lead()
     record = dict(world.gh.records(lead.issue)[-1], **change)
@@ -291,6 +300,7 @@ def test_malformed_records_are_rejected(world: World, change: dict[str, Any], er
         lifecycle.check_record(record, lead.issue)
 
 
+@pytest.mark.spec("REC-FORMAT-1", "REC-STATE-1")
 def test_untrusted_or_inexact_marked_comments_are_discrepancies_not_records(world: World) -> None:
     lead = world.lead()
     good = world.gh.comments_by_issue[lead.issue][-1]
@@ -305,6 +315,7 @@ def test_untrusted_or_inexact_marked_comments_are_discrepancies_not_records(worl
     assert not outcome["consistent"] and "delivery record" in outcome["discrepancies"][0]
 
 
+@pytest.mark.spec("REC-FORMAT-3")
 def test_every_kind_has_its_extension_fields(world: World) -> None:
     lead = world.lead()
     lead.prove()
@@ -317,6 +328,7 @@ def test_every_kind_has_its_extension_fields(world: World) -> None:
     assert set(kinds["acknowledgement"]["acknowledgement"]) == {"revision", "assignment", "binding"}
 
 
+@pytest.mark.spec("REC-STAMP-1")
 def test_status_contexts_carry_compact_json_descriptions_and_checkpoint_targets(world: World) -> None:
     lead = world.lead()
     lead.deliver()
@@ -337,6 +349,7 @@ def test_status_contexts_carry_compact_json_descriptions_and_checkpoint_targets(
     assert world.gh.status_by_sha[head][PREMERGE_CONTEXT].state == "success"
 
 
+@pytest.mark.spec("CLI-RESULT-1", "CLI-RESULT-2")
 def test_results_have_the_exact_shape_and_exit_codes() -> None:
     success = lifecycle.result("queue", 474, operation="u", state="Merging", phase="queued", changed=True)
     assert set(success) == RESULT_KEYS and lifecycle.exit_code(success) == 0
@@ -366,6 +379,7 @@ def test_results_have_the_exact_shape_and_exit_codes() -> None:
         ("status.py", ["--issue", "7", "--role", "lead"]),
     ],
 )
+@pytest.mark.spec("CLI-CONTEXT-1")
 def test_cli_prints_one_json_object_and_refuses_with_exit_2(tmp_path: Path, script: str, argv: list[str]) -> None:
     """Outside any checkout the context proof refuses before any GitHub access."""
     completed = subprocess.run(
@@ -385,6 +399,7 @@ def test_cli_prints_one_json_object_and_refuses_with_exit_2(tmp_path: Path, scri
 # Proof identity -------------------------------------------------------------------------------------------------
 
 
+@pytest.mark.spec("REC-PROOF-3")
 def test_proof_survives_clean_main_only_merges_and_needs_no_local_retest(world: World) -> None:
     lead = world.lead()
     lead.commit(src__own_py="own\n")
@@ -400,6 +415,7 @@ def test_proof_survives_clean_main_only_merges_and_needs_no_local_retest(world: 
     assert lifecycle.transported(lead.repo, proof["tip"], lead.repo.head, world.gh.branches[DEFAULT_BRANCH])
 
 
+@pytest.mark.spec("REC-PROOF-3", "LIFE-PROOF-2")
 def test_own_edit_or_conflict_resolution_requires_new_proof(world: World) -> None:
     lead = world.lead()
     tip = lead.commit(src__own_py="own\n")
@@ -414,6 +430,7 @@ def test_own_edit_or_conflict_resolution_requires_new_proof(world: World) -> Non
     assert lead.run("queue")["ok"]
 
 
+@pytest.mark.spec("REC-PROOF-3")
 def test_a_merge_of_a_non_main_commit_is_not_transport(world: World) -> None:
     lead = world.lead()
     tip = lead.commit(src__own_py="own\n")
@@ -445,6 +462,7 @@ def real(tmp_path: Path) -> tuple[Path, GitRepo]:
     return root, GitRepo(str(root))
 
 
+@pytest.mark.spec("LIFE-STATUS-3")
 def test_status_selects_only_committed_changes_without_writing(
     real: tuple[Path, GitRepo], world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -484,6 +502,7 @@ def test_status_selects_only_committed_changes_without_writing(
     assert repo.rev_parse("HEAD") == head
 
 
+@pytest.mark.spec("REC-PROOF-1")
 def test_real_diff_digest_is_canonical_and_covers_modes_and_binary_bytes(real: tuple[Path, GitRepo]) -> None:
     root, repo = real
     base = repo.rev_parse("HEAD")
@@ -502,6 +521,7 @@ def test_real_diff_digest_is_canonical_and_covers_modes_and_binary_bytes(real: t
     assert repo.changed_paths(base, tip) == ["binary.bin", "src/a.py"]
 
 
+@pytest.mark.spec("REC-PROOF-3")
 def test_real_clean_main_merges_transport_and_dirty_merges_do_not(real: tuple[Path, GitRepo]) -> None:
     root, repo = real
     git(root, "switch", "-qc", "work")
@@ -537,6 +557,7 @@ def test_real_worktree_facts_for_context_proofs(real: tuple[Path, GitRepo], tmp_
     assert lead.dirty()
 
 
+@pytest.mark.spec("LIFE-PROOF-2")
 def test_amended_contract_makes_earlier_proof_stale_for_queue(world: World) -> None:
     lead = world.lead()
     lead.commit(src__a_py="a\n")

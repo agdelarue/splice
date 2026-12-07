@@ -76,6 +76,7 @@ def outage(world: World, *labels: str) -> tuple[Lead, Lead, Run]:
     return first, second, run
 
 
+@pytest.mark.spec("CI-LANE-7", "QUEUE-OUTAGE-1")
 def test_an_unclaimed_cancellation_with_only_offline_runners_keeps_the_slot_reruns_and_reports(world: World) -> None:
     first, second, run = outage(world)
     outcome = world.step()
@@ -107,6 +108,7 @@ def test_a_repeated_step_finds_the_rerun_and_report_already_present(world: World
     assert reports(world, run, 1) == 1 and len(runner_issues(world)) == 1 and in_ci(world) == {first.pr}
 
 
+@pytest.mark.spec("CI-LANE-7", "QUEUE-OUTAGE-1")
 def test_each_cancelled_attempt_comments_once_on_the_open_outage_issue(world: World) -> None:
     first, _second, run = outage(world)
     world.step()
@@ -158,6 +160,7 @@ def test_a_crash_after_the_report_reruns_on_the_next_step_without_a_second_repor
         ("uncovered", [Runner(frozenset({"self-hosted", "gpu"}), False)]),
     ],
 )
+@pytest.mark.spec("QUEUE-OUTAGE-1")
 def test_any_other_cancellation_still_releases(world: World, cause: str, registered: list[Runner]) -> None:
     first, second = queued(world)
     world.step()
@@ -199,6 +202,7 @@ def test_the_host_returning_ends_the_report_and_the_rerun_merges(world: World) -
     assert lane(world, first) == "Completed" and in_ci(world) == {second.pr}
 
 
+@pytest.mark.spec("CI-LANE-7")
 def test_status_reports_ci_host_offline_and_offers_no_rework_command(world: World) -> None:
     first, _second, run = outage(world)
     assert first.run("status")["waiting"] is None  # cancelled, not yet decided by a step
@@ -216,6 +220,7 @@ def test_status_reports_ci_host_offline_and_offers_no_rework_command(world: Worl
     assert first.run("status")["waiting"] is None
 
 
+@pytest.mark.spec("CI-LANE-7")
 def test_watch_reports_ci_host_offline_and_offers_no_rework_command(world: World) -> None:
     world.on_poll = lambda _gh: None  # the host stays offline
     world.gh.runner_list.append(Runner(frozenset(LABELS), online=False))

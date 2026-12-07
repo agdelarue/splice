@@ -1,0 +1,656 @@
+"""Spec proof for the spec check, the Factory Assistant's and the Delivery Lead's instructions, dependency upkeep and
+the learnings digest: the behavior the existing suites leave unasserted, and the shipped instruction text."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+
+from conftest import ROOT, TEMPLATE
+from delivery import contract, github_setup, install, specs
+from delivery import digest as learnings_digest
+from delivery.ci import CiConfig, select_suites
+from test_specs import INDEX, PRODUCT, index, index_doc, kind_errors, python_test, spec
+
+AGENT = "com.github.copilot/agents/splice-factory-assistant.agent.md"
+ASSISTANT = "skills/splice-factory-assistant/SKILL.md"
+DISPATCH = "skills/splice-factory-assistant/references/dispatch.md"
+CARD = "skills/splice-factory-assistant/references/contract-review-card.md"
+DEPENDENCIES = "skills/splice-factory-assistant/references/dependencies.md"
+ISSUES = "skills/splice-github-issues/SKILL.md"
+LEAD = "skills/splice-delivery-lead/SKILL.md"
+LEAD_SPECS = "skills/splice-delivery-lead/references/specs.md"
+RUNTIME = "skills/splice-delivery-lead/references/runtime.md"
+LIFECYCLE = "skills/splice-delivery-workflow/references/lifecycle.md"
+BLOCK = "skills/splice-cli/template/copilot-instructions.block.md"
+
+
+def says(paths: tuple[str, ...], *phrases: str) -> None:
+    """Every phrase appears in the shipped instruction files, whatever their line wrapping."""
+    text = " ".join(" ".join((ROOT / path).read_text(encoding="utf-8").split()) for path in paths)
+    assert [phrase for phrase in phrases if " ".join(phrase.split()) not in text] == []
+
+
+def contract_body(kind: str, criterion: str, judge: str) -> str:
+    return (
+        f"### Goal\nDeliver it.\n\n### Kind\n{kind}\n\n### Boundaries\n**Decided:**\n- None\n\n**In scope:**\n- x\n\n"
+        "**Out of scope:**\n- y\n\n### Acceptance criteria\n"
+        "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
+        f"| AC-1 | {criterion} | {judge} | link |\n\n### References\nNone.\n\n### Tier and Budget\nmedium, 600\n"
+    )
+
+
+# The spec check ----------------------------------------------------------------------------------------------------
+
+
+def errors_of(text: str, path: str = PRODUCT) -> list[str]:
+    return specs.catalog({path: text}, changed=[path]).errors
+
+
+@pytest.mark.spec("CHECK-DOC-3", "SPEC-DOC-8")
+def test_one_title_and_no_coverage_tables() -> None:
+    assert any("one H1" in error for error in errors_of(spec().replace("# Reports", "# Reports\n\n# Other")))
+    coverage = errors_of(spec() + "\n## Specification Coverage\n\n| ID | Test |\n|---|---|\n")
+    assert coverage == [
+        f"{PRODUCT}: document lifecycle headers and coverage tables are forbidden (a changed document "
+        "follows the spec schema)"
+    ]
+
+
+@pytest.mark.spec("CHECK-REQ-1")
+def test_a_status_line_occurs_once_and_never_in_an_index() -> None:
+    twice = errors_of(spec().replace("Status: approved", "Status: approved\nStatus: approved"))
+    assert any("exactly once immediately after its heading" in error for error in twice)
+    in_index = errors_of(index(body="\n## Section\nStatus: approved\n"), INDEX)
+    assert any("invalid feature status" in error for error in in_index)
+
+
+@pytest.mark.spec("CHECK-REQ-2", "SPEC-DOC-3")
+def test_requirements_sit_in_features_and_ids_are_unique_across_documents() -> None:
+    loose = errors_of(spec().replace("## Reporting\nStatus: approved\n", "## Purpose\n"))
+    assert any("must belong to a status-bearing feature" in error for error in loose)
+    other = "docs/product-specs/export/other.md"
+    files = {PRODUCT: spec(), other: spec().replace("# Reports", "# Other")}
+    assert specs.catalog(files).errors == [f"{PRODUCT}: duplicate requirement RPT-EXAMPLE-1"]
+
+
+@pytest.mark.spec("CHECK-REQ-3")
+def test_a_requirement_holds_exactly_one_obligation() -> None:
+    two = spec().replace(
+        "WHEN an event occurs, the system SHALL report its outcome.", "The system SHALL a. It SHALL b."
+    )
+    assert errors_of(two) == [f"{PRODUCT}: RPT-EXAMPLE-1: converted requirement needs exactly one SHALL sentence"]
+
+
+@pytest.mark.spec("SPEC-CONF-4", "CHECK-OUT-1")
+def test_the_report_lists_an_unchanged_unproven_backlog_without_failing() -> None:
+    files = {
+        INDEX: index_doc("Documentation", "project", ("Product specs", "product-specs/README.md", "Tree.")),
+        "docs/product-specs/README.md": index_doc(
+            "Product specs", "project", ("Export", "export/README.md", "Domain.")
+        ),
+        "docs/product-specs/export/README.md": index_doc(
+            "Export", "export", ("Reports", "reports.md", "The documented behavior.")
+        ),
+        PRODUCT: spec(status="implemented"),
+    }
+    report = specs.report(files, files, specs.Layout("docs", "project"))
+    assert list(report) == ["counts", "implemented, unproven", "unread markers", "legacy documents", "errors"]
+    assert report["errors"] == [] and report["counts"]["implemented"] == 1
+    assert report["implemented, unproven"] == [
+        {"document": PRODUCT, "feature": "Reporting", "requirements": ["RPT-EXAMPLE-1"]}
+    ]
+
+
+@pytest.mark.spec("CHECK-OUT-1")
+def test_unreadable_input_prints_an_error_and_exits_1(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(repo)
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    assert specs.main(["--base", "", "--contract", str(repo / "missing.md")]) == 1
+    assert set(json.loads(capsys.readouterr().out)) == {"error"}
+
+
+@pytest.mark.spec("SPEC-RUN-2")
+def test_a_contract_check_reports_the_kind_and_changes_it_does_not_allow() -> None:
+    before = {INDEX: index("acme"), "src/app.py": "a = 1\n"}
+    files = {**before, "src/app.py": "a = 2\n"}
+    body = contract_body("afk-spec", "The spec matches its source", "agentic: review")
+    report = specs.report(files, before, specs.Layout("docs", "acme"), body)
+    assert report["classification"] == {"kind": "afk-spec"}
+    assert report["errors"] == ["afk-spec may change only docs/**: src/app.py"]
+
+
+@pytest.mark.spec("CHECK-KIND-1")
+def test_afk_deliver_with_requirement_ids_must_finish_them_implemented() -> None:
+    approved = {PRODUCT: spec()}
+    assert kind_errors("afk-deliver", approved, approved, ("RPT-EXAMPLE-1",)) == [
+        "RPT-EXAMPLE-1: delivered feature must finish implemented"
+    ]
+    delivered = {PRODUCT: spec(status="implemented"), "tests/test_reports.py": python_test("RPT-EXAMPLE-1")}
+    assert kind_errors("afk-deliver", delivered, approved, ("RPT-EXAMPLE-1",)) == []
+
+
+@pytest.mark.spec("SPEC-CONFIG-2")
+def test_the_research_root_is_configurable_and_off_refuses_research_contracts() -> None:
+    lab = specs.Layout("docs", "acme", "lab")
+    assert specs.research_errors({"lab/notes.md": "n\n"}, {}, lab) == [
+        "lab/notes.md: lab/ holds only README.md and lab/<date>-<slug>/ folders"
+    ]
+    assert specs.research_errors({"research/notes.md": "n\n"}, {}, lab) == []
+    assert specs.layout_from({"research": None}, "acme").research is None
+    body = contract_body("afk-research", "Findings in research/2026-01-01-cache-speed/", "agentic: review")
+    assert contract.validate_contract(body, "main").fields["kind"] == "afk-research"
+    with pytest.raises(contract.ContractError, match="needs the research rules on"):
+        contract.validate_contract(body, "main", research_root=None)
+
+
+def installed(repo: Path, capsys: pytest.CaptureFixture[str]) -> Path:
+    assert install.install_main(["--target", str(repo), "--apply"]) == 0
+    capsys.readouterr()
+    return repo
+
+
+@pytest.mark.spec("SPEC-ADOPT-5", "SPEC-RES-4")
+def test_install_seeds_the_indexes_and_the_research_rules_but_no_constitution(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target = installed(repo, capsys)
+    for path in ("docs/README.md", "docs/product-specs/README.md", "docs/technical-specs/README.md"):
+        assert (target / path).is_file(), path
+    assert not (target / "docs/constitution.md").exists()
+    rules = " ".join((target / "research/README.md").read_text().split())
+    for phrase in (
+        "Research is dated input, never authority.",
+        "Each piece of research is one folder, `research/<date>-<slug>/`",
+        "Files under `research/` are never edited or deleted.",
+        "Agents read a research folder only when their contract names it.",
+    ):
+        assert phrase in rules
+
+
+@pytest.mark.spec("SPEC-RUN-4")
+def test_the_seeded_test_plan_runs_the_spec_check_for_docs_and_unmapped_paths(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target = installed(repo, capsys)
+    ci = CiConfig(json.loads((target / ".github/splice/config.json").read_text()))
+    assert "specs" in select_suites(["docs/product-specs/reports/export.md"], ci)["suites"]
+    assert "specs" in select_suites(["src/unmapped.py"], ci)["suites"]
+    assert select_suites(["research/2026-01-01-cache-speed/report.md"], ci)["selected"] == []
+    gate = yaml.safe_load((target / ".github/workflows/pr-merge.yml").read_text())["jobs"]["gate"]
+    assert "specs" in gate["needs"]
+
+
+# Dependency upkeep -------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.spec("DEP-DETECT-1")
+@pytest.mark.parametrize("apply", [False, True])
+def test_alerts_setup_enables_alerts_and_disables_automatic_fix_pull_requests(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], apply: bool
+) -> None:
+    calls: list[tuple[str, ...]] = []
+    monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
+    monkeypatch.setattr(github_setup, "gh", lambda *args, **_kwargs: calls.append(args))
+    assert github_setup.alerts(tmp_path, apply=apply) == 0
+    expected = [
+        ("api", "repos/octo/app/vulnerability-alerts", "--method", "PUT"),
+        ("api", "repos/octo/app/automated-security-fixes", "--method", "DELETE"),
+    ]
+    assert calls == (expected if apply else [])
+    assert json.loads(capsys.readouterr().out)["applied"] is apply
+
+
+def renovate() -> dict[str, object]:
+    return json.loads((TEMPLATE / ".github/renovate.json").read_text())
+
+
+@pytest.mark.spec("DEP-DASH-1")
+def test_the_dashboard_runs_daily_and_on_demand_and_cannot_open_pull_requests() -> None:
+    text = (TEMPLATE / ".github/workflows/dependency-dashboard.yml").read_text()
+    caller = yaml.safe_load(
+        text.replace("{{PLUGIN_REPOSITORY}}", "octo/splice")
+        .replace("{{SPLICE_VERSION}}", "1.2.3")
+        .replace("{{RUNS_ON}}", "x")
+    )
+    assert set(caller[True]) == {"schedule", "workflow_dispatch"} and len(caller[True]["schedule"]) == 1
+    assert caller[True]["schedule"][0]["cron"].split()[2:] == ["*", "*", "*"]
+    assert caller["permissions"] == {"contents": "read"}
+    job = caller["jobs"]["dashboard"]
+    assert job["permissions"] == {"contents": "read", "issues": "write", "pull-requests": "read"}
+    assert job["uses"] == "octo/splice/.github/workflows/splice-dependency-dashboard.yml@v1.2.3"
+    reusable = yaml.safe_load((ROOT / ".github/workflows/splice-dependency-dashboard.yml").read_text())
+    assert reusable["permissions"] == {"contents": "read", "issues": "write", "pull-requests": "read"}
+    assert reusable["jobs"]["dashboard"]["steps"][-1]["run"].startswith("npx --yes renovate@")
+    config = renovate()
+    assert config["dependencyDashboard"] is True and config["dependencyDashboardApproval"] is True
+
+
+@pytest.mark.spec("DEP-DASH-2")
+def test_the_dashboard_holds_back_releases_younger_than_seven_days() -> None:
+    assert renovate()["minimumReleaseAge"] == "7 days"
+
+
+@pytest.mark.spec("DEP-DASH-5")
+def test_the_dashboard_tracks_the_splice_pin_as_one_grouped_update() -> None:
+    config = renovate()
+    (manager,) = config["customManagers"]
+    assert manager["datasourceTemplate"] == "github-releases"
+    assert manager["depNameTemplate"] == "{{PLUGIN_REPOSITORY}}"
+    (rule,) = config["packageRules"]
+    assert rule == {**rule, "matchPackageNames": ["{{PLUGIN_REPOSITORY}}"], "groupName": "SPLICE"}
+
+
+# The learnings digest ----------------------------------------------------------------------------------------------
+
+
+class Source:
+    """One completed issue without learnings and no digest yet."""
+
+    repo = "octo/app"
+
+    def __init__(self) -> None:
+        self.created: list[tuple[str, str, list[str]]] = []
+
+    def closed_issues(self) -> list[dict[str, object]]:
+        return [{"number": 1, "state": "closed", "state_reason": "completed", "labels": []}]
+
+    def open_digests(self, _label: str) -> list[dict[str, object]]:
+        return []
+
+    def comments(self, _number: int) -> list[object]:
+        return []
+
+    def labels(self) -> set[str]:
+        return {"learnings-digest", "learnings-collected"}
+
+    def create_issue(self, title: str, body: str, labels: list[str]) -> dict[str, object]:
+        self.created.append((title, body, labels))
+        return {"number": 2, "html_url": "https://github.com/octo/app/issues/2"}
+
+    def add_label(self, _number: int, _label: str) -> None:
+        pass
+
+
+@pytest.mark.spec("LEARN-DIGEST-3")
+def test_the_digest_is_a_mechanical_notification_with_no_lane() -> None:
+    source = Source()
+    settings = learnings_digest.Digest("learnings-digest", "learnings-collected", frozenset({"octo"}))
+    assert learnings_digest.digest(source, settings)["state"] == "created"
+    ((_title, body, labels),) = source.created
+    assert "A notification, not a contract: no lane, approval or dispatch." in " ".join(body.split())
+    assert labels == ["learnings-digest", "learnings-collected"]
+    steps = yaml.safe_load((ROOT / ".github/workflows/splice-learnings.yml").read_text())["jobs"]["digest"]["steps"]
+    assert [step.get("uses", "").split("@")[0] for step in steps[:-1]] == ["actions/checkout", "actions/checkout"]
+    assert steps[-1]["run"] == "python3 ../splice/skills/splice-cli/scripts/splice.py learnings $DRY_RUN"
+
+
+# Instructions: specs -----------------------------------------------------------------------------------------------
+
+
+@pytest.mark.spec("SPEC-DOC-9")
+def test_the_assistant_offers_a_constitution_with_the_human() -> None:
+    says(
+        (DISPATCH,),
+        "When no constitution exists yet, offer to draft `docs/constitution.md` with the human",
+        "a `hitl-decide` on its content, then an `afk-spec` writing it, with an index line in `docs/README.md`",
+    )
+
+
+@pytest.mark.spec("SPEC-RUN-3")
+def test_the_lead_runs_the_spec_check_on_the_exact_body_before_proof() -> None:
+    says(
+        (LEAD, LEAD_SPECS),
+        "Produce what the contract's Kind outputs per [references/specs.md](references/specs.md)",
+        "specs --contract FILE` (FILE: the exact issue body) before proof and cite its output",
+    )
+
+
+@pytest.mark.spec("SPEC-RES-5", "LEAD-EDGE-5", "LEAD-EDGE-6")
+def test_the_lead_reads_named_research_only_and_checks_unproven_features_and_drift() -> None:
+    says(
+        (LEAD_SPECS,),
+        "Read a research folder only when your contract names it.",
+        "Before changing an implemented feature with unproven requirements, verify it against code and tests. If they "
+        "disagree, pause and ask the Assistant which side is desired.",
+        "Resolve or explicitly record drift in the area you touch; unaddressed drift blocks completion.",
+    )
+
+
+# Instructions: the Factory Assistant -------------------------------------------------------------------------------
+
+
+@pytest.mark.spec("ASSIST-ROLE-1")
+def test_the_assistant_never_steers_a_delivery() -> None:
+    says((ASSISTANT,), "never steer delivery or touch its code, branches, PRs, CI or queue")
+
+
+@pytest.mark.spec("ASSIST-DOCTOR-1", "ASSIST-DOCTOR-2")
+def test_the_assistant_runs_doctor_silently_and_walks_failures_one_step_at_a_time() -> None:
+    says(
+        (AGENT,),
+        "At the start of every chat, silently run `python3 <plugin>/skills/splice-cli/scripts/splice.py doctor`",
+        "if all checks pass, say nothing about it",
+        "if any fails, load splice-setup, say what is missing in plain words and walk the setup or fix with the human, "
+        "one previewed and approved step at a time",
+    )
+
+
+@pytest.mark.spec("ASSIST-INTAKE-1")
+def test_the_assistant_classifies_each_request_to_pick_the_kind() -> None:
+    says(
+        (DISPATCH,),
+        "At intake, classify each request first: a **decision**",
+        "a **defect** (it does not do what was already decided) or a **new outcome**",
+        "a decision is a `hitl-decide`, a defect an `afk-fix`, a new outcome an `afk-spec` (then `afk-deliver`), or an "
+        "`afk-deliver` when it touches no specified behavior; missing evidence first is an `afk-research`",
+        "| A bug or CI failure, with its reproduction | `afk-fix` |",
+    )
+
+
+@pytest.mark.spec("ASSIST-INTAKE-2", "ASSIST-INTAKE-3")
+def test_the_assistant_reconciles_duplicates_and_leaves_unplanned_backlog_alone() -> None:
+    says(
+        (ISSUES,),
+        "Search for the same goal first; reconcile work already fixed or obsolete instead of filing a duplicate. "
+        "Rework stays on its issue.",
+        "Leave unplanned backlog unchanged until it is selected.",
+    )
+
+
+@pytest.mark.spec("ASSIST-INTAKE-4")
+def test_the_assistant_closes_duplicates_and_not_planned_issues_in_one_pass() -> None:
+    says(
+        (DISPATCH, ISSUES),
+        "| Issue found duplicate, or decided not planned | Close it now per [Close without delivery]",
+        "Do it in one pass, never waiting for the original",
+        "a duplicate takes the original's",
+        "Remove its item from the delivery Project",
+        "`status` then reports the terminal `Closed, not delivered` state",
+    )
+
+
+@pytest.mark.spec("ASSIST-CONTRACT-1", "ASSIST-CONTRACT-2")
+def test_the_assistant_writes_verifies_and_validates_every_contract() -> None:
+    says(
+        (ISSUES, DISPATCH, CARD),
+        "Only the Factory Assistant writes contracts; the human never writes one.",
+        "**Verify existing-state claims before approval.** When a contract describes existing behavior, find each "
+        "named part in the code",
+        "Validate the exact body with `splice.py assistant --issue N validate`",
+        "A requested change means fixing the contract, validating again and showing the card again",
+    )
+
+
+@pytest.mark.spec("ASSIST-DISPATCH-1")
+def test_the_assistant_creates_one_visible_lead_chat_and_records_it() -> None:
+    says(
+        (DISPATCH,),
+        "Create one visible native Lead chat (`create_session` in the current session, `worktree: true`) with the "
+        "prompt below, on the `model` and `effort` dispatch printed when the repository configures execution profiles",
+        "`dispatch --lead LEAD_LINK` with the chat link the host returned",
+        "Deliver <GitHub issue URL> (contract revision <revision>)",
+        "start --token <token>",
+        "Originating Assistant: <exact Assistant link from get_current_session>",
+    )
+
+
+@pytest.mark.spec("ASSIST-SUPERVISE-1", "ASSIST-SUPERVISE-3")
+def test_the_assistant_chases_missing_reports_and_triages_runner_failures() -> None:
+    says(
+        (DISPATCH,),
+        "Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering.",
+        "| Open `ci-runner-failure` issue | A repository cause becomes an ordinary contract you write; a runner or "
+        "host cause goes to the human. Close it once no longer relevant |",
+    )
+
+
+@pytest.mark.spec("ASSIST-SUPERVISE-2")
+def test_the_assistant_relays_completions_and_archives_exactly_the_offered_chat() -> None:
+    says(
+        (DISPATCH,),
+        "| Completion message from a Lead | Relay it to the human.",
+        'returns `final_action: {"archive_chat": LEAD_LINK}` | Archive exactly that Lead chat with the host\'s native '
+        "archive action",
+        "Never delete it: the human does, from Done. Without an archive action, tell the human which chat to archive",
+    )
+
+
+@pytest.mark.spec("ASSIST-AVAIL-1")
+def test_the_assistant_agent_allows_no_sub_agents() -> None:
+    text = (ROOT / AGENT).read_text()
+    meta = yaml.safe_load(text.split("---\n", 2)[1])
+    assert meta["agents"] == [] and "agent" not in meta["tools"]
+    says((ASSISTANT,), "Stay available: use no sub-agents")
+    says((BLOCK,), "frames bigger exploratory work or monitoring as an issue for a Lead")
+
+
+@pytest.mark.spec("ASSIST-AVAIL-2")
+def test_the_assistant_never_waits() -> None:
+    says(
+        (ASSISTANT, AGENT),
+        "never wait, only short bounded checks (no `gh run watch`, sleep, poll loops, long `timeout` commands or "
+        "background shells); frame longer monitoring as an `afk-research` contract",
+        "Never wait on long tasks: frame monitoring as an `afk-research` contract or check again next turn.",
+    )
+
+
+@pytest.mark.spec("ASSIST-TRIAGE-1")
+def test_the_assistant_triages_the_learnings_digest_as_a_notification() -> None:
+    says(
+        (DISPATCH, ISSUES),
+        "Propose to the human duplicate groupings, the fixes worth making with their owning source",
+        "and rough size, and an order",
+        "Draft contracts only for the fixes the human chooses",
+        "Never edit it",
+        "the learnings digest and the dependency dashboard are notifications, not contracts: no lane, no contract, no "
+        "`agent-*` label; never approved or dispatched",
+    )
+
+
+@pytest.mark.spec("ASSIST-TRIAGE-2")
+def test_the_assistant_files_no_local_contract_for_splice_core() -> None:
+    says(
+        (DISPATCH,),
+        "| A change to SPLICE core | Never a local contract. Offer a project-layer adaptation if one fits without "
+        "contradicting the core, and tell the human they can contribute the core change to SPLICE.",
+    )
+
+
+@pytest.mark.spec("ASSIST-UPGRADE-1", "ASSIST-UPGRADE-2")
+def test_the_assistant_upgrades_splice_on_the_humans_go_and_migrates_open_contracts() -> None:
+    says(
+        (DEPENDENCIES, DISPATCH),
+        "show the release notes between the pinned and the latest release",
+        "On the human's go, the upgrade is one whole-release contract",
+        "first ask the human to update their SPLICE plugin to that release",
+        "then file and dispatch one `afk-deliver` contract",
+        "After a SPLICE upgrade to the contract form, rewrite every open contract into the new form through a normal "
+        "amendment; never change completed contracts.",
+    )
+
+
+# Instructions: the Delivery Lead -----------------------------------------------------------------------------------
+
+
+@pytest.mark.spec("LEAD-ROLE-1", "LEAD-ROLE-2")
+def test_the_lead_owns_one_issue_and_answers_no_permission_prompts() -> None:
+    says(
+        (LEAD, BLOCK),
+        "Own one assigned issue; never edit contracts or start Leads.",
+        "A Lead never edits contracts, creates issues or starts Leads; on a contract problem it pauses and notifies "
+        "the Assistant.",
+        "Never answer permission prompts.",
+    )
+
+
+@pytest.mark.spec("LEAD-PERSIST-1", "LEAD-PERSIST-2", "LEAD-PERSIST-3", "LEAD-PERSIST-4", "LEAD-PERSIST-5")
+def test_the_lead_persists_per_cause() -> None:
+    says(
+        (BLOCK,),
+        "count failed attempts per cause; a fixed failure followed by a different one is progress.",
+        "After three failed attempts at the same cause, reframe and try a materially different approach",
+        "with a short chat note (what failed, the new framing, the new approach)",
+        "escalate only when no approach fits the contract's boundaries. Failures alone never justify stopping or "
+        "asking the human.",
+        "New tools, sessions or sub-agents don't reset the count.",
+        "A safety conflict stops the work immediately.",
+    )
+
+
+@pytest.mark.spec("LEAD-GROUND-1", "LEAD-GROUND-2", "LEAD-GROUND-3", "LEAD-GROUND-4", "LEAD-GROUND-5")
+def test_the_lead_engineers_from_evidence() -> None:
+    says(
+        (BLOCK,),
+        "Name the revision or environment when it affects a conclusion.",
+        "Test a hypothesis before scaling a remedy, and never implement a speculative fix as if its cause were known.",
+        "Reproduce representatively: reruns, bigger budgets or new sessions never replace diagnosis.",
+        "Justify numbers (budgets, timeouts, thresholds) with measurements or documented policy, stating units, "
+        "workload, environment, sample scope and headroom.",
+        "Withdraw disproved claims at their source, and correct the instructions and records built on them.",
+    )
+
+
+@pytest.mark.spec("LEAD-VOCAB-1", "LEAD-ISSUE-1")
+def test_new_states_need_an_owner_and_credentials_stay_closed() -> None:
+    says(
+        (BLOCK,),
+        "New fields, statuses, reason codes or transitions need an owning spec or fixture",
+        "print credentials, widen permissions or bypass missing authentication.",
+    )
+
+
+@pytest.mark.spec("LEAD-ISSUE-2", "LEAD-ISSUE-3")
+def test_issue_evidence_is_linked_honestly_and_never_raw() -> None:
+    says(
+        (ISSUES, BLOCK),
+        "Use commit-pinned links for evidence; say so when a revision is unpublished, and never invent a link.",
+        "Never put raw transcripts or logs, secrets, credentials, personal data or real customer/account identifiers "
+        "in an issue.",
+        "timing and progress stay in the Lead's chat.",
+    )
+
+
+@pytest.mark.spec("LEAD-RUNTIME-1", "LEAD-RUNTIME-2", "LEAD-RUNTIME-3")
+def test_the_lead_knows_its_runtime_limits() -> None:
+    says(
+        (LEAD, RUNTIME),
+        "Resume only on the recorded answer ([runtime](references/runtime.md))",
+        "`general-purpose` sub-agents inherit your model; `explore` and `task` sub-agents don't, so pass them your "
+        "model or do the work yourself.",
+        "Credentials, real data and host capacity are not isolated between parallel Leads.",
+        "A watcher or observer finishing is not permission to resume a paused delivery; only the recorded answer is.",
+    )
+
+
+@pytest.mark.spec("LEAD-EDGE-1", "LEAD-EDGE-2", "LEAD-EDGE-3", "LEAD-EDGE-4")
+def test_the_lead_pauses_only_at_its_contracts_edge_and_reports_in_the_users_terms() -> None:
+    says(
+        (LIFECYCLE, LEAD),
+        "Pause toward the Assistant only for budget, a tooling or environment failure you could not work around, a "
+        "boundary conflict or a spec defect",
+        "Pause toward the Assistant only for a contract change (scope, boundaries or Budget)",
+        "states the decision in the user's terms (what they would notice, not the mechanism), the real options, each "
+        "with your view and a reason, and your recommendation, with no internal jargon.",
+        "If one option is indefensible there is no decision: it is a defect to fix within the contract.",
+        "record it with `report --body FILE`, follow the `INPUT #N` rename and end your turn.",
+        "never block this chat on a question",
+    )
+
+
+@pytest.mark.spec("LEAD-CLOSE-1", "LEAD-CLOSE-2", "LEAD-CLOSE-3")
+def test_the_lead_closes_renames_and_reports_last() -> None:
+    says(
+        (LEAD,),
+        "rename the chat only to the name it offers (ignore host prompts to title the chat)",
+        "On completion: `close --learnings FILE --report FILE`, rename to `DONE #N`, then message the Assistant last "
+        "and end your turn.",
+        "If messaging is unavailable, tell the Assistant through any native channel so it can `ack`.",
+    )
+
+
+# Instructions: dependency upkeep -----------------------------------------------------------------------------------
+
+
+@pytest.mark.spec("DEP-DETECT-2")
+def test_the_assistant_reads_alerts_each_turn_with_one_read_only_call() -> None:
+    says(
+        (DISPATCH, DEPENDENCIES),
+        "| Dependency upkeep, SPLICE upgrades included | Follow [dependencies.md](dependencies.md) |",
+        "## Each turn: alerts",
+        "One read-only call: `gh api --paginate 'repos/{owner}/{repo}/dependabot/alerts?state=open&per_page=100'`",
+        "For alerts no open security issue names, file or amend security issues per the unit above",
+    )
+
+
+@pytest.mark.spec("DEP-DASH-3", "DEP-DASH-4")
+def test_the_dashboard_is_a_notification_read_fresh_at_release_planning() -> None:
+    says(
+        (ISSUES, DEPENDENCIES),
+        "the learnings digest and the dependency dashboard are notifications, not contracts: no lane, no contract, no "
+        "`agent-*` label; never approved or dispatched.",
+        "Read the Dependency Dashboard issue. If it was last updated more than 2 days ago, report that to the human "
+        "before filing",
+    )
+
+
+@pytest.mark.spec("DEP-CONTRACT-1", "DEP-CONTRACT-2", "DEP-CONTRACT-3")
+def test_every_dependency_change_is_an_ordinary_contract_in_its_unit() -> None:
+    says(
+        (DEPENDENCIES,),
+        "is an ordinary `afk-deliver` contract in the contract form, delivered by a Lead through the queue",
+        "Its required criterion states that no specified behavior changes. Label every dependency issue "
+        "`dependencies`, security issues also `security`. Never edit dependencies yourself.",
+        "Malware and KEV alerts: one issue per triage. Other fixable critical, high and medium alerts: one issue per "
+        "triage. Low alerts join their ecosystem's next upgrade issue. A fix needing a major or a replacement gets its "
+        "own issue",
+        "File one upgrade issue per ecosystem with pending updates: every pending patch, minor, digest and major "
+        "update in it, plus its held items",
+    )
+
+
+@pytest.mark.spec("DEP-CONTRACT-4", "DEP-CONTRACT-5", "DEP-CONTRACT-6")
+def test_dependency_proof_and_holds() -> None:
+    says(
+        (DEPENDENCIES,),
+        "Before merge: the advisory no longer applies to the PR head's locks (an audit or scanner the repository "
+        "runs), or a recorded waiver",
+        "The ecosystem's tests pass on the updated lock; each major's upgrade-guide items are addressed in the PR; "
+        "holds are recorded in the PR",
+        "A major whose breaking changes need separate product or data work is held with the human's agreement: the PR "
+        "records the item, its reason and, where published, the current version's support end date.",
+        "Collect the held items recorded in earlier upgrade PRs, nearest support end first",
+    )
+
+
+@pytest.mark.spec("DEP-SEC-1", "DEP-SEC-2", "DEP-SEC-3")
+def test_security_handling_times_approval_and_malware() -> None:
+    says(
+        (DEPENDENCIES,),
+        "| Malware | Human notified at triage; package removed within 1 day |",
+        "| Listed in CISA KEV | 7 days |",
+        "| Critical (CVSS ≥ 9.0) | 14 days |",
+        "| High (CVSS 7.0–8.9) or unscored | 30 days |",
+        "| Medium | 90 days |",
+        "| Low | 180 days,",
+        "You alone for malware and KEV contracts (`--authority assistant`, citing the alert); the human for every "
+        "other contract, replacement and waiver (`--authority human`)",
+        "Notify the human at once. They identify every machine and image that installed the package and rotate "
+        "credentials it could read; record their containment on the issue",
+    )
+
+
+@pytest.mark.spec("DEP-SPLICE-1", "DEP-SPLICE-2")
+def test_a_splice_upgrade_is_one_whole_release_contract() -> None:
+    says(
+        (DEPENDENCIES,),
+        "Its Lead runs `splice.py install --apply` in its worktree, which moves the pin and every SPLICE workflow tag "
+        "together",
+        "it adapts the project layer to any breaking change the notes list.",
+        "Criteria: the splice-setup doctor passes and the project's tests pass before merge.",
+    )

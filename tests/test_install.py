@@ -32,6 +32,8 @@ def calls(repo: Path) -> set[tuple[str, str, str]]:
     }
 
 
+@pytest.mark.spec("INSTALL-START-1")
+@pytest.mark.spec("CLI-TOOL-3")
 def test_preview_writes_nothing(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     before = run_git(repo, "status", "--porcelain")
     records = run(repo, capsys)
@@ -40,6 +42,8 @@ def test_preview_writes_nothing(repo: Path, capsys: pytest.CaptureFixture[str]) 
     assert records[-1]["summary"].startswith("preview")
 
 
+@pytest.mark.spec("WF-CALLER-1")
+@pytest.mark.spec("INSTALL-FILES-1")
 def test_apply_seeds_the_pin_and_thin_workflows_only_and_is_idempotent(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -69,6 +73,8 @@ def test_apply_seeds_the_pin_and_thin_workflows_only_and_is_idempotent(
     assert {r["action"] for r in again if "path" in r} <= {"unchanged", "keep"}
 
 
+@pytest.mark.spec("DEP-SPLICE-1")
+@pytest.mark.spec("INSTALL-FILES-3", "INSTALL-FILES-7", "PIN-INSTALL-2", "PIN-LAYOUT-4")
 def test_upgrade_moves_the_pin_and_every_splice_tag_and_removes_the_copied_kit(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -100,6 +106,7 @@ def test_upgrade_moves_the_pin_and_every_splice_tag_and_removes_the_copied_kit(
     assert digest["action"] == "keep" and ".github/splice/scripts/" in digest["note"]
 
 
+@pytest.mark.spec("PIN-INSTALL-2")
 def test_upgrade_pins_an_unpinned_configuration_keeping_it_as_written(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -111,6 +118,7 @@ def test_upgrade_pins_an_unpinned_configuration_keeping_it_as_written(
     assert text == f'{{\n  "spliceVersion": "{VERSION}",\n  "schemaVersion": 1,\n  "branchPrefix": "work/"\n}}\n'
 
 
+@pytest.mark.spec("INSTALL-FILES-4", "PIN-INSTALL-3")
 def test_install_refuses_a_repository_pinning_a_newer_splice(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     kit = repo / ".github/splice"
     kit.mkdir(parents=True)
@@ -128,6 +136,8 @@ def test_install_refuses_a_repository_pinning_a_newer_splice(repo: Path, capsys:
         ("0.0.1", True, "call SPLICE's workflows at the tag v0.0.1 or bump the pin"),
     ],
 )
+@pytest.mark.spec("PIN-RUN-5", "PIN-RUN-6", "PIN-CI-1")
+@pytest.mark.spec("CLI-CONTEXT-4")
 def test_every_command_refuses_a_version_skew_naming_who_updates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pinned: str | None, ci: bool, advice: str
 ) -> None:
@@ -149,6 +159,7 @@ def test_every_command_refuses_a_version_skew_naming_who_updates(
             splice_common.load_config(tmp_path, required=True)
 
 
+@pytest.mark.spec("INSTALL-FILES-2", "INSTALL-FILES-6", "PIN-LAYOUT-1", "PIN-LAYOUT-3")
 def test_existing_files_are_kept_and_instructions_block_upserted(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -171,6 +182,7 @@ def test_existing_files_are_kept_and_instructions_block_upserted(
     assert "## SPLICE Delivery" in final and "Old heading" not in final and final.endswith("\nAfter.\n")
 
 
+@pytest.mark.spec("INSTALL-FILES-6", "PIN-LAYOUT-3")
 def test_unbalanced_block_is_refused() -> None:
     with pytest.raises(install.InstallError):
         install.upsert_block("<!-- splice:begin x -->\nno end\n", "block")
@@ -188,6 +200,7 @@ def test_unbalanced_block_is_refused() -> None:
         ({}, "none", None),
     ],
 )
+@pytest.mark.spec("INSTALL-TOOL-3")
 def test_test_command_detection(tmp_path: Path, files: dict[str, str], kind: str, command: str | None) -> None:
     for name, content in files.items():
         (tmp_path / name).write_text(content)
@@ -199,6 +212,7 @@ def test_test_command_detection(tmp_path: Path, files: dict[str, str], kind: str
         assert cmd.endswith("exit 1")
 
 
+@pytest.mark.spec("PIN-INSTALL-4")
 def test_targets_are_a_checkout_root_the_primary_or_a_linked_worktree(repo: Path) -> None:
     linked = repo.parent / "linked"
     run_git(repo, "worktree", "add", "-b", "agents/x", str(linked))
@@ -208,6 +222,7 @@ def test_targets_are_a_checkout_root_the_primary_or_a_linked_worktree(repo: Path
         install.check_target(repo / "sub")
 
 
+@pytest.mark.spec("INSTALL-HOOK-1", "INSTALL-HOOK-2", "PIN-HOOK-1", "PIN-HOOK-2")
 def test_doctor_writes_this_clones_hook_chaining_an_existing_one_and_follows_the_plugin(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -228,6 +243,7 @@ def test_doctor_writes_this_clones_hook_chaining_an_existing_one_and_follows_the
     assert not run_git(repo, "status", "--porcelain", "--ignored", ".git")
 
 
+@pytest.mark.spec("INSTALL-HOOK-2", "PIN-HOOK-2")
 def test_doctor_will_not_overwrite_an_unchained_hook(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -250,6 +266,7 @@ def hook(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run([str(wrapper), *args], cwd=repo, capture_output=True, text=True, check=False)
 
 
+@pytest.mark.spec("INSTALL-HOOK-2", "INSTALL-HOOK-3", "INSTALL-REMOVE-1", "PIN-HOOK-2")
 def test_hook_keeps_the_legacy_hooks_status_and_runs_without_the_plugin(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -269,6 +286,8 @@ def test_hook_keeps_the_legacy_hooks_status_and_runs_without_the_plugin(
     assert hook(repo, "0" * 40, head, "1").returncode == 0
 
 
+@pytest.mark.spec("INSTALL-HOOK-3", "PIN-HOOK-3")
+@pytest.mark.spec("LIFE-CLEAN-1")
 def test_hook_runs_the_plugins_sweep_only_on_worktree_creation(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -294,6 +313,7 @@ def test_template_inventory_is_complete() -> None:
 
 
 @pytest.mark.parametrize("command", [None, 'echo "a: b" && exit 1', "pytest -k 'x or y' # comment", "*glob"])
+@pytest.mark.spec("INSTALL-TOOL-3")
 def test_rendered_yaml_templates_parse_for_any_command(
     repo: Path, capsys: pytest.CaptureFixture[str], command: str | None
 ) -> None:
@@ -321,6 +341,7 @@ def test_upgrade_flags_superseded_splice_workflows_but_not_a_projects_own(
     assert (workflows / "pr-merge.yml").is_file() and (workflows / "ci.yml").read_text() == "name: Their CI\n"
 
 
+@pytest.mark.spec("INSTALL-FILES-2")
 def test_upgrade_flags_an_incompatible_pr_workflow_and_missing_trusted_authors(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -342,6 +363,7 @@ def test_upgrade_flags_an_incompatible_pr_workflow_and_missing_trusted_authors(
     assert "trustedAuthors" in config["note"]
 
 
+@pytest.mark.spec("INSTALL-DOCTOR-7")
 def test_template_workflows_are_compatible() -> None:
     config = json.loads((TEMPLATE / ".github/splice/config.json").read_text().split('"defaultBranch"')[0] + '"x": 1}')
     config = {"ci": {"gateJob": "gate / CI gate"}, **config}
@@ -358,6 +380,7 @@ def test_template_workflows_are_compatible() -> None:
     assert "actions: write" in install.full_problems(full.replace("actions: write", "actions: read"))[0]
 
 
+@pytest.mark.spec("DEP-DASH-1", "DEP-DASH-5")
 def test_dependency_upkeep_ships_with_every_install_and_tracks_the_splice_pin(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -388,6 +411,7 @@ def setup_config(tmp_path: Path, **values: object) -> Path:
     return tmp_path
 
 
+@pytest.mark.spec("INSTALL-START-2")
 def test_labels_create_the_learnings_digest_labels_under_configured_names(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -412,6 +436,7 @@ def test_labels_create_the_learnings_digest_labels_under_configured_names(
 PROFILES = {"tiers": {"low": {"model": "m-l"}, "medium": {"model": "m-m"}}}
 
 
+@pytest.mark.spec("BUDGET-USAGE-10")
 def test_profile_fields_plan_creates_missing_fields_and_reports_mismatches() -> None:
     from delivery import github_setup
 
@@ -443,6 +468,8 @@ def test_profile_fields_plan_creates_missing_fields_and_reports_mismatches() -> 
 
 @pytest.mark.parametrize("apply", [False, True])
 @pytest.mark.parametrize("profiles", [None, PROFILES])
+@pytest.mark.spec("INSTALL-START-1", "INSTALL-START-2")
+@pytest.mark.spec("BUDGET-USAGE-10", "CLI-TOOL-3")
 def test_project_creates_usage_fields_with_apply_with_or_without_profiles(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -491,6 +518,7 @@ def test_project_creates_usage_fields_with_apply_with_or_without_profiles(
         assert budget["type"] == "NUMBER" and budget["options"] is None
 
 
+@pytest.mark.spec("BUDGET-PROFILE-1")
 def test_execution_profiles_render_tiers_with_budget_ranges(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(repo, capsys, "--apply", "--execution-profiles", "low=fast-1,medium=main-2,high=deep-3")
     tiers = json.loads((repo / ".github/splice/config.json").read_text())["executionProfiles"]["tiers"]
@@ -499,6 +527,7 @@ def test_execution_profiles_render_tiers_with_budget_ranges(repo: Path, capsys: 
     assert tiers["high"]["effort"] == "high" and tiers["medium"]["budget"] == {"minimum": 150, "maximum": 800}
 
 
+@pytest.mark.spec("BUDGET-PROFILE-1")
 def test_execution_profiles_default_off_and_reject_incomplete_specs(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -524,6 +553,7 @@ def doctor_checks(
     return {record["check"]: record for record in records if "check" in record}
 
 
+@pytest.mark.spec("INSTALL-DOCTOR-2")
 def test_doctor_on_a_bare_repository_reports_only_that_splice_is_missing(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -539,6 +569,7 @@ def test_doctor_on_a_bare_repository_reports_only_that_splice_is_missing(
         ("99.0.0", False, "update your SPLICE plugin"),
     ],
 )
+@pytest.mark.spec("INSTALL-DOCTOR-3", "PIN-DOCTOR-2")
 def test_doctor_says_which_side_of_a_version_skew_to_update(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, pinned: str, ok: bool, advice: str
 ) -> None:
@@ -552,6 +583,7 @@ def test_doctor_says_which_side_of_a_version_skew_to_update(
     )
 
 
+@pytest.mark.spec("INSTALL-DOCTOR-4", "PIN-DOCTOR-1")
 def test_doctor_requires_every_splice_workflow_tag_to_equal_the_pin(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -565,6 +597,7 @@ def test_doctor_requires_every_splice_workflow_tag_to_equal_the_pin(
     assert tags["ok"] is False and "preview-release-bless.yml calls splice-bless.yml@main" in str(tags["detail"])
 
 
+@pytest.mark.spec("INSTALL-DOCTOR-6", "PIN-LAYOUT-4")
 def test_doctor_flags_splice_code_copied_into_the_repository(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -581,6 +614,7 @@ def test_doctor_flags_splice_code_copied_into_the_repository(
         (install.PREVIEW_RELEASE, "preview-release-workflow", "pr-workflow"),
     ],
 )
+@pytest.mark.spec("INSTALL-DOCTOR-7")
 def test_doctor_names_each_workflow_check_after_the_workflow_it_verifies(
     repo: Path,
     capsys: pytest.CaptureFixture[str],
@@ -596,6 +630,7 @@ def test_doctor_names_each_workflow_check_after_the_workflow_it_verifies(
     assert checks[other]["ok"] is True
 
 
+@pytest.mark.spec("SPEC-ADOPT-5")
 def test_spec_indexes_are_seeded_once_under_the_configured_root(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -620,6 +655,7 @@ def test_spec_indexes_are_seeded_once_under_the_configured_root(
     assert "domain: acme\n" in (repo / "spec/product-specs/README.md").read_text()
 
 
+@pytest.mark.spec("SPEC-ADOPT-5")
 def test_upgrade_seeds_the_contract_form_and_flags_the_superseded_work_form(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -638,6 +674,7 @@ def test_upgrade_seeds_the_contract_form_and_flags_the_superseded_work_form(
     assert doctor_checks(repo, capsys, monkeypatch)["contract-form"]["ok"] is True
 
 
+@pytest.mark.spec("INSTALL-FILES-5", "INSTALL-DOCTOR-12", "PIN-LAYOUT-2")
 def test_the_contract_form_is_splice_core_restored_by_install_and_checked_by_doctor(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -666,6 +703,7 @@ def test_research_off_seeds_no_research_readme(repo: Path, capsys: pytest.Captur
     assert not (repo / "research").exists()
 
 
+@pytest.mark.spec("INSTALL-DOCTOR-8")
 def test_setup_seeds_a_test_plan_and_doctor_checks_it(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -696,6 +734,7 @@ def test_setup_seeds_a_test_plan_and_doctor_checks_it(
     assert plan["ok"] is False and str(plan["detail"]).startswith("ci.suites is missing")
 
 
+@pytest.mark.spec("INSTALL-DOCTOR-11", "CONFIG-TIER-3")
 def test_doctor_requires_a_high_tier_when_execution_profiles_set_tiers(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -716,6 +755,7 @@ def test_a_detected_test_command_also_runs_locally(repo: Path, capsys: pytest.Ca
     assert suites["checks"] == {"jobs": ["test"], "stages": ["local", "pr", "full"], "local": "make test"}
 
 
+@pytest.mark.spec("INSTALL-DOCTOR-9")
 def test_doctor_checks_the_named_cleanup_command_exists(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -736,6 +776,8 @@ def test_doctor_checks_the_named_cleanup_command_exists(
     assert doctor_checks(repo, capsys, monkeypatch)["cleanup"]["ok"] is True
 
 
+@pytest.mark.spec("CI-RUN-1", "WF-CALLER-1")
+@pytest.mark.spec("INSTALL-DOCTOR-5")
 def test_a_configured_runner_reaches_every_splice_call_and_doctor_checks_it(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -754,6 +796,7 @@ def test_a_configured_runner_reaches_every_splice_call_and_doctor_checks_it(
     assert check["ok"] is False and "preview-release-bless.yml job bless runs on ubuntu-latest" in str(check["detail"])
 
 
+@pytest.mark.spec("INSTALL-DOCTOR-16")
 def test_doctor_usage_fields_reports_missing_and_mistyped_project_fields(monkeypatch: pytest.MonkeyPatch) -> None:
     from delivery import github_setup
 

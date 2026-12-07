@@ -40,6 +40,7 @@ def config(**ci: Any) -> dict[str, Any]:
     return data
 
 
+@pytest.mark.spec("PLAN-SUITE-1", "PLAN-SELECT-2")
 def test_stages_select_suites_per_stage_and_rules_add_suites_beyond_the_area() -> None:
     ci = CiConfig(config())
     assert ci.pr_suites == ("unit", "lint", "audit") and ci.full_suites == tuple(SUITES)
@@ -67,6 +68,8 @@ def test_stages_select_suites_per_stage_and_rules_add_suites_beyond_the_area() -
         ({"jobs": ["x"], "stages": ["pr"], "when": "always"}, "object with"),
     ],
 )
+@pytest.mark.spec("PLAN-SUITE-2")
+@pytest.mark.spec("CONFIG-SUITE-1", "CONFIG-SUITE-2", "CONFIG-SUITE-3")
 def test_an_incomplete_suite_is_refused(suite: dict[str, Any], reason: str) -> None:
     with pytest.raises(BlockedError, match=reason):
         CiConfig(config(suites={"s": suite}, areas={}, areaRules=[]))
@@ -77,6 +80,7 @@ def needs(suites: list[str], **jobs: dict[str, Any]) -> dict[str, Any]:
     return {"scope": {"result": "success", "outputs": {"suites": json.dumps(suites)}}, **wired, **jobs}
 
 
+@pytest.mark.spec("PLAN-VERDICT-1")
 def test_the_gate_reads_a_shared_jobs_verdict_per_suite() -> None:
     ci = CiConfig(config())
     ran = {"result": "success", "outputs": {"verdicts": json.dumps({"browser": "pass", "scale": "fail"})}}
@@ -89,6 +93,7 @@ def test_the_gate_reads_a_shared_jobs_verdict_per_suite() -> None:
         aggregate(needs(["browser"], vm={**ran, "result": "failure"}), ci)
 
 
+@pytest.mark.spec("PLAN-NARROW-1", "PLAN-NARROW-3", "PLAN-SELECT-3")
 def test_local_commands_narrow_to_what_the_projects_selector_prints(tmp_path: Path) -> None:
     selector = tmp_path / "pick.sh"
     selector.write_text('test "$SPLICE_SUITE" = browser && grep "^web/" | sed "s,^web/,tests/," ; true\n')
@@ -122,6 +127,7 @@ def test_local_commands_narrow_to_what_the_projects_selector_prints(tmp_path: Pa
         plan.local_commands(ci, str(tmp_path), ["web/a.ts"], "b" * 40, None, 7)
 
 
+@pytest.mark.spec("PLAN-LOCAL-2")
 def test_recorded_results_count_only_for_the_exact_head_and_base() -> None:
     result = {"command": "make unit", "head": "h", "base": "b", "passed": 2, "failed": 0}
     assert plan.missing_results(["make unit"], [result], "b", "h") == []
@@ -129,6 +135,8 @@ def test_recorded_results_count_only_for_the_exact_head_and_base() -> None:
         assert plan.missing_results(["make unit"], [stale], "b", "h")
 
 
+@pytest.mark.spec("PLAN-SHOW-1", "PLAN-SELECT-4")
+@pytest.mark.spec("CLI-TOOL-4")
 def test_splice_plan_shows_the_lead_its_local_commands_and_pr_checks(repo: Path) -> None:
     kit = repo / ".github/splice"
     kit.mkdir(parents=True)
@@ -166,6 +174,7 @@ def test_splice_plan_shows_the_lead_its_local_commands_and_pr_checks(repo: Path)
     assert shown["untracked"] == ["notes.txt"] and "1 untracked file(s) are not in the plan" in shown["warning"]
 
 
+@pytest.mark.spec("PLAN-SHOW-3")
 def test_setup_proposes_a_test_plan_from_the_existing_workflows(tmp_path: Path) -> None:
     workflows = tmp_path / ".github/workflows"
     workflows.mkdir(parents=True)
@@ -192,6 +201,7 @@ def test_setup_proposes_a_test_plan_from_the_existing_workflows(tmp_path: Path) 
     assert any("candidate local command `npm test`" in note for note in proposed["notes"])
 
 
+@pytest.mark.spec("PLAN-VERDICT-2", "PLAN-VERDICT-3")
 def test_the_gate_accepts_declared_skips_covered_siblings_and_targeted_exemptions() -> None:
     suites = {
         "browser": {

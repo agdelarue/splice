@@ -1,0 +1,344 @@
+---
+type: technical-spec
+domain: factory
+summary: "The splice.py command line: its commands, JSON results, exit codes, refusal codes, retries and previews."
+implements: ["LIFE-LANE-2", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PAUSE-2", "LIFE-STATUS-1", "LIFE-STATUS-2", "CI-LANE-8", "INSTALL-START-1", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6"]
+depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/configuration.md"]
+---
+
+# Command line
+
+`splice.py` is SPLICE's one command line. The Factory Assistant, Delivery Leads, the per-clone Git hook and
+SPLICE's reusable workflows run it as `python3 <plugin>/skills/splice-cli/scripts/splice.py <command> [arguments]`;
+no person runs it by hand. It needs Python 3.11 or newer, `git` and an authenticated `gh`.
+
+| Command | Run by | Use |
+|---|---|---|
+| `lead --issue N <command>` | Delivery Lead | `status`, `start`, `proof`, `queue`, `pause`, `report`, `resume`, `complete`, `watch`, `close` |
+| `assistant --issue N <command>` | Factory Assistant | `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack` |
+| `status --issue N --role lead\|assistant` | Either role | Read-only lifecycle state and the role's allowed commands |
+| `ci <action>` | Reusable workflows | `scope`, `aggregate`, `full-candidate`, `preview-tag`, `bless-candidate`, `bless`, `full-failure`, `failure-ready` |
+| `clean [--apply] [--issue N]` | Hook, Factory Assistant | The [Cleanup sweep](cleanup-sweep.md) |
+| `learnings [--dry-run]` | Reusable workflow | The learnings digest |
+| `usage [--since DATE] [--output FILE]` | Factory Assistant | Every recorded usage record as CSV |
+| `specs [--base REV] [--contract FILE]` | Lead, reusable workflow | The [Spec check](spec-check.md) |
+| `plan [--base REV] [--issue N]`, `plan --propose`, `plan --explain [PATH ...]` | Lead, Factory Assistant | The test plan for a diff, a drafted test plan, a dry run of path selection |
+| `doctor [--target DIR]` | Factory Assistant | Readiness checks; keeps this clone's hook current |
+| `install [--target DIR] [--apply] ...` | Factory Assistant, Lead | Setup or upgrade to this plugin's version |
+| `github-setup labels\|project\|ruleset\|alerts [--apply]` | Factory Assistant | Labels, the delivery Project, the default-branch ruleset, Dependabot alerts |
+
+## Entry point
+Status: implemented
+
+### CLI-ENTRY-1: Unknown command
+
+IF `splice.py` is given a command outside its command list, THEN it SHALL print its usage to standard error and exit
+2 without running anything.
+
+#### Scenario: misspelled command
+
+Given a configured checkout,
+When `splice.py leed --issue 4 status` runs,
+Then the usage is printed to standard error and the exit code is 2.
+
+### CLI-ENTRY-2: Pinned release unavailable
+
+IF `splice.py` must hand a command to the checkout's pinned release and cannot fetch or start it, THEN it SHALL print
+one JSON object `{"error", "command"}` and exit 3 without running the command.
+
+#### Scenario: tag not reachable
+
+Given a checkout pinning SPLICE 1.2.0, a newer installed plugin and no network access,
+When `splice.py lead --issue 4 status` runs,
+Then it prints `{"command": "lead", "error": "Cannot fetch SPLICE 1.2.0 (tag v1.2.0): ..."}` and exits 3.
+
+## Lifecycle results
+Status: implemented
+
+`lead`, `assistant` and `status` print one JSON object with sorted keys. Every result carries `schema` (1), `ok`,
+`command`, `issue`, `operation` (the recorded operation id or null), `state` (the lane, `Closed, not delivered`, or
+null), `phase` (`none`, `queued`, `ci`, `premerge` or `finalizing`), `changed`, `allowed_commands`, `evidence`
+(record and PR URLs) and `refusal`. Depending on the command and state it adds `queue_step`, `flags`,
+`report_action`, `final_action`, `pending`, `remaining`, `human_review` and `skipped_project_fields`; `status` adds
+`consistent`, `discrepancies`, `facts` and `waiting`, and for a Lead `budget`, `local_proof` and `proof_template`;
+`validate` adds `validated` and `validation`.
+
+### CLI-RESULT-1: Exit codes
+
+WHEN a lifecycle command finishes, it SHALL exit 0 for a verified success, 3 when its refusal code is
+`state-unavailable` or the result lists `remaining` writes, and 2 for every other refusal.
+
+#### Scenario: refused queue
+
+Given a Running issue whose proof is missing,
+When the Lead runs `queue`,
+Then the result has `ok` false and refusal code `proof-missing`, and the exit code is 2.
+
+#### Scenario: GitHub write lost
+
+Given a `pause` whose checkpoint is written but whose lane write fails,
+When the command finishes,
+Then the exit code is 3 and `remaining` names the lane write.
+
+### CLI-RESULT-2: Refusal object
+
+IF a lifecycle command refuses with a code other than `state-unavailable`, THEN its result SHALL carry `ok` false,
+`changed` false and `refusal: {"code", "reason", "retryable"}` with exactly one code from the refusal table.
+
+#### Scenario: wrong lane
+
+Given an issue in Needs input,
+When its Lead runs `queue`,
+Then the refusal is `{"code": "illegal-transition", "reason": "queue requires Running; observed Needs input",
+"retryable": false}`.
+
+### CLI-RESULT-3: Partial writes reported
+
+IF a lifecycle command's ordered writes stop partway, THEN its result SHALL report `changed` as whether any write
+landed, refusal code `state-unavailable` with `retryable` true, and `remaining` naming every unfinished write in
+order.
+
+#### Scenario: readback fails after the checkpoint
+
+Given `start` recorded its checkpoint and the branch binding but the lane readback fails,
+When the command finishes,
+Then `changed` is true and `remaining` is `["lane Running"]`.
+
+### CLI-RESULT-4: One queue step per mutating command
+
+WHEN a lifecycle command other than `status`, `validate` and `watch` runs, it SHALL prove its role context, run
+exactly one queue step, then perform its own action and report the step's outcome as `queue_step`, whose refusal or
+unavailability never blocks or replaces the action.
+
+#### Scenario: step unavailable
+
+Given GitHub's Actions API failing during the queue step,
+When the Factory Assistant runs `approve`,
+Then the approval is recorded and `queue_step` reports `state-unavailable`.
+
+### CLI-RESULT-5: Read-only commands
+
+The system SHALL write nothing to GitHub or Git and run no queue step for `status` and `validate`.
+
+#### Scenario: validating a draft body
+
+Given a candidate contract body in a file,
+When the Factory Assistant runs `validate --body FILE`,
+Then the result reports the validation and no comment, label, lane or status changes.
+
+### CLI-RESULT-6: Merging pause request
+
+WHEN a Lead pauses while its issue is in Merging, the result SHALL report success with `changed` true, the observed
+lane and `pending: "release-then-pause"`, never claiming Needs input before that lane is observed.
+
+#### Scenario: pause while in CI
+
+Given an issue in Merging whose PR holds the CI slot,
+When its Lead runs `pause --reason TEXT --next-actor LINK`,
+Then the result has state `Merging` and `pending` `release-then-pause`, and exit code 0.
+
+## Retries
+Status: implemented
+
+### CLI-RETRY-1: Completed retry
+
+WHEN a transition command (`approve`, `queue`, `pause`, `resume`, `complete`, `shelve`) is repeated after every
+write of its recorded operation landed, the system SHALL return success with `changed` false and that operation's
+record as evidence, writing nothing.
+
+#### Scenario: queue run twice
+
+Given a `queue` whose checkpoint, stamp, lane and label all landed,
+When the Lead runs `queue` again,
+Then the result is `ok` with `changed` false and the same `operation`.
+
+### CLI-RETRY-2: Partial retry
+
+WHEN a command whose recorded operation has unfinished writes is run again, the system SHALL reuse that operation's
+record and perform only the remaining writes.
+
+#### Scenario: lane write retried
+
+Given a `resume` whose answer checkpoint landed but whose lane is still Needs input,
+When the Lead runs the same `resume` again,
+Then no second answer checkpoint is written and the lane becomes Running.
+
+### CLI-RETRY-3: Verified writes
+
+WHEN a lifecycle command writes a record, lane, label, commit status or draft state, it SHALL count the write as
+done only once a readback matches, `queue` re-reading a lagging readback every 2 seconds for up to 60 seconds.
+
+#### Scenario: lagging label readback
+
+Given GitHub shows the new queue label only 10 seconds after `queue` adds it,
+When `queue` verifies the label,
+Then it succeeds without refusing.
+
+## Context proof
+Status: implemented
+
+### CLI-CONTEXT-1: Lead worktree
+
+IF a `lead` command runs outside a registered linked worktree of the configured repository on a symbolic branch other
+than the default branch, THEN it SHALL refuse `wrong-context`.
+
+#### Scenario: Lead command in the primary checkout
+
+Given the primary checkout,
+When `splice.py lead --issue 4 status` runs,
+Then it refuses `wrong-context`: lead runs only in a registered linked worktree.
+
+### CLI-CONTEXT-2: Lead binding
+
+IF a `lead` command other than `start`, or `status` on a Ready issue, runs in a worktree whose branch is not bound
+by exactly `branch.<branch>.<issueBindingKey> = N` to its issue, or whose start checkpoint binds another worktree or
+branch, THEN it SHALL refuse `wrong-context`.
+
+#### Scenario: worktree bound to another issue
+
+Given a worktree whose branch is bound to issue 5,
+When `splice.py lead --issue 4 proof --results FILE` runs there,
+Then it refuses `wrong-context`.
+
+### CLI-CONTEXT-3: Assistant checkout
+
+IF an `assistant` command runs anywhere but the primary checkout of the configured repository, THEN it SHALL refuse
+`wrong-context`.
+
+#### Scenario: Assistant command in a Lead worktree
+
+Given a linked worktree,
+When `splice.py assistant --issue 4 status` runs,
+Then it refuses `wrong-context`.
+
+### CLI-CONTEXT-4: Version skew
+
+IF the running SPLICE cannot run the checkout's pinned release, THEN a lifecycle command SHALL refuse `version-skew`,
+naming who must update.
+
+#### Scenario: plugin older than the pin
+
+Given a checkout pinning SPLICE 1.4.0 and an installed plugin 1.3.0,
+When `splice.py assistant --issue 4 status` runs,
+Then it refuses `version-skew`: update your SPLICE plugin to 1.4.0.
+
+## Refusal codes
+Status: implemented
+
+A lifecycle refusal carries one of these codes:
+
+| Code | Meaning |
+|---|---|
+| `illegal-transition` | The command is not legal from the observed lane |
+| `wrong-context` | Wrong checkout, worktree, branch binding or start token; `start` outside a fresh linked worktree |
+| `version-skew` | The installed plugin or running release cannot run the checkout's pinned release |
+| `model-mismatch` | With execution profiles: the session model or effort differs from the Tier's, is unreadable, or the Tier has no model |
+| `owner-conflict` | Another owner, reservation, binding or approval exists |
+| `state-unavailable` | A read or write failed or is ambiguous; nothing is assumed |
+| `revision-mismatch` | The exact contract digest differs from the acknowledged or named revision |
+| `approval-missing` | No recorded approval source for this digest, or an authority the contract's Kind does not allow |
+| `invalid-contract` | The body fails contract validation, or a criterion is workflow-owned |
+| `kind-change`, `classification-change` | The Kind (or the old form's classification) differs from the approved one without an approved amendment |
+| `no-pr-kind`, `evidence-outcome` | `queue` on a contract that produces no PR |
+| `post-merge-evidence` | A criterion is provable only after merge |
+| `blocked-dependency` | An open prerequisite blocks the issue |
+| `invalid-plan` | Proof results are malformed or name criteria or subjects outside the contract |
+| `fix-requirements-missing` | An `afk-fix` proof names no valid restored requirements or a broken `no-behavior-change` |
+| `decision-record-missing` | `complete` of a `hitl-decide` contract without a decision record its passing human criterion cites |
+| `dirty-worktree` | Uncommitted changes |
+| `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue |
+| `proof-missing` | No current passing proof for every criterion or required local command |
+| `proof-stale` | Proof predates the revision, the own diff changed, or a human sign-off predates its latest review pause |
+| `reason-missing` | `pause` without a reason and next actor |
+| `answer-missing` | `resume` without a readable answer `{quote, source}` |
+| `not-evidence-only` | `complete` on a contract that merges a PR |
+| `unresolved-wait` | An unsettled pause blocks the command |
+| `queue-active` | A queue entry, slot or PR run is still active |
+| `invalid-report` | The report body is empty or malformed, or no Assistant destination was recorded |
+| `report-missing` | No report is owed |
+| `invalid-learnings` | The learnings body is malformed or differs from recorded learnings |
+| `budget-reached` | Spend reached the effective Budget |
+| `budget-unavailable`, `invalid-budget` | A budget pause without readable spend or valid estimates; a malformed or too-low extension; a Budget outside its Tier's range without `--budget-reason` |
+
+### CLI-REFUSE-1: Inconsistent state
+
+WHILE an issue's observed state is inconsistent or unavailable, the system SHALL offer only `status` plus the
+identified retry of an incomplete operation of the same role, or Ready approval repair, in `allowed_commands`.
+
+#### Scenario: incomplete queue operation
+
+Given a `queue` operation whose checkpoint landed but whose stamp and lane writes did not,
+When the Lead runs `status`,
+Then `consistent` is false and `allowed_commands` is `["status", "queue"]`.
+
+## Tool commands
+Status: implemented
+
+### CLI-TOOL-1: CI actions
+
+WHEN a `ci` action finishes, it SHALL print one JSON object and exit 0, or print `{"blocked": reason}`, write the
+reason to standard error and exit 2, adding an error annotation on the run for `full-candidate`, `preview-tag`,
+`bless-candidate`, `bless`, `full-failure` and `failure-ready`.
+
+#### Scenario: bless refused
+
+Given a preview whose full run failed a suite,
+When `splice.py ci bless-candidate --tag v1.2.0-preview.3` runs,
+Then it prints `{"blocked": ...}`, annotates `Preview cannot be blessed` and exits 2.
+
+### CLI-TOOL-2: Doctor lines
+
+WHEN `doctor` runs, it SHALL print one JSON line `{"check", "ok", "detail"}` per readiness check, plus one
+`recommendation` line, and exit 1 when any check fails, else 0.
+
+#### Scenario: missing labels
+
+Given a configured repository lacking the `queued-for-ci` label,
+When `splice.py doctor` runs,
+Then the `labels` line has `ok` false naming `queued-for-ci` and the exit code is 1.
+
+### CLI-TOOL-3: Previews until apply
+
+WHEN `install`, `github-setup` or `clean` runs without `--apply`, it SHALL report every change it would make and
+write nothing.
+
+#### Scenario: install preview
+
+Given a repository without SPLICE,
+When `splice.py install` runs without `--apply`,
+Then it prints one line per file with its planned action and `applied` false, then a summary
+`preview (rerun with --apply)`, and the working tree is unchanged.
+
+### CLI-TOOL-4: Read-only plan
+
+WHEN `plan` runs, it SHALL print one JSON object and write nothing, or print `{"state": "blocked", "reason"}` and
+exit 2 when the test plan or repository cannot be read.
+
+#### Scenario: explain sample paths
+
+Given a valid test plan,
+When `splice.py plan --explain docs/a.md src/b.py` runs,
+Then it prints, per path, its area and the PR, full and local suites it selects, and exits 0.
+
+### CLI-TOOL-5: Usage export
+
+WHEN `usage` runs, it SHALL write every trusted usage record as one CSV row under a header of the usage fields, to
+standard output or to `--output FILE` followed by one JSON line `{"state": "written", "output", "rows"}`, reading the
+repository's issue comments in one paginated read.
+
+#### Scenario: export since a date
+
+Given usage records recorded on 2026-05-01 and 2026-06-10,
+When `splice.py usage --since 2026-06-01` runs,
+Then the CSV holds only the 2026-06-10 record.
+
+### CLI-TOOL-6: Learnings dry run
+
+WHERE `learnings` runs with `--dry-run`, it SHALL read and render the digest without writing any issue, label or
+comment.
+
+#### Scenario: dry run
+
+Given two issues closed as completed without the collected label,
+When `splice.py learnings --dry-run` runs,
+Then it prints state `dry-run` with the rendered digest body, and no issue changes.

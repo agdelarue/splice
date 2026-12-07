@@ -20,6 +20,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The spec check compares against origin/main.
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v6
       - name: Lint and test
         run: |

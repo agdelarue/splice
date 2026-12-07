@@ -12,6 +12,7 @@ dev = ["pytest>=8", "pyyaml>=6", "ruff>=0.6"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["spec(*ids): requirement IDs this test proves"]
 
 [tool.ruff]
 line-length = 120

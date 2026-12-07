@@ -33,6 +33,7 @@ def learnings_records(world: World, issue: int) -> list[dict[str, Any]]:
     return [record for record in world.gh.records(issue) if record["kind"] == "learnings"]
 
 
+@pytest.mark.spec("LEARN-ENTRY-1")
 def test_an_empty_list_is_an_explicit_no_learnings_record(world: World) -> None:
     lead = completed(world)
     assert lead.close([])["ok"]
@@ -55,6 +56,7 @@ def test_an_empty_list_is_an_explicit_no_learnings_record(world: World) -> None:
         None,
     ],
 )
+@pytest.mark.spec("LEARN-ENTRY-1", "LEARN-ENTRY-2", "LEARN-ENTRY-3", "LEARN-ENTRY-4")
 def test_a_malformed_body_is_refused_without_writes(world: World, body: object) -> None:
     lead = completed(world)
     mark = len(world.gh.log)
@@ -64,6 +66,7 @@ def test_a_malformed_body_is_refused_without_writes(world: World, body: object) 
     assert "close" in lead.run("status")["allowed_commands"]
 
 
+@pytest.mark.spec("LEARN-ENTRY-3")
 def test_an_invalid_category_names_the_allowed_categories(world: World) -> None:
     lead = completed(world)
     reason = lead.run("close", {"entries": [{**LEARNING, "category": "bad-luck"}]}, REPORT)["refusal"]["reason"]
@@ -71,6 +74,7 @@ def test_an_invalid_category_names_the_allowed_categories(world: World) -> None:
 
 
 @pytest.mark.parametrize("cost", ["unknown", "12 min", "1h 5m"])
+@pytest.mark.spec("LEARN-ENTRY-4")
 def test_cost_is_a_measured_time_or_unknown(world: World, cost: str) -> None:
     lead = completed(world)
     assert lead.close([{**LEARNING, "cost": cost}])["ok"]

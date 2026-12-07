@@ -85,6 +85,7 @@ def passing_commands(required: list[str], results: list[Any]) -> list[str]:
     return [f"local proof {command}: no passing result" for command in required if command not in passed]
 
 
+@pytest.mark.spec("LIFE-STATUS-3", "LIFE-STATUS-4")
 def test_status_guidance_selects_own_diff_and_template_can_be_recorded(world: World) -> None:
     lead = world.lead(
         body=contract_body(criteria=table("AC-1 | Connection edit path | hard: unit tests | run link", NO_CHANGE))
@@ -142,6 +143,7 @@ def test_status_guidance_empty_diff_and_selector_failure(world: World) -> None:
     assert "local_proof" not in failed
 
 
+@pytest.mark.spec("LIFE-STATUS-5")
 def test_status_names_queued_remote_branch_without_changing_assistant_output(world: World) -> None:
     lead = world.lead()
     assert lead.deliver()["ok"]
@@ -174,6 +176,7 @@ def test_approve_writes_checkpoint_then_ready_lane_then_label(world: World) -> N
     assert READY_LABEL in world.gh.issues[issue].labels
 
 
+@pytest.mark.spec("LIFE-PROOF-3")
 def test_queue_creates_draft_pr_then_checkpoint_stamp_lane_and_label_last(world: World) -> None:
     lead = world.lead()
     lead.commit(src__feature_py="x = 1\n")
@@ -201,6 +204,7 @@ def test_queue_creates_draft_pr_then_checkpoint_stamp_lane_and_label_last(world:
     [("ok", True), ("rejected", False), ("rejected", True), ("expired", True), ("expired", False)],
     ids=["published", "hook-rejected", "landed", "expired-landed", "expired"],
 )
+@pytest.mark.spec("QUEUE-PUSH-1")
 def test_queue_waits_for_slow_push_and_reports_its_result(
     world: World, monkeypatch: pytest.MonkeyPatch, outcome_of_push: str, lands: bool
 ) -> None:
@@ -283,6 +287,7 @@ def test_queue_reuses_an_existing_pr_and_returns_it_to_draft(world: World) -> No
     assert len(world.gh.pulls) == 1 and world.gh.pulls[created.number].draft
 
 
+@pytest.mark.spec("LIFE-PAUSE-1")
 def test_pause_in_running_checkpoints_then_needs_input(world: World) -> None:
     lead = world.lead()
     mark = len(world.gh.log)
@@ -292,6 +297,7 @@ def test_pause_in_running_checkpoints_then_needs_input(world: World) -> None:
     assert world.gh.records(lead.issue)[-1]["next_actor"] == ASSISTANT_LINK
 
 
+@pytest.mark.spec("LIFE-PAUSE-2", "CLI-RESULT-6")
 def test_pause_in_merging_is_a_durable_request_not_a_lane_change(world: World) -> None:
     lead = world.lead()
     assert lead.deliver()["ok"]
@@ -304,6 +310,7 @@ def test_pause_in_merging_is_a_durable_request_not_a_lane_change(world: World) -
     assert again["ok"] and not again["changed"] and writes(world, mark) == ["comment"]
 
 
+@pytest.mark.spec("LIFE-PAUSE-5")
 def test_resume_records_answer_then_running(world: World) -> None:
     lead = world.lead()
     lead.run("pause", "question", ASSISTANT_LINK)
@@ -334,6 +341,7 @@ def test_report_after_settling_pause_says_no_report_is_owed(world: World) -> Non
     assert outcome["refusal"]["reason"].startswith("No pause report is owed")
 
 
+@pytest.mark.spec("LIFE-CLOSE-1")
 def test_complete_evidence_only_checkpoints_lane_then_closes(world: World) -> None:
     lead = world.lead(DECIDE)
     record = lead.decide()
@@ -369,6 +377,7 @@ def test_complete_ignores_a_historical_branch_pr_closing_another_issue(world: Wo
 @pytest.mark.parametrize(
     ("closes", "state"), [("other", "open"), ("own", "open"), ("own", "closed"), ("own", "merged")]
 )
+@pytest.mark.spec("CONTRACT-CHANGE-2")
 def test_complete_refuses_an_open_branch_pr_or_one_closing_this_issue(world: World, closes: str, state: str) -> None:
     lead = world.lead(DECIDE)
     closing = lead.issue if closes == "own" else world.issue()
@@ -382,6 +391,8 @@ def test_complete_refuses_an_open_branch_pr_or_one_closing_this_issue(world: Wor
     assert writes(world, mark) == [] and world.gh.issues[lead.issue].state == "open"
 
 
+@pytest.mark.spec("CLI-RESULT-5")
+@pytest.mark.spec("CONTRACT-FORM-9")
 def test_validate_prints_the_result_and_writes_nothing(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     """Validating a draft writes no comment, label, field or queue step."""
     issue = world.issue()
@@ -399,6 +410,7 @@ def test_validate_prints_the_result_and_writes_nothing(world: World, monkeypatch
 
 
 @pytest.mark.parametrize("defect", ["missing-field", "post-merge"])
+@pytest.mark.spec("CONTRACT-FORM-7")
 def test_approve_refuses_an_invalid_contract_without_recording_an_approval(world: World, defect: str) -> None:
     """Approval re-runs every validate check and records nothing for an invalid contract."""
     late = table("AC-1 | The live check on staging passes after merge | hard: live check | log", NO_CHANGE)
@@ -412,6 +424,7 @@ def test_approve_refuses_an_invalid_contract_without_recording_an_approval(world
     assert world.gh.issues[issue].lane == "Not ready"
 
 
+@pytest.mark.spec("CONTRACT-APPROVE-7")
 def test_amend_records_old_and_new_approval_then_replaces_the_body(world: World) -> None:
     issue = world.issue()
     old = lifecycle.revision(world.gh.issues[issue].body)
@@ -425,6 +438,8 @@ def test_amend_records_old_and_new_approval_then_replaces_the_body(world: World)
     assert record["affected"] == ["AC-1"] and record["approval"]["new"] == APPROVAL
 
 
+@pytest.mark.spec("LIFE-PAUSE-5", "LIFE-PROOF-2")
+@pytest.mark.spec("CONTRACT-APPROVE-7")
 def test_amend_invalidates_old_acknowledgement_and_resume_reacknowledges(world: World) -> None:
     lead = world.lead()
     lead.prove()
@@ -443,6 +458,7 @@ def test_amend_invalidates_old_acknowledgement_and_resume_reacknowledges(world: 
     assert refusal(lead.run("queue")) == "proof-stale"
 
 
+@pytest.mark.spec("LIFE-SHELVE-1")
 def test_shelve_releases_ownership_and_keeps_the_issue_open(world: World) -> None:
     lead = world.lead()
     lead.run("pause", "human decision", ASSISTANT_LINK)
@@ -458,6 +474,7 @@ def test_shelve_releases_ownership_and_keeps_the_issue_open(world: World) -> Non
 
 
 @pytest.mark.parametrize("reserved", [False, True])
+@pytest.mark.spec("LIFE-SHELVE-1", "CLI-RETRY-1")
 def test_shelve_returns_unstarted_ready_work_to_not_ready(world: World, reserved: bool) -> None:
     """Shelving before start voids the reservation, its token and the approval."""
     issue = world.issue()
@@ -488,12 +505,14 @@ def test_shelve_returns_unstarted_ready_work_to_not_ready(world: World, reserved
         assert refusal(late.run("start")) == "wrong-context"
 
 
+@pytest.mark.spec("LIFE-SHELVE-2")
 def test_shelve_refuses_a_ready_issue_a_lead_started(world: World) -> None:
     lead = world.lead()
     world.gh.issues[lead.issue].lane = "Ready"
     assert refusal(world.assistant("shelve", lead.issue, "s")) == "owner-conflict"
 
 
+@pytest.mark.spec("REC-STATE-3")
 def test_shelving_voids_the_approval_until_the_contract_is_approved_again(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
@@ -524,6 +543,7 @@ def test_ready_lane_after_shelving_offers_only_the_shelve_retry(world: World) ->
     assert world.assistant("status", issue)["consistent"]
 
 
+@pytest.mark.spec("LIFE-PROOF-1")
 def test_proof_records_results_for_the_gates_table_as_one_checkpoint(world: World) -> None:
     """Results for AC-1 and AC-9 make one proof checkpoint; no plan record is required."""
     lead = world.lead(contract_body(criteria=table("AC-1 | Unit tests pass | hard: unit tests | run link", NO_CHANGE)))
@@ -556,6 +576,7 @@ def test_proof_accepts_no_local_commands_for_an_empty_own_diff(world: World) -> 
 
 
 @pytest.mark.parametrize("recorded", ["missing", "failed", "passed"])
+@pytest.mark.spec("PLAN-LOCAL-1")
 def test_proof_requires_the_local_proof_commands_selected_for_the_own_diff(world: World, recorded: str) -> None:
     """A diff an enforced local-proof policy selects a command for needs that command's passing result."""
     lead = world.lead()
@@ -657,6 +678,7 @@ def snapshot(world: World) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("command", sorted(SETUPS))
+@pytest.mark.spec("CLI-RETRY-2")
 def test_retry_after_each_partial_write_finishes_only_the_remaining_effects(
     command: str, world_factory: Callable[[], World]
 ) -> None:
@@ -684,6 +706,7 @@ def test_retry_after_each_partial_write_finishes_only_the_remaining_effects(
 # Refusal codes --------------------------------------------------------------------------------------------------
 
 
+@pytest.mark.spec("CONTRACT-APPROVE-1", "CONTRACT-APPROVE-4")
 def test_approve_refusals(world: World) -> None:
     issue = world.issue()
     revision = lifecycle.revision(world.gh.issues[issue].body)
@@ -744,6 +767,7 @@ def test_ready_approval_repair_retries_after_checkpoint_or_label_failures(world:
     assert READY_LABEL in world.gh.issues[issue].labels
 
 
+@pytest.mark.spec("CONTRACT-APPROVE-4")
 def test_delegated_approval_is_recorded_with_its_delegation(world: World) -> None:
     issue = world.issue()
     revision = lifecycle.revision(world.gh.issues[issue].body)
@@ -764,6 +788,8 @@ def test_start_refusals(world: World) -> None:
     assert refusal(lead.run("start")) == "revision-mismatch"
 
 
+@pytest.mark.spec("LIFE-PROOF-2")
+@pytest.mark.spec("GATE-JUDGE-3")
 def test_queue_refusals(world: World) -> None:
     lead = world.lead()
     lead.repo.is_dirty = True
@@ -821,6 +847,7 @@ def test_queue_refuses_approval_missing(world: World) -> None:
     assert refusal(lead.run("queue")) == "approval-missing"
 
 
+@pytest.mark.spec("LIFE-PAUSE-1", "LIFE-LANE-2")
 def test_pause_resume_and_complete_refusals(world: World) -> None:
     lead = world.lead(DECIDE)
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
@@ -866,6 +893,8 @@ def test_complete_refuses_unresolved_wait_and_stale_proof(world: World) -> None:
     assert refusal(lead.run("complete", revision, record)) == "proof-stale"
 
 
+@pytest.mark.spec("LIFE-PROOF-1")
+@pytest.mark.spec("CONTRACT-APPROVE-8")
 def test_proof_refusals(world: World) -> None:
     lead = world.lead()
     assert refusal(lead.run("proof", ["not", "an", "object"])) == "invalid-plan"
@@ -880,6 +909,7 @@ def test_proof_refusals(world: World) -> None:
     assert refusal(lead.run("proof", RESULTS)) == "revision-mismatch"
 
 
+@pytest.mark.spec("CONTRACT-FORM-7")
 def test_validate_refusals(world: World) -> None:
     issue = world.issue()
     assert refusal(world.assistant("validate", issue, "nope")) == "invalid-contract"
@@ -905,6 +935,7 @@ def test_validate_refusals(world: World) -> None:
         "GitHub Actions success",
     ],
 )
+@pytest.mark.spec("CONTRACT-FORM-8")
 def test_validate_refuses_required_workflow_owned_criteria(world: World, field: int, workflow: str) -> None:
     issue = world.issue()
     cells = ["AC-1", "Unit tests pass", "hard: unit tests", "test names"]
@@ -930,6 +961,7 @@ def test_validate_allows_local_proof_and_ci_source_review(world: World, gate: st
     assert world.assistant("validate", issue, contract_body(criteria=table(gate, NO_CHANGE)))["ok"]
 
 
+@pytest.mark.spec("CONTRACT-APPROVE-7")
 def test_amend_refusals(world: World) -> None:
     lead = world.lead()
     old = lifecycle.revision(world.gh.issues[lead.issue].body)
@@ -942,6 +974,7 @@ def test_amend_refusals(world: World) -> None:
     assert refusal(world.assistant("amend", lead.issue, contract_body("x"), old, None)) == "approval-missing"
 
 
+@pytest.mark.spec("LIFE-SHELVE-2")
 def test_shelve_refusals(world: World) -> None:
     lead = world.lead()
     assert refusal(world.assistant("shelve", lead.issue, "s")) == "illegal-transition"
@@ -952,12 +985,14 @@ def test_shelve_refusals(world: World) -> None:
     assert refusal(world.assistant("shelve", lead.issue, "s")) == "queue-active"
 
 
+@pytest.mark.spec("LIFE-SHELVE-2")
 def test_shelve_refuses_an_unsettled_pause(world: World) -> None:
     lead = world.lead()
     world.gh.issues[lead.issue].lane = "Needs input"
     assert refusal(world.assistant("shelve", lead.issue, "s")) == "unresolved-wait"
 
 
+@pytest.mark.spec("LIFE-START-4", "CLI-CONTEXT-1", "CLI-CONTEXT-3")
 def test_every_command_refuses_the_wrong_context(world: World) -> None:
     lead = world.lead()
     primary = world.assistant_repo
@@ -970,6 +1005,7 @@ def test_every_command_refuses_the_wrong_context(world: World) -> None:
     assert refusal(outcome) == "wrong-context"
 
 
+@pytest.mark.spec("CLI-RESULT-1")
 def test_unreadable_github_is_state_unavailable_with_exit_3(world: World) -> None:
     lead = world.lead()
     world.gh.unavailable_reads.add("comments")
@@ -979,6 +1015,7 @@ def test_unreadable_github_is_state_unavailable_with_exit_3(world: World) -> Non
 
 
 @pytest.mark.parametrize(("lag", "succeeds"), [(10, True), (lifecycle.QUEUE_READBACK_SECONDS + 10, False)])
+@pytest.mark.spec("LIFE-PROOF-4", "CLI-RETRY-3")
 def test_queue_rereads_a_lagging_pr_readback_for_up_to_60_seconds(
     world: World, monkeypatch: pytest.MonkeyPatch, lag: int, succeeds: bool
 ) -> None:
@@ -1026,6 +1063,7 @@ def test_queue_refuses_a_legacy_evidence_contract(world: World) -> None:
     assert writes(world, mark) == [] and not world.gh.pulls
 
 
+@pytest.mark.spec("CONTRACT-CHANGE-2")
 def test_complete_refuses_a_pull_request_contract(world: World) -> None:
     lead = world.lead()
     lead.prove()
@@ -1047,6 +1085,7 @@ def test_approve_and_amend_record_the_classification(world: World) -> None:
     }
 
 
+@pytest.mark.spec("CONTRACT-APPROVE-6")
 def test_approve_refuses_a_kind_changed_outside_amend(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
@@ -1062,6 +1101,7 @@ def test_approve_refuses_a_kind_changed_outside_amend(world: World) -> None:
     assert world.assistant("approve", issue, lifecycle.revision(DECIDE), APPROVAL, "human", None)["ok"]
 
 
+@pytest.mark.spec("GATE-HUMAN-4")
 def test_a_human_gate_passes_only_with_a_comment_by_the_named_account(world: World) -> None:
     lead = world.lead(
         body=contract_body(criteria=CRITERIA + "\n| AC-3 | The sample is approved | human: @alice | comment link |")
@@ -1082,6 +1122,7 @@ def test_a_human_gate_passes_only_with_a_comment_by_the_named_account(world: Wor
     assert prove(hers.url)["ok"]
 
 
+@pytest.mark.spec("GATE-HUMAN-1", "GATE-HUMAN-2", "GATE-HUMAN-3", "GATE-HUMAN-5", "GATE-HUMAN-6", "GATE-HUMAN-7")
 def test_a_pending_human_criterion_asks_for_review_and_waits_for_a_fresh_sign_off(world: World) -> None:
     """Once every other criterion passes, proof and status name the review (who, the exact commit, PR and evidence,
     and the review pause to wait in Needs input). Only a comment by @login newer than a review pause for that
@@ -1141,6 +1182,8 @@ FIX_CRITERIA = (
 
 
 @pytest.mark.parametrize("label", [True, False])
+@pytest.mark.spec("CI-FAIL-6")
+@pytest.mark.spec("CONTRACT-APPROVE-5")
 def test_the_failure_reporter_approves_only_the_failure_contract_it_filed(world: World, label: bool) -> None:
     issue = failure_contract(world, label=label)
     world.gh.add_to_project(issue)
@@ -1155,6 +1198,7 @@ def test_the_failure_reporter_approves_only_the_failure_contract_it_filed(world:
 
 
 @pytest.mark.parametrize("trusted", [True, False])
+@pytest.mark.spec("CI-FAIL-6")
 def test_failure_ready_puts_the_contract_on_the_project_and_approves_it(
     world: World, monkeypatch: pytest.MonkeyPatch, trusted: bool
 ) -> None:

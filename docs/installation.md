@@ -2,7 +2,8 @@
 
 Install the plugin, then open a chat with the **SPLICE Factory Assistant**. It checks your repository and walks you
 through completing the setup, one previewed step at a time. From then on the factory runs, learns from its
-deliveries and keeps itself and its dependencies current.
+deliveries and keeps itself and its dependencies current. The rules behind every step are in
+[Installation and doctor](product-specs/factory/installation.md); this guide shows how to go through them.
 
 ## What you install
 
@@ -14,28 +15,24 @@ repository gets no SPLICE code; the SPLICE Factory Assistant sets it up with you
 | In your repository | What it is |
 |---|---|
 | `.github/splice/config.json` | Your settings, and `spliceVersion`: the one SPLICE version the repository pins |
-| Thin workflows | `pr-merge.yml`, `preview-release*.yml`, `learnings-digest.yml`, `dependency-dashboard.yml`: their SPLICE jobs call SPLICE's reusable workflows at the pinned tag (`agdelarue/splice/.github/workflows/splice-*.yml@v<pin>`), which run the same `splice.py`; your own CI jobs sit beside them |
-| SPLICE core files | The contract form `.github/ISSUE_TEMPLATE/contract.yml` and the SPLICE block in `.github/copilot-instructions.md`: written by `install` and replaced by every upgrade |
+| Thin workflows | Their SPLICE jobs call SPLICE's reusable workflows at the pinned tag; your own CI jobs sit beside them ([CI](ci.md)) |
+| SPLICE core files | The contract form `.github/ISSUE_TEMPLATE/contract.yml` and the SPLICE block in `.github/copilot-instructions.md`, replaced by every upgrade |
 | Seeded files | PR template, `copilot/settings.json`, the spec and research indexes, the dependency dashboard settings |
 
-**SPLICE core** is the plugin, its reusable workflows, the contract form and the SPLICE block in
-`.github/copilot-instructions.md`; it changes only with a SPLICE upgrade. The lifecycle commands depend on the
-contract form's exact format, so `doctor` (`contract-form`) flags a missing or locally edited form and `install`
-restores it. Project-specific rules for issues, such as what must never be posted, belong in your own instructions,
-not in the form. Everything in the repository is your **project layer**: its config, workflows,
-forms, skills, instructions, tools and tests. That is where the factory's learnings land.
+**SPLICE core** (the plugin, its reusable workflows, the contract form and the SPLICE block) changes only with a
+SPLICE upgrade; everything else in the repository is your **project layer**, where the factory's learnings land.
+Project-specific rules for issues belong in your own instructions, not in the contract form. What install writes,
+and what it never touches again, is in
+[Installation and doctor](product-specs/factory/installation.md#what-install-writes).
 
-**No human entry point, no build tool.** `splice.py` is run only by the SPLICE framework itself: the Factory
-Assistant, the Leads, the per-clone Git hook and the reusable workflows. You talk to the Assistant; you never run
-`splice.py` yourself. SPLICE assumes no build tool and ships or recommends no Makefile targets or wrappers. The
-project commands in `config.json` (each suite's `local` command, `narrow`, `cleanup.command`, `ci.scopeCommand`) are
-any shell command your project chooses. A Makefile `test` target is only one of the hints setup reads to infer the
-default test command.
+**You never run `splice.py`.** The Factory Assistant, the Leads, the per-clone Git hook and the reusable workflows
+run it; you talk to the Assistant. SPLICE assumes no build tool and adds no Makefile targets or wrappers: the project
+commands in `config.json` are any shell command your project chooses
+([Installation and doctor](product-specs/factory/installation.md#no-human-entry-point-and-no-build-tool)).
 
-**One pin, run as pinned.** Every `splice.py` command runs the release the checkout pins. When your plugin is newer,
-it runs the pinned release, fetched once from its tag; when it is older, it refuses and asks you to update the plugin.
-So the main checkout and each Lead's worktree run their own branch's pin, which is what lets a Lead deliver a SPLICE
-upgrade. CI runs SPLICE at the workflows' tag, so `doctor` also checks that every SPLICE workflow tag equals the pin.
+**One pin, run as pinned.** Every `splice.py` command runs the release the checkout pins: a newer plugin runs the
+pinned release, an older one refuses and asks you to update. That is what lets a Lead deliver a SPLICE upgrade in its
+own worktree while everyone else keeps working ([Pinned execution](technical-specs/factory/pinned-execution.md)).
 
 ### What is in the plugin
 
@@ -81,36 +78,39 @@ for anything. Its first step in every chat is a silent `splice.py doctor` check 
 place it says nothing. In a new repository everything is missing, so it tells you what it will set up and goes through
 it with you. Each step shows a preview and changes nothing until you approve:
 
-| Step | What it does |
+| Step | What you get |
 |---|---|
-| Files | Writes the config with the SPLICE pin, the thin workflows and the seeded files (see [layout](#repository-layout-after-install)). It asks which model to use for low, medium and high tiers, so each contract carries a tier and a budget. |
-| Labels | Creates the labels the process uses. |
-| Project | Creates a GitHub Project board with the six lanes. |
-| Ruleset | Protects the default branch: PR required, exactly the `gate / CI gate` check, squash merges, no force push. An existing ruleset is updated rather than duplicated. |
-| Alerts | Turns on Dependabot alerts, with automatic fix PRs off: fixes arrive as contracts. |
+| Files | The config with the SPLICE pin, the thin workflows and the seeded files (see [layout](#repository-layout-after-install)). The Assistant asks which model to use for the low, medium and high tiers, so each contract carries a tier and a budget. |
+| Labels | The labels the process uses. |
+| Project | A GitHub Project board with the six lanes and the usage fields. |
+| Ruleset | The default branch protected by exactly the `gate / CI gate` check; an existing ruleset is updated rather than duplicated. |
+| Alerts | Dependabot alerts on, automatic fix PRs off: fixes arrive as contracts. |
 
-`doctor` also writes this clone's cleanup hook (`.git/hooks/post-checkout`, never committed), pointing at your
-plugin's `splice.py`, and re-checks it after plugin updates. If your repository already has CI, the Assistant adopts
-it with you (see below).
+What each step does and refuses is in
+[Installation and doctor](product-specs/factory/installation.md#setup-steps). `doctor` also writes this clone's
+cleanup hook (`.git/hooks/post-checkout`, never committed) and keeps it pointing at your plugin
+([Installation and doctor](product-specs/factory/installation.md#per-clone-hook)). If your repository already has CI,
+the Assistant adopts it with you (below).
 
 ### Adopting a repository with existing CI
 
-Your jobs keep running; they move under SPLICE's scope and gate. The Assistant runs each step and walks it with you:
+Your jobs keep running; they move under SPLICE's scope and gate. The Assistant runs each step and walks it with you
+([Installation and doctor](product-specs/factory/installation.md#adopting-a-repository-with-existing-ci)):
 
 1. **Inventory** the existing workflows and jobs: what each runs, when, and on which runners.
 2. **Draft the test plan** (`splice.py plan --propose`: suites, stages and path rules from your workflows), and
    agree each suite's local command.
-3. **Wire each job** into `pr-merge.yml` beside SPLICE's `scope`, `specs` and `gate`: `needs: scope`, run only when
-   scope selects its suite (`if: contains(fromJSON(needs.scope.outputs.suites), '<suite>')`), check out
-   `${{ inputs.ref || github.sha }}`, and list it in the gate's `needs`. Declare jobs that legitimately skip as
-   `skippable` or `exemptWhenTargeted` ([CI](ci.md#skipped-jobs)).
+3. **Wire each job** into `pr-merge.yml` beside SPLICE's `scope`, `specs` and `gate`: it needs `scope`, runs only
+   when scope selects its suite, checks out the candidate and is listed in the gate's `needs` (the snippet is in
+   [CI](ci.md#adding-a-suite)). Jobs that legitimately skip are declared in the plan
+   ([Test plan](product-specs/factory/test-plan.md#verdicts-and-skipped-jobs)).
 4. **Set `ci.runsOn`** to your runner labels; install renders it into SPLICE's calls.
-5. **Update the ruleset**: `github-setup ruleset`, on your go, updates your existing ruleset to require exactly `gate / CI gate`
-   (an old required check name would block every PR), never adding a second one.
-6. **Review the plan** the Assistant shows from `splice.py plan --explain`: for a docs file, an unmapped path and one
-   path per rule (or paths you name), which areas, suites, PR jobs, full jobs and local commands it selects.
-7. **`doctor` all green**: the Assistant reruns it until every check passes. The setup PR's own CI run, through `gate / CI gate`, is the end-to-end
-   proof before you merge it.
+5. **Update the ruleset**: on your go, the Assistant makes your existing ruleset require exactly `gate / CI gate` (an
+   old required check name would block every PR), never adding a second one.
+6. **Review the plan** the Assistant shows from `splice.py plan --explain`: for sample paths, which areas, suites,
+   PR jobs, full jobs and local commands each selects.
+7. **`doctor` all green**: the Assistant reruns it until every check passes. The setup PR's own CI run, through
+   `gate / CI gate`, is the end-to-end proof before you merge it.
 
 ## 3. Merge the setup PR
 
@@ -127,25 +127,27 @@ Commit the new files through a normal pull request. It is also the first run of 
    `DONE #N` finished.
 
 From then on, every new chat starts with the same silent `doctor` check. When something broke (a deleted label, an
-unlinked Project, a version skew) it tells you and fixes it with you.
+unlinked Project, a version skew) it tells you and fixes it with you. The full list of checks is in
+[Installation and doctor](product-specs/factory/installation.md#doctor).
 
 ## What runs on its own
 
 | Machinery | What it does |
 |---|---|
-| `splice.py` | Every step of a delivery is a command that checks the facts and refuses anything out of order |
-| PR Merge | The `gate / CI gate` required check, one PR at a time |
+| `splice.py` | Every step of a delivery is a command that checks the facts and refuses anything out of order ([Process](process.md)) |
+| PR Merge | The `gate / CI gate` required check, one PR at a time ([CI](ci.md)) |
 | Preview Release, Check and Bless | Full runs on the default branch tag previews; a failure files a fix contract; you bless releases |
 | Learnings Digest | Daily: gathers what each delivery learned into one issue for the Assistant to triage with you |
-| Dependency Dashboard | Daily: lists available upgrades of your dependencies and of SPLICE itself; Dependabot alerts cover security |
-| Cleanup hook | Removes finished worktrees and branches, after the project's optional cleanup command (`cleanup.command`, e.g. tearing down an issue's test stack) succeeds for each done issue |
+| Dependency Dashboard | Daily: lists available upgrades of your dependencies and of SPLICE itself; Dependabot alerts cover security ([Dependency Upkeep](dependencies.md)) |
+| Cleanup hook | Removes finished worktrees and branches, after your optional per-issue cleanup command succeeds ([Process](process.md#5-resource-cleanup)) |
 
 ## Teammates
 
 - The plugin is suggested to them when they open the repository (from `.github/copilot/settings.json`).
 - Add each person's GitHub login to `delivery.trustedAuthors` in `.github/splice/config.json`.
 - Each person's first chat with the Assistant writes the cleanup hook in their clone (`doctor` does it).
-- Everyone's plugin must be at least the version the repository pins; an older one is refused and told to update.
+- Everyone's plugin must be at least the version the repository pins; an older one is refused and told to update
+  ([Installation and doctor](product-specs/factory/installation.md#teammates-and-version-skew)).
 
 ## Upgrading SPLICE
 
@@ -162,6 +164,9 @@ Dependency Dashboard lists newer ones next to your other dependencies. You can a
 3. Everyone else working in the repository updates their plugin: once `main` pins the new release, an older plugin is
    refused with that instruction.
 
+The rules are in [Dependency upkeep](product-specs/factory/dependency-upkeep.md#splice-upgrades) and
+[Installation and doctor](product-specs/factory/installation.md#upgrades).
+
 ## Uninstalling
 
 Uninstall the plugin from VS Code or the Copilot CLI. In the repository, remove `.github/splice/`, the SPLICE block in
@@ -176,18 +181,20 @@ and the workflows you no longer want. Delete the ruleset in repository settings,
 The Factory Assistant runs these through `python3 <plugin>/skills/splice-cli/scripts/splice.py <command>`; each
 previews until it adds `--apply`, on your go for that step.
 
-| Step | Command | Options |
-|---|---|---|
-| Files | `install` | `--execution-profiles low=MODEL,medium=MODEL,high=MODEL` (recommended): a tier (which sets the model) and an AI-credit [budget](work-contract.md#execution-profile) per contract. On an existing repository it upgrades: one change moving the pin and the workflow tags. |
-| Labels | `github-setup labels` | |
-| Project | `github-setup project` | `--number N` to reuse a Project, `--new` to force one. Also creates the usage fields. |
-| Ruleset | `github-setup ruleset` | Updates an existing repository ruleset that requires status checks (its required checks become exactly the gate) instead of adding one; reports organization rulesets and classic protection it cannot change. Private repositories need a plan that supports rulesets. |
-| Alerts | `github-setup alerts` | |
-| Doctor | `doctor` | Writes only this clone's hook. `version-pin` fails when your plugin is older than the pin and notes a pending upgrade when it is newer; `workflow-tags` checks every SPLICE workflow tag equals the pin; `workflow-runners` checks every SPLICE call passes the configured runner (`ci.runsOn`); `tiers` checks configured execution-profile tiers include `high`; `legacy-kit` flags SPLICE code an earlier version copied in; `cleanup` checks the optional project cleanup command exists; `test-plan` checks the test plan (`splice.py plan --propose` drafts one from existing workflows); `gate-needs`, `scope-control`, `candidate-checkout` and `plan-references` check `pr-merge.yml` wires it (every suite job in the gate's needs, run only when scope selects its suite, testing the candidate; named jobs and commands exist); `required-check` checks the default branch requires exactly `ci.gateJob`; `usage-fields` checks the Project has every usage field with its type and options; `contract-form` checks the contract form equals the pinned release's (missing or edited fails); `specs`, `pr-workflow` and `preview-release-workflow` check the seeded pieces. |
+| Step | Command |
+|---|---|
+| Files | `install`, with `--execution-profiles low=MODEL,medium=MODEL,high=MODEL` (recommended; see [execution profile](work-contract.md#execution-profile)). On an existing repository it upgrades. |
+| Labels | `github-setup labels` |
+| Project | `github-setup project` (`--number N` reuses a Project, `--new` forces one) |
+| Ruleset | `github-setup ruleset` (private repositories need a plan that supports rulesets) |
+| Alerts | `github-setup alerts` |
+| Doctor | `doctor` (writes only this clone's hook) |
 
-The lifecycle commands act with your `gh` login; setup adds it to `delivery.trustedAuthors`. The SPLICE Factory
-Assistant uses the native session tools (`create_session`, `send_message`, `list_sessions`, `get_session_context`,
-`archive_chat`); Leads use `rename_chat`.
+Every option and refusal is in [Command line](technical-specs/factory/command-line.md#tool-commands) and
+[Installation and doctor](product-specs/factory/installation.md#setup-steps); every `doctor` check is in
+[Installation and doctor](product-specs/factory/installation.md#doctor). The lifecycle commands act with your `gh`
+login; setup adds it to `delivery.trustedAuthors`. The SPLICE Factory Assistant uses the native session tools
+(`create_session`, `send_message`, `list_sessions`, `get_session_context`, `archive_chat`); Leads use `rename_chat`.
 
 ### Repository layout after install
 
@@ -211,7 +218,7 @@ docs/README.md, docs/product-specs/README.md, docs/technical-specs/README.md
 research/README.md                    # seeded when absent: the research folder rules
 ```
 
-Every other file is written once and then belongs to your project layer: upgrades move the pin and the SPLICE
-workflow tags, replace the contract form and refresh the managed SPLICE block in `.github/copilot-instructions.md`,
-and the release notes say when a file needs a change. SPLICE's reusable workflows run from the SPLICE
-repository, so it must be readable by your repository's GitHub Actions (SPLICE is public).
+Every other file is written once and then belongs to your project layer; the release notes say when one needs a
+change ([Pinned execution](technical-specs/factory/pinned-execution.md#repository-contents)). SPLICE's reusable
+workflows run from the SPLICE repository, so it must be readable by your repository's GitHub Actions (SPLICE is
+public). The configuration keys are in [Configuration](technical-specs/factory/configuration.md).

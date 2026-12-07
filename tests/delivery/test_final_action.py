@@ -73,6 +73,8 @@ def completed(world: World) -> Lead:
     return lead
 
 
+@pytest.mark.spec("LEARN-ENTRY-1", "LEARN-ENTRY-5", "LEAD-CLOSE-1")
+@pytest.mark.spec("LIFE-CLOSE-3", "BUDGET-USAGE-1")
 def test_close_records_learnings_and_the_report_content_in_order_without_a_message_link(world: World) -> None:
     """Without execution profiles, usage is still recorded against the contract's Tier and Budget, with no model."""
     lead = completed(world)
@@ -100,6 +102,7 @@ def test_close_records_learnings_and_the_report_content_in_order_without_a_messa
     closed_final_action(lead, lead.cli("status"), "All criteria pass.")
 
 
+@pytest.mark.spec("BUDGET-USAGE-6")
 def test_close_with_execution_profiles_records_and_mirrors_usage(profiled: World) -> None:
     world = profiled
     lead = completed(world)
@@ -126,6 +129,7 @@ def test_close_with_execution_profiles_records_and_mirrors_usage(profiled: World
     closed_final_action(lead, lead.cli("status"), "All criteria pass.")
 
 
+@pytest.mark.spec("BUDGET-USAGE-7")
 def test_close_skips_and_reports_project_fields_the_project_lacks(profiled: World) -> None:
     world = profiled
     world.gh.project_field_names = {"Tier", "AI credits used"}
@@ -144,6 +148,7 @@ def test_close_skips_and_reports_project_fields_the_project_lacks(profiled: Worl
     assert [r["kind"] for r in closure_records(world, lead.issue)] == ["learnings", "usage", "report"]
 
 
+@pytest.mark.spec("BUDGET-USAGE-4")
 def test_unreadable_usage_stays_null_with_partial_coverage(profiled: World) -> None:
     world = profiled
     lead = completed(world)
@@ -186,6 +191,7 @@ def test_a_malformed_close_body_is_refused_without_writes(world: World, learning
     assert "close" in lead.run("status")["allowed_commands"]
 
 
+@pytest.mark.spec("LEARN-ENTRY-5")
 def test_an_interrupted_close_finishes_on_retry_without_duplicate_checkpoints(
     profiled: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -219,6 +225,7 @@ def test_close_follows_acceptance_only(world: World, setup: str) -> None:
     assert closure_records(world, lead.issue) == []
 
 
+@pytest.mark.spec("LIFE-CLOSE-4")
 def test_status_offers_the_done_rename_only_after_close(world: World) -> None:
     lead = world.lead()
     assert lead.deliver()["ok"]
@@ -236,6 +243,8 @@ def test_an_assistant_ack_does_not_offer_the_rename_before_close(world: World) -
     closed_final_action(lead, lead.close())
 
 
+@pytest.mark.spec("LEAD-CLOSE-1")
+@pytest.mark.spec("LIFE-CLOSE-4")
 def test_the_completion_message_is_the_recorded_report_and_comes_after_the_rename(world: World) -> None:
     lead = completed(world)
     message = closed_final_action(lead, lead.close(summary="Done; renamed."), "Done; renamed.")
@@ -307,6 +316,7 @@ def rewrite_starts(world: World, issue: int, change: Callable[[dict[str, Any]], 
                 comments[index] = replace(comment, body=lifecycle.format_record(data))
 
 
+@pytest.mark.spec("LIFE-CLOSE-2")
 def test_assistant_is_not_offered_the_archive_before_the_completion_report(world: World) -> None:
     lead = completed(world)
     value = assistant_cli(world, lead.issue, "status")
@@ -315,6 +325,8 @@ def test_assistant_is_not_offered_the_archive_before_the_completion_report(world
     assert "final_action" not in value
 
 
+@pytest.mark.spec("ASSIST-SUPERVISE-2")
+@pytest.mark.spec("LIFE-CLOSE-5")
 def test_assistant_status_offers_the_archive_on_the_turn_of_the_report_message(world: World) -> None:
     lead = completed(world)
     message = closed_final_action(lead, lead.close())
@@ -326,6 +338,7 @@ def test_assistant_status_offers_the_archive_on_the_turn_of_the_report_message(w
     assert refused["refusal"]["code"] == "report-missing" and "final_action" not in refused
 
 
+@pytest.mark.spec("LIFE-CLOSE-6")
 def test_assistant_archive_is_offered_after_an_ack_without_closure_learnings(world: World) -> None:
     """`ack` is the path for a Lead that cannot close: the archive follows it without learnings."""
     lead = completed(world)
@@ -383,6 +396,7 @@ def test_the_result_builder_adds_final_action_only_from_closure_facts(state: str
     assert "final_action" not in lifecycle.with_final_action(lifecycle.result("status", 7, state=COMPLETED), "lead")
 
 
+@pytest.mark.spec("BUDGET-USAGE-9", "REC-CLOSE-1")
 def test_a_closure_is_closed_only_with_its_usage_record_unless_it_predates_usage_on_every_closure(world: World) -> None:
     lead = completed(world)
     assert lead.close([LEARNING], "All criteria pass.")["ok"]
@@ -401,6 +415,7 @@ def test_a_closure_is_closed_only_with_its_usage_record_unless_it_predates_usage
     assert lifecycle.observe(world.gh, lead.issue).closed(acceptance)
 
 
+@pytest.mark.spec("BUDGET-USAGE-8")
 def test_status_reports_project_usage_fields_the_usage_record_cannot_be_mirrored_to(world: World) -> None:
     lead = completed(world)
     assert "usage_fields" not in lead.cli("status")["final_action"]["close"]

@@ -34,6 +34,7 @@ def paused(world: World) -> Lead:
     return lead
 
 
+@pytest.mark.spec("LIFE-DISPATCH-1")
 def test_dispatch_records_the_assistant_on_the_reservation_and_lead_chat(world: World) -> None:
     lead = world.lead()
     dispatches = [record["dispatch"] for record in world.gh.records(lead.issue) if record["kind"] == "dispatch"]
@@ -51,6 +52,7 @@ def test_dispatch_requires_assistant_for_new_reservation(world: World) -> None:
     assert lifecycle.observe(world.gh, issue).reservation is None
 
 
+@pytest.mark.spec("LIFE-PAUSE-3", "LIFE-PAUSE-4", "REC-FLAG-1")
 def test_pause_report_is_visible_to_both_roles_and_idempotent(world: World) -> None:
     """The checkpoint carries the report text, never a message link; the flag clears."""
     lead = world.lead()
@@ -88,6 +90,7 @@ def test_merging_pause_returns_report_instruction_without_changing_queue_semanti
     "source,cleared",
     [(ASSISTANT_LINK, True), ("agent-host-session://other", False), ("The human, in the Lead chat", False)],
 )
+@pytest.mark.spec("REC-FLAG-1")
 def test_resume_records_the_quoted_answer_and_only_an_assistant_answer_clears_pause(
     world: World, source: str, cleared: bool
 ) -> None:
@@ -138,6 +141,7 @@ def test_completion_does_not_silently_clear_a_previous_unreported_pause(world: W
     assert "rename_chat" in lead.close()["final_action"]
 
 
+@pytest.mark.spec("LIFE-CLOSE-6", "REC-FLAG-1")
 def test_completion_reports_criteria_before_rename_and_ack_is_idempotent(world: World) -> None:
     lead = completed(world)
     status = world.assistant("status", lead.issue)
@@ -158,6 +162,7 @@ def test_ack_cannot_clear_a_pause_or_precede_completion(world: World) -> None:
     assert lead.run("status")["flags"] == ["pause-unreported"]
 
 
+@pytest.mark.spec("LIFE-CLOSE-2")
 def test_completion_flag_does_not_expire_or_write_during_status(world: World) -> None:
     lead = completed(world)
     world.gh.tick(60 * 60 * 24 * 30)
@@ -237,6 +242,7 @@ def test_partial_report_write_retries_without_duplicate_checkpoint(
 
 
 @pytest.mark.parametrize("body", [ANSWER, {"quote": "only a quote"}, "not json"])
+@pytest.mark.spec("LIFE-PAUSE-5")
 def test_lead_cli_reads_the_resume_answer_from_its_file(
     world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, body: object
 ) -> None:

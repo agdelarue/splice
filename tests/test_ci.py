@@ -227,10 +227,13 @@ SKIPPED = {
         ("/abs/path", None),
     ],
 )
+@pytest.mark.spec("PLAN-SELECT-1")
+@pytest.mark.spec("CONFIG-AREA-3")
 def test_paths_map_to_first_matching_area(path: str, area: str | None) -> None:
     assert path_area(path, config()) == area
 
 
+@pytest.mark.spec("PLAN-SELECT-1", "PLAN-SELECT-3")
 def test_docs_only_selects_no_suites_and_unmapped_workflow_or_classifier_select_all() -> None:
     ci = config(suites={"lint": ["lint"], "tests": ["test"]}, areas={"docs": [], "full": ["*"]})
     assert select_suites(["docs/a.md"], ci)["suites"] == []
@@ -240,6 +243,8 @@ def test_docs_only_selects_no_suites_and_unmapped_workflow_or_classifier_select_
     assert select_suites([".github/splice/scripts/splice_ci.py"], ci)["suites"] == ["lint", "tests"]
 
 
+@pytest.mark.spec("CI-GATE-1", "CI-FULL-2")
+@pytest.mark.spec("CONFIG-SUITE-5")
 def test_full_only_suites_never_run_on_prs_but_every_exact_run_selects_them() -> None:
     ci = config(suites={"tests": ["test"], "scale": ["scale"]}, fullOnlySuites=["scale"])
     assert select_suites(["src/app.py"], ci)["suites"] == ["tests"]
@@ -278,11 +283,13 @@ def test_targeted_suites_must_be_distinct_known_names(value: str) -> None:
         {"fullRunIntervalHours": "4"},
     ],
 )
+@pytest.mark.spec("CONFIG-AREA-1", "CONFIG-AREA-2", "CONFIG-SUITE-6", "CONFIG-CI-2")
 def test_invalid_configuration_is_refused(ci: dict[str, Any]) -> None:
     with pytest.raises(BlockedError):
         config(**ci)
 
 
+@pytest.mark.spec("CI-GATE-1")
 def test_renames_contribute_both_paths_and_bad_diffs_block() -> None:
     assert changed_paths("R100\0old.md\0src/new.py\0M\0a.txt\0") == ["old.md", "src/new.py", "a.txt"]
     for raw in ("M\0a.txt", "Z\0a.txt\0", "R100\0only\0"):
@@ -296,6 +303,7 @@ def needs(suites: list[str], **results: str) -> dict[str, Any]:
     return base
 
 
+@pytest.mark.spec("CI-GATE-3")
 def test_gate_requires_selected_jobs_and_accepts_unselected_skips() -> None:
     ci = config()
     aggregate(needs([]), ci)
@@ -305,6 +313,7 @@ def test_gate_requires_selected_jobs_and_accepts_unselected_skips() -> None:
             aggregate(needs(["checks"], test=result), ci)
 
 
+@pytest.mark.spec("CI-GATE-3", "CI-GATE-4", "WF-GATE-2")
 def test_gate_refuses_missing_scope_or_unwired_jobs() -> None:
     ci = config()
     with pytest.raises(BlockedError, match="Scope output"):
@@ -353,6 +362,7 @@ def commit_file(repo: Path, path: str, message: str) -> str:
     return run_git(repo, "rev-parse", "HEAD")
 
 
+@pytest.mark.spec("CI-GATE-1", "WF-SCOPE-1", "WF-SCOPE-3")
 def test_scope_cli_pr_runs_only_pr_suites(kit: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     base = run_git(kit, "rev-parse", "HEAD")
     head = commit_file(kit, "src/app.py", "code")
@@ -366,6 +376,7 @@ def test_scope_cli_pr_runs_only_pr_suites(kit: Path, tmp_path: Path, monkeypatch
     assert splice_ci.main(["scope", "--suites", "scale"]) == 2
 
 
+@pytest.mark.spec("PLAN-SCOPE-1", "PLAN-SCOPE-2", "WF-SCOPE-4")
 def test_scope_exposes_the_projects_command_output_for_the_same_selection(
     kit: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -391,6 +402,7 @@ def test_scope_exposes_the_projects_command_output_for_the_same_selection(
     assert splice_ci.main(["scope"]) == 2
 
 
+@pytest.mark.spec("WF-SCOPE-1")
 def test_scope_cli_docs_pr_selects_no_suites(kit: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     base = run_git(kit, "rev-parse", "HEAD")
     head = commit_file(kit, "docs/a.md", "docs")
@@ -401,6 +413,7 @@ def test_scope_cli_docs_pr_selects_no_suites(kit: Path, tmp_path: Path, monkeypa
     assert outputs(tmp_path)["mode"] == "docs" and outputs(tmp_path)["suites"] == "[]"
 
 
+@pytest.mark.spec("CI-FULL-2", "WF-SCOPE-2")
 def test_scope_cli_exact_commit_selects_every_suite_or_a_targeted_subset(kit: Path, tmp_path: Path) -> None:
     head = run_git(kit, "rev-parse", "HEAD")
     assert splice_ci.main(["scope", "--ref", head]) == 0
@@ -412,6 +425,7 @@ def test_scope_cli_exact_commit_selects_every_suite_or_a_targeted_subset(kit: Pa
     assert outputs(tmp_path)["suites"] == '["scale"]' and outputs(tmp_path)["targeted"] == "true"
 
 
+@pytest.mark.spec("WF-SCOPE-3")
 def test_scope_cli_refuses_an_exact_commit_off_the_default_branch(kit: Path) -> None:
     unpushed = commit_file(kit, "src/app.py", "local only")
     assert splice_ci.main(["scope", "--ref", unpushed]) == 2
@@ -436,6 +450,7 @@ def select(gh: FakeGh, event_name: str = "push", event: dict[str, Any] | None = 
     return full_candidate(gh, config(**ci), HEAD, 99, event_name, push if event is None else event, now=NOW)
 
 
+@pytest.mark.spec("CI-FULL-1", "QUEUE-FULL-1")
 def test_full_candidate_selects_an_untested_head_after_the_interval() -> None:
     gh = candidate_gh([full_run(3, OLD)], {3: validated("2026-01-01T07:59:00Z")})
     assert select(gh) == {"candidate": HEAD, "suites": ""}
@@ -444,6 +459,7 @@ def test_full_candidate_selects_an_untested_head_after_the_interval() -> None:
     assert any("created=%3E%3D2025-12-31T08%3A00%3A00Z" in call for call in gh.calls)
 
 
+@pytest.mark.spec("CI-FULL-1", "QUEUE-FULL-1")
 def test_full_candidate_skips_within_the_interval_without_waiting() -> None:
     gh = candidate_gh([full_run(3, OLD, status="in_progress", conclusion=None)], {3: validated("2026-01-01T08:01:00Z")})
     result = select(gh)
@@ -452,6 +468,7 @@ def test_full_candidate_skips_within_the_interval_without_waiting() -> None:
 
 
 @pytest.mark.parametrize("conclusion", ["success", "failure"])
+@pytest.mark.spec("CI-FULL-1", "QUEUE-FULL-1")
 def test_full_candidate_skips_a_head_a_full_run_already_tested(conclusion: str) -> None:
     gh = candidate_gh(
         [full_run(3, conclusion=conclusion, updated="2026-01-01T02:00:00Z")],
@@ -461,6 +478,7 @@ def test_full_candidate_skips_a_head_a_full_run_already_tested(conclusion: str) 
     assert result["candidate"] == "" and "already tested" in result["reason"]
 
 
+@pytest.mark.spec("QUEUE-FULL-3")
 def test_full_candidate_ignores_this_run_cancelled_targeted_and_skipping_runs() -> None:
     runs = [
         full_run(99),
@@ -496,6 +514,7 @@ def test_full_candidate_history_spans_a_rename_and_skips_another_workflow(path: 
     assert tested or not any("/runs/3/" in call for call in gh.calls)
 
 
+@pytest.mark.spec("CI-FULL-1", "QUEUE-FULL-1")
 def test_full_candidate_leaves_a_superseded_head_to_the_newer_run() -> None:
     gh = candidate_gh([], {}, status="ahead")
     assert select(gh)["candidate"] == ""
@@ -503,6 +522,7 @@ def test_full_candidate_leaves_a_superseded_head_to_the_newer_run() -> None:
         select(candidate_gh([], {}, status="diverged"))
 
 
+@pytest.mark.spec("QUEUE-FULL-1")
 def test_full_candidate_dispatch_validates_the_exact_commit_and_suites() -> None:
     gh = candidate_gh([], {}, status="ahead")
     assert select(gh, "workflow_dispatch", {"inputs": {"ref": HEAD, "suites": ""}}) == {"candidate": HEAD, "suites": ""}
@@ -524,6 +544,7 @@ def test_full_candidate_rejects_unknown_events_and_push_subjects(event_name: str
         select(candidate_gh([], {}), event_name, event)
 
 
+@pytest.mark.spec("WF-SELECT-1")
 def test_full_candidate_cli_writes_outputs(kit: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     gh = candidate_gh([], {})
     monkeypatch.setattr(splice_ci, "Gh", lambda repo: gh)
@@ -567,6 +588,7 @@ def nothing_to_test_gh(reason: str) -> FakeGh:
     ("reason", "explained"),
     [("superseded", "no longer the main head"), ("tested", "already tested"), ("interval", "within the interval")],
 )
+@pytest.mark.spec("CI-FULL-1", "QUEUE-FULL-2", "WF-SELECT-1")
 def test_full_candidate_cli_cancels_its_own_run_when_nothing_is_tested(
     kit: Path,
     tmp_path: Path,
@@ -586,6 +608,7 @@ def test_full_candidate_cli_cancels_its_own_run_when_nothing_is_tested(
 
 
 @pytest.mark.parametrize(("run_id", "refused"), [("98", "only run 99 itself"), ("99", "HTTP 403")])
+@pytest.mark.spec("QUEUE-FULL-2")
 def test_full_candidate_cli_that_cannot_cancel_warns_without_failing(
     kit: Path,
     tmp_path: Path,
@@ -638,6 +661,7 @@ def cycle(run_id: int, conclusion: str = "failure", **fields: Any) -> dict[str, 
         (["failure", "skipped", "failure"], True),
     ],
 )
+@pytest.mark.spec("CI-LANE-6", "QUEUE-FREEZE-1")
 def test_freeze_requires_the_two_latest_automatic_runs_to_fail(conclusions: list[str], frozen: bool) -> None:
     runs = [cycle(len(conclusions) - index, conclusion) for index, conclusion in enumerate(conclusions)]
     assert full_failure_freeze(freeze_gh(runs), [ISSUE], config()) == (ISSUE if frozen else None)
@@ -647,6 +671,7 @@ def test_freeze_requires_the_two_latest_automatic_runs_to_fail(conclusions: list
     ("opened", "frozen"),
     [("2026-01-01T03:59:59Z", True), ("2026-01-01T04:00:00Z", False), ("2026-01-01T05:00:00Z", False)],
 )
+@pytest.mark.spec("CI-LANE-6", "QUEUE-FREEZE-1")
 def test_freeze_requires_the_latest_failure_after_the_issue(opened: str, frozen: bool) -> None:
     issue = {"number": 9, "createdAt": opened}
     later = {"number": 12, "createdAt": "2026-01-01T06:00:00Z"}
@@ -660,6 +685,7 @@ def test_freeze_returns_the_oldest_issue_filed_before_the_latest_failure() -> No
     assert result == {"number": 3, "createdAt": "2025-12-31T00:00:00Z"}
 
 
+@pytest.mark.spec("QUEUE-FREEZE-1")
 def test_freeze_counts_push_runs_and_ignores_dispatched_runs() -> None:
     push = {**cycle(3), "event": "push"}
     dispatched = {**cycle(2), "event": "workflow_dispatch"}
@@ -675,6 +701,7 @@ def test_freeze_reads_no_history_without_an_open_failure_issue() -> None:
     assert gh.calls == []
 
 
+@pytest.mark.spec("QUEUE-FREEZE-1", "QUEUE-FULL-3")
 def test_freeze_ignores_successful_runs_that_validated_nothing_and_paginates() -> None:
     runs = [cycle(5, "skipped", title=f"Full CI {HEAD}") for _ in range(100)]
     runs = [{**run, "id": 1000 + index} for index, run in enumerate(runs)]
@@ -765,6 +792,7 @@ def preview_gh(tags: list[dict[str, Any]] | None = None, run: dict[str, Any] | N
         ([lightweight("v2.0.0", OLD), lightweight("other", BASE)], "v2.1.0-preview.1"),
     ],
 )
+@pytest.mark.spec("CI-FULL-3", "QUEUE-PREVIEW-1")
 def test_preview_tag_names_the_next_version_after_the_newest_release(tags: list[dict[str, Any]], expected: str) -> None:
     gh = preview_gh(tags)
     assert preview_tag(gh, config(), HEAD, HEAD, 7, 1) == {"state": "created", "tag": expected, "commit": HEAD}
@@ -774,12 +802,14 @@ def test_preview_tag_names_the_next_version_after_the_newest_release(tags: list[
     assert gh.writes("/git/refs") == [{"ref": f"refs/tags/{expected}", "sha": "tag-0"}]
 
 
+@pytest.mark.spec("CI-FULL-3", "QUEUE-PREVIEW-1")
 def test_preview_tag_is_idempotent_per_commit() -> None:
     gh = preview_gh([preview("v0.1.0-preview.1", HEAD)])
     assert preview_tag(gh, config(), HEAD, HEAD, 7, 1)["state"] == "exists"
     assert gh.posted == []
 
 
+@pytest.mark.spec("WF-TAG-1")
 def test_preview_tag_requires_the_exact_validated_commit_before_any_read() -> None:
     gh = preview_gh()
     with pytest.raises(BlockedError, match="exact validated"):
@@ -799,6 +829,7 @@ def test_preview_tag_requires_the_exact_validated_commit_before_any_read() -> No
         ("repository", {"full_name": "fork/app"}),
     ],
 )
+@pytest.mark.spec("CI-FULL-4")
 def test_preview_tag_rejects_targeted_failed_or_foreign_runs_before_writing(field: str, value: Any) -> None:
     gh = preview_gh(run={**full_run(7, status="in_progress", conclusion=None), field: value})
     with pytest.raises(BlockedError, match="untargeted full run"):
@@ -817,6 +848,7 @@ def test_preview_tag_rejects_targeted_failed_or_foreign_runs_before_writing(fiel
         ),
     ],
 )
+@pytest.mark.spec("QUEUE-PREVIEW-1", "QUEUE-FULL-3")
 def test_preview_tag_requires_a_green_validation_attempt(jobs: dict[str, Any], match: str) -> None:
     gh = preview_gh(jobs=jobs)
     with pytest.raises(BlockedError, match=match):
@@ -951,6 +983,7 @@ def bless_gh(
 
 
 @pytest.mark.parametrize("bump", ["minor", "major", "patch"])
+@pytest.mark.spec("CI-BLESS-2", "QUEUE-BLESS-1")
 def test_bless_tags_the_preview_commit_and_publishes_the_release(bump: str) -> None:
     gh = bless_gh([preview("v0.1.0-preview.2", HEAD)])
     result = bless(gh, config(), "v0.1.0-preview.2", bump, 11)
@@ -977,6 +1010,7 @@ def test_bless_candidate_outputs_the_commit_and_version_without_writing() -> Non
     assert gh.posted == []
 
 
+@pytest.mark.spec("CI-BLESS-2")
 def test_bless_resumes_without_moving_an_existing_release_tag() -> None:
     url = f"https://github.com/{REPO}/releases/tag/v0.1.0"
     gh = bless_gh(
@@ -1029,6 +1063,7 @@ def test_bless_refuses_missing_unrecorded_or_out_of_sequence_previews(tags: list
         (full_run(5), {"jobs": [{"name": "validate / gate / CI gate", "conclusion": "success"}]}),
     ],
 )
+@pytest.mark.spec("CI-BLESS-1", "QUEUE-BLESS-1")
 def test_bless_refusal_names_the_newest_qualifying_preview(run: dict[str, Any], jobs: dict[str, Any]) -> None:
     tags = [
         preview("v0.1.0-preview.1", OLD, 3),
@@ -1130,6 +1165,7 @@ def failure_gh(
     return gh, base, head
 
 
+@pytest.mark.spec("CI-FAIL-1")
 def test_full_failure_creates_a_valid_escaped_contract(kit: Path) -> None:
     gh, base, head = failure_gh(kit)
     result = full_failure(gh, CiConfig(splice_ci.load_config(kit)), head, 7, 1)
@@ -1193,6 +1229,7 @@ def test_full_failure_links_candidates_to_their_merged_pull_requests(kit: Path) 
     assert f"`{head}` (#31); suites: none" in gh.writes("/issues")[0]["body"]
 
 
+@pytest.mark.spec("CI-FAIL-1")
 def test_full_failure_comments_on_the_open_failure_issue(kit: Path) -> None:
     open_issue = {"number": 8, "html_url": "https://github.com/octo/app/issues/8"}
     newer = {"number": 10, "html_url": "https://github.com/octo/app/issues/10"}
@@ -1216,6 +1253,7 @@ def junit_zip(*cases: tuple[str, str, bool]) -> bytes:
     return buffer.getvalue()
 
 
+@pytest.mark.spec("CI-FAIL-2", "CI-FAIL-3")
 def test_full_failure_lists_failing_tests_and_narrows_candidates_to_their_suites(
     kit: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1263,6 +1301,7 @@ def test_a_junit_report_with_a_dtd_is_refused() -> None:
     ("minutes", "wording"),
     [(None, "unless a local, obvious fix-forward is ready"), (30, "within 30 minutes of identification")],
 )
+@pytest.mark.spec("CI-FAIL-5")
 def test_the_revert_deadline_is_project_configurable(kit: Path, minutes: int | None, wording: str) -> None:
     gh, _, head = failure_gh(kit)
     assert full_failure(gh, config(revertAfterMinutes=minutes), head, 7, 1)["state"] == "created"
@@ -1271,6 +1310,7 @@ def test_the_revert_deadline_is_project_configurable(kit: Path, minutes: int | N
         config(revertAfterMinutes=0)
 
 
+@pytest.mark.spec("CI-FAIL-1")
 def test_full_failure_files_one_contract_per_newest_preview(kit: Path) -> None:
     """A failure since the same newest preview comments on its contract; a newer preview gets its own contract.
     A contract filed before the key existed is reused."""
@@ -1294,6 +1334,7 @@ def test_full_failure_before_any_preview_ranges_over_the_failed_commit(kit: Path
     assert f"`{parent}..{head}` (1 first-parent commits)" in body and "No preview exists yet" in body
 
 
+@pytest.mark.spec("CI-FAIL-4")
 def test_full_failure_reports_without_unreadable_evidence(kit: Path) -> None:
     gh, _, head = failure_gh(kit, tags=BlockedError("tags unreadable"), jobs=BlockedError("jobs unreadable"))
     result = full_failure(gh, config(), head, 7, 1)
@@ -1304,6 +1345,7 @@ def test_full_failure_reports_without_unreadable_evidence(kit: Path) -> None:
     assert "Failed jobs unavailable" in body and "range: unknown" in body
 
 
+@pytest.mark.spec("CI-FAIL-4")
 def test_full_failure_reports_when_candidates_cannot_be_read(kit: Path) -> None:
     gh, _, head = failure_gh(kit, tags=[preview("v0.1.0-preview.1", "d" * 40)])
     result = full_failure(gh, config(), head, 7, 1)
@@ -1320,6 +1362,7 @@ def test_full_failure_reports_when_candidates_cannot_be_read(kit: Path) -> None:
         {"run_attempt": 2},
     ],
 )
+@pytest.mark.spec("CI-FULL-4")
 def test_full_failure_ignores_other_conclusions_and_stale_attempts(kit: Path, override: dict[str, Any]) -> None:
     gh, _, head = failure_gh(kit)
     gh.routes[f"{RUNS}/7"] = {**gh.routes[f"{RUNS}/7"], **override}
@@ -1378,6 +1421,7 @@ def test_full_failure_files_no_contract_its_validation_would_refuse(
     assert gh.posted == []
 
 
+@pytest.mark.spec("CLI-TOOL-1")
 def test_full_failure_cli_that_cannot_file_fails_visibly(
     kit: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
@@ -1488,6 +1532,7 @@ def test_seeded_workflows_call_splice_only_through_existing_reusable_workflows_w
     assert seen == {path.name for path in REUSABLE.glob("splice-*.yml")}
 
 
+@pytest.mark.spec("WF-RUN-1")
 def test_every_reusable_job_runs_on_the_callers_runner() -> None:
     for path in REUSABLE.glob("splice-*.yml"):
         data = reusable(path.name)
@@ -1498,6 +1543,7 @@ def test_every_reusable_job_runs_on_the_callers_runner() -> None:
             ), path.name
 
 
+@pytest.mark.spec("WF-RUN-2")
 def test_reusable_workflows_run_splice_from_their_own_commit() -> None:
     commands = {
         "ci": {
@@ -1545,6 +1591,7 @@ def test_template_delivery_workflows_have_their_files_and_display_names() -> Non
     assert (TEMPLATE / pr_merge.path).is_file() and (TEMPLATE / preview_release.path).is_file()
 
 
+@pytest.mark.spec("CI-GATE-2", "WF-GATE-1", "WF-CALLER-2")
 def test_template_workflow_gate_depends_on_every_configured_job() -> None:
     text = (WORKFLOWS / "pr-merge.yml").read_text()
     data = json.loads(
@@ -1578,6 +1625,7 @@ def test_template_workflow_gate_depends_on_every_configured_job() -> None:
     assert "format('Exact CI {0}', inputs.ref)" in text
 
 
+@pytest.mark.spec("CI-GATE-5", "WF-CALLER-3", "WF-CALLER-4")
 def test_template_ci_is_a_draft_gated_pr_fast_gate_and_an_exact_commit_call() -> None:
     data = workflow("pr-merge.yml")
     assert data["name"] == "PR Merge"
@@ -1605,6 +1653,7 @@ def test_template_ci_is_a_draft_gated_pr_fast_gate_and_an_exact_commit_call() ->
     assert set(reusable("splice-scope.yml")["on"]["workflow_call"]["outputs"]) >= {"suites", "base", "candidate"}
 
 
+@pytest.mark.spec("CI-FULL-4", "WF-CALLER-5", "WF-CALLER-6")
 def test_template_full_ci_selects_validates_and_tags_only_untargeted_successes() -> None:
     data = workflow("preview-release.yml")
     assert data["name"] == "Preview Release"
@@ -1630,6 +1679,7 @@ def test_template_full_ci_selects_validates_and_tags_only_untargeted_successes()
     assert data["permissions"] == {"contents": "read", "actions": "read"}
 
 
+@pytest.mark.spec("WF-TAG-1")
 def test_template_tag_writing_steps_prefer_the_release_token() -> None:
     for name, job, target, inner in (
         ("preview-release.yml", "tag-preview", "splice-preview-tag.yml", "tag"),
@@ -1641,6 +1691,7 @@ def test_template_tag_writing_steps_prefer_the_release_token() -> None:
         assert "workflows" in (WORKFLOWS / name).read_text()
 
 
+@pytest.mark.spec("CI-FAIL-6", "WF-FAIL-1", "WF-CALLER-7")
 def test_template_failure_reporter_follows_failed_automatic_full_runs() -> None:
     data = workflow("preview-release-check.yml")
     assert data["on"]["workflow_run"] == {
@@ -1659,6 +1710,7 @@ def test_template_failure_reporter_follows_failed_automatic_full_runs() -> None:
     assert job["secrets"] == {"project_token": "${{ secrets.SPLICE_PROJECT_TOKEN }}"}
 
 
+@pytest.mark.spec("WF-BLESS-1")
 def test_template_bless_selects_then_blesses_a_preview() -> None:
     data = workflow("preview-release-bless.yml")
     inputs = data["on"]["workflow_dispatch"]["inputs"]

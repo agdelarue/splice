@@ -180,11 +180,13 @@ def test_each_kind_validates_with_its_required_criterion(kind: str) -> None:
         ("afk-fix", "| AC-1 | The bug is gone | hard: tests | output |", "regression test"),
     ],
 )
+@pytest.mark.spec("CONTRACT-KIND-2")
 def test_each_kind_needs_its_criterion(kind: str, criteria: str, reason: str) -> None:
     with pytest.raises(delivery.ContractError, match=re.escape(reason)):
         delivery.validate_contract(form(kind, criteria))
 
 
+@pytest.mark.spec("CONTRACT-FORM-3")
 def test_the_legacy_work_form_is_refused_but_still_parses() -> None:
     with pytest.raises(delivery.ContractError, match="contract form"):
         delivery.validate_contract(body(), BRANCH)
@@ -201,6 +203,7 @@ def test_the_legacy_work_form_is_refused_but_still_parses() -> None:
         ({"References": ""}, "Missing contract sections: References"),
     ],
 )
+@pytest.mark.spec("CONTRACT-FORM-1", "CONTRACT-FORM-2", "CONTRACT-FORM-5", "CONTRACT-KIND-1")
 def test_the_contract_form_refuses_malformed_sections(change: dict[str, str], reason: str) -> None:
     with pytest.raises(delivery.ContractError, match=re.escape(reason)):
         delivery.validate_contract(form(**change))
@@ -215,6 +218,7 @@ def test_the_contract_form_refuses_malformed_sections(change: dict[str, str], re
         (KIND_CRITERIA["afk-deliver"] + "\n" + KIND_CRITERIA["afk-deliver"], "Duplicate acceptance criterion"),
     ],
 )
+@pytest.mark.spec("CONTRACT-FORM-6", "GATE-JUDGE-1", "GATE-JUDGE-2")
 def test_acceptance_criteria_are_required_and_judged(criteria: str, reason: str) -> None:
     with pytest.raises(delivery.ContractError, match=re.escape(reason)):
         delivery.validate_contract(form("afk-deliver", criteria))
@@ -282,6 +286,7 @@ def test_configured_tiers_carry_model_effort_and_budget_range() -> None:
         {"tiers": {"low": {"model": "m", "budget": {"minimum": 9, "maximum": 5}}}},
     ],
 )
+@pytest.mark.spec("CONFIG-TIER-1")
 def test_malformed_execution_profiles_are_refused(profiles: object) -> None:
     with pytest.raises(ValueError, match="executionProfiles"):
         delivery.tiers(profiles)
@@ -561,6 +566,7 @@ def test_without_a_configured_branch_the_kit_default_applies() -> None:
 
 
 @pytest.mark.parametrize("evaluator", ["human: product owner", "human: tech lead", "human:@", "human: alice"])
+@pytest.mark.spec("GATE-JUDGE-2")
 def test_a_human_gate_names_a_github_account_not_a_role(evaluator: str) -> None:
     gates = GATE + f"\nAC-2 | required | {evaluator} | sample | explicit approval | comment link"
     with pytest.raises(delivery.ContractError, match="human: @login"):

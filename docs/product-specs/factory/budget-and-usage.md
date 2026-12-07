@@ -1,0 +1,391 @@
+---
+type: product-spec
+domain: factory
+summary: "How a delivery's AI-credit spend is read, accumulated and held to its Budget, how budget pauses are extended, and how usage is recorded, mirrored, exported and tied to execution profiles."
+implements: []
+depends_on: ["docs/product-specs/factory/contracts.md", "docs/product-specs/factory/human-gates.md"]
+---
+
+# Budget and usage
+
+Every contract declares a Tier and a Budget in AI credits ([Contracts and kinds](contracts.md#tier-and-budget)).
+SPLICE tracks a delivery's spend from the Lead's own Copilot session log, holds it to the Budget, and records what
+each delivery used so costs can be compared. Execution profiles add one thing: the model (and effort) each Tier
+runs on.
+
+## Spend tracking
+Status: implemented
+
+### BUDGET-SPEND-1: Tracked with or without execution profiles
+
+The Lead CLI SHALL track and enforce a contract's Budget whether or not the repository configures execution profiles.
+
+#### Scenario: no execution profiles
+
+Given a repository without execution profiles and a contract declaring `low, 120`,
+When the Lead's spend reaches 120 AI credits,
+Then its next `proof` refuses with `budget-reached`.
+
+### BUDGET-SPEND-2: Spend comes from the session log
+
+The Lead CLI SHALL read a Lead's spend from that Lead's own Copilot session log and, when the log or a credit record is unreadable, report the spend as null rather than estimate it.
+
+#### Scenario: unreadable log
+
+Given a Lead whose session log cannot be located,
+When the Lead runs `status`,
+Then the budget shows `spent` as null and `coverage` as partial, and no figure is inferred from tokens or time.
+
+### BUDGET-SPEND-3: Spend is cumulative per issue
+
+The Lead CLI SHALL count as an issue's spend the current session's credits plus, for each earlier Lead session on the issue, the most its recorded budget pauses and usage records show.
+
+#### Scenario: re-dispatched Lead
+
+Given an earlier Lead on issue 41 recorded a budget pause at 600 AI credits and was shelved,
+When a new Lead on issue 41 has spent 50 credits in its own session,
+Then its spend is 650 AI credits.
+
+### BUDGET-SPEND-4: Spend is visible in status
+
+WHEN a Lead runs `status` on a contract with a Budget, the Lead CLI SHALL show `spent`, `session_spent`, `earlier_spent`, the effective `budget` and the `coverage` of its session reading.
+
+#### Scenario: mid-delivery status
+
+Given a Lead that has spent 200 credits this session on an issue with 100 credits recorded earlier and a Budget of 600,
+When it runs `status`,
+Then the budget shows spent 300, session_spent 200, earlier_spent 100 and budget 600.
+
+### BUDGET-SPEND-5: The Budget stops progress
+
+IF an issue's spend reaches its effective Budget, THEN `proof`, `queue` and `complete` SHALL refuse with `budget-reached`, naming the budget pause command.
+
+#### Scenario: budget reached
+
+Given a Lead whose spend reaches its Budget before it is done,
+When it runs `proof`,
+Then proof refuses with `budget-reached` and names `pause --budget --completion PCT --remaining-credits N`.
+
+### BUDGET-SPEND-6: The Budget is the only resource limit
+
+The Lead CLI SHALL NOT refuse a delivery for elapsed time, token counts, model calls or any limit other than the effective Budget.
+
+#### Scenario: long delivery under Budget
+
+Given a Lead whose AI credits stay under its Budget after many hours and many tokens,
+When it records its next checkpoint,
+Then no time, token or call limit refuses it.
+
+## Budget pauses and extensions
+Status: implemented
+
+### BUDGET-PAUSE-1: The budget pause report
+
+WHEN a Lead runs `pause --budget --completion PCT --remaining-credits N`, the Lead CLI SHALL record the cumulative spend, this session's spend, the effective Budget, the estimated completion percentage and the estimated remaining credits, and move the issue to Needs input.
+
+#### Scenario: budget pause
+
+Given a Lead at 610 of 600 AI credits that estimates 80% done and 150 credits remaining,
+When it runs `pause --budget --completion 80 --remaining-credits 150` with a reason and the Assistant as next actor,
+Then the pause record carries spent 610, budget 600, completion 80 and remaining 150, and the issue is in Needs input.
+
+### BUDGET-PAUSE-2: No budget pause on unknown spend
+
+IF the contract declares no Budget or the session spend is unreadable, THEN `pause --budget` SHALL refuse with `budget-unavailable`.
+
+#### Scenario: unreadable spend
+
+Given a Lead whose session log is unreadable,
+When it runs `pause --budget`,
+Then the command refuses with `budget-unavailable`, and no spend is estimated.
+
+### BUDGET-PAUSE-3: Someone with authority decides
+
+WHEN a Lead pauses for budget, the Factory Assistant skill SHALL instruct the Assistant to decide whether to extend the Budget or stop the work only within a delegation covering budgets, and otherwise to bring the Lead's report to the human and ask which.
+
+#### Scenario: shipped instructions
+
+Given the shipped Factory Assistant skill,
+When its rule for a Lead paused for budget is read,
+Then it says to decide within a delegation covering budgets and otherwise to bring the report to the human and ask which.
+
+#### Scenario: supervised pause
+
+Given a budget pause and no delegation covering budgets,
+When the Assistant receives the report,
+Then it shows the human the spend, estimated completion and remaining credits and asks whether to extend or stop.
+
+#### Scenario: delegated extension
+
+Given the human wrote "extend budgets up to 50%" and a pause needing 30% more,
+When the Assistant receives the report,
+Then it extends the Budget citing that delegation and tells the human in its next reply.
+
+### BUDGET-PAUSE-4: Resume needs an extension
+
+IF a Lead resumes a budget pause without an amended Budget or an approved extension in its answer, THEN `resume` SHALL refuse with `budget-reached`.
+
+#### Scenario: plain answer
+
+Given a budget pause answered with "keep going" and no budget extension,
+When the Lead runs `resume --answer FILE`,
+Then resume refuses with `budget-reached`.
+
+### BUDGET-PAUSE-5: A valid extension
+
+IF a budget extension in an answer lacks a positive whole limit above the recorded spend, an authority of `human` or `delegated-assistant`, or the delegation link a `delegated-assistant` authority needs, THEN `resume` SHALL refuse it with `invalid-budget`.
+
+#### Scenario: limit below spend
+
+Given a budget pause at 610 credits,
+When the Lead resumes with an extension whose limit is 600,
+Then resume refuses with `invalid-budget`, stating that the limit must exceed 610.
+
+#### Scenario: delegated without a link
+
+Given an extension with authority `delegated-assistant` and no delegation,
+When the Lead resumes with it,
+Then resume refuses with `invalid-budget`.
+
+### BUDGET-PAUSE-6: The extension sets the effective Budget
+
+WHEN a Lead resumes a budget pause with an approved extension, the Lead CLI SHALL use its limit as the effective Budget for that contract revision, so that the `budget-reached` refusal returns once spend reaches the new limit.
+
+#### Scenario: extended then reached again
+
+Given a pause at 610 credits resumed with an extension to 900,
+When the Lead's spend reaches 900,
+Then its next `proof` refuses with `budget-reached` at 900.
+
+#### Scenario: amended contract
+
+Given an extension to 900 followed by an approved amendment declaring `medium, 1000`,
+When the Lead resumes on the amended revision,
+Then the effective Budget is 1000.
+
+## Usage records
+Status: implemented
+
+At closure each Lead records one usage record on its issue: schema, issue, contract revision, tier, effective
+budget, model, effort, credits per model, total credits, model calls, input, cached-input and output tokens, active
+minutes, elapsed minutes, rework cycles, budget pauses and coverage.
+
+### BUDGET-USAGE-1: Every closure records usage
+
+WHEN a Lead runs `close`, the Lead CLI SHALL record one usage record for its acceptance, after the learnings and before the completion report.
+
+#### Scenario: completion usage
+
+Given a delivery merged to the default branch,
+When its Lead runs `close --learnings FILE --report FILE`,
+Then the issue carries learnings, then a usage record with every usage field, then the completion report.
+
+### BUDGET-USAGE-2: Observed model, not declared model
+
+The usage record SHALL name the model and effort observed in the Lead's session log, not those the contract's Tier declares.
+
+#### Scenario: model changed during the session
+
+Given a Lead whose session log shows a model change away from the Tier's model,
+When its usage record is computed,
+Then the record names the model from the session log.
+
+### BUDGET-USAGE-3: Separate token counters
+
+The usage record SHALL keep input, cached-input and output tokens as separate counts.
+
+#### Scenario: cached input
+
+Given a session whose calls report cached-input tokens,
+When its usage record is computed,
+Then cached-input tokens appear only in their own count.
+
+### BUDGET-USAGE-4: Missing usage stays missing
+
+IF any usage source is unreadable, including a call without a complete AI-credit record or a sub-agent without usage records, THEN the usage record SHALL leave the affected fields null and set `coverage` to `partial`, never deriving credits from tokens.
+
+#### Scenario: unreadable sub-agent usage
+
+Given sub-agent calls absent from the Lead's session log,
+When the usage record is computed,
+Then `coverage` is `partial` and the total credits are null rather than estimated.
+
+#### Scenario: call without a credit record
+
+Given a call with token counts but no complete AI-credit record,
+When the usage record is computed,
+Then no credit value is derived from its tokens.
+
+### BUDGET-USAGE-5: One record across rework
+
+WHEN a Lead closes a delivery that was released back to Running for rework, the usage record SHALL cover the first cut and every rework round of that Lead, counting the releases as `rework_cycles` and the budget pauses as `budget_pauses`.
+
+#### Scenario: completion after one rework round
+
+Given a delivery released back to Running once before it merged,
+When its Lead closes,
+Then the issue carries one usage record with `rework_cycles` 1 and the credits of both rounds.
+
+### BUDGET-USAGE-6: Usage on the Project
+
+WHEN a usage record is recorded, the Lead CLI SHALL mirror its tier, model, effort, budget, credits used, active minutes, elapsed minutes and coverage to that issue's own Project fields Tier, Model, Effort, Budget, AI credits used, Agent-min, Elapsed min and Resource coverage.
+
+#### Scenario: board mirror
+
+Given a recorded usage record,
+When the issue's Project item is read,
+Then its usage fields equal the record's values.
+
+#### Scenario: parent of completed children
+
+Given a parent issue with no usage record and two children with usage records,
+When the parent's Project item is read,
+Then its usage fields are blank.
+
+### BUDGET-USAGE-7: A missing field never blocks closure
+
+IF the Project lacks a usage field or has one of another type or without the needed options, THEN `close` SHALL skip that field, report it in `skipped_project_fields`, and still record the closure.
+
+#### Scenario: field deleted
+
+Given a Project whose Agent-min field was deleted,
+When a Lead runs `close`,
+Then the closure is recorded, the other fields are mirrored and the result lists Agent-min as skipped.
+
+### BUDGET-USAGE-8: Unmirrorable fields shown before closure
+
+WHEN a Lead runs `status` before `close` and a usage field cannot be mirrored, `status` SHALL list the problem fields under `close.usage_fields` with the setup command that creates missing ones.
+
+#### Scenario: mistyped field
+
+Given a Project whose Budget field is text instead of a number,
+When the Lead runs `status` before closing,
+Then `close.usage_fields` names Budget and its type.
+
+### BUDGET-USAGE-9: A closure includes its usage
+
+IF a Lead's completion report marks its closure as recording usage but no usage record exists for that acceptance, THEN the Lead's `status` SHALL keep offering `close` instead of the `DONE` rename.
+
+#### Scenario: usage record missing
+
+Given a completion report carrying the usage marker and no usage record for that acceptance,
+When the Lead runs `status`,
+Then it offers `close` again, which records the missing usage record and reuses what is recorded.
+
+#### Scenario: closure from before usage records
+
+Given a completion report recorded before closures recorded usage, without the usage marker,
+When the Lead runs `status`,
+Then the closure counts as complete without a usage record and the `DONE` rename is offered.
+
+### BUDGET-USAGE-10: The Project gets its usage fields
+
+WHEN `github-setup project --apply` runs, the system SHALL create each missing usage field with its type and options (Tier offering the configured tiers, else low, medium and high, and Resource coverage offering Complete and Partial), and only report an existing field of another type or lacking options.
+
+#### Scenario: existing project
+
+Given a Project with a text field named Budget,
+When `github-setup project --apply` runs,
+Then it creates the other missing usage fields and reports Budget as mistyped without changing it.
+
+## Usage export
+Status: implemented
+
+### BUDGET-EXPORT-1: Every usage record as CSV
+
+WHEN the Factory Assistant runs `splice.py usage`, the system SHALL print one CSV header and one row per usage record on every issue of the repository, open or closed, with one column per usage field, reading the repository's issue comments in one paginated read and writing nothing to GitHub.
+
+#### Scenario: export
+
+Given three issues with usage records,
+When the Assistant runs `splice.py usage`,
+Then the output has a header and three rows with identical columns.
+
+#### Scenario: since a date
+
+Given usage records from October and November,
+When the Assistant runs `splice.py usage --since 2026-11-01`,
+Then only the November records are rows.
+
+### BUDGET-EXPORT-2: Only trusted records count
+
+The usage export SHALL include only usage records written by the repository's trusted authors.
+
+#### Scenario: forged record
+
+Given a usage-shaped comment posted by an account outside `delivery.trustedAuthors`,
+When the Assistant exports usage,
+Then that comment is not a row.
+
+## Execution profiles
+Status: implemented
+
+Execution profiles map each Tier to a model and an optional effort. They change nothing about Tier and Budget.
+
+### BUDGET-PROFILE-1: Installing execution profiles
+
+WHEN install runs with `--execution-profiles low=MODEL,medium=MODEL,high=MODEL`, install SHALL write an `executionProfiles` block mapping each of the three tiers to its model, with high effort for `high` and the default budget ranges, refusing a value that does not name a model for exactly those three tiers.
+
+#### Scenario: three models
+
+Given the human chose a model for each tier,
+When the Assistant runs install with those models,
+Then the configuration maps low, medium and high to them, with `high` at high effort.
+
+#### Scenario: a tier missing
+
+Given `--execution-profiles low=A,medium=B`,
+When install runs,
+Then it refuses, stating that it needs a model for high.
+
+### BUDGET-PROFILE-2: Dispatch names the model
+
+WHERE execution profiles are configured, `dispatch` SHALL print the model and effort of the contract's Tier for the Assistant to create the Lead with, and refuse with `model-mismatch` before reserving the issue when that Tier has no model.
+
+#### Scenario: dispatch model
+
+Given an approved contract declaring Tier medium with medium mapped to a model,
+When the Assistant dispatches it,
+Then the result names that model, and the Assistant creates the Lead's chat on it.
+
+### BUDGET-PROFILE-3: The Lead runs on its Tier's model
+
+WHERE execution profiles are configured, `start` SHALL refuse with `model-mismatch` when the Lead's session model differs from or cannot be read against the Tier's model, or its effort differs from the Tier's effort.
+
+#### Scenario: wrong model
+
+Given a contract declaring Tier high,
+When a Lead whose session runs the medium model runs `start`,
+Then start refuses with `model-mismatch`, naming both models.
+
+#### Scenario: no profiles
+
+Given a repository without execution profiles,
+When a Lead on any model runs `start`,
+Then no model check refuses it.
+
+### BUDGET-PROFILE-4: Profiles recommended
+
+WHERE execution profiles are not configured, doctor SHALL print a recommendation to enable them, stating that Tier and Budget still apply.
+
+#### Scenario: profiles off
+
+Given a repository without `executionProfiles`,
+When doctor runs,
+Then its output includes the execution-profiles recommendation with `enabled` false.
+
+### BUDGET-PROFILE-5: The human owns the model mapping
+
+The Factory Assistant skill SHALL instruct the Assistant never to change the Tier-to-model mapping without the human's decision.
+
+#### Scenario: shipped instructions
+
+Given the shipped Factory Assistant skill,
+When its Tier and Budget rules are read,
+Then they say never to change the Tier-to-model mapping (`executionProfiles`) without the human.
+
+#### Scenario: cheaper model suggested
+
+Given usage records showing medium deliveries overrun,
+When the Assistant thinks another model would suit the medium tier,
+Then it proposes the change to the human and edits nothing until they decide.

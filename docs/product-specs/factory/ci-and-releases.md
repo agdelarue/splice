@@ -1,0 +1,295 @@
+---
+type: product-spec
+domain: factory
+summary: "The PR fast gate, the single CI lane, full runs and previews, blessed releases, full-run failure contracts and the runners SPLICE's workflows use."
+implements: []
+depends_on: ["docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/lifecycle.md"]
+---
+
+# CI and releases
+
+SPLICE uses ordinary GitHub Actions. The repository's workflows are thin: their SPLICE jobs call SPLICE's reusable
+workflows at the tag the repository pins, beside the project's own jobs. Two kinds of validation never wait for each
+other: the PR fast gate decides whether one pull request may merge, and the full run decides whether a default-branch
+commit becomes a preview that can be released. Which suites run where is the [Test plan](test-plan.md).
+
+## PR fast gate
+Status: implemented
+
+### CI-GATE-1: Scope classifies the whole diff
+
+WHEN the fast gate runs on a pull request to the default branch, the scope job SHALL map every changed path, both sides of renames included, to an area and output the selected suites that run at the `pr` stage, never a full-only suite.
+
+#### Scenario: web change
+
+Given a pull request changing only files of an area that selects the `lint` and `unit` suites, and a suite `scale` that runs only in full runs,
+When the scope job runs,
+Then its `suites` output is `lint` and `unit` and does not include `scale`.
+
+### CI-GATE-2: One stable required check
+
+The system SHALL decide whether a pull request may merge by one check, `gate / CI gate`, which `splice.py github-setup ruleset` makes the default branch's only required check.
+
+#### Scenario: suites come and go
+
+Given two pull requests that select different suites,
+When each one's fast gate completes,
+Then each reports the same `gate / CI gate` check and the ruleset requires no other.
+
+### CI-GATE-3: Gate requires every selected job
+
+IF the scope job or any job of a selected suite failed, was cancelled, is missing, or was skipped without the test plan allowing it, THEN the gate SHALL fail.
+
+#### Scenario: selected job cancelled
+
+Given a pull request selecting the `unit` suite whose job was cancelled,
+When the gate runs,
+Then `gate / CI gate` fails naming that job.
+
+### CI-GATE-4: Unwired jobs block
+
+IF a job the test plan names is missing from the gate's `needs`, THEN the gate SHALL fail naming the job.
+
+#### Scenario: new suite not wired
+
+Given a suite whose job was added to the workflow but not to the gate's `needs`,
+When the gate runs,
+Then it fails naming that job.
+
+### CI-GATE-5: Drafts start no runners
+
+WHILE a pull request is a draft, the fast gate SHALL skip its scope and gate jobs so that no dependent job allocates a runner.
+
+#### Scenario: waiting queued PR
+
+Given a queued pull request waiting as a draft,
+When it is pushed,
+Then the scope, suite and gate jobs all skip.
+
+## Single CI lane
+Status: implemented
+
+Leads build and prove in parallel; only the final check is serialized, so each green run proves what will actually
+merge. The lane is code inside every mutating lifecycle command, never a workflow or an agent procedure.
+
+### CI-LANE-1: One pull request in CI
+
+The system SHALL let only one open pull request to the default branch run CI at a time, cancelling the run of any non-draft pull request without the CI slot and returning it to draft.
+
+#### Scenario: hand-readied pull request
+
+Given one pull request holding the slot and another marked ready by hand,
+When the next queue step runs,
+Then the second one's run is cancelled and it is a draft again.
+
+### CI-LANE-2: Only proven work enters
+
+IF a pull request carries no current-head stamp written by `queue`, THEN the queue step SHALL leave it unpromoted and remove a hand-added `queued-for-ci` label.
+
+#### Scenario: label added by hand
+
+Given a draft pull request whose `queued-for-ci` label was added by hand,
+When the next queue step runs,
+Then the label is removed and the pull request is not promoted.
+
+### CI-LANE-3: Fair order
+
+WHEN the slot is free, the queue step SHALL promote fixes for an open full-run failure first, then the oldest first-opened queued pull request.
+
+#### Scenario: failure fix jumps the line
+
+Given two queued pull requests, the newer one closing the open `ci-full-failure` contract,
+When the slot frees,
+Then the newer one is promoted first.
+
+### CI-LANE-4: Promotion and merge
+
+WHEN the queue step promotes a pull request, it SHALL merge the current default branch into it, mark it ready to start the fast gate and, once the gate is green on the exact head and premerge checks the head, base, contract revision and run subject, merge it and move the issue to Completed.
+
+#### Scenario: green run
+
+Given a promoted pull request whose gate passed on its current head,
+When the next queue step runs,
+Then the pull request is merged, its issue is closed and Completed, and the next pull request is promoted.
+
+### CI-LANE-5: Release on failure
+
+IF the promoted pull request's run is red or cancelled, the default branch merge conflicts, premerge refuses or a pause is requested, THEN the queue step SHALL return it to draft, move its issue back to Running with the evidence and promote the next pull request in the same step.
+
+#### Scenario: red run
+
+Given a promoted pull request whose gate failed,
+When the next queue step runs,
+Then its issue is Running with the failing run as evidence and the slot goes to the next pull request.
+
+### CI-LANE-6: Freeze on a broken default branch
+
+WHILE a `ci-full-failure` contract is open and the two most recent completed full runs failed, the latest after the contract was filed, the queue step SHALL promote only pull requests that fix that failure.
+
+#### Scenario: ordinary work waits
+
+Given an open failure contract and two consecutive failed full runs,
+When an ordinary queued pull request is next in line,
+Then it is not promoted while a pull request closing the failure contract is.
+
+### CI-LANE-7: Runner outages are not failures
+
+IF the slot holder's run was cancelled before any runner claimed its jobs and every registered self-hosted runner for those labels is offline, THEN the queue step SHALL keep the slot, rerun the same run, record the outage once per attempt on one `ci-runner-failure` notification issue, and report `ci-host-offline` in `status` and `watch`.
+
+#### Scenario: runner host down
+
+Given a pull request in CI whose only self-hosted runner went offline before its jobs started,
+When the next queue step runs,
+Then the pull request keeps the slot, its run is requeued and the Lead is not asked for rework.
+
+### CI-LANE-8: The lane never waits on a Lead
+
+WHEN any role runs a mutating lifecycle command, the system SHALL first run one queue step, so that merging, releasing and promoting advance without the Lead that owns the pull request.
+
+#### Scenario: Lead idle
+
+Given a pull request whose gate turned green while its Lead's chat is idle,
+When the Assistant runs `approve` on another issue,
+Then that pull request is merged in the same command's queue step.
+
+## Full runs and previews
+Status: implemented
+
+### CI-FULL-1: One validation per head and interval
+
+WHEN a push to the default branch or the hourly tick starts a full run, the full-run selection SHALL validate the default-branch head unless it is no longer the head, a full run already tested it, or the last full run started less than `ci.fullRunIntervalHours` ago, in which case the run cancels itself with a warning naming the reason.
+
+#### Scenario: second push within the interval
+
+Given a full run that started one hour ago with a four-hour interval,
+When another push lands on the default branch,
+Then the new run cancels itself naming the earlier run, and a later push or tick picks the head up.
+
+### CI-FULL-2: Every full suite
+
+WHEN a full run validates a commit, the system SHALL run every suite with a `full` stage on that exact commit, full-only suites included.
+
+#### Scenario: full-only suite
+
+Given a suite that runs only in full runs,
+When the default-branch head gets a full run,
+Then that suite's jobs run and the full run's gate requires them.
+
+### CI-FULL-3: Green full runs tag previews
+
+WHEN an untargeted full run's gate passes, the system SHALL tag the exact validated commit `v<next>-preview.<n>`, once per commit.
+
+#### Scenario: green head
+
+Given the latest release `v1.3.0` blessed with the default bump, no `v1.4.0` preview yet and a green untargeted full run,
+When the run finishes,
+Then the commit is tagged `v1.4.0-preview.1`.
+
+### CI-FULL-4: Targeted and cancelled runs tag nothing
+
+IF a full run was dispatched by hand with a suite subset, or was cancelled, THEN the system SHALL neither tag a preview from it nor report a cancelled run as a failure.
+
+#### Scenario: targeted run
+
+Given a manual full run limited to one suite,
+When it passes,
+Then the run is named `Targeted CI` and no preview tag is created.
+
+## Releases
+Status: implemented
+
+### CI-BLESS-1: Only a qualifying preview is released
+
+IF the preview named to Preview Release Bless was not produced by an untargeted full run whose gate and every validation job succeeded, THEN bless SHALL refuse, naming the newest preview that qualifies.
+
+#### Scenario: preview from a partial run
+
+Given a preview whose full run did not pass every suite,
+When the human runs the bless workflow on it,
+Then it refuses and names the newest qualifying preview, or says none qualifies yet.
+
+### CI-BLESS-2: Bless runs no tests and moves no tag
+
+WHEN bless releases a qualifying preview, it SHALL tag its exact commit `vX.Y.Z` and publish a GitHub Release with generated notes, without running tests and without moving an existing tag.
+
+#### Scenario: blessing a preview
+
+Given a qualifying preview `v1.4.0-preview.3`,
+When the human runs bless with bump `minor`,
+Then the same commit is tagged `v1.4.0` and a GitHub Release `v1.4.0` exists.
+
+## Full-run failures
+Status: implemented
+
+### CI-FAIL-1: One failure contract per newest preview
+
+WHEN an automatic full run fails, the full-failure reporter SHALL file one `ci-full-failure` `afk-fix` contract for the newest preview tag, or comment on the open one filed since that same preview.
+
+#### Scenario: second failure
+
+Given an open failure contract filed since preview `v1.4.0-preview.2`,
+When another full run fails before a newer preview exists,
+Then the reporter comments on that contract and files no new one.
+
+### CI-FAIL-2: Failing tests of the failed jobs
+
+WHERE suites name their JUnit artifacts, the failure contract SHALL list each failing or erroring test from the artifacts of the jobs that failed in that attempt, with its suite and job.
+
+#### Scenario: one failed shard
+
+Given a full run where one of two jobs uploading JUnit reports failed,
+When the reporter files the contract,
+Then it lists the failing tests of that job only, each with the job's name.
+
+### CI-FAIL-3: Narrowed candidate commits
+
+WHEN the failure contract lists failing tests, it SHALL keep only the candidate commits since the newest preview whose diffs select a failing suite or touch a failing test's file.
+
+#### Scenario: unrelated commit
+
+Given a range with one commit touching documentation only and one touching the failing suite's area,
+When the reporter files the contract,
+Then only the second commit is listed as a candidate.
+
+### CI-FAIL-4: Unreadable evidence is named
+
+IF a test report, the failed jobs, the newest preview or the candidate range cannot be read, THEN the reporter SHALL still file the contract and name the unavailable evidence in it.
+
+#### Scenario: expired artifact
+
+Given a failed full run whose test artifact expired,
+When the reporter files the contract,
+Then the contract says the failing tests are unavailable and why.
+
+### CI-FAIL-5: Revert rule
+
+The failure contract SHALL state the project's revert rule: with `ci.revertAfterMinutes`, revert the identified culprit when no fix-forward merged within that many minutes of identification; without it, revert the culprit once identified unless a local, obvious fix-forward is ready.
+
+#### Scenario: no deadline configured
+
+Given a repository without `ci.revertAfterMinutes`,
+When the reporter files a failure contract,
+Then its revert rule says to revert once identified unless a local, obvious fix-forward is ready.
+
+### CI-FAIL-6: Reporter approval
+
+WHERE the `SPLICE_PROJECT_TOKEN` secret holds a token of a trusted author, WHEN the reporter files a failure contract, the reporter SHALL put it on the delivery Project and approve it to Ready with authority `full-failure-reporter`.
+
+#### Scenario: no project token
+
+Given a repository without `SPLICE_PROJECT_TOKEN`,
+When the reporter files a failure contract,
+Then the contract stays Not ready for the Factory Assistant to approve on pickup.
+
+## Runners
+Status: implemented
+
+### CI-RUN-1: One runner setting for every SPLICE job
+
+The system SHALL pass `ci.runsOn`, a runner label or a list of labels defaulting to `ubuntu-latest`, as the `runs-on` input of every SPLICE reusable workflow call the repository's workflows make.
+
+#### Scenario: self-hosted runners
+
+Given `ci.runsOn` set to `["self-hosted", "linux"]`,
+When setup renders the thin workflows,
+Then every SPLICE call passes that list and its jobs run on those runners.

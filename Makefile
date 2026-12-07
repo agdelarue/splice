@@ -1,6 +1,6 @@
-.PHONY: check lint test format deck-diagrams deck
+.PHONY: check lint test specs format deck-diagrams deck
 
-check: lint test
+check: lint test specs
 
 lint:
 	uv run --with ruff ruff check .
@@ -12,6 +12,11 @@ format:
 
 test:
 	uv run --with pytest --with pyyaml pytest
+
+# SPLICE's own spec check, run from this checkout's code (never handed over to a pinned release), so a change to the
+# check itself proves itself.
+specs:
+	PYTHONPATH=skills/splice-cli/scripts python3 -c 'import sys; from delivery import specs; sys.exit(specs.main(sys.argv[1:]))'
 
 # Re-render deck diagrams (deck/diagrams/*.mmd -> .svg); needs Node.js for npx.
 deck-diagrams:

@@ -31,6 +31,7 @@ from delivery_world import ASSISTANT_LINK, RESULTS, World, make_world
 pytest_plugins = ["delivery_fixtures"]
 
 
+@pytest.mark.spec("CONFIG-DELIVERY-1", "CONFIG-DELIVERY-2")
 def test_settings_map_every_configured_fact() -> None:
     config = sample_config()
     config["labels"] = dict(
@@ -89,6 +90,7 @@ def test_settings_need_an_exact_owner_and_name(repository: str) -> None:
         {"id": "PVT_project", "statusField": {"id": "F", "options": {"Ready": "o"}}},
     ],
 )
+@pytest.mark.spec("CONFIG-DELIVERY-3")
 def test_missing_or_incomplete_project_is_unavailable_naming_the_setup_step(project: dict[str, Any] | None) -> None:
     settings = Settings.from_config(sample_config(project=project), REPOSITORY)
     with pytest.raises(UnavailableError, match="project step"):
@@ -430,6 +432,7 @@ def run_cli(cwd: Path, script: str, *argv: str) -> tuple[int, dict[str, Any]]:
     return completed.returncode, json.loads(completed.stdout)
 
 
+@pytest.mark.spec("CONFIG-FILE-3")
 def test_cli_in_a_checkout_without_the_kit_is_unavailable(repo: Path) -> None:
     code, value = run_cli(repo, "assistant.py", "--issue", "7", "status")
     assert code == 3 and value["refusal"]["code"] == "state-unavailable"

@@ -121,6 +121,8 @@ def spy(monkeypatch: pytest.MonkeyPatch, ctx: lifecycle.Context, function: str, 
 
 
 @pytest.mark.parametrize(("command", "function", "argv"), LEAD_COMMANDS)
+@pytest.mark.spec("CI-LANE-8")
+@pytest.mark.spec("CLI-RESULT-4")
 def test_every_mutating_lead_command_runs_exactly_one_queue_step_before_its_action(
     world: World,
     monkeypatch: pytest.MonkeyPatch,
@@ -159,6 +161,8 @@ def test_proof_refusal_names_expected_json_file_input(
 
 
 @pytest.mark.parametrize(("command", "function", "argv"), ASSISTANT_COMMANDS)
+@pytest.mark.spec("CI-LANE-8")
+@pytest.mark.spec("CLI-RESULT-4")
 def test_every_mutating_assistant_command_runs_exactly_one_queue_step_before_its_action(
     world: World,
     monkeypatch: pytest.MonkeyPatch,
@@ -179,6 +183,7 @@ def test_every_mutating_assistant_command_runs_exactly_one_queue_step_before_its
 
 
 @pytest.mark.parametrize("role", ["lead", "assistant", "status.py"])
+@pytest.mark.spec("CLI-RESULT-5")
 def test_status_never_runs_a_queue_step_or_writes(
     world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], role: str
 ) -> None:
@@ -243,6 +248,7 @@ def test_real_commands_step_first_and_status_never_advances(world: World) -> Non
     assert paused["pending"] == "release-then-pause" and lane(world, second) == "Merging"
 
 
+@pytest.mark.spec("CLI-CONTEXT-2", "LIFE-START-4")
 def test_a_refused_role_context_runs_no_queue_step(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     lead = world.lead()
     world.objects.config[f"branch.{lead.repo.current_branch}.{BINDING_KEY}"] = ["999"]
@@ -251,6 +257,7 @@ def test_a_refused_role_context_runs_no_queue_step(world: World, monkeypatch: py
     assert value["refusal"]["code"] == "wrong-context" and "queue_step" not in value
 
 
+@pytest.mark.spec("QUEUE-STEP-2")
 def test_a_refused_queue_step_is_reported_and_never_blocks_the_action(world: World) -> None:
     lead = world.lead()
     world.gh.login = "someone-else"
@@ -259,6 +266,7 @@ def test_a_refused_queue_step_is_reported_and_never_blocks_the_action(world: Wor
     assert value["queue_step"]["refusal"]["code"] == "wrong-context"
 
 
+@pytest.mark.spec("CLI-RESULT-4")
 def test_an_unavailable_queue_step_is_reported_and_never_blocks_the_action(world: World) -> None:
     (lead,) = queued(world, 1)
     world.gh.unavailable_reads.add("lanes")
@@ -274,6 +282,7 @@ def test_an_unavailable_queue_step_is_reported_and_never_blocks_the_action(world
 # AC-2: watch ------------------------------------------------------------------------------------------------------
 
 
+@pytest.mark.spec("QUEUE-WATCH-1")
 def test_watch_advances_its_pr_until_merged(world: World) -> None:
     lead = world.lead()
     lead.commit(src__watched_py="w\n")
@@ -303,6 +312,7 @@ def test_watch_behind_another_pr_advances_the_holder_first(world: World) -> None
     assert merged == [first.pr, second.pr]
 
 
+@pytest.mark.spec("QUEUE-WATCH-1")
 def test_watch_waits_on_the_holders_run_with_bounded_polls(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     polls: list[int] = []
     step_polls: list[int] = []
@@ -333,6 +343,7 @@ def test_watch_refuses_outside_merging(world: World) -> None:
     assert lead.cli("watch")["refusal"]["code"] == "illegal-transition"
 
 
+@pytest.mark.spec("QUEUE-WATCH-1")
 def test_watch_stops_after_repeated_failed_steps(world: World) -> None:
     (lead,) = queued(world, 1)
     world.gh.unavailable_reads.add("viewer")
@@ -348,6 +359,7 @@ def test_watch_stops_at_once_when_the_step_is_refused(world: World) -> None:
     assert done["refusal"]["code"] == "wrong-context" and done["queue_steps"] == 1
 
 
+@pytest.mark.spec("QUEUE-WATCH-1", "QUEUE-FREEZE-2")
 def test_watch_returns_when_a_merge_freeze_holds_its_pr(world: World) -> None:
     (lead,) = queued(world, 1)
     world.gh.frozen = Freeze(999, "2026-11-09T00:00:00Z")
@@ -358,6 +370,7 @@ def test_watch_returns_when_a_merge_freeze_holds_its_pr(world: World) -> None:
 # AC-3: Q2/Q3 progress through any role's command, and adoption ---------------------------------------------------
 
 
+@pytest.mark.spec("CI-LANE-8")
 def test_any_role_command_advances_the_queue_while_the_failed_lead_is_offline(world: World) -> None:
     first, second = queued(world)
     other = world.issue()
@@ -409,6 +422,7 @@ def holder(lock_dir: Path, log: Path, seconds: float) -> subprocess.Popen[str]:
     )
 
 
+@pytest.mark.spec("QUEUE-STEP-1")
 def test_the_host_lock_serializes_contending_processes(tmp_path: Path) -> None:
     log = tmp_path / "log"
     children = [holder(tmp_path, log, 0.2) for _ in range(4)]
@@ -423,6 +437,7 @@ def test_the_host_lock_serializes_contending_processes(tmp_path: Path) -> None:
     assert all(earlier[1] <= later[0] for earlier, later in zip(spans, spans[1:], strict=False))
 
 
+@pytest.mark.spec("QUEUE-STEP-1")
 def test_the_os_releases_the_lock_of_a_killed_holder(tmp_path: Path) -> None:
     child = holder(tmp_path, tmp_path / "log", CHILD_SECONDS)
     assert child.stdout is not None and child.stdout.readline().strip() == "held"

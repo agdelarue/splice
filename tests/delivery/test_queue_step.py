@@ -53,6 +53,7 @@ def last_release(world: World, lead: Lead) -> dict[str, Any]:
 # Q1. One at a time ----------------------------------------------------------------------------------------------
 
 
+@pytest.mark.spec("CI-LANE-1")
 def test_q1_concurrent_arrivals_and_duplicate_steps_promote_one(world: World) -> None:
     first, second, third = queued(world, 3)
     for _ in range(3):
@@ -65,6 +66,7 @@ def test_q1_concurrent_arrivals_and_duplicate_steps_promote_one(world: World) ->
     assert in_ci(world) == {second.pr}
 
 
+@pytest.mark.spec("CI-LANE-1", "QUEUE-SLOT-3")
 def test_q1_manual_ready_and_push_events_get_no_ci_and_are_drafted(world: World) -> None:
     first, second = queued(world)
     world.step()
@@ -76,6 +78,7 @@ def test_q1_manual_ready_and_push_events_get_no_ci_and_are_drafted(world: World)
     assert lane(world, second) == "Running" and last_release(world, second)["refusal"]["code"] == "stamp-invalid"
 
 
+@pytest.mark.spec("QUEUE-RELEASE-1")
 def test_q1_cancellation_lag_holds_the_slot_until_terminal(world: World) -> None:
     first, second = queued(world)
     world.step()
@@ -91,6 +94,7 @@ def test_q1_cancellation_lag_holds_the_slot_until_terminal(world: World) -> None
     assert in_ci(world) == {second.pr} and lane(world, first) == "Needs input"
 
 
+@pytest.mark.spec("QUEUE-SLOT-1")
 def test_q1_conflicting_reservations_are_revoked_then_the_oldest_promoted(world: World) -> None:
     first, second = queued(world)
     world.step()
@@ -111,6 +115,7 @@ def test_q1_conflicting_reservations_are_revoked_then_the_oldest_promoted(world:
 # Q2. Never waits on a Lead ----------------------------------------------------------------------------------------
 
 
+@pytest.mark.spec("CI-LANE-5", "QUEUE-ORDER-3")
 def test_q2_failed_and_paused_first_pr_never_blocks_the_second(world: World) -> None:
     first, second = queued(world)
     world.step()
@@ -135,6 +140,7 @@ def test_q2_failed_and_paused_first_pr_never_blocks_the_second(world: World) -> 
         ("success", "missing", "Running"),
     ],
 )
+@pytest.mark.spec("CI-LANE-4", "CI-LANE-5", "QUEUE-SETTLE-2", "QUEUE-MERGE-1")
 def test_q3_every_terminal_ci_conclusion_merges_or_releases_then_promotes_next(
     world: World, conclusion: str, gate: str | None, outcome: str
 ) -> None:
@@ -151,6 +157,7 @@ def test_q3_every_terminal_ci_conclusion_merges_or_releases_then_promotes_next(
         assert QUEUE_LABEL not in world.gh.pulls[first.pr].labels and world.gh.pulls[first.pr].draft
 
 
+@pytest.mark.spec("CI-LANE-5", "QUEUE-PREMERGE-1")
 def test_q3_premerge_revision_refusal_releases_and_promotes_next(world: World) -> None:
     first, second = queued(world)
     world.step()
@@ -163,6 +170,7 @@ def test_q3_premerge_revision_refusal_releases_and_promotes_next(world: World) -
     assert in_ci(world) == {second.pr}
 
 
+@pytest.mark.spec("CI-LANE-4", "CI-LANE-5", "QUEUE-PROMOTE-1")
 def test_q3_promotion_conflict_releases_and_promotes_the_next_candidate(world: World) -> None:
     first, second = queued(world)
     world.gh.advance_main(**{f"src__f{first.issue}_py": "conflicting main edit\n"})
@@ -221,6 +229,7 @@ def test_q3_q6_crash_after_every_step_write_recovers_on_the_next_event(world_fac
 # Q4. Only proven work enters --------------------------------------------------------------------------------------
 
 
+@pytest.mark.spec("CI-LANE-2", "QUEUE-SLOT-2")
 def test_q4_hand_labelled_unproven_draft_loses_the_label_and_gets_no_run(world: World) -> None:
     lead = world.lead()
     lead.commit(src__u_py="u\n")
@@ -232,6 +241,8 @@ def test_q4_hand_labelled_unproven_draft_loses_the_label_and_gets_no_run(world: 
     assert lane(world, lead) == "Running"
 
 
+@pytest.mark.spec("CI-LANE-2", "QUEUE-SLOT-2")
+@pytest.mark.spec("REC-STAMP-1")
 def test_q4_forged_stamp_is_revoked_without_ci(world: World) -> None:
     lead = world.lead()
     lead.commit(src__v_py="v\n")
@@ -259,6 +270,7 @@ def test_q4_head_edit_after_queue_revokes_and_releases(world: World, phase: str)
     assert first.pr not in in_ci(world) and in_ci(world) == {second.pr}
 
 
+@pytest.mark.spec("REC-PROOF-3")
 def test_q4_clean_main_merge_pushed_by_the_lead_keeps_authorization(world: World) -> None:
     (lead,) = queued(world, 1)
     world.gh.advance_main(docs__a_md="moved\n")
@@ -273,6 +285,7 @@ def test_q4_clean_main_merge_pushed_by_the_lead_keeps_authorization(world: World
 # Q5. Fair order -----------------------------------------------------------------------------------------------------
 
 
+@pytest.mark.spec("CI-LANE-3", "QUEUE-ORDER-2")
 def test_q5_oldest_first_and_rework_keeps_age_but_leaves_the_line(world: World) -> None:
     first, second, third = queued(world, 3)
     world.step()
@@ -291,6 +304,7 @@ def test_q5_oldest_first_and_rework_keeps_age_but_leaves_the_line(world: World) 
     assert in_ci(world) == {third.pr}
 
 
+@pytest.mark.spec("CI-LANE-6", "QUEUE-FREEZE-2")
 def test_q5_failure_fix_first_and_freeze_holds_ordinary_work(world: World) -> None:
     ordinary, fix = queued(world)
     world.gh.failures.add(fix.issue)
@@ -317,6 +331,7 @@ def test_q5_existing_holder_finishes_during_a_freeze(world: World) -> None:
 # Q6. Robust to events -----------------------------------------------------------------------------------------------
 
 
+@pytest.mark.spec("QUEUE-MERGE-1")
 def test_q6_replayed_and_dropped_events_neither_duplicate_nor_strand(world: World) -> None:
     first, second = queued(world)
     # Dropped events: nothing ran when PRs were queued; one scheduled step catches up.
@@ -356,6 +371,8 @@ def test_evidence_only_issue_completes_without_pr_stamp_or_ci(world: World) -> N
 
 
 @pytest.mark.parametrize("phase", ["queued", "ci"])
+@pytest.mark.spec("CI-LANE-5", "QUEUE-RELEASE-1")
+@pytest.mark.spec("LIFE-PAUSE-2")
 def test_pause_while_queued_or_in_ci_releases_then_applies_the_pause(world: World, phase: str) -> None:
     first, second = queued(world)
     target = first if phase == "ci" else second
@@ -373,6 +390,7 @@ def test_pause_while_queued_or_in_ci_releases_then_applies_the_pause(world: Worl
     assert status["consistent"] and status["allowed_commands"] == ["status", "resume", "report"]
 
 
+@pytest.mark.spec("QUEUE-MERGE-1")
 def test_pause_racing_a_merge_releases_when_recorded_before_merge(world: World) -> None:
     (lead,) = queued(world, 1)
     world.step()
@@ -399,6 +417,7 @@ def test_pause_after_github_merged_finishes_verified_acceptance(world: World) ->
     assert lead.run("status")["state"] == "Completed"
 
 
+@pytest.mark.spec("QUEUE-SETTLE-3")
 def test_main_moved_after_green_ci_merges_main_and_reruns_ci_without_local_retest(world: World) -> None:
     (lead,) = queued(world, 1)
     world.step()
@@ -456,6 +475,7 @@ def test_the_holders_run_is_the_exact_head_run_the_queue_step_started(world: Wor
     assert runs[0].title == f"#{lead.issue} · PR {lead.pr} · {runs[0].head_sha}/{world.gh.branches[DEFAULT_BRANCH]}"
 
 
+@pytest.mark.spec("QUEUE-SETTLE-1")
 def test_a_run_from_before_the_reservation_is_not_the_holders_run(world: World) -> None:
     """With one account for every actor, only the run created at or after the slot reservation counts."""
     lead = world.lead()
@@ -492,6 +512,7 @@ def test_contract_amended_while_needs_input_after_release_requires_new_queue_ent
     assert lead.run("queue")["refusal"]["code"] == "proof-stale"
 
 
+@pytest.mark.spec("QUEUE-SETTLE-1")
 def test_a_delayed_ci_event_keeps_its_slot_and_is_adopted_without_a_timer(world: World) -> None:
     first, second = queued(world)
     world.gh.no_ci.add(first.pr)
@@ -563,6 +584,7 @@ def test_q6_closed_pr_release_interrupted_after_its_checkpoint_is_finished(world
     assert lane(world, lead) == "Running" and lead.run("status")["consistent"]
 
 
+@pytest.mark.spec("QUEUE-SLOT-2")
 def test_q4_a_step_during_the_leads_queue_writes_does_not_revoke_it(world: World) -> None:
     lead = world.lead()
     lead.commit(src__race_py="r\n")

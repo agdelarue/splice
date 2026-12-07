@@ -60,6 +60,7 @@ def test_each_tier_validates_with_its_model_and_reports_the_profile(profiled: Wo
         ("medium, lots", "positive whole number"),
     ],
 )
+@pytest.mark.spec("CONTRACT-TIER-1", "CONFIG-TIER-2")
 def test_validate_approve_and_amend_refuse_a_missing_or_mismatched_profile(
     profiled: World, declared: str, reason: str
 ) -> None:
@@ -78,6 +79,7 @@ def test_validate_approve_and_amend_refuse_a_missing_or_mismatched_profile(
     assert amended["refusal"]["code"] == "invalid-contract" and reason in amended["refusal"]["reason"]
 
 
+@pytest.mark.spec("CONTRACT-TIER-4")
 def test_a_budget_outside_its_tiers_range_is_approved_only_with_a_recorded_reason(profiled: World) -> None:
     world = profiled
     issue = world.issue(contract_body(profile="medium, 1000"))
@@ -98,6 +100,8 @@ def test_a_budget_outside_its_tiers_range_is_approved_only_with_a_recorded_reaso
     assert amendment["approval"]["budget_reason"] == why
 
 
+@pytest.mark.spec("CONFIG-TIER-2")
+@pytest.mark.spec("BUDGET-PROFILE-2", "BUDGET-PROFILE-3")
 def test_dispatch_names_the_tiers_model_and_start_checks_its_effort(profiled: World) -> None:
     world = profiled
     issue = world.issue(contract_body(profile="high, 500"))
@@ -112,6 +116,8 @@ def test_dispatch_names_the_tiers_model_and_start_checks_its_effort(profiled: Wo
     assert lead.run("start")["ok"]
 
 
+@pytest.mark.spec("CONTRACT-TIER-1", "CONTRACT-TIER-2", "CONTRACT-TIER-3")
+@pytest.mark.spec("BUDGET-SPEND-1")
 def test_without_execution_profiles_every_contract_still_declares_tier_and_budget(world: World) -> None:
     """Tier and Budget is required on every contract, over the default tiers; hitl- Kinds are Tier high. Without
     execution profiles there is no model, but the Budget is tracked and enforced all the same."""
@@ -188,6 +194,7 @@ def complete_log(path: Path) -> Path:
     )
 
 
+@pytest.mark.spec("BUDGET-USAGE-3")
 def test_a_complete_log_counts_the_lead_and_its_inheriting_sub_agents(tmp_path: Path) -> None:
     read = usage.read_session(complete_log(tmp_path / "events.jsonl"))
     assert read.coverage == "complete" and read.gaps == ()
@@ -198,6 +205,7 @@ def test_a_complete_log_counts_the_lead_and_its_inheriting_sub_agents(tmp_path: 
     assert read.active_min == 2.5
 
 
+@pytest.mark.spec("BUDGET-USAGE-4")
 def test_unreadable_sub_agent_usage_stays_null_with_partial_coverage(tmp_path: Path) -> None:
     log = write_log(
         tmp_path / "events.jsonl",
@@ -211,6 +219,7 @@ def test_unreadable_sub_agent_usage_stays_null_with_partial_coverage(tmp_path: P
     assert read.model == "example-model-medium"
 
 
+@pytest.mark.spec("BUDGET-USAGE-4")
 def test_a_call_without_a_complete_credit_record_nulls_credits_only(tmp_path: Path) -> None:
     calls = (usage_event("example-model-medium", 2_000_000_000), usage_event("example-model-medium", None))
     log = write_log(tmp_path / "events.jsonl", *calls)
@@ -221,6 +230,7 @@ def test_a_call_without_a_complete_credit_record_nulls_credits_only(tmp_path: Pa
 
 
 @pytest.mark.parametrize("content", [None, "{not json\n"])
+@pytest.mark.spec("BUDGET-SPEND-2")
 def test_a_missing_or_unreadable_log_is_all_null_and_partial(tmp_path: Path, content: str | None) -> None:
     path = tmp_path / "events.jsonl"
     if content is not None:
@@ -230,6 +240,7 @@ def test_a_missing_or_unreadable_log_is_all_null_and_partial(tmp_path: Path, con
     assert usage.read_session(None).coverage == "partial"
 
 
+@pytest.mark.spec("BUDGET-SPEND-2")
 def test_the_log_is_located_from_the_host_session_environment(tmp_path: Path) -> None:
     env = {"COPILOT_AGENT_SESSION_ID": "abc", "COPILOT_HOME": str(tmp_path)}
     assert usage.session_log(env) == tmp_path / "session-state/abc/events.jsonl"
@@ -239,6 +250,7 @@ def test_the_log_is_located_from_the_host_session_environment(tmp_path: Path) ->
 # Budget ---------------------------------------------------------------------------------------------------------
 
 
+@pytest.mark.spec("BUDGET-SPEND-4", "BUDGET-SPEND-5", "BUDGET-PAUSE-1")
 def test_reaching_the_budget_makes_the_next_checkpoint_a_budget_pause(profiled: World) -> None:
     world = profiled
     lead = world.lead()
@@ -277,6 +289,7 @@ def test_a_budget_pause_needs_valid_estimates(profiled: World, estimate: dict[st
     assert lead.run("pause", "Budget", ASSISTANT_LINK, estimate)["refusal"]["code"] == "invalid-budget"
 
 
+@pytest.mark.spec("BUDGET-PAUSE-2")
 def test_unreadable_spend_never_blocks_or_fakes_a_budget_pause(profiled: World) -> None:
     world = profiled
     lead = world.lead()
@@ -286,6 +299,7 @@ def test_unreadable_spend_never_blocks_or_fakes_a_budget_pause(profiled: World) 
     assert lead.run("pause", "Budget", ASSISTANT_LINK, estimate)["refusal"]["code"] == "budget-unavailable"
 
 
+@pytest.mark.spec("BUDGET-PAUSE-6")
 def test_an_amended_budget_resumes_the_lead_past_its_old_budget(profiled: World) -> None:
     world = profiled
     lead = world.lead()
@@ -300,6 +314,7 @@ def test_an_amended_budget_resumes_the_lead_past_its_old_budget(profiled: World)
     assert lead.run("proof", RESULTS)["ok"]
 
 
+@pytest.mark.spec("BUDGET-PAUSE-4", "BUDGET-PAUSE-5", "BUDGET-PAUSE-6")
 def test_an_approved_budget_extension_resumes_a_budget_pause_until_the_new_limit(profiled: World) -> None:
     """The answer to a budget pause carries the approved new limit; it is the effective Budget for this contract
     revision, and the refusal re-arms when spend reaches it."""
@@ -327,6 +342,7 @@ def test_an_approved_budget_extension_resumes_a_budget_pause_until_the_new_limit
     assert refusal(lead.run("queue")) == "budget-reached"
 
 
+@pytest.mark.spec("BUDGET-SPEND-3", "BUDGET-SPEND-4")
 def test_spend_is_cumulative_across_lead_sessions_on_the_issue(profiled: World) -> None:
     """A re-dispatched Lead's new session log starts at zero, so earlier sessions' recorded spend counts too."""
     world = profiled
@@ -368,6 +384,7 @@ def usage_records(world: World, issue: int) -> list[dict[str, Any]]:
     return [record for record in world.gh.records(issue) if record["kind"] == "usage"]
 
 
+@pytest.mark.spec("BUDGET-USAGE-1", "BUDGET-USAGE-6")
 def test_completion_records_the_usage_checkpoint_and_mirrors_it_before_the_report(profiled: World) -> None:
     world = profiled
     lead = completed(world)
@@ -405,6 +422,7 @@ def test_completion_records_the_usage_checkpoint_and_mirrors_it_before_the_repor
     assert again["ok"] and not again["changed"] and len(usage_records(world, lead.issue)) == 1
 
 
+@pytest.mark.spec("BUDGET-USAGE-4")
 def test_partial_usage_records_nulls_and_clears_the_unavailable_project_fields(profiled: World) -> None:
     world = profiled
     lead = completed(world)
@@ -428,6 +446,7 @@ def test_an_interrupted_mirror_finishes_on_retry_without_a_second_record(profile
     assert len(usage_records(world, lead.issue)) == 1
 
 
+@pytest.mark.spec("BUDGET-USAGE-5")
 def test_budget_pauses_and_rework_are_counted_in_the_usage_record(profiled: World) -> None:
     world = profiled
     lead = world.lead(EVIDENCE, legacy=True)
@@ -451,6 +470,7 @@ def test_a_contract_without_a_profile_still_records_usage_before_the_report(prof
     assert (data["tier"], data["budget_credits"]) == (None, None)
 
 
+@pytest.mark.spec("REC-FORMAT-7")
 def test_a_tampered_usage_record_is_malformed(profiled: World) -> None:
     world = profiled
     lead = completed(world)
@@ -473,6 +493,7 @@ def lead_cli(lead: Lead, monkeypatch: pytest.MonkeyPatch) -> Callable[[list[str]
     return module.main
 
 
+@pytest.mark.spec("BUDGET-PAUSE-1")
 def test_lead_cli_reads_the_named_session_log_and_records_a_budget_pause(
     profiled: World, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -494,6 +515,7 @@ def test_lead_cli_reads_the_named_session_log_and_records_a_budget_pause(
     }
 
 
+@pytest.mark.spec("BUDGET-EXPORT-1", "BUDGET-EXPORT-2", "CLI-TOOL-5")
 def test_usage_exports_every_recorded_usage_record_as_csv(profiled: World) -> None:
     from delivery import usage_cli
 

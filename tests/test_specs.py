@@ -91,6 +91,7 @@ def test_catalog_recognizes_product_and_technical_implementations() -> None:
     assert result.counts() == {"approved": 2, "implemented": 0, "proposed": 0}
 
 
+@pytest.mark.spec("SPEC-DOC-2", "CHECK-DOC-2", "SPEC-CONFIG-1")
 def test_cross_domain_and_domain_directory_documents_declare_their_domain() -> None:
     layout = specs.Layout("docs", "acme-app")
 
@@ -103,6 +104,8 @@ def test_cross_domain_and_domain_directory_documents_declare_their_domain() -> N
     assert any("export/ domain directory" in e for e in errors(PRODUCT, spec(domain="other")))
 
 
+@pytest.mark.spec("SPEC-CONFIG-1")
+@pytest.mark.spec("CONFIG-SPECS-1", "CONFIG-SPECS-2")
 def test_layout_follows_the_configured_root_and_repository_name() -> None:
     assert specs.layout_from({}, "My_Repo") == specs.Layout("docs", "my-repo")
     layout = specs.layout_from({"specs": {"root": "spec/", "domain": "core"}}, "ignored")
@@ -114,6 +117,7 @@ def test_layout_follows_the_configured_root_and_repository_name() -> None:
             specs.Layout(root)
 
 
+@pytest.mark.spec("SPEC-DOC-1")
 def test_only_schema_documents_spec_trees_and_root_documents_take_part() -> None:
     site = "---\nlayout: page\ntitle: Guide\n---\n\n# Guide\n"
     files = {
@@ -126,6 +130,7 @@ def test_only_schema_documents_spec_trees_and_root_documents_take_part() -> None
     assert specs.catalog({"docs/roadmap.md": "---\ntype: index\n---\n"}, changed=["docs/roadmap.md"]).errors
 
 
+@pytest.mark.spec("SPEC-ADOPT-1", "SPEC-ADOPT-2", "CHECK-LEGACY-1")
 def test_unchanged_legacy_documents_are_reported_and_touched_ones_must_convert() -> None:
     legacy = "# Reports\n\nPlain prose without the schema.\n"
     before = {PRODUCT: legacy, INDEX: "# Docs\n"}
@@ -146,6 +151,7 @@ def changes_on_conversion(old: str, new: str) -> list[str]:
 LEGACY = "| ID | Requirement |\n|---|---|\n| `RPT-EXAMPLE-1` | The documented legacy wording. |\n"
 
 
+@pytest.mark.spec("SPEC-ADOPT-2", "SPEC-ADOPT-3", "CHECK-LEGACY-2")
 def test_converting_a_legacy_document_preserves_its_requirements_without_new_proof() -> None:
     old = "# Reports\n\n## Reporting\n\n" + LEGACY
     assert specs.catalog({PRODUCT: old}).requirements["RPT-EXAMPLE-1"][0].legacy
@@ -156,6 +162,7 @@ def test_converting_a_legacy_document_preserves_its_requirements_without_new_pro
     assert any("changed legacy feature must be converted" in e for e in changes_on_conversion(old, hidden))
 
 
+@pytest.mark.spec("CHECK-CONF-3")
 def test_conversion_preserves_split_legacy_prose_without_fabricated_ids() -> None:
     old = "# Contract\n\n## Reporting\n\nA historical invariant.\n\nAn independent invariant.\n"
     assert changes_on_conversion(old, spec(status="implemented", requirement="A historical invariant.\n")) == []
@@ -271,6 +278,7 @@ def test_structure_only_may_add_headings_and_status_lines_to_an_old_spec() -> No
     assert changes("no-spec", (), added, before, no_spec_reason="structure-only") == []
 
 
+@pytest.mark.spec("CHECK-CONF-3")
 def test_structure_only_conformance_accepts_id_less_features_preserved_from_the_base_document() -> None:
     before = {TECHNICAL: OLD_SPEC}
     added = {TECHNICAL: OLD_SPEC.replace("\n## Requirements\n", "\n## Requirements\nStatus: implemented\n", 1)}
@@ -337,6 +345,7 @@ def test_structure_only_still_refuses_spec_marked_test_changes_and_other_reasons
         ("# Reports", "# Reports\n\n> Status: Draft", "lifecycle"),
     ],
 )
+@pytest.mark.spec("SPEC-DOC-2", "SPEC-DOC-8", "CHECK-DOC-1", "CHECK-DOC-3", "CHECK-REQ-1", "CHECK-REQ-5")
 def test_catalog_rejects_malformed_metadata_and_feature_syntax(before: str, after: str, message: str) -> None:
     text = spec().replace(before, after)
     assert any(message in error for error in specs.catalog({PRODUCT: text}, changed=[PRODUCT]).errors)
@@ -358,10 +367,12 @@ def test_block_list_schema_and_empty_index_are_valid() -> None:
         ("Given a valid event,", "Given ", "Given/When/Then"),
     ],
 )
+@pytest.mark.spec("SPEC-DOC-2", "CHECK-REQ-3", "CHECK-REQ-4")
 def test_converted_requirements_need_ears_and_complete_scenarios(before: str, after: str, message: str) -> None:
     assert any(message in error for error in specs.catalog({PRODUCT: spec().replace(before, after)}).errors)
 
 
+@pytest.mark.spec("SPEC-DOC-2", "CHECK-REQ-4")
 def test_missing_or_duplicate_scenarios_are_rejected() -> None:
     text = spec()
     assert any("scenarios" in error for error in specs.catalog({PRODUCT: text.split("#### Scenario:")[0]}).errors)
@@ -369,6 +380,7 @@ def test_missing_or_duplicate_scenarios_are_rejected() -> None:
     assert any("uniquely" in error for error in specs.catalog({PRODUCT: text}).errors)
 
 
+@pytest.mark.spec("SPEC-DOC-3", "CHECK-REQ-2")
 def test_legacy_definition_collides_with_converted_definition_but_references_do_not() -> None:
     files = {PRODUCT: spec(), TECHNICAL: spec(kind="technical-spec", requirement=LEGACY)}
     assert any("duplicate requirement RPT-EXAMPLE-1" in error for error in specs.catalog(files).errors)
@@ -389,16 +401,19 @@ def test_legacy_definition_collides_with_converted_definition_but_references_do_
 
 
 @pytest.mark.parametrize("target", ["UNKNOWN-1", "RPT-TECH-1"])
+@pytest.mark.spec("SPEC-DOC-4", "CHECK-REQ-5")
 def test_implements_rejects_missing_and_technical_targets(target: str) -> None:
     files = {PRODUCT: spec(), TECHNICAL: spec(kind="technical-spec", rid="RPT-TECH-1", implements=(target,))}
     assert any("does not define a product" in error for error in specs.catalog(files).errors)
 
 
 @pytest.mark.parametrize("target", [PRODUCT, "docs/missing.md", "../outside.md"])
+@pytest.mark.spec("SPEC-DOC-4", "CHECK-REQ-5")
 def test_depends_on_rejects_self_missing_and_outside_targets(target: str) -> None:
     assert any("depends_on" in error for error in specs.catalog({PRODUCT: spec(dependencies=(target,))}).errors)
 
 
+@pytest.mark.spec("SPEC-MARK-1", "CHECK-MARK-1", "CHECK-MARK-2")
 def test_markers_only_name_tests_and_not_comments_examples_or_assignments() -> None:
     files = {
         "tests/unit/test_outcome.py": python_test("RPT-EXAMPLE-1", "RPT-TECH-1"),
@@ -419,6 +434,7 @@ describe("[spec:RPT-EXAMPLE-2] outcomes", () => {
     assert markers["RPT-TECH-1"] == {"tests/unit/test_outcome.py"}
 
 
+@pytest.mark.spec("SPEC-MARK-1", "CHECK-MARK-1")
 def test_invalid_python_marker_is_not_silently_ignored() -> None:
     with pytest.raises(specs.SpecError, match="literal strings"):
         specs.test_markers({"tests/test_outcome.py": python_test("RPT-1").replace("'RPT-1'", "variable")})
@@ -437,6 +453,7 @@ def test_invalid_python_marker_is_not_silently_ignored() -> None:
         '(() => { if (ready) /"a"/.test(value); })()',
     ],
 )
+@pytest.mark.spec("CHECK-MARK-2")
 def test_js_markers_after_regular_expressions(expression: str) -> None:
     path = "web/src/outcome.test.ts"
     text = f"""expect({expression});
@@ -445,6 +462,7 @@ it("[spec:DE-X-1] renders", () => expect(render()).toBe(true));
     assert specs.test_markers({path: text}) == {"DE-X-1": {path}}
 
 
+@pytest.mark.spec("SPEC-MARK-2", "CHECK-MARK-2", "CHECK-MARK-3")
 def test_unread_marker_text_reports_file_and_line_but_not_dynamic_unmarked_titles() -> None:
     path = "web/tests/outcome.spec.ts"
     text = """test(dynamicTitle, () => {});
@@ -462,6 +480,7 @@ test("[spec:DE-X-5] renders", () => {});
     assert specs.unread_test_markers({path: "test(dynamicTitle, () => {});"}) == []
 
 
+@pytest.mark.spec("SPEC-MARK-3")
 def test_untracked_non_ignored_test_files_count(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, capture_output=True, timeout=10)
     (tmp_path / ".gitignore").write_text("web/src/ignored.test.ts\n")
@@ -487,6 +506,7 @@ def test_js_marked_test_signatures_ignore_formatting_but_detect_changed_behavior
     assert changes("no-spec", (), edited, before) == [f"no-spec must not change spec-marked tests: {path}"]
 
 
+@pytest.mark.spec("SPEC-CONF-1", "CHECK-CONF-1")
 def test_new_implemented_feature_requires_markers_but_approved_and_historical_do_not() -> None:
     files = {PRODUCT: spec(status="implemented")}
     current = specs.catalog(files)
@@ -502,6 +522,7 @@ def test_new_implemented_feature_requires_markers_but_approved_and_historical_do
     ]
 
 
+@pytest.mark.spec("SPEC-CONF-2", "CHECK-CONF-2")
 def test_changed_implemented_feature_requires_updated_tests_or_reset_to_approved() -> None:
     test = "tests/unit/test_outcome.py"
     before = {PRODUCT: spec(status="implemented"), test: python_test("RPT-EXAMPLE-1")}
@@ -527,6 +548,7 @@ def test_unchanged_legacy_rows_move_and_semantic_edit_requires_conversion() -> N
     assert any("must be converted" in e for e in errors)
 
 
+@pytest.mark.spec("SPEC-MARK-1", "CHECK-MARK-1", "CHECK-MARK-2")
 def test_js_parameterized_titles_and_class_markers_are_collected() -> None:
     files = {
         "web/src/outcome.test.ts": """
@@ -543,6 +565,7 @@ class TestOutcome:
     assert set(specs.test_markers(files)) == {"RPT-1", "RPT-2"}
 
 
+@pytest.mark.spec("SPEC-CONF-3", "CHECK-CONF-3")
 def test_new_features_cannot_evade_proof_by_omitting_ids() -> None:
     files = {PRODUCT: spec(status="implemented", requirement="An unstructured new behavior.")}
     current = specs.catalog(files)
@@ -551,6 +574,7 @@ def test_new_features_cannot_evade_proof_by_omitting_ids() -> None:
     assert specs.conformance_errors(current, current, files, files) == []
 
 
+@pytest.mark.spec("SPEC-DOC-6", "CHECK-LINK-2")
 def test_disconnected_index_cannot_manufacture_coverage() -> None:
     files = {
         PRODUCT: spec(),
@@ -563,6 +587,7 @@ def test_disconnected_index_cannot_manufacture_coverage() -> None:
     assert f"{PRODUCT}: missing index coverage" in errors
 
 
+@pytest.mark.spec("SPEC-CONF-1", "CHECK-CONF-1")
 def test_status_transition_requires_markers_for_every_requirement() -> None:
     second = "### RPT-EXAMPLE-2:" + spec(rid="RPT-EXAMPLE-2").split("### RPT-EXAMPLE-2:", 1)[1]
     before = {PRODUCT: spec() + "\n" + second}
@@ -574,6 +599,7 @@ def test_status_transition_requires_markers_for_every_requirement() -> None:
     assert any("RPT-EXAMPLE-2" in e for e in errors)
 
 
+@pytest.mark.spec("SPEC-DOC-5", "SPEC-DOC-6", "SPEC-DOC-7", "CHECK-LINK-1", "CHECK-LINK-2")
 def test_link_resolution_anchors_labels_summaries_and_index_coverage() -> None:
     files = {
         PRODUCT: spec(),
@@ -631,6 +657,7 @@ def commit(repo: Path, files: dict[str, str], message: str) -> None:
     run_git(repo, "commit", "-q", "-m", message)
 
 
+@pytest.mark.spec("SPEC-CONF-1", "SPEC-RUN-1", "CHECK-CONF-1", "CHECK-OUT-1")
 def test_cli_checks_the_branch_against_its_base_and_a_contract(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
@@ -698,6 +725,7 @@ def test_cli_checks_the_branch_against_its_base_and_a_contract(
     assert code == 0 and output["errors"] == []
 
 
+@pytest.mark.spec("SPEC-ADOPT-4")
 def test_a_legacy_root_index_skips_coverage_for_the_seeded_tree_indexes() -> None:
     from conftest import TEMPLATE
 
@@ -727,6 +755,7 @@ def test_changes_may_convert_the_legacy_document_it_lands_in() -> None:
     ]
 
 
+@pytest.mark.spec("SPEC-ADOPT-3", "CHECK-LEGACY-2")
 def test_structure_only_may_add_frontmatter_when_converting_a_legacy_document() -> None:
     before = {PRODUCT: "# Reports\n\n## Reporting\n\n" + LEGACY}
     after = {PRODUCT: spec(status="implemented", requirement=LEGACY)}
@@ -777,6 +806,8 @@ def test_cli_counts_only_changes_git_reports(
 FOLDER = "research/2026-11-20-export-benchmarks/"
 
 
+@pytest.mark.spec("SPEC-RES-1", "SPEC-RES-2", "SPEC-RES-3", "CHECK-RES-1")
+@pytest.mark.spec("CONFIG-SPECS-3")
 def test_research_is_never_edited_or_deleted_and_holds_only_folders() -> None:
     before = {"research/README.md": "rules\n", FOLDER + "report.md": "r\n", "research/old-notes.md": "legacy\n"}
     assert specs.research_errors({**before, FOLDER + "data.csv": "1\n"}, before) == []
@@ -797,6 +828,8 @@ def kind_errors(kind: str, files: dict[str, str], before: dict[str, str], ids: t
     return specs.kind_change_errors(kind, ids, specs.catalog(files), specs.catalog(before), files, before)
 
 
+@pytest.mark.spec("CHECK-KIND-1")
+@pytest.mark.spec("CONTRACT-CHANGE-3", "CONTRACT-CHANGE-4", "CONTRACT-CHANGE-6")
 def test_each_kind_changes_only_what_it_produces() -> None:
     before = {"README.md": "x\n", "src/app.py": "a = 1\n"}
     code = {**before, "src/app.py": "a = 2\n"}
@@ -818,6 +851,7 @@ def test_each_kind_changes_only_what_it_produces() -> None:
     assert "spec-marked tests" in kind_errors("afk-deliver", marked, before)[0]
 
 
+@pytest.mark.spec("SPEC-RUN-2", "CHECK-KIND-1", "CHECK-RES-1")
 def test_a_contract_check_applies_the_kind_and_the_research_rules() -> None:
     layout = specs.Layout("docs", "acme")
     before = {"docs/README.md": index("acme"), "research/2026-01-01-old/r.md": "r\n"}

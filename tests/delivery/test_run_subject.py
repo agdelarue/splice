@@ -19,6 +19,7 @@ pytest_plugins = ["delivery_fixtures"]
     "change",
     ["none", "issue", "pr", "head", "run-head", "base", "truncated", "spacing", "suffix"],
 )
+@pytest.mark.spec("QUEUE-PREMERGE-1")
 def test_settlement_validates_every_title_field(world: World, change: str) -> None:
     lead = world.lead()
     assert lead.deliver()["ok"]
@@ -77,6 +78,7 @@ def test_the_old_ci_title_format_is_never_accepted(world: World, branch: str) ->
     assert pull.state == "open" and world.gh.issues[lead.issue].lane == "Running"
 
 
+@pytest.mark.spec("QUEUE-PREMERGE-1")
 def test_premerge_refuses_wrong_head_branch(world: World) -> None:
     lead = world.lead()
     assert lead.deliver()["ok"]

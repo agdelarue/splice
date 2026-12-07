@@ -1,0 +1,290 @@
+---
+type: technical-spec
+domain: factory
+summary: "The spec check: document schema, requirement grammar, test markers, conformance, links, index coverage, research and Kind checks."
+implements: ["SPEC-DOC-1", "SPEC-DOC-2", "SPEC-DOC-3", "SPEC-DOC-4", "SPEC-DOC-5", "SPEC-DOC-6", "SPEC-DOC-7", "SPEC-DOC-8", "SPEC-MARK-1", "SPEC-MARK-2", "SPEC-MARK-3", "SPEC-CONF-1", "SPEC-CONF-2", "SPEC-CONF-3", "SPEC-CONF-4", "SPEC-RUN-1", "SPEC-RUN-2", "SPEC-ADOPT-1", "SPEC-ADOPT-2", "SPEC-ADOPT-3", "SPEC-ADOPT-4", "SPEC-RES-1", "SPEC-RES-2", "SPEC-RES-3", "CONTRACT-CHANGE-3", "CONTRACT-CHANGE-4", "CONTRACT-CHANGE-5", "CONTRACT-CHANGE-6"]
+depends_on: ["docs/product-specs/factory/specs-and-research.md", "docs/technical-specs/factory/configuration.md"]
+---
+
+# Spec check
+
+`splice.py specs [--base REV] [--contract FILE]` checks the specs under the configured docs root (`specs.root`,
+default `docs`) of the candidate against a baseline: the merge base of `--base` (default `origin/<defaultBranch>`)
+and `HEAD`. The candidate is the working tree as Git compares it with that base: changed and untracked files from the
+working tree, every other file as the base holds it. An empty `--base` checks the working tree against itself:
+structure, links and coverage only. With `--contract`, it also checks the change against that issue body's Kind.
+
+It prints one JSON report: `counts` (features per status), `implemented, unproven` (implemented features lacking a
+marked test per requirement), `unread markers`, `legacy documents`, `classification` (with `--contract`) and
+`errors`.
+
+## Documents
+Status: implemented
+
+A document takes part in the spec system when it is a Markdown file under the docs root that sits in
+`<root>/product-specs/` or `<root>/technical-specs/`, is the root index `<root>/README.md` or the constitution
+`<root>/constitution.md`, or declares a `type` in its frontmatter. Other Markdown under the root is outside it.
+
+### CHECK-DOC-1: Frontmatter
+
+IF a changed managed document's frontmatter is not exactly the keys `type` (`product-spec`, `technical-spec` or
+`index`), `domain` (lowercase kebab-case), `summary` (one nonempty line), `implements` and `depends_on` (JSON lists of
+distinct nonempty strings), THEN the spec check SHALL report an error for that document.
+
+#### Scenario: extra key
+
+Given a changed spec whose frontmatter adds `status: draft`,
+When `splice.py specs` runs,
+Then it reports an unknown frontmatter key for that document and exits 1.
+
+### CHECK-DOC-2: Domain placement
+
+IF a document directly under the docs root or a tree index declares a domain other than the root domain, or a
+document under `<tree>/<domain>/` declares another domain, THEN the spec check SHALL report an error.
+
+#### Scenario: wrong domain directory
+
+Given `docs/technical-specs/factory/queue.md` declaring `domain: billing`,
+When the spec check runs,
+Then it reports that documents under the `factory/` domain directory declare domain `factory`.
+
+### CHECK-DOC-3: One title, no lifecycle headers
+
+IF a managed document has other than one H1, an H1 starting `PRD:` or `Spec:`, a `> Status:` header or a
+`## Specification Coverage` section, THEN the spec check SHALL report an error.
+
+#### Scenario: coverage table
+
+Given a changed spec with a `## Specification Coverage` section,
+When the spec check runs,
+Then it reports that coverage tables are forbidden.
+
+## Features and requirements
+Status: implemented
+
+### CHECK-REQ-1: Feature status line
+
+IF a `## ` section's status is not on the line right after its heading, is not `proposed`, `approved` or
+`implemented`, occurs more than once, or appears in an index, THEN the spec check SHALL report an error.
+
+#### Scenario: blank line before status
+
+Given a feature heading followed by a blank line and then `Status: approved`,
+When the spec check runs,
+Then it reports that the feature status must immediately follow its heading.
+
+### CHECK-REQ-2: Requirement placement and identity
+
+IF a `### <ID>: <title>` requirement sits outside a status-bearing feature, or its ID, matching
+`[A-Z][A-Z0-9]*(-[A-Z0-9]+)+`, is defined twice anywhere in the catalog, THEN the spec check SHALL report an error.
+
+#### Scenario: duplicate ID across documents
+
+Given `LIFE-START-1` defined in two documents,
+When the spec check runs,
+Then it reports a duplicate requirement `LIFE-START-1`.
+
+### CHECK-REQ-3: EARS statement
+
+IF a requirement's text before its first scenario does not hold the obligation keyword (shall, in capitals) exactly
+once and start with `The`, `WHEN`, `WHILE`, `IF` or `WHERE`, or starts with `IF` without `THEN`, THEN the spec check
+SHALL report an error.
+
+#### Scenario: two obligations
+
+Given a requirement whose statement holds the obligation keyword twice,
+When the spec check runs,
+Then it reports that the requirement needs exactly one SHALL sentence.
+
+### CHECK-REQ-4: Scenarios
+
+IF a requirement has no level-four scenario heading, two scenarios with the same name, or a scenario without
+nonempty lines starting `Given`, `When` and `Then` in that order, THEN the spec check SHALL report an error.
+
+#### Scenario: missing Then
+
+Given a scenario with Given and When lines only,
+When the spec check runs,
+Then it reports that the scenario needs nonempty Given/When/Then in order.
+
+### CHECK-REQ-5: Implements and depends on
+
+IF a document's `implements` names an ID that is not a product-spec requirement, is set on a document other than a
+technical spec, or its `depends_on` names a path that is not another managed document under the docs root in
+normalized form, THEN the spec check SHALL report an error.
+
+#### Scenario: technical requirement implemented
+
+Given a technical spec whose `implements` lists `QUEUE-STEP-1`, a technical requirement,
+When the spec check runs,
+Then it reports that `QUEUE-STEP-1` does not define a product requirement.
+
+## Test markers
+Status: implemented
+
+### CHECK-MARK-1: Python markers
+
+WHEN the spec check reads a Python test file (`test_*.py` or `*_test.py`), it SHALL take as proving a requirement only
+the literal string arguments of `@pytest.mark.spec(...)` on a function or class named `test_*` or `Test*`, reporting
+an error for a non-literal argument or an invalid ID.
+
+#### Scenario: computed marker
+
+Given `@pytest.mark.spec(PREFIX + "-1")` on a test function,
+When the spec check runs,
+Then it reports that spec marker IDs must be literal strings.
+
+### CHECK-MARK-2: JavaScript and TypeScript markers
+
+WHEN the spec check reads a `*.test.*` or `*.spec.*` JavaScript or TypeScript file, it SHALL take as proving a
+requirement only a `[spec:ID]` inside the literal first-argument title of `it`, `test` or `describe` (with modifiers
+and `.each`), never inside a template with `${...}`, a comment or another string.
+
+#### Scenario: marker in a comment
+
+Given `// [spec:REPORT-EXPORT-1]` above a test whose title has no marker,
+When the spec check runs,
+Then `REPORT-EXPORT-1` has no marking test and the comment is listed under `unread markers`.
+
+### CHECK-MARK-3: Unread markers reported
+
+WHEN a JavaScript or TypeScript test file holds `[spec:` text the marker rule does not read, the spec check SHALL
+list its file and line under `unread markers` without failing.
+
+#### Scenario: marker in a variable
+
+Given a test file defining `const tag = "[spec:LIFE-START-1]"`,
+When the spec check runs,
+Then `unread markers` names that line and `errors` does not.
+
+## Conformance
+Status: implemented
+
+### CHECK-CONF-1: Implemented requirements are marked
+
+IF a feature becomes `implemented`, or an `implemented` feature's text or requirements change, and one of its
+requirements has no marking test in the candidate, THEN the spec check SHALL report that requirement.
+
+#### Scenario: flipped without a test
+
+Given a feature changed from `approved` to `implemented` whose requirement `PLAN-SELECT-1` no test marks,
+When the spec check runs against the base,
+Then it reports `PLAN-SELECT-1` as a newly implemented requirement without a test marker.
+
+### CHECK-CONF-2: Changed implemented features need changed tests
+
+IF a feature that was already `implemented` changes, and none of a requirement's marking tests changed, THEN the
+spec check SHALL report that the changed implemented feature needs updated tests.
+
+#### Scenario: wording change only
+
+Given an implemented feature whose requirement text changes while its marked tests stay identical,
+When the spec check runs,
+Then it reports that the feature needs updated tests.
+
+### CHECK-CONF-3: New features define requirements
+
+IF a new or changed feature defines no requirement ID, and is neither text preserved from a legacy document nor, under
+a structure-only change, text preserved from its base document, THEN the spec check SHALL report an error.
+
+#### Scenario: prose-only feature
+
+Given a new `## Export` feature with `Status: approved` and only a paragraph,
+When the spec check runs,
+Then it reports that the new feature must define requirement IDs.
+
+### CHECK-LEGACY-1: Legacy documents
+
+WHILE a managed document without the schema is unchanged from the base, the spec check SHALL list it under `legacy
+documents` and report no error for it or its features, a change to it requiring the schema.
+
+#### Scenario: untouched legacy spec
+
+Given a spec tree document without frontmatter that the change does not touch,
+When the spec check runs,
+Then it is listed as legacy and causes no error.
+
+### CHECK-LEGACY-2: Conversion
+
+WHEN a change converts a legacy document, the spec check SHALL accept features whose text and requirements the
+legacy document already held without new tests, and report a changed feature still holding table-form requirements
+as needing conversion.
+
+#### Scenario: verbatim conversion
+
+Given a legacy document converted with frontmatter, status lines and its wording unchanged,
+When the spec check runs,
+Then it reports no conformance error.
+
+## Links and indexes
+Status: implemented
+
+### CHECK-LINK-1: Links
+
+IF a relative link in a document does not resolve to a file or folder, its anchor matches no heading slug of the
+target, its label differs from a linked spec's H1, or a non-index document links to a file outside the docs root that
+is not Markdown, THEN the spec check SHALL report an error.
+
+#### Scenario: link into code
+
+Given a technical spec with a Markdown link to `../../../src/queue.py`,
+When the spec check runs,
+Then it reports that code and test links are forbidden.
+
+### CHECK-LINK-2: Index entries and coverage
+
+WHILE the root index follows the schema, the spec check SHALL report every managed document not reachable from it
+through index links, every index line linking a document without copying its summary, and every spec tree or domain
+directory without its `README.md` index.
+
+#### Scenario: unlisted spec
+
+Given a new technical spec no index links,
+When the spec check runs,
+Then it reports the document's missing index coverage.
+
+## Research
+Status: implemented
+
+### CHECK-RES-1: Research is immutable
+
+WHERE the research rules are on, the spec check SHALL report editing or deleting an existing file under the research
+root (a move with identical content is allowed) and any new file directly in the research root other than
+`README.md`.
+
+#### Scenario: edited report
+
+Given `research/2026-03-01-queue-load/report.md` on the base,
+When a change edits that file,
+Then the spec check reports that existing research is never edited.
+
+## Contract checks
+Status: implemented
+
+### CHECK-KIND-1: Change against the Kind
+
+WHERE `--contract FILE` is given, the spec check SHALL report a change that its contract's Kind does not allow: any
+change for `hitl-decide`; a change outside the docs root for `afk-spec`; anything but exactly one new
+`<research root>/<YYYY-MM-DD>-<slug>/` folder for `afk-research`; for `afk-deliver` with requirement IDs, a delivered
+requirement not finishing `implemented`; and for `afk-deliver` without them, spec text beyond headings, status lines
+and added frontmatter or any changed spec-marked test.
+
+#### Scenario: afk-spec touching code
+
+Given an `afk-spec` contract and a change to `src/app.py` and `docs/product-specs/app/a.md`,
+When `splice.py specs --contract issue.md` runs,
+Then it reports that `afk-spec` may change only `docs/**`.
+
+## Report
+Status: implemented
+
+### CHECK-OUT-1: Exit status
+
+WHEN the spec check finishes, it SHALL exit 1 when `errors` is nonempty or the input cannot be read (printing
+`{"error": ...}`), and 0 otherwise.
+
+#### Scenario: clean change
+
+Given a change whose specs follow every rule,
+When `splice.py specs` runs,
+Then `errors` is `[]` and the exit code is 0.

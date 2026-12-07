@@ -1,0 +1,443 @@
+---
+type: product-spec
+domain: factory
+summary: "How a delivery moves through its six lanes, from dispatch to closure, through lifecycle commands that check the facts and refuse otherwise."
+implements: []
+depends_on: ["docs/product-specs/factory/contracts.md", "docs/product-specs/factory/budget-and-usage.md", "docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/ci-and-releases.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/learnings.md"]
+---
+
+# Delivery lifecycle
+
+Every delivery issue lives in one lane of the delivery Project's Status field. The Factory Assistant and the Delivery
+Lead move it only through the lifecycle commands of `splice.py assistant` and `splice.py lead`; everything inside
+Merging is the queue step's ([CI and releases](ci-and-releases.md)). The rules each role follows are in
+[Factory Assistant](factory-assistant.md) and [Delivery Lead](delivery-lead.md); the local proof a diff requires is
+in [Test plan](test-plan.md).
+
+## Lanes
+Status: implemented
+
+The six lanes and who moves work between them: the Assistant owns Not ready and Ready, the Lead owns Running and
+Needs input, the queue step owns Merging and merges into Completed; a `hitl-decide` Lead completes from Running.
+
+### LIFE-LANE-1: Six lanes
+
+The system SHALL keep each delivery issue in exactly one of the lanes Not ready, Ready, Running, Needs input, Merging and Completed, and treat the lane, not the existence of a pull request, as the lifecycle state.
+
+#### Scenario: draft pull request while running
+
+Given a Running issue whose Lead opened a draft pull request,
+When the Lead runs `status`,
+Then the state is Running and no lane change happened because of the pull request.
+
+### LIFE-LANE-2: Role-owned transitions
+
+IF a lifecycle command is not a legal transition from the issue's observed lane for the role that runs it, THEN the lifecycle CLI SHALL refuse with `illegal-transition` and write nothing.
+
+#### Scenario: queue from Needs input
+
+Given a Needs input issue whose Lead paused it,
+When the Lead runs `queue` for it,
+Then the command refuses with `illegal-transition` and the issue stays Needs input.
+
+### LIFE-LANE-3: Closed, not delivered
+
+WHEN an issue is closed as a duplicate or not planned and has no item in the delivery Project, `status` SHALL report the terminal state `Closed, not delivered` and allow only `status`.
+
+#### Scenario: duplicate removed from the board
+
+Given an issue closed as a duplicate whose Project item was removed,
+When either role runs `status`,
+Then the state is `Closed, not delivered`, it is never counted as completion and the only allowed command is `status`.
+
+## Dispatch
+Status: implemented
+
+### LIFE-DISPATCH-1: Reservation with a one-time start token
+
+WHEN the Assistant runs `dispatch --assistant LINK` on an approved Ready issue, the Assistant CLI SHALL record a reservation naming that Assistant chat, add the taken label, and print a new single-use start token once while recording only its digest.
+
+#### Scenario: dispatching a Ready issue
+
+Given a Ready issue with an approval of its current contract and no open prerequisite,
+When the Assistant runs `dispatch --assistant` with its chat link,
+Then the result prints a token, the issue carries a reservation checkpoint holding the token's digest and the originating Assistant chat, and the issue stays Ready.
+
+### LIFE-DISPATCH-2: Dispatch needs approval and accepted prerequisites
+
+IF the issue's current contract has no recorded approval, an open prerequisite blocks it, or a Lead already started it, THEN `dispatch` SHALL refuse without recording a reservation.
+
+#### Scenario: blocked issue
+
+Given a Ready issue blocked by an open issue,
+When the Assistant runs `dispatch --assistant`,
+Then the command refuses with `blocked-dependency` and no token is printed.
+
+### LIFE-DISPATCH-3: A new dispatch voids an unused token
+
+WHEN the Assistant dispatches a reserved issue that no Lead started, the Assistant CLI SHALL record a new reservation whose token replaces the earlier one.
+
+#### Scenario: Lead never created
+
+Given an issue dispatched once whose Lead was never created,
+When the Assistant dispatches it again and a Lead runs `start` with the first token,
+Then `start` refuses with `wrong-context`.
+
+### LIFE-DISPATCH-4: Lead chat recorded
+
+WHEN the Assistant runs `dispatch --lead LINK` on a reserved or started issue, the Assistant CLI SHALL record that chat link as the issue's Lead chat without changing the lane.
+
+#### Scenario: Lead chat recorded after start
+
+Given an issue its Lead already started with its token,
+When the Assistant records the Lead chat link,
+Then the issue stays Running and the recorded chat is the one later offered for archiving.
+
+## Start
+Status: implemented
+
+With execution profiles, `start` also checks the Lead's model against the contract's Tier
+([Budget and usage](budget-and-usage.md#execution-profiles)).
+
+### LIFE-START-1: The Lead binds its own worktree
+
+WHEN a Lead runs `start --token T` with its issue's current unused token in a fresh linked worktree, the Lead CLI SHALL bind that worktree's branch to the issue, acknowledge the exact contract revision and move the issue to Running in one start checkpoint.
+
+#### Scenario: starting a reserved issue
+
+Given a reserved issue and a Lead in a fresh linked worktree,
+When the Lead runs `start` with the token from its prompt,
+Then the branch is bound to the issue, the issue is Running and one start checkpoint names the acknowledged revision.
+
+### LIFE-START-2: Fresh worktree only
+
+IF `start` runs in the primary checkout, on the default branch, on a branch already bound to an issue, with uncommitted changes, or on a branch with commits not on the default branch, THEN the Lead CLI SHALL refuse with `wrong-context` without binding.
+
+#### Scenario: stale worktree
+
+Given an unbound linked worktree whose branch carries a commit not on the default branch,
+When a Lead runs `start` there with a valid token,
+Then the command refuses with `wrong-context` and nothing is bound.
+
+### LIFE-START-3: Token checked
+
+IF `start` receives a token that is not the issue's current unused reservation token, THEN the Lead CLI SHALL refuse with `wrong-context` without binding.
+
+#### Scenario: token already used
+
+Given an issue already started with its token,
+When another chat runs `start` with the same token,
+Then the command refuses with `wrong-context` and no binding changes.
+
+### LIFE-START-4: Lead commands stay in the bound worktree
+
+IF a Lead command other than `start` and `status` runs anywhere but the worktree whose branch is bound to that issue, THEN the Lead CLI SHALL refuse with `wrong-context`.
+
+#### Scenario: proof from another worktree
+
+Given issue 41 bound to one worktree,
+When `proof` for issue 41 runs in another worktree,
+Then the command refuses with `wrong-context`.
+
+## Proof and queue
+Status: implemented
+
+### LIFE-PROOF-1: One proof record against the criteria
+
+WHEN a Lead runs `proof --results FILE`, the Lead CLI SHALL check each result's criterion id and subject against the contract's Acceptance criteria table verbatim and record the results as one proof checkpoint for the Lead's own diff, refusing with `invalid-plan` otherwise.
+
+#### Scenario: subject reworded
+
+Given a contract whose criterion AC-1 has the Criterion text "Exports keep column order",
+When the Lead records a result for AC-1 with a reworded subject,
+Then the command refuses with `invalid-plan` and records nothing.
+
+### LIFE-PROOF-2: Proof binds to the own diff and the contract revision
+
+IF the contract revision or the pull request's own diff changed since the latest proof, THEN `queue` SHALL refuse with `proof-stale` until the affected criteria are proven again.
+
+#### Scenario: amended contract
+
+Given a Lead that recorded proof and then resumed on an amended contract revision,
+When it runs `queue`,
+Then the command refuses with `proof-stale`.
+
+### LIFE-PROOF-3: Only proven work queues
+
+WHEN a Lead runs `queue` on an `afk-` contract with a clean pushed head and current passing proof of every criterion, the Lead CLI SHALL push the head to the remote branch named after the issue number, open or reuse a draft pull request closing the issue, stamp the proven head and move the issue to Merging.
+
+#### Scenario: queueing proven work
+
+Given a Running `afk-deliver` issue 41 with current passing proof,
+When its Lead runs `queue`,
+Then remote branch `41` holds the head, a draft pull request closes issue 41 and the issue is Merging.
+
+### LIFE-PROOF-4: Lagging readback
+
+IF GitHub does not yet show the queued pull request when `queue` reads it back, THEN the Lead CLI SHALL re-read it for up to 60 seconds before refusing.
+
+#### Scenario: slow readback
+
+Given GitHub shows a newly opened pull request only after 10 seconds,
+When the Lead runs `queue`,
+Then the command succeeds without a refusal.
+
+## Pause, report and resume
+Status: implemented
+
+### LIFE-PAUSE-1: Pause needs a reason and a next actor
+
+WHEN a Lead runs `pause` with a reason and the accountable next actor on a Running issue, the Lead CLI SHALL record the pause and move the issue to Needs input, refusing with `reason-missing` when either is absent.
+
+#### Scenario: pausing for a boundary conflict
+
+Given a Running issue,
+When its Lead runs `pause --reason TEXT --next-actor ASSISTANT_LINK`,
+Then the issue is Needs input with a pause checkpoint naming the reason and the next actor.
+
+### LIFE-PAUSE-2: Pause while merging is a request
+
+WHEN a Lead pauses an issue in Merging, the Lead CLI SHALL record a pause request that the next queue step applies by releasing the pull request to Running and then moving the issue to Needs input.
+
+#### Scenario: pause during CI
+
+Given an issue whose pull request is in CI,
+When its Lead runs `pause`,
+Then the lane stays Merging until the next queue step releases the pull request and applies Needs input.
+
+### LIFE-PAUSE-3: Pause reports are tracked
+
+WHILE a pause naming the recorded Assistant chat as next actor has neither a recorded report nor a recorded answer from that chat, `status` SHALL raise the `pause-unreported` flag.
+
+#### Scenario: unreported pause
+
+Given a Lead that paused toward its Assistant and has not run `report`,
+When either role runs `status`,
+Then the flags include `pause-unreported` and the Lead's allowed commands include `report`.
+
+### LIFE-PAUSE-4: Report records content and renames
+
+WHEN a Lead records its pause report with `report --body FILE`, the Lead CLI SHALL store the report's content on the issue, clear `pause-unreported` and return the chat rename `INPUT #<issue> <title>`.
+
+#### Scenario: pause reported
+
+Given issue 900 titled "Fix quotes" in Needs input owing a report,
+When its Lead runs `report` with a body file,
+Then the checkpoint carries the report text and the result's final action renames the chat `INPUT #900 Fix quotes`.
+
+### LIFE-PAUSE-5: Resume needs the answer
+
+WHEN the same Lead runs `resume` on a Needs input issue with an answer file holding the quoted answer and its source, or on an approved amended revision, the Lead CLI SHALL record the answer, move the issue to Running and return the chat rename `Lead #<issue> <title>`, refusing with `answer-missing` otherwise.
+
+#### Scenario: resumed after input
+
+Given issue 900 in Needs input with an answer from the Assistant,
+When its Lead runs `resume` with the answer file,
+Then the checkpoint carries the quote and its source, the issue is Running and the result renames the chat `Lead #900 Fix quotes`.
+
+### LIFE-PAUSE-6: Lead chat named at start
+
+WHEN a Lead's `start` succeeds, the Lead CLI SHALL return the chat rename `Lead #<issue> <title>`.
+
+#### Scenario: Lead starts
+
+Given a reserved issue 900 titled "Fix quotes",
+When its Lead runs `start`,
+Then the result's final action renames the chat `Lead #900 Fix quotes`.
+
+## Shelve
+Status: implemented
+
+### LIFE-SHELVE-1: Shelving returns work to Not ready
+
+WHEN the Assistant runs `shelve --source LINK` on a Needs input issue, or on a Ready issue no Lead started, with nothing queued, the Assistant CLI SHALL move it to Not ready and void its reservation, start token and approvals while keeping its branch, pull request and evidence.
+
+#### Scenario: shelve before start
+
+Given a reserved Ready issue whose Lead never started,
+When the Assistant runs `shelve` citing the human's decision,
+Then the issue is Not ready, its token no longer starts a Lead and a new dispatch first needs a fresh approval.
+
+### LIFE-SHELVE-2: Shelving needs a settled pause
+
+IF the issue holds a started Lead in Ready, a pause request not yet applied, or an active queue entry or CI run, THEN `shelve` SHALL refuse and leave the lane unchanged.
+
+#### Scenario: shelving work still in CI
+
+Given a Needs input issue whose pull request still has an active CI run,
+When the Assistant runs `shelve`,
+Then the command refuses with `queue-active`.
+
+## Complete and close
+Status: implemented
+
+### LIFE-CLOSE-1: Decide contracts complete without a pull request
+
+WHEN the Lead of a `hitl-decide` contract runs `complete --contract REV --decision-record URL` with every criterion proven, the Lead CLI SHALL move the issue from Running to Completed and close it, with no pull request and no Merging.
+
+#### Scenario: decision accepted
+
+Given a Running `hitl-decide` issue whose `human:` criterion passed citing the decision record comment,
+When its Lead runs `complete` with that comment's URL,
+Then the issue is closed in Completed and `completion-unreported` is raised for its closure.
+
+### LIFE-CLOSE-2: Completion reports are tracked
+
+WHILE a Completed issue's acceptance has neither a completion report recorded by `close` nor an Assistant `ack`, `status` SHALL raise the `completion-unreported` flag.
+
+#### Scenario: merged but not closed
+
+Given an issue whose pull request merged and whose Lead has not run `close`,
+When the Assistant runs `status`,
+Then the flags include `completion-unreported` and no archive action is offered.
+
+### LIFE-CLOSE-3: One closure command
+
+WHEN the Lead of a Completed issue runs `close --learnings FILE --report FILE`, the Lead CLI SHALL record the closure learnings, the usage record and the completion report, in that order, the report carrying its content rather than a message link.
+
+#### Scenario: closing a delivery
+
+Given a Completed issue with no closure records,
+When its Lead runs `close` with a learnings file and a report file,
+Then the issue carries learnings, usage and report checkpoints in that order and `completion-unreported` clears.
+
+### LIFE-CLOSE-4: DONE only after close, then the report last
+
+WHEN `close` has recorded its three checkpoints, and not before, the Lead CLI SHALL offer the final actions renaming the chat `DONE #<issue>` and then sending the recorded report to the originating Assistant.
+
+#### Scenario: rename offered after close
+
+Given a Completed issue whose Lead ran `close`,
+When the Lead runs `status`,
+Then the closed action offers the `DONE #N` rename followed by the message to the originating Assistant.
+
+### LIFE-CLOSE-5: Archive offered to the Assistant
+
+WHEN a Completed issue's `close` or the Assistant's `ack` is recorded, Assistant `status` SHALL offer `archive_chat` for exactly the Lead chat recorded by `dispatch --lead`.
+
+#### Scenario: archive on the report turn
+
+Given a Lead that ran `close` and messaged the Assistant,
+When the Assistant runs `status` in that turn,
+Then the final action is `archive_chat` naming that Lead's chat.
+
+### LIFE-CLOSE-6: Acknowledging a Lead that cannot close
+
+WHEN the Assistant runs `ack --source EXPLANATION` on a Completed issue owing a completion report, the Assistant CLI SHALL record the explanation and clear `completion-unreported`.
+
+#### Scenario: Lead chat deleted
+
+Given a Completed issue whose Lead chat was deleted before `close`,
+When the Assistant runs `ack` with the explanation,
+Then `completion-unreported` clears and the archive action is offered.
+
+## Status guidance
+Status: implemented
+
+`status` is read-only: it tells each role what it may do now and what proof will require, before any refusal.
+
+### LIFE-STATUS-1: Allowed commands
+
+WHEN either role runs `status --issue N --role lead|assistant`, the system SHALL report the lane, whether the observed state is consistent and the commands that role may run now, without writing anything.
+
+#### Scenario: Assistant reads a Ready issue
+
+Given an approved Ready issue,
+When the Assistant runs `status`,
+Then the result lists `dispatch` among the allowed commands and the issue is unchanged.
+
+### LIFE-STATUS-2: Discrepancies
+
+IF the observed state is inconsistent with the lane, THEN `status` SHALL list each discrepancy by name and allow only `status` and the identified retry.
+
+#### Scenario: card left on a duplicate
+
+Given an issue closed as a duplicate whose Project item remains outside Completed,
+When either role runs `status`,
+Then the discrepancies include `undelivered-card` and only `status` is allowed.
+
+### LIFE-STATUS-3: Local proof shown before proof
+
+WHEN a Lead runs `status` in its bound worktree, the Lead CLI SHALL list the local commands the test plan selects for its current committed own diff, with that head and base.
+
+#### Scenario: diff selects a local suite
+
+Given a Running issue whose own diff selects a suite with a local command,
+When its Lead runs `status`,
+Then the result lists that command before any proof is recorded.
+
+### LIFE-STATUS-4: Proof results template
+
+WHEN a Lead runs `status` on a Running issue, the Lead CLI SHALL provide a proof results template carrying each criterion's exact id and Criterion text, an empty evidence list and a command entry for each required local command.
+
+#### Scenario: filling the template
+
+Given a contract whose criterion AC-1 has the Criterion text "Exports keep column order",
+When the Lead fills the template's verdicts, evidence and command counts and runs `proof`,
+Then `proof` does not refuse for the subject or the evidence shape.
+
+### LIFE-STATUS-5: Pull request and remote branch shown
+
+WHILE an issue has a queued pull request, the Lead's `status` SHALL report that pull request's number and its remote head branch.
+
+#### Scenario: after queue
+
+Given a Lead whose local branch is `agents/x` and whose issue 779 was queued as pull request 900,
+When the Lead runs `status`,
+Then the result names pull request 900 and head branch `779`.
+
+### LIFE-STATUS-6: Argument help states the expected value
+
+The Lead CLI help SHALL state, for each argument, whether it takes a file path, a revision identifier or a literal value.
+
+#### Scenario: resume answer help
+
+Given the help for `resume`,
+When the Lead reads the `--answer` argument,
+Then it says the argument is a path to a JSON file and shows its shape.
+
+## Cleanup of done work
+Status: implemented
+
+Nobody removes a delivery's worktree or branches by hand, and agents never clean up: a guarded sweep does, once the
+issue is done.
+
+### LIFE-CLEAN-1: Sweep on worktree creation
+
+WHEN a linked worktree is created in a clone whose post-checkout hook `doctor` wrote, the hook SHALL start `splice.py clean --apply` in the background from the primary checkout and return immediately.
+
+#### Scenario: next dispatch cleans the previous one
+
+Given issue 41 Completed and closed by its Lead,
+When the Assistant dispatches issue 42 and its worktree is created,
+Then the dispatch is not delayed and the sweep removes issue 41's worktree and branches.
+
+### LIFE-CLEAN-2: Kept until the Lead closed
+
+WHILE a Completed issue lacks its completion report and an Assistant `ack`, the sweep SHALL keep its Lead's worktree with the reason `closure-pending`.
+
+#### Scenario: completed but unreported
+
+Given a Completed issue whose Lead has not run `close`,
+When the sweep runs,
+Then the Lead's worktree remains and is reported `closure-pending`.
+
+### LIFE-CLEAN-3: Preview by default
+
+WHEN the Assistant runs `splice.py clean` without `--apply`, the sweep SHALL report one line per target with its result and reason, including the project cleanup calls it would make, and change nothing.
+
+#### Scenario: preview before cleaning now
+
+Given a done issue whose worktree is eligible,
+When the Assistant runs `clean`,
+Then the line for it reads `would-remove` and the worktree still exists.
+
+### LIFE-CLEAN-4: Project cleanup never half-cleans
+
+WHERE `cleanup.command` is configured, IF the command fails for a done issue, THEN the sweep SHALL keep that whole target with the result `kept` and exit nonzero.
+
+#### Scenario: teardown fails
+
+Given a configured cleanup command that fails for issue 41,
+When the sweep applies,
+Then issue 41's remote branch, worktree and local branch all remain and the report names the command's last output line.

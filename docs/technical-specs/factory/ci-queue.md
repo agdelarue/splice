@@ -1,0 +1,345 @@
+---
+type: technical-spec
+domain: factory
+summary: "The single CI lane run by the local queue step, and the full runs, preview tags and blessing on the default branch."
+implements: ["CI-LANE-1", "CI-LANE-2", "CI-LANE-3", "CI-LANE-4", "CI-LANE-5", "CI-LANE-6", "CI-LANE-7", "CI-LANE-8", "CI-FULL-1", "CI-FULL-3", "CI-FULL-4", "CI-BLESS-1", "CI-BLESS-2", "LIFE-PROOF-3", "LIFE-PROOF-4", "LIFE-PAUSE-2"]
+depends_on: ["docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/delivery-records.md", "docs/technical-specs/factory/reusable-workflows.md"]
+---
+
+# CI queue
+
+Leads implement and prove in parallel; only one PR runs CI at a time. The lane is code, the queue step, run in-process
+by the role CLIs on the workstation with the human's authenticated `gh`: every mutating `lead` or `assistant` command
+runs exactly one step before its own action, and `lead watch` repeats steps. No workflow, timer, daemon or agent
+procedure runs it, and it uses no app or Project token. A step reconciles GitHub state, settles partial writes and
+unauthorized queue artifacts, merges or releases the PR holding the CI slot, then promotes the next eligible PR into
+an empty slot. It never waits on a Lead and never polls CI to completion; a still-running authorized run occupies the
+slot until a later step.
+
+A step reports `{"schema": 1, "ok", "command": "queue-step", "state", "main", "actions"}` with `state` `idle`, `ci`,
+`frozen` or `cancelling`, plus `holder` (`{pr, run}`), `waiting` or `freeze` when they apply; a refused or
+unavailable step reports `ok` false with its refusal.
+
+Full runs validate the default branch head separately, take no queue turn and never wait for PRs.
+
+## Queue step
+Status: implemented
+
+### QUEUE-STEP-1: Host lock
+
+WHEN a queue step runs, it SHALL hold an exclusive lock on `splice-delivery-queue.lock` in the Git common directory
+from before it reads GitHub state until its writes are read back, the operating system releasing it if the process
+dies.
+
+#### Scenario: two Leads on one host
+
+Given two Leads in worktrees of one clone running `queue` at the same moment,
+When both commands run their queue step,
+Then the second step starts only after the first finished, and at most one PR is promoted.
+
+### QUEUE-STEP-2: Step context
+
+IF the queue step runs outside a registered checkout of the configured repository, or with `gh` authenticated as a
+login outside the trusted authors, THEN it SHALL refuse `wrong-context` before reading queue state.
+
+#### Scenario: untrusted login
+
+Given `gh` authenticated as `bot` and trusted authors `["acme"]`,
+When a Lead runs `queue`,
+Then `queue_step` reports `wrong-context` naming the trusted authors.
+
+## Slot and entries
+Status: implemented
+
+### QUEUE-SLOT-1: One PR in CI
+
+The queue step SHALL let at most one non-draft PR hold a pending `<prefix>/slot` status, and when it finds several,
+return every one of them to a waiting stamped draft before promoting anything.
+
+#### Scenario: two reservations found
+
+Given two non-draft PRs each with a pending slot status,
+When a queue step runs,
+Then both are drafted with their slot status set to success, and at most one is promoted again.
+
+### QUEUE-SLOT-2: Only stamped work waits
+
+WHEN a queue step finds a queue label, a non-draft state or a success queue status on a PR whose issue is not in
+Merging with a queue entry, and no `queue` command of that issue is still writing, it SHALL revoke them: queue status
+`failure`, label removed, PR drafted, lane unchanged.
+
+#### Scenario: hand-added label
+
+Given a person adds the queue label to an unproven draft PR,
+When the next queue step runs,
+Then the label is removed and no CI run starts.
+
+### QUEUE-SLOT-3: Unauthorized runs cancelled
+
+WHEN a queue step finishes settling, it SHALL cancel every unfinished PR CI run other than the slot holder's runs on
+its current head, and report state `cancelling` without promoting until GitHub shows them all terminal.
+
+#### Scenario: run on a stale head
+
+Given an unfinished PR CI run for a PR that is no longer the holder,
+When a queue step runs,
+Then the run is cancelled and nothing is promoted until it is terminal.
+
+## Promotion order
+Status: implemented
+
+### QUEUE-ORDER-1: Failure fixes first
+
+WHEN the queue step selects the next PR, it SHALL select a PR closing an open full-run failure issue before any other
+eligible PR.
+
+#### Scenario: fix behind older work
+
+Given an older eligible ordinary PR and a newer eligible PR closing the open `ci-full-failure` issue,
+When a queue step promotes,
+Then the failure-fix PR is promoted.
+
+### QUEUE-ORDER-2: Oldest first-opened
+
+WHEN the queue step selects among eligible PRs of the same class, it SHALL promote the PR created first, the lower PR
+number breaking a tie, so that a PR requeued after rework keeps its original age.
+
+#### Scenario: requeued PR keeps its place
+
+Given PR 10 released for rework and queued again after PR 12 was queued,
+When the slot frees,
+Then PR 10 is promoted before PR 12.
+
+### QUEUE-ORDER-3: Eligible entries
+
+The queue step SHALL treat as eligible only a draft PR carrying the queue label whose issue is in Merging with an
+authorized current-head stamp, the acknowledged contract it was queued under, and no pause request.
+
+#### Scenario: Lead in rework
+
+Given PR 10 released to Running whose Lead is offline, and an eligible PR 11,
+When a queue step runs,
+Then PR 11 is promoted without waiting for PR 10's Lead.
+
+### QUEUE-FREEZE-1: Broken default branch
+
+The queue step SHALL hold a merge freeze while an open full-run failure issue exists and the two most recent counted
+automatic full runs both failed, the latest finishing after that issue was opened, where dispatched, skipped and
+cancelled runs and successful runs that validated nothing are not counted.
+
+#### Scenario: second failure freezes
+
+Given an open failure issue filed after one failed automatic full run,
+When a second automatic full run fails,
+Then the freeze holds, naming that issue.
+
+### QUEUE-FREEZE-2: Fixes pass a freeze
+
+WHILE a merge freeze holds, the queue step SHALL promote only PRs closing an open full-run failure issue, reporting
+state `frozen` with the freezing issue when ordinary PRs wait.
+
+#### Scenario: ordinary work waits
+
+Given a merge freeze and a queued ordinary PR,
+When a queue step runs with the slot free,
+Then the PR stays a waiting draft and the step reports `frozen`.
+
+## Promotion and settlement
+Status: implemented
+
+### QUEUE-PROMOTE-1: Promotion
+
+WHEN the queue step promotes a PR, it SHALL merge the current default branch into the PR's head through GitHub when
+it is behind, verify the new head carries the proof, stamp it, set its slot status pending and mark it ready for
+review, which starts its CI.
+
+#### Scenario: conflict at promotion
+
+Given a waiting PR whose diff conflicts with the default branch,
+When it is promoted,
+Then it is released with `merge-conflict` and the next eligible PR is promoted in the same step.
+
+### QUEUE-SETTLE-1: Holder's run
+
+WHILE the slot holder's authorized run (the newest PR CI run of the configured workflow for its exact head created at
+or after its slot reservation) is absent or unfinished, the queue step SHALL keep the slot reserved and promote
+nothing else.
+
+#### Scenario: run not yet created
+
+Given a holder marked ready a moment ago with no CI run yet,
+When a queue step runs,
+Then the holder keeps the slot and the step reports state `ci`.
+
+### QUEUE-SETTLE-2: Failed run releases
+
+IF the holder's run concludes other than success, or its CI gate job did not succeed, and no runner outage explains a
+cancellation, THEN the queue step SHALL release the PR with `ci-not-passed` and promote the next eligible PR.
+
+#### Scenario: red run
+
+Given a holder whose run failed,
+When a queue step runs,
+Then the PR is a draft in Running with a release record citing the run, and the next PR is promoted.
+
+### QUEUE-SETTLE-3: Default branch moved
+
+WHEN the holder's run passed on a base other than the current default branch head, the queue step SHALL draft the PR,
+merge the default branch into it, reserve the slot for the new head and mark it ready again, without local
+re-testing.
+
+#### Scenario: another merge landed
+
+Given a holder whose green run tested base `B1` while the default branch is now `B2`,
+When a queue step runs,
+Then the PR head becomes a clean merge with `B2` and a new run starts on it.
+
+### QUEUE-PREMERGE-1: Premerge
+
+WHEN the holder's run passed on the current base, the queue step SHALL refuse the merge with `wrong-head-branch` when
+the head branch is not the issue number, `ci-not-passed` when the run title is not exactly `#<issue> · PR <pr> ·
+<head>/<base>` for this issue, PR, head and current base, `revision-mismatch` when the contract changed since
+queueing, and `proof-stale` when the current proof does not carry to the head.
+
+#### Scenario: contract amended in CI
+
+Given a holder whose contract revision changed after `queue`,
+When its run passes,
+Then the premerge status is `failure` and the PR is released with `revision-mismatch`.
+
+### QUEUE-MERGE-1: Merge and acceptance
+
+WHEN premerge accepts the holder, the queue step SHALL set the premerge status, release instead if a pause request
+appeared, squash-merge the exact head, verify the merge commit integrates it, then record the acceptance, remove the
+queue label, set Completed, close the issue as completed and free the slot.
+
+#### Scenario: green holder
+
+Given a holder whose run passed with every premerge check,
+When a queue step runs,
+Then the PR is merged, the issue is closed in Completed with an acceptance record, and the next PR is promoted.
+
+### QUEUE-RELEASE-1: Release sequence
+
+WHEN the queue step releases a PR, it SHALL, in order, set the queue status to `failure`, cancel the PR's unfinished
+runs and confirm them terminal, draft the PR, remove the queue label, write a release record with the refusal code,
+set Running, free a held slot, and then set Needs input when a pause was requested in Merging.
+
+#### Scenario: pause requested in CI
+
+Given a Lead paused while its PR held the slot,
+When the next queue step runs,
+Then the PR is released with `pause-requested`, the issue ends in Needs input, and the next PR is promoted.
+
+## Runner outage
+Status: implemented
+
+### QUEUE-OUTAGE-1: Outage keeps the slot
+
+IF the holder's run was cancelled with every cancelled job unclaimed by any runner, no online runner covers their
+labels, and registered self-hosted runners cover some of them, THEN the queue step SHALL keep the slot, rerun the same
+run, comment once per cancelled attempt on the open `ci-runner-failure` issue (or open one), and report `waiting`
+`{"code": "ci-host-offline", "labels", "since", "run"}`.
+
+#### Scenario: runner host down
+
+Given a holder whose jobs wait for label `vm` while the only `vm` runner is offline and the run gets cancelled,
+When a queue step runs,
+Then the run is rerun, the PR keeps the slot, and `status` reports `ci-host-offline` for label `vm`.
+
+#### Scenario: GitHub-hosted cancellation
+
+Given a holder whose cancelled jobs use `ubuntu-latest`, which no registered runner covers,
+When a queue step runs,
+Then the PR is released with `ci-not-passed`.
+
+## Watch and publication
+Status: implemented
+
+### QUEUE-WATCH-1: Watch
+
+WHEN a Lead runs `watch` in Merging, it SHALL run queue steps, waiting between them on the holder's exact run with a
+poll every 30 seconds for at most 300 seconds (one poll when there is no run), until its issue leaves Merging, a
+freeze holds it, the host-offline wait holds its PR, a step refuses, or three consecutive steps are unavailable.
+
+#### Scenario: merged while watching
+
+Given a Lead watching its PR in CI,
+When its run passes and a step merges it,
+Then `watch` returns state `Completed` with the number of steps it ran.
+
+### QUEUE-PUSH-1: Publication waits for the pre-push hook
+
+WHEN `queue` publishes a Lead's head, it SHALL push `HEAD` to the remote branch named exactly the issue number with
+upstream tracking, waiting up to 30 minutes for the repository's pre-push hook, and continue only once the remote
+branch holds that head.
+
+#### Scenario: slow pre-push hook
+
+Given a pre-push hook that runs for 90 seconds,
+When the Lead runs `queue`,
+Then the push completes, the remote branch holds the Lead's head, and a draft PR from it closes the issue.
+
+## Full runs
+Status: implemented
+
+### QUEUE-FULL-1: Full-run selection
+
+WHEN an automatic full run selects its candidate, it SHALL validate the pushed default branch head only if that is
+still the head, no full run of that exact commit started validation, and no full run started validation within the
+last `ci.fullRunIntervalHours`; a dispatch validates its named default-branch commit.
+
+#### Scenario: two quick merges
+
+Given two commits pushed to the default branch within the interval of the last validation,
+When their full runs select,
+Then neither validates, and the next push or hourly tick after the interval validates the head.
+
+### QUEUE-FULL-2: Nothing to test is never green
+
+IF a full run's selection yields no candidate, THEN the run SHALL cancel itself with a warning annotation naming the
+reason, or, when it cannot, end with a warning annotation that it tested nothing and was not cancelled.
+
+#### Scenario: superseded head
+
+Given a full run for a commit that is no longer the default branch head,
+When its select job runs,
+Then the run is cancelled with the warning `Full CI cancelled; nothing tested`.
+
+### QUEUE-FULL-3: Tested means validated
+
+WHEN full-run selection decides whether a commit was already tested, or the merge freeze, preview tagging or bless
+decides whether a run validated successfully, the system SHALL count only a run whose validation jobs started and
+which was not cancelled.
+
+#### Scenario: superseded run ignored
+
+Given a full run for commit `A` that cancelled itself at selection,
+When the next automatic run selects with `A` as the head,
+Then `A` counts as untested.
+
+### QUEUE-PREVIEW-1: Preview tags
+
+WHEN an untargeted full run's CI gate passed on its exact commit with no failed or cancelled job, the system SHALL tag
+that commit with a new annotated tag `v<next>-preview.<n>` recording the run, where `<next>` follows the newest
+release by the bump recorded on it (minor when none, `v0.1.0` before any release), unless a preview already tags
+that commit.
+
+#### Scenario: second preview of a version
+
+Given release `v1.3.0` blessed with bump `minor` and an existing `v1.4.0-preview.1`,
+When a full run of a newer commit passes,
+Then the commit is tagged `v1.4.0-preview.2`.
+
+### QUEUE-BLESS-1: Bless a qualified preview
+
+WHEN a preview is blessed, the system SHALL refuse unless its own recorded full run was untargeted, completed with
+success, with exactly one successful CI gate and every validation job successful or skipped, naming the newest
+qualifying preview, and otherwise tag the same commit `vX.Y.Z`, recording the bump later previews count toward, and
+publish a GitHub Release, running no tests.
+
+#### Scenario: bless a failed preview
+
+Given `v1.4.0-preview.2` whose full run failed a full-only suite and a qualifying `v1.4.0-preview.1`,
+When `v1.4.0-preview.2` is blessed,
+Then bless refuses, naming `v1.4.0-preview.1`.

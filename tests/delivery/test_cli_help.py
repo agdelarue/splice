@@ -39,6 +39,7 @@ def load_parser(script: str) -> argparse.ArgumentParser:
         ("report", ["File path to UTF-8"]),
     ],
 )
+@pytest.mark.spec("LIFE-STATUS-6")
 def test_lead_argument_help_states_value_kind(
     command: str | None, expected: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -64,6 +65,7 @@ def test_lead_argument_help_states_value_kind(
         ("dispatch", ["Literal link of this Assistant chat", "Literal exact native link of the created Lead chat"]),
     ],
 )
+@pytest.mark.spec("LIFE-STATUS-6")
 def test_assistant_argument_help_states_value_kind(
     command: str, expected: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:

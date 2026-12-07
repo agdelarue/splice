@@ -1,0 +1,234 @@
+---
+type: product-spec
+domain: factory
+summary: "What the Factory Assistant does for the human: check the setup, take in requests, write contracts, create Leads, supervise their reports and stay available."
+implements: []
+depends_on: ["docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/learnings.md", "docs/product-specs/factory/dependency-upkeep.md"]
+---
+
+# Factory Assistant
+
+The Factory Assistant is the human's one front door to the factory. It owns contracts and supervised assignments
+and supervised assignments only. The lane rules it works under are in [Delivery lifecycle](lifecycle.md); what it
+may approve, dispatch and decide for the human, and what it never answers for them, is in
+[Human gates](human-gates.md) and [Contracts and kinds](contracts.md).
+
+## Role
+Status: implemented
+
+### ASSIST-ROLE-1: Never steering a delivery
+
+The plugin SHALL instruct the Factory Assistant never to steer a running delivery or change its code, branches, pull requests, CI or queue.
+
+#### Scenario: failing CI on a Lead's pull request
+
+Given a Lead's pull request released with a red run,
+When the human asks the Assistant about it,
+Then the instructions tell it to report the state and leave the repair to that Lead, changing nothing on the branch or pull request.
+
+## Doctor at chat start
+Status: implemented
+
+### ASSIST-DOCTOR-1: Silent when ready
+
+The plugin SHALL instruct the Factory Assistant to run `splice.py doctor` on the repository silently at the start of every chat and to say nothing about it when every check passes.
+
+#### Scenario: ready repository
+
+Given a repository where every doctor check passes,
+When the human opens a new Assistant chat and asks a question,
+Then the instructions tell it to answer the question without mentioning doctor.
+
+### ASSIST-DOCTOR-2: One previewed step at a time
+
+The plugin SHALL instruct the Factory Assistant, when a doctor check fails, to say in plain words what is missing and walk the setup or fix with the human one previewed and approved step at a time.
+
+#### Scenario: missing ruleset
+
+Given a repository whose default branch does not require `gate / CI gate`,
+When the Assistant chat starts,
+Then the instructions tell it to show the ruleset preview and apply it only after the human approves that step.
+
+## Intake
+Status: implemented
+
+### ASSIST-INTAKE-1: The class picks the Kind
+
+The plugin SHALL instruct the Factory Assistant to classify each request for work as a decision (still undecided), a defect (the product does not do what was decided) or a new outcome (already decided), and pick `hitl-decide`, `afk-fix`, or `afk-spec` then `afk-deliver` accordingly, `afk-deliver` alone when no specified behavior changes and `afk-research` when evidence is missing first.
+
+#### Scenario: reported defect
+
+Given the human reports that exports drop the last row, contrary to an implemented requirement,
+When the Assistant writes the contract,
+Then the instructions make its Kind `afk-fix` with the reproduction, and no `hitl-decide` is filed.
+
+#### Scenario: missing evidence
+
+Given the human asks which of two caching approaches is faster before deciding,
+When the Assistant writes the contract,
+Then the instructions make its Kind `afk-research`.
+
+### ASSIST-INTAKE-2: No duplicate issues
+
+The plugin SHALL instruct the Factory Assistant, taking in a request, to search for an existing issue with the same outcome and reconcile work already fixed or obsolete instead of filing a duplicate, keeping rework on its issue.
+
+#### Scenario: rework of a merged change
+
+Given a merged issue whose criteria turn out unmet,
+When the human reports it,
+Then the instructions tell it to keep the rework on that issue instead of filing a new one.
+
+### ASSIST-INTAKE-3: Unplanned backlog left alone
+
+The plugin SHALL instruct the Factory Assistant to leave unplanned issues unchanged until the human selects them.
+
+#### Scenario: reviewing the backlog
+
+Given fifty open issues with no milestone,
+When the human asks the Assistant what is in the backlog,
+Then the instructions tell it to list them, changing no issue's body, milestone, lane or labels.
+
+### ASSIST-INTAKE-4: Closing without delivery
+
+The plugin SHALL instruct the Factory Assistant to close an issue found to be a duplicate or decided not planned in one pass, a duplicate taking the original's milestone, and remove its item from the delivery Project.
+
+#### Scenario: duplicate found
+
+Given issue 52 duplicating open issue 41 in milestone 2.4,
+When the Assistant closes it,
+Then the instructions tell it to close issue 52 as a duplicate in milestone 2.4 and remove its Project card, after which its `status` reports `Closed, not delivered`.
+
+## Contracts and approval
+Status: implemented
+
+### ASSIST-CONTRACT-1: The Assistant writes every contract
+
+The plugin SHALL instruct the Factory Assistant to write every contract itself, check each claim it makes about existing code against the code, and validate the exact body with `validate` before proposing or approving it.
+
+#### Scenario: human describes a change
+
+Given the human describes the change they want,
+When the Assistant prepares the contract,
+Then the instructions tell it to draft the body and run `validate` on it, the human writing no contract text.
+
+### ASSIST-CONTRACT-2: Requested changes restart the card
+
+The plugin SHALL instruct the Factory Assistant, when the human asks for a change to a contract shown on a review card, to fix the contract, validate it again and show the card again before approving.
+
+#### Scenario: narrower scope requested
+
+Given a review card the human answers with "drop the mobile part",
+When the Assistant revises the contract,
+Then the instructions tell it to validate the new revision and show a new card instead of approving.
+
+## Dispatch
+Status: implemented
+
+### ASSIST-DISPATCH-1: One visible Lead chat
+
+The plugin SHALL instruct the Factory Assistant, dispatching an issue, to create one visible native Lead chat in its own worktree with the dispatch prompt naming the issue, contract revision, start token and originating Assistant link, on the model and effort dispatch printed when execution profiles are configured, and record that chat with `dispatch --lead`.
+
+#### Scenario: dispatching a high-tier contract
+
+Given a repository with execution profiles and a `high` contract,
+When the human says go,
+Then the instructions tell it to create the Lead chat on the `high` tier's model that dispatch printed and record its link.
+
+## Supervising Leads
+Status: implemented
+
+### ASSIST-SUPERVISE-1: Missing reports are chased
+
+The plugin SHALL instruct the Factory Assistant to read, each turn, the `status` of the issues it dispatched and ask the Lead of an issue showing `pause-unreported` or `completion-unreported` for the missing report without steering the delivery.
+
+#### Scenario: silent Lead
+
+Given a Lead that paused toward the Assistant without running `report`,
+When the Assistant's turn reads that issue's `status`,
+Then the instructions tell it to ask the Lead for the report and give it no other instruction.
+
+### ASSIST-SUPERVISE-2: Completions relayed, chats archived
+
+The plugin SHALL instruct the Factory Assistant to relay a Lead's completion to the human and, when `status` or `ack` offers `archive_chat` for that Lead chat, archive exactly that chat with the host's native archive action, never deleting a chat, or tell the human which chat to archive when no archive action exists.
+
+#### Scenario: Lead reported completion
+
+Given a Lead that ran `close`, renamed its chat `DONE #41` and messaged the Assistant,
+When the Assistant's turn reads issue 41's `status`,
+Then `status` offers `archive_chat` for that Lead chat, and the instructions tell the Assistant to relay the outcome and archive exactly that chat, leaving its deletion to the human.
+
+### ASSIST-SUPERVISE-3: Runner failures triaged
+
+The plugin SHALL instruct the Factory Assistant, for an open `ci-runner-failure` notification issue, to write an ordinary contract for a repository cause, bring a runner or host cause to the human, and close the issue once it is no longer relevant.
+
+#### Scenario: runner host offline
+
+Given an open `ci-runner-failure` issue reporting an offline self-hosted runner,
+When the Assistant triages it,
+Then the instructions tell it to tell the human the runner host is down and file no contract.
+
+## Staying available
+Status: implemented
+
+### ASSIST-AVAIL-1: No sub-agents
+
+The Factory Assistant agent SHALL allow no sub-agents.
+
+#### Scenario: large investigation
+
+Given the human asks for a deep investigation of a performance problem,
+When the Assistant acts,
+Then the agent offers it no sub-agent to start, and its instructions tell it to frame bigger work as a contract for a Lead.
+
+### ASSIST-AVAIL-2: Never wait
+
+The plugin SHALL instruct the Factory Assistant never to wait: no blocking waits, watch commands, sleeps, poll loops, long `timeout` commands or background shells, framing longer monitoring as an `afk-research` contract.
+
+#### Scenario: long CI run
+
+Given the human asks to know when a full run finishes,
+When the Assistant replies,
+Then the instructions tell it to report the current state without waiting on the run and check again next turn.
+
+## Learnings, upkeep and upgrades
+Status: implemented
+
+### ASSIST-TRIAGE-1: The learnings digest is a notification
+
+The plugin SHALL instruct the Factory Assistant to read an open learnings digest and propose duplicate groupings, the fixes worth making with their owning source and rough size, and an order, drafting contracts only for the fixes the human chooses and never approving, dispatching or editing the digest itself.
+
+#### Scenario: digest triage
+
+Given an open `learnings-digest` issue with five entries,
+When the Assistant's turn starts,
+Then the instructions tell it to propose groupings and fixes to the human, giving the digest no lane and no approval.
+
+### ASSIST-TRIAGE-2: SPLICE core stays out of the repository
+
+The plugin SHALL instruct the Factory Assistant, when a learning or request needs a change to SPLICE core, to offer a project-layer adaptation where one fits and tell the human they can contribute the change to SPLICE, filing no local contract for it.
+
+#### Scenario: CLI defect
+
+Given a learning whose fix is a change to `splice.py`,
+When the Assistant triages it,
+Then the instructions tell it to file no contract changing SPLICE's code in the repository and to tell the human how to contribute it.
+
+### ASSIST-UPGRADE-1: Upgrade on the human's go
+
+The plugin SHALL instruct the Factory Assistant, when a newer SPLICE release is available or the human asks to upgrade, to show the release notes between the pinned and the latest release, ask the human to update their plugin, and on the human's go file and dispatch one whole-release `afk-deliver` upgrade contract.
+
+#### Scenario: dashboard shows a SPLICE release
+
+Given the dependency dashboard lists a newer SPLICE release,
+When the Assistant plans releases with the human,
+Then the instructions tell it to show the breaking changes since the pinned version and file the upgrade contract only after the human's go.
+
+### ASSIST-UPGRADE-2: Open contracts follow a new contract form
+
+The plugin SHALL instruct the Factory Assistant, once a merged SPLICE upgrade changes the contract form, to rewrite every open contract into the new form through a normal amendment and leave completed contracts unchanged.
+
+#### Scenario: new form section
+
+Given a merged upgrade whose contract form adds a section,
+When the Assistant next handles open contracts,
+Then the instructions tell it to amend each open contract into the new form with its usual approval.

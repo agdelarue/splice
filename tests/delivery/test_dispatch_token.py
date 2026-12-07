@@ -48,6 +48,7 @@ def binding(world: World, lead: Lead) -> list[str]:
     return world.objects.config.get(f"branch.{lead.repo.current_branch}.{BINDING_KEY}", [])
 
 
+@pytest.mark.spec("LIFE-DISPATCH-1", "REC-FORMAT-4")
 def test_dispatch_records_a_token_digest_and_prints_the_token_once(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
@@ -62,6 +63,7 @@ def test_dispatch_records_a_token_digest_and_prints_the_token_once(world: World)
     assert world.assistant("status", issue)["allowed_commands"] == ["status", "validate", "dispatch", "shelve"]
 
 
+@pytest.mark.spec("LIFE-DISPATCH-3")
 def test_dispatching_an_unstarted_reservation_again_voids_the_earlier_token(world: World) -> None:
     issue, first = reserved(world)
     previous = lifecycle.observe(world.gh, issue).reservation
@@ -74,6 +76,7 @@ def test_dispatching_an_unstarted_reservation_again_voids_the_earlier_token(worl
     assert fresh_lead(world, issue, second["token"], "second").run("start")["ok"]
 
 
+@pytest.mark.spec("LIFE-START-1", "LIFE-PAUSE-6")
 def test_start_with_the_token_binds_and_acknowledges_in_one_checkpoint(world: World) -> None:
     issue, token = reserved(world)
     lead = fresh_lead(world, issue, token)
@@ -112,6 +115,7 @@ def test_a_partial_start_retry_finishes_only_the_remaining_writes(world: World) 
 
 
 @pytest.mark.parametrize("context", ["primary", "main", "bound", "dirty", "stale"])
+@pytest.mark.spec("LIFE-START-2")
 def test_start_refuses_a_context_that_is_not_a_fresh_linked_worktree(world: World, context: str) -> None:
     """A primary checkout, the default branch, a bound branch, uncommitted changes or unpublished commits."""
     issue, token = reserved(world)
@@ -134,6 +138,7 @@ def test_start_refuses_a_context_that_is_not_a_fresh_linked_worktree(world: Worl
     assert world.gh.issues[issue].lane == "Ready"
 
 
+@pytest.mark.spec("LIFE-START-3")
 def test_a_used_or_wrong_token_refuses_without_binding(world: World) -> None:
     issue, token = reserved(world)
     assert fresh_lead(world, issue, token).run("start")["ok"]
@@ -145,6 +150,7 @@ def test_a_used_or_wrong_token_refuses_without_binding(world: World) -> None:
 
 
 @pytest.mark.parametrize("model", ["example-model-low", None])
+@pytest.mark.spec("BUDGET-PROFILE-3")
 def test_start_refuses_a_session_model_other_than_the_contract_model(profiled: World, model: str | None) -> None:
     """With execution profiles, a wrong or unreadable session model never starts."""
     world = profiled
@@ -160,12 +166,14 @@ def test_start_refuses_a_session_model_other_than_the_contract_model(profiled: W
 
 
 @pytest.mark.parametrize("model", ["any-model", None])
+@pytest.mark.spec("BUDGET-PROFILE-3")
 def test_without_execution_profiles_start_checks_no_model(world: World, model: str | None) -> None:
     issue, token = reserved(world)
     world.session = dataclasses.replace(world.session, model=model)
     assert fresh_lead(world, issue, token).run("start")["ok"]
 
 
+@pytest.mark.spec("LIFE-DISPATCH-4", "LIFE-CLOSE-5")
 def test_the_assistant_records_the_lead_chat_after_start_without_changing_the_lane(world: World) -> None:
     issue, token = reserved(world, DECIDE)
     lead = fresh_lead(world, issue, token)
@@ -188,6 +196,7 @@ def test_the_assistant_records_the_lead_chat_after_start_without_changing_the_la
     assert world.assistant("status", issue)["final_action"] == {"archive_chat": LEAD_CHAT}
 
 
+@pytest.mark.spec("LIFE-CLOSE-5")
 def test_archiving_waits_for_the_lead_chat(world: World) -> None:
     issue, token = reserved(world, DECIDE)
     lead = fresh_lead(world, issue, token)
@@ -201,6 +210,7 @@ def test_archiving_waits_for_the_lead_chat(world: World) -> None:
     assert world.assistant("status", issue)["final_action"] == {"archive_chat": LEAD_CHAT}
 
 
+@pytest.mark.spec("LIFE-DISPATCH-2")
 def test_dispatch_refusals(world: World) -> None:
     issue = world.issue()
     assert refusal(world.assistant("dispatch", issue)) == "illegal-transition"
@@ -223,6 +233,7 @@ def test_dispatch_refusals(world: World) -> None:
     assert refusal(world.assistant("dispatch", issue)) == "owner-conflict"
 
 
+@pytest.mark.spec("REC-STATE-2")
 def test_a_start_that_loses_a_race_stays_unbound_and_inert(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     """Two chats pass the token check together: the first checkpoint wins; the loser binds nothing."""
     issue, token = reserved(world)
@@ -255,6 +266,7 @@ def stale_once(monkeypatch: pytest.MonkeyPatch, stale: lifecycle.Observed) -> No
     monkeypatch.setattr(lifecycle, "observe", observe)
 
 
+@pytest.mark.spec("REC-STATE-2", "LIFE-DISPATCH-3")
 def test_a_start_with_a_token_a_re_dispatch_voided_stays_unbound_and_inert(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
