@@ -335,3 +335,37 @@ Given canary jobs calling `./.github/workflows/splice-scope.yml`, `splice-specs.
 PR's `inputs.ref`,
 When doctor runs `candidate-checkout`,
 Then it does not ask them to pass `inputs.ref || github.sha`.
+
+## Dashboard token
+Status: implemented
+
+A project that already runs Renovate with its own GitHub App or token keeps it for SPLICE's dependency dashboard.
+
+### WF-DASH-1: Renovate runs with the caller's App, token or the job token
+
+WHEN `splice-dependency-dashboard.yml` runs, it SHALL give Renovate the installation token it mints from the
+optional `renovate_app_id` and `renovate_app_private_key` secrets when both are given, else the optional
+`renovate_token` secret when given, else the job's `github.token`.
+
+#### Scenario: an App
+
+Given a caller passing its App's ID and private key,
+When the dashboard job runs,
+Then it mints the App's installation token and Renovate runs with it.
+
+#### Scenario: nothing passed
+
+Given a caller passing no secret,
+When the dashboard job runs,
+Then Renovate runs with the job token, which can only edit the dashboard issue.
+
+### WF-DASH-2: The seeded caller passes the optional secrets
+
+The seeded `dependency-dashboard.yml` SHALL pass the repository secrets `SPLICE_RENOVATE_APP_ID`,
+`SPLICE_RENOVATE_APP_PRIVATE_KEY` and `SPLICE_RENOVATE_TOKEN` to the dashboard workflow, each empty when unset.
+
+#### Scenario: setup
+
+Given a repository set up by `install`,
+When its owner adds the `SPLICE_RENOVATE_TOKEN` secret,
+Then the next dashboard run uses that token with no workflow change.

@@ -46,8 +46,12 @@ handling.
 Dependabot alerts are read by the Assistant once per turn, with Dependabot's own fix PRs turned off. The
 `dependency-dashboard.yml` workflow (daily, and on demand) runs Renovate in report-only mode: it lists available
 updates in one dashboard issue and never opens a branch or PR, and holds back very young releases so registries can
-withdraw compromised ones. It runs on the job's own `github.token`, with no GitHub App or extra secret. The dashboard
-issue is a notification, not a contract: nobody ticks or edits it. See
+withdraw compromised ones. By default it runs on the job's own `github.token`, with no GitHub App or extra secret.
+If your project already runs Renovate as a GitHub App, keep it: set the `SPLICE_RENOVATE_APP_ID` and
+`SPLICE_RENOVATE_APP_PRIVATE_KEY` repository secrets and the job mints the App's installation token, or set
+`SPLICE_RENOVATE_TOKEN` to a stored token. The job token can only edit the dashboard issue, so a stray tick fails; with
+your App or token, that guard is the permissions you gave it. The dashboard issue is a notification, not a contract:
+nobody ticks or edits it. See
 [Dependency upkeep](product-specs/factory/dependency-upkeep.md#detection) and the dashboard section after it.
 
 ## Holds
