@@ -301,8 +301,8 @@ sequenceDiagram
     Sweep-->>PA: Lead chat for issue 41 can be retired
 ```
 
-Removal is therefore one dispatch behind delivery. To clean up immediately, or to see what would happen, run it
-yourself from the primary checkout:
+Removal is therefore one dispatch behind delivery. To clean up immediately, or to see what would happen, ask the
+Factory Assistant: it runs the sweep from the primary checkout, previewing first:
 
 ```bash
 python3 <plugin>/skills/splice-cli/scripts/splice.py clean               # preview: JSON line per target, changes nothing

@@ -12,6 +12,12 @@ The procedure to make a repository ready for the Factory Assistant to dispatch D
 python3 <plugin>/skills/splice-cli/scripts/splice.py <command> --target <repo> ...
 ```
 
+`splice.py` is run only by the SPLICE framework (the Factory Assistant, Leads, the per-clone Git hook and the
+reusable workflows), never by the human: never ask them to run it, and never add a Makefile target, script or other
+wrapper for it. SPLICE assumes no build tool. The project commands in `config.json` (suite `local` commands,
+`narrow`, `cleanup.command`, `ci.scopeCommand`) are any shell command the project chooses; a Makefile `test` target
+is only one hint when inferring the default test command.
+
 `<plugin>` is the SPLICE plugin root, two folders above this file. Run setup from the target repository's **primary
 checkout**; an upgrade Lead runs `install` and `doctor` in its own worktree (Python 3.11+, `git`, `gh` authenticated with the `repo` and `project` scopes). Every step previews by
 default: show the human the preview in plain words and get explicit approval before each `--apply`, one step at a

@@ -25,6 +25,13 @@ restores it. Project-specific rules for issues, such as what must never be poste
 not in the form. Everything in the repository is your **project layer**: its config, workflows,
 forms, skills, instructions, tools and tests. That is where the factory's learnings land.
 
+**No human entry point, no build tool.** `splice.py` is run only by the SPLICE framework itself: the Factory
+Assistant, the Leads, the per-clone Git hook and the reusable workflows. You talk to the Assistant; you never run
+`splice.py` yourself. SPLICE assumes no build tool and ships or recommends no Makefile targets or wrappers. The
+project commands in `config.json` (each suite's `local` command, `narrow`, `cleanup.command`, `ci.scopeCommand`) are
+any shell command your project chooses. A Makefile `test` target is only one of the hints setup reads to infer the
+default test command.
+
 **One pin, run as pinned.** Every `splice.py` command runs the release the checkout pins. When your plugin is newer,
 it runs the pinned release, fetched once from its tag; when it is older, it refuses and asks you to update the plugin.
 So the main checkout and each Lead's worktree run their own branch's pin, which is what lets a Lead deliver a SPLICE
@@ -88,21 +95,21 @@ it with you (see below).
 
 ### Adopting a repository with existing CI
 
-Your jobs keep running; they move under SPLICE's scope and gate. The Assistant walks each step with you:
+Your jobs keep running; they move under SPLICE's scope and gate. The Assistant runs each step and walks it with you:
 
 1. **Inventory** the existing workflows and jobs: what each runs, when, and on which runners.
-2. **Draft the test plan** with `splice.py plan --propose` (suites, stages and path rules from your workflows), and
+2. **Draft the test plan** (`splice.py plan --propose`: suites, stages and path rules from your workflows), and
    agree each suite's local command.
 3. **Wire each job** into `pr-merge.yml` beside SPLICE's `scope`, `specs` and `gate`: `needs: scope`, run only when
    scope selects its suite (`if: contains(fromJSON(needs.scope.outputs.suites), '<suite>')`), check out
    `${{ inputs.ref || github.sha }}`, and list it in the gate's `needs`. Declare jobs that legitimately skip as
    `skippable` or `exemptWhenTargeted` ([CI](ci.md#skipped-jobs)).
 4. **Set `ci.runsOn`** to your runner labels; install renders it into SPLICE's calls.
-5. **Update the ruleset**: `github-setup ruleset` updates your existing ruleset to require exactly `gate / CI gate`
+5. **Update the ruleset**: `github-setup ruleset`, on your go, updates your existing ruleset to require exactly `gate / CI gate`
    (an old required check name would block every PR), never adding a second one.
-6. **Review the plan** with `splice.py plan --explain`: for a docs file, an unmapped path and one path per rule (or
-   paths you name), which areas, suites, PR jobs, full jobs and local commands it selects.
-7. **Run `doctor`** until every check passes. The setup PR's own CI run, through `gate / CI gate`, is the end-to-end
+6. **Review the plan** the Assistant shows from `splice.py plan --explain`: for a docs file, an unmapped path and one
+   path per rule (or paths you name), which areas, suites, PR jobs, full jobs and local commands it selects.
+7. **`doctor` all green**: the Assistant reruns it until every check passes. The setup PR's own CI run, through `gate / CI gate`, is the end-to-end
    proof before you merge it.
 
 ## 3. Merge the setup PR
@@ -166,8 +173,8 @@ and the workflows you no longer want. Delete the ruleset in repository settings,
 
 ### Setup commands
 
-The Assistant runs these through `python3 <plugin>/skills/splice-cli/scripts/splice.py <command>`. You can run them
-yourself with `--target <repo>`; each previews until you add `--apply`.
+The Factory Assistant runs these through `python3 <plugin>/skills/splice-cli/scripts/splice.py <command>`; each
+previews until it adds `--apply`, on your go for that step.
 
 | Step | Command | Options |
 |---|---|---|
