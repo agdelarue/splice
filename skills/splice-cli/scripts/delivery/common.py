@@ -279,6 +279,14 @@ class Gh:
     def graphql(self, query: str, **variables: Any) -> dict[str, Any]:
         return dict(self.api("graphql", {"query": query, "variables": variables})["data"])
 
+    def download(self, path: str) -> bytes:
+        """A binary `gh api` response, such as an artifact archive."""
+        result = subprocess.run(["gh", "api", path], capture_output=True, timeout=120, check=False)
+        if result.returncode:
+            detail = result.stderr.decode(errors="replace").strip().splitlines()[:1]
+            raise BlockedError(f"GitHub {path} failed (exit {result.returncode}): {' '.join(detail)}")
+        return result.stdout
+
     def set_draft(self, number: int, draft: bool) -> None:
         """Mark a PR draft or ready for review with the native `gh pr ready` command."""
         args = ["gh", "pr", "ready", str(number), "--repo", self.repo, *(["--undo"] if draft else [])]

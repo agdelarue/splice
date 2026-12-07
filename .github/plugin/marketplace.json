@@ -5,13 +5,13 @@
   },
   "metadata": {
     "description": "SPLICE: a supervised software factory on GitHub Copilot and GitHub",
-    "version": "0.16.0"
+    "version": "0.17.0"
   },
   "plugins": [
     {
       "name": "splice",
       "description": "Factory Assistant agent, Delivery Lead role, GitHub issue contracts with gates, a single CI lane on GitHub Actions and a learning loop.",
-      "version": "0.16.0",
+      "version": "0.17.0",
       "source": "./"
     }
   ]

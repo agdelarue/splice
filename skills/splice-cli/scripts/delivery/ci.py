@@ -5,17 +5,20 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import html
+import io
 import json
 import os
 import re
 import subprocess
 import sys
 import time
+import zipfile
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
+from xml.etree import ElementTree
 
 from delivery.common import BlockedError, Gh, commit, git, load_config, repository, workflows
 from delivery.contract import (
@@ -70,7 +73,7 @@ REPORTER = "full-failure-reporter"
 
 
 STAGES = ("local", "pr", "full")
-SUITE_KEYS = frozenset({"jobs", "stages", "local", "narrow"})
+SUITE_KEYS = frozenset({"jobs", "stages", "local", "narrow", "junit"})
 
 
 @dataclass(frozen=True)
@@ -84,6 +87,8 @@ class Suite:
     stages: frozenset[str]
     local: str | None = None
     narrow: str | None = None
+    # Names (globs) of the JUnit XML artifacts its CI jobs upload; full-run failure contracts list their failing tests.
+    junit: tuple[str, ...] = ()
 
 
 def _suite(name: str, value: object, full_only: set[str], local_commands: dict[str, Any]) -> Suite:
@@ -116,7 +121,10 @@ def _suite(name: str, value: object, full_only: set[str], local_commands: dict[s
         raise BlockedError(f"ci.suites.{name}.narrow must be a command of a suite with a local stage")
     if isinstance(local, str) and "{files}" in local and narrow is None:
         raise BlockedError(f"ci.suites.{name}.local takes {{files}} only with a narrow command that lists them")
-    return Suite(name, tuple(jobs), frozenset(stages), local, narrow)
+    junit = value.get("junit") or []
+    if not isinstance(junit, list) or not all(isinstance(item, str) and item for item in junit) or (junit and not jobs):
+        raise BlockedError(f"ci.suites.{name}.junit must list the artifact names its CI jobs upload")
+    return Suite(name, tuple(jobs), frozenset(stages), local, narrow, tuple(junit))
 
 
 class CiConfig:
@@ -160,6 +168,11 @@ class CiConfig:
                 owners.setdefault(job, []).append(name)
         # A job several suites share reports a verdict per suite (its `verdicts` output); the gate reads them.
         self.shared_jobs = {job: tuple(names) for job, names in owners.items() if len(names) > 1}
+        revert = ci.get("revertAfterMinutes")
+        if revert is not None and (isinstance(revert, bool) or not isinstance(revert, int) or revert <= 0):
+            raise BlockedError("ci.revertAfterMinutes must be a positive whole number of minutes, or null")
+        # How long a full-run failure contract waits for a fix-forward before reverting the identified culprit.
+        self.revert_after: int | None = revert
         hours = ci["fullRunIntervalHours"]
         if isinstance(hours, bool) or not isinstance(hours, int | float) or hours <= 0:
             raise BlockedError("ci.fullRunIntervalHours must be a positive number")
@@ -897,23 +910,90 @@ def issue_text(value: str) -> str:
     return html.escape(text, quote=True).replace("@", "&#64;")
 
 
-def failure_candidates(github: Gh, ci: CiConfig, base: str, head: str) -> tuple[int, list[str]]:
-    """First-parent commits in base..head with the PR suites their diffs select and their merged PRs."""
+def failure_candidates(
+    github: Gh, ci: CiConfig, base: str, head: str, tests: list[dict[str, str]] | None = None
+) -> tuple[int, list[str]]:
+    """First-parent commits in base..head with the PR suites their diffs select and their merged PRs. With failing
+    tests, only the commits whose diffs select a failing suite or touch a failing test's file."""
     if not is_ancestor(base, head):
         raise BlockedError(f"{base} is not an ancestor of {head}; the range is not a forward range")
     commits = git("rev-list", "--first-parent", "--reverse", f"{base}..{head}").split()
+    failing = {test["suite"] for test in tests or []}
+    files = {test["file"] for test in tests or [] if test["file"]}
     lines = []
     for sha in commits[-CANDIDATE_LIMIT:]:
         commit(sha)
         parent = git("rev-parse", f"{sha}^1")
-        suites = select_suites(_diff_paths(parent, sha, merge_base=False), ci)["suites"]
+        paths = _diff_paths(parent, sha, merge_base=False)
+        selection = select_suites(paths, ci)
+        if tests and not (
+            failing & set(selection["selected"])
+            or any(
+                path == file or path.endswith("/" + file) or file.endswith("/" + path)
+                for path in paths
+                for file in files
+            )
+        ):
+            continue
         pulls = _pages(github, f"repos/{github.repo}/commits/{sha}/pulls")
         merged = [pr for pr in pulls if pr.get("merge_commit_sha") == sha and pr["base"]["ref"] == ci.default_branch]
         links = ", ".join(f"#{int(pr['number'])}" for pr in merged) or "no associated pull request"
-        lines.append(f"- `{sha}` ({links}); suites: {', '.join(suites) or 'none'}")
+        lines.append(f"- `{sha}` ({links}); suites: {', '.join(selection['suites']) or 'none'}")
     if len(commits) > CANDIDATE_LIMIT:
         lines.insert(0, f"- {len(commits) - CANDIDATE_LIMIT} older commits omitted; see the range.")
+    if tests and not lines:
+        lines = ["- No commit in the range selects the failing suites or touches the failing tests; inspect the range."]
     return len(commits), lines
+
+
+def junit_failures(github: Gh, ci: CiConfig, run: dict[str, Any]) -> list[dict[str, str]]:
+    """The failing tests of this attempt: every JUnit XML file in the artifacts a suite names (`junit`), uploaded
+    since the attempt started, each failing or erroring testcase with its suite and the suite's jobs."""
+    patterns = [(suite, pattern) for suite in ci.plan.values() for pattern in suite.junit]
+    if not patterns:
+        return []
+    started = str(run.get("run_started_at") or "")
+    failures: list[dict[str, str]] = []
+    for artifact in _pages(github, f"repos/{github.repo}/actions/runs/{run['id']}/artifacts", "artifacts"):
+        owner = next((suite for suite, pattern in patterns if fnmatch.fnmatchcase(artifact["name"], pattern)), None)
+        if owner is None or str(artifact.get("created_at") or "") < started:
+            continue
+        if artifact.get("expired"):
+            raise BlockedError(f"Test artifact {artifact['name']} expired; its failing tests are unavailable")
+        data = github.download(f"repos/{github.repo}/actions/artifacts/{int(artifact['id'])}/zip")
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            for name in archive.namelist():
+                if name.endswith(".xml"):
+                    failures += junit_cases(archive.read(name), owner)
+    return failures
+
+
+def junit_cases(data: bytes, suite: Suite) -> list[dict[str, str]]:
+    """Failing or erroring testcases of one JUnit XML report; a DTD or entity declaration is refused."""
+    text = data.decode("utf-8-sig")
+    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", text, re.IGNORECASE):
+        raise BlockedError("JUnit reports must not contain DTDs or entity declarations")
+    root = ElementTree.fromstring(text)
+    return [
+        {
+            "suite": suite.name,
+            "jobs": ", ".join(suite.jobs),
+            "file": case.get("file") or case.get("classname") or "",
+            "name": case.get("name") or "(unnamed test)",
+        }
+        for case in root.iter("testcase")
+        if case.find("failure") is not None or case.find("error") is not None
+    ]
+
+
+def revert_rule(ci: CiConfig) -> str:
+    """The failure contract's revert rule: the project's deadline (`ci.revertAfterMinutes`), else the default."""
+    if ci.revert_after is None:
+        return "Revert the culprit once it is identified unless a local, obvious fix-forward is ready."
+    return (
+        f"Revert the culprit when it is identified and no fix-forward is merged within {ci.revert_after} minutes of "
+        "identification. Fix forward only for a local, obvious cause or a test, infrastructure or flaky cause."
+    )
 
 
 def failure_profile(ci: CiConfig) -> str:
@@ -982,6 +1062,17 @@ def full_failure(
     except (BlockedError, KeyError, TypeError) as error:
         errors.append(f"failed jobs: {error}")
         failures = [f"- Failed jobs unavailable: {issue_text(str(error))}. Inspect the linked run."]
+    tests: list[dict[str, str]] = []
+    try:
+        tests = junit_failures(github, ci, run)
+    except (BlockedError, KeyError, TypeError, ValueError, zipfile.BadZipFile, ElementTree.ParseError) as error:
+        errors.append(f"failing tests: {error}")
+        failures.append(f"- Failing tests unavailable: {issue_text(str(error))}. Inspect the linked run.")
+    failures += [
+        f"- Test ({issue_text(test['suite'])}, job {issue_text(test['jobs'])}): "
+        f"{issue_text(test['file'])}: {issue_text(test['name'])}"
+        for test in tests
+    ]
     base: str | None = None
     try:
         preview = latest_preview(version_tags(github))
@@ -998,7 +1089,7 @@ def full_failure(
     candidates = ["- Unknown: the range could not be established. Inspect the linked run."]
     if base is not None:
         try:
-            count, candidates = failure_candidates(github, ci, base, head)
+            count, candidates = failure_candidates(github, ci, base, head, tests)
         except (BlockedError, KeyError, TypeError, subprocess.SubprocessError) as error:
             errors.append(f"candidate commits: {error}")
             candidates = [f"- Candidates unavailable: {issue_text(str(error))}. Inspect the range."]
@@ -1053,6 +1144,7 @@ def full_failure(
         candidates="\n".join(candidates or ["- None in the range."]),
         label=ci.full_failure_label,
         execution_profile=failure_profile(ci),
+        revert_rule=revert_rule(ci),
     )
     validate_failure_contract(body, ci)
     labels = {label["name"] for label in _pages(github, f"repos/{github.repo}/labels")}

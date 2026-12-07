@@ -164,6 +164,8 @@ stages from the same plan:
   the suite's `local` command contains `{files}`, the test files to put there (smoke tests included if the project
   wants them). Printing nothing means that suite needs no local run for this diff; a failing `narrow` makes the plan
   unavailable rather than guessed. Without `narrow`, the suite's whole local command runs.
+- **Test reports (optional).** `junit`: the names (globs) of the JUnit XML artifacts the suite's CI jobs upload,
+  for example `["playwright-report-*"]`. A full-run failure contract then lists each failing test.
 - **A job reporting several suites.** One job may run several suites, like the `vm-lane` above. It reports a verdict
   per suite as a job output, `verdicts`, a JSON object such as `{"browser": "pass", "scale": "fail"}`. The gate
   requires the job to succeed and to report `pass` for every selected suite it runs; a missing verdict fails. A job
@@ -258,7 +260,13 @@ and actions read) if the default `GITHUB_TOKEN` is refused; the workflows fall b
 There is one failure contract per newest preview tag: a failure since the same newest preview comments on its open
 `ci-full-failure` contract; otherwise the reporter files a new one from SPLICE's reviewed contract template
 (`skills/splice-cli/assets/full-ci-failure.md` in the plugin), with the run link, tested commit, the range since the
-newest preview, failed jobs and candidate commits. The contract is an `afk-fix`. Its Tier and Budget is `medium` (or
+newest preview, failed jobs and candidate commits. When suites name their JUnit artifacts (`junit` in the
+[test plan](#test-plan)), it also lists each failing or erroring test of the failed attempt with its suite and job,
+and keeps only the candidate commits whose diffs select a failing suite or touch a failing test's file. A test report
+that cannot be read is named in the contract, never silently dropped. The contract is an `afk-fix`. Its revert rule
+is the project's: with `ci.revertAfterMinutes` (for example `30`), the Lead reverts the identified culprit when no
+fix-forward is merged within that many minutes of identification; without it, the culprit is reverted once identified
+unless a local, obvious fix-forward is ready. Its Tier and Budget is `medium` (or
 the first configured tier) with that tier's budget maximum (800 without execution profiles). It is the only automated
 contract writer, and the filed contract passes the same validation as any other.
 

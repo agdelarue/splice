@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import copy
+import io
 import json
 import re
+import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -95,6 +97,10 @@ class FakeGh:
                     return {k: [] for k in response} if isinstance(response, dict) else []
                 return copy.deepcopy(response)
         raise AssertionError(f"unmapped read {path}")
+
+    def download(self, path: str) -> bytes:
+        self.calls.append(path)
+        return bytes(self.routes[path])
 
     def _write(self, path: str, data: Any) -> Any:
         if any(path.endswith(suffix) for suffix in self.fail_posts):
@@ -1114,7 +1120,8 @@ def test_full_failure_creates_a_valid_escaped_contract(kit: Path) -> None:
     assert "- validate / Tests" in body and "@someone" not in body and "&#64;someone" in body
     assert (
         "validate / gate / CI gate" in body
-        and "select" not in contract_sections(body)["Goal"].split("**Failed jobs:**")[1].split("**Candidate")[0]
+        and "select"
+        not in contract_sections(body)["Goal"].split("**Failed jobs and tests:**")[1].split("**Candidate")[0]
     )
     candidates = contract_sections(body)["Goal"].split("**Candidate commits**")[1]
     assert re.search(r"`[0-9a-f]{40}` \(no associated pull request\); suites: checks", candidates)
@@ -1171,6 +1178,59 @@ def test_full_failure_comments_on_the_open_failure_issue(kit: Path) -> None:
     (comment,) = gh.writes("/issues/8/comments")
     assert "Full CI failed again." in comment["body"] and f"`{base}..{head}`" in comment["body"]
     assert "- validate / Tests" in comment["body"] and "suites: checks" in comment["body"]
+
+
+def junit_zip(*cases: tuple[str, str, bool]) -> bytes:
+    rows = "".join(
+        f'<testcase file="{file}" name="{name}">' + ("<failure>boom</failure>" if failed else "") + "</testcase>"
+        for file, name, failed in cases
+    )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("results/junit.xml", f"<testsuites><testsuite>{rows}</testsuite></testsuites>")
+    return buffer.getvalue()
+
+
+def test_full_failure_lists_failing_tests_and_narrows_candidates_to_their_suites(kit: Path) -> None:
+    run = {**full_run(7, "0" * 40, event="schedule", conclusion="failure"), "run_started_at": "2026-01-01T10:00:00Z"}
+    gh, base, head = failure_gh(kit)
+    gh.routes[f"{RUNS}/7"] = {**run, "head_sha": head}
+    gh.routes[f"{RUNS}/7/artifacts"] = {
+        "artifacts": [
+            {"id": 1, "name": "test-results-1", "created_at": "2026-01-01T10:05:00Z", "expired": False},
+            {"id": 2, "name": "test-results-0", "created_at": "2026-01-01T09:00:00Z", "expired": True},
+            {"id": 3, "name": "coverage", "created_at": "2026-01-01T10:05:00Z", "expired": False},
+        ]
+    }
+    gh.routes[f"repos/{REPO}/actions/artifacts/1/zip"] = junit_zip(
+        ("tests/test_app.py", "test_fails", True), ("tests/test_app.py", "test_passes", False)
+    )
+    suites = {"checks": {"jobs": ["test"], "stages": ["pr", "full"], "junit": ["test-results-*"]}}
+    assert full_failure(gh, config(suites=suites), head, 7, 1)["state"] == "created"
+    goal = contract_sections(gh.writes("/issues")[0]["body"])["Goal"]
+    assert "- Test (checks, job test): tests/test\\_app\\.py: test\\_fails" in goal and "test\\_passes" not in goal
+    candidates = goal.split("**Candidate commits**")[1]
+    # Only the commit whose diff selects the failing suite remains; the docs-only commit selects none.
+    assert candidates.count("- `") == 1 and f"`{run_git(kit, 'rev-parse', 'HEAD^')}`" in candidates
+    assert f"repos/{REPO}/actions/artifacts/2/zip" not in gh.calls
+
+
+def test_a_junit_report_with_a_dtd_is_refused() -> None:
+    suite = config(suites={"checks": {"jobs": ["test"], "stages": ["full"], "junit": ["r"]}}).plan["checks"]
+    with pytest.raises(BlockedError, match="DTD"):
+        splice_ci.junit_cases(b'<!DOCTYPE a [<!ENTITY e "x">]><testsuite/>', suite)
+
+
+@pytest.mark.parametrize(
+    ("minutes", "wording"),
+    [(None, "unless a local, obvious fix-forward is ready"), (30, "within 30 minutes of identification")],
+)
+def test_the_revert_deadline_is_project_configurable(kit: Path, minutes: int | None, wording: str) -> None:
+    gh, _, head = failure_gh(kit)
+    assert full_failure(gh, config(revertAfterMinutes=minutes), head, 7, 1)["state"] == "created"
+    assert wording in contract_sections(gh.writes("/issues")[0]["body"])["Boundaries"]
+    with pytest.raises(BlockedError, match="revertAfterMinutes"):
+        config(revertAfterMinutes=0)
 
 
 def test_full_failure_files_one_contract_per_newest_preview(kit: Path) -> None:
@@ -1323,6 +1383,7 @@ def test_rendered_failure_template_passes_contract_validation(branch: str, profi
         candidates=f"- `{OLD}` (#31); suites: checks",
         label="ci-full-failure",
         execution_profile=splice_ci.failure_profile(config(executionProfiles=profiles)),
+        revert_rule=splice_ci.revert_rule(config()),
     )
     assert_valid_contract(body, branch)
     assert "### Tier and Budget" in body

@@ -2,7 +2,7 @@
 
 Restore a green full CI run on `{default_branch}`. Full CI run [{run_id}]({run_url}) (attempt {attempt}) failed on `{default_branch}` commit `{head}`. {baseline} Identify the cause, then revert or fix it so the failing tests pass again.
 
-**Failed jobs:**
+**Failed jobs and tests:**
 {failures}
 
 **Candidate commits** (first-parent commits in the range and the suites their diffs select):
@@ -15,7 +15,7 @@ afk-fix
 ### Boundaries
 
 **Decided:**
-- Revert the culprit once it is identified unless a local, obvious fix-forward is ready.
+- {revert_rule}
 - Never weaken, skip or quarantine a failing test without a recorded root cause.
 - The fix restores existing specified behavior or repairs tests, CI or tooling; a behavior change, or a spec found wrong or missing, pauses toward the Factory Assistant.
 - A proven infrastructure or flaky cause that needs no repository change pauses toward the Factory Assistant with the evidence; the Factory Assistant closes the issue.
