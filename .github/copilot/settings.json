@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "splice": {
+      "source": {
+        "source": "github",
+        "repo": "agdelarue/splice"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "splice@splice": true
+  }
+}

@@ -1,8 +1,9 @@
-name: CI
+name: Release
 
+# Every SPLICE release is tagged: a plugin.json version reaching main without its vX.Y.Z tag gets the tag and a GitHub
+# Release on that commit. Repositories call SPLICE's reusable workflows at these tags. Changes reach main only
+# through PRs that passed `gate / CI gate` (the default-branch ruleset).
 on:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
 
@@ -11,31 +12,11 @@ permissions:
 
 concurrency:
   group: "${{ github.workflow }}-${{ github.ref }}"
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  check:
-    name: CI gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # The spec check compares against origin/main.
-          fetch-depth: 0
-      - uses: astral-sh/setup-uv@v6
-      - name: Lint and test
-        run: |
-          git config --global user.email ci@example.com
-          git config --global user.name CI
-          make check
-
-  # Every SPLICE release is tagged: a plugin.json version reaching main without its vX.Y.Z tag gets the tag and a
-  # GitHub Release on that commit. Repositories call SPLICE's reusable workflows at these tags.
   release:
     name: Tag release
-    needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

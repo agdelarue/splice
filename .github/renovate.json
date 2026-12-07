@@ -1,0 +1,38 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Report-only Dependency Dashboard for SPLICE dependency upkeep, SPLICE itself included: never opens a branch or PR",
+  "extends": [
+    "config:recommended"
+  ],
+  "dependencyDashboard": true,
+  "dependencyDashboardApproval": true,
+  "vulnerabilityAlerts": {
+    "enabled": false
+  },
+  "minimumReleaseAge": "7 days",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "SPLICE itself: the version this repository pins (spliceVersion in .github/splice/config.json)",
+      "managerFilePatterns": [
+        "/^\\.github/splice/config\\.json$/"
+      ],
+      "matchStrings": [
+        "\"spliceVersion\":\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "depNameTemplate": "agdelarue/splice",
+      "packageNameTemplate": "agdelarue/splice",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "SPLICE moves as one upgrade: the pin and every workflow calling SPLICE at its tag",
+      "matchPackageNames": [
+        "agdelarue/splice"
+      ],
+      "groupName": "SPLICE"
+    }
+  ]
+}
