@@ -415,7 +415,8 @@ PROFILES = {"tiers": {"low": {"model": "m-l"}, "medium": {"model": "m-m"}}}
 def test_profile_fields_plan_creates_missing_fields_and_reports_mismatches() -> None:
     from delivery import github_setup
 
-    assert github_setup.profile_fields({"executionProfiles": None}) == []
+    default = github_setup.profile_fields({"executionProfiles": None})
+    assert len(default) == len(github_setup.PROFILE_FIELDS) and default[0]["options"] == ["low", "medium", "high"]
     wanted = github_setup.profile_fields({"executionProfiles": PROFILES})
     assert [(field["name"], field["dataType"]) for field in wanted] == list(github_setup.PROFILE_FIELDS)
     assert wanted[0]["options"] == ["low", "medium"] and wanted[-1]["options"] == ["Complete", "Partial"]
@@ -442,7 +443,7 @@ def test_profile_fields_plan_creates_missing_fields_and_reports_mismatches() -> 
 
 @pytest.mark.parametrize("apply", [False, True])
 @pytest.mark.parametrize("profiles", [None, PROFILES])
-def test_project_creates_profile_fields_only_with_profiles_and_apply(
+def test_project_creates_usage_fields_with_apply_with_or_without_profiles(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -479,15 +480,13 @@ def test_project_creates_profile_fields_only_with_profiles_and_apply(
     assert github_setup.project(target, apply=apply, number=None, title="t", replace=False) == 0
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     planned = {line["field"]: line["action"] for line in lines if "field" in line}
-    if profiles is None:
-        assert planned == {} and created == []
-        return
     assert planned["Model"] == "unchanged" and len(planned) == len(github_setup.PROFILE_FIELDS)
     expected = [name for name, _ in github_setup.PROFILE_FIELDS if name != "Model"]
     assert [variables["name"] for variables in created] == (expected if apply else [])
     if apply:
         tier = next(variables for variables in created if variables["name"] == "Tier")
-        assert tier["type"] == "SINGLE_SELECT" and [o["name"] for o in tier["options"]] == ["low", "medium"]
+        tiers = ["low", "medium"] if profiles else ["low", "medium", "high"]
+        assert tier["type"] == "SINGLE_SELECT" and [o["name"] for o in tier["options"]] == tiers
         budget = next(variables for variables in created if variables["name"] == "Budget")
         assert budget["type"] == "NUMBER" and budget["options"] is None
 

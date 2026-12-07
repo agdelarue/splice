@@ -27,11 +27,11 @@ from delivery.contract import (
     ContractError,
     ExecutionProfile,
     WorkContract,
+    budget_profile,
     classification,
     contract_mode,
     declared_kind,
     declared_outcome,
-    declared_profile,
     declared_relation,
     execution_profile,
     human_handle,
@@ -618,10 +618,9 @@ class Observed:
         )
 
     def closed(self, acceptance: Record) -> bool:
-        """`close` recorded every closure checkpoint for this acceptance: learnings, usage (only with execution
-        profiles) and the completion report."""
-        usage = self.usage_for(acceptance) if self.settings.tiers is not None else acceptance
-        return all(found is not None for found in (self.learnings_for(acceptance), usage, self.report_for(acceptance)))
+        """`close` recorded every closure checkpoint for this acceptance: learnings, usage and, last, the completion
+        report (so a report means the earlier checkpoints exist, including for closures that recorded no usage)."""
+        return self.learnings_for(acceptance) is not None and self.report_for(acceptance) is not None
 
     def learnings_missing(self, acceptance: Record) -> bool:
         """Closure learnings are required for every acceptance and not yet recorded for this one."""
@@ -1605,8 +1604,8 @@ def token_digest(token: str) -> str:
 
 
 def _profile(ctx: Context, contract: WorkContract | None) -> ExecutionProfile | None:
-    """The contract's execution profile when the repository configures execution profiles, else None."""
-    return declared_profile(contract, ctx.settings.tiers)
+    """The contract's Tier, Budget and (with execution profiles) Model; None when it declares none."""
+    return budget_profile(contract, ctx.settings.tiers)
 
 
 def _require_model(ctx: Context, contract: WorkContract | None) -> None:
@@ -1699,8 +1698,8 @@ def _require_acknowledged(observed: Observed) -> WorkContract:
 
 
 def budget_state(ctx: Context, contract: WorkContract | None) -> dict[str, Any] | None:
-    """The Lead's cumulative AI credits against its contract Budget; None without execution profiles, a declared
-    profile or a usage reader. Unreadable spend stays null, never estimated."""
+    """The Lead's cumulative AI credits against its contract Budget, with or without execution profiles; None without
+    a declared Budget or a usage reader. Unreadable spend stays null, never estimated."""
     profile = _profile(ctx, contract)
     if profile is None or ctx.usage is None:
         return None
@@ -2311,7 +2310,7 @@ def usage_record(
 ) -> dict[str, Any]:
     """One versioned record from the Lead's session log and the issue's lifecycle records; unreadable values stay
     null with partial coverage, never estimated."""
-    profile = declared_profile(observed.contract, observed.settings.tiers)
+    profile = budget_profile(observed.contract, observed.settings.tiers)
     reservation = observed.reservation_for(acceptance)
     since = [r for r in observed.since(reservation) if r.id < acceptance.id and r.data["owner"] == owner]
     start = next((r for r in since if r.kind in {"acknowledgement", "answer"}), None)
@@ -2337,9 +2336,8 @@ def usage_record(
 
 
 def close(ctx: Context, learnings_body: object, report_body: object) -> dict[str, Any]:
-    """Record this Lead's learnings, usage (only with execution profiles; mirrored to the Project's fields of the
-    same names) and completion report, in that order, for its own acceptance; the report carries its content. Retries
-    reuse what is already recorded."""
+    """Record this Lead's learnings, usage (mirrored to the Project's fields of the same names) and completion
+    report, in that order, for its own acceptance; the report carries its content. Retries reuse what is recorded."""
     observed, owner, _branch = lead_observe(ctx)
     _require_lane(observed, COMPLETED, command="close")
     acceptance = observed.latest("acceptance")
@@ -2356,7 +2354,6 @@ def close(ctx: Context, learnings_body: object, report_body: object) -> dict[str
         reason = "Dispatch has no Assistant destination; notify the Assistant for ack --source"
         raise RefusalError("invalid-report", reason)
     content = {**report_content(observed, acceptance), "summary": str(report_body["summary"]).strip()}
-    profiles = ctx.settings.tiers is not None
     learned, used, reported = (
         observed.learnings_for(acceptance),
         observed.usage_for(acceptance),
@@ -2397,15 +2394,14 @@ def close(ctx: Context, learnings_body: object, report_body: object) -> dict[str
             learnings={"event": acceptance.url, "entries": entries},
         )
     ]
-    if profiles:
-        usage_fields: dict[str, Any] = {}
-        if used is None:
-            session = ctx.usage() if ctx.usage is not None else session_usage.read_session(None)
-            usage_fields = {"usage": usage_record(observed, acceptance, owner, session)}
-        steps += [
-            checkpoint(used, "usage", usage_holder, evidence=[acceptance.url], **usage_fields),
-            mirror_step(ctx.gh, ctx.issue, lambda: usage_holder[0].data["usage"], skipped),
-        ]
+    usage_fields: dict[str, Any] = {}
+    if used is None:
+        session = ctx.usage() if ctx.usage is not None else session_usage.read_session(None)
+        usage_fields = {"usage": usage_record(observed, acceptance, owner, session)}
+    steps += [
+        checkpoint(used, "usage", usage_holder, evidence=[acceptance.url], **usage_fields),
+        mirror_step(ctx.gh, ctx.issue, lambda: usage_holder[0].data["usage"], skipped),
+    ]
     steps.append(
         checkpoint(
             reported,
@@ -2422,8 +2418,7 @@ def close(ctx: Context, learnings_body: object, report_body: object) -> dict[str
     )
     changed = run_steps(steps)
     evidence = [holder[0].url for holder in (learnings_holder, usage_holder, report_holder) if holder]
-    extra = {"skipped_project_fields": skipped} if profiles else {}
-    return finish(ctx, "close", operation, changed, evidence=evidence, **extra)
+    return finish(ctx, "close", operation, changed, evidence=evidence, skipped_project_fields=skipped)
 
 
 def _decision_record(ctx: Context, observed: Observed, proof: Record, url: str | None) -> dict[str, str] | None:
@@ -2922,7 +2917,7 @@ def status(ctx: Context) -> dict[str, Any]:
         slot = observed.statuses.get(ctx.settings.slot_context)
         waiting = host_offline(ctx.gh, holder_run(observed.runs, slot, ctx.settings.pr_workflow))
     lead = ctx.role == "lead"
-    budget: dict[str, Any] = {"budget": budget_state(ctx, observed.contract)} if lead and ctx.settings.tiers else {}
+    budget: dict[str, Any] = {"budget": budget_state(ctx, observed.contract)} if lead else {}
     guidance: dict[str, Any] = {}
     if lead:
         if observed.pr is not None:

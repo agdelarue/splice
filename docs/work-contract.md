@@ -123,15 +123,15 @@ form through a normal amendment; completed contracts are never changed.
 
 Every contract declares Tier and Budget: `<tier>, <AI credits>`. Without execution profiles the tiers are `low`
 (25–200 credits), `medium` (150–800) and `high` (250–3500), with no model. Recommended: install with
-`--execution-profiles low=MODEL,medium=MODEL,high=MODEL`, which writes the block below; the tiers then set each
-Lead's model, and the Lead tracks its Budget.
+`--execution-profiles low=MODEL,medium=MODEL,high=MODEL`, which writes the block below; the tiers then also set each
+Lead's model. The Budget is tracked and enforced either way.
 
 | Part | Meaning |
 |---|---|
 | Tier | One of the tiers, for example `low` (wording, small changes), `medium` (features and fixes) or `high` (key decisions, hard problems, and every `hitl-` contract). With execution profiles the model follows the Tier from the config; the Lead's `start` refuses to run on another model. |
 | Budget | AI credits: a positive whole number, normally within the tier's configured range, sized from the recorded usage of comparable deliveries. The Assistant explains the figure, and any value outside the range, in the review card or its message; the rationale stays out of the contract. |
 
-With execution profiles, the Lead tracks its spend from its Copilot session log. When it reaches the Budget, it pauses with its estimated
+The Lead tracks its spend from its Copilot session log, with or without execution profiles. When it reaches the Budget, it pauses with its estimated
 completion and remaining credits; you decide whether to extend the Budget or stop, or the Assistant does within
 authority you delegated for budgets. At closure it records a usage record (credits, model calls, active and elapsed
 minutes, rework cycles), mirrored to the Project so costs can be compared across deliveries. If the session log

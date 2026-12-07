@@ -45,7 +45,7 @@ LABELS = {
         "Closure learnings already aggregated into a learnings digest",
     ),
 }
-# Project fields a Lead's usage record mirrors when execution profiles are configured: (name, data type).
+# Project fields a Lead's usage record mirrors, with or without execution profiles: (name, data type).
 PROFILE_FIELDS = (
     ("Tier", "SINGLE_SELECT"),
     ("Model", "TEXT"),
@@ -131,11 +131,12 @@ pageInfo{hasNextPage}}"""
 
 
 def profile_fields(config: dict[str, Any]) -> list[dict[str, Any]]:
-    """The Project fields execution profiles need, with single-select options; none when profiles are off."""
+    """The Project fields the usage record mirrors, with single-select options: the configured tiers, else the
+    default tiers low, medium and high."""
+    from delivery.contract import DEFAULT_TIERS
+
     profiles = config.get("executionProfiles")
-    if profiles is None:
-        return []
-    tiers = profiles.get("tiers") if isinstance(profiles, dict) else None
+    tiers = DEFAULT_TIERS if profiles is None else profiles.get("tiers") if isinstance(profiles, dict) else None
     if not isinstance(tiers, dict) or not tiers:
         raise SetupError('executionProfiles must be null or {"tiers": {name: {"model": ...}}}')
     options = {"Tier": [str(name) for name in tiers], "Resource coverage": list(COVERAGE_OPTIONS)}

@@ -86,8 +86,8 @@ python3 <plugin>/skills/splice-cli/scripts/splice.py github-setup alerts  --targ
   `config.json`, uses `--number`, or creates one (`--new` forces a new one); it is linked to the repository, sets
   its Status options to the six lanes, and records IDs in `config.json`. An existing Project with other Status
   options needs `--replace-status-options`; that clears statuses that used removed options, so confirm with the
-  human first. When `config.json` sets `executionProfiles`, it also creates the missing usage fields `Tier` (single
-  select of the configured tiers), `Model`, `Effort` (text), `Budget`, `AI credits used`, `Agent-min`, `Elapsed min`
+  human first. It also creates the missing usage fields `Tier` (single select of the configured tiers, else `low`,
+  `medium` and `high`), `Model`, `Effort` (text), `Budget`, `AI credits used`, `Agent-min`, `Elapsed min`
   (number) and `Resource coverage` (single select); an existing field of another type or lacking options is only
   reported.
 - `ruleset`: requires a PR, the `gate / CI gate` check (`ci.gateJob`, branch up to date) and squash merges on the

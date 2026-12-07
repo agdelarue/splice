@@ -94,7 +94,7 @@ Every CLI prints one JSON object: `schema`, `ok`, `command`, `issue`, `operation
 revision, the `classification` (the Kind) and the profile. `status` adds `consistent`, `discrepancies` and `facts`; the Lead's `status`
 also gives `proof_template` (each criterion's exact id and subject),
 `local_proof` (the local commands the test plan requires for its diff; `splice.py plan` shows them with the PR checks, and `proof`, `queue` and `complete` refuse without a passing result of each for the exact head and base), the PR number and remote
-branch once queued, and `budget` when execution profiles are configured. Exit 0 = verified success, 2 = refusal,
+branch once queued, and `budget` (spend against the contract's Budget). Exit 0 = verified success, 2 = refusal,
 3 = partial or unavailable (`remaining` lists unfinished writes; retry the same command). Inconsistent state
 allows only `status` and the identified retry.
 
@@ -130,7 +130,7 @@ allows only `status` and the identified retry.
 | `invalid-report` | The report body is empty, unreadable or malformed, or no Assistant destination was recorded |
 | `report-missing` | No report is owed in the current state |
 | `invalid-learnings` | The learnings body is malformed, or differs from learnings already recorded |
-| `budget-reached` | Spend reached the Budget: `pause --budget` instead (execution profiles only) |
+| `budget-reached` | Spend reached the Budget: `pause --budget` instead |
 | `budget-unavailable`, `invalid-budget` | The budget pause lacks readable spend or valid estimates |
 
 Queue step release codes: `ci-not-passed`, `proof-stale`, `revision-mismatch`, `premerge-refused`,
@@ -229,7 +229,7 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
 - A spec defect (wrong, missing or contradictory), in any Kind: pause; the Assistant amends the contract to cover
   the spec fix (approved like any amendment), then fix the spec in the same PR. A `hitl-decide` comes first only
   when the fix needs an undecided product decision.
-- Budget reached (execution profiles): `pause --budget --completion PCT --remaining-credits N --reason TEXT
+- Budget reached: `pause --budget --completion PCT --remaining-credits N --reason TEXT
   --next-actor ASSISTANT_LINK` with your best estimates, then report it. Resume only on an amended Budget or the
   Assistant's answer. Unreadable usage stays null; never estimate spend.
 - A human pause or stop: `pause`, stop your owned local commands and end the turn. Source and remote CI are kept.
@@ -237,9 +237,9 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
 
 ## Execution Profile
 
-Active only when `config.json` sets `executionProfiles`. The contract's Tier and Budget section reads
-`<tier>, <AI credits>`; the Tier fixes your model from the config. Delegate only to sub-agents that inherit your
-model, unless the contract's Boundaries allow a separate model and effort.
-`status` reports `budget`: your cumulative AI credits from your session log, sub-agents included, against the
-Budget. `close` records a `usage` checkpoint (credits, model calls, active and elapsed minutes, rework cycles,
+The contract's Tier and Budget section reads `<tier>, <AI credits>`. When `config.json` sets `executionProfiles`,
+the Tier also fixes your model from the config; delegate only to sub-agents that inherit your model, unless the
+contract's Boundaries allow a separate model and effort. With or without execution profiles, `status` reports
+`budget`: your cumulative AI credits from your session log, sub-agents included, against the Budget. Once spend
+reaches it, `proof`, `queue` and `complete` refuse `budget-reached` until the budget pause. `close` records a `usage` checkpoint (credits, model calls, active and elapsed minutes, rework cycles,
 budget pauses) and mirrors it to the Project's usage fields when they exist.

@@ -150,7 +150,7 @@ yourself with `--target <repo>`; each previews until you add `--apply`.
 |---|---|---|
 | Files | `install` | `--execution-profiles low=MODEL,medium=MODEL,high=MODEL` (recommended): a tier (which sets the model) and an AI-credit [budget](work-contract.md#execution-profile) per contract. On an existing repository it upgrades: one change moving the pin and the workflow tags. |
 | Labels | `github-setup labels` | |
-| Project | `github-setup project` | `--number N` to reuse a Project, `--new` to force one. With execution profiles, also creates the usage fields. |
+| Project | `github-setup project` | `--number N` to reuse a Project, `--new` to force one. Also creates the usage fields. |
 | Ruleset | `github-setup ruleset` | Private repositories need a plan that supports rulesets. |
 | Alerts | `github-setup alerts` | |
 | Doctor | `doctor` | Writes only this clone's hook. `version-pin` fails when your plugin is older than the pin and notes a pending upgrade when it is newer; `workflow-tags` checks every SPLICE workflow tag equals the pin; `workflow-runners` checks every SPLICE call passes the configured runner (`ci.runsOn`); `tiers` checks configured execution-profile tiers include `high`; `legacy-kit` flags SPLICE code an earlier version copied in; `cleanup` checks the optional project cleanup command exists; `test-plan` checks the test plan (`splice.py plan --propose` drafts one from existing workflows); `contract-form`, `specs`, `pr-workflow` and `preview-release-workflow` check the seeded pieces. |

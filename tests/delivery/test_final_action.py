@@ -74,28 +74,29 @@ def completed(world: World) -> Lead:
 
 
 def test_close_records_learnings_and_the_report_content_in_order_without_a_message_link(world: World) -> None:
-    """Without execution profiles there is no usage record and no Project mirror."""
+    """Without execution profiles, usage is still recorded against the contract's Tier and Budget, with no model."""
     lead = completed(world)
     asks_to_close(lead, lead.cli("status"))
     value = lead.close([LEARNING], "All criteria pass.")
     assert value["ok"] and value["changed"] and value["command"] == "close"
-    assert "skipped_project_fields" not in value
-    learnings, report = closure_records(world, lead.issue)
-    assert [learnings["kind"], report["kind"]] == ["learnings", "report"]
-    assert value["evidence"] == [r.url for r in lifecycle.observe(world.gh, lead.issue).records[-2:]]
+    learnings, usage, report = closure_records(world, lead.issue)
+    assert [learnings["kind"], usage["kind"], report["kind"]] == ["learnings", "usage", "report"]
+    assert value["evidence"] == [r.url for r in lifecycle.observe(world.gh, lead.issue).records[-3:]]
     acceptance = lifecycle.observe(world.gh, lead.issue).latest("acceptance")
     assert learnings["learnings"] == {"event": acceptance.url, "entries": [LEARNING]}
-    assert world.gh.fields == {}
+    record = usage["usage"]
+    assert record["tier"] == "high" and record["budget_credits"] == 500
+    assert record["credits_used"] == SESSION.credits_used
     assert set(report["report"]) == {"event", "flag", "assistant", "content"} and "message" not in report["report"]
     assert report["report"]["flag"] == "completion-unreported" and report["report"]["assistant"] == ASSISTANT_LINK
     assert report["report"]["content"]["criteria"] == acceptance.data["criteria"]
     assert report["report"]["content"]["summary"] == "All criteria pass."
-    assert learnings["operation"] == report["operation"]
+    assert {learnings["operation"], usage["operation"]} == {report["operation"]}
     again = lead.close([LEARNING], "All criteria pass.")
     assert again["ok"] and not again["changed"] and again["operation"] == value["operation"]
     assert lead.close([], "All criteria pass.")["refusal"]["code"] == "invalid-learnings"
     assert lead.close([LEARNING], "Something else.")["refusal"]["code"] == "invalid-report"
-    assert len(closure_records(world, lead.issue)) == 2
+    assert len(closure_records(world, lead.issue)) == 3
     closed_final_action(lead, lead.cli("status"), "All criteria pass.")
 
 

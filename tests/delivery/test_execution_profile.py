@@ -76,7 +76,7 @@ def test_validate_approve_and_amend_refuse_a_missing_or_mismatched_profile(
 
 def test_without_execution_profiles_every_contract_still_declares_tier_and_budget(world: World) -> None:
     """Tier and Budget is required on every contract, over the default tiers; hitl- Kinds are Tier high. Without
-    execution profiles there is no model, and no budget is tracked."""
+    execution profiles there is no model, but the Budget is tracked and enforced all the same."""
     assert world.gh.settings.tiers is None
     for declared, reason in (
         ("", "needs Tier and Budget"),
@@ -95,12 +95,12 @@ def test_without_execution_profiles_every_contract_still_declares_tier_and_budge
         "budget_range": {"minimum": 25, "maximum": 200},
     }
     lead = world.lead()
-    status = lead.run("status")
-    assert "budget" not in status
+    assert lead.run("status")["budget"] == {"spent": SESSION.credits_used, "budget": 500, "coverage": "complete"}
     world.session = replace(SESSION, credits_used=10_000.0)
-    assert lead.run("proof", RESULTS)["ok"]
+    assert lead.run("proof", RESULTS)["refusal"]["code"] == "budget-reached"
     estimate = {"completion_pct": 50, "remaining_credits": 10}
-    assert lead.run("pause", "Budget", ASSISTANT_LINK, estimate)["refusal"]["code"] == "budget-unavailable"
+    paused = lead.run("pause", "Budget", ASSISTANT_LINK, estimate)
+    assert paused["ok"], paused
 
 
 # Session log ----------------------------------------------------------------------------------------------------

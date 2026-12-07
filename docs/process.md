@@ -214,7 +214,7 @@ flowchart LR
 
 | Step | Guarantee |
 |---|---|
-| `close --learnings FILE --report FILE` | Records the closure learnings (what cost time or went wrong, evidence, cost, proposed fix and its owner), the completion report and, with execution profiles, a `usage` record. Clears `completion-unreported` |
+| `close --learnings FILE --report FILE` | Records the closure learnings (what cost time or went wrong, evidence, cost, proposed fix and its owner), the completion report and a `usage` record. Clears `completion-unreported` |
 | `DONE #N` rename, then the message | The chat list shows the Lead is finished; the Assistant finds everything already recorded when the message arrives |
 | `archive_chat` | Offered to the Assistant once `close` (or its `ack`) is recorded: it archives exactly that Lead chat into Done. Only you delete chats |
 | `ack --source EXPLANATION` | The Assistant's fallback when a Lead cannot close (crashed or deleted chat): it relays the outcome itself |

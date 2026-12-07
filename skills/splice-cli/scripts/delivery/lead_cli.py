@@ -64,9 +64,7 @@ def parser() -> argparse.ArgumentParser:
     )
     report = commands.add_parser("report", help="Record the pause report sent to the dispatch Assistant")
     report.add_argument("--body", type=Path, required=True, help="File path to UTF-8 text with the report content")
-    close = commands.add_parser(
-        "close", help="Completed: record learnings, usage (with execution profiles) and the completion report"
-    )
+    close = commands.add_parser("close", help="Completed: record learnings, usage and the completion report")
     close.add_argument(
         "--learnings",
         type=Path,

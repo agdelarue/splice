@@ -733,10 +733,10 @@ class Tier:
 
 @dataclass(frozen=True)
 class ExecutionProfile:
-    """The declared tier, the tier's model and the Budget in AI credits."""
+    """The declared tier, the tier's model (None without execution profiles) and the Budget in AI credits."""
 
     tier: str
-    model: str
+    model: str | None
     budget: int
 
 
@@ -833,6 +833,20 @@ def declared_profile(contract: WorkContract | None, known: Mapping[str, Tier] | 
         return execution_profile(contract, known)
     except ContractError:
         return None
+
+
+def budget_profile(contract: WorkContract | None, known: Mapping[str, Tier] | None) -> ExecutionProfile | None:
+    """The contract's Tier and Budget, whether or not execution profiles are configured: the declared profile with
+    them, else the contract form's Tier and Budget over the default tiers, with no model. None when none is declared."""
+    if known is not None:
+        return declared_profile(contract, known)
+    if contract is None or contract.form != "contract":
+        return None
+    try:
+        tier, budget = tier_budget(contract, DEFAULT_TIERS)
+    except ContractError:
+        return None
+    return ExecutionProfile(tier, None, budget)
 
 
 def evaluate_gates(
