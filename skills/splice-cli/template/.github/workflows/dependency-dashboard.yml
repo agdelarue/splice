@@ -24,3 +24,5 @@ jobs:
       issues: write
       pull-requests: read
     uses: {{PLUGIN_REPOSITORY}}/.github/workflows/splice-dependency-dashboard.yml@v{{SPLICE_VERSION}}
+    with:
+      runs-on: {{RUNS_ON}}

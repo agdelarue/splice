@@ -6,6 +6,13 @@ name: SPLICE scope
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: >-
+          The runner for this workflow's jobs: a label such as ubuntu-latest, or a JSON list of labels for
+          self-hosted runners, such as ["self-hosted", "linux"] (config ci.runsOn)
+        required: false
+        default: ubuntu-latest
+        type: string
       ref:
         description: Exact default-branch commit to validate with every suite (empty on pull_request events)
         required: false
@@ -30,6 +37,11 @@ on:
         value: ${{ jobs.scope.outputs.base }}
       targeted:
         value: ${{ jobs.scope.outputs.targeted }}
+      project:
+        description: >-
+          JSON object the project's ci.scopeCommand printed for this selection (`{}` without one), computed in this job
+          on the caller's runner and checkout
+        value: ${{ jobs.scope.outputs.project }}
 
 permissions:
   contents: read
@@ -37,7 +49,7 @@ permissions:
 jobs:
   scope:
     name: CI scope
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
     timeout-minutes: 5
     outputs:
       mode: ${{ steps.scope.outputs.mode }}
@@ -46,6 +58,7 @@ jobs:
       candidate: ${{ steps.scope.outputs.candidate }}
       base: ${{ steps.scope.outputs.base }}
       targeted: ${{ steps.scope.outputs.targeted }}
+      project: ${{ steps.scope.outputs.project }}
     defaults:
       run:
         working-directory: repo

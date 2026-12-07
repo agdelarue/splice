@@ -50,6 +50,9 @@ def parser() -> argparse.ArgumentParser:
     pause.add_argument("--reason", required=True, help="Literal explanation of why delivery must pause")
     pause.add_argument("--next-actor", required=True, help="Literal next actor, e.g. the originating Assistant link")
     pause.add_argument("--budget", action="store_true", help="Flag, no value: spend reached the contract Budget")
+    pause.add_argument(
+        "--review", help="Literal criterion id of the human: @login criterion this pause waits for, e.g. AC-3"
+    )
     pause.add_argument("--completion", type=float, help="Literal estimated percent complete, with --budget")
     pause.add_argument(
         "--remaining-credits", type=float, help="Literal estimated AI credits still needed, with --budget"
@@ -111,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
             return lifecycle.queue(ctx)
         if args.command == "pause":
             estimate = {"completion_pct": args.completion, "remaining_credits": args.remaining_credits}
-            return lifecycle.pause(ctx, args.reason, args.next_actor, estimate if args.budget else None)
+            return lifecycle.pause(ctx, args.reason, args.next_actor, estimate if args.budget else None, args.review)
         if args.command == "resume":
             answer = None
             if args.answer is not None:

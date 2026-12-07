@@ -1072,21 +1072,25 @@ def test_a_human_gate_passes_only_with_a_comment_by_the_named_account(world: Wor
         human = {"id": "AC-3", "verdict": "pass", "subject": "The sample is approved", "evidence": [link]}
         return lead.run("proof", {"criteria": [unit, human]})
 
+    assert lead.run("pause", "Human review of AC-3 by @alice", ASSISTANT_LINK, None, "AC-3")["ok"]
     mine = world.gh.comment(lead.issue, "Approved.")
-    outcome = prove(mine.url)
-    assert refusal(outcome) == "invalid-plan" and "@alice" in outcome["refusal"]["reason"]
     with world.gh.acting("alice"):
         hers = world.gh.comment(lead.issue, "Approved.")
+    assert lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body), ANSWER)["ok"]
+    outcome = prove(mine.url)
+    assert refusal(outcome) == "invalid-plan" and "@alice" in outcome["refusal"]["reason"]
     assert prove(hers.url)["ok"]
 
 
 def test_a_pending_human_criterion_asks_for_review_and_waits_for_a_fresh_sign_off(world: World) -> None:
     """Once every other criterion passes, proof and status name the review (who, the exact commit, PR and evidence,
-    and the pause to wait in Needs input); queue refuses until a sign-off newer than that pause is proven."""
+    and the review pause to wait in Needs input). Only a comment by @login newer than a review pause for that
+    criterion on the current revision passes it; queue refuses a sign-off a later review pause made stale."""
     lead = world.lead(
         body=contract_body(criteria=CRITERIA + "\n| AC-3 | The sample is approved | human: @alice | sample review |")
     )
     unit = {"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": ["log://unit"]}
+    revision = lifecycle.revision(world.gh.issues[lead.issue].body)
 
     def human(*links: str) -> dict[str, Any]:
         verdict = "pass" if links else "inconclusive"
@@ -1097,25 +1101,30 @@ def test_a_pending_human_criterion_asks_for_review_and_waits_for_a_fresh_sign_of
     (review,) = proved["human_review"]
     assert review["criterion"] == "AC-3" and review["login"] == "@alice"
     assert review["review"] == {"commit": lead.repo.head, "pr": None, "evidence": "sample review"}
-    assert review["next"].endswith(f"pause --reason 'Human review of AC-3 by @alice' --next-actor {ASSISTANT_LINK}")
+    assert review["next"].endswith(
+        f"pause --review AC-3 --reason 'Human review of AC-3 by @alice' --next-actor {ASSISTANT_LINK}"
+    )
     assert lead.run("status")["human_review"] == [review]
     assert refusal(lead.run("queue")) == "proof-missing"
 
     with world.gh.acting("alice"):
         early = world.gh.comment(lead.issue, "Looks fine.")
-    assert lead.run("pause", "Human review of AC-3 by @alice", ASSISTANT_LINK)["ok"]
+    unpaused = lead.run("proof", {"criteria": [unit, human(early.url)]})
+    assert refusal(unpaused) == "invalid-plan" and "no review pause recorded" in unpaused["refusal"]["reason"]
+    assert refusal(lead.run("pause", "Review", ASSISTANT_LINK, None, "AC-1")) == "invalid-plan"
+    assert lead.run("pause", "Human review of AC-3 by @alice", ASSISTANT_LINK, None, "AC-3")["ok"]
     with world.gh.acting("alice"):
         signed = world.gh.comment(lead.issue, "Approved.")
-    assert lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body), ANSWER)["ok"]
+    assert lead.run("resume", revision, ANSWER)["ok"]
     stale = lead.run("proof", {"criteria": [unit, human(early.url)]})
-    assert refusal(stale) == "invalid-plan" and "newer than the latest pause" in stale["refusal"]["reason"]
+    assert refusal(stale) == "invalid-plan" and "newer than the latest review pause" in stale["refusal"]["reason"]
     assert lead.run("proof", {"criteria": [unit, human(signed.url)]})["ok"]
     assert "human_review" not in lead.run("status")
-    # A later pause makes the sign-off stale again: queue refuses until a new one is proven.
-    assert lead.run("pause", "Another look", ASSISTANT_LINK)["ok"]
-    assert lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body), ANSWER)["ok"]
+    # Another review pause makes the sign-off stale again: queue refuses until a new one is proven.
+    assert lead.run("pause", "Another look", ASSISTANT_LINK, None, "AC-3")["ok"]
+    assert lead.run("resume", revision, ANSWER)["ok"]
     queued = lead.run("queue")
-    assert refusal(queued) == "proof-stale" and "newer than the latest pause" in queued["refusal"]["reason"]
+    assert refusal(queued) == "proof-stale" and "newer than the latest review pause" in queued["refusal"]["reason"]
 
 
 def failure_contract(world: World, *, label: bool = True) -> int:

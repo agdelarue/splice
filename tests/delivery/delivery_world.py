@@ -218,7 +218,12 @@ class Lead:
     def decide(self) -> str:
         """A hitl-decide's work: post the decision record as the human (the Lead's gh runs as them), record proof
         that the human accepted it, and return the record's link for `complete`."""
+        revision = lifecycle.revision(self.world.gh.issues[self.issue].body)
+        waiting = self.run("pause", "Human review of AC-1", ASSISTANT_LINK, None, "AC-1")
+        assert waiting["ok"], waiting
         record = self.world.gh.comment(self.issue, "## Decision record\n\n1. Keep the fixture synthetic.\n").url
+        resumed = self.run("resume", revision, ANSWER)
+        assert resumed["ok"], resumed
         evidence = {"id": "AC-1", "verdict": "pass", "subject": DECISION, "evidence": [record]}
         self.prove({"criteria": [evidence]})
         return record

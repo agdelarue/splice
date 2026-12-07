@@ -264,8 +264,8 @@ style: |
 
 <div class="flow">
 <div class="you"><strong>Say what you want</strong>Talk to the Factory Assistant. It frames the problem, writes the contract and shows you a one-screen review card.<small>you + Assistant</small></div><span>→</span>
-<div class="hitl"><strong>Decide it: <code>hitl-decide</code></strong>A Lead talks it through with you in plain chat, one topic at a time. Every decision is yours; you accept the decision record.<small>human in the loop</small></div><span>→</span>
-<div class="spec"><strong>Specify it: <code>afk-spec</code></strong>A Lead writes the spec from your record; an independent review checks it matches. The spec is the agreed what.<small>away from keyboard</small></div><span>→</span>
+<div class="hitl"><strong>Decide it, if open: <code>hitl-decide</code></strong>Only when something is undecided: a Lead talks it through with you in plain chat, one topic at a time. Every decision is yours; you accept the decision record.<small>human in the loop</small></div><span>→</span>
+<div class="spec"><strong>Specify it: <code>afk-spec</code></strong>A Lead writes the spec from your decision record or what you already accepted; an independent review checks it matches. The spec is the agreed what.<small>away from keyboard</small></div><span>→</span>
 <div class="afk"><strong>Build it: <code>afk-deliver</code></strong>Leads build the approved requirements alone and prove each one with its marked test.<small>away from keyboard</small></div>
 </div>
 
@@ -316,7 +316,7 @@ style: |
 ## Docs that never rot: keeping specs true is part of the proof
 
 <div class="rot">
-<div><strong>Every behavior change carries its spec</strong><ul><li>Decided with you, specified, then built: <code>hitl-decide</code> → <code>afk-spec</code> → <code>afk-deliver</code></li><li>A spec change may touch nothing but specs</li><li>A feature turns <code>implemented</code> only with its marked tests passing</li><li>Leads resolve or record any drift in the area they touch</li></ul></div>
+<div><strong>Every behavior change carries its spec</strong><ul><li>Specified, then built: <code>afk-spec</code> → <code>afk-deliver</code>, after <code>hitl-decide</code> only when something is undecided</li><li>A spec change may touch nothing but specs</li><li>A feature turns <code>implemented</code> only with its marked tests passing</li><li>Leads resolve or record any drift in the area they touch</li></ul></div>
 <div><strong>Code checks it, every time</strong><ul><li>The spec check runs in the Lead's proof and in CI on every PR</li><li>Schema, links, index coverage, requirement-to-test conformance</li><li>A delivery with no requirement IDs cannot touch a spec</li></ul></div>
 <div class="adopt"><strong>Works on existing repositories</strong><ul><li>Touch it, convert it: legacy docs are listed, never failed</li><li>The first change to a document brings it to the spec format</li><li>Specs grow where the work happens, and get better the more areas you touch</li></ul></div>
 </div>

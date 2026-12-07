@@ -105,6 +105,17 @@ def test_local_commands_narrow_to_what_the_projects_selector_prints(tmp_path: Pa
         {"suite": "smoke", "command": "make smoke"},
     ]
     assert plan.local_commands(ci, str(tmp_path), [], "b" * 40, None, 7) == []
+    seen = tmp_path / "seen.json"
+    context = {
+        "stages": ["local"],
+        "local": "x",
+        "narrow": f'printf \'%s\\n%s\' "$SPLICE_AREAS" "$SPLICE_SUITES" > {seen}',
+    }
+    ci = CiConfig(config(suites={**suites, "smoke": context}, areas={**AREAS, "web": ["lint", "smoke"]}))
+    plan.local_commands(ci, str(tmp_path), ["web/a.ts", "api/x.py", "misc"], "b" * 40, None, 7)
+    areas, selected = seen.read_text().splitlines()
+    assert json.loads(areas) == {"api/x.py": "backend", "misc": "unmapped", "web/a.ts": "web"}
+    assert json.loads(selected) == ["unit", "lint", "browser", "scale", "audit", "smoke"]
     failing = {**suites, "smoke": {"stages": ["local"], "local": "x", "narrow": "exit 3"}}
     ci = CiConfig(config(suites=failing, areas={**AREAS, "web": ["smoke"]}))
     with pytest.raises(BlockedError, match="smoke.narrow exited 3"):
@@ -136,6 +147,7 @@ def test_splice_plan_shows_the_lead_its_local_commands_and_pr_checks(repo: Path)
     ran = subprocess.run([sys.executable, str(ENTRY), "plan"], cwd=repo, capture_output=True, text=True, check=False)
     assert ran.returncode == 0, ran.stdout + ran.stderr
     shown = json.loads(ran.stdout)
+    assert "warning" not in shown
     assert shown["local"] == [{"suite": "unit", "command": "make unit"}]
     assert shown["pr"] == {"suites": ["unit", "lint", "audit"], "jobs": ["audit", "lint", "unit"]}
     assert shown["head"] == run_git(repo, "rev-parse", "HEAD") and shown["base"] == run_git(repo, "rev-parse", "main")
@@ -148,6 +160,10 @@ def test_splice_plan_shows_the_lead_its_local_commands_and_pr_checks(repo: Path)
         "failed": 0,
         "duration_seconds": 0,
     }
+    (repo / "notes.txt").write_text("scratch\n")
+    ran = subprocess.run([sys.executable, str(ENTRY), "plan"], cwd=repo, capture_output=True, text=True, check=False)
+    shown = json.loads(ran.stdout)
+    assert shown["untracked"] == ["notes.txt"] and "1 untracked file(s) are not in the plan" in shown["warning"]
 
 
 def test_setup_proposes_a_test_plan_from_the_existing_workflows(tmp_path: Path) -> None:
@@ -174,3 +190,39 @@ def test_setup_proposes_a_test_plan_from_the_existing_workflows(tmp_path: Path) 
     assert proposed["proposal"]["areas"] == {"web": ["web-test"]}
     assert proposed["proposal"]["areaRules"] == [{"area": "web", "paths": ["web/", "package.json"]}]
     assert any("candidate local command `npm test`" in note for note in proposed["notes"])
+
+
+def test_the_gate_accepts_declared_skips_covered_siblings_and_targeted_exemptions() -> None:
+    suites = {
+        "browser": {
+            "jobs": ["lane-1", "lane-2", "coverage"],
+            "stages": ["full"],
+            "skippable": ["lane-2"],
+            "exemptWhenTargeted": ["coverage"],
+        },
+        "unit": {"jobs": ["unit", "unit-extra"], "stages": ["pr", "full"]},
+    }
+    ci = CiConfig(config(suites=suites, areas={}, areaRules=[]))
+    ok, skipped, failed = {"result": "success"}, {"result": "skipped"}, {"result": "failure"}
+
+    def gate(selected: list[str], *, targeted: bool = False, **jobs: dict[str, Any]) -> None:
+        wired = {job: skipped for job in ("lane-1", "lane-2", "coverage", "unit", "unit-extra")}
+        scope = {"suites": json.dumps(selected), "targeted": "true" if targeted else "false"}
+        aggregate({"scope": {"result": "success", "outputs": scope}, **wired, **jobs}, ci)
+
+    gate(["browser"], **{"lane-1": ok, "coverage": ok})  # lane-2 may skip
+    with pytest.raises(BlockedError, match="did not succeed: lane-2"):
+        gate(["browser"], **{"lane-1": ok, "lane-2": {"result": "cancelled"}, "coverage": ok})
+    with pytest.raises(BlockedError, match="did not succeed: coverage"):
+        gate(["browser"], **{"lane-1": ok})
+    gate(["browser"], targeted=True, **{"lane-1": ok, "coverage": failed})  # not required on a targeted run
+    with pytest.raises(BlockedError, match="did not succeed: unit-extra"):
+        gate(["unit"], unit=ok)
+    covering = {"result": "success", "outputs": {"verdicts": json.dumps({"unit": "pass"})}}
+    gate(["unit"], unit=covering)  # a sibling's verdict covers the suite, so unit-extra may skip
+    with pytest.raises(BlockedError, match="unit reports fail for suite unit"):
+        gate(
+            ["unit"],
+            unit={"result": "success", "outputs": {"verdicts": json.dumps({"unit": "fail"})}},
+            **{"unit-extra": ok},
+        )

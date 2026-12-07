@@ -75,7 +75,7 @@ and report, marks its chat done, and the Assistant archives it.
 Ground claims in inspected source, governing documents, reproducible checks or authoritative documentation.
 Separate facts, hypotheses, proposals and unknowns. Justify numbers with measurements or policy. Do not confuse
 configuration with observation, or correlation with cause. Test a hypothesis before scaling the remedy. Withdraw
-disproved claims where they were made.
+disproved claims where they were made, and correct the instructions and records built on them.
 
 ## 6. Acceptance is gated, not narrated
 

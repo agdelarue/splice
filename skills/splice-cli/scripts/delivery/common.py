@@ -66,6 +66,9 @@ DEFAULTS: dict[str, Any] = {
         "workflowAliases": [],
         "fullWorkflowAliases": [],
         # The CI gate's job as GitHub names it: the caller job `gate` running SPLICE's reusable gate job `CI gate`.
+        # The runner of SPLICE's reusable workflows and the seeded jobs: a label, or a list of labels for self-hosted
+        # runners. Setup renders it into the seeded workflows; doctor checks every SPLICE call passes it.
+        "runsOn": "ubuntu-latest",
         "gateJob": "gate / CI gate",
         "alwaysJobs": ["scope"],
         # The test plan: suite -> {"jobs", "stages" (local, pr, full), "local" command, "narrow" command}, or the

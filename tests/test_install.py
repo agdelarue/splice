@@ -679,6 +679,23 @@ def test_setup_seeds_a_test_plan_and_doctor_checks_it(
     config_path.write_text(json.dumps(config))
     detail = str(doctor_checks(repo, capsys, monkeypatch)["test-plan"]["detail"])
     assert "gate jobs in no suite: e2e" in detail and "`tools/pick-tests` not found" in detail
+    del config["ci"]["suites"]
+    config_path.write_text(json.dumps(config))
+    plan = doctor_checks(repo, capsys, monkeypatch)["test-plan"]
+    assert plan["ok"] is False and str(plan["detail"]).startswith("ci.suites is missing")
+
+
+def test_doctor_requires_a_high_tier_when_execution_profiles_set_tiers(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run(repo, capsys, "--apply")
+    assert doctor_checks(repo, capsys, monkeypatch)["tiers"]["ok"] is True
+    config_path = repo / ".github/splice/config.json"
+    config = json.loads(config_path.read_text())
+    config["executionProfiles"] = {"tiers": {"low": {"model": "m", "budget": [1, 2]}}}
+    config_path.write_text(json.dumps(config))
+    tiers = doctor_checks(repo, capsys, monkeypatch)["tiers"]
+    assert tiers["ok"] is False and "no `high`" in str(tiers["detail"])
 
 
 def test_a_detected_test_command_also_runs_locally(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -706,3 +723,21 @@ def test_doctor_checks_the_named_cleanup_command_exists(
     (repo / "tools").mkdir()
     (repo / "tools/teardown-stack").write_text("#!/bin/sh\n")
     assert doctor_checks(repo, capsys, monkeypatch)["cleanup"]["ok"] is True
+
+
+def test_a_configured_runner_reaches_every_splice_call_and_doctor_checks_it(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    labels = ["self-hosted", "ci-linux"]
+    kit = repo / ".github/splice"
+    kit.mkdir(parents=True)
+    (kit / "config.json").write_text(json.dumps({"schemaVersion": 1, "ci": {"runsOn": labels}}))
+    run(repo, capsys, "--apply")
+    pr_merge = yaml.safe_load((repo / ".github/workflows/pr-merge.yml").read_text())
+    assert pr_merge["jobs"]["scope"]["with"]["runs-on"] == json.dumps(labels)
+    assert pr_merge["jobs"]["test"]["runs-on"] == labels
+    assert doctor_checks(repo, capsys, monkeypatch)["workflow-runners"]["ok"] is True
+    bless = repo / ".github/workflows/preview-release-bless.yml"
+    bless.write_text(bless.read_text().replace(f"runs-on: '{json.dumps(labels)}'", "runs-on: ubuntu-latest"))
+    check = doctor_checks(repo, capsys, monkeypatch)["workflow-runners"]
+    assert check["ok"] is False and "preview-release-bless.yml job bless runs on ubuntu-latest" in str(check["detail"])

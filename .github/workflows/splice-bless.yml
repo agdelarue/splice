@@ -7,6 +7,13 @@ name: SPLICE bless
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: >-
+          The runner for this workflow's jobs: a label such as ubuntu-latest, or a JSON list of labels for
+          self-hosted runners, such as ["self-hosted", "linux"] (config ci.runsOn)
+        required: false
+        default: ubuntu-latest
+        type: string
       preview:
         description: Preview tag to release (vX.Y.Z-preview.N)
         required: true
@@ -28,7 +35,7 @@ permissions:
 jobs:
   select:
     name: Verify
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -56,7 +63,7 @@ jobs:
   bless:
     name: Bless
     needs: select
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
     timeout-minutes: 10
     defaults:
       run:

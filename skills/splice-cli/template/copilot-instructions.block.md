@@ -83,7 +83,7 @@ instructions outside this block, tools, tests, config and CI jobs.
   stable `gate / CI gate` check is the merge gate. The Preview Release workflow runs every suite on the default
   branch and tags previews.
 - CI, premerge and merge are workflow-owned gates, never contract criteria. Every required criterion is proven
-  before `queue`; post-merge checks belong to a separate evidence-only issue.
+  before `queue`; post-merge checks belong to a separate `afk-research` contract.
 - Issue comments carry only lifecycle checkpoints, amendments, decisions and blockers; timing and progress stay in
   the Lead's chat.
 - Commit messages and PR text are authored from the diff. No raw terminal output, secrets or personal data.

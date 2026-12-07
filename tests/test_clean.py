@@ -388,7 +388,7 @@ def test_the_project_cleanup_command_runs_for_each_done_issue_before_removal(rep
     path, tip = worktree(repo)
     calls = repo.parent / "calls"
     script = repo.parent / "teardown.sh"
-    script.write_text(f'echo "$1|$2|$3|$SPLICE_ISSUE" >> "{calls}"; test -d "$2"\n')
+    script.write_text(f'echo "$1|$2|$3|$SPLICE_ISSUE|$PWD" >> "{calls}"; test -d "$2"\n')
     github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(),))]})
     command = f"sh {script}"
     code, records = sweep(repo, github, config=cleanup_config(command))
@@ -397,8 +397,8 @@ def test_the_project_cleanup_command_runs_for_each_done_issue_before_removal(rep
     assert preview["cleanup"] == [f"{command} 7 {path} agents/issue-7"]
     code, records = sweep(repo, github, apply=True, config=cleanup_config(command))
     assert code == 0 and by_branch(records, "agents/issue-7")["result"] == "removed"
-    # It ran while the worktree still existed, then the worktree was removed.
-    assert calls.read_text() == f"7|{path}|agents/issue-7|7\n" and not path.exists()
+    # It ran from the primary checkout while the worktree still existed, then the worktree was removed.
+    assert calls.read_text() == f"7|{path}|agents/issue-7|7|{repo.resolve()}\n" and not path.exists()
 
 
 def test_a_failing_cleanup_command_keeps_the_target_and_reports_it(repo: Path) -> None:

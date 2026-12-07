@@ -73,7 +73,7 @@ REPORTER = "full-failure-reporter"
 
 
 STAGES = ("local", "pr", "full")
-SUITE_KEYS = frozenset({"jobs", "stages", "local", "narrow", "junit"})
+SUITE_KEYS = frozenset({"jobs", "stages", "local", "narrow", "junit", "skippable", "exemptWhenTargeted"})
 
 
 @dataclass(frozen=True)
@@ -87,8 +87,13 @@ class Suite:
     stages: frozenset[str]
     local: str | None = None
     narrow: str | None = None
-    # Names (globs) of the JUnit XML artifacts its CI jobs upload; full-run failure contracts list their failing tests.
-    junit: tuple[str, ...] = ()
+    # Per CI job, the names (globs) of the JUnit XML artifacts it uploads; full-run failure contracts list the failing
+    # tests of the jobs that failed.
+    junit: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    # Jobs that may legitimately skip when the suite is selected (a skipped one passes; a failed or cancelled one does
+    # not), and jobs not required at all on a targeted run.
+    skippable: frozenset[str] = frozenset()
+    exempt_when_targeted: frozenset[str] = frozenset()
 
 
 def _suite(name: str, value: object, full_only: set[str], local_commands: dict[str, Any]) -> Suite:
@@ -121,10 +126,32 @@ def _suite(name: str, value: object, full_only: set[str], local_commands: dict[s
         raise BlockedError(f"ci.suites.{name}.narrow must be a command of a suite with a local stage")
     if isinstance(local, str) and "{files}" in local and narrow is None:
         raise BlockedError(f"ci.suites.{name}.local takes {{files}} only with a narrow command that lists them")
-    junit = value.get("junit") or []
-    if not isinstance(junit, list) or not all(isinstance(item, str) and item for item in junit) or (junit and not jobs):
-        raise BlockedError(f"ci.suites.{name}.junit must list the artifact names its CI jobs upload")
-    return Suite(name, tuple(jobs), frozenset(stages), local, narrow, tuple(junit))
+    junit = value.get("junit") or {}
+    if (
+        not isinstance(junit, dict)
+        or set(junit) - set(jobs)
+        or not all(
+            isinstance(names, list) and names and all(isinstance(n, str) and n for n in names)
+            for names in junit.values()
+        )
+    ):
+        raise BlockedError(f"ci.suites.{name}.junit must map its jobs to the JUnit artifact names each uploads")
+    optional = {}
+    for key in ("skippable", "exemptWhenTargeted"):
+        listed = value.get(key) or []
+        if not isinstance(listed, list) or set(listed) - set(jobs):
+            raise BlockedError(f"ci.suites.{name}.{key} must list jobs of the suite")
+        optional[key] = frozenset(listed)
+    return Suite(
+        name,
+        tuple(jobs),
+        frozenset(stages),
+        local,
+        narrow,
+        tuple((job, tuple(names)) for job, names in junit.items()),
+        optional["skippable"],
+        optional["exemptWhenTargeted"],
+    )
 
 
 class CiConfig:
@@ -168,6 +195,11 @@ class CiConfig:
                 owners.setdefault(job, []).append(name)
         # A job several suites share reports a verdict per suite (its `verdicts` output); the gate reads them.
         self.shared_jobs = {job: tuple(names) for job, names in owners.items() if len(names) > 1}
+        command = ci.get("scopeCommand")
+        if command is not None and not (isinstance(command, str) and command.strip()):
+            raise BlockedError("ci.scopeCommand must be a shell command or null")
+        # A project command run in the scope job on the same selection; its JSON is the `project` scope output.
+        self.scope_command: str | None = command
         revert = ci.get("revertAfterMinutes")
         if revert is not None and (isinstance(revert, bool) or not isinstance(revert, int) or revert <= 0):
             raise BlockedError("ci.revertAfterMinutes must be a positive whole number of minutes, or null")
@@ -327,13 +359,17 @@ def scope(event: dict[str, Any], ref: str, ci: CiConfig, suites: str = "") -> di
             raise BlockedError(f"Exact CI candidate is not reachable from {ci.default_branch}")
         selected = exact_suites(suites, ci)
         mode = "targeted" if suites else "exact"
-        return {
+        outputs = {
             "mode": mode,
             "suites": json.dumps(selected),
             "areas": "[]",
             "candidate": target,
             "base": "",
             "targeted": "true" if suites else "false",
+        }
+        return {
+            **outputs,
+            "project": project_scope(ci, outputs, [], {}),
             "summary": f"### CI scope: {mode}\n\nCommit: `{target}`\n\nSuites: {', '.join(selected)}\n",
         }
     if suites:
@@ -342,18 +378,63 @@ def scope(event: dict[str, Any], ref: str, ci: CiConfig, suites: str = "") -> di
     if not isinstance(pr, dict) or pr["base"]["ref"] != ci.default_branch:
         raise BlockedError(f"Expected a {ci.default_branch}-targeted PR or an exact commit")
     base, head = commit(pr["base"]["sha"]), commit(pr["head"]["sha"])
-    selection = select_suites(_diff_paths(base, head, merge_base=True), ci)
+    paths = _diff_paths(base, head, merge_base=True)
+    selection = select_suites(paths, ci)
     selected = selection["suites"]
     mode = "full" if selected and selected == list(ci.pr_suites) else "scoped" if selected else "docs"
-    return {
+    outputs = {
         "mode": mode,
         "suites": json.dumps(selected),
         "areas": json.dumps(sorted(selection["areas"])),
         "candidate": head,
         "base": base,
         "targeted": "false",
+    }
+    areas = {path: area for area, items in selection["areas"].items() for path in items}
+    return {
+        **outputs,
+        "project": project_scope(ci, outputs, paths, areas),
         "summary": scope_summary(selection, mode, ci),
     }
+
+
+def project_scope(ci: CiConfig, outputs: dict[str, str], paths: list[str], areas: dict[str, str]) -> str:
+    """The `project` scope output: `{}`, or the JSON object `ci.scopeCommand` prints for this selection. It runs in
+    the checkout and reads one JSON object on stdin: mode, paths, areas (path -> area), suites (the selected CI suites),
+    candidate, base and targeted."""
+    if ci.scope_command is None:
+        return "{}"
+    given = {
+        "mode": outputs["mode"],
+        "paths": paths,
+        "areas": areas,
+        "suites": json.loads(outputs["suites"]),
+        "candidate": outputs["candidate"],
+        "base": outputs["base"],
+        "targeted": outputs["targeted"] == "true",
+    }
+    try:
+        ran = subprocess.run(
+            ci.scope_command,
+            shell=True,
+            input=json.dumps(given),
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise BlockedError(f"ci.scopeCommand failed: {error}") from error
+    if ran.returncode:
+        detail = (ran.stderr or ran.stdout).strip().splitlines()[-1:] or [""]
+        raise BlockedError(f"ci.scopeCommand exited {ran.returncode}: {detail[0]}")
+    try:
+        value = json.loads(ran.stdout)
+    except json.JSONDecodeError as error:
+        raise BlockedError(f"ci.scopeCommand must print one JSON object: {error}") from error
+    if not isinstance(value, dict):
+        raise BlockedError("ci.scopeCommand must print one JSON object")
+    return json.dumps(value, separators=(",", ":"), sort_keys=True)
 
 
 def scope_summary(selection: dict[str, Any], mode: str, ci: CiConfig) -> str:
@@ -374,38 +455,55 @@ def scope_summary(selection: dict[str, Any], mode: str, ci: CiConfig) -> str:
 
 
 def aggregate(needs: dict[str, Any], ci: CiConfig) -> None:
-    """Fail unless every always-run job and every job of every selected suite succeeded, and every job several suites
-    share reported `pass` for each selected suite it runs (its `verdicts` output, a JSON object suite -> verdict)."""
+    """Fail unless every always-run job succeeded and every selected suite passed.
+
+    A suite passes when each of its jobs succeeded, or skipped and either is declared `skippable` or a sibling job
+    covered the suite (it succeeded and its `verdicts` output, a JSON object suite -> verdict, says `pass` for it); on a
+    targeted run its `exemptWhenTargeted` jobs are not required at all. A job that succeeded and reports a verdict for
+    the suite must report `pass`, and a job several suites share must report one.
+    """
     missing_wiring = sorted(ci.all_jobs - needs.keys())
     if missing_wiring:
         raise BlockedError(f"The gate job does not depend on configured jobs: {', '.join(missing_wiring)}")
+    outputs = needs.get("scope", {}).get("outputs", {})
     try:
-        suites = json.loads(needs.get("scope", {}).get("outputs", {}).get("suites", ""))
+        suites = json.loads(outputs.get("suites", ""))
     except json.JSONDecodeError:
         suites = None
     if not isinstance(suites, list) or any(suite not in ci.suites for suite in suites):
         raise BlockedError("Scope output is missing or invalid")
-    required = set(ci.always_jobs)
-    for suite in suites:
-        required |= set(ci.suites[suite])
-    failed = sorted(name for name in required if needs.get(name, {}).get("result") != "success")
-    if failed:
-        raise BlockedError(f"Required CI jobs did not succeed: {', '.join(failed)}")
+    targeted = outputs.get("targeted") == "true"
+    failed = sorted(name for name in ci.always_jobs if needs.get(name, {}).get("result") != "success")
     problems = []
-    for suite in suites:
-        for job in ci.suites[suite]:
-            raw = (needs.get(job, {}).get("outputs") or {}).get("verdicts")
-            if raw is None and job not in ci.shared_jobs:
+    for name in suites:
+        suite = ci.plan[name]
+        verdicts = {job: _verdict(needs.get(job, {}), name) for job in suite.jobs}
+        covered = any(needs.get(job, {}).get("result") == "success" and verdicts[job] == "pass" for job in suite.jobs)
+        for job in suite.jobs:
+            if targeted and job in suite.exempt_when_targeted:
                 continue
-            try:
-                verdicts = json.loads(raw or "")
-            except json.JSONDecodeError:
-                verdicts = None
-            verdict = verdicts.get(suite) if isinstance(verdicts, dict) else None
-            if verdict != "pass":
-                problems.append(f"{job} reports {verdict or 'no verdict'} for suite {suite}")
+            result = needs.get(job, {}).get("result")
+            if result == "skipped" and (job in suite.skippable or covered):
+                continue
+            if result != "success":
+                failed.append(job)
+            elif verdicts[job] not in (None, "pass") or (verdicts[job] is None and job in ci.shared_jobs):
+                problems.append(f"{job} reports {verdicts[job] or 'no verdict'} for suite {name}")
+    if failed:
+        raise BlockedError(f"Required CI jobs did not succeed: {', '.join(sorted(set(failed)))}")
     if problems:
         raise BlockedError("Suites did not pass: " + "; ".join(problems))
+
+
+def _verdict(need: dict[str, Any], suite: str) -> str | None:
+    """A job's verdict for a suite from its `verdicts` output; None when it reports none for that suite."""
+    raw = (need.get("outputs") or {}).get("verdicts")
+    try:
+        verdicts = json.loads(raw) if raw else None
+    except json.JSONDecodeError:
+        return "unreadable"
+    value = verdicts.get(suite) if isinstance(verdicts, dict) else None
+    return None if value is None else str(value)
 
 
 def _tag(tag: str) -> str:
@@ -946,16 +1044,44 @@ def failure_candidates(
     return len(commits), lines
 
 
-def junit_failures(github: Gh, ci: CiConfig, run: dict[str, Any]) -> list[dict[str, str]]:
-    """The failing tests of this attempt: every JUnit XML file in the artifacts a suite names (`junit`), uploaded
-    since the attempt started, each failing or erroring testcase with its suite and the suite's jobs."""
-    patterns = [(suite, pattern) for suite in ci.plan.values() for pattern in suite.junit]
+def job_names(ci: CiConfig) -> dict[str, str]:
+    """Each PR Merge job id's display name (`name:`, else the id), as GitHub names the job in a run."""
+    from delivery import plan
+
+    path = Path(ci.pr_merge.path)
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    names = {}
+    for job, body in plan._blocks(plan._blocks(lines, 0).get("jobs", [])[1:], 2).items():
+        named = next(
+            (m.group(1) for line in body if (m := re.match(r"^ {4}name:\s*[\"']?(.+?)[\"']?\s*$", line))), None
+        )
+        names[job] = named or job
+    return names
+
+
+def junit_failures(github: Gh, ci: CiConfig, run: dict[str, Any], failed: list[str]) -> list[dict[str, str]]:
+    """The failing tests of this attempt: every JUnit XML file in the artifacts a failed job uploads (its suite's
+    `junit` patterns), uploaded since the attempt started, each failing or erroring testcase with its suite and the
+    job that produced the report. `failed` are the failed jobs' run names (`validate / <job name>`)."""
+    names = job_names(ci)
+
+    def did_fail(job: str) -> bool:
+        shown = f"{VALIDATE_PREFIX}{names.get(job, job)}"
+        return any(name == shown or name.startswith(shown + " (") for name in failed)
+
+    patterns = [
+        (suite.name, job, pattern)
+        for suite in ci.plan.values()
+        for job, globs in suite.junit
+        if did_fail(job)
+        for pattern in globs
+    ]
     if not patterns:
         return []
     started = str(run.get("run_started_at") or "")
     failures: list[dict[str, str]] = []
     for artifact in _pages(github, f"repos/{github.repo}/actions/runs/{run['id']}/artifacts", "artifacts"):
-        owner = next((suite for suite, pattern in patterns if fnmatch.fnmatchcase(artifact["name"], pattern)), None)
+        owner = next(((s, j) for s, j, pattern in patterns if fnmatch.fnmatchcase(artifact["name"], pattern)), None)
         if owner is None or str(artifact.get("created_at") or "") < started:
             continue
         if artifact.get("expired"):
@@ -964,11 +1090,11 @@ def junit_failures(github: Gh, ci: CiConfig, run: dict[str, Any]) -> list[dict[s
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             for name in archive.namelist():
                 if name.endswith(".xml"):
-                    failures += junit_cases(archive.read(name), owner)
+                    failures += junit_cases(archive.read(name), *owner)
     return failures
 
 
-def junit_cases(data: bytes, suite: Suite) -> list[dict[str, str]]:
+def junit_cases(data: bytes, suite: str, job: str) -> list[dict[str, str]]:
     """Failing or erroring testcases of one JUnit XML report; a DTD or entity declaration is refused."""
     text = data.decode("utf-8-sig")
     if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", text, re.IGNORECASE):
@@ -976,8 +1102,8 @@ def junit_cases(data: bytes, suite: Suite) -> list[dict[str, str]]:
     root = ElementTree.fromstring(text)
     return [
         {
-            "suite": suite.name,
-            "jobs": ", ".join(suite.jobs),
+            "suite": suite,
+            "job": job,
             "file": case.get("file") or case.get("classname") or "",
             "name": case.get("name") or "(unnamed test)",
         }
@@ -1051,6 +1177,7 @@ def full_failure(
     if run.get("run_attempt") != attempt or run.get("status") != "completed" or run.get("conclusion") != "failure":
         return {"state": "ignored", "run": run_id, "attempt": attempt}
     errors: list[str] = []
+    failed: list[str] = []
     # Unreadable evidence is named in the report; it never suppresses it.
     try:
         failed = sorted(
@@ -1064,12 +1191,20 @@ def full_failure(
         failures = [f"- Failed jobs unavailable: {issue_text(str(error))}. Inspect the linked run."]
     tests: list[dict[str, str]] = []
     try:
-        tests = junit_failures(github, ci, run)
-    except (BlockedError, KeyError, TypeError, ValueError, zipfile.BadZipFile, ElementTree.ParseError) as error:
+        tests = junit_failures(github, ci, run, failed)
+    except (
+        BlockedError,
+        KeyError,
+        TypeError,
+        ValueError,
+        OSError,
+        zipfile.BadZipFile,
+        ElementTree.ParseError,
+    ) as error:
         errors.append(f"failing tests: {error}")
         failures.append(f"- Failing tests unavailable: {issue_text(str(error))}. Inspect the linked run.")
     failures += [
-        f"- Test ({issue_text(test['suite'])}, job {issue_text(test['jobs'])}): "
+        f"- Test ({issue_text(test['suite'])}, job {issue_text(test['job'])}): "
         f"{issue_text(test['file'])}: {issue_text(test['name'])}"
         for test in tests
     ]

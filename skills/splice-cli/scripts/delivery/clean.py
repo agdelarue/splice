@@ -400,6 +400,7 @@ class Sweep:
         self.git = Git(cwd, str(self.config["branchPrefix"]))
         self.common = Path(self.git.run("rev-parse", "--path-format=absolute", "--git-common-dir").strip())
         self.invoking = str(Path(self.git.run("rev-parse", "--show-toplevel").strip()).resolve())
+        self.primary = ""
         named = repository or origin_repository(self.git.run("remote", "get-url", REMOTE))
         self.repository = named.lower()
         # The engine trusts delivery records only from these authors; empty configuration means the owner.
@@ -441,6 +442,7 @@ class Sweep:
     def _sweep(self) -> int:
         worktrees = self.git.worktrees()
         primary = worktrees[0].path if worktrees else ""
+        self.primary = primary
         branches = self.git.branches()
         checked_out = {worktree.branch for worktree in worktrees if worktree.branch}
         targets = [Target(worktree.branch, worktree) for worktree in worktrees]
@@ -661,13 +663,13 @@ class Sweep:
         ]
 
     def _run_cleanup(self, calls: Sequence[dict[str, Any]]) -> str | None:
-        """Run each cleanup call from the invoking checkout; the first failure, or None when every call succeeded."""
+        """Run each cleanup call from the primary checkout; the first failure, or None when every call succeeded."""
         for call in calls:
             try:
                 ran = subprocess.run(
                     call["command"],
                     shell=True,
-                    cwd=self.invoking,
+                    cwd=self.primary or self.invoking,
                     env={**repository_environment(), **call["environment"]},
                     capture_output=True,
                     text=True,

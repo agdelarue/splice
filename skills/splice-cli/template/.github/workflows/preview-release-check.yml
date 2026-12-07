@@ -29,6 +29,7 @@ jobs:
       pull-requests: read
     uses: {{PLUGIN_REPOSITORY}}/.github/workflows/splice-full-failure.yml@v{{SPLICE_VERSION}}
     with:
+      runs-on: {{RUNS_ON}}
       head: ${{ github.event.workflow_run.head_sha }}
       run: ${{ format('{0}', github.event.workflow_run.id) }}
       attempt: ${{ format('{0}', github.event.workflow_run.run_attempt) }}

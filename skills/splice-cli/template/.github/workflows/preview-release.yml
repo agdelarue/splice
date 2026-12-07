@@ -40,6 +40,7 @@ jobs:
       actions: write
     uses: {{PLUGIN_REPOSITORY}}/.github/workflows/splice-full-select.yml@v{{SPLICE_VERSION}}
     with:
+      runs-on: {{RUNS_ON}}
       ref: ${{ inputs.ref || github.sha }}
   validate:
     needs: select
@@ -56,6 +57,7 @@ jobs:
       actions: read
     uses: {{PLUGIN_REPOSITORY}}/.github/workflows/splice-preview-tag.yml@v{{SPLICE_VERSION}}
     with:
+      runs-on: {{RUNS_ON}}
       candidate: ${{ needs.select.outputs.candidate }}
       validated: ${{ needs.validate.outputs.validated_commit }}
     secrets:

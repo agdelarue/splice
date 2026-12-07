@@ -6,6 +6,13 @@ name: SPLICE full failure
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: >-
+          The runner for this workflow's jobs: a label such as ubuntu-latest, or a JSON list of labels for
+          self-hosted runners, such as ["self-hosted", "linux"] (config ci.runsOn)
+        required: false
+        default: ubuntu-latest
+        type: string
       head:
         description: The failed run's head commit
         required: true
@@ -35,7 +42,7 @@ permissions:
 jobs:
   report:
     name: Report
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
     timeout-minutes: 15
     env:
       PROJECT_TOKEN: ${{ secrets.project_token }}

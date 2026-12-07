@@ -300,6 +300,10 @@ def _check_extension(data: dict[str, Any]) -> None:
         _require(isinstance(proof, dict) and set(proof) == {"base", "tip", "diff"})
     elif kind == "pause":
         _require(_strings(data["reason"]) and _strings(data["next_actor"]))
+        if "review" in data:
+            review = data["review"]
+            _require(isinstance(review, dict) and set(review) == {"criterion", "login"})
+            _require(_strings(review["criterion"]) and _strings(review["login"]))
         if "budget" in data:
             budget = data["budget"]
             _require(isinstance(budget, dict) and set(budget) == set(BUDGET_FIELDS))
@@ -1823,8 +1827,8 @@ def _human_gate_problems(
     ctx: Context, contract: WorkContract, results: dict[str, Any], observed: Observed
 ) -> list[str]:
     """A required human gate passes only when its evidence links a comment on this issue by the account it names,
-    newer than the latest pause and than the approval of the current contract revision: the sign-off answers the
-    review the Lead paused for, on this revision."""
+    newer than a pause recorded for that criterion (`pause --review`) on the current contract revision: the
+    sign-off answers the review the Lead waited for in Needs input, on this revision."""
     gates = [(gate, handle) for gate in contract.gates if gate.required and (handle := human_handle(gate))]
     passed = {
         str(entry["id"]): [str(item) for item in entry.get("evidence") or []]
@@ -1834,8 +1838,6 @@ def _human_gate_problems(
     if not any(gate.criterion in passed for gate, _handle in gates):
         return []
     comments = ctx.gh.comments(ctx.issue)
-    floors = [record.id for record in (observed.latest("pause"), observed.approved(observed.revision)) if record]
-    floor = max(floors, default=0)
     problems = []
     for gate, handle in gates:
         evidence = passed.get(gate.criterion)
@@ -1846,16 +1848,25 @@ def _human_gate_problems(
             for comment in comments
             if comment.author.casefold() == handle.casefold() and any(comment.url in item for item in evidence)
         ]
+        waits = [
+            record
+            for record in observed.records
+            if record.kind == "pause"
+            and record.contract == observed.revision
+            and (record.data.get("review") or {}).get("criterion") == gate.criterion
+        ]
         if not signed:
             problems.append(
                 f"{gate.criterion}: the human gate passes only with evidence linking a comment by @{handle} on this "
                 "issue"
             )
-        elif not any(comment.id > floor for comment in signed):
+        elif not waits:
             problems.append(
-                f"{gate.criterion}: @{handle}'s comment must be newer than the latest pause and the approval of the "
-                "current contract revision"
+                f"{gate.criterion}: no review pause recorded for it on the current contract revision: pause with "
+                f"--review {gate.criterion}, then cite @{handle}'s answer"
             )
+        elif not any(comment.id > waits[-1].id for comment in signed):
+            problems.append(f"{gate.criterion}: @{handle}'s comment must be newer than the latest review pause for it")
     return problems
 
 
@@ -1880,8 +1891,8 @@ def human_review(
             "login": f"@{handle}",
             "criterion_text": gate.inputs,
             "review": {"commit": commit, "pr": pr, "evidence": gate.evidence},
-            "next": f"splice.py lead --issue {ctx.issue} pause --reason 'Human review of {gate.criterion} by "
-            f"@{handle}' --next-actor {assistant}",
+            "next": f"splice.py lead --issue {ctx.issue} pause --review {gate.criterion} --reason 'Human review of "
+            f"{gate.criterion} by @{handle}' --next-actor {assistant}",
         }
         for gate, handle in pending
     ] or None
@@ -2068,13 +2079,27 @@ def _budget_pause(ctx: Context, observed: Observed, estimate: dict[str, Any]) ->
 
 
 def pause(
-    ctx: Context, reason: str | None, next_actor: str | None, budget: dict[str, Any] | None = None
+    ctx: Context,
+    reason: str | None,
+    next_actor: str | None,
+    budget: dict[str, Any] | None = None,
+    review: str | None = None,
 ) -> dict[str, Any]:
-    """Running: checkpoint then Needs input. Merging: a durable request the workflow applies after release."""
+    """Running: checkpoint then Needs input. Merging: a durable request the workflow applies after release. `review`
+    names the `human: @login` criterion this pause waits for; only a later comment by @login can pass it."""
     observed, owner, _branch = lead_observe(ctx)
     if not (reason and reason.strip() and next_actor and next_actor.strip()):
         raise RefusalError("reason-missing", "pause needs a reason and the accountable next actor")
     spend = {"budget": _budget_pause(ctx, observed, budget)} if budget is not None else {}
+    if review is not None:
+        gates = {
+            gate.criterion: handle
+            for gate in (observed.contract.gates if observed.contract is not None else ())
+            if gate.required and (handle := human_handle(gate))
+        }
+        if review not in gates:
+            raise RefusalError("invalid-plan", f"{review} is not a human: @login criterion of the current contract")
+        spend["review"] = {"criterion": review, "login": gates[review]}
     if observed.issue.lane == MERGING:
         request = observed.pause_request
         if request is None:
@@ -2908,8 +2933,9 @@ def status(ctx: Context) -> dict[str, Any]:
             base = ctx.repo.merge_base(ctx.gh.main_sha(), tip)
             if base is None:
                 raise UnavailableError(f"HEAD shares no history with {ctx.settings.default_branch}")
-            paths = ctx.repo.changed_paths(base, None)
-            commands = local_proof_commands(ctx, paths, base, None)
+            # Like `splice.py plan` and `proof`: the committed diff, since results bind to the exact head.
+            paths = ctx.repo.changed_paths(base, tip)
+            commands = local_proof_commands(ctx, paths, base, tip)
             guidance["local_proof"] = {
                 "base": base,
                 "tip": tip,

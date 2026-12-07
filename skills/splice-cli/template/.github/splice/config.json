@@ -32,6 +32,7 @@
     "fullWorkflow": ".github/workflows/preview-release.yml",
     "workflowAliases": [],
     "fullWorkflowAliases": [],
+    "runsOn": {{RUNS_ON_CONFIG}},
     "gateJob": "gate / CI gate",
     "alwaysJobs": ["scope"],
     "suites": {

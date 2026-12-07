@@ -28,7 +28,7 @@ ENTRY = {
     "evidence": "lead.py watch",
     "cost": "35 min",
     "fix": "Show the queue position",
-    "fix_owner": ".github/splice/scripts/delivery/queue_step.py",
+    "fix_owner": "skills/splice-cli/scripts/delivery/queue_step.py",
 }
 
 
@@ -149,7 +149,7 @@ def test_a_new_digest_groups_entries_by_category_and_lists_no_learnings_and_not_
     assert "- #1: AC-2 was ambiguous" in body.split("## contract", 1)[1].split("##", 1)[0]
     assert (
         "- #1: Queue waited on another PR Evidence: lead.py watch. Cost: 35 min. Fix: Show the queue position. "
-        "Owning source: .github/splice/scripts/delivery/queue_step.py." in body
+        "Owning source: skills/splice-cli/scripts/delivery/queue_step.py." in body
     )
     assert body.split("## Recorded no learnings", 1)[1].split("##", 1)[0].strip() == "- #7"
     assert body.split("## Not captured", 1)[1].strip() == "- #8"
@@ -303,13 +303,17 @@ def test_cli_reads_configured_labels_and_trusted_authors(
 
 def test_template_workflow_runs_the_digest_with_issue_write_only() -> None:
     text = (TEMPLATE / ".github/workflows/learnings-digest.yml").read_text()
-    data = yaml.safe_load(text.replace("{{PLUGIN_REPOSITORY}}", "octo/splice").replace("{{SPLICE_VERSION}}", "1.2.3"))
+    data = yaml.safe_load(
+        text.replace("{{PLUGIN_REPOSITORY}}", "octo/splice")
+        .replace("{{SPLICE_VERSION}}", "1.2.3")
+        .replace("{{RUNS_ON}}", "x")
+    )
     assert data["name"] == "Learnings Digest" and set(data[True]) == {"schedule", "workflow_dispatch"}
     assert data["permissions"] == {"contents": "read"}
     job = data["jobs"]["digest"]
     assert job["permissions"] == {"contents": "read", "issues": "write"}
     assert job["uses"] == "octo/splice/.github/workflows/splice-learnings.yml@v1.2.3"
-    assert job["with"] == {"dry_run": "${{ inputs.dry_run == true }}"}
+    assert job["with"] == {"runs-on": "x", "dry_run": "${{ inputs.dry_run == true }}"}
     called = yaml.safe_load((ROOT / ".github/workflows/splice-learnings.yml").read_text())
     step = called["jobs"]["digest"]["steps"][-1]
     assert step["run"].startswith("python3 ../splice/skills/splice-cli/scripts/splice.py learnings")

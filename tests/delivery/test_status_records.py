@@ -445,28 +445,32 @@ def real(tmp_path: Path) -> tuple[Path, GitRepo]:
     return root, GitRepo(str(root))
 
 
-def test_status_selects_uncommitted_and_untracked_changes_without_writing(
+def test_status_selects_only_committed_changes_without_writing(
     real: tuple[Path, GitRepo], world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Like `plan` and `proof`, status selects local proof from the committed diff: uncommitted and untracked files
+    are not in it, because results bind to the exact head."""
     root, repo = real
     base = repo.rev_parse("HEAD")
     git(root, "mv", "README.md", "renamed.md")
+    git(root, "commit", "-qm", "move")
+    head = repo.rev_parse("HEAD")
     (root / "binary.bin").write_bytes(b"changed")
     (root / "src").mkdir()
     (root / "src/new.py").write_text("x = 1\n")
     before = git(root, "status", "--porcelain")
-    paths = repo.changed_paths(base, None)
-    assert paths == ["README.md", "binary.bin", "renamed.md", "src/new.py"]
-    assert repo.changed_paths(base, base) == []
+    assert repo.changed_paths(base, None) == ["README.md", "binary.bin", "renamed.md", "src/new.py"]
+    committed = repo.changed_paths(base, head)
+    assert committed == ["README.md", "renamed.md"]
     lead = world.lead()
     seen: list[list[str]] = []
 
     def current_paths(_base: str, tip: str | None) -> list[str]:
-        assert tip is None
-        return repo.changed_paths(base, tip)
+        assert tip is not None
+        return repo.changed_paths(base, head)
 
     def policy(paths: list[str], _base: str, tip: str | None, _issue: int) -> list[str]:
-        assert tip is None
+        assert tip is not None
         seen.append(paths)
         return ["python3 -m pytest tests/integration"]
 
@@ -475,9 +479,9 @@ def test_status_selects_uncommitted_and_untracked_changes_without_writing(
     outcome = lifecycle.execute(ctx, "status", lambda: lifecycle.status(ctx))
     assert outcome["ok"], outcome
     assert outcome["local_proof"]["commands"] == ["python3 -m pytest tests/integration"]
-    assert outcome["local_proof"]["enforced"] is True and seen == [paths]
+    assert outcome["local_proof"]["enforced"] is True and seen == [committed]
     assert git(root, "status", "--porcelain") == before
-    assert repo.rev_parse("HEAD") == base
+    assert repo.rev_parse("HEAD") == head
 
 
 def test_real_diff_digest_is_canonical_and_covers_modes_and_binary_bytes(real: tuple[Path, GitRepo]) -> None:

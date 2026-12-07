@@ -6,6 +6,14 @@ name: SPLICE dependency dashboard
 
 on:
   workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          The runner for this workflow's jobs: a label such as ubuntu-latest, or a JSON list of labels for
+          self-hosted runners, such as ["self-hosted", "linux"] (config ci.runsOn)
+        required: false
+        default: ubuntu-latest
+        type: string
 
 permissions:
   contents: read
@@ -15,7 +23,7 @@ permissions:
 jobs:
   dashboard:
     name: Dependency Dashboard
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
     timeout-minutes: 30
     steps:
       - uses: actions/setup-node@v4

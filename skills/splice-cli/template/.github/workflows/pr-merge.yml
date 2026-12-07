@@ -39,6 +39,7 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     uses: {{PLUGIN_REPOSITORY}}/.github/workflows/splice-scope.yml@v{{SPLICE_VERSION}}
     with:
+      runs-on: {{RUNS_ON}}
       ref: ${{ inputs.ref }}
       suites: ${{ inputs.suites }}
 
@@ -50,7 +51,7 @@ jobs:
     name: Tests
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.suites), 'checks')
-    runs-on: ubuntu-latest
+    runs-on: {{RUNS_ON_JOB}}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -67,6 +68,7 @@ jobs:
     if: contains(fromJSON(needs.scope.outputs.suites), 'specs')
     uses: {{PLUGIN_REPOSITORY}}/.github/workflows/splice-specs.yml@v{{SPLICE_VERSION}}
     with:
+      runs-on: {{RUNS_ON}}
       ref: ${{ inputs.ref }}
       base: ${{ needs.scope.outputs.base }}
 
@@ -76,4 +78,5 @@ jobs:
     needs: [scope, test, specs]
     uses: {{PLUGIN_REPOSITORY}}/.github/workflows/splice-gate.yml@v{{SPLICE_VERSION}}
     with:
+      runs-on: {{RUNS_ON}}
       needs: ${{ toJSON(needs) }}

@@ -31,13 +31,18 @@ def local_commands(
     if not paths:
         return []
     entries: list[dict[str, str]] = []
-    for name in select_suites(paths, ci)["local"]:
+    selection = select_suites(paths, ci)
+    context = {
+        "areas": {path: area for area, items in selection["areas"].items() for path in items},
+        "suites": selection["selected"],
+    }
+    for name in selection["local"]:
         suite = ci.plan[name]
         command = str(suite.local)
         if suite.narrow is None:
             entries.append({"suite": name, "command": command})
             continue
-        lines = narrowed(suite, root, paths, base, head, issue)
+        lines = narrowed(suite, root, paths, base, head, issue, context)
         if FILES in command:
             if lines:
                 entries.append({"suite": name, "command": command.replace(FILES, shlex.join(lines))})
@@ -47,16 +52,28 @@ def local_commands(
     return [entry for entry in entries if not (entry["command"] in seen or seen.add(entry["command"]))]
 
 
-def narrowed(suite: Suite, root: str, paths: list[str], base: str, head: str | None, issue: int | None) -> list[str]:
+def narrowed(
+    suite: Suite,
+    root: str,
+    paths: list[str],
+    base: str,
+    head: str | None,
+    issue: int | None,
+    context: dict[str, Any] | None = None,
+) -> list[str]:
     """Run a suite's `narrow` command in the checkout: the changed paths on stdin, one per line, and SPLICE_BASE,
-    SPLICE_HEAD (empty for the working tree), SPLICE_ISSUE and SPLICE_SUITE in its environment. It prints the
-    commands (or, for a `{files}` local command, the test files) to run, one per line."""
+    SPLICE_HEAD, SPLICE_ISSUE, SPLICE_SUITE, SPLICE_AREAS (JSON: path -> area, `unmapped` for none) and SPLICE_SUITES
+    (JSON: every suite the diff selects) in its environment. It prints the commands (or, for a `{files}` local
+    command, the test files) to run, one per line."""
+    context = context or {}
     environment = {
         **os.environ,
         "SPLICE_BASE": base,
         "SPLICE_HEAD": head or "",
         "SPLICE_ISSUE": "" if issue is None else str(issue),
         "SPLICE_SUITE": suite.name,
+        "SPLICE_AREAS": json.dumps(context.get("areas", {}), sort_keys=True),
+        "SPLICE_SUITES": json.dumps(context.get("suites", [])),
     }
     try:
         ran = subprocess.run(
@@ -265,8 +282,15 @@ def main(argv: list[str] | None = None) -> int:
             issue = int(bound) if bound.isdigit() else None
         paths = GitRepo(root).changed_paths(base, head)
         result = {**plan(ci, root, paths, base, head, issue), "issue": issue}
-        if _git(root, "status", "--porcelain"):
-            result["warning"] = "Uncommitted changes are not in the plan: commit them, then plan again"
+        status = _git(root, "status", "--porcelain").splitlines()
+        untracked = [line[3:] for line in status if line.startswith("??")]
+        if status:
+            # The plan, like proof, covers the committed diff only: results bind to the exact head.
+            result["warning"] = (
+                f"{len(status) - len(untracked)} uncommitted change(s) and {len(untracked)} untracked file(s) are "
+                "not in the plan: commit what belongs to the delivery, then plan again"
+            )
+            result["untracked"] = untracked
     except (BlockedError, KeyError, ValueError, OSError, subprocess.SubprocessError) as error:
         print(json.dumps({"state": "blocked", "reason": str(error)}))
         return 2

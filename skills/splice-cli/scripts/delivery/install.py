@@ -530,6 +530,7 @@ def install(
     root = check_target(target)
     profiles = execution_profiles(profiles_spec)
     kind, setup, command = detect_tests(root)
+    runner = runner_setting(existing_config(root))
     values = {
         "DEFAULT_BRANCH": branch or default_branch(root),
         "SPEC_DOMAIN": spec_settings(root)[1],
@@ -539,6 +540,10 @@ def install(
         "TEST_SETUP": setup,
         # A JSON string is a valid YAML double-quoted scalar, so any command renders safely.
         "TEST_COMMAND": json.dumps(test_command or command),
+        "RUNS_ON_CONFIG": json.dumps(runner),
+        # A reusable workflow's `runs-on` input is a string: a label, or a JSON list of labels.
+        "RUNS_ON": runner_input(runner),
+        "RUNS_ON_JOB": json.dumps(runner),
         # The test plan's first suite: the detected (or given) test command also runs locally before proof.
         "CHECKS_SUITE": json.dumps(
             {"jobs": ["test"], "stages": ["local", "pr", "full"], "local": test_command or command}
@@ -567,12 +572,52 @@ def install(
     return 0
 
 
+def runner_setting(config: dict[str, Any]) -> str | list[str]:
+    """The configured runner (`ci.runsOn`): a label or a list of labels; ubuntu-latest by default."""
+    value = (config.get("ci") or {}).get("runsOn", "ubuntu-latest")
+    if isinstance(value, str) and value.strip():
+        return value
+    if isinstance(value, list) and value and all(isinstance(label, str) and label for label in value):
+        return list(value)
+    raise InstallError('ci.runsOn must be a runner label or a list of labels, such as ["self-hosted", "linux"]')
+
+
+def runner_input(runner: str | list[str]) -> str:
+    """The `runs-on` input value of a call of SPLICE's reusable workflows, as a YAML scalar."""
+    return json.dumps(runner) if isinstance(runner, str) else "'" + json.dumps(runner) + "'"
+
+
+def runner_problems(root: Path, runner: str | list[str], repository: str) -> list[str]:
+    """Calls of SPLICE's reusable workflows whose `runs-on` input is not the configured runner."""
+    from delivery import plan
+
+    problems = []
+    for path in workflow_files(root):
+        text = read(path)
+        jobs = plan._blocks(plan._blocks(text.splitlines(), 0).get("jobs", [])[1:], 2)
+        for job, body in jobs.items():
+            joined = "\n".join(body)
+            if f"{repository}/.github/workflows/splice-" not in joined:
+                continue
+            match = re.search(r"(?m)^ {6}runs-on:\s*(.+?)\s*$", joined)
+            raw = match.group(1).strip().strip("'\"") if match else "ubuntu-latest"
+            try:
+                value: object = json.loads(raw) if raw.startswith("[") else raw
+            except ValueError:
+                value = raw
+            if value != runner:
+                problems.append(f"{path.name} job {job} runs on {raw}")
+    return problems
+
+
 def test_plan_status(root: Path, config: dict[str, Any], pr_workflow: str) -> tuple[bool, str]:
     """The test plan (ci.suites with their stages): valid, at least one suite run locally before proof, every job the
     gate depends on in a suite, and every narrowing command present. `splice.py plan --propose` drafts one."""
     from delivery import plan
     from delivery.ci import CiConfig
 
+    if not (config.get("ci") or {}).get("suites"):
+        return False, "ci.suites is missing: declare the test plan (splice.py plan --propose drafts one)"
     try:
         ci = CiConfig(splice_common.merged_config(config))
     except (splice_common.BlockedError, KeyError, TypeError, ValueError) as error:
@@ -700,6 +745,20 @@ def doctor(target: Path) -> int:
     checks.append(
         ("preview-release-workflow", not problems, "compatible" if not problems else f"lacks {'; '.join(problems)}")
     )
+    try:
+        runner = runner_setting(config)
+        stray = runner_problems(root, runner, repository)
+        checks.append(
+            (
+                "workflow-runners",
+                not stray,
+                f"SPLICE jobs run on {json.dumps(runner)}"
+                if not stray
+                else f"not the configured runner {json.dumps(runner)} (ci.runsOn): {', '.join(stray)}",
+            )
+        )
+    except InstallError as error:
+        checks.append(("workflow-runners", False, str(error)))
     checks.append(("test-plan", *test_plan_status(root, config, read(ci))))
     checks.append(("cleanup", *cleanup_status(root, config)))
     authors = (config.get("delivery") or {}).get("trustedAuthors") or []
@@ -711,6 +770,12 @@ def doctor(target: Path) -> int:
         )
     )
     tiers = (config.get("executionProfiles") or {}).get("tiers") or {}
+    if not tiers:
+        checks.append(("tiers", True, "default tiers: low, medium, high"))
+    elif "high" in tiers:
+        checks.append(("tiers", True, ", ".join(tiers)))
+    else:
+        checks.append(("tiers", False, "executionProfiles.tiers has no `high`: every hitl- contract is Tier high"))
     print(
         json.dumps(
             {

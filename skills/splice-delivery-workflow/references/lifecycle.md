@@ -121,7 +121,7 @@ allows only `status` and the identified retry.
 | `dirty-worktree` | Uncommitted or unpushed changes |
 | `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue (a missing `Closes #N` is named) |
 | `proof-missing` | No current passing proof for every criterion, or no passing result of a required local proof command |
-| `proof-stale` | Proof predates the contract revision, the PR's own diff changed, or a human sign-off is older than the latest pause or the current revision's approval |
+| `proof-stale` | Proof predates the contract revision, the PR's own diff changed, or a human sign-off is older than the latest review pause (`pause --review`) for its criterion on the current revision |
 | `reason-missing` | `pause` needs a reason and the accountable next actor |
 | `answer-missing` | `resume` needs `--answer FILE` with the quoted answer and its source |
 | `not-evidence-only` | `complete` on a contract that is not `hitl-decide`, or a PR or own diff exists; every `afk-` kind merges a PR through the queue |
@@ -215,15 +215,15 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   `resume --contract REV --answer FILE` (the quoted answer and its source) once answered, or on the amended revision.
 - A human criterion (`human: @login`), in either mode: asked last, once every other criterion passes. Then `proof`
   and `status` return `human_review`: the criterion, @login, the exact commit, PR and evidence to review, and the
-  `pause` to run, so you wait in Needs input. `pause` and `report` as above (the recorded Assistant link is not a
+  review pause to run, `pause --review AC-n`, so you wait in Needs input. `pause` and `report` as above (the recorded Assistant link is not a
   request to relay it), then ask directly. If @login is the
   account your `gh` runs as, they are the human in your chat: ask them here with the criterion, the exact commit,
   PR, artifact or decision record and the judgment needed, then post their answer as a reply on the issue, quoting
   it and noting it came from this chat. Otherwise post the question on the issue, mentioning @login, and end your
   turn; the Assistant tells you when their comment arrives. Resume with the answer and cite the link to @login's own
-  comment as that criterion's evidence: `proof` refuses anything else, including a comment older than your latest
-  pause or than the approval of the current contract revision, and `queue` and `complete` refuse such a sign-off
-  until it is proven again. Never post an answer for anyone else. The
+  comment as that criterion's evidence: `proof` refuses anything else, including a sign-off with no review pause
+  for that criterion on the current contract revision or older than the latest one, and `queue` and `complete`
+  refuse such a sign-off until it is proven again. Never post an answer for anyone else. The
   Assistant never relays or answers a human criterion, even with delegated authority. A rejection means rework and
   a new review.
 - A spec defect (wrong, missing or contradictory), in any Kind: pause; the Assistant amends the contract to cover

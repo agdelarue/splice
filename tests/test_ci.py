@@ -366,6 +366,31 @@ def test_scope_cli_pr_runs_only_pr_suites(kit: Path, tmp_path: Path, monkeypatch
     assert splice_ci.main(["scope", "--suites", "scale"]) == 2
 
 
+def test_scope_exposes_the_projects_command_output_for_the_same_selection(
+    kit: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = run_git(kit, "rev-parse", "HEAD")
+    head = commit_file(kit, "src/app.py", "code")
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"pull_request": {"base": {"ref": "main", "sha": base}, "head": {"sha": head}}}))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    seen = tmp_path / "seen.json"
+    script = tmp_path / "lanes.py"
+    script.write_text('import json, sys\ns = json.load(sys.stdin)\nprint(json.dumps({"lanes": len(s["suites"])}))\n')
+    command = f"tee {seen} | python3 {script}"
+    config = kit / ".github/splice/config.json"
+    data = json.loads(config.read_text())
+    config.write_text(json.dumps({**data, "ci": {**data["ci"], "scopeCommand": command}}))
+    assert splice_ci.main(["scope"]) == 0
+    assert outputs(tmp_path)["project"] == '{"lanes":1}'
+    given = json.loads(seen.read_text())
+    assert given["paths"] == ["src/app.py"] and given["areas"] == {"src/app.py": "unmapped"}
+    assert given["suites"] == ["checks"] and given["mode"] == "full" and given["targeted"] is False
+    config.write_text(json.dumps({**data, "ci": {**data["ci"], "scopeCommand": "echo not-json"}}))
+    (tmp_path / "out").unlink()
+    assert splice_ci.main(["scope"]) == 2
+
+
 def test_scope_cli_docs_pr_selects_no_suites(kit: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     base = run_git(kit, "rev-parse", "HEAD")
     head = commit_file(kit, "docs/a.md", "docs")
@@ -1191,7 +1216,9 @@ def junit_zip(*cases: tuple[str, str, bool]) -> bytes:
     return buffer.getvalue()
 
 
-def test_full_failure_lists_failing_tests_and_narrows_candidates_to_their_suites(kit: Path) -> None:
+def test_full_failure_lists_failing_tests_and_narrows_candidates_to_their_suites(
+    kit: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     run = {**full_run(7, "0" * 40, event="schedule", conclusion="failure"), "run_started_at": "2026-01-01T10:00:00Z"}
     gh, base, head = failure_gh(kit)
     gh.routes[f"{RUNS}/7"] = {**run, "head_sha": head}
@@ -1205,7 +1232,18 @@ def test_full_failure_lists_failing_tests_and_narrows_candidates_to_their_suites
     gh.routes[f"repos/{REPO}/actions/artifacts/1/zip"] = junit_zip(
         ("tests/test_app.py", "test_fails", True), ("tests/test_app.py", "test_passes", False)
     )
-    suites = {"checks": {"jobs": ["test"], "stages": ["pr", "full"], "junit": ["test-results-*"]}}
+    gh.routes[f"{RUNS}/7/artifacts"]["artifacts"].append(
+        {"id": 4, "name": "lint-results", "created_at": "2026-01-01T10:05:00Z", "expired": False}
+    )
+    suites = {
+        "checks": {"jobs": ["test"], "stages": ["pr", "full"], "junit": {"test": ["test-results-*"]}},
+        # A job that did not fail: its reports are never read.
+        "lint": {"jobs": ["lint"], "stages": ["pr", "full"], "junit": {"lint": ["lint-results"]}},
+    }
+    workflows = kit / ".github/workflows"
+    workflows.mkdir(parents=True, exist_ok=True)
+    (workflows / "pr-merge.yml").write_text("jobs:\n  test:\n    name: Tests\n  lint:\n    name: Lint\n")
+    monkeypatch.chdir(kit)
     assert full_failure(gh, config(suites=suites), head, 7, 1)["state"] == "created"
     goal = contract_sections(gh.writes("/issues")[0]["body"])["Goal"]
     assert "- Test (checks, job test): tests/test\\_app\\.py: test\\_fails" in goal and "test\\_passes" not in goal
@@ -1213,12 +1251,12 @@ def test_full_failure_lists_failing_tests_and_narrows_candidates_to_their_suites
     # Only the commit whose diff selects the failing suite remains; the docs-only commit selects none.
     assert candidates.count("- `") == 1 and f"`{run_git(kit, 'rev-parse', 'HEAD^')}`" in candidates
     assert f"repos/{REPO}/actions/artifacts/2/zip" not in gh.calls
+    assert f"repos/{REPO}/actions/artifacts/4/zip" not in gh.calls
 
 
 def test_a_junit_report_with_a_dtd_is_refused() -> None:
-    suite = config(suites={"checks": {"jobs": ["test"], "stages": ["full"], "junit": ["r"]}}).plan["checks"]
     with pytest.raises(BlockedError, match="DTD"):
-        splice_ci.junit_cases(b'<!DOCTYPE a [<!ENTITY e "x">]><testsuite/>', suite)
+        splice_ci.junit_cases(b'<!DOCTYPE a [<!ENTITY e "x">]><testsuite/>', "checks", "test")
 
 
 @pytest.mark.parametrize(
@@ -1402,6 +1440,7 @@ def workflow(name: str) -> dict[str, Any]:
     text = (WORKFLOWS / name).read_text().replace("{{DEFAULT_BRANCH}}", "main")
     text = text.replace("{{TEST_SETUP}}\n", "").replace("{{TEST_COMMAND}}", "make test")
     text = text.replace("{{PLUGIN_REPOSITORY}}", SPLICE_REPOSITORY).replace("{{SPLICE_VERSION}}", VERSION)
+    text = text.replace("{{RUNS_ON}}", '"ubuntu-latest"').replace("{{RUNS_ON_JOB}}", '"ubuntu-latest"')
     data = yaml.safe_load(text)
     data["on"] = data.pop(True)
     return dict(data)
@@ -1447,6 +1486,16 @@ def test_seeded_workflows_call_splice_only_through_existing_reusable_workflows_w
             for scope, level in target.get("permissions", {}).items():
                 assert PERMISSION_RANK[granted.get(scope, "none")] >= PERMISSION_RANK[level], (path.name, scope)
     assert seen == {path.name for path in REUSABLE.glob("splice-*.yml")}
+
+
+def test_every_reusable_job_runs_on_the_callers_runner() -> None:
+    for path in REUSABLE.glob("splice-*.yml"):
+        data = reusable(path.name)
+        assert data["on"]["workflow_call"]["inputs"]["runs-on"]["default"] == "ubuntu-latest", path.name
+        for job in data["jobs"].values():
+            assert job["runs-on"] == (
+                "${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}"
+            ), path.name
 
 
 def test_reusable_workflows_run_splice_from_their_own_commit() -> None:
@@ -1505,6 +1554,7 @@ def test_template_workflow_gate_depends_on_every_configured_job() -> None:
         .replace("{{TRUSTED_AUTHORS}}", "")
         .replace("{{EXECUTION_PROFILES}}", "null")
         .replace("{{SPLICE_VERSION}}", VERSION)
+        .replace("{{RUNS_ON_CONFIG}}", '"ubuntu-latest"')
         .replace("{{CHECKS_SUITE}}", '{"jobs": ["test"], "stages": ["local", "pr", "full"], "local": "make test"}')
     )
     ci = CiConfig({**DEFAULTS, **data})
@@ -1541,7 +1591,11 @@ def test_template_ci_is_a_draft_gated_pr_fast_gate_and_an_exact_commit_call() ->
     jobs = data["jobs"]
     assert jobs["scope"]["if"] == "github.event_name != 'pull_request' || !github.event.pull_request.draft"
     assert called(jobs["scope"]) == "splice-scope.yml"
-    assert jobs["scope"]["with"] == {"ref": "${{ inputs.ref }}", "suites": "${{ inputs.suites }}"}
+    assert jobs["scope"]["with"] == {
+        "runs-on": "ubuntu-latest",
+        "ref": "${{ inputs.ref }}",
+        "suites": "${{ inputs.suites }}",
+    }
     # Project jobs run when scope selected their suite, on the exact commit.
     assert jobs["test"]["if"] == "contains(fromJSON(needs.scope.outputs.suites), 'checks')"
     assert jobs["test"]["steps"][0]["with"]["ref"] == "${{ inputs.ref || github.sha }}"

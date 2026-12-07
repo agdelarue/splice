@@ -4,14 +4,18 @@ SPLICE uses ordinary GitHub Actions with no custom actions or external services.
 thin: their SPLICE jobs call SPLICE's reusable workflows (`agdelarue/splice/.github/workflows/splice-*.yml`) at the
 tag the repository pins (`v<spliceVersion>`). Each reusable workflow checks out the repository and SPLICE at its own
 commit, and runs `splice.py` from that SPLICE checkout, so CI runs exactly the SPLICE release the repository pins
-(and refuses when the tag and `spliceVersion` differ). Your own jobs sit beside SPLICE's in the same files. GitHub runs
-a called job on the caller's runners and names it `<caller job> / <called job>`, so the gate check is
-`gate / CI gate`. The project jobs default to `runs-on: ubuntu-latest`; change `runs-on` to use self-hosted or larger
-runners.
+(and refuses when the tag and `spliceVersion` differ). Your own jobs sit beside SPLICE's in the same files. GitHub names
+a called job `<caller job> / <called job>`, so the gate check is `gate / CI gate`.
+
+**Runners.** A called job runs where the reusable workflow says, not where the caller runs, so every SPLICE reusable
+workflow takes a `runs-on` input: a runner label (default `ubuntu-latest`) or a JSON list of labels for self-hosted
+runners, such as `'["self-hosted", "linux"]'`. Set `ci.runsOn` in `.github/splice/config.json` (a label or a list):
+setup renders it into every SPLICE call and the seeded project job, and `splice.py doctor` (`workflow-runners`)
+checks every SPLICE call passes it. Your own jobs choose their own `runs-on`.
 
 | SPLICE reusable workflow | Called by | Runs |
 |---|---|---|
-| `splice-scope.yml` | `pr-merge.yml` job `scope` | `splice.py ci scope`: outputs `suites` (JSON list), `areas`, `candidate`, `base`, `mode`, `targeted` |
+| `splice-scope.yml` | `pr-merge.yml` job `scope` | `splice.py ci scope`: outputs `suites` (JSON list), `areas`, `candidate`, `base`, `mode`, `targeted`, `project` |
 | `splice-specs.yml` | `pr-merge.yml` job `specs` | `splice.py specs --base <base>` |
 | `splice-gate.yml` | `pr-merge.yml` job `gate`, with `needs: ${{ toJSON(needs) }}` | `splice.py ci aggregate` |
 | `splice-full-select.yml` | `preview-release.yml` job `select` | `splice.py ci full-candidate` |
@@ -101,7 +105,7 @@ flowchart LR
 | Triggers | `pull_request` types `opened`, `synchronize`, `reopened`, `ready_for_review`. On drafts, `scope` and `gate` skip, so every dependent job skips without allocating a runner. |
 | `scope` | SPLICE's `splice.py ci scope` maps every changed path (both sides of renames) to an area and outputs the selected suites, candidate and base. A PR never selects full-only suites. |
 | Suite jobs | Yours (and SPLICE's `specs`): `needs: scope`, run when their suite is selected: `if: contains(fromJSON(needs.scope.outputs.suites), '<suite>')`, on `${{ inputs.ref \|\| github.sha }}`. |
-| `gate` | SPLICE's `splice.py ci aggregate`, given the caller's `toJSON(needs)`, fails unless `scope` and every job of every selected suite succeeded. A selected job that was skipped, canceled, failed or missing blocks; so does a configured job missing from its `needs`. |
+| `gate` | SPLICE's `splice.py ci aggregate`, given the caller's `toJSON(needs)`, fails unless `scope` and every job of every selected suite succeeded. A selected job that failed, was canceled or is missing blocks, and so does a configured job missing from its `needs`. A skipped job blocks unless the plan allows it (see [skipped jobs](#skipped-jobs)). |
 
 Protect the default branch with the single required check **gate / CI gate** (`ci.gateJob`). Individual jobs come
 and go with scope; the gate's name stays stable. No label, comment or agent decision can waive it.
@@ -164,13 +168,28 @@ stages from the same plan:
   the suite's `local` command contains `{files}`, the test files to put there (smoke tests included if the project
   wants them). Printing nothing means that suite needs no local run for this diff; a failing `narrow` makes the plan
   unavailable rather than guessed. Without `narrow`, the suite's whole local command runs.
-- **Test reports (optional).** `junit`: the names (globs) of the JUnit XML artifacts the suite's CI jobs upload,
-  for example `["playwright-report-*"]`. A full-run failure contract then lists each failing test.
+- **Narrowing input.** `narrow` also gets `SPLICE_AREAS` (JSON: each changed path → its area, `unmapped` for none)
+  and `SPLICE_SUITES` (JSON: every suite the diff selects), so it never re-derives the area rules.
+- **Committed changes only.** The plan, the local results and `proof` cover the committed diff from the base to the
+  head: uncommitted changes and untracked files are not in it. `splice.py plan` warns and lists them (`untracked`);
+  commit what belongs to the delivery, then plan again.
+- **Test reports (optional).** `junit`: for each job of the suite, the names (globs) of the JUnit XML artifacts it
+  uploads, for example `{"vm-lane": ["playwright-report-*"]}`. A full-run failure contract then lists each failing
+  test of the jobs that failed, with the job that produced it.
 - **A job reporting several suites.** One job may run several suites, like the `vm-lane` above. It reports a verdict
   per suite as a job output, `verdicts`, a JSON object such as `{"browser": "pass", "scale": "fail"}`. The gate
   requires the job to succeed and to report `pass` for every selected suite it runs; a missing verdict fails. A job
   that belongs to one suite may report `verdicts` too.
-- Research-only PRs (the [research](specs.md#research) root) select the `docs` area, which runs no suites.
+- <a id="skipped-jobs"></a>**Skipped jobs.** Projects skip jobs on purpose, for example a second shard a small diff
+  does not need. The gate accepts a skipped job of a selected suite when the suite lists it in `skippable`
+  (`"skippable": ["vm-lane-2"]`), or when a sibling job of the suite succeeded and reported `pass` for the suite in its
+  `verdicts`. `exemptWhenTargeted` lists jobs not required at all on a targeted run (scope output `targeted`: an
+  exact-commit run limited to some suites), such as a coverage job. A failed or canceled job still blocks.
+- **Project scope output (optional).** `ci.scopeCommand`: a project command run inside the `scope` job (on the
+  configured runner, in the repository checkout) when projects need more than the suites from the same selection,
+  such as a shard matrix or runner requirements. It reads a JSON object on standard input (`mode`, `paths`, `areas`
+  as path → area, `suites`, `candidate`, `base`, `targeted`) and prints a JSON object, exposed as the scope output
+  `project` (`{}` without a command): `fromJSON(needs.scope.outputs.project).ui_matrix`.- Research-only PRs (the [research](specs.md#research) root) select the `docs` area, which runs no suites.
 - The earlier form still works: `"suites": {"unit": ["test"]}` with `fullOnlySuites` (stage `full` only) and
   `localCommands` (suite → local command, adding the `local` stage).
 
@@ -195,7 +214,7 @@ planning and running again. `splice.py lead status` shows the same local command
 
 ### Adopting on an existing repository
 
-`splice.py doctor` checks the test plan (`test-plan`): the configuration is valid, at least one suite runs locally,
+`splice.py doctor` checks the test plan (`test-plan`): `ci.suites` exists, the configuration is valid, at least one suite runs locally,
 every job the gate depends on belongs to a suite, every suite has a stage, every local suite has a command, and each
 `narrow` command exists. `splice.py plan --propose` drafts a plan from the repository's workflows for the human to
 review: each job (other than SPLICE's) becomes a suite, with stages `pr` and `full` when its workflow runs on pull

@@ -27,4 +27,5 @@ jobs:
       issues: write
     uses: {{PLUGIN_REPOSITORY}}/.github/workflows/splice-learnings.yml@v{{SPLICE_VERSION}}
     with:
+      runs-on: {{RUNS_ON}}
       dry_run: ${{ inputs.dry_run == true }}

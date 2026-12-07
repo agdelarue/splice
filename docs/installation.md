@@ -153,7 +153,7 @@ yourself with `--target <repo>`; each previews until you add `--apply`.
 | Project | `github-setup project` | `--number N` to reuse a Project, `--new` to force one. With execution profiles, also creates the usage fields. |
 | Ruleset | `github-setup ruleset` | Private repositories need a plan that supports rulesets. |
 | Alerts | `github-setup alerts` | |
-| Doctor | `doctor` | Writes only this clone's hook. `version-pin` fails when your plugin is older than the pin and notes a pending upgrade when it is newer; `workflow-tags` checks every SPLICE workflow tag equals the pin; `legacy-kit` flags SPLICE code an earlier version copied in; `cleanup` checks the optional project cleanup command exists; `test-plan` checks the test plan (`splice.py plan --propose` drafts one from existing workflows); `contract-form`, `specs`, `pr-workflow` and `preview-release-workflow` check the seeded pieces. |
+| Doctor | `doctor` | Writes only this clone's hook. `version-pin` fails when your plugin is older than the pin and notes a pending upgrade when it is newer; `workflow-tags` checks every SPLICE workflow tag equals the pin; `workflow-runners` checks every SPLICE call passes the configured runner (`ci.runsOn`); `tiers` checks configured execution-profile tiers include `high`; `legacy-kit` flags SPLICE code an earlier version copied in; `cleanup` checks the optional project cleanup command exists; `test-plan` checks the test plan (`splice.py plan --propose` drafts one from existing workflows); `contract-form`, `specs`, `pr-workflow` and `preview-release-workflow` check the seeded pieces. |
 
 The lifecycle commands act with your `gh` login; setup adds it to `delivery.trustedAuthors`. The SPLICE Factory
 Assistant uses the native session tools (`create_session`, `send_message`, `list_sessions`, `get_session_context`,
@@ -181,6 +181,7 @@ docs/README.md, docs/product-specs/README.md, docs/technical-specs/README.md
 research/README.md                    # seeded when absent: the research folder rules
 ```
 
-Every file is written once and then belongs to your project layer: upgrades move only the pin and the SPLICE workflow
-tags, and the release notes say when a file needs a change. SPLICE's reusable workflows run from the SPLICE
+Every file is written once and then belongs to your project layer: upgrades move the pin and the SPLICE workflow
+tags and refresh the managed SPLICE block in `.github/copilot-instructions.md`, and the release notes say when a
+file needs a change. SPLICE's reusable workflows run from the SPLICE
 repository, so it must be readable by your repository's GitHub Actions (SPLICE is public).
