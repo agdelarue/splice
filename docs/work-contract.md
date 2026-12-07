@@ -5,8 +5,8 @@ writes every contract (you never write one); programmatic issues follow the same
 the exact body before approval:
 
 ```bash
-python3 .github/splice/scripts/assistant.py --issue 42 validate                # the issue body
-python3 .github/splice/scripts/assistant.py --issue 42 validate --body new.md  # a candidate or amendment
+python3 <plugin>/skills/splice-cli/scripts/splice.py assistant --issue 42 validate                # the issue body
+python3 <plugin>/skills/splice-cli/scripts/splice.py assistant --issue 42 validate --body new.md  # a candidate or amendment
 ```
 
 Validation proves structure and refuses criteria the lifecycle cannot honor. It writes nothing and grants no
@@ -71,7 +71,7 @@ In both, the Lead asks the person a `human: @login` criterion names directly and
 Assistant.
 
 - `queue` refuses a `hitl-decide` (`no-pr-kind`). `complete` is for `hitl-decide` only:
-  `lead.py --issue N complete --contract REV --decision-record URL`, where the URL must be a comment on the issue
+  `splice.py lead --issue N complete --contract REV --decision-record URL`, where the URL must be a comment on the issue
   cited as evidence by the passing `human:` criterion; the completion checkpoint freezes the record's full text
   (otherwise `decision-record-missing`). Every `afk-` kind merges a PR through the queue.
 - A Kind change is an amendment you approve: `approve` refuses it otherwise with `kind-change`.
@@ -143,7 +143,7 @@ can't be read, usage is recorded as partial: the budget is tracked, never guesse
 }
 ```
 
-Run `github_setup.py project --apply` after enabling it to create the Project's usage fields.
+Run `splice.py github-setup project --apply` after enabling it to create the Project's usage fields.
 
 ## Acceptance criteria
 
@@ -288,7 +288,7 @@ Kind `hitl-decide`: the Lead decides with @alice in its chat, one topic at a tim
 | AC | Criterion | Judged by | Evidence |
 |---|---|---|---|
 | AC-1 | The CSV export feature in `docs/product-specs/reports/export.md` states every decision of the decision record on #57, and nothing it leaves undecided | agentic: independent read-only review against the decision record | verdict |
-| AC-2 | The spec check passes on the changed docs | hard: splice_specs.py --contract | checker output |
+| AC-2 | The spec check passes on the changed docs | hard: splice.py specs --contract | checker output |
 ```
 
 Kind `afk-spec`: changes only the specs root; References names the decision record on #57 as its source.
@@ -304,7 +304,7 @@ Kind `afk-spec`: changes only the specs root; References names the decision reco
 Kind `afk-fix`: the Goal states the symptom and its reproduction; at proof the Lead names the restored requirement
 IDs in `requirements`.
 
-The Lead records its verdicts with `lead.py proof --results FILE`, starting from the `proof_template` that
+The Lead records its verdicts with `splice.py lead proof --results FILE`, starting from the `proof_template` that
 `status` prints with each criterion's exact id and subject (see the `splice-delivery-workflow` reference).
 
 ## Revision

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from conftest import SCRIPTS
+from conftest import cli_module
 from delivery import learnings as closure
 from delivery import lifecycle
 from delivery_world import DECIDE, LEARNING, Lead, World
@@ -77,7 +77,7 @@ def test_cost_is_a_measured_time_or_unknown(world: World, cost: str) -> None:
 
 
 def lead_cli(lead: Lead, monkeypatch: pytest.MonkeyPatch) -> Callable[[list[str]], int]:
-    spec = importlib.util.spec_from_file_location("lead_learnings_cli", SCRIPTS / "lead.py")
+    spec = importlib.util.spec_from_file_location("lead_learnings_cli", cli_module("lead"))
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

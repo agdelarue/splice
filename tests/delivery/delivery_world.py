@@ -187,7 +187,7 @@ class Lead:
         return lifecycle.execute(ctx, command, lambda: LEAD_COMMANDS[command](ctx, *args))
 
     def cli(self, command: str, *args: Any) -> dict[str, Any]:
-        """The command as lead.py runs it: one queue step first (watch runs its own), status read-only."""
+        """The command as `splice.py lead` runs it: one queue step first (watch runs its own), status read-only."""
         ctx = self.ctx
         args = (self.token,) if command == "start" and not args else args
         if command == "watch":

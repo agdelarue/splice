@@ -1,7 +1,8 @@
 # Process
 
-How work flows from a conversation to an accepted outcome. Every lane change happens through a command of the
-lifecycle CLIs in `.github/splice/scripts/`, which check the facts before acting and refuse otherwise. Roles
+How work flows from a conversation to an accepted outcome. Every lane change happens through a lifecycle command
+of `splice.py`, SPLICE's one command line (skill `splice-cli`, run as `python3 <plugin>/skills/splice-cli/scripts/splice.py`), which checks the facts before acting
+and refuses otherwise. Roles
 and their authority are in [Principles](principles.md); the contract format in [Work Contract](work-contract.md);
 product and technical specs in [Specs](specs.md); CI in [CI](ci.md).
 
@@ -21,8 +22,8 @@ flowchart LR
 
 | Who | Does | With |
 |---|---|---|
-| Factory Assistant | Writes every contract; approves it on your go (`afk-research`, `hitl-decide`) or itself when it traces to something you accepted (`afk-spec`, `afk-deliver`, `afk-fix`); dispatches Leads on your go, amends and shelves, archives finished Lead chats, triages the learnings digest | `assistant.py` |
-| Delivery Lead | Works inside its contract, with you in its chat (`hitl-`) or alone (`afk-`): produces its Kind's output, proves every criterion, submits proven work; pauses at the contract's edge; closes with learnings and a report | `lead.py` |
+| Factory Assistant | Writes every contract; approves it on your go (`afk-research`, `hitl-decide`) or itself when it traces to something you accepted (`afk-spec`, `afk-deliver`, `afk-fix`); dispatches Leads on your go, amends and shelves, archives finished Lead chats, triages the learnings digest | `splice.py assistant` |
+| Delivery Lead | Works inside its contract, with you in its chat (`hitl-`) or alone (`afk-`): produces its Kind's output, proves every criterion, submits proven work; pauses at the contract's edge; closes with learnings and a report | `splice.py lead` |
 | Queue step | Everything inside Merging: CI turn, current default branch, premerge, merge, release | Run inside every mutating CLI command |
 | You | Approve research and decision contracts on their review card, make every decision (in `hitl-decide` chats and at contracts' edges), sign off `human:` criteria, give the go for each dispatch, grant permissions | Native chat answers |
 
@@ -80,7 +81,7 @@ removes its card; a card left behind shows as the `undelivered-card` discrepancy
 3. Write the [contract](work-contract.md): what and why, never how, with its Kind. Every behavior change goes
    `hitl-decide` (you decide the what, in a decision record) → `afk-spec` (the spec is written from it) →
    `afk-deliver` (the approved requirements are built) ([Specs](specs.md)). Before proposing a contract, check
-   every claim it makes about existing code against the code. Run `assistant.py --issue N validate`, which checks
+   every claim it makes about existing code against the code. Run `splice.py assistant --issue N validate`, which checks
    it and writes nothing.
 4. Decompose only when outcomes need separate ownership or acceptance: a parent with sub-issues and explicit
    blocking edges, each with a stated reason. Once a direction is decided, file every known step at once and show
@@ -119,12 +120,13 @@ For each Ready issue whose prerequisites are accepted, on your explicit go (the 
 1. `dispatch --assistant ASSISTANT_LINK` reserves the issue (`agent-taken`), records the Assistant chat the Lead
    reports to, and prints a one-time start token.
 2. Native `create_session` opens a visible Lead chat with its own worktree (on the contract Tier's model, when
-   the repository configures [execution profiles](work-contract.md#execution-profile)) and this prompt:
+   the repository configures [execution profiles](work-contract.md#execution-profile)) and this prompt, with
+   `<plugin root>` the absolute path of the SPLICE plugin root:
 
    ```text
    Deliver <issue URL> (contract revision <revision>)
    Load the `splice-delivery-lead` skill first and follow it.
-   Start with `python3 .github/splice/scripts/lead.py --issue <N> start --token <token>`.
+   Start with `python3 <plugin root>/skills/splice-cli/scripts/splice.py lead --issue <N> start --token <token>`.
    Reload the `splice-delivery-lead` skill after any context summary or after loading another skill, before further delivery actions.
    Never start another Delivery Lead.
    Originating Assistant: <exact Assistant link>
@@ -143,7 +145,7 @@ dispatch.
 1. `start --token T` binds the worktree and acknowledges the exact contract revision: **Running**. The chat is
    renamed `Lead #N <title>`.
 2. Produce the Kind's output within the contract. Delivered specs are proven requirement → named scenario →
-   passing spec-marked test, with `splice_specs.py --contract` checking the change against the Kind. Then copy the
+   passing spec-marked test, with `splice.py specs --contract` checking the change against the Kind. Then copy the
    `proof_template` from `status` (each criterion's exact id and subject, its Criterion text verbatim) and record
    the verdicts with `proof --results FILE`.
 3. `hitl-decide`: `complete --contract REV --decision-record URL` closes the issue as **Completed**, with no PR;
@@ -266,12 +268,12 @@ flowchart LR
 
 Every Lead works in its own linked worktree on its own local branch, and its queued work lives on the remote
 branch named after the issue number. Nobody removes those by hand: a guarded
-sweep (`.github/splice/scripts/splice_clean.py`) removes them once their issue is done. Agents never clean up.
+sweep (`splice.py clean`) removes them once their issue is done. Agents never clean up.
 
 ### When it runs
 
-The `install.py git-hook` step installs a local `post-checkout` hook in the primary checkout: a wrapper that runs
-the tracked `.github/splice/hooks/post-checkout`, so kit upgrades apply without reinstalling. Git runs it whenever
+`splice.py doctor` writes a local `post-checkout` hook in the primary checkout's clone (never committed) that runs
+this plugin's `splice.py`, re-checking its path on every run, so plugin updates apply without reinstalling. Git runs it whenever
 a linked worktree is created, which happens at every dispatch. The hook starts the sweep in the background from
 the primary checkout and returns immediately, so dispatch is never delayed or failed by it.
 
@@ -281,7 +283,7 @@ sequenceDiagram
     participant PA as Factory Assistant
     participant Git as Git (primary checkout)
     participant Hook as post-checkout hook
-    participant Sweep as splice_clean.py --apply
+    participant Sweep as splice.py clean --apply
     participant GH as GitHub
     PA->>Git: dispatch issue 41: create worktree agents/…41
     Git->>Hook: worktree created
@@ -301,9 +303,9 @@ Removal is therefore one dispatch behind delivery. To clean up immediately, or t
 yourself from the primary checkout:
 
 ```bash
-python3 .github/splice/scripts/splice_clean.py               # preview: JSON line per target, changes nothing
-python3 .github/splice/scripts/splice_clean.py --apply       # remove eligible targets
-python3 .github/splice/scripts/splice_clean.py --issue 41    # limit to one issue
+python3 <plugin>/skills/splice-cli/scripts/splice.py clean               # preview: JSON line per target, changes nothing
+python3 <plugin>/skills/splice-cli/scripts/splice.py clean --apply       # remove eligible targets
+python3 <plugin>/skills/splice-cli/scripts/splice.py clean --issue 41    # limit to one issue
 ```
 
 Only one applying sweep runs at a time (a lock in the Git directory); a concurrent one reports

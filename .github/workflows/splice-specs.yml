@@ -1,0 +1,47 @@
+name: SPLICE spec check
+# Reusable (called by a SPLICE repository's PR Merge workflow, job `specs`): spec schema, requirement identity, links,
+# index coverage and requirement/test conformance of the PR's complete diff (an exact-commit run checks structure
+# only). SPLICE's code runs at this workflow's own commit.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Exact commit to check (empty checks the event's commit)
+        required: false
+        default: ""
+        type: string
+      base:
+        description: Baseline commit (the scope job's `base` output)
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  specs:
+    name: Spec check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: repo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+          path: repo
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: splice
+          persist-credentials: false
+      - name: Check specs
+        env:
+          SPEC_BASE: ${{ inputs.base }}
+        run: python3 ../splice/skills/splice-cli/scripts/splice.py specs --base "$SPEC_BASE"

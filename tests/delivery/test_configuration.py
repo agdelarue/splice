@@ -13,8 +13,9 @@ from typing import Any
 
 import pytest
 
-import splice_common
-from conftest import SCRIPTS, run_git
+import delivery
+from conftest import VERSION, command, run_git
+from delivery import common as splice_common
 from delivery import lifecycle
 from delivery.github import LANES, Comment, GhClient, Settings, UnavailableError, remote_matches
 from delivery_fakes import (
@@ -247,10 +248,11 @@ def fake_splice_ci(monkeypatch: pytest.MonkeyPatch, outcome: Any) -> list[tuple[
             raise outcome
         return outcome
 
-    module = types.ModuleType("splice_ci")
+    module = types.ModuleType("delivery.ci")
     module.CiConfig = CiConfig  # type: ignore[attr-defined]
     module.full_failure_freeze = full_failure_freeze  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "splice_ci", module)
+    monkeypatch.setitem(sys.modules, "delivery.ci", module)
+    monkeypatch.setattr(delivery, "ci", module, raising=False)
     return calls
 
 
@@ -402,7 +404,7 @@ def test_a_repository_local_proof_policy_is_enforced_when_installed(world: World
 
 def run_cli(cwd: Path, script: str, *argv: str) -> tuple[int, dict[str, Any]]:
     completed = subprocess.run(
-        [sys.executable, str(SCRIPTS / script), *argv],
+        [sys.executable, *command(script), *argv],
         cwd=cwd,
         capture_output=True,
         text=True,
@@ -421,7 +423,7 @@ def test_cli_in_a_checkout_without_the_kit_is_unavailable(repo: Path) -> None:
 
 def test_cli_without_a_configured_project_is_unavailable_naming_the_setup_step(repo: Path) -> None:
     run_git(repo, "remote", "set-url", "origin", f"https://github.com/{REPOSITORY}.git")
-    config = copy.deepcopy(splice_common.DEFAULTS)
+    config = {**copy.deepcopy(splice_common.DEFAULTS), "spliceVersion": VERSION}
     (repo / ".github/splice").mkdir(parents=True)
     (repo / ".github/splice/config.json").write_text(json.dumps(config) + "\n")
     code, value = run_cli(repo, "status.py", "--issue", "7", "--role", "assistant")

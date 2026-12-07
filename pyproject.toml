@@ -22,4 +22,4 @@ select = ["E", "F", "W", "I", "B", "UP"]
 
 [tool.ruff.lint.isort]
 known-third-party = ["yaml"]
-known-first-party = ["conftest", "install", "github_setup", "splice_ci", "splice_clean", "splice_common", "splice_specs", "test_specs", "delivery", "delivery_fakes", "delivery_world", "delivery_fixtures"]
+known-first-party = ["conftest", "splice", "delivery", "test_specs", "delivery_fakes", "delivery_world", "delivery_fixtures"]

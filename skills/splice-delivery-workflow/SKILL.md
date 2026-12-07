@@ -6,5 +6,5 @@ description: "Use to read the delivery lifecycle contract: issue lanes, transiti
 # Delivery Workflow
 
 Read [references/lifecycle.md](references/lifecycle.md) for states, commands, refusals and proof rules. Use
-`python3 .github/splice/scripts/status.py --issue N --role lead|assistant` for read-only state and allowed
-commands; the role CLIs perform every mutation.
+`python3 <plugin>/skills/splice-cli/scripts/splice.py status --issue N --role lead|assistant` (skill `splice-cli`) for
+read-only state and allowed commands; `splice.py lead` and `splice.py assistant` perform every mutation.

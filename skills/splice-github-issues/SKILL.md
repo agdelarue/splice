@@ -20,7 +20,7 @@ gh issue list --repo owner/repo --state open --limit 10 --json number,title,mile
 gh issue view 123 --repo owner/repo --json number,title,body,state,labels
 gh api repos/owner/repo/issues/123/sub_issues
 gh api repos/owner/repo/issues/123/dependencies/blocked_by
-python3 .github/splice/scripts/status.py --issue 123 --role assistant
+python3 <plugin>/skills/splice-cli/scripts/splice.py status --issue 123 --role assistant
 ```
 
 Read the selected issue before its history; fetch a specific checkpoint, decision record or evidence comment only
@@ -45,7 +45,7 @@ the sole automated exception: one `ci-full-failure` contract at a time.
    | References | Inputs (decision records, research folders, specs), related issues and blockers (technical prerequisite or deliberate sequencing, and why; also set native blocked-by), or "none" |
    | Tier and Budget | `<tier>, <AI credits>` (for example `medium, 600`); the model follows the Tier from config `executionProfiles`. Required only when the repository configures execution profiles; empty otherwise |
 
-   Validate the exact body with `assistant.py --issue N validate` (or `--body FILE` before creating or amending); it
+   Validate the exact body with `splice.py assistant --issue N validate` (or `--body FILE` before creating or amending); it
    writes nothing. Validation proves structure, never approval. `validate`, `approve` and `amend` refuse the old work
    form (`work.yml`), naming the contract form; contracts already approved in it keep moving.
 3. **State what, never how.** A contract states the goal and why, its boundaries, criteria, references and

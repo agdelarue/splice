@@ -2,7 +2,7 @@
 
 Keeps every dependency supported and free of known high and critical vulnerabilities, SPLICE itself included, using
 the same contracts, Leads and queue as any other work. It is part of every install: setup seeds the dashboard
-workflow and `renovate.json`, and `github_setup.py alerts` turns on Dependabot alerts.
+workflow and `renovate.json`, and `splice.py github-setup alerts` turns on Dependabot alerts.
 
 **Why it matters:** dependency bots open PRs on their own schedule, outside your priorities, and each one competes
 for CI. Here, detection is automated but every change is an `afk-deliver` contract: it is reviewed, proven and
@@ -10,12 +10,13 @@ merged through the queue like everything else, and only urgent security work ski
 
 ## SPLICE is a dependency too
 
-`.github/splice/VERSION` pins the SPLICE release installed in the repository, and `renovate.json` tracks it against
+`spliceVersion` in `.github/splice/config.json` pins the SPLICE release, and `renovate.json` tracks it against
 SPLICE's GitHub releases, so a newer SPLICE shows up on the dashboard like any other update. You can also ask the
 SPLICE Factory Assistant to upgrade at any time. An upgrade is always a whole release: the Assistant shows the
-release notes since your version, and on your go one contract upgrades the repository kit and adapts your project
-layer; everyone working in the repository updates their plugin to match. `install.py doctor` names the side that is
-behind until they do. Your repository never edits SPLICE core, so an upgrade never has local changes to merge.
+release notes since your version, and on your go walks the upgrade with you like setup: you update your plugin, and
+one PR moves the pin and every SPLICE workflow tag together and adapts your project layer; everyone working in the
+repository updates their plugin to match. Every SPLICE command, and `doctor`, names the side that is behind until they
+do. SPLICE's code never lives in your repository, so an upgrade never has local changes to merge.
 
 ## Two tracks
 
@@ -41,7 +42,7 @@ KEV 7 days, critical 14, high or unscored 30, medium 90, low 180 (normally the n
 
 | Source | Setup | Behavior |
 |---|---|---|
-| Dependabot alerts | `github_setup.py alerts` enables alerts and disables Dependabot's automatic fix PRs | The Assistant reads open alerts with one read-only `gh api` call per turn and files security issues |
+| Dependabot alerts | `splice.py github-setup alerts` enables alerts and disables Dependabot's automatic fix PRs | The Assistant reads open alerts with one read-only `gh api` call per turn and files security issues |
 | Dependency Dashboard | `dependency-dashboard.yml` (daily, and on demand) runs Renovate with `.github/renovate.json` | Renovate lists available updates in one dashboard issue and never opens a branch or PR (`dependencyDashboardApproval`); releases younger than 7 days are held back so registries can withdraw compromised ones |
 
 The workflow runs on the job's own `github.token` with **contents: read, issues: write, pull-requests: read**: it can

@@ -10,10 +10,10 @@ from typing import Any
 import pytest
 import yaml
 
-import splice_ci
-from conftest import TEMPLATE, run_git
+from conftest import ROOT, TEMPLATE, VERSION, run_git
+from delivery import ci as splice_ci
 from delivery import contract
-from splice_ci import (
+from delivery.ci import (
     CiConfig,
     aggregate,
     bless,
@@ -28,7 +28,7 @@ from splice_ci import (
     select_suites,
     tag_readback,
 )
-from splice_common import DEFAULTS, BlockedError
+from delivery.common import DEFAULTS, BlockedError
 
 HEAD, BASE, OLD = "a" * 40, "b" * 40, "c" * 40
 REPO = "octo/app"
@@ -40,6 +40,8 @@ OTHER_WORKFLOW = ".github/workflows/preview-release-check.yml"
 NOT_FOUND = "gh: Not Found (HTTP 404)"
 NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 WORKFLOWS = TEMPLATE / ".github/workflows"
+REUSABLE = ROOT / ".github/workflows"
+SPLICE_REPOSITORY = "agdelarue/splice"
 
 
 PROFILES = {
@@ -187,17 +189,17 @@ def full_run(
 def validated(at: str = "2026-01-01T06:00:00Z", conclusion: str | None = "success") -> dict[str, Any]:
     return {
         "jobs": [
-            {"name": "select", "conclusion": "success", "completed_at": at},
+            {"name": splice_ci.SELECT_JOB, "conclusion": "success", "completed_at": at},
             {"name": "validate / CI scope", "conclusion": conclusion},
             {"name": "validate / Tests", "conclusion": conclusion},
-            {"name": "validate / CI gate", "conclusion": conclusion},
+            {"name": "validate / gate / CI gate", "conclusion": conclusion},
         ]
     }
 
 
 SKIPPED = {
     "jobs": [
-        {"name": "select", "conclusion": "success", "completed_at": "2026-01-01T11:30:00Z"},
+        {"name": splice_ci.SELECT_JOB, "conclusion": "success", "completed_at": "2026-01-01T11:30:00Z"},
         {"name": "validate", "conclusion": "skipped"},
     ]
 }
@@ -308,7 +310,11 @@ def kit(repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     directory.mkdir(parents=True)
     (directory / "config.json").write_text(
         json.dumps(
-            {"schemaVersion": 1, "ci": {"suites": {"checks": ["test"], "scale": ["load"]}, "fullOnlySuites": ["scale"]}}
+            {
+                "schemaVersion": 1,
+                "spliceVersion": VERSION,
+                "ci": {"suites": {"checks": ["test"], "scale": ["load"]}, "fullOnlySuites": ["scale"]},
+            }
         )
     )
     run_git(repo, "add", ".")
@@ -918,6 +924,14 @@ def test_bless_tags_the_preview_commit_and_publishes_the_release(bump: str) -> N
     assert not any("/jobs" in path or "/rerun" in path for path, _ in gh.posted)
 
 
+def test_bless_qualifies_a_preview_tagged_before_splice_ran_from_reusable_workflows() -> None:
+    earlier = {
+        "jobs": [{**job, "name": job["name"].replace("gate / CI gate", "CI gate")} for job in validated()["jobs"]]
+    }
+    gh = bless_gh([preview("v0.1.0-preview.2", HEAD)], jobs={5: earlier})
+    assert bless_candidate(gh, config(), "v0.1.0-preview.2") == {"candidate": HEAD, "version": "v0.1.0"}
+
+
 def test_bless_candidate_outputs_the_commit_and_version_without_writing() -> None:
     gh = bless_gh([preview("v0.1.0-preview.2", HEAD)])
     assert bless_candidate(gh, config(), "v0.1.0-preview.2") == {"candidate": HEAD, "version": "v0.1.0"}
@@ -973,7 +987,7 @@ def test_bless_refuses_missing_unrecorded_or_out_of_sequence_previews(tags: list
         (full_run(5, title=f"Targeted CI {HEAD}", event="workflow_dispatch"), validated()),
         (full_run(5, status="in_progress", conclusion=None), validated()),
         (full_run(5), {"jobs": [*validated()["jobs"], {"name": "validate / Load", "conclusion": "skipped"}]}),
-        (full_run(5), {"jobs": [{"name": "validate / CI gate", "conclusion": "success"}]}),
+        (full_run(5), {"jobs": [{"name": "validate / gate / CI gate", "conclusion": "success"}]}),
     ],
 )
 def test_bless_refusal_names_the_newest_qualifying_preview(run: dict[str, Any], jobs: dict[str, Any]) -> None:
@@ -1057,10 +1071,10 @@ def failure_gh(
     head = commit_file(repo, "docs/a.md", "docs")
     failed_jobs = {
         "jobs": [
-            {"name": "select", "conclusion": "success"},
+            {"name": splice_ci.SELECT_JOB, "conclusion": "success"},
             {"name": "validate / Tests", "conclusion": "failure"},
             {"name": "validate / Load ### Gates | @someone", "conclusion": "timed_out"},
-            {"name": "validate / CI gate", "conclusion": "failure"},
+            {"name": "validate / gate / CI gate", "conclusion": "failure"},
             {"name": "tag-preview", "conclusion": "skipped"},
         ]
     }
@@ -1091,7 +1105,7 @@ def test_full_failure_creates_a_valid_escaped_contract(kit: Path) -> None:
     assert "`v0.1.0-preview.1`" in body
     assert "- validate / Tests" in body and "@someone" not in body and "&#64;someone" in body
     assert (
-        "validate / CI gate" in body
+        "validate / gate / CI gate" in body
         and "select" not in contract_sections(body)["Goal"].split("**Failed jobs:**")[1].split("**Candidate")[0]
     )
     candidates = contract_sections(body)["Goal"].split("**Candidate commits**")[1]
@@ -1271,7 +1285,7 @@ def test_full_failure_cli_warns_when_evidence_is_missing(
 @pytest.mark.parametrize("branch", ["main", "trunk"])
 @pytest.mark.parametrize("profiles", [None, PROFILES])
 def test_rendered_failure_template_passes_contract_validation(branch: str, profiles: dict[str, Any] | None) -> None:
-    template = (TEMPLATE / ".github/splice/full-ci-failure.md").read_text()
+    template = splice_ci.FAILURE_TEMPLATE.read_text()
     assert template.endswith("\n") and not template.endswith("\n\n")
     assert "{{" not in template
     body = template.format(
@@ -1303,9 +1317,76 @@ def test_rendered_failure_template_passes_contract_validation(branch: str, profi
 def workflow(name: str) -> dict[str, Any]:
     text = (WORKFLOWS / name).read_text().replace("{{DEFAULT_BRANCH}}", "main")
     text = text.replace("{{TEST_SETUP}}\n", "").replace("{{TEST_COMMAND}}", "make test")
+    text = text.replace("{{PLUGIN_REPOSITORY}}", SPLICE_REPOSITORY).replace("{{SPLICE_VERSION}}", VERSION)
     data = yaml.safe_load(text)
     data["on"] = data.pop(True)
     return dict(data)
+
+
+def reusable(name: str) -> dict[str, Any]:
+    """One of SPLICE's own reusable workflows, which seeded workflows call at the pinned tag."""
+    data = yaml.safe_load((REUSABLE / name).read_text())
+    data["on"] = data.pop(True)
+    return dict(data)
+
+
+def called(job: dict[str, Any]) -> str:
+    """The SPLICE reusable workflow a seeded job calls, checking it is SPLICE's, at the pinned tag."""
+    target, _, ref = job["uses"].partition("@")
+    assert target.startswith(f"{SPLICE_REPOSITORY}/.github/workflows/") and ref == f"v{VERSION}", job["uses"]
+    return target.rsplit("/", 1)[1]
+
+
+PERMISSION_RANK = {"none": 0, "read": 1, "write": 2}
+
+
+def test_seeded_workflows_call_splice_only_through_existing_reusable_workflows_with_matching_contracts() -> None:
+    seen = set()
+    for path in WORKFLOWS.glob("*.yml"):
+        data = workflow(path.name)
+        top = data.get("permissions", {})
+        for job in data["jobs"].values():
+            if not str(job.get("uses", "")).startswith(SPLICE_REPOSITORY):
+                assert "splice" not in json.dumps(job.get("steps", [])).lower(), path.name
+                continue
+            name = called(job)
+            seen.add(name)
+            target = reusable(name)
+            call = target["on"]["workflow_call"] or {}
+            inputs = call.get("inputs", {})
+            assert set(job.get("with", {})) <= set(inputs), (path.name, name)
+            required = {key for key, spec in inputs.items() if spec.get("required")}
+            assert required <= set(job.get("with", {})), (path.name, name)
+            assert set(job.get("secrets", {})) <= set(call.get("secrets", {})), (path.name, name)
+            # A called workflow never gets more than its caller job grants.
+            granted = job.get("permissions", top)
+            for scope, level in target.get("permissions", {}).items():
+                assert PERMISSION_RANK[granted.get(scope, "none")] >= PERMISSION_RANK[level], (path.name, scope)
+    assert seen == {path.name for path in REUSABLE.glob("splice-*.yml")}
+
+
+def test_reusable_workflows_run_splice_from_their_own_commit() -> None:
+    commands = {
+        "ci": {"scope", "aggregate", "full-candidate", "preview-tag", "bless-candidate", "bless", "full-failure"},
+        "specs": set(),
+        "learnings": set(),
+    }
+    for path in REUSABLE.glob("splice-*.yml"):
+        for job in reusable(path.name)["jobs"].values():
+            runs = [step for step in job["steps"] if "run" in step]
+            if not any("splice.py" in step["run"] for step in runs):
+                continue
+            checkouts = [step["with"] for step in job["steps"] if step.get("uses") == "actions/checkout@v4"]
+            assert {"repository": "${{ job.workflow_repository }}", "ref": "${{ job.workflow_sha }}"}.items() <= next(
+                c for c in checkouts if c.get("path") == "splice"
+            ).items(), path.name
+            assert job["defaults"]["run"]["working-directory"] == "repo"
+            for step in runs:
+                for command, action in re.findall(
+                    r"python3 \.\./splice/skills/splice-cli/scripts/splice\.py ([a-z-]+) ?([a-z-]*)", step["run"]
+                ):
+                    assert command in commands and (not commands[command] or action in commands[command]), step
+                assert "python3" not in step["run"] or "../splice/skills/splice-cli/scripts/splice.py" in step["run"]
 
 
 def test_template_delivery_workflows_have_their_files_and_display_names() -> None:
@@ -1330,6 +1411,7 @@ def test_template_workflow_gate_depends_on_every_configured_job() -> None:
         .replace("{{DEFAULT_BRANCH}}", "main")
         .replace("{{TRUSTED_AUTHORS}}", "")
         .replace("{{EXECUTION_PROFILES}}", "null")
+        .replace("{{SPLICE_VERSION}}", VERSION)
     )
     ci = CiConfig({**DEFAULTS, **data})
     assert ci.pr_merge.path == ".github/workflows/pr-merge.yml"
@@ -1342,8 +1424,10 @@ def test_template_workflow_gate_depends_on_every_configured_job() -> None:
     assert select_suites(["tests/test_a.py"], ci)["suites"] == ["checks", "specs"]
     assert select_suites(["README.md"], ci)["suites"] == []
     assert ci.all_jobs <= set(workflow("pr-merge.yml")["jobs"])
-    assert gate["name"] == ci.gate_job and gate["if"].startswith("always() && ")
-    assert "!github.event.pull_request.draft" in gate["if"]
+    # GitHub names a called job `<caller job> / <called job>`: the check the ruleset requires.
+    assert called(gate) == "splice-gate.yml" and gate["with"]["needs"] == "${{ toJSON(needs) }}"
+    assert ci.gate_job == "gate / " + reusable("splice-gate.yml")["jobs"]["gate"]["name"]
+    assert gate["if"].startswith("always() && ") and "!github.event.pull_request.draft" in gate["if"]
     pr = "github.event.pull_request"
     subject = f"{pr}.head.ref, {pr}.number, {pr}.head.sha, {pr}.base.sha"
     assert f"format('#{{0}} · PR {{1}} · {{2}}/{{3}}', {subject})" in text
@@ -1360,8 +1444,17 @@ def test_template_ci_is_a_draft_gated_pr_fast_gate_and_an_exact_commit_call() ->
     call = data["on"]["workflow_call"]
     assert call["inputs"]["ref"]["required"] is True and call["inputs"]["suites"]["required"] is False
     assert call["outputs"]["validated_commit"]["value"] == "${{ jobs.gate.outputs.candidate }}"
-    assert data["jobs"]["scope"]["if"] == "github.event_name != 'pull_request' || !github.event.pull_request.draft"
-    assert all(job["runs-on"] == "ubuntu-latest" for job in data["jobs"].values())
+    jobs = data["jobs"]
+    assert jobs["scope"]["if"] == "github.event_name != 'pull_request' || !github.event.pull_request.draft"
+    assert called(jobs["scope"]) == "splice-scope.yml"
+    assert jobs["scope"]["with"] == {"ref": "${{ inputs.ref }}", "suites": "${{ inputs.suites }}"}
+    # Project jobs run when scope selected their suite, on the exact commit.
+    assert jobs["test"]["if"] == "contains(fromJSON(needs.scope.outputs.suites), 'checks')"
+    assert jobs["test"]["steps"][0]["with"]["ref"] == "${{ inputs.ref || github.sha }}"
+    assert called(jobs["specs"]) == "splice-specs.yml" and jobs["specs"]["with"]["base"] == (
+        "${{ needs.scope.outputs.base }}"
+    )
+    assert set(reusable("splice-scope.yml")["on"]["workflow_call"]["outputs"]) >= {"suites", "base", "candidate"}
 
 
 def test_template_full_ci_selects_validates_and_tags_only_untargeted_successes() -> None:
@@ -1376,19 +1469,27 @@ def test_template_full_ci_selects_validates_and_tags_only_untargeted_successes()
     assert jobs["validate"]["with"]["suites"] == "${{ needs.select.outputs.suites }}"
     assert jobs["tag-preview"]["if"] == "needs.validate.result == 'success' && needs.select.outputs.suites == ''"
     assert (
-        "full-candidate" in jobs["select"]["steps"][-1]["run"]
-        and "preview-tag" in jobs["tag-preview"]["steps"][-1]["run"]
+        called(jobs["select"]) == "splice-full-select.yml" and called(jobs["tag-preview"]) == "splice-preview-tag.yml"
     )
-    assert "timeout-minutes" in jobs["select"] and jobs["select"]["timeout-minutes"] <= 10
+    assert "full-candidate" in reusable("splice-full-select.yml")["jobs"]["select"]["steps"][-1]["run"]
+    assert "preview-tag" in reusable("splice-preview-tag.yml")["jobs"]["tag"]["steps"][-1]["run"]
+    assert reusable("splice-full-select.yml")["jobs"]["select"]["timeout-minutes"] <= 10
+    # Selection reads the interval from the select job's run, named `<caller job> / <called job>`.
+    assert splice_ci.SELECT_JOB == "select / " + reusable("splice-full-select.yml")["jobs"]["select"]["name"]
+    assert splice_ci.VALIDATE_PREFIX == "validate / " and "validate" in jobs
     # A run with nothing to test cancels itself; the job needs no more than that.
     assert jobs["select"]["permissions"] == {"contents": "read", "actions": "write"}
     assert data["permissions"] == {"contents": "read", "actions": "read"}
 
 
 def test_template_tag_writing_steps_prefer_the_release_token() -> None:
-    for name, job in (("preview-release.yml", "tag-preview"), ("preview-release-bless.yml", "bless")):
-        step = workflow(name)["jobs"][job]["steps"][-1]
-        assert step["env"]["GH_TOKEN"] == "${{ secrets.SPLICE_RELEASE_TOKEN || github.token }}"
+    for name, job, target, inner in (
+        ("preview-release.yml", "tag-preview", "splice-preview-tag.yml", "tag"),
+        ("preview-release-bless.yml", "bless", "splice-bless.yml", "bless"),
+    ):
+        assert workflow(name)["jobs"][job]["secrets"] == {"release_token": "${{ secrets.SPLICE_RELEASE_TOKEN }}"}
+        step = reusable(target)["jobs"][inner]["steps"][-1]
+        assert step["env"]["GH_TOKEN"] == "${{ secrets.release_token || github.token }}"
         assert "workflows" in (WORKFLOWS / name).read_text()
 
 
@@ -1402,32 +1503,19 @@ def test_template_failure_reporter_follows_failed_automatic_full_runs() -> None:
     job = data["jobs"]["report"]
     assert "conclusion == 'failure'" in job["if"] and '["schedule", "push"]' in job["if"]
     assert job["permissions"]["issues"] == "write" and job["permissions"]["actions"] == "read"
-    assert "full-failure" in job["steps"][-1]["run"]
+    assert called(job) == "splice-full-failure.yml"
+    assert "full-failure" in reusable("splice-full-failure.yml")["jobs"]["report"]["steps"][-1]["run"]
 
 
 def test_template_bless_selects_then_blesses_a_preview() -> None:
     data = workflow("preview-release-bless.yml")
     inputs = data["on"]["workflow_dispatch"]["inputs"]
     assert inputs["preview"]["required"] is True and inputs["bump"]["options"] == ["minor", "major", "patch"]
-    assert "bless-candidate" in data["jobs"]["select"]["steps"][-1]["run"]
-    assert data["jobs"]["bless"]["needs"] == "select"
-    assert "splice_ci.py bless --tag" in data["jobs"]["bless"]["steps"][-1]["run"]
-
-
-def test_template_scripts_exist_where_workflows_call_them() -> None:
-    for path in WORKFLOWS.glob("*.yml"):
-        for script in re.findall(r"python3 (\S+\.py)", path.read_text()):
-            assert (TEMPLATE / script).is_file(), script
-        for command in re.findall(r"splice_ci\.py ([a-z-]+)", path.read_text()):
-            assert command in {
-                "scope",
-                "aggregate",
-                "full-candidate",
-                "preview-tag",
-                "bless-candidate",
-                "bless",
-                "full-failure",
-            }
+    assert called(data["jobs"]["bless"]) == "splice-bless.yml"
+    jobs = reusable("splice-bless.yml")["jobs"]
+    assert "bless-candidate" in jobs["select"]["steps"][-1]["run"]
+    assert jobs["bless"]["needs"] == "select"
+    assert "splice.py ci bless --tag" in jobs["bless"]["steps"][-1]["run"]
 
 
 def test_full_title_matches_the_full_workflow_run_name() -> None:

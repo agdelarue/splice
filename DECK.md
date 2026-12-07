@@ -400,7 +400,7 @@ medium, 400
 <ul>
 <li>Writes every contract; shows you a review card for research and decisions</li>
 <li>Approves spec, deliver and fix contracts itself: they trace to what you accepted</li>
-<li>Asks <code>assistant.py status</code>; runs only what it allows</li>
+<li>Asks <code>splice.py assistant status</code>; runs only what it allows</li>
 <li>Dispatches a Lead only on your go</li>
 <li>Answers Leads within what you delegated; brings the rest to you</li>
 <li>Uses no sub-agents, so it is always free to listen</li>
@@ -411,7 +411,7 @@ medium, 400
 <h3>Delivery Lead</h3>
 <div class="sub">One per issue · own chat, worktree and branch</div>
 <ul>
-<li>Starts with <code>lead.py start</code>; runs only what <code>status</code> allows</li>
+<li>Starts with <code>splice.py lead start</code>; runs only what <code>status</code> allows</li>
 <li>Proves every requirement with its marked, passing test</li>
 <li>Never edits a contract or a spec on its own authority</li>
 <li><code>hitl-</code>: decides with you in plain chat, one topic at a time. <code>afk-</code>: works alone, pauses only when blocked</li>
@@ -443,7 +443,7 @@ medium, 400
 <div class="cmds">
 <div>
 
-### Assistant: `assistant.py --issue N`
+### Assistant: `splice.py assistant --issue N`
 
 | Command | What it does |
 |---|---|
@@ -458,7 +458,7 @@ medium, 400
 </div>
 <div>
 
-### Lead: `lead.py --issue N`
+### Lead: `splice.py lead --issue N`
 
 | Command | What it does |
 |---|---|
@@ -616,7 +616,7 @@ Each command prints **one JSON result**: exit 0 done, 2 **refused with a reason 
 <div><strong>Upgrades</strong><div class="sub">A daily Renovate dashboard, report only</div>
 <ul><li>One upgrade issue per ecosystem, at release planning</li><li>Releases younger than 7 days held back</li><li>Proof: the ecosystem's tests pass and each major's upgrade guide is addressed</li></ul></div>
 <div class="own"><strong>SPLICE itself</strong><div class="sub">A dependency like any other</div>
-<ul><li>The installed release is pinned; Renovate tracks new ones</li><li>Always a whole release, on your go, with the release notes</li><li>One contract upgrades the kit and adapts the project layer</li></ul></div>
+<ul><li>The repository pins one release; Renovate tracks new ones</li><li>Always a whole release, on your go, with the release notes</li><li>One PR moves the pin and workflow tags and adapts the project layer</li></ul></div>
 </div>
 
 <div class="why">

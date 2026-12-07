@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from conftest import SCRIPTS
+from conftest import cli_module
 from delivery import lifecycle
 from delivery.github import UnavailableError
 from delivery_world import ANSWER, ASSISTANT_LINK, DECIDE, Lead, World
@@ -176,7 +176,7 @@ def test_role_cli_wires_reporting_commands(
     role: str,
     command: str,
 ) -> None:
-    spec = importlib.util.spec_from_file_location(f"{role}_reporting_cli", SCRIPTS / f"{role}.py")
+    spec = importlib.util.spec_from_file_location(f"{role}_reporting_cli", cli_module(role))
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -240,7 +240,7 @@ def test_partial_report_write_retries_without_duplicate_checkpoint(
 def test_lead_cli_reads_the_resume_answer_from_its_file(
     world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, body: object
 ) -> None:
-    spec = importlib.util.spec_from_file_location("lead_answer_cli", SCRIPTS / "lead.py")
+    spec = importlib.util.spec_from_file_location("lead_answer_cli", cli_module("lead"))
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

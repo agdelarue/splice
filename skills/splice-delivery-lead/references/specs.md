@@ -12,7 +12,7 @@ Kind, Boundaries and References (the `splice-github-issues` skill, Kinds), and s
 | `afk-deliver` | Code for the named requirement IDs; their features flip to `implemented`. When its criterion states no specified behavior changes: no spec text or spec-marked test changes beyond structure-only conversion (headings, status lines, frontmatter) | The `hard: spec-conformance` criterion: every requirement → named scenario → passing marked test; otherwise the spec check with `--contract` |
 | `afk-fix` | The fix and a regression test that fails before the fix and passes after | `requirements` in the proof results: the restored IDs, approved or implemented on the default branch, each marked on a test this fix adds or changes; or `"no-behavior-change"` for a fix of tests, CI or tooling, whose own diff changes no spec text or spec-marked test. Otherwise `proof` refuses with `fix-requirements-missing` |
 
-- Run `python3 .github/splice/scripts/splice_specs.py --contract FILE` (FILE: the exact issue body) before proof
+- Run `python3 <plugin>/skills/splice-cli/scripts/splice.py specs --contract FILE` (FILE: the exact issue body) before proof
   and cite its output: it checks the spec schema, links, conformance, the research rules and your change against
   the Kind.
 - Mark real tests that exercise each named scenario: `@pytest.mark.spec("ID")`, or `[spec:ID]` in a JavaScript or

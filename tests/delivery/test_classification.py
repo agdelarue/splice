@@ -9,6 +9,7 @@ import pytest
 
 from delivery import lifecycle
 from delivery.contract import ContractError, classification, execution_profile, parse_contract, tiers
+from delivery.specs import catalog
 from delivery_fakes import DEFAULT_BRANCH
 from delivery_world import (
     APPROVAL,
@@ -21,7 +22,6 @@ from delivery_world import (
     contract_body,
     legacy_body,
 )
-from splice_specs import catalog
 from test_specs import PRODUCT, python_test, spec
 
 if TYPE_CHECKING:

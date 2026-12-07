@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-import splice_common
+from delivery import common as splice_common
 from delivery.github import (
     LANES,
     Comment,

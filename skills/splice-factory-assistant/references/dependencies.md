@@ -50,18 +50,14 @@ records the item, its reason and, where published, the current version's support
 
 ## SPLICE itself
 
-SPLICE is a dependency of this repository: `.github/splice/VERSION` pins the installed release, and the Dependency
-Dashboard lists newer SPLICE releases like any other update. When it does, or when the human asks to upgrade SPLICE,
-show the release notes between the installed and the latest release, including every breaking change to the project
-layer. On the human's go, the upgrade is one whole-release contract (no partial adoption): each person who works here
-first updates their SPLICE plugin to that release (the splice-setup doctor shows who is behind), then a Lead runs
-`install.py files --apply` from the updated plugin, adapts the project layer to any breaking change the notes list,
-and delivers it as one `afk-deliver` PR. Criteria: the splice-setup doctor passes and the project's tests pass
-before merge. After it merges, rewrite every open contract into the release's contract form through a normal
-amendment, when the release changes it.
-
-## Notification issues
-
-The Dependency Dashboard is a notification, not a contract: no lane, contract or `agent-*` label; never approved
-or dispatched. Never tick or edit it: an approval tick would ask Renovate to open a PR outside the queue, which its
-read-only credential refuses.
+SPLICE is a dependency of this repository: `spliceVersion` in `.github/splice/config.json` pins the release, the
+same tag every SPLICE workflow call uses, and the Dependency Dashboard lists newer SPLICE releases like any other
+update. When it does, or when the human asks to upgrade SPLICE, show the release notes between the pinned and the
+latest release, including every breaking change to the project layer. On the human's go, the upgrade is one whole
+release (no partial adoption) done like setup, with the splice-setup skill and not by a Lead: every SPLICE command
+refuses while a plugin and the pin differ, so no delivery can carry it. The human updates their SPLICE plugin to that
+release; then, one previewed and approved step at a time, run `splice.py install` on a branch, which moves the pin and
+every SPLICE workflow tag together, adapt the project layer to any breaking change the notes list, and open one PR.
+The human merges it once `gate / CI gate` passes, and everyone else updates their plugin; until then `doctor` and
+every SPLICE command name who is behind. After it merges, rewrite every open contract into the release's contract
+form through a normal amendment, when the release changes it.

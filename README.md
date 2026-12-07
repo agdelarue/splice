@@ -35,7 +35,7 @@ requirements (one `SHALL` each, in EARS form) with Given/When/Then scenarios. Sp
 desired behavior, so docs never rot: every behavior change goes `hitl-decide` (you decide the what with a Lead, in a
 decision record) → `afk-spec` (the spec is written from it) → `afk-deliver` (the approved requirement IDs are built).
 A delivery is hard-gated on proof: every requirement maps to a scenario and a passing test marked with its ID,
-checked by `splice_specs.py` in the Lead's proof and in CI. It suits new projects best; in an existing one, new specs
+checked by `splice.py specs` in the Lead's proof and in CI. It suits new projects best; in an existing one, new specs
 follow the templates and older documents are converted chunk by chunk, the first time a change touches them
 ("touch it, convert it"). See [Specs](docs/specs.md).
 
@@ -131,9 +131,10 @@ Learn more:
 |---|---|
 | Agent | `SPLICE Factory Assistant` (`com.github.copilot/agents/`); every new chat starts with a readiness check |
 | Role | **Delivery Lead**: a standard agent session that loads the `splice-delivery-lead` skill |
-| Skills | Roles: `splice-factory-assistant`, `splice-delivery-lead`, `splice-delivery-workflow` (shared lifecycle). Contracts and specs: `splice-github-issues`, `splice-spec-authoring`. Decisions at the edge: `splice-problem-framing`. Setup: `splice-setup` (`skills/`) |
-| Lifecycle CLIs | `assistant.py`, `lead.py`, `status.py` and the `delivery/` engine, installed into each repository; every lane change goes through them |
-| Repository kit | Installed into each repository by `splice-setup`: contract issue form; research folder rules; PR Merge (fast gate with a stable `CI gate`), Preview Release (full runs that tag previews), Preview Release Check (failure contracts), Preview Release Bless, Learnings Digest and Dependency Dashboard workflows; PR template, Copilot instructions block, the lifecycle CLIs and a guarded cleanup sweep, all Python standard library |
+| Skills | Roles: `splice-factory-assistant`, `splice-delivery-lead`, `splice-delivery-workflow` (shared lifecycle). Contracts and specs: `splice-github-issues`, `splice-spec-authoring`. Decisions at the edge: `splice-problem-framing`. Setup: `splice-setup`. Code: `splice-cli` (`skills/`) |
+| `splice.py` | All SPLICE code, in the `splice-cli` skill, Python standard library only: the lifecycle commands (`lead`, `assistant`, `status`) and their `delivery/` engine, CI scope and gate, the spec check, the cleanup sweep, the learnings digest, `install`, `doctor` and `github-setup`; every lane change goes through it |
+| Reusable workflows | `.github/workflows/splice-*.yml` in this repository: the CI scope and gate, spec check, full-run selection, preview tags, bless, failure reports, learnings digest and dependency dashboard, each running `splice.py` at a release tag |
+| In your repository | Only `.github/splice/config.json` (with `spliceVersion`, the one SPLICE version pinned), thin workflows calling the reusable ones at that tag (PR Merge with its stable gate, Preview Release, Check, Bless, Learnings Digest, Dependency Dashboard) beside your own jobs, the contract issue form, research folder rules, PR template and the Copilot instructions block; no SPLICE code |
 | GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset and Dependabot alerts |
 
 ## How it's built
@@ -188,14 +189,14 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 |---|---|
 | **Human control** | Role skills (Assistant, Lead) a few lines long; a one-screen contract review card; recorded approval of each exact contract revision; explicit go per dispatch, pause on re-discussion, `shelve` before start; an Assistant that never waits on long tasks; `splice-problem-framing` turns choices into outcome-shaped decisions |
 | **Memory and context** | The contract with its typed Kind; decision records; versioned checkpoint records (approval, start, proof, pause, report, acceptance, learnings, usage, ack); `pause-unreported`/`completion-unreported` flags; managed instructions block; chats hold timing and progress |
-| **Planning** | `assistant.py validate`: structure, each Kind's required criterion, no workflow-owned or post-merge criteria; dependency and readiness checks |
-| **Orchestration and parallelism** | `assistant.py dispatch` (reservation and one-time start token; each Lead binds its own worktree, so parallel starts never collide); optional execution profiles (tier → model, and an AI-credit budget, with budget pauses and usage records); the local queue step: one PR in CI, oldest first, failure fixes first, freeze on a broken default branch, rerun through runner outages |
+| **Planning** | `splice.py assistant validate`: structure, each Kind's required criterion, no workflow-owned or post-merge criteria; dependency and readiness checks |
+| **Orchestration and parallelism** | `splice.py assistant dispatch` (reservation and one-time start token; each Lead binds its own worktree, so parallel starts never collide); optional execution profiles (tier → model, and an AI-credit budget, with budget pauses and usage records); the local queue step: one PR in CI, oldest first, failure fixes first, freeze on a broken default branch, rerun through runner outages |
 | **Isolation** | Context proofs: the Assistant only in the primary checkout, a Lead only in its bound worktree; one owner per issue |
-| **Agentic gates** | Acceptance criteria judged `hard:`, `agentic:` or `human:`; `lead.py proof` records criterion verdicts, each citing its Criterion text as subject |
+| **Agentic gates** | Acceptance criteria judged `hard:`, `agentic:` or `human:`; `splice.py lead proof` records criterion verdicts, each citing its Criterion text as subject |
 | **Hard gates** | `queue` and `complete` refuse without current proof; premerge and merge in code; `pr-merge.yml` scope → suites → `CI gate`; ruleset setup |
 | **Integration and release** | `preview-release.yml` with preview tags; `preview-release-bless.yml`; `preview-release-check.yml` with its contract template; workflow identity that survives renames; optional dependency tracks |
-| **Lifecycle hygiene** | `splice_clean.py` guarded sweep, triggered by a `post-checkout` hook; CLI-driven chat names; three-step closure (`close`, `DONE #N`, message) then `archive_chat`; closure learnings and a daily Learnings Digest workflow; duplicates closed as not delivered |
-| **Distribution** | `splice-setup`: installer, GitHub setup and readiness check |
+| **Lifecycle hygiene** | `splice.py clean` guarded sweep, triggered by a per-clone `post-checkout` hook that `doctor` keeps pointing at the plugin; CLI-driven chat names; three-step closure (`close`, `DONE #N`, message) then `archive_chat`; closure learnings and a daily Learnings Digest workflow; duplicates closed as not delivered |
+| **Distribution** | One plugin; `splice-setup` with `splice.py install`, `github-setup` and `doctor`; one version pin per repository, enforced by every command; reusable workflows at release tags |
 
 ### Design choices
 
@@ -215,12 +216,14 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 - **The Lead is a role, not an agent.** Native session creation cannot select a custom agent, so a Delivery
   Lead is a standard agent session whose launch prompt loads the `splice-delivery-lead` skill. There is deliberately
   no Delivery Lead agent: one definition, no picker entry that could drift from it.
-- **Vendored, versioned kit.** GitHub Actions only sees the repository, so the CI script (`splice_ci.py`) must live
-  there. The lifecycle CLIs, engine and cleanup sweep are copied alongside it so agents, the git hook and humans
-  share stable paths and one version per repository. Upgrades replace these files and never touch your
-  configuration.
+- **All code in the plugin, one pin per repository.** SPLICE's code ships once, in the plugin's `splice-cli` skill;
+  nothing is copied into repositories. GitHub Actions reaches the same code through SPLICE's reusable workflows,
+  called at the release tag the repository pins, and every command refuses when the running plugin differs from
+  that pin, naming who must update. So agents, the git hook, CI and humans all run one version per repository, and
+  an upgrade is one PR moving the pin and the workflow tags.
 - **A core you take as a dependency, a project layer you grow.** The repository never edits SPLICE core (the
-  `splice-*` skills and agent, the kit, the SPLICE instructions block); `doctor` flags any local edit. Learnings
+  `splice-*` skills and agent, `splice.py`, the reusable workflows, the SPLICE instructions block); none of its code
+  lives in the repository. Learnings
   improve the project layer instead: its own skills, instructions, tools and tests. So a SPLICE upgrade never has
   local changes to merge: it is one whole release, chosen from the dependency dashboard like any other.
 - **Consistency, not a sandbox.** The CLIs enforce the process for agents that use them; one GitHub account and a

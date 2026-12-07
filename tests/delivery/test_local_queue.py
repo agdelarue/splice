@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from conftest import SCRIPTS
+from conftest import SCRIPTS, cli_module
 from delivery import lifecycle, queue_step
 from delivery.github import Freeze
 from delivery_fakes import BINDING_KEY, DEFAULT_BRANCH, QUEUE_CONTEXT
@@ -69,14 +69,14 @@ def queued(world: World, count: int = 2) -> list[Lead]:
 
 
 def assistant_command(world: World, issue: int) -> dict[str, Any]:
-    """Any mutating Assistant command, as assistant.py runs it: one queue step, then the action."""
+    """Any mutating Assistant command, as `splice.py assistant` runs it: one queue step, then the action."""
     ctx = world.context(world.assistant_repo, issue, "assistant")
     revision = lifecycle.revision(world.gh.issues[issue].body)
     return queue_step.run_command(ctx, "approve", lambda: lifecycle.approve(ctx, revision, APPROVAL, "human", None))
 
 
 def load_cli(relative: str) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(f"cli_{Path(relative).stem}", SCRIPTS / relative)
+    spec = importlib.util.spec_from_file_location(f"cli_{Path(relative).stem}", cli_module(relative))
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

@@ -1,6 +1,7 @@
 # Dispatch Reference
 
-Run every command from the primary checkout as `python3 .github/splice/scripts/assistant.py --issue N <command>`.
+Run every command from the primary checkout as `python3 <plugin>/skills/splice-cli/scripts/splice.py assistant --issue N <command>` (`<plugin>`: the SPLICE plugin
+root; skill `splice-cli`).
 Each prints one JSON result: exit 0 success, 2 refusal (read `refusal.code`), 3 partial or unavailable (retry the
 same command).
 
@@ -21,12 +22,12 @@ profiles are configured; `model-mismatch` otherwise) and moves the issue to Runn
 collide: each Lead binds itself. If a Lead was never created, lost its token, or `dispatch` failed before printing
 one, dispatch again: the new token voids the earlier one.
 
-Prompt for step 5:
+Prompt for step 5, with `<plugin root>` the absolute path of your SPLICE plugin root:
 
 ```text
 Deliver <GitHub issue URL> (contract revision <revision>)
 Load the `splice-delivery-lead` skill first and follow it.
-Start with `python3 .github/splice/scripts/lead.py --issue <issue number> start --token <token>`.
+Start with `python3 <plugin root>/skills/splice-cli/scripts/splice.py lead --issue <issue number> start --token <token>`.
 Reload the `splice-delivery-lead` skill after any context summary or after loading another skill, before further delivery actions.
 Never start another Delivery Lead.
 Originating Assistant: <exact Assistant link from get_current_session>
@@ -133,8 +134,9 @@ decided under a delegation in your next reply.
 ## Barrier
 
 SPLICE core is everything SPLICE ships and upgrades: the `splice-*` skills and the SPLICE Factory Assistant agent
-(from the plugin), `.github/splice/` and the SPLICE block in `.github/copilot-instructions.md`. This repository never
-changes it; the splice-setup doctor flags local edits. The project layer is everything else: the project's own
+and their `splice-cli` code (from the plugin), SPLICE's reusable workflows and the SPLICE block in
+`.github/copilot-instructions.md`. None of it lives in this repository except that block, and the repository moves
+only its pin and workflow tags, through an upgrade. The project layer is everything else: the project's own
 skills, instructions outside the SPLICE block, tools, tests, config and CI suites. Learnings improve the project
 layer only.
 
@@ -148,6 +150,6 @@ layer only.
 
 | Rule | Contract |
 |---|---|
-| Explicit go per dispatch | Step 4 onward only after the human's explicit go for that issue in the current conversation. Contract approval, Ready and earlier blanket or standing delegations never authorize a new dispatch. Exceptions, dispatched on pickup and reported to the human each time: `ci-full-failure` contracts from the reviewed [template](../../../skills/splice-setup/template/.github/splice/full-ci-failure.md), and malware and KEV security contracts when the repository opted into [dependency upkeep](dependencies.md). Amending one still needs the human's go |
+| Explicit go per dispatch | Step 4 onward only after the human's explicit go for that issue in the current conversation. Contract approval, Ready and earlier blanket or standing delegations never authorize a new dispatch. Exceptions, dispatched on pickup and reported to the human each time: `ci-full-failure` contracts from the reviewed [template](../../splice-cli/assets/full-ci-failure.md), and malware and KEV security contracts when the repository opted into [dependency upkeep](dependencies.md). Amending one still needs the human's go |
 | Re-discussion stops the work | When the human starts discussing an issue that is dispatched, about to be dispatched or being amended, first ask its running Lead to pause (a request, not steering) or hold the dispatch or amendment; then ask, and act only on explicit confirmation |
 | Questions aren't decisions | Answer a question, exploration or thinking aloud; never act on it. Contract, scope, access and authority changes need the human's explicit decision |

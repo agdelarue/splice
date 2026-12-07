@@ -1,6 +1,6 @@
 # Delivery Lifecycle Reference
 
-The lifecycle engine in `.github/splice/scripts/` enforces these rules; this page indexes them for runtime use.
+The lifecycle engine behind `splice.py` (skill `splice-cli`, run as `python3 <plugin>/skills/splice-cli/scripts/splice.py`) enforces these rules; this page indexes them for runtime use.
 
 ## Lanes And Transitions
 
@@ -62,7 +62,7 @@ An empty list means no learnings. A daily workflow gathers them into one `learni
 Everything inside Merging is code, never an agent procedure: promotion, merging the default branch, CI, premerge,
 merge and release. The queue step runs locally inside the role CLIs with your authenticated `gh`, under a host-wide
 lock in the Git common directory. Every mutating command runs exactly one step before its own action and reports
-it as `queue_step`; `lead.py watch` runs steps until its PR merges or is released; `status` never steps. No GitHub
+it as `queue_step`; `splice.py lead watch` runs steps until its PR merges or is released; `status` never steps. No GitHub
 workflow, timer or daemon runs the queue.
 
 - Only one PR is in CI at a time. Waiting PRs are drafts, which start no CI jobs.
@@ -81,9 +81,9 @@ workflow, timer or daemon runs the queue.
 
 | Role | CLI | Context proof |
 |---|---|---|
-| Lead | `.github/splice/scripts/lead.py --issue N <command>` | Its own linked worktree, bound by `start --token` (`branch.<branch>.splice-issue=N`) |
-| Assistant | `.github/splice/scripts/assistant.py --issue N <command>` | Primary checkout of this repository |
-| Either, read-only | `.github/splice/scripts/status.py --issue N --role lead\|assistant` | The role's proof |
+| Lead | `splice.py lead --issue N <command>` | Its own linked worktree, bound by `start --token` (`branch.<branch>.splice-issue=N`) |
+| Assistant | `splice.py assistant --issue N <command>` | Primary checkout of this repository |
+| Either, read-only | `splice.py status --issue N --role lead\|assistant` | The role's proof |
 | Queue step | `delivery/queue_step.py`, run by the role CLIs | Registered checkout; `gh` authenticated as a trusted author; host lock |
 
 ## Results
@@ -152,7 +152,7 @@ subject.
 is a list of readable strings. Record any local-proof commands you ran with their pass and fail counts. Only
 current, readable passes for every criterion allow `queue` or `complete`.
 
-Specs: run `python3 .github/splice/scripts/splice_specs.py --contract FILE` on the exact issue body and cite it. A
+Specs: run `splice.py specs --contract FILE` on the exact issue body and cite it. A
 `hard: spec-conformance` criterion passes when that check passes and every delivered requirement maps to a named
 scenario and a passing test marked with its ID. An `afk-fix` adds `requirements` to the results (the template lists
 it): the restored IDs, each marked on a regression test in the fix, or `"no-behavior-change"` for a fix of tests, CI

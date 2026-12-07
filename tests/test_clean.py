@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import fcntl
+import json
 import os
 from collections.abc import Iterable, Sequence
 from pathlib import Path
@@ -9,11 +10,11 @@ from typing import Any
 
 import pytest
 
-import splice_clean
-from conftest import run_git
+from conftest import VERSION, run_git
+from delivery import clean as splice_clean
 from delivery import lifecycle
-from splice_clean import LOCK_NAME, GhClient, Issue, PullRequest, Sweep, done_reason
-from splice_common import DEFAULTS
+from delivery.clean import LOCK_NAME, GhClient, Issue, PullRequest, Sweep, done_reason
+from delivery.common import DEFAULTS
 
 REPO = "octo/app"
 
@@ -203,7 +204,7 @@ def test_concurrent_apply_is_skipped(repo: Path) -> None:
 
 
 def test_github_unavailable_fails_before_any_action(repo: Path) -> None:
-    from splice_clean import SweepError
+    from delivery.clean import SweepError
 
     class Down(FakeGitHub):
         def protected_patterns(self) -> tuple[str, ...]:
@@ -216,14 +217,16 @@ def test_github_unavailable_fails_before_any_action(repo: Path) -> None:
 
 
 def test_sweep_from_subdirectory_uses_repository_config_and_fails_closed_without_it(repo: Path) -> None:
-    from splice_common import BlockedError
+    from delivery.common import BlockedError
 
     (repo / "sub").mkdir()
     with pytest.raises(BlockedError, match="config.json is missing"):
         Sweep(repo / "sub", FakeGitHub(), repository=REPO)
     kit = repo / ".github/splice"
     kit.mkdir(parents=True)
-    (kit / "config.json").write_text('{"schemaVersion": 1, "project": {"id": "PVT_x"}}\n')
+    (kit / "config.json").write_text(
+        json.dumps({"schemaVersion": 1, "spliceVersion": VERSION, "project": {"id": "PVT_x"}}) + "\n"
+    )
     assert Sweep(repo / "sub", FakeGitHub(), repository=REPO).config["project"]["id"] == "PVT_x"
 
 

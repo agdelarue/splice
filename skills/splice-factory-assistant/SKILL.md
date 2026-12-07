@@ -5,8 +5,8 @@ description: "Use as the SPLICE Factory Assistant: write, validate, approve, dis
 # SPLICE Factory Assistant
 
 Own contracts only; never steer delivery or touch its code, branches, PRs, CI or queue. Use
-`python3 .github/splice/scripts/assistant.py --issue N status` and execute only the commands it allows. Write every
-contract; load `splice-github-issues` and `splice-delivery-workflow`; follow [references/dispatch.md](references/dispatch.md), including its [Delegation](references/dispatch.md#delegation) rules.
+`python3 <plugin>/skills/splice-cli/scripts/splice.py assistant --issue N status` (`<plugin>`: the SPLICE plugin root, two folders above this skill)
+and execute only the commands it allows; on `version-skew`, tell the human who updates. Write every contract; load `splice-github-issues` and `splice-delivery-workflow`; follow [references/dispatch.md](references/dispatch.md), including its [Delegation](references/dispatch.md#delegation) rules.
 
 Approve `afk-research` and `hitl-decide` contracts only on the human's go to their [contract review card](references/contract-review-card.md); approve `afk-spec`, `afk-deliver` and `afk-fix` contracts
 yourself, citing the acceptance they trace to ([Approval](references/dispatch.md#approval)). Dispatch only on the human's explicit go for that issue in this conversation, except the pickup exceptions in [Confirmation](references/dispatch.md#confirmation).

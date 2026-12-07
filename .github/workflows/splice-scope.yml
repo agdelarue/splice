@@ -1,0 +1,71 @@
+name: SPLICE scope
+# Reusable (called by a SPLICE repository's PR Merge workflow, job `scope`): classifies the complete PR diff, or the
+# exact commit, into the suites the caller's jobs run. SPLICE's code runs at this workflow's own commit, so the caller's
+# pinned tag fixes it; it refuses when that differs from the repository's spliceVersion.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Exact default-branch commit to validate with every suite (empty on pull_request events)
+        required: false
+        default: ""
+        type: string
+      suites:
+        description: Optional comma-separated suite subset (a targeted run)
+        required: false
+        default: ""
+        type: string
+    outputs:
+      mode:
+        value: ${{ jobs.scope.outputs.mode }}
+      suites:
+        description: JSON list of the selected suites; a caller job runs when its suite is in it
+        value: ${{ jobs.scope.outputs.suites }}
+      areas:
+        value: ${{ jobs.scope.outputs.areas }}
+      candidate:
+        value: ${{ jobs.scope.outputs.candidate }}
+      base:
+        value: ${{ jobs.scope.outputs.base }}
+      targeted:
+        value: ${{ jobs.scope.outputs.targeted }}
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    name: CI scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+      suites: ${{ steps.scope.outputs.suites }}
+      areas: ${{ steps.scope.outputs.areas }}
+      candidate: ${{ steps.scope.outputs.candidate }}
+      base: ${{ steps.scope.outputs.base }}
+      targeted: ${{ steps.scope.outputs.targeted }}
+    defaults:
+      run:
+        working-directory: repo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          path: repo
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: splice
+          persist-credentials: false
+      # A PR runs the fast gate: the PR suites its complete diff selects. An exact commit runs every suite.
+      - name: Classify the complete PR diff or the exact commit
+        id: scope
+        env:
+          CI_REF: ${{ inputs.ref }}
+          CI_SUITES: ${{ inputs.suites }}
+        run: python3 ../splice/skills/splice-cli/scripts/splice.py ci scope --ref "$CI_REF" --suites "$CI_SUITES"

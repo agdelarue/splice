@@ -3,11 +3,12 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from conftest import ROOT
+from conftest import ROOT, VERSION
 
 NAME = re.compile(r"^[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$")
 
@@ -114,11 +115,13 @@ def test_text_files_end_with_one_newline() -> None:
 
 
 def test_project_setup_reuses_recorded_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import github_setup
+    from delivery import github_setup
 
     kit = tmp_path / ".github/splice"
     kit.mkdir(parents=True)
-    (kit / "config.json").write_text(json.dumps({"schemaVersion": 1, "project": {"number": 4, "url": "u"}}))
+    (kit / "config.json").write_text(
+        json.dumps({"schemaVersion": 1, "spliceVersion": VERSION, "project": {"number": 4, "url": "u"}})
+    )
     calls: list[str] = []
     monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
     monkeypatch.setattr(github_setup, "gh", lambda *args, **_kw: {"node_id": "R_1"})
@@ -138,7 +141,7 @@ def test_project_setup_reuses_recorded_project(tmp_path: Path, monkeypatch: pyte
 
 def test_work_contract_doc_examples_validate() -> None:
     from delivery.contract import classification, declared_kind, validate_contract
-    from splice_specs import catalog
+    from delivery.specs import catalog
 
     doc = (ROOT / "docs/work-contract.md").read_text()
     full = re.search(r"### A feature, in full\n\n```markdown\n(.*?)```", doc, flags=re.DOTALL)[1]
@@ -188,12 +191,16 @@ def test_role_definitions_stay_thin() -> None:
         assert len([line for line in body.splitlines() if line.strip()]) <= limit, path
 
 
-def test_every_kit_script_named_in_skills_and_docs_exists() -> None:
-    from conftest import TEMPLATE
+def test_every_splice_command_named_in_skills_and_docs_exists() -> None:
+    from delivery.install import ENTRY
+
+    sys.path.insert(0, str(ENTRY.parent))
+    from splice import COMMANDS
 
     texts = [path.read_text() for path in (*ROOT.glob("skills/*/SKILL.md"), *ROOT.glob("skills/*/references/*.md"))]
-    texts += [path.read_text() for path in (*ROOT.glob("docs/*.md"), ROOT / "README.md")]
-    named = {match for text in texts for match in re.findall(r"\.github/splice/scripts/[\w/]+\.py", text)}
-    assert named
-    for script in named:
-        assert (TEMPLATE / script).is_file(), script
+    texts += [path.read_text() for path in (*ROOT.glob("docs/*.md"), ROOT / "README.md", ROOT / "DECK.md")]
+    texts += [(ROOT / "skills/splice-cli/template/copilot-instructions.block.md").read_text()]
+    named = {match for text in texts for match in re.findall(r"splice\.py ([a-z][a-z-]*)", text)}
+    assert named and named <= set(COMMANDS), named - set(COMMANDS)
+    stale = re.compile(r"\.github/splice/scripts/\w|\b(?:lead|assistant|status|splice_ci|splice_specs|install)\.py\b")
+    assert [text[:60] for text in texts if stale.search(text)] == []

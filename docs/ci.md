@@ -1,13 +1,32 @@
 # CI
 
-The kit uses ordinary GitHub Actions with no custom actions or external services. It works on any runner: the
-templates default to `runs-on: ubuntu-latest`; change `runs-on` to use self-hosted or larger runners.
+SPLICE uses ordinary GitHub Actions with no custom actions or external services. The repository's workflows are
+thin: their SPLICE jobs call SPLICE's reusable workflows (`agdelarue/splice/.github/workflows/splice-*.yml`) at the
+tag the repository pins (`v<spliceVersion>`). Each reusable workflow checks out the repository and SPLICE at its own
+commit, and runs `splice.py` from that SPLICE checkout, so CI runs exactly the SPLICE release the repository pins
+(and refuses when the tag and `spliceVersion` differ). Your own jobs sit beside SPLICE's in the same files. GitHub runs
+a called job on the caller's runners and names it `<caller job> / <called job>`, so the gate check is
+`gate / CI gate`. The project jobs default to `runs-on: ubuntu-latest`; change `runs-on` to use self-hosted or larger
+runners.
 
-Six seeded workflows:
+| SPLICE reusable workflow | Called by | Runs |
+|---|---|---|
+| `splice-scope.yml` | `pr-merge.yml` job `scope` | `splice.py ci scope`: outputs `suites` (JSON list), `areas`, `candidate`, `base`, `mode`, `targeted` |
+| `splice-specs.yml` | `pr-merge.yml` job `specs` | `splice.py specs --base <base>` |
+| `splice-gate.yml` | `pr-merge.yml` job `gate`, with `needs: ${{ toJSON(needs) }}` | `splice.py ci aggregate` |
+| `splice-full-select.yml` | `preview-release.yml` job `select` | `splice.py ci full-candidate` |
+| `splice-preview-tag.yml` | `preview-release.yml` job `tag-preview` | `splice.py ci preview-tag` |
+| `splice-full-failure.yml` | `preview-release-check.yml` job `report` | `splice.py ci full-failure` |
+| `splice-bless.yml` | `preview-release-bless.yml` job `bless` | `splice.py ci bless-candidate`, then `bless` |
+| `splice-learnings.yml` | `learnings-digest.yml` job `digest` | `splice.py learnings` |
+| `splice-dependency-dashboard.yml` | `dependency-dashboard.yml` job `dashboard` | Renovate, report-only |
+
+A called workflow never gets more permissions than its caller job grants, so each seeded caller job states the
+permissions its SPLICE workflow needs. Six seeded workflows:
 
 | Workflow | File | Does |
 |---|---|---|
-| PR Merge | `pr-merge.yml` | The PR fast gate: `CI scope` → selected suites → `CI gate`; also called by Preview Release on an exact commit |
+| PR Merge | `pr-merge.yml` | The PR fast gate: `scope` → selected suites → `gate`; also called by Preview Release on an exact commit |
 | Preview Release | `preview-release.yml` | Full runs of the default branch head; tags green commits as previews |
 | Preview Release Check | `preview-release-check.yml` | Files or updates the failure contract when a full run fails |
 | Preview Release Bless | `preview-release-bless.yml` | Releases a qualifying preview, without rerunning tests |
@@ -26,8 +45,8 @@ Two kinds of validation, each with one job:
 ## Single CI lane
 
 Only one open PR to the default branch runs CI at a time. The queue is code inside the lifecycle CLIs, not a
-workflow and not an agent procedure: every mutating `assistant.py`/`lead.py` command first runs one queue step with
-your authenticated `gh`, under a host-wide lock, and `lead.py watch` repeats them.
+workflow and not an agent procedure: every mutating `splice.py assistant`/`splice.py lead` command first runs one
+queue step with your authenticated `gh`, under a host-wide lock, and `splice.py lead watch` repeats them.
 
 ```mermaid
 flowchart LR
@@ -79,13 +98,13 @@ flowchart LR
 
 | Job | Behavior |
 |---|---|
-| Triggers | `pull_request` types `opened`, `synchronize`, `reopened`, `ready_for_review`. On drafts, `scope` and `CI gate` skip, so every dependent job skips without allocating a runner. |
-| `CI scope` | `splice_ci.py scope` maps every changed path (both sides of renames) to an area and outputs the selected suites, candidate and base. A PR never selects full-only suites. |
-| Suite jobs | Run when their suite is selected: `if: contains(fromJSON(needs.scope.outputs.suites), '<suite>')`. |
-| `CI gate` | `splice_ci.py aggregate` fails unless `scope` and every job of every selected suite succeeded. A selected job that was skipped, canceled, failed or missing blocks; so does a configured job missing from its `needs`. |
+| Triggers | `pull_request` types `opened`, `synchronize`, `reopened`, `ready_for_review`. On drafts, `scope` and `gate` skip, so every dependent job skips without allocating a runner. |
+| `scope` | SPLICE's `splice.py ci scope` maps every changed path (both sides of renames) to an area and outputs the selected suites, candidate and base. A PR never selects full-only suites. |
+| Suite jobs | Yours (and SPLICE's `specs`): `needs: scope`, run when their suite is selected: `if: contains(fromJSON(needs.scope.outputs.suites), '<suite>')`, on `${{ inputs.ref \|\| github.sha }}`. |
+| `gate` | SPLICE's `splice.py ci aggregate`, given the caller's `toJSON(needs)`, fails unless `scope` and every job of every selected suite succeeded. A selected job that was skipped, canceled, failed or missing blocks; so does a configured job missing from its `needs`. |
 
-Protect the default branch with the single required check **CI gate**. Individual jobs come and go with scope;
-the gate's name stays stable. No label, comment or agent decision can waive it.
+Protect the default branch with the single required check **gate / CI gate** (`ci.gateJob`). Individual jobs come
+and go with scope; the gate's name stays stable. No label, comment or agent decision can waive it.
 
 ## Configuring suites
 
@@ -97,7 +116,7 @@ the gate's name stays stable. No label, comment or agent decision can waive it.
   "fullWorkflow": ".github/workflows/preview-release.yml",
   "workflowAliases": [],
   "fullWorkflowAliases": [],
-  "gateJob": "CI gate",
+  "gateJob": "gate / CI gate",
   "alwaysJobs": ["scope"],
   "suites": {"lint": ["lint"], "unit": ["test"], "specs": ["specs"], "e2e": ["e2e"], "scale": ["load-test"]},
   "fullOnlySuites": ["e2e", "scale"],
@@ -125,11 +144,11 @@ the gate's name stays stable. No label, comment or agent decision can waive it.
 - An unmapped path or an empty diff selects **every** PR suite. Only mapped paths can narrow CI.
 - Research-only PRs (the [research](specs.md#research) root) select the `docs` area, which runs no suites.
 
-To add a suite: add the job to `pr-merge.yml` with its `if:` condition, add it to the gate's `needs`, and add it to
-`suites` and the relevant `areas`.
+To add a suite: add the job to `pr-merge.yml` with `needs: scope` and its `if:` condition, add it to the gate's
+`needs`, and add it to `suites` and the relevant `areas`.
 
-The kit seeds a `specs` suite: job `specs` (**Spec check**) runs `splice_specs.py` against the PR's base, so the
-`CI gate` covers the [specs](specs.md). The `specs` area (`docs/`) selects it; an area that holds spec-marked tests
+Setup seeds a `specs` suite: job `specs` calls SPLICE's spec check (`splice.py specs`) against the PR's base, so the
+gate covers the [specs](specs.md). The `specs` area (`docs/`) selects it; an area that holds spec-marked tests
 should list it too (above, `frontend`), and unmapped paths select it like every other PR suite. An exact-commit run
 checks structure only.
 
@@ -143,9 +162,8 @@ Runs are recognized by file path, so a rename takes three steps, each merged thr
 | 2. Rename | `git mv` the file, update `name:` and references to it (Preview Release calls PR Merge; Preview Release Check triggers on Preview Release's display name), and swap `workflow` with the alias | The queue keeps recognizing the in-flight PR runs under both names |
 | 3. Retire | Remove the old path from the aliases | Once no PR run under the old file is unfinished; for Preview Release, once every preview made under it is released or no longer wanted |
 
-Upgrading a repository installed with an earlier kit keeps its earlier names (`ci.yml`, `full-ci.yml`,
-`full-ci-failure.yml`, `bless.yml`) working: `config.json` still points to them and the new names are not seeded
-beside them. Rename them with these steps when convenient.
+A repository whose workflows still carry earlier SPLICE names (`ci.yml`, `full-ci.yml`, `full-ci-failure.yml`,
+`bless.yml`) keeps them configured in `config.json`; rename them with these steps when convenient.
 
 ## Full runs and previews
 
@@ -189,8 +207,8 @@ and actions read) if the default `GITHUB_TOKEN` is refused; the workflows fall b
 ## Full-run failures
 
 `preview-release-check.yml` runs when a push or scheduled full run fails (never on success, skip or cancellation). It
-comments on the open `ci-full-failure` issue, or files one from the reviewed contract template
-`.github/splice/full-ci-failure.md`, with the run link, tested commit, the range since the newest preview,
+comments on the open `ci-full-failure` issue, or files one from SPLICE's reviewed contract template
+(`skills/splice-cli/assets/full-ci-failure.md` in the plugin), with the run link, tested commit, the range since the newest preview,
 failed jobs and candidate commits. The contract is an `afk-fix`. With `executionProfiles` configured, its Tier and
 Budget is `medium` (or the first configured tier) with that tier's budget maximum. It is the only automated contract
 writer, and the filed contract passes the same validation as any other. A proven infrastructure or flaky cause that

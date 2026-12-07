@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from conftest import SCRIPTS, run_git
+from conftest import cli_module, run_git
 from delivery import github
 
 if TYPE_CHECKING:
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 
 def load_parser(script: str) -> argparse.ArgumentParser:
-    spec = importlib.util.spec_from_file_location(f"cli_help_{Path(script).stem}", SCRIPTS / script)
+    spec = importlib.util.spec_from_file_location(f"cli_help_{Path(script).stem}", cli_module(script))
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -7,13 +8,24 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-SETUP = ROOT / "skills/splice-setup"
-TEMPLATE = SETUP / "template"
-SCRIPTS = TEMPLATE / ".github/splice/scripts"
+CLI = ROOT / "skills/splice-cli"
+TEMPLATE = CLI / "template"
+SCRIPTS = CLI / "scripts"
+ENTRY = SCRIPTS / "splice.py"
+VERSION = json.loads((ROOT / "plugin.json").read_text())["version"]
 
-for path in (SCRIPTS, SETUP / "scripts"):
-    if str(path) not in sys.path:
-        sys.path.insert(0, str(path))
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+
+def cli_module(script: str) -> Path:
+    """The engine module behind a role command (`lead.py` or `lead`): delivery/lead_cli.py."""
+    return SCRIPTS / "delivery" / f"{script.removesuffix('.py')}_cli.py"
+
+
+def command(script: str) -> list[str]:
+    """The `splice.py <command>` argv prefix for a role command named `lead.py` or `lead`."""
+    return [str(ENTRY), script.removesuffix(".py")]
 
 
 def run_git(cwd: Path, *args: str) -> str:

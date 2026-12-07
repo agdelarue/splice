@@ -9,13 +9,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import splice_learnings
 import yaml
 
-from conftest import TEMPLATE
+from conftest import ROOT, TEMPLATE, VERSION
+from delivery import digest as splice_learnings
 from delivery import lifecycle
+from delivery.common import DEFAULTS
 from delivery.github import COMPLETED, Comment
-from splice_common import DEFAULTS
 
 REPO = "octo/app"
 OWNER = "octo"
@@ -271,7 +271,12 @@ def test_cli_reads_configured_labels_and_trusted_authors(
 ) -> None:
     kit = repo / ".github/splice"
     kit.mkdir(parents=True)
-    config = {"schemaVersion": 1, "labels": {"learningsCollected": "triaged"}, "delivery": {"trustedAuthors": ["bot"]}}
+    config = {
+        "schemaVersion": 1,
+        "spliceVersion": VERSION,
+        "labels": {"learningsCollected": "triaged"},
+        "delivery": {"trustedAuthors": ["bot"]},
+    }
     (kit / "config.json").write_text(json.dumps(config))
     monkeypatch.chdir(repo)
     monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
@@ -297,12 +302,15 @@ def test_cli_reads_configured_labels_and_trusted_authors(
 
 
 def test_template_workflow_runs_the_digest_with_issue_write_only() -> None:
-    data = yaml.safe_load((TEMPLATE / ".github/workflows/learnings-digest.yml").read_text())
+    text = (TEMPLATE / ".github/workflows/learnings-digest.yml").read_text()
+    data = yaml.safe_load(text.replace("{{PLUGIN_REPOSITORY}}", "octo/splice").replace("{{SPLICE_VERSION}}", "1.2.3"))
     assert data["name"] == "Learnings Digest" and set(data[True]) == {"schedule", "workflow_dispatch"}
     assert data["permissions"] == {"contents": "read"}
     job = data["jobs"]["digest"]
-    assert job["runs-on"] == "ubuntu-latest" and job["permissions"] == {"contents": "read", "issues": "write"}
-    assert job["steps"][0]["uses"] == "actions/checkout@v4"
-    step = job["steps"][-1]
-    assert step["run"].startswith("python3 .github/splice/scripts/splice_learnings.py")
+    assert job["permissions"] == {"contents": "read", "issues": "write"}
+    assert job["uses"] == "octo/splice/.github/workflows/splice-learnings.yml@v1.2.3"
+    assert job["with"] == {"dry_run": "${{ inputs.dry_run == true }}"}
+    called = yaml.safe_load((ROOT / ".github/workflows/splice-learnings.yml").read_text())
+    step = called["jobs"]["digest"]["steps"][-1]
+    assert step["run"].startswith("python3 ../splice/skills/splice-cli/scripts/splice.py learnings")
     assert step["env"]["DRY_RUN"] == "${{ inputs.dry_run && '--dry-run' || '' }}"

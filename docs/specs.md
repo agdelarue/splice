@@ -4,7 +4,7 @@ Intent has a home ([principle 8](principles.md#8-intent-has-a-home)): the reposi
 the single source of the **current desired behavior**; code is implementation evidence; issues and pull requests own
 execution; research folders and decision records are dated inputs, never authority. SPLICE
 ships the convention (the `splice-spec-authoring` skill), seeds the indexes, and checks every change with
-`splice_specs.py` in CI and in each Lead's proof.
+`splice.py specs` in CI and in each Lead's proof.
 
 | Document | Owns | Location |
 |---|---|---|
@@ -100,8 +100,8 @@ scenario → passing test. Markers on comments, fixtures or strings do not count
 ## The spec check
 
 ```bash
-python3 .github/splice/scripts/splice_specs.py                       # against origin/<default branch>
-python3 .github/splice/scripts/splice_specs.py --contract issue.md   # also against a contract
+python3 <plugin>/skills/splice-cli/scripts/splice.py specs                       # against origin/<default branch>
+python3 <plugin>/skills/splice-cli/scripts/splice.py specs --contract issue.md   # also against a contract
 ```
 
 It checks frontmatter, statuses, requirement and scenario form, ID uniqueness, `implements` and `depends_on`

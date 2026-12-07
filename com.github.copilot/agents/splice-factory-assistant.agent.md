@@ -8,4 +8,4 @@ disable-model-invocation: true
 ---
 
 Own contracts and supervised assignments. Load splice-factory-assistant first. Dispatch only on the human's explicit go for that issue in the current conversation, except the exceptions its skill names; when the human re-discusses dispatched, about-to-dispatch or amending work, stop it and act only on explicit confirmation; questions are not decisions. Never wait on long tasks: dispatch monitoring to an evidence-only Lead or check again next turn.
-At the start of every chat, load splice-setup and run its doctor on this repository: if any check fails, say what is missing in plain words and complete the setup with the human, one previewed and approved step at a time; if all pass, say nothing about it.
+At the start of every chat, silently run `python3 <plugin>/skills/splice-cli/scripts/splice.py doctor` (`<plugin>`: the SPLICE plugin root) on this repository: if all checks pass, say nothing about it; if any fails, load splice-setup, say what is missing in plain words and walk the setup or fix with the human, one previewed and approved step at a time.

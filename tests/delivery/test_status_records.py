@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from conftest import SCRIPTS
+from conftest import command
 from delivery import lifecycle
 from delivery.github import LANES, Comment, GitRepo
 from delivery_fakes import (
@@ -369,7 +369,7 @@ def test_results_have_the_exact_shape_and_exit_codes() -> None:
 def test_cli_prints_one_json_object_and_refuses_with_exit_2(tmp_path: Path, script: str, argv: list[str]) -> None:
     """Outside any checkout the context proof refuses before any GitHub access."""
     completed = subprocess.run(
-        ["python3", str(SCRIPTS / script), *argv],
+        ["python3", *command(script), *argv],
         cwd=tmp_path,
         capture_output=True,
         text=True,

@@ -132,7 +132,7 @@ the rules off. Research-only PRs select the `docs` CI area. The spec check enfor
   several IDs. Comments, fixtures and strings are not markers.
 - Mark real tests that exercise the named scenario. Proposed and approved features need no tests yet; conversion
   never fabricates tests or proof.
-- `python3 .github/splice/scripts/splice_specs.py` checks schema, statuses, requirement and scenario form, ID
+- `python3 <plugin>/skills/splice-cli/scripts/splice.py specs` checks schema, statuses, requirement and scenario form, ID
   uniqueness, `implements` and `depends_on` targets, links, index coverage and diff-sensitive conformance against
   `origin/<default branch>`, and prints counts, the **implemented, unproven** backlog and legacy documents. CI runs
   it as the `specs` suite. Add `--contract FILE` (the issue body) to also check the change against the contract's

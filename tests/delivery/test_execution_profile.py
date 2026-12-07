@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from conftest import SCRIPTS
+from conftest import cli_module
 from delivery import lifecycle, usage
 from delivery_world import (
     ANSWER,
@@ -350,7 +350,7 @@ def test_a_tampered_usage_record_is_malformed(profiled: World) -> None:
 
 
 def lead_cli(lead: Lead, monkeypatch: pytest.MonkeyPatch) -> Callable[[list[str]], int]:
-    spec = importlib.util.spec_from_file_location("lead_usage_cli", SCRIPTS / "lead.py")
+    spec = importlib.util.spec_from_file_location("lead_usage_cli", cli_module("lead"))
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

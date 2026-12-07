@@ -40,7 +40,7 @@ def asks_to_close(lead: Lead, value: dict[str, Any]) -> None:
     assert value["state"] == COMPLETED and value["flags"] == ["completion-unreported"], value
     action = value["final_action"]
     assert set(action) == {"close", "then"} and "rename_chat" not in json.dumps(action)
-    assert action["close"]["record"] == f"lead.py --issue {lead.issue} close --learnings <FILE> --report <FILE>"
+    assert action["close"]["record"] == f"splice.py lead --issue {lead.issue} close --learnings <FILE> --report <FILE>"
     assert action["close"]["report"] == {"summary": "..."} and "slow-or-flaky" in action["close"]["categories"]
     assert "close" in value["allowed_commands"] and "report" not in value["allowed_commands"]
     assert lead.cli("report", "Completion.")["refusal"]["code"] == "report-missing"

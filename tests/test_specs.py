@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-import splice_specs as specs
-from conftest import run_git
+from conftest import VERSION, run_git
+from delivery import specs as specs
 
 PRODUCT = "docs/product-specs/export/reports.md"
 TECHNICAL = "docs/technical-specs/export/reports.md"
@@ -644,7 +644,13 @@ def test_cli_checks_the_branch_against_its_base_and_a_contract(
         ),
     }
     commit(
-        repo, {".github/splice/config.json": json.dumps({"schemaVersion": 1, "specs": {"domain": "project"}})}, "kit"
+        repo,
+        {
+            ".github/splice/config.json": json.dumps(
+                {"schemaVersion": 1, "spliceVersion": VERSION, "specs": {"domain": "project"}}
+            )
+        },
+        "kit",
     )
     commit(repo, {**indexes, PRODUCT: spec()}, "specs")
     run_git(repo, "push", "-q", "origin", "main")
@@ -740,7 +746,7 @@ def test_cli_counts_only_changes_git_reports(
 ) -> None:
     (repo / "AGENTS.md").write_text("# Agents\n")
     (repo / "CLAUDE.md").symlink_to("AGENTS.md")
-    config = json.dumps({"schemaVersion": 1, "specs": {"domain": "project"}})
+    config = json.dumps({"schemaVersion": 1, "spliceVersion": VERSION, "specs": {"domain": "project"}})
     commit(repo, {".github/splice/config.json": config, INDEX: index()}, "base")
     run_git(repo, "push", "-q", "origin", "main")
     run_git(repo, "checkout", "-q", "-b", "work")

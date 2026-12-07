@@ -1,134 +1,143 @@
 ---
 name: splice-setup
-description: "Install, upgrade or verify the SPLICE repository kit in a Git repository: contract form, research folder rules, lifecycle CLIs, PR Merge fast gate, Preview Release full runs with previews, bless and failure reporting, managed Copilot instructions, agent labels, the delivery-lane Project, the default-branch ruleset and the local cleanup hook. Use when a repository lacks .github/splice/config.json, when upgrading the plugin, or when asked to set up SPLICE or agentic delivery."
+description: "Set up, upgrade or fix SPLICE in a Git repository: its configuration and version pin, the thin workflows calling SPLICE's reusable workflows, the contract form, research and spec indexes, managed Copilot instructions, agent labels, the delivery-lane Project, the default-branch ruleset and this clone's cleanup hook. Use when doctor reports a failing check, when a repository lacks .github/splice/config.json, when upgrading SPLICE, or when asked to set up SPLICE or agentic delivery."
 ---
 
 # SPLICE Setup
 
-Bootstraps a repository so the Factory Assistant can dispatch Delivery Leads. Scripts live beside this file:
-`scripts/install.py` and `scripts/github_setup.py` (Python 3.11+, `git`, authenticated `gh` with `repo` and
-`project` scopes). Run them from the target repository's **primary checkout**. Every step previews by default;
-show the human the preview and get explicit approval before each `--apply`. Steps that change GitHub settings
-(Project, ruleset) affect everyone on the repository.
+The procedure to make a repository ready for the Factory Assistant to dispatch Delivery Leads, or to fix what
+`doctor` reports. All commands are the one SPLICE command line from the `splice-cli` skill:
+
+```bash
+python3 <plugin>/skills/splice-cli/scripts/splice.py <command> --target <repo> ...
+```
+
+`<plugin>` is the SPLICE plugin root, two folders above this file. Run from the target repository's **primary
+checkout** (Python 3.11+, `git`, `gh` authenticated with the `repo` and `project` scopes). Every step previews by
+default: show the human the preview in plain words and get explicit approval before each `--apply`, one step at a
+time. Steps that change GitHub settings (Project, ruleset) affect everyone on the repository. Bootstrap work is done
+directly by the coordinator; no issue contract is needed to install the process itself.
+
+## What lives where
+
+SPLICE's code lives only in the plugin: nothing of it is copied into the repository. The repository holds:
+
+| Kind | Files | Behavior |
+|---|---|---|
+| config | `.github/splice/config.json`, holding `spliceVersion`, the one SPLICE version it pins | Seeded once, then yours; `install` moves only the pin. |
+| thin workflows | `workflows/pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-bless.yml`, `learnings-digest.yml`, `dependency-dashboard.yml` | Seeded once, then yours. Their SPLICE jobs call `agdelarue/splice/.github/workflows/splice-*.yml@v<pin>`; your jobs sit beside them. `install` moves only the tags. |
+| seeded | `renovate.json`, `ISSUE_TEMPLATE/contract.yml`, `pull_request_template.md`, `copilot/settings.json`, the spec indexes `docs/README.md`, `docs/product-specs/README.md`, `docs/technical-specs/README.md`, and `research/README.md` | Created only when absent; existing files are kept. |
+| block | `.github/copilot-instructions.md` | Only the `splice:begin`/`end` block is inserted or replaced. |
+
+Every SPLICE command refuses when the plugin's version differs from the pin, naming who must update.
 
 ## 1. Repository files
 
 ```bash
-python3 <skill-dir>/scripts/install.py files --target <repo>            # preview
-python3 <skill-dir>/scripts/install.py files --target <repo> --apply
+python3 <plugin>/skills/splice-cli/scripts/splice.py install --target <repo>            # preview
+python3 <plugin>/skills/splice-cli/scripts/splice.py install --target <repo> --apply
 ```
 
-| Kind | Files | Behavior |
-|---|---|---|
-| managed | `.github/splice/{scripts/,hooks/,full-ci-failure.md,README.md,VERSION}` | Created or replaced on every apply; scripts a newer kit retired are removed. |
-| seeded | `config.json`, `workflows/pr-merge.yml`, `workflows/preview-release.yml`, `workflows/preview-release-check.yml`, `workflows/preview-release-bless.yml`, `workflows/dependency-dashboard.yml`, `renovate.json`, `ISSUE_TEMPLATE/contract.yml`, `pull_request_template.md`, `copilot/settings.json`, the spec indexes `docs/README.md`, `docs/product-specs/README.md`, `docs/technical-specs/README.md`, and `research/README.md` (the research folder rules) | Created only when absent; existing files are kept. |
-| block | `.github/copilot-instructions.md` | Only the `splice:begin`/`end` block is inserted or replaced. |
-
-The default branch comes from `origin/HEAD` (override `--default-branch`). `delivery.trustedAuthors` in the
-config is set to your authenticated `gh` login: the engine trusts only checkpoints and statuses written by these
-accounts. Add teammates' logins if several people run the CLIs. The CI test command is inferred from
-`package.json`, `uv.lock`, `go.mod`, `Cargo.toml` or a Makefile `test` target (override `--test-command`). With no
-match the test job fails with a message until configured: CI must never pass silently.
+The pin and the workflow tags are this plugin's version. The default branch comes from `origin/HEAD` (override
+`--default-branch`). `delivery.trustedAuthors` is set to your authenticated `gh` login: the engine trusts only
+checkpoints and statuses written by these accounts; add teammates' logins if several people run the commands. The
+test command is inferred from `package.json`, `uv.lock`, `go.mod`, `Cargo.toml` or a Makefile `test` target
+(override `--test-command`). With no match the test job fails with a message until configured: CI must never pass
+silently.
 
 **Execution profiles (recommended).** Ask the human which model each tier should run on (`low` for wording and small
 changes, `medium` for features and fixes, `high` for key decisions and hard problems), then add
 `--execution-profiles low=MODEL,medium=MODEL,high=MODEL`. Every contract then fills Tier and Budget
-(`<tier>, <AI credits>`); Leads run on the Tier's model, pause when the budget is reached, and record usage at closure. The starting
-budget ranges (low 25–200, medium 150–800, high 250–3500 credits) can be tuned in `config.json`. Without the option,
-contracts carry no budget; `doctor` keeps recommending it.
+(`<tier>, <AI credits>`); Leads run on the Tier's model, pause when the budget is reached, and record usage at
+closure. The starting budget ranges (low 25–200, medium 150–800, high 250–3500 credits) can be tuned in
+`config.json`. Without the option, contracts carry no budget; `doctor` keeps recommending it.
 
-If the repository already has a CI workflow, keep it: install `pr-merge.yml`, then move the existing jobs into it.
-If a `pr-merge.yml` already exists, it is kept and the preview flags it when it lacks the gate. Then merge the
-template's `scope` and `CI gate` jobs into it, and list the existing jobs in `config.json` `ci.suites` and in the
-gate's `needs`.
+**Your CI jobs.** Keep the repository's jobs, moved into `pr-merge.yml` beside SPLICE's `scope`, `specs` and `gate`
+jobs. Each project job belongs to a suite in `config.json` `ci.suites`: it `needs: scope`, runs
+`if: contains(fromJSON(needs.scope.outputs.suites), '<suite>')`, checks out `${{ inputs.ref || github.sha }}`, and is
+listed in the `gate` job's `needs`. The gate passes `toJSON(needs)` to SPLICE, which refuses a configured job the
+gate does not depend on and requires every applicable one to succeed. `scope` also outputs `areas`, `base` and
+`candidate`. A `pr-merge.yml` that already exists is kept; the preview says what it lacks.
 
-Review the rendered `pr-merge.yml` and `config.json` with the human, then commit through a normal PR. Bootstrap work is
-done directly by the coordinator; no issue contract is needed to install the process itself.
+Review the rendered `pr-merge.yml` and `config.json` with the human, then commit through a normal PR.
 
 ## 2. GitHub
 
 ```bash
-python3 <skill-dir>/scripts/github_setup.py labels  --target <repo> [--apply]
-python3 <skill-dir>/scripts/github_setup.py project --target <repo> [--number N | --new] [--title T] [--apply]
-python3 <skill-dir>/scripts/github_setup.py ruleset --target <repo> [--apply]
-python3 <skill-dir>/scripts/github_setup.py alerts  --target <repo> [--apply]
+python3 <plugin>/skills/splice-cli/scripts/splice.py github-setup labels  --target <repo> [--apply]
+python3 <plugin>/skills/splice-cli/scripts/splice.py github-setup project --target <repo> [--number N | --new] [--title T] [--apply]
+python3 <plugin>/skills/splice-cli/scripts/splice.py github-setup ruleset --target <repo> [--apply]
+python3 <plugin>/skills/splice-cli/scripts/splice.py github-setup alerts  --target <repo> [--apply]
 ```
-
-- `alerts`: Dependabot alerts on, its automatic fix PRs off; fixes arrive as contracts. With the seeded dependency
-  dashboard (which also tracks SPLICE's own releases), this is dependency upkeep, part of every install.
 
 - `labels`: creates or updates `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `ci-full-failure`,
   `ci-runner-failure`, `dependencies`, `security`, `learnings-digest` and `learnings-collected`.
-- `project` (required: the lifecycle reads and writes its Status lanes): reuses the Project recorded in `config.json`, uses `--number`, or creates one (`--new` forces a new
-  one); it is linked to the repository, sets its Status options to the six
-  lanes, and records IDs in `config.json`. An existing Project with other Status options needs
-  `--replace-status-options`; that clears statuses that used removed options, so confirm with the human first.
-  When `config.json` sets `executionProfiles`, it also creates the missing usage fields `Tier` (single select of the
-  configured tiers), `Model`, `Effort` (text), `Budget`, `AI credits used`, `Agent-min`, `Elapsed min` (number) and
-  `Resource coverage` (single select); an existing field of another type or lacking options is only reported.
-- `ruleset`: requires a PR, the `CI gate` check (branch up to date) and squash merges on the default branch, and
-  blocks deletion and force pushes. Private repositories need a plan that supports rulesets; report a 403 as a
-  limitation rather than working around it.
+- `project` (required: the lifecycle reads and writes its Status lanes): reuses the Project recorded in
+  `config.json`, uses `--number`, or creates one (`--new` forces a new one); it is linked to the repository, sets
+  its Status options to the six lanes, and records IDs in `config.json`. An existing Project with other Status
+  options needs `--replace-status-options`; that clears statuses that used removed options, so confirm with the
+  human first. When `config.json` sets `executionProfiles`, it also creates the missing usage fields `Tier` (single
+  select of the configured tiers), `Model`, `Effort` (text), `Budget`, `AI credits used`, `Agent-min`, `Elapsed min`
+  (number) and `Resource coverage` (single select); an existing field of another type or lacking options is only
+  reported.
+- `ruleset`: requires a PR, the `gate / CI gate` check (`ci.gateJob`, branch up to date) and squash merges on the
+  default branch, and blocks deletion and force pushes. Private repositories need a plan that supports rulesets;
+  report a 403 as a limitation rather than working around it.
+- `alerts`: Dependabot alerts on, its automatic fix PRs off; fixes arrive as contracts. With the seeded dependency
+  dashboard (which also tracks SPLICE's own releases), this is dependency upkeep, part of every install.
 
 Commit the updated `config.json` after `project --apply`.
 
-## 3. Local cleanup hook (per clone)
+## 3. Verify
 
 ```bash
-python3 <skill-dir>/scripts/install.py git-hook --target <repo> [--apply]
+python3 <plugin>/skills/splice-cli/scripts/splice.py doctor --target <repo>
 ```
 
-It installs a small `post-checkout` wrapper that runs the primary checkout's tracked
-`.github/splice/hooks/post-checkout` on every checkout, so kit upgrades take effect without reinstalling. That
-hook starts `splice_clean.py --apply` in the background whenever a linked worktree is created, so done deliveries'
-worktrees and branches are removed without agent action. An existing hook is chained as `post-checkout.legacy`. Preview the sweep at any time:
-`python3 .github/splice/scripts/splice_clean.py`.
+All checks should report `ok: true`. `doctor` writes only this clone's `.git/hooks/post-checkout`, never committed:
+it holds this plugin's resolved `splice.py` path, chains an existing hook as `post-checkout.legacy`, and on
+linked-worktree creation starts `splice.py clean --apply` in the background, so done deliveries' worktrees and
+branches are removed without agent action. Each run re-checks the path, so it follows plugin updates. Checks to read:
 
-## 4. Verify
+| Check | Fails when |
+|---|---|
+| `version-pin` | The plugin's version differs from `spliceVersion`; names who updates (the repository or the person's plugin). |
+| `workflow-tags` | A call of SPLICE's reusable workflows is not at `v<pin>`, or no workflow calls them. |
+| `legacy-kit` | An earlier SPLICE copy (`.github/splice/scripts/`, `hooks/`, `VERSION`) or a workflow running it remains. |
+| `pr-workflow`, `preview-release-workflow` | `pr-merge.yml` or `preview-release.yml` lacks a SPLICE job, the run-name, the `suites` input, `actions: write` on select, or `ci.gateJob` naming its gate. |
+| `contract-form`, `specs`, `instructions`, `dependency-upkeep` | A seeded piece is missing or incompatible. |
+| `project`, `labels`, `trusted-authors`, `gh-auth`, `git-hook` | GitHub or this clone is not ready. |
 
-```bash
-python3 <skill-dir>/scripts/install.py doctor --target <repo>
-```
-
-All checks should report `ok: true`. The SPLICE Factory Assistant runs `doctor` at the start of every chat, so a
-missing or broken piece is reported and completed with the human, and nothing is said when every check passes.
-`kit-version` names the side that is behind (the repository kit or this person's plugin); `contract-form` flags a
-missing contract form; `core-intact` flags local edits to SPLICE core, which this repository never changes. Then confirm with a real but small issue: the Assistant writes and validates
-a contract, approves it and, on your go, dispatches a Lead. The Lead proves its criteria and queues; the queue step
-runs the PR through `CI scope` and `CI gate`, merges, and the issue ends Completed.
+The SPLICE Factory Assistant runs `doctor` silently at the start of every chat: it says nothing when every check
+passes, and otherwise walks these steps with the human. Then confirm with a real but small issue: the Assistant
+writes and validates a contract, approves it and, on your go, dispatches a Lead. The Lead proves its criteria and
+queues; the queue step runs the PR through `scope / CI scope` and `gate / CI gate`, merges, and the issue ends
+Completed.
 
 ## Upgrade
 
-SPLICE is a dependency of the repository: the Dependency Dashboard lists newer releases, and the upgrade is a whole
-release delivered as a contract (see the Factory Assistant's dependencies reference). After updating the plugin, rerun `install.py files` (preview, then apply). Managed files and the instructions
-block update, and retired scripts are removed; your config and seeded files are untouched, so the preview flags
-what they need:
+SPLICE is a dependency of the repository: the Dependency Dashboard lists newer releases, grouping the pin and the
+workflow tags as one SPLICE update. An upgrade is a whole release done like setup, never by a Lead, since every
+command refuses while a plugin and the pin differ (see the Factory Assistant's dependencies reference). The human
+updates their plugin; one PR runs `splice.py install --apply`, which moves `spliceVersion` and every SPLICE workflow
+tag together and keeps your files; the human merges it once `gate / CI gate` passes, and everyone else updates their
+plugin. Until both sides match, every command and `doctor` name who is behind. The preview also flags:
 
-- The PR merge workflow (`ci.workflow` in `config.json`) lacking the run-name `#<issue> · PR <pr> · <head>/<base>`,
-  the `suites` input or the gate job: copy them from the template. The queue step cannot merge, and the preview
-  release cannot call it, until it is updated.
-- Workflows installed under earlier names (`ci.yml`, `full-ci.yml`, `full-ci-failure.yml`, `bless.yml`) are kept
-  and stay configured; the new names are not seeded beside them, since both copies would run. To adopt the new
-  names, follow Renaming a workflow in the plugin's `docs/ci.md`.
-- `config.json` without `delivery.trustedAuthors`: add the `gh` logins that run the lifecycle CLIs.
+- A repository from before SPLICE ran from the plugin: `install` removes `.github/splice/scripts/`, `hooks/`,
+  `VERSION`, `README.md` and `full-ci-failure.md`, and names each workflow still running `.github/splice/scripts/`.
+  Replace those steps with the template's calls of SPLICE's reusable workflows in the same PR, set `ci.gateJob` to
+  `gate / CI gate`, then rerun `github-setup ruleset --apply` so the ruleset requires the new check name.
+- `config.json` without `delivery.trustedAuthors`, the `specs` suite or `executionProfiles`.
 - No contract form (`ISSUE_TEMPLATE/contract.yml`): copy it from the template; `validate`, `approve` and `amend`
-  refuse the old work form (`work.yml`), naming the contract form (`doctor` checks `contract-form`). Contracts
-  already approved in the old form keep moving; the Factory Assistant rewrites every open contract into the new form
-  through a normal amendment. Completed contracts are never changed.
-- No `research/README.md`: it is seeded when absent. `"research": "research"` in `config.json` sets the research
-  root (`null` turns the research rules off); research-only PRs select the `docs` CI area.
+  refuse the old work form (`work.yml`). Contracts already approved in the old form keep moving; the Factory
+  Assistant rewrites every open contract into the new form through a normal amendment.
 - An existing `docs/README.md` that is not a spec index is kept; the spec check skips index coverage until it is
   converted (`type: index`, the root domain, one line per tree index) when the repository adopts specs.
-- A PR merge workflow without the Spec check job (`specs`, running `splice_specs.py`), or `config.json` without the
-  `specs` suite, its `specs` area and the `docs/` area rule: copy them from the template so the `CI gate` covers
-  the specs. The spec indexes under `docs/` are seeded when absent; `specs` in `config.json` sets the docs root and
-  the root domain (default: the repository name).
-- Superseded workflows (`nightly.yml` → `preview-release.yml`, `release.yml` → `preview-release-bless.yml`): adopt
-  the new ones and delete the old.
-
-Then run `doctor`; it checks the same things. Other missing config keys use their defaults.
+- Superseded SPLICE workflows (`nightly.yml`, `release.yml`, `ci.yml`, `full-ci.yml`, `full-ci-failure.yml`,
+  `bless.yml`): adopt the new ones and delete the old.
 
 ## Recommend the plugin to collaborators
 
 The seeded `.github/copilot/settings.json` registers this plugin's marketplace and enables it by default for the
-repository. Collaborators need read access to the plugin repository.
+repository. Collaborators need read access to the plugin repository, and GitHub Actions in the repository must be
+allowed to use SPLICE's public reusable workflows.
