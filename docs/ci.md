@@ -106,9 +106,17 @@ flowchart LR
 Protect the default branch with the single required check **gate / CI gate** (`ci.gateJob`). Individual jobs come
 and go with scope; the gate's name stays stable. No label, comment or agent decision can waive it.
 
-## Configuring suites
+## Test plan
 
-`.github/splice/config.json`:
+The test plan is `ci.suites` in `.github/splice/config.json`. Each suite says how a Lead runs it locally, which CI
+jobs run it, and at which stages it must pass; path rules pick the suites a diff needs. SPLICE enforces all three
+stages from the same plan:
+
+| Stage | Where | Enforced by |
+|---|---|---|
+| `local` | The Lead's worktree, before `proof` | `proof`, `queue` and `complete` refuse until every local command the diff selects has a recorded passing result for that exact head and base |
+| `pr` | The PR fast gate, for the suites the diff selects | `gate / CI gate` requires every selected suite's jobs (and their per-suite verdicts) |
+| `full` | Every full run of the default branch head | The gate of the full run requires every full suite; only such a run tags a preview, and bless releases only its preview |
 
 ```json
 "ci": {
@@ -118,66 +126,79 @@ and go with scope; the gate's name stays stable. No label, comment or agent deci
   "fullWorkflowAliases": [],
   "gateJob": "gate / CI gate",
   "alwaysJobs": ["scope"],
-  "suites": {"lint": ["lint"], "unit": ["test"], "specs": ["specs"], "e2e": ["e2e"], "scale": ["load-test"]},
-  "fullOnlySuites": ["e2e", "scale"],
+  "suites": {
+    "lint":    {"jobs": ["lint"], "stages": ["pr", "full"]},
+    "unit":    {"jobs": ["test"], "stages": ["local", "pr", "full"], "local": "npm test"},
+    "specs":   {"jobs": ["specs"], "stages": ["pr", "full"]},
+    "audit":   {"jobs": ["dependency-audit"], "stages": ["pr", "full"]},
+    "browser": {"jobs": ["vm-lane"], "stages": ["local", "full"],
+                "local": "npx playwright test {files}", "narrow": "node tools/affected-e2e.js"},
+    "scale":   {"jobs": ["vm-lane"], "stages": ["full"]},
+    "image":   {"jobs": ["image"], "stages": ["full"]}
+  },
   "fullRunIntervalHours": 4,
-  "areas": {"specs": ["specs"], "docs": [], "frontend": ["lint", "unit", "specs"], "full": ["*"]},
+  "areas": {"specs": ["specs"], "docs": [], "web": ["lint", "unit", "browser", "specs"], "full": ["*"]},
   "areaRules": [
     {"area": "full", "paths": [".github/workflows/", ".github/splice/"]},
-    {"area": "frontend", "paths": ["web/"]},
+    {"area": "web", "paths": ["web/"]},
     {"area": "specs", "paths": ["docs/"]},
-    {"area": "docs", "paths": ["research/", "*.md"]}
+    {"area": "docs", "paths": ["research/", "*.md"]},
+    {"paths": ["package-lock.json", "*/package-lock.json", "uv.lock"], "add": ["audit"]}
   ]
 }
 ```
 
-- `workflow`, `fullWorkflow`: the PR Merge and Preview Release files the queue, freeze, schedule, tagging and
-  bless recognize. `*Aliases` lists other files that count as the same workflow during a rename.
-- `suites`: suite name → workflow job ids. Every job must also be in the gate's `needs`.
-- `fullOnlySuites`: slow suites that run only in full CI, never in the PR fast gate.
-- `areas`: area → suites. `"*"` means every PR suite.
-- `localCommands` (optional): suite name → the local command that runs it, for example
-  `{"unit": "npm test", "lint": "npm run lint"}`. Required local proof: a Lead's `status` lists the commands for the
-  suites its own diff selects, and `proof`, `queue` and `complete` refuse without a recorded passing result of each
-  (at least one passed check, none failed). More local proof checks: [Local proof](#local-proof).
-- `areaRules`: first match wins. A pattern ending in `/` is a prefix, a pattern with `*?[` is a glob over the whole
-  path (`*` crosses directories), anything else is an exact path.
-- An unmapped path or an empty diff selects **every** PR suite. Only mapped paths can narrow CI.
+- **Suites.** `jobs`: the workflow job ids that run the suite; every one must be in the gate's `needs`. `stages`:
+  one or more of `local`, `pr`, `full`. `local`: the shell command a Lead runs, required exactly when the suite has a
+  `local` stage. A suite running in CI (`pr` or `full`) needs jobs; a `local`-only suite needs none.
+- **Selection by changed files.** Each path takes the area of the first `areaRules` entry with an `area` that
+  matches it; `areas` maps an area to its suites (`"*"`: every suite). Every matching rule's `add` adds suites on top
+  of the path's area: above, a lock file changed under `web/` selects the web suites and `audit`. An unmapped path,
+  or an empty PR diff, selects every suite. Each stage then keeps the selected suites it runs: the PR gate the `pr`
+  ones, the Lead the `local` ones (an empty own diff requires no local command). Full runs run every `full` suite.
+- **Patterns.** A pattern ending in `/` is a prefix, a pattern with `*?[` is a glob over the whole path (`*` crosses
+  directories), anything else is an exact path.
+- **Narrowing a local suite (optional).** `narrow`: a project command, such as an import-graph selector, run in the
+  checkout with the changed paths on standard input (one per line) and `SPLICE_BASE`, `SPLICE_HEAD`, `SPLICE_ISSUE`
+  and `SPLICE_SUITE` in its environment. It prints, one per line, the exact commands to run for that suite, or, when
+  the suite's `local` command contains `{files}`, the test files to put there (smoke tests included if the project
+  wants them). Printing nothing means that suite needs no local run for this diff; a failing `narrow` makes the plan
+  unavailable rather than guessed. Without `narrow`, the suite's whole local command runs.
+- **A job reporting several suites.** One job may run several suites, like the `vm-lane` above. It reports a verdict
+  per suite as a job output, `verdicts`, a JSON object such as `{"browser": "pass", "scale": "fail"}`. The gate
+  requires the job to succeed and to report `pass` for every selected suite it runs; a missing verdict fails. A job
+  that belongs to one suite may report `verdicts` too.
 - Research-only PRs (the [research](specs.md#research) root) select the `docs` area, which runs no suites.
+- The earlier form still works: `"suites": {"unit": ["test"]}` with `fullOnlySuites` (stage `full` only) and
+  `localCommands` (suite → local command, adding the `local` stage).
 
-To add a suite: add the job to `pr-merge.yml` with `needs: scope` and its `if:` condition, add it to the gate's
-`needs`, and add it to `suites` and the relevant `areas`.
+To add a suite: add its job to `pr-merge.yml` beside SPLICE's jobs, with `needs: scope`,
+`if: contains(fromJSON(needs.scope.outputs.suites), '<suite>')` and a checkout of `${{ inputs.ref || github.sha }}`;
+add the job to the gate's `needs`; add the suite to `ci.suites` with its stages and local command, and to the
+relevant `areas`.
 
-Setup seeds a `specs` suite: job `specs` calls SPLICE's spec check (`splice.py specs`) against the PR's base, so the
-gate covers the [specs](specs.md). The `specs` area (`docs/`) selects it; an area that holds spec-marked tests
-should list it too (above, `frontend`), and unmapped paths select it like every other PR suite. An exact-commit run
-checks structure only.
+Setup seeds two suites: `checks` (the detected test command, at every stage when one is found) and `specs` (SPLICE's
+spec check, `splice.py specs`, against the PR's base, at `pr` and `full`), so the gate covers the
+[specs](specs.md). The `specs` area (`docs/`) selects it; an area that holds spec-marked tests should list it too,
+and unmapped paths select it like every other suite. An exact-commit run checks structure only.
 
-## Local proof
+### The plan for a diff
 
-Before `proof`, a Lead runs the project's local proof commands its own diff selects and records each result; `proof`,
-`queue` and `complete` refuse without a passing result of every one. Besides `ci.localCommands`, the project declares
-them in `.github/splice/config.json`:
+A Lead runs `splice.py plan` in its worktree before `proof`. It shows the head and base, the areas the diff touches,
+the local commands to run (narrowed), the PR suites and jobs CI will run, and the full suites, plus `proof_commands`:
+the `commands` entries of the proof results file, each naming the command, head and base. Run every local command,
+fill in `passed`, `failed` and `duration_seconds`, and record them with `proof --results FILE`. A result counts only
+for the exact head and base it names, with at least one passed check and none failed; any new commit means
+planning and running again. `splice.py lead status` shows the same local commands.
 
-```json
-"localProof": {
-  "checks": [
-    {"command": "npm test", "paths": ["web/"]},
-    {"command": "uv run pytest tests/integration", "paths": ["src/storage/", "*.sql"]},
-    {"command": "make lint"}
-  ],
-  "selector": null
-}
-```
+### Adopting on an existing repository
 
-- `checks`: each command with the path patterns that select it (patterns as in `areaRules`; no `paths`: any change).
-- `selector` (optional): the project's own tooling, for example test impact analysis. It runs in the checkout with
-  the changed paths on standard input, one per line, and `SPLICE_BASE`, `SPLICE_TIP` (empty for the working tree)
-  and `SPLICE_ISSUE` in its environment, and prints the declared commands to run, one per line. It replaces the
-  path-pattern selection; a command it prints that `checks` does not declare, or a failing selector, makes the
-  commands unavailable rather than guessed.
-
-`splice.py lead status` lists the selected commands under `local_proof` and in its `proof_template`.
+`splice.py doctor` checks the test plan (`test-plan`): the configuration is valid, at least one suite runs locally,
+every job the gate depends on belongs to a suite, every suite has a stage, every local suite has a command, and each
+`narrow` command exists. `splice.py plan --propose` drafts a plan from the repository's workflows for the human to
+review: each job (other than SPLICE's) becomes a suite, with stages `pr` and `full` when its workflow runs on pull
+requests and `full` otherwise; each workflow's `pull_request` path filters become an area rule for its suites; each
+job's last `run:` step is noted as a candidate local command.
 
 ## Renaming a workflow
 

@@ -104,7 +104,16 @@ def test_status_guidance_selects_own_diff_and_template_can_be_recorded(world: Wo
             {"id": "AC-1", "verdict": "inconclusive", "subject": "Connection edit path", "evidence": []},
             {"id": "AC-9", "verdict": "inconclusive", "subject": "No specified behavior changes", "evidence": []},
         ],
-        "commands": [{"command": INTEGRATION, "passed": 0, "failed": 0, "duration_seconds": 0}],
+        "commands": [
+            {
+                "command": INTEGRATION,
+                "head": lead.repo.head,
+                "base": outcome["local_proof"]["base"],
+                "passed": 0,
+                "failed": 0,
+                "duration_seconds": 0,
+            }
+        ],
     }
     assert writes(world, mark) == [] and lead.repo.fetched == fetched
     assert "proof" not in kinds(world, lead.issue)

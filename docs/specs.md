@@ -112,7 +112,7 @@ each requirement, and a changed implemented feature needs updated tests. It prin
 **implemented, unproven** backlog and the legacy documents, and exits 1 on any error.
 
 In CI the PR fast gate runs it as the `specs` suite (job `Spec check`) whenever `docs/` changes, and with every
-change outside a mapped area, which includes spec-marked tests (see [CI](ci.md#configuring-suites)). With
+change outside a mapped area, which includes spec-marked tests (see [CI](ci.md#test-plan)). With
 `--contract`, it also checks the change against the contract's Kind; Leads include that run in their proof.
 
 ## Specs and contracts

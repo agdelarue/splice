@@ -8,7 +8,7 @@ Own one assigned issue; never edit contracts or start Leads. Start with
 `python3 <plugin>/skills/splice-cli/scripts/splice.py lead --issue N start --token T` (T from your prompt; `<plugin>`:
 the SPLICE plugin root, two folders above this skill), then use `status` and execute only the commands it allows. Load `splice-delivery-workflow` for the lifecycle contract.
 
-Produce what the contract's Kind outputs per [references/specs.md](references/specs.md): prove every requirement → named scenario → passing spec-marked test, and never edit a spec on your own authority.
+Produce what the contract's Kind outputs per [references/specs.md](references/specs.md): prove every requirement → named scenario → passing spec-marked test, and never edit a spec on your own authority. Before `proof`, run `splice.py plan` and every local command it lists ([Proof](../splice-delivery-workflow/references/lifecycle.md#proof)).
 
 Work as the Kind's prefix says ([Kinds](../splice-delivery-workflow/references/lifecycle.md#kinds-and-working-modes)): `hitl-` in plain chat with the
 human, one topic at a time, every decision theirs, never reopening a Decided boundary unless they do; `afk-` alone. Pause toward the Assistant

@@ -53,12 +53,6 @@ DEFAULTS: dict[str, Any] = {
     # product-specs/ and technical-specs/ trees, and the root domain cross-domain documents declare. A null domain
     # is the repository name in kebab-case.
     "specs": {"root": "docs", "domain": None},
-    # Required local proof (splice.py lead proof, queue, complete): commands the Lead runs and records as passed before
-    # proof. `checks`: {"command": ..., "paths": [patterns]} selected when a changed path matches (no paths: any
-    # change; patterns as in ci.areaRules). `selector`: an optional project command that reads the changed paths on
-    # stdin (SPLICE_BASE, SPLICE_TIP and SPLICE_ISSUE in its environment) and prints the declared commands to run, one
-    # per line. `ci.localCommands` are required too, for the CI suites the changed paths select.
-    "localProof": {"checks": [], "selector": None},
     # Research (splice.py specs): one `<root>/<date>-<slug>/` folder per piece of research, never edited. None turns
     # the research rules off.
     "research": "research",
@@ -71,6 +65,8 @@ DEFAULTS: dict[str, Any] = {
         # The CI gate's job as GitHub names it: the caller job `gate` running SPLICE's reusable gate job `CI gate`.
         "gateJob": "gate / CI gate",
         "alwaysJobs": ["scope"],
+        # The test plan: suite -> {"jobs", "stages" (local, pr, full), "local" command, "narrow" command}, or the
+        # earlier job list with fullOnlySuites and localCommands; see docs/ci.md, Test plan.
         "suites": {"checks": ["test"]},
         # Suites that run only in full runs on the default branch, never in the PR fast gate.
         "fullOnlySuites": [],
@@ -198,6 +194,11 @@ def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
         else:
             merged[key] = copy.deepcopy(value)
     return merged
+
+
+def merged_config(data: dict[str, Any]) -> dict[str, Any]:
+    """A repository configuration merged over the defaults, without the pin check."""
+    return _merge(DEFAULTS, data)
 
 
 def load_config(root: Path | None = None, *, required: bool = False) -> dict[str, Any]:

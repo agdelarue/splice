@@ -42,9 +42,10 @@ jobs:
       ref: ${{ inputs.ref }}
       suites: ${{ inputs.suites }}
 
-  # Your jobs. Each belongs to a suite in .github/splice/config.json (ci.suites, here "checks": ["test"]): it needs
-  # scope, runs when scope selected its suite, checks out the exact commit, and is listed in the gate's needs (the
-  # gate refuses a configured job it does not depend on). scope's outputs also carry `areas`, `base` and `candidate`.
+  # Your jobs. Each belongs to a suite of the test plan in .github/splice/config.json (ci.suites, here "checks"): it
+  # needs scope, runs when scope selected its suite, checks out the exact commit, and is listed in the gate's needs
+  # (the gate refuses a configured job it does not depend on). A job running several suites sets a `verdicts` output,
+  # a JSON object suite -> pass/fail. scope's outputs also carry `areas`, `base` and `candidate`.
   test:
     name: Tests
     needs: scope

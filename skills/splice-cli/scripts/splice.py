@@ -13,6 +13,8 @@ Usage: splice.py <command> [arguments]   (splice.py <command> --help for each)
   clean         Preview (default) or remove done deliveries' worktrees and branches
   learnings     Aggregate closure learnings into the learnings digest issue
   usage         Export every recorded delivery usage record as CSV
+  plan          The test plan for your diff: local commands to run before proof, PR checks CI will run;
+                --propose drafts a test plan from an existing repository's workflows
   specs         The spec check: schema, requirements and scenarios, links, index coverage and conformance
   doctor        Readiness checks for this repository and clone; keeps this clone's post-checkout hook current
   install       Set SPLICE up in a repository, or upgrade it to this plugin's version (previews unless --apply)
@@ -43,6 +45,7 @@ COMMANDS = {
     "learnings": ("delivery.digest", "main"),
     "usage": ("delivery.usage_cli", "main"),
     "specs": ("delivery.specs", "main"),
+    "plan": ("delivery.plan", "main"),
     "doctor": ("delivery.install", "doctor_main"),
     "install": ("delivery.install", "install_main"),
     "github-setup": ("delivery.github_setup", "main"),

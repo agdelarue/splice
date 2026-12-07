@@ -241,8 +241,16 @@ def test_full_only_suites_never_run_on_prs_but_every_exact_run_selects_them() ->
     assert exact_suites("", ci) == ["tests", "scale"]
     assert exact_suites("scale", ci) == ["scale"]
     assert exact_suites("scale,tests", ci) == ["tests", "scale"]
-    with pytest.raises(BlockedError, match="full-only"):
-        config(suites={"tests": ["test"], "scale": ["scale"]}, fullOnlySuites=["scale"], areas={"x": ["scale"]})
+    # An area may name a full-only suite: the PR stage still never selects it.
+    scoped = config(
+        suites={"tests": ["test"], "scale": ["scale"]},
+        fullOnlySuites=["scale"],
+        areas={"x": ["scale"]},
+        areaRules=[{"area": "x", "paths": ["load/"]}],
+    )
+    assert select_suites(["load/a.py"], scoped)["suites"] == [] and select_suites(["load/a.py"], scoped)[
+        "selected"
+    ] == ["scale"]
 
 
 @pytest.mark.parametrize("value", ["nope", "tests,tests", "tests,"])
@@ -986,7 +994,7 @@ def test_bless_refuses_missing_unrecorded_or_out_of_sequence_previews(tags: list
         (full_run(5, conclusion="failure"), validated()),
         (full_run(5, title=f"Targeted CI {HEAD}", event="workflow_dispatch"), validated()),
         (full_run(5, status="in_progress", conclusion=None), validated()),
-        (full_run(5), {"jobs": [*validated()["jobs"], {"name": "validate / Load", "conclusion": "skipped"}]}),
+        (full_run(5), {"jobs": [*validated()["jobs"], {"name": "validate / Load", "conclusion": "cancelled"}]}),
         (full_run(5), {"jobs": [{"name": "validate / gate / CI gate", "conclusion": "success"}]}),
     ],
 )
@@ -1436,6 +1444,7 @@ def test_template_workflow_gate_depends_on_every_configured_job() -> None:
         .replace("{{TRUSTED_AUTHORS}}", "")
         .replace("{{EXECUTION_PROFILES}}", "null")
         .replace("{{SPLICE_VERSION}}", VERSION)
+        .replace("{{CHECKS_SUITE}}", '{"jobs": ["test"], "stages": ["local", "pr", "full"], "local": "make test"}')
     )
     ci = CiConfig({**DEFAULTS, **data})
     assert ci.pr_merge.path == ".github/workflows/pr-merge.yml"

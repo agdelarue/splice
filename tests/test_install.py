@@ -603,7 +603,7 @@ def test_spec_indexes_are_seeded_once_under_the_configured_root(
     run(repo, capsys, "--apply")
     config = json.loads((repo / ".github/splice/config.json").read_text())
     assert config["specs"] == {"root": "docs", "domain": "origin"}
-    assert config["ci"]["suites"]["specs"] == ["specs"]
+    assert config["ci"]["suites"]["specs"] == {"jobs": ["specs"], "stages": ["pr", "full"]}
     for path in install.SPEC_INDEXES:
         assert "domain: origin\n" in (repo / path).read_text()
     assert doctor_checks(repo, capsys, monkeypatch)["specs"]["ok"] is True
@@ -658,3 +658,31 @@ def test_research_off_seeds_no_research_readme(repo: Path, capsys: pytest.Captur
     (kit / "config.json").write_text(json.dumps({"research": None}))
     run(repo, capsys, "--apply")
     assert not (repo / "research").exists()
+
+
+def test_setup_seeds_a_test_plan_and_doctor_checks_it(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run(repo, capsys, "--apply")
+    config_path = repo / ".github/splice/config.json"
+    config = json.loads(config_path.read_text())
+    assert config["ci"]["suites"]["checks"] == {"jobs": ["test"], "stages": ["pr", "full"]}
+    plan = doctor_checks(repo, capsys, monkeypatch)["test-plan"]
+    assert plan["ok"] is False and "no suite runs locally" in str(plan["detail"])
+    config["ci"]["suites"]["checks"] = {"jobs": ["test"], "stages": ["local", "pr", "full"], "local": "make test"}
+    config_path.write_text(json.dumps(config))
+    plan = doctor_checks(repo, capsys, monkeypatch)["test-plan"]
+    assert plan["ok"] is True and plan["detail"] == "local: checks; pr: checks, specs; full: checks, specs"
+    workflow = repo / ".github/workflows/pr-merge.yml"
+    workflow.write_text(workflow.read_text().replace("needs: [scope, test, specs]", "needs: [scope, test, specs, e2e]"))
+    config["ci"]["suites"]["checks"]["narrow"] = "tools/pick-tests"
+    config_path.write_text(json.dumps(config))
+    detail = str(doctor_checks(repo, capsys, monkeypatch)["test-plan"]["detail"])
+    assert "gate jobs in no suite: e2e" in detail and "`tools/pick-tests` not found" in detail
+
+
+def test_a_detected_test_command_also_runs_locally(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (repo / "Makefile").write_text("test:\n\techo ok\n")
+    run(repo, capsys, "--apply")
+    suites = json.loads((repo / ".github/splice/config.json").read_text())["ci"]["suites"]
+    assert suites["checks"] == {"jobs": ["test"], "stages": ["local", "pr", "full"], "local": "make test"}

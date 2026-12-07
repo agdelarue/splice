@@ -35,10 +35,9 @@
     "gateJob": "gate / CI gate",
     "alwaysJobs": ["scope"],
     "suites": {
-      "checks": ["test"],
-      "specs": ["specs"]
+      "checks": {{CHECKS_SUITE}},
+      "specs": {"jobs": ["specs"], "stages": ["pr", "full"]}
     },
-    "fullOnlySuites": [],
     "fullRunIntervalHours": 4,
     "areas": {
       "specs": ["specs"],

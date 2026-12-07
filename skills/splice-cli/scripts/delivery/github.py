@@ -84,12 +84,6 @@ class Settings:
     config: dict[str, Any] = field(compare=False, repr=False)
     # The configured execution tiers; None turns execution profiles (Tier/Model/Budget, model check, usage) off.
     tiers: dict[str, Tier] | None = field(default=None, compare=False)
-    # Required local proof commands: by CI suite name (`ci.localCommands`, selected like CI from the changed paths),
-    # and `localProof.checks` (each a command and the path patterns that select it; none: any change), optionally
-    # narrowed by the project's `localProof.selector` command. `proof`, `queue` and `complete` require them passed.
-    local_commands: dict[str, str] = field(default_factory=dict, compare=False)
-    proof_checks: tuple[tuple[str, tuple[str, ...]], ...] = field(default=(), compare=False)
-    proof_selector: str | None = field(default=None, compare=False)
     # Where the product and technical specs live (config `specs`).
     specs: Layout = field(default_factory=Layout, compare=False)
 
@@ -102,28 +96,6 @@ class Settings:
         prefix = str(delivery["statusPrefix"]).rstrip("/")
         trusted = frozenset(str(login) for login in delivery.get("trustedAuthors") or [] if str(login).strip())
         project = config.get("project")
-        local = ci.get("localCommands") or {}
-        if not isinstance(local, dict) or not all(
-            isinstance(name, str) and isinstance(command, str) and command.strip() for name, command in local.items()
-        ):
-            raise ValueError("ci.localCommands must map suite names to shell commands")
-        proof = config.get("localProof") or {}
-        checks, selector = proof.get("checks") or [], proof.get("selector")
-        if (
-            not isinstance(checks, list)
-            or not all(
-                isinstance(check, dict)
-                and isinstance(check.get("command"), str)
-                and check["command"].strip()
-                and isinstance(check.get("paths", []), list)
-                and all(isinstance(pattern, str) and pattern for pattern in check.get("paths", []))
-                for check in checks
-            )
-            or not (selector is None or (isinstance(selector, str) and selector.strip()))
-        ):
-            raise ValueError(
-                'localProof must be {"checks": [{"command": "...", "paths": ["pattern", ...]}], "selector": null}'
-            )
         return cls(
             repository=repository,
             default_branch=str(config["defaultBranch"]),
@@ -142,9 +114,6 @@ class Settings:
             project=project if isinstance(project, dict) else None,
             config=config,
             tiers=tiers(config.get("executionProfiles")),
-            local_commands=dict(local),
-            proof_checks=tuple((str(check["command"]), tuple(check.get("paths", []))) for check in checks),
-            proof_selector=selector,
             specs=layout_from(config, repository.split("/", 1)[1]),
         )
 

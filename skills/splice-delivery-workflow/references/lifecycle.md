@@ -93,7 +93,7 @@ Every CLI prints one JSON object: `schema`, `ok`, `command`, `issue`, `operation
 `queue_step`, and `flags`, `report_action` and `final_action` where they apply. `validate` adds `validation`: the
 revision, the `classification` (the Kind) and the profile. `status` adds `consistent`, `discrepancies` and `facts`; the Lead's `status`
 also gives `proof_template` (each criterion's exact id and subject),
-`local_proof` (the required local proof commands its diff selects: `ci.localCommands` and `localProof`; `proof`, `queue` and `complete` refuse without a passing result of each), the PR number and remote
+`local_proof` (the local commands the test plan requires for its diff; `splice.py plan` shows them with the PR checks, and `proof`, `queue` and `complete` refuse without a passing result of each for the exact head and base), the PR number and remote
 branch once queued, and `budget` when execution profiles are configured. Exit 0 = verified success, 2 = refusal,
 3 = partial or unavailable (`remaining` lists unfinished writes; retry the same command). Inconsistent state
 allows only `status` and the identified retry.
@@ -147,10 +147,14 @@ subject.
 
 ## Proof
 
-`proof --results FILE` records each criterion's verdict (`pass`, `fail`, `inconclusive`) with evidence. Copy the
-`proof_template` from `status`: each `subject` must equal its criterion's Criterion text verbatim, and `evidence`
-is a list of readable strings. Record any local-proof commands you ran with their pass and fail counts. Only
-current, readable passes for every criterion allow `queue` or `complete`.
+Before `proof`, commit, then run `splice.py plan`: the test plan for your diff (the local commands to run, narrowed
+by the project's selectors, and the PR checks CI will run). Run every local command it lists. `proof --results FILE`
+records each criterion's verdict (`pass`, `fail`, `inconclusive`) with evidence. Copy the `proof_template` from
+`status`: each `subject` must equal its criterion's Criterion text verbatim, and `evidence` is a list of readable
+strings. Its `commands` entries (also `proof_commands` in the plan) name each local command with the exact head and
+base; fill in the passed and failed counts. `proof`, `queue` and `complete` refuse without a passing result (at
+least one passed, none failed) of every local command the plan requires for that head and base, and only current,
+readable passes for every criterion allow `queue` or `complete`.
 
 Specs: run `splice.py specs --contract FILE` on the exact issue body and cite it. A
 `hard: spec-conformance` criterion passes when that check passes and every delivered requirement maps to a named

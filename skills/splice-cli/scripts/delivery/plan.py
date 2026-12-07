@@ -1,0 +1,274 @@
+"""The test plan for a diff: which suites must pass where, the exact local commands a Lead runs before `proof`, and
+the PR checks CI will run (`splice.py plan`). The lifecycle requires the same local commands, each with a recorded
+passing result for the exact head and base, before `proof`, `queue` and `complete`.
+
+`splice.py plan --propose` drafts a test plan from an existing repository's workflows for the human to review."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from delivery.ci import CiConfig, Suite, select_suites
+from delivery.common import BlockedError, load_config, repo_root
+
+FILES = "{files}"
+
+
+def local_commands(
+    ci: CiConfig, root: str, paths: list[str], base: str, head: str | None, issue: int | None
+) -> list[dict[str, str]]:
+    """The local commands a diff requires: for each selected suite with a local stage, its local command, or what its
+    `narrow` command selects (commands, or test files for the `{files}` of its local command). An empty diff
+    requires none."""
+    if not paths:
+        return []
+    entries: list[dict[str, str]] = []
+    for name in select_suites(paths, ci)["local"]:
+        suite = ci.plan[name]
+        command = str(suite.local)
+        if suite.narrow is None:
+            entries.append({"suite": name, "command": command})
+            continue
+        lines = narrowed(suite, root, paths, base, head, issue)
+        if FILES in command:
+            if lines:
+                entries.append({"suite": name, "command": command.replace(FILES, shlex.join(lines))})
+        else:
+            entries.extend({"suite": name, "command": line} for line in lines)
+    seen: set[str] = set()
+    return [entry for entry in entries if not (entry["command"] in seen or seen.add(entry["command"]))]
+
+
+def narrowed(suite: Suite, root: str, paths: list[str], base: str, head: str | None, issue: int | None) -> list[str]:
+    """Run a suite's `narrow` command in the checkout: the changed paths on stdin, one per line, and SPLICE_BASE,
+    SPLICE_HEAD (empty for the working tree), SPLICE_ISSUE and SPLICE_SUITE in its environment. It prints the
+    commands (or, for a `{files}` local command, the test files) to run, one per line."""
+    environment = {
+        **os.environ,
+        "SPLICE_BASE": base,
+        "SPLICE_HEAD": head or "",
+        "SPLICE_ISSUE": "" if issue is None else str(issue),
+        "SPLICE_SUITE": suite.name,
+    }
+    try:
+        ran = subprocess.run(
+            str(suite.narrow),
+            shell=True,
+            cwd=root,
+            input="".join(f"{path}\n" for path in paths),
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise BlockedError(f"ci.suites.{suite.name}.narrow failed: {error}") from error
+    if ran.returncode:
+        detail = (ran.stderr or ran.stdout).strip().splitlines()[-1:] or [""]
+        raise BlockedError(f"ci.suites.{suite.name}.narrow exited {ran.returncode}: {detail[0]}")
+    return [line.strip() for line in ran.stdout.splitlines() if line.strip()]
+
+
+def missing_results(required: list[str], results: list[Any], base: str, head: str) -> list[str]:
+    """Each required local command needs a recorded result for exactly this head and base, with at least one passed
+    check and none failed."""
+    passed = {
+        item.get("command")
+        for item in results
+        if isinstance(item, dict)
+        and item.get("head") == head
+        and item.get("base") == base
+        and isinstance(item.get("passed"), int)
+        and not isinstance(item.get("passed"), bool)
+        and item["passed"] > 0
+        and item.get("failed") == 0
+    }
+    return [
+        f"local proof `{command}`: no passing result recorded for head {head} over base {base} (see splice.py plan)"
+        for command in required
+        if command not in passed
+    ]
+
+
+def template(commands: list[dict[str, str]], base: str, head: str) -> list[dict[str, Any]]:
+    """The `commands` entries of a proof results file, to fill in once each command has run."""
+    return [
+        {**entry, "head": head, "base": base, "passed": 0, "failed": 0, "duration_seconds": 0} for entry in commands
+    ]
+
+
+def plan(ci: CiConfig, root: str, paths: list[str], base: str, head: str, issue: int | None) -> dict[str, Any]:
+    selection = select_suites(paths, ci)
+    commands = local_commands(ci, root, paths, base, head, issue)
+    return {
+        "base": base,
+        "head": head,
+        "areas": {area: len(items) for area, items in sorted(selection["areas"].items())},
+        "local": commands,
+        "pr": {
+            "suites": selection["suites"],
+            "jobs": sorted({job for suite in selection["suites"] for job in ci.suites[suite]}),
+        },
+        "full": {"suites": list(ci.full_suites)},
+        "proof_commands": template(commands, base, head),
+    }
+
+
+# Proposal: a draft test plan from the repository's existing workflows.
+
+SPLICE_CALL = re.compile(r"/\.github/workflows/splice-[\w-]+\.ya?ml@")
+
+
+def _blocks(lines: list[str], indent: int) -> dict[str, list[str]]:
+    """The keys at exactly `indent` spaces and the lines nested under each (a small block-YAML reader)."""
+    blocks: dict[str, list[str]] = {}
+    current: str | None = None
+    for line in lines:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        depth = len(line) - len(line.lstrip(" "))
+        match = re.match(r"^\s*([\w.-]+|\"[^\"]+\"|'[^']+')\s*:", line)
+        if depth == indent and match:
+            current = match.group(1).strip("'\"")
+            blocks[current] = [line]
+        elif depth > indent and current is not None:
+            blocks[current].append(line)
+        elif depth < indent:
+            current = None
+    return blocks
+
+
+def _list(lines: list[str], key: str) -> list[str]:
+    """The items of a `key:` list, in block (`- item`) or flow (`[a, b]`) form."""
+    for index, line in enumerate(lines):
+        match = re.match(rf"^(\s*){re.escape(key)}\s*:\s*(.*)$", line)
+        if not match:
+            continue
+        rest = match.group(2).strip()
+        if rest.startswith("["):
+            return [item.strip().strip("'\"") for item in rest.strip("[]").split(",") if item.strip()]
+        items, depth = [], len(match.group(1))
+        for following in lines[index + 1 :]:
+            item = re.match(r"^(\s*)-\s*(.+)$", following)
+            if not item or len(item.group(1)) < depth:
+                break
+            items.append(item.group(2).strip().strip("'\""))
+        return items
+    return []
+
+
+def _rule_pattern(pattern: str) -> str:
+    """A GitHub path filter as a SPLICE path pattern: `dir/**` becomes the prefix `dir/`."""
+    return pattern[:-2] if pattern.endswith("/**") else pattern
+
+
+def propose(root: Path) -> dict[str, Any]:
+    """A draft test plan from the workflows: each job (other than SPLICE's) becomes a suite, its stages from the
+    workflow's triggers, and each workflow's path filters become an area rule for its suites. Local commands are
+    left for the human: a candidate is noted from the job's last single-line `run:` step."""
+    suites: dict[str, Any] = {}
+    areas: dict[str, list[str]] = {}
+    rules: list[dict[str, Any]] = []
+    notes: list[str] = []
+    folder = root / ".github/workflows"
+    for path in sorted(folder.glob("*.y*ml")) if folder.is_dir() else []:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        top = _blocks(lines, 0)
+        triggers = top.get("on") or top.get("true") or []
+        events = set(_blocks(triggers[1:], 2)) | set(_list(triggers, "on"))
+        if not (events & {"pull_request", "push", "schedule", "workflow_call", "merge_group"}):
+            continue
+        stages = (["pr"] if events & {"pull_request", "merge_group", "workflow_call"} else []) + ["full"]
+        names = []
+        for job, body in _blocks(top.get("jobs", [])[1:], 2).items():
+            text = "\n".join(body)
+            if SPLICE_CALL.search(text) or re.search(r"(?m)^\s+uses:\s*\./\.github/workflows/", text):
+                continue
+            name = job if job not in suites else f"{path.stem}-{job}"
+            suites[name] = {"jobs": [job], "stages": stages}
+            names.append(name)
+            runs = [m.group(1).strip() for m in re.finditer(r"(?m)^\s+(?:-\s+)?run:\s*(?![|>])(\S.*)$", text)]
+            if runs:
+                notes.append(f"{name}: candidate local command `{runs[-1]}`; add it as `local` with a local stage")
+        filters = _list(_blocks(triggers[1:], 2).get("pull_request", []), "paths")
+        if names and filters:
+            areas[path.stem] = names
+            rules.append({"area": path.stem, "paths": [_rule_pattern(item) for item in filters]})
+            notes.append(f"{path.stem}: its pull_request path filters became the `{path.stem}` area rule")
+    if not suites:
+        notes.append("No workflow job was found; declare the suites by hand")
+    notes.append("Review with the human; then put the plan in ci.suites, ci.areas and ci.areaRules (`full`: ['*'])")
+    return {"proposal": {"suites": suites, "areas": areas, "areaRules": rules}, "notes": notes}
+
+
+# Command line.
+
+
+def _git(root: str, *args: str) -> str:
+    result = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, timeout=120, check=False)
+    if result.returncode:
+        raise BlockedError(f"git {args[0]} failed: {(result.stderr or result.stdout).strip()}")
+    return result.stdout.strip()
+
+
+def narrow_problems(ci: CiConfig, root: Path) -> list[str]:
+    """Each named narrowing command whose program exists: a repository path, else an executable on PATH."""
+    problems = []
+    for suite in ci.plan.values():
+        if suite.narrow is None:
+            continue
+        program = shlex.split(suite.narrow)[0]
+        found = (root / program).exists() if "/" in program else shutil.which(program) is not None
+        if not found:
+            problems.append(f"{suite.name}: narrowing command `{program}` not found")
+    return problems
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="splice.py plan", description=__doc__)
+    parser.add_argument("--base", help="Base revision (default: the merge base with origin/<default branch>)")
+    parser.add_argument("--issue", type=int, help="The issue the diff delivers (default: this worktree's binding)")
+    parser.add_argument("--propose", action="store_true", help="Draft a test plan from the existing workflows")
+    parser.add_argument("--target", type=Path, help="Repository root (--propose; default: this checkout)")
+    args = parser.parse_args(argv)
+    try:
+        if args.propose:
+            print(json.dumps(propose(args.target or repo_root()), indent=2))
+            return 0
+        config = load_config(required=True)
+        root = str(repo_root())
+        ci = CiConfig(config)
+        from delivery.github import GitRepo
+
+        default = str(config["defaultBranch"])
+        subprocess.run(["git", "-C", root, "fetch", "--quiet", "origin", default], capture_output=True, timeout=120)
+        head = _git(root, "rev-parse", "HEAD")
+        base = _git(root, "rev-parse", args.base) if args.base else _git(root, "merge-base", f"origin/{default}", head)
+        issue = args.issue
+        if issue is None:
+            current = _git(root, "branch", "--show-current")
+            bound = subprocess.run(
+                ["git", "-C", root, "config", f"branch.{current}.{config['issueBindingKey']}"],
+                capture_output=True,
+                text=True,
+                check=False,
+            ).stdout.strip()
+            issue = int(bound) if bound.isdigit() else None
+        paths = GitRepo(root).changed_paths(base, head)
+        result = {**plan(ci, root, paths, base, head, issue), "issue": issue}
+        if _git(root, "status", "--porcelain"):
+            result["warning"] = "Uncommitted changes are not in the plan: commit them, then plan again"
+    except (BlockedError, KeyError, ValueError, OSError, subprocess.SubprocessError) as error:
+        print(json.dumps({"state": "blocked", "reason": str(error)}))
+        return 2
+    print(json.dumps(result, indent=2))
+    return 0

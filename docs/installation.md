@@ -153,7 +153,7 @@ yourself with `--target <repo>`; each previews until you add `--apply`.
 | Project | `github-setup project` | `--number N` to reuse a Project, `--new` to force one. With execution profiles, also creates the usage fields. |
 | Ruleset | `github-setup ruleset` | Private repositories need a plan that supports rulesets. |
 | Alerts | `github-setup alerts` | |
-| Doctor | `doctor` | Writes only this clone's hook. `version-pin` fails when your plugin is older than the pin and notes a pending upgrade when it is newer; `workflow-tags` checks every SPLICE workflow tag equals the pin; `legacy-kit` flags SPLICE code an earlier version copied in; `contract-form`, `specs`, `pr-workflow` and `preview-release-workflow` check the seeded pieces. |
+| Doctor | `doctor` | Writes only this clone's hook. `version-pin` fails when your plugin is older than the pin and notes a pending upgrade when it is newer; `workflow-tags` checks every SPLICE workflow tag equals the pin; `legacy-kit` flags SPLICE code an earlier version copied in; `test-plan` checks the test plan (`splice.py plan --propose` drafts one from existing workflows); `contract-form`, `specs`, `pr-workflow` and `preview-release-workflow` check the seeded pieces. |
 
 The lifecycle commands act with your `gh` login; setup adds it to `delivery.trustedAuthors`. The SPLICE Factory
 Assistant uses the native session tools (`create_session`, `send_message`, `list_sessions`, `get_session_context`,

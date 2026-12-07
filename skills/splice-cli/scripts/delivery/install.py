@@ -538,6 +538,12 @@ def install(
         "TEST_SETUP": setup,
         # A JSON string is a valid YAML double-quoted scalar, so any command renders safely.
         "TEST_COMMAND": json.dumps(test_command or command),
+        # The test plan's first suite: the detected (or given) test command also runs locally before proof.
+        "CHECKS_SUITE": json.dumps(
+            {"jobs": ["test"], "stages": ["local", "pr", "full"], "local": test_command or command}
+            if test_command or kind != "none"
+            else {"jobs": ["test"], "stages": ["pr", "full"]}
+        ),
         "EXECUTION_PROFILES": json.dumps(profiles, indent=2).replace("\n", "\n  ") if profiles else "null",
     }
     actions = plan_files(root, values, profiles=profiles)
@@ -558,6 +564,32 @@ def install(
         )
     )
     return 0
+
+
+def test_plan_status(root: Path, config: dict[str, Any], pr_workflow: str) -> tuple[bool, str]:
+    """The test plan (ci.suites with their stages): valid, at least one suite run locally before proof, every job the
+    gate depends on in a suite, and every narrowing command present. `splice.py plan --propose` drafts one."""
+    from delivery import plan
+    from delivery.ci import CiConfig
+
+    try:
+        ci = CiConfig(splice_common.merged_config(config))
+    except (splice_common.BlockedError, KeyError, TypeError, ValueError) as error:
+        return False, f"invalid: {error}"
+    problems = []
+    if not ci.local_suites:
+        problems.append("no suite runs locally: give the suites a Lead runs before proof a local stage and command")
+    gate = calling_job(pr_workflow, "splice-gate.yml")
+    if gate is not None:
+        jobs = plan._blocks(plan._blocks(pr_workflow.splitlines(), 0).get("jobs", [])[1:], 2)
+        stray = sorted(set(plan._list(jobs.get(gate, []), "needs")) - set(ci.all_jobs))
+        if stray:
+            problems.append(f"gate jobs in no suite: {', '.join(stray)}")
+    problems += plan.narrow_problems(ci, root)
+    if problems:
+        return False, "; ".join(problems) + " (splice.py plan --propose drafts a plan from your workflows)"
+    stages = {stage: [n for n, s in ci.plan.items() if stage in s.stages] for stage in ("local", "pr", "full")}
+    return True, "; ".join(f"{stage}: {', '.join(names) or 'none'}" for stage, names in stages.items())
 
 
 def pin_status(pin: object, installed: str) -> tuple[bool, str]:
@@ -655,6 +687,7 @@ def doctor(target: Path) -> int:
     checks.append(
         ("preview-release-workflow", not problems, "compatible" if not problems else f"lacks {'; '.join(problems)}")
     )
+    checks.append(("test-plan", *test_plan_status(root, config, read(ci))))
     authors = (config.get("delivery") or {}).get("trustedAuthors") or []
     checks.append(
         (

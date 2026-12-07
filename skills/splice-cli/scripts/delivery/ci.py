@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -68,8 +69,59 @@ FAILURE_KEY = FAILURE_KEY_PREFIX + "{preview} -->"
 REPORTER = "full-failure-reporter"
 
 
+STAGES = ("local", "pr", "full")
+SUITE_KEYS = frozenset({"jobs", "stages", "local", "narrow"})
+
+
+@dataclass(frozen=True)
+class Suite:
+    """One test suite of the test plan: where it must pass (`stages`: `local`, `pr`, `full`), how a Lead runs it
+    (`local`, a shell command; `{files}` takes the narrowed test files), how CI runs it (`jobs`, workflow job ids)
+    and an optional project command narrowing what runs locally for a diff (`narrow`)."""
+
+    name: str
+    jobs: tuple[str, ...]
+    stages: frozenset[str]
+    local: str | None = None
+    narrow: str | None = None
+
+
+def _suite(name: str, value: object, full_only: set[str], local_commands: dict[str, Any]) -> Suite:
+    if isinstance(value, list):
+        # The earlier form: CI jobs only; `fullOnlySuites` and `localCommands` give its stages.
+        if not value:
+            raise BlockedError(f"ci.suites.{name} must name at least one job")
+        stages = {"full"} if name in full_only else {"pr", "full"}
+        local = local_commands.get(name)
+        if local is not None:
+            stages.add("local")
+        return Suite(name, tuple(str(job) for job in value), frozenset(stages), local)
+    if not isinstance(value, dict) or set(value) - SUITE_KEYS:
+        raise BlockedError(f"ci.suites.{name} must be a job list or an object with {', '.join(sorted(SUITE_KEYS))}")
+    if name in full_only or name in local_commands:
+        raise BlockedError(f"ci.suites.{name}: give its stages and local command in the suite, not fullOnlySuites")
+    jobs, stages = value.get("jobs") or [], value.get("stages")
+    local, narrow = value.get("local"), value.get("narrow")
+    if not isinstance(stages, list) or not stages or set(stages) - set(STAGES):
+        raise BlockedError(f"ci.suites.{name}.stages must list one or more of {', '.join(STAGES)}")
+    if not isinstance(jobs, list) or not all(isinstance(job, str) and job for job in jobs):
+        raise BlockedError(f"ci.suites.{name}.jobs must be workflow job ids")
+    if {"pr", "full"} & set(stages) and not jobs:
+        raise BlockedError(
+            f"ci.suites.{name} runs in CI ({', '.join(sorted({'pr', 'full'} & set(stages)))}) but has no jobs"
+        )
+    if ("local" in stages) != (isinstance(local, str) and bool(local.strip())):
+        raise BlockedError(f"ci.suites.{name}: a local stage needs a local command, and a local command a local stage")
+    if narrow is not None and (not isinstance(narrow, str) or not narrow.strip() or "local" not in stages):
+        raise BlockedError(f"ci.suites.{name}.narrow must be a command of a suite with a local stage")
+    if isinstance(local, str) and "{files}" in local and narrow is None:
+        raise BlockedError(f"ci.suites.{name}.local takes {{files}} only with a narrow command that lists them")
+    return Suite(name, tuple(jobs), frozenset(stages), local, narrow)
+
+
 class CiConfig:
-    """Validated view of the `ci` configuration section."""
+    """Validated view of the `ci` configuration section: the test plan (suites and their stages), the path rules that
+    select suites for a diff, and the workflows that run them."""
 
     def __init__(self, config: dict[str, Any]) -> None:
         ci = config["ci"]
@@ -83,27 +135,56 @@ class CiConfig:
         self.pr_merge, self.preview_release = workflows(config)
         self.gate_job = str(ci["gateJob"])
         self.always_jobs = tuple(ci["alwaysJobs"])
-        self.suites: dict[str, tuple[str, ...]] = {name: tuple(jobs) for name, jobs in ci["suites"].items()}
-        full_only = set(ci["fullOnlySuites"])
-        if not self.suites or any(not jobs for jobs in self.suites.values()):
-            raise BlockedError("ci.suites must map each suite name to at least one job")
-        if full_only - self.suites.keys():
-            raise BlockedError("ci.fullOnlySuites names an unknown suite")
-        self.full_only = tuple(suite for suite in self.suites if suite in full_only)
-        self.pr_suites = tuple(suite for suite in self.suites if suite not in full_only)
+        full_only = set(ci.get("fullOnlySuites") or [])
+        local_commands = ci.get("localCommands") or {}
+        if not isinstance(local_commands, dict) or not all(
+            isinstance(command, str) and command.strip() for command in local_commands.values()
+        ):
+            raise BlockedError("ci.localCommands must map suite names to shell commands")
+        if not isinstance(ci["suites"], dict) or not ci["suites"]:
+            raise BlockedError("ci.suites must name at least one suite")
+        self.plan: dict[str, Suite] = {
+            str(name): _suite(str(name), value, full_only, local_commands) for name, value in ci["suites"].items()
+        }
+        if (full_only | set(local_commands)) - self.plan.keys():
+            raise BlockedError("ci.fullOnlySuites or ci.localCommands names an unknown suite")
+        # CI jobs by suite: every suite that runs in CI.
+        self.suites: dict[str, tuple[str, ...]] = {name: s.jobs for name, s in self.plan.items() if s.jobs}
+        self.pr_suites = tuple(name for name, s in self.plan.items() if "pr" in s.stages)
+        self.full_suites = tuple(name for name, s in self.plan.items() if "full" in s.stages)
+        self.local_suites = tuple(name for name, s in self.plan.items() if "local" in s.stages)
+        self.full_only = tuple(name for name in self.full_suites if name not in self.pr_suites)
+        owners: dict[str, list[str]] = {}
+        for name, suite in self.plan.items():
+            for job in suite.jobs:
+                owners.setdefault(job, []).append(name)
+        # A job several suites share reports a verdict per suite (its `verdicts` output); the gate reads them.
+        self.shared_jobs = {job: tuple(names) for job, names in owners.items() if len(names) > 1}
         hours = ci["fullRunIntervalHours"]
         if isinstance(hours, bool) or not isinstance(hours, int | float) or hours <= 0:
             raise BlockedError("ci.fullRunIntervalHours must be a positive number")
         self.full_interval = timedelta(hours=hours)
         self.areas: dict[str, tuple[str, ...]] = {}
         for area, suites in ci["areas"].items():
-            expanded = self.pr_suites if "*" in suites else tuple(suites)
-            if set(expanded) - set(self.pr_suites):
-                raise BlockedError(f"ci.areas.{area} names an unknown or full-only suite")
+            expanded = tuple(self.plan) if "*" in suites else tuple(suites)
+            if set(expanded) - self.plan.keys():
+                raise BlockedError(f"ci.areas.{area} names an unknown suite")
             self.areas[area] = expanded
-        self.rules: tuple[tuple[str, tuple[str, ...]], ...] = tuple(
-            (str(rule["area"]), tuple(rule["paths"])) for rule in ci["areaRules"]
-        )
+        # Path rules: the first rule with an `area` gives a path its area; every matching rule's `add` adds suites.
+        self.rules: tuple[tuple[str, tuple[str, ...]], ...] = ()
+        self.additions: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = ()
+        for rule in ci["areaRules"]:
+            paths, area, add = tuple(rule.get("paths") or ()), rule.get("area"), tuple(rule.get("add") or ())
+            if not paths or (area is None and not add) or set(rule) - {"area", "paths", "add"}:
+                raise BlockedError("ci.areaRules entries need paths and an area, suites to add, or both")
+            if area is not None:
+                self.rules += ((str(area), paths),)
+            if add:
+                if set(add) - self.plan.keys():
+                    raise BlockedError(
+                        f"ci.areaRules adds unknown suites: {', '.join(sorted(set(add) - self.plan.keys()))}"
+                    )
+                self.additions += ((paths, add),)
         unknown = {area for area, _ in self.rules} - self.areas.keys()
         if unknown:
             raise BlockedError(f"ci.areaRules uses undefined areas: {', '.join(sorted(unknown))}")
@@ -165,20 +246,33 @@ def path_area(path: str, ci: CiConfig) -> str | None:
 
 
 def select_suites(paths: list[str], ci: CiConfig) -> dict[str, Any]:
-    """Areas touched, the PR suites they select (in configured order); unmapped or empty selects every PR suite."""
+    """The suites a diff selects, in configured order: each path's area (the first area rule it matches) plus every
+    matching rule's added suites; an unmapped path or an empty diff selects every suite. `suites` keeps the PR stage,
+    `local` the local stage, `selected` every stage."""
     by_area: dict[str, list[str]] = {}
+    selected: set[str] = set()
     for path in paths:
-        by_area.setdefault(path_area(path, ci) or "unmapped", []).append(path)
+        area = path_area(path, ci)
+        by_area.setdefault(area or "unmapped", []).append(path)
+        selected |= set(ci.areas[area]) if area is not None else set(ci.plan)
+        for patterns, add in ci.additions:
+            if any(path_matches(path, pattern) for pattern in patterns):
+                selected |= set(add)
     if not paths:
         by_area["unmapped"] = []
-    selected = {suite for area in by_area for suite in ci.areas.get(area, ci.pr_suites)}
-    return {"areas": by_area, "suites": [suite for suite in ci.pr_suites if suite in selected]}
+        selected = set(ci.plan)
+    return {
+        "areas": by_area,
+        "selected": [suite for suite in ci.plan if suite in selected],
+        "suites": [suite for suite in ci.pr_suites if suite in selected],
+        "local": [suite for suite in ci.local_suites if suite in selected],
+    }
 
 
 def exact_suites(value: str, ci: CiConfig) -> list[str]:
-    """Every suite, full-only ones included, or an explicit distinct comma-separated subset (a targeted run)."""
+    """Every full suite, or an explicit distinct comma-separated subset of the suites CI runs (a targeted run)."""
     if not value:
-        return list(ci.suites)
+        return list(ci.full_suites)
     requested = [suite.strip() for suite in value.split(",")]
     if any(suite not in ci.suites for suite in requested) or len(set(requested)) != len(requested):
         raise BlockedError(f"Suites must be distinct comma-separated names from: {', '.join(ci.suites)}")
@@ -267,7 +361,8 @@ def scope_summary(selection: dict[str, Any], mode: str, ci: CiConfig) -> str:
 
 
 def aggregate(needs: dict[str, Any], ci: CiConfig) -> None:
-    """Fail unless every always-run job and every job of every selected suite succeeded."""
+    """Fail unless every always-run job and every job of every selected suite succeeded, and every job several suites
+    share reported `pass` for each selected suite it runs (its `verdicts` output, a JSON object suite -> verdict)."""
     missing_wiring = sorted(ci.all_jobs - needs.keys())
     if missing_wiring:
         raise BlockedError(f"The gate job does not depend on configured jobs: {', '.join(missing_wiring)}")
@@ -283,6 +378,21 @@ def aggregate(needs: dict[str, Any], ci: CiConfig) -> None:
     failed = sorted(name for name in required if needs.get(name, {}).get("result") != "success")
     if failed:
         raise BlockedError(f"Required CI jobs did not succeed: {', '.join(failed)}")
+    problems = []
+    for suite in suites:
+        for job in ci.suites[suite]:
+            raw = (needs.get(job, {}).get("outputs") or {}).get("verdicts")
+            if raw is None and job not in ci.shared_jobs:
+                continue
+            try:
+                verdicts = json.loads(raw or "")
+            except json.JSONDecodeError:
+                verdicts = None
+            verdict = verdicts.get(suite) if isinstance(verdicts, dict) else None
+            if verdict != "pass":
+                problems.append(f"{job} reports {verdict or 'no verdict'} for suite {suite}")
+    if problems:
+        raise BlockedError("Suites did not pass: " + "; ".join(problems))
 
 
 def _tag(tag: str) -> str:
@@ -687,16 +797,17 @@ def bless_subject(github: Gh, ci: CiConfig, preview: str, tags: list[dict[str, A
 
 
 def every_suite_passed(jobs: list[dict[str, Any]], ci: CiConfig) -> bool:
-    """Whether the validation gate passed and every validation job succeeded.
+    """Whether the validation gate passed and no validation job failed or was cancelled.
 
-    An untargeted full run selects every suite, full-only ones included, and its gate requires every job of every
-    suite; no validation job of such a run may be skipped, failed or missing a conclusion.
+    An untargeted full run selects every full suite, and its gate requires every job of every one of them (and their
+    per-suite verdicts); jobs of suites without a full stage skip. No validation job may fail, be cancelled or time
+    out, or lack a conclusion.
     """
     validation = [job for job in jobs if job["name"].startswith(VALIDATE_PREFIX)]
     gates = [job for job in validation if job["name"] in ci.recorded_gates]
-    if len(gates) != 1 or len(validation) < 2:
+    if len(gates) != 1 or gates[0].get("conclusion") != "success" or len(validation) < 2:
         return False
-    return all(job.get("conclusion") == "success" for job in validation)
+    return all(job.get("conclusion") in {"success", "skipped"} for job in validation)
 
 
 def preview_qualifies(github: Gh, ci: CiConfig, subject: dict[str, Any]) -> bool:

@@ -60,6 +60,15 @@ listed in the `gate` job's `needs`. The gate passes `toJSON(needs)` to SPLICE, w
 gate does not depend on and requires every applicable one to succeed. `scope` also outputs `areas`, `base` and
 `candidate`. A `pr-merge.yml` that already exists is kept; the preview says what it lacks.
 
+**The test plan.** `ci.suites` is the project's test plan (plugin `docs/ci.md`, Test plan): each suite's CI jobs,
+its local command and the stages where it must pass (`local` before the Lead's proof, `pr` in the fast gate, `full`
+in full runs), with `areas` and `areaRules` selecting suites by changed files (a rule's `add` adds suites, for
+example a dependency audit on lock-file changes). Setup seeds `checks` (the detected test command, also local) and
+`specs`. On an existing repository, run `splice.py plan --propose` and walk the draft with the human, suite by
+suite: confirm each suite's stages, add the local command a Lead should run (and a `narrow` command where the
+project has a test selector), and the path rules; then write it into `config.json`. A job that runs several suites
+reports a `verdicts` output per suite.
+
 Review the rendered `pr-merge.yml` and `config.json` with the human, then commit through a normal PR.
 
 ## 2. GitHub
@@ -106,6 +115,7 @@ branches are removed without agent action. Each run re-checks the path, so it fo
 | `workflow-tags` | A call of SPLICE's reusable workflows is not at `v<pin>`, or no workflow calls them. |
 | `legacy-kit` | An earlier SPLICE copy (`.github/splice/scripts/`, `hooks/`, `VERSION`) or a workflow running it remains. |
 | `pr-workflow`, `preview-release-workflow` | `pr-merge.yml` or `preview-release.yml` lacks a SPLICE job, the run-name, the `suites` input, `actions: write` on select, or `ci.gateJob` naming its gate. |
+| `test-plan` | The test plan is invalid or incomplete: no suite runs locally, a gate job belongs to no suite, a suite lacks a stage or a local suite a command, or a `narrow` command is missing. |
 | `contract-form`, `specs`, `instructions`, `dependency-upkeep` | A seeded piece is missing or incompatible. |
 | `project`, `labels`, `trusted-authors`, `gh-auth`, `git-hook` | GitHub or this clone is not ready. |
 

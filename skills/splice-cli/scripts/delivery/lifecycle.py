@@ -1213,8 +1213,8 @@ class Context:
     now: Callable[[], str] = utc_now
     new_id: Callable[[], str] = field(default=lambda: str(uuid.uuid4()))
     # The local-proof policy: the commands an own diff (paths, base, tip or None for the working tree, issue) must
-    # record as passed, and the check of recorded command results. None uses the repository's configuration
-    # (`localProof`, `ci.localCommands`; see `configured_commands`) and `passing_commands`.
+    # record as passed, and the check of recorded command results. None uses the repository's test plan (the local
+    # stage of `ci.suites`; `splice.py plan`), whose results must name the exact head and base.
     local_proof: Callable[[list[str], str, str | None, int], list[str]] | None = None
     check_commands: Callable[[list[str], list[Any]], list[str]] | None = None
     # The host-wide queue lock; None takes the flock under the Git common directory.
@@ -2017,26 +2017,33 @@ def _queue_pull(ctx: Context, observed: Observed, branch: str) -> Pull | None:
 
 
 def _command_problems(ctx: Context, commands: list[Any], base: str, tip: str) -> list[str]:
-    """Each local proof command selected for the own diff needs a recorded passing result."""
+    """Each local command the test plan requires for the own diff needs a recorded passing result for exactly this
+    tip and base (`splice.py plan`)."""
     required = local_proof_commands(ctx, ctx.repo.changed_paths(base, tip), base, tip)
-    return (ctx.check_commands or passing_commands)(required, commands)
+    if ctx.check_commands is not None:
+        return ctx.check_commands(required, commands)
+    from delivery.plan import missing_results
 
-
-def passing_commands(required: list[str], results: list[Any]) -> list[str]:
-    """A command passes with a recorded result of at least one passed and no failed check."""
-    passed = {
-        item.get("command")
-        for item in results
-        if isinstance(item, dict) and _number(item.get("passed")) and item["passed"] > 0 and item.get("failed") == 0
-    }
-    return [f"local proof {command}: no passing result" for command in required if command not in passed]
+    return missing_results(required, commands, base, tip)
 
 
 def local_proof_commands(ctx: Context, paths: list[str], base: str, tip: str | None) -> list[str]:
-    """The local proof commands an own diff requires: the context's policy, else the repository's configuration."""
+    """The local commands an own diff requires: the context's policy, else the repository's test plan."""
     if ctx.local_proof is not None:
         return ctx.local_proof(paths, base, tip, ctx.issue)
-    return configured_commands(ctx.settings, ctx.repo.toplevel(), paths, base, tip, ctx.issue)
+    return [entry["command"] for entry in _planned(ctx, paths, base, tip)]
+
+
+def _planned(ctx: Context, paths: list[str], base: str, tip: str | None) -> list[dict[str, str]]:
+    from delivery import ci as splice_ci
+    from delivery import plan
+    from delivery.common import BlockedError
+
+    try:
+        ci = splice_ci.CiConfig(ctx.settings.config)
+        return plan.local_commands(ci, ctx.repo.toplevel(), paths, base, tip, ctx.issue)
+    except (BlockedError, KeyError, TypeError) as error:
+        raise UnavailableError(f"The test plan is unavailable: {error}") from error
 
 
 def _work_refs(observed: Observed) -> list[str]:
@@ -2903,7 +2910,13 @@ def status(ctx: Context) -> dict[str, Any]:
                 raise UnavailableError(f"HEAD shares no history with {ctx.settings.default_branch}")
             paths = ctx.repo.changed_paths(base, None)
             commands = local_proof_commands(ctx, paths, base, None)
-            guidance["local_proof"] = {"base": base, "tip": tip, "commands": commands, "enforced": True}
+            guidance["local_proof"] = {
+                "base": base,
+                "tip": tip,
+                "commands": commands,
+                "enforced": True,
+                "plan": "splice.py plan",
+            }
             proof = observed.proof
             if (
                 observed.issue.lane == RUNNING
@@ -2923,7 +2936,8 @@ def status(ctx: Context) -> dict[str, Any]:
                         for gate in observed.contract.gates
                     ],
                     "commands": [
-                        {"command": command, "passed": 0, "failed": 0, "duration_seconds": 0} for command in commands
+                        {"command": command, "head": tip, "base": base, "passed": 0, "failed": 0, "duration_seconds": 0}
+                        for command in commands
                     ],
                     # A fix proof names the restored requirement IDs, each marked on a regression test (an afk-fix
                     # of tests, CI or tooling: "no-behavior-change").
@@ -2948,65 +2962,6 @@ def status(ctx: Context) -> dict[str, Any]:
         **guidance,
         **reporting(observed, ctx.role),
     )
-
-
-def configured_commands(
-    settings: Settings, root: str, paths: list[str], base: str, tip: str | None, issue: int
-) -> list[str]:
-    """The required local proof commands the repository declares for an own diff; none for an empty diff.
-
-    `ci.localCommands` of the CI suites the paths select, and each `localProof.checks` command whose path patterns
-    match a changed path (none: any change). A `localProof.selector` command, the project's own tooling, replaces the
-    pattern selection: run in the checkout with the changed paths on stdin, it prints the declared commands to run.
-    """
-    if not paths:
-        return []
-    from delivery import ci as splice_ci
-    from delivery.common import BlockedError
-
-    try:
-        suites = splice_ci.select_suites(paths, splice_ci.CiConfig(settings.config))["suites"]
-    except (BlockedError, KeyError, TypeError) as error:
-        raise UnavailableError(f"The CI suite configuration is unreadable: {error}") from error
-    by_suite = [settings.local_commands[suite] for suite in suites if suite in settings.local_commands]
-    declared = [command for command, _patterns in settings.proof_checks]
-    if settings.proof_selector is None:
-        selected = [
-            command
-            for command, patterns in settings.proof_checks
-            if not patterns or any(splice_ci.path_matches(path, pattern) for path in paths for pattern in patterns)
-        ]
-    else:
-        selected = _selected_commands(settings.proof_selector, root, paths, base, tip, issue)
-        unknown = [command for command in selected if command not in declared]
-        if unknown:
-            raise UnavailableError(f"localProof.selector chose undeclared commands: {', '.join(unknown)}")
-    return list(dict.fromkeys((*by_suite, *selected)))
-
-
-def _selected_commands(selector: str, root: str, paths: list[str], base: str, tip: str | None, issue: int) -> list[str]:
-    import os
-    import subprocess
-
-    environment = {**os.environ, "SPLICE_BASE": base, "SPLICE_TIP": tip or "", "SPLICE_ISSUE": str(issue)}
-    try:
-        ran = subprocess.run(
-            selector,
-            shell=True,
-            cwd=root,
-            input="".join(f"{path}\n" for path in paths),
-            env=environment,
-            capture_output=True,
-            text=True,
-            timeout=300,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError) as error:
-        raise UnavailableError(f"localProof.selector failed: {error}") from error
-    if ran.returncode:
-        detail = (ran.stderr or ran.stdout).strip().splitlines()[-1:] or [""]
-        raise UnavailableError(f"localProof.selector exited {ran.returncode}: {detail[0]}")
-    return [line.strip() for line in ran.stdout.splitlines() if line.strip()]
 
 
 def cli_context(cwd: str, issue: int, role: str) -> Context:

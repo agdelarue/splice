@@ -354,64 +354,42 @@ def test_cli_context_requires_no_local_proof_command(world: World) -> None:
     assert lead.run("queue")["ok"]
 
 
-def test_configured_local_commands_of_the_selected_suites_are_required(tmp_path: Path) -> None:
+def plan_config() -> dict[str, Any]:
     config = sample_config()
     config["ci"] = {
         **config["ci"],
-        "suites": {"unit": ["unit"], "docs-lint": ["docs"]},
-        "areas": {"docs": ["docs-lint"], "code": ["unit"]},
+        "suites": {
+            "unit": {"jobs": ["unit"], "stages": ["local", "pr", "full"], "local": "python3 -m pytest tests/unit"},
+            "lint": {"jobs": ["lint"], "stages": ["pr", "full"]},
+            "image": {"jobs": ["vm"], "stages": ["full"]},
+        },
+        "areas": {"docs": [], "code": ["unit", "lint"]},
         "areaRules": [{"area": "docs", "paths": ["docs/"]}, {"area": "code", "paths": ["src/"]}],
-        "localCommands": {"unit": "python3 -m pytest tests/unit", "docs-lint": "python3 -m docs_check"},
     }
-    world = make_world(tmp_path, sample_settings(config))
+    return config
+
+
+def test_the_test_plan_requires_each_local_command_passed_for_the_exact_diff(tmp_path: Path) -> None:
+    world = make_world(tmp_path, sample_settings(plan_config()))
     lead = world.lead()
     empty = lead.cli("status")["local_proof"]
-    assert empty["commands"] == [] and empty["enforced"] is True  # an empty own diff selects nothing
+    assert empty["commands"] == [] and empty["enforced"] is True  # an empty own diff requires nothing
+    lead.commit(docs__guide_md="a\n")
+    assert lead.cli("status")["local_proof"]["commands"] == []  # docs select no local suite
     lead.commit(src__a_py="a\n")
     status = lead.cli("status")
-    assert status["local_proof"]["commands"] == ["python3 -m pytest tests/unit"]
-    assert status["proof_template"]["commands"] == [
-        {"command": "python3 -m pytest tests/unit", "passed": 0, "failed": 0, "duration_seconds": 0}
-    ]
+    command = "python3 -m pytest tests/unit"
+    assert status["local_proof"]["commands"] == [command]
+    (entry,) = status["proof_template"]["commands"]
     lead.push()
     refused = lead.run("proof", RESULTS)
-    assert (
-        refused["refusal"]["code"] == "invalid-plan" and "python3 -m pytest tests/unit" in refused["refusal"]["reason"]
-    )
-    passed = {"command": "python3 -m pytest tests/unit", "passed": 3, "failed": 0, "duration_seconds": 2}
+    assert refused["refusal"]["code"] == "invalid-plan" and command in refused["refusal"]["reason"]
+    passed = {**entry, "passed": 3}
+    elsewhere = {**passed, "head": "0" * 40}
+    refused = lead.run("proof", {**RESULTS, "commands": [elsewhere]})
+    assert refused["refusal"]["code"] == "invalid-plan" and "no passing result" in refused["refusal"]["reason"]
     assert lead.run("proof", {**RESULTS, "commands": [passed]})["ok"]
-
-
-def test_local_proof_checks_are_selected_by_the_changed_paths(tmp_path: Path) -> None:
-    config = sample_config()
-    config["localProof"] = {
-        "checks": [{"command": "npm test", "paths": ["web/"]}, {"command": "make lint", "paths": ["src/*_py"]}],
-        "selector": None,
-    }
-    world = make_world(tmp_path, sample_settings(config))
-    lead = world.lead()
-    lead.commit(web__app_js="a\n")
-    assert lead.cli("status")["local_proof"]["commands"] == ["npm test"]
-    lead.commit(src__a_py="a\n")
-    assert lead.cli("status")["local_proof"]["commands"] == ["npm test", "make lint"]
-
-
-def test_the_projects_selector_chooses_among_the_declared_commands(tmp_path: Path) -> None:
-    config = sample_config()
-    checks = [{"command": "npm test", "paths": ["web/"]}, {"command": "make lint"}]
-    selector = 'test "$SPLICE_ISSUE" = 7 && grep -q "^web/" && echo "npm test" || true'
-    config["localProof"] = {"checks": checks, "selector": selector}
-    settings = sample_settings(config)
-    root = str(tmp_path)
-    assert lifecycle.configured_commands(settings, root, ["web/a.js", "x"], "b" * 40, None, 7) == ["npm test"]
-    assert lifecycle.configured_commands(settings, root, ["src/a.py"], "b" * 40, None, 7) == []
-    assert lifecycle.configured_commands(settings, root, [], "b" * 40, None, 7) == []
-    config["localProof"]["selector"] = "echo 'rm -rf /'"
-    with pytest.raises(UnavailableError, match="undeclared commands: rm -rf /"):
-        lifecycle.configured_commands(sample_settings(config), root, ["web/a.js"], "b" * 40, None, 7)
-    config["localProof"]["selector"] = "exit 4"
-    with pytest.raises(UnavailableError, match="exited 4"):
-        lifecycle.configured_commands(sample_settings(config), root, ["web/a.js"], "b" * 40, None, 7)
+    assert lead.run("queue")["ok"]
 
 
 def test_a_repository_local_proof_policy_is_enforced_when_installed(world: World) -> None:
