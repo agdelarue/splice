@@ -18,4 +18,5 @@ delivery.
 
 Guides (not specs): [Installation](installation.md), [Process](process.md), [CI](ci.md),
 [Work Contract](work-contract.md), [Dependency Upkeep](dependencies.md), [Specs](specs.md),
-[Principles](principles.md).
+[Principles](principles.md),
+[Publishing SPLICE](publishing.md).

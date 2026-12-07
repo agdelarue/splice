@@ -266,6 +266,7 @@ in any fork you publish SPLICE from, `splice.py github-setup ruleset --apply` ad
 (no update or deletion of `v*` tags; creation stays allowed for previews and bless) and enables immutable releases,
 and doctor's `release-tags` check verifies both
 ([Protected release tags](docs/product-specs/factory/ci-and-releases.md#protected-release-tags)).
+Before SPLICE's repository goes public, follow [Publishing SPLICE](docs/publishing.md) once.
 
 ## License
 
