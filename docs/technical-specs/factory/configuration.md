@@ -365,3 +365,22 @@ WHERE execution profiles are configured, `doctor` SHALL fail its `tiers` check u
 Given execution profiles configuring only `low` and `medium`,
 When `splice.py doctor` runs,
 Then the `tiers` check fails: every `hitl-` contract is Tier high.
+
+## Declared test plan
+Status: implemented
+
+A repository declares its test plan whole: its suites and areas replace SPLICE's defaults rather than extending
+them, so it can rename or drop the default `checks` suite.
+
+### CONFIG-PLAN-1: Suites and areas replace the defaults
+
+WHEN SPLICE loads a configuration that declares `ci.suites` or `ci.areas`, it SHALL take that object whole instead
+of merging it into the defaults.
+
+#### Scenario: default suite dropped
+
+Given a configuration whose `ci.suites` declares only `check` and `specs`, and whose `ci.areas` declares only `docs`
+and `full`,
+When SPLICE loads the configuration,
+Then its suites are exactly `check` and `specs` and its areas exactly `docs` and `full`, while an object it merges,
+such as `labels`, keeps every default it does not override.

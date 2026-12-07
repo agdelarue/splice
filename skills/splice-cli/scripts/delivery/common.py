@@ -192,11 +192,17 @@ def repo_root(cwd: Path | None = None) -> Path:
     return Path(git("rev-parse", "--show-toplevel", cwd=cwd))
 
 
-def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+# Maps a repository declares whole: its test plan's suites and areas replace the defaults instead of extending them,
+# so a project can rename or drop the default `checks` suite.
+WHOLE = frozenset({("ci", "suites"), ("ci", "areas")})
+
+
+def _merge(base: dict[str, Any], override: dict[str, Any], path: tuple[str, ...] = ()) -> dict[str, Any]:
     merged = copy.deepcopy(base)
     for key, value in override.items():
-        if isinstance(value, dict) and isinstance(merged.get(key), dict):
-            merged[key] = _merge(merged[key], value)
+        here = (*path, key)
+        if isinstance(value, dict) and isinstance(merged.get(key), dict) and here not in WHOLE:
+            merged[key] = _merge(merged[key], value, here)
         else:
             merged[key] = copy.deepcopy(value)
     return merged

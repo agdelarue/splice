@@ -155,3 +155,16 @@ def test_the_own_diff_digest_is_the_raw_entries_then_the_binary_patch_without_re
     assert b"rename from" not in patch and b"LINE" not in patch and b"GIT binary patch" in patch
     expected = hashlib.sha256(b"raw\0" + b"\0".join(entries) + b"\0patch\0" + patch).hexdigest()
     assert repo.diff_digest(base, tip) == f"sha256:{expected}"
+
+
+@pytest.mark.spec("CONFIG-PLAN-1")
+def test_a_declared_test_plan_replaces_the_default_suites_and_areas_whole() -> None:
+    from delivery.common import merged_config
+
+    plan = {
+        "suites": {"check": {"jobs": ["check"], "stages": ["pr"]}, "specs": {"jobs": ["specs"], "stages": ["pr"]}},
+        "areas": {"docs": [], "full": ["*"]},
+    }
+    merged = merged_config({"ci": plan, "labels": {"queued": "in-ci"}})
+    assert set(merged["ci"]["suites"]) == {"check", "specs"} and set(merged["ci"]["areas"]) == {"docs", "full"}
+    assert merged["labels"]["queued"] == "in-ci" and merged["labels"]["ready"] == "agent-ready"
