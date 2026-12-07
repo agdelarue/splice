@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "spliceVersion": "0.23.1",
+  "defaultBranch": "main",
+  "branchPrefix": "agents/",
+  "issueBindingKey": "splice-issue",
+  "labels": {
+    "intake": "agent-intake",
+    "ready": "agent-ready",
+    "taken": "agent-taken",
+    "queued": "queued-for-ci",
+    "fullFailure": "ci-full-failure",
+    "runnerFailure": "ci-runner-failure",
+    "dependencies": "dependencies",
+    "security": "security",
+    "learningsDigest": "learnings-digest",
+    "learningsCollected": "learnings-collected"
+  },
+  "project": {
+    "owner": "agdelarue",
+    "number": 2,
+    "id": "PVT_kwHNmA3OAbv7_w",
+    "url": "https://github.com/users/agdelarue/projects/2",
+    "statusField": {
+      "id": "PVTSSF_lAHNmA3OAbv7_84bQabp",
+      "options": {
+        "Not ready": "1b84732f",
+        "Ready": "13abc157",
+        "Running": "22923f4b",
+        "Needs input": "b8d9f05e",
+        "Merging": "ab1e7662",
+        "Completed": "d593d164"
+      }
+    }
+  },
+  "delivery": {
+    "trustedAuthors": [
+      "agdelarue"
+    ],
+    "statusPrefix": "splice/delivery"
+  },
+  "executionProfiles": null,
+  "specs": {
+    "root": "docs",
+    "domain": "splice"
+  },
+  "research": "research",
+  "ci": {
+    "workflow": ".github/workflows/pr-merge.yml",
+    "fullWorkflow": ".github/workflows/preview-release.yml",
+    "workflowAliases": [],
+    "fullWorkflowAliases": [],
+    "runsOn": "ubuntu-latest",
+    "gateJob": "gate / CI gate",
+    "alwaysJobs": [
+      "scope"
+    ],
+    "suites": {
+      "check": {
+        "jobs": [
+          "check"
+        ],
+        "stages": [
+          "local",
+          "pr",
+          "full"
+        ],
+        "local": "make check"
+      },
+      "specs": {
+        "jobs": [
+          "specs"
+        ],
+        "stages": [
+          "pr",
+          "full"
+        ]
+      }
+    },
+    "fullRunIntervalHours": 4,
+    "areas": {
+      "docs": [],
+      "full": [
+        "*"
+      ]
+    },
+    "areaRules": [
+      {
+        "area": "full",
+        "paths": [
+          ".github/workflows/",
+          ".github/splice/"
+        ]
+      },
+      {
+        "area": "docs",
+        "paths": [
+          "research/"
+        ]
+      }
+    ]
+  }
+}

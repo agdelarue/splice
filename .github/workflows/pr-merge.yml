@@ -1,0 +1,89 @@
+name: PR Merge
+# PR runs record the immutable subject `#<head branch> · PR <number> · <head sha>/<base sha>`; exact-commit calls
+# from preview-release.yml are named after their commit.
+run-name: "${{ github.event_name == 'pull_request' && format('#{0} · PR {1} · {2}/{3}', github.event.pull_request.head.ref, github.event.pull_request.number, github.event.pull_request.head.sha, github.event.pull_request.base.sha) || format('Exact CI {0}', inputs.ref) }}"
+
+on:
+  pull_request:
+    branches: [main]
+    # Draft events allocate no CI jobs; ready_for_review starts the fast gate.
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_call:
+    inputs:
+      ref:
+        description: Exact default-branch commit to validate with every suite, full-only suites included
+        required: true
+        type: string
+      suites:
+        description: Optional comma-separated suite subset (a targeted run)
+        required: false
+        default: ""
+        type: string
+    outputs:
+      validated_commit:
+        description: Exact candidate whose applicable checks all succeeded
+        value: ${{ jobs.gate.outputs.candidate }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }}-${{ inputs.ref || github.ref }}"
+  cancel-in-progress: ${{ inputs.ref == '' }}
+
+# SPLICE's jobs (scope, specs, gate) call its reusable workflows at the tag this repository pins
+# (spliceVersion in .github/splice/config.json); an upgrade moves the pin and these tags together.
+jobs:
+  scope:
+    # Draft events allocate no CI jobs: scope and gate skip, so every dependent job skips too.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    uses: agdelarue/splice/.github/workflows/splice-scope.yml@v0.23.1
+    with:
+      runs-on: "ubuntu-latest"
+      ref: ${{ inputs.ref }}
+      suites: ${{ inputs.suites }}
+
+  # Your jobs. Each belongs to a suite of the test plan in .github/splice/config.json (ci.suites, here "check"): it
+  # needs scope, runs when scope selected its suite, checks out the exact commit, and is listed in the gate's needs
+  # (the gate refuses a configured job it does not depend on). A job running several suites sets a `verdicts` output,
+  # a JSON object suite -> pass/fail. scope's outputs also carry `areas`, `base` and `candidate`.
+  # Suite "check": SPLICE's own lint, tests and spec check, run from this PR's code (SPLICE's factory itself runs the
+  # pinned release; the PR's code is proven here).
+  check:
+    name: Check
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'check')
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          # The spec check compares against origin/main.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+      - name: Lint, test and check specs
+        run: |
+          git config --global user.email ci@example.com
+          git config --global user.name CI
+          make check
+
+  # Suite "specs": SPLICE's spec check of the complete diff. Selected when docs/ changes, and by every change outside
+  # a mapped area, spec-marked tests included.
+  specs:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'specs')
+    uses: agdelarue/splice/.github/workflows/splice-specs.yml@v0.23.1
+    with:
+      runs-on: "ubuntu-latest"
+      ref: ${{ inputs.ref }}
+      base: ${{ needs.scope.outputs.base }}
+
+  # GitHub names it `gate / CI gate` (ci.gateJob), the check the default-branch ruleset requires.
+  gate:
+    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    needs: [scope, check, specs]
+    uses: agdelarue/splice/.github/workflows/splice-gate.yml@v0.23.1
+    with:
+      runs-on: "ubuntu-latest"
+      needs: ${{ toJSON(needs) }}

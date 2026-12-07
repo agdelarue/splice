@@ -1,0 +1,28 @@
+name: Dependency Dashboard
+# Report-only: Renovate lists available updates, SPLICE's own releases included, in its Dependency Dashboard issue and
+# never opens a branch or PR. The Factory Assistant reads the dashboard at release planning and files one upgrade
+# issue per dependency group.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-dashboard
+  cancel-in-progress: false
+
+jobs:
+  dashboard:
+    # The job token can read the repository and edit the dashboard issue, never push a branch or open a PR, so a
+    # stray dashboard tick fails instead of creating work outside the CI lane.
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    uses: agdelarue/splice/.github/workflows/splice-dependency-dashboard.yml@v0.23.1
+    with:
+      runs-on: "ubuntu-latest"
