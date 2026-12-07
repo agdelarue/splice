@@ -261,6 +261,12 @@ Register the clone with `chat.pluginLocations` to try changes live. A release is
 bless it (`preview-release-bless.yml`). Tests also guard manifest validity, skill references, link integrity and
 freedom from any source-application traces.
 
+Repositories call SPLICE's reusable workflows at its `v*` tags, so those must never move. In SPLICE's repository, and
+in any fork you publish SPLICE from, `splice.py github-setup ruleset --apply` adds the `splice release tags` ruleset
+(no update or deletion of `v*` tags; creation stays allowed for previews and bless) and enables immutable releases,
+and doctor's `release-tags` check verifies both
+([Protected release tags](docs/product-specs/factory/ci-and-releases.md#protected-release-tags)).
+
 ## License
 
 [MIT](LICENSE)
