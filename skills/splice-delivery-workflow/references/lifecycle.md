@@ -21,7 +21,7 @@ The six lanes of the GitHub Project Status field are the lifecycle. PR existence
 | Not ready or Ready → Completed (grouping parent, every sub-issue closed as completed) | `close-parent --source TEXT` (closes it as completed; no acceptance checkpoint) | Assistant |
 
 No-transition commands: Assistant `validate` (writes nothing), `dispatch --assistant LINK` / `--lead LINK`, `amend`,
-`ack --source EXPLANATION`; Lead `proof --results FILE`, `report --body FILE`, `close --learnings FILE --report
+`ack --source EXPLANATION`, `learning-outcome --entry K --result reported|rejected --source LINK-OR-REASON`; Lead `proof --results FILE`, `report --body FILE`, `close --learnings FILE --report
 FILE` and `watch`; both `status`; queue step `promote`. `pause` in Merging records a request: the next queue step
 releases the PR to Running, then applies Needs input. Contracts change only in Not ready or Needs input.
 
@@ -55,7 +55,8 @@ cleanup sweep keeps a completed issue's worktree until its `close` or `ack` is r
 **Closure learnings** (`close --learnings FILE`): `{"entries": [{category, what, evidence, cost, fix, fix_owner}]}`,
 each a single line: what cost time or went wrong, its evidence (a command, file or link; no raw logs or secrets),
 measured cost or `unknown`, and a proposed fix with its owning source: a project skill, instruction, tool, test, config, workflow or code, or
-`SPLICE core` when only a change to SPLICE itself would fix it (never changed in this repository).
+exactly `splice` when only a change to SPLICE itself would fix it (never changed in this repository; `close`
+refuses SPLICE named any other way).
 An empty list means no learnings. A daily workflow gathers them into one `learnings-digest` issue for the Assistant.
 
 ## The Queue Step
@@ -132,7 +133,7 @@ allows only `status` and the identified retry.
 | `queue-active` | A queue entry, slot or PR run is still active |
 | `invalid-report` | The report body is empty, unreadable or malformed, or no Assistant destination was recorded |
 | `report-missing` | No report is owed in the current state |
-| `invalid-learnings` | The learnings body is malformed, or differs from learnings already recorded |
+| `invalid-learnings` | The learnings body is malformed, names SPLICE core other than as `fix_owner: splice`, or differs from learnings already recorded; or a `learning-outcome` names no SPLICE entry, an unknown result or an entry already settled otherwise |
 | `budget-reached` | Spend reached the Budget: `pause --budget` instead |
 | `budget-unavailable`, `invalid-budget` | The budget pause lacks readable spend or valid estimates; a budget extension is malformed, not above the spend, or answers no budget pause; or a Budget outside its Tier's range has no `--budget-reason` |
 

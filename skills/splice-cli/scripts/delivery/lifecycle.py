@@ -97,6 +97,7 @@ KINDS = frozenset(
         "ack",
         "learnings",
         "usage",
+        "learning-outcome",
     }
 )
 # Project fields a `usage` record mirrors, by usage field; each is looked up by name on the configured Project.
@@ -350,6 +351,12 @@ def _check_extension(data: dict[str, Any]) -> None:
         _require(data["actor"] == "lead" and data["from"] == data["to"] == COMPLETED and isinstance(record, dict))
         _require(set(record) == {"event", "entries"} and _strings(record["event"]))
         _require(closure.parse_entries({"entries": record["entries"]}) == record["entries"])
+    elif kind == "learning-outcome":
+        outcome = data["outcome"]
+        _require(data["actor"] == "assistant" and isinstance(outcome, dict))
+        _require(set(outcome) == {"learnings", "entry", "result", "source"} and _strings(outcome["learnings"]))
+        _require(isinstance(outcome["entry"], int) and not isinstance(outcome["entry"], bool) and outcome["entry"] > 0)
+        _require(outcome["result"] in closure.OUTCOMES and _strings(outcome["source"]))
     elif kind == "ack":
         ack = data["ack"]
         _require(data["actor"] == "assistant" and isinstance(ack, dict) and set(ack) == {"event", "source"})
@@ -2427,6 +2434,55 @@ def ack(ctx: Context, source: str | None) -> dict[str, Any]:
     return finish(ctx, "ack", data["operation"], changed, evidence=[holder[0].url])
 
 
+def splice_entries(observed: Observed) -> list[tuple[Record, int, dict[str, str]]]:
+    """The issue's SPLICE-owned learnings entries: (their learnings record, 1-based entry index there, the entry)."""
+    return [
+        (record, index, entry)
+        for record in observed.records
+        if record.kind == "learnings"
+        for index, entry in enumerate(record.data["learnings"]["entries"], 1)
+        if closure.splice_owned(entry)
+    ]
+
+
+def learning_outcome(ctx: Context, entry: int, result: str, source: str | None) -> dict[str, Any]:
+    """Record the human's outcome for a SPLICE-owned learnings entry of this issue: `reported` (the link to what they
+    reported to SPLICE) or `rejected` (their reason), so later digests stop listing it. `entry` counts the issue's
+    SPLICE-owned entries from 1, as the digest lists them. An identical retry returns the earlier record."""
+    assistant_checkout(ctx)
+    observed = observe(ctx.gh, ctx.issue)
+    if result not in closure.OUTCOMES:
+        raise RefusalError("invalid-learnings", f"The outcome is one of {', '.join(closure.OUTCOMES)}")
+    if not (source and source.strip()):
+        raise RefusalError("approval-missing", "Record the report link or the human's reason for rejecting it")
+    owned = splice_entries(observed)
+    if not 1 <= entry <= len(owned):
+        raise RefusalError("invalid-learnings", f"Issue #{ctx.issue} has {len(owned)} SPLICE-owned learnings entries")
+    record, index, _found = owned[entry - 1]
+    for earlier in observed.records:
+        if earlier.kind != "learning-outcome":
+            continue
+        outcome = earlier.data["outcome"]
+        if outcome["learnings"] == record.url and outcome["entry"] == index:
+            if (outcome["result"], outcome["source"]) == (result, source.strip()):
+                return finish(ctx, "learning-outcome", earlier.operation, False, evidence=[earlier.url])
+            raise RefusalError("invalid-learnings", f"That entry's outcome is already recorded: {earlier.url}")
+    lane = observed.issue.lane if observed.issue.lane in LANES else COMPLETED
+    data = _record(
+        ctx,
+        observed,
+        "learning-outcome",
+        observed.owner,
+        lane,
+        lane,
+        evidence=[record.url],
+        outcome={"learnings": record.url, "entry": index, "result": result, "source": source.strip()},
+    )
+    holder: list[Record] = []
+    changed = run_steps([record_step(ctx.gh, ctx.issue, data, holder)])
+    return finish(ctx, "learning-outcome", data["operation"], changed, evidence=[holder[0].url])
+
+
 def close_parent(ctx: Context, source: str | None) -> dict[str, Any]:
     """Move a grouping parent to Completed and close it as completed once it has sub-issues and every one is closed
     as completed; a retry finishes the remaining writes. Refusals write nothing."""
@@ -2540,6 +2596,9 @@ def close(ctx: Context, learnings_body: object, report_body: object) -> dict[str
         entries = closure.parse_entries(learnings_body)
     except ValueError as error:
         raise RefusalError("invalid-learnings", str(error)) from error
+    owners = closure.owner_problems(entries)
+    if owners:
+        raise RefusalError("invalid-learnings", "; ".join(owners))
     if not isinstance(report_body, dict) or set(report_body) != {"summary"} or not _strings(report_body["summary"]):
         raise RefusalError("invalid-report", 'The report body must be exactly {"summary": "<nonempty text>"}')
     assistant = observed.assistant_for(acceptance)

@@ -15,7 +15,7 @@ no person runs it by hand. It needs Python 3.11 or newer, `git` and an authentic
 | Command | Run by | Use |
 |---|---|---|
 | `lead --issue N <command>` | Delivery Lead | `status`, `start`, `proof`, `queue`, `pause`, `report`, `resume`, `complete`, `watch`, `close` |
-| `assistant --issue N <command>` | Factory Assistant | `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`, `close-parent` |
+| `assistant --issue N <command>` | Factory Assistant | `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`, `close-parent`, `learning-outcome` |
 | `status --issue N --role lead\|assistant` | Either role | Read-only lifecycle state and the role's allowed commands |
 | `ci <action>` | Reusable workflows | `scope`, `aggregate`, `full-candidate`, `preview-tag`, `bless-candidate`, `bless`, `full-failure`, `failure-ready` |
 | `clean [--apply] [--issue N]` | Hook, Factory Assistant | The [Cleanup sweep](cleanup-sweep.md) |
@@ -258,7 +258,7 @@ A lifecycle refusal carries one of these codes:
 | `queue-active` | A queue entry, slot or PR run is still active |
 | `invalid-report` | The report body is empty or malformed, or no Assistant destination was recorded |
 | `report-missing` | No report is owed |
-| `invalid-learnings` | The learnings body is malformed or differs from recorded learnings |
+| `invalid-learnings` | The learnings body is malformed, names SPLICE core other than as `fix_owner: splice`, or differs from recorded learnings; or a `learning-outcome` names no SPLICE entry, an unknown result or an entry already settled otherwise |
 | `budget-reached` | Spend reached the effective Budget |
 | `budget-unavailable`, `invalid-budget` | A budget pause without readable spend or valid estimates; a malformed or too-low extension; a Budget outside its Tier's range without `--budget-reason` |
 

@@ -19,7 +19,8 @@ from urllib.parse import quote
 
 from delivery.common import Gh, load_config, repository
 from delivery.github import Comment, Settings
-from delivery.learnings import CATEGORIES, digest_labels
+from delivery.learnings import CATEGORIES, digest_labels, splice_owned
+from delivery.lifecycle import MARKER as MARKER_PREFIX
 from delivery.lifecycle import read_records
 
 TITLE = "Learnings digest"
@@ -139,12 +140,64 @@ def recorded(source: Source, number: int, trusted: frozenset[str]) -> list[list[
     return found or None
 
 
+# A SPLICE-owned entry: its issue, its number among the issue's SPLICE entries, the entry, and the recorded outcome
+# (`reported`/`rejected` with its source) or None while not yet reported.
+SpliceItem = tuple[int, int, dict[str, str], dict[str, Any] | None]
+
+
+def splice_items(source: Source, trusted: frozenset[str]) -> dict[int, list[SpliceItem]]:
+    """Every issue's SPLICE-owned learnings entries with their outcomes, from one read of the repository's comments."""
+    by_issue: dict[int, list[Comment]] = {}
+    for number, comment in source.repository_comments(None):
+        if comment.body.startswith(MARKER_PREFIX):
+            by_issue.setdefault(number, []).append(comment)
+    found: dict[int, list[SpliceItem]] = {}
+    for number, comments in by_issue.items():
+        records, _malformed = read_records(comments, number, trusted)
+        outcomes = {
+            (record.data["outcome"]["learnings"], record.data["outcome"]["entry"]): record.data["outcome"]
+            for record in records
+            if record.kind == "learning-outcome"
+        }
+        owned = [
+            (record.url, index, entry)
+            for record in records
+            if record.kind == "learnings"
+            for index, entry in enumerate(record.data["learnings"]["entries"], 1)
+            if splice_owned(entry)
+        ]
+        if owned:
+            found[number] = [
+                (number, position, entry, outcomes.get((url, index)))
+                for position, (url, index, entry) in enumerate(owned, 1)
+            ]
+    return found
+
+
 def inert(text: str) -> str:
     """One line of Markdown that cannot open HTML, hide markers or mention anyone."""
     return html.escape(" ".join(text.split()), quote=False).replace("@", "&#64;")
 
 
-def render(repo: str, included: list[int], records: dict[int, list[list[dict[str, str]]] | None]) -> str:
+def _splice_line(item: SpliceItem, carried: bool) -> str:
+    number, position, entry, outcome = item
+    if outcome is None:
+        status = "**Not yet reported**" + (" (from an earlier digest)" if carried else "")
+    else:
+        status = f"{outcome['result'].capitalize()}: {inert(outcome['source'])}"
+    return (
+        f"- #{number} SPLICE entry {position} ({entry['category']}): {inert(entry['what'])} "
+        f"Evidence: {inert(entry['evidence'])}. Cost: {inert(entry['cost'])}. Fix: {inert(entry['fix'])}. {status}."
+    )
+
+
+def render(
+    repo: str,
+    included: list[int],
+    records: dict[int, list[list[dict[str, str]]] | None],
+    splice: dict[int, list[SpliceItem]] | None = None,
+) -> str:
+    splice = splice or {}
     grouped: dict[str, list[str]] = {category: [] for category in CATEGORIES}
     empty: list[int] = []
     missing: list[int] = []
@@ -157,12 +210,22 @@ def render(repo: str, included: list[int], records: dict[int, list[list[dict[str
         if not entries:
             empty.append(number)
         for entry in entries:
+            if splice_owned(entry):
+                continue
             grouped[entry["category"]].append(
                 f"- #{number}: {inert(entry['what'])} Evidence: {inert(entry['evidence'])}. "
                 f"Cost: {inert(entry['cost'])}. Fix: {inert(entry['fix'])}. "
                 f"Owning source: {inert(entry['fix_owner'])}."
             )
     count = sum(len(lines) for lines in grouped.values())
+    core = [_splice_line(item, False) for number in included for item in splice.get(number, [])]
+    core += [
+        _splice_line(item, True)
+        for number in sorted(set(splice) - set(included))
+        for item in splice[number]
+        if item[3] is None
+    ]
+    pending = sum(1 for number in splice for item in splice[number] if item[3] is None)
     workflow = f"https://github.com/{repo}/actions/workflows/learnings-digest.yml"
     sections = [
         f"<!-- splice-learnings-digest:v1 issues={','.join(map(str, included))} -->",
@@ -170,8 +233,17 @@ def render(repo: str, included: list[int], records: dict[int, list[list[dict[str
         f"[Learnings Digest]({workflow}) workflow without synthesis. A notification, not a contract: no lane, "
         "approval or dispatch. The Factory Assistant triages it with the human and closes it once triage is decided. "
         "The workflow rewrites this body when it adds issues; comment instead of editing it.",
-        f"Entries: {count}. Recorded no learnings: {len(empty)}. Not captured: {len(missing)}.",
+        f"Entries: {count}. "
+        + (f"SPLICE core: {len(core)} ({pending} not yet reported). " if core else "")
+        + f"Recorded no learnings: {len(empty)}. Not captured: {len(missing)}.",
     ]
+    if core:
+        sections.append(
+            "## SPLICE core\n\nFixes owned by SPLICE itself (`fix_owner: splice`). Each stays listed in later digests "
+            "until you report it to SPLICE (an `afk-research` contract there) or reject it, and the Factory Assistant "
+            "records that outcome (`splice.py assistant --issue N learning-outcome --entry K "
+            "--result reported|rejected --source LINK-OR-REASON`).\n\n" + "\n".join(core)
+        )
     sections += [f"## {category}\n\n" + "\n".join(lines) for category, lines in grouped.items() if lines]
     if empty:
         sections.append("## Recorded no learnings\n\n" + "\n".join(f"- #{number}" for number in empty))
@@ -197,7 +269,8 @@ def digest(source: Source, settings: Digest, *, dry_run: bool = False) -> dict[s
             raise DigestError(f"Open digest #{existing['number']} lost its issues marker; nothing is rewritten")
         previous = [int(value) for value in match[1].split(",") if value]
     included = sorted(set(previous) | set(selected))
-    body = render(source.repo, included, {number: recorded(source, number, settings.trusted) for number in included})
+    records = {number: recorded(source, number, settings.trusted) for number in included}
+    body = render(source.repo, included, records, splice_items(source, settings.trusted))
     if len(body) > BODY_LIMIT:
         raise DigestError(f"The digest body would exceed {BODY_LIMIT} characters; triage and close the open digest")
     result: dict[str, Any] = {"selected": selected, "digest": None if existing is None else existing["html_url"]}
