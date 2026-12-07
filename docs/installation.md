@@ -15,10 +15,14 @@ repository gets no SPLICE code; the SPLICE Factory Assistant sets it up with you
 |---|---|
 | `.github/splice/config.json` | Your settings, and `spliceVersion`: the one SPLICE version the repository pins |
 | Thin workflows | `pr-merge.yml`, `preview-release*.yml`, `learnings-digest.yml`, `dependency-dashboard.yml`: their SPLICE jobs call SPLICE's reusable workflows at the pinned tag (`agdelarue/splice/.github/workflows/splice-*.yml@v<pin>`), which run the same `splice.py`; your own CI jobs sit beside them |
-| Seeded files | The contract form, PR template, `copilot/settings.json`, the spec and research indexes, the dependency dashboard settings |
+| SPLICE core files | The contract form `.github/ISSUE_TEMPLATE/contract.yml` and the SPLICE block in `.github/copilot-instructions.md`: written by `install` and replaced by every upgrade |
+| Seeded files | PR template, `copilot/settings.json`, the spec and research indexes, the dependency dashboard settings |
 
-**SPLICE core** is the plugin, its reusable workflows and the SPLICE block in `.github/copilot-instructions.md`; it
-changes only with a SPLICE upgrade. Everything in the repository is your **project layer**: its config, workflows,
+**SPLICE core** is the plugin, its reusable workflows, the contract form and the SPLICE block in
+`.github/copilot-instructions.md`; it changes only with a SPLICE upgrade. The lifecycle commands depend on the
+contract form's exact format, so `doctor` (`contract-form`) flags a missing or locally edited form and `install`
+restores it. Project-specific rules for issues, such as what must never be posted, belong in your own instructions,
+not in the form. Everything in the repository is your **project layer**: its config, workflows,
 forms, skills, instructions, tools and tests. That is where the factory's learnings land.
 
 **One pin, run as pinned.** Every `splice.py` command runs the release the checkout pins. When your plugin is newer,
@@ -153,7 +157,7 @@ yourself with `--target <repo>`; each previews until you add `--apply`.
 | Project | `github-setup project` | `--number N` to reuse a Project, `--new` to force one. Also creates the usage fields. |
 | Ruleset | `github-setup ruleset` | Private repositories need a plan that supports rulesets. |
 | Alerts | `github-setup alerts` | |
-| Doctor | `doctor` | Writes only this clone's hook. `version-pin` fails when your plugin is older than the pin and notes a pending upgrade when it is newer; `workflow-tags` checks every SPLICE workflow tag equals the pin; `workflow-runners` checks every SPLICE call passes the configured runner (`ci.runsOn`); `tiers` checks configured execution-profile tiers include `high`; `legacy-kit` flags SPLICE code an earlier version copied in; `cleanup` checks the optional project cleanup command exists; `test-plan` checks the test plan (`splice.py plan --propose` drafts one from existing workflows); `contract-form`, `specs`, `pr-workflow` and `preview-release-workflow` check the seeded pieces. |
+| Doctor | `doctor` | Writes only this clone's hook. `version-pin` fails when your plugin is older than the pin and notes a pending upgrade when it is newer; `workflow-tags` checks every SPLICE workflow tag equals the pin; `workflow-runners` checks every SPLICE call passes the configured runner (`ci.runsOn`); `tiers` checks configured execution-profile tiers include `high`; `legacy-kit` flags SPLICE code an earlier version copied in; `cleanup` checks the optional project cleanup command exists; `test-plan` checks the test plan (`splice.py plan --propose` drafts one from existing workflows); `contract-form` checks the contract form equals the pinned release's (missing or edited fails); `specs`, `pr-workflow` and `preview-release-workflow` check the seeded pieces. |
 
 The lifecycle commands act with your `gh` login; setup adds it to `delivery.trustedAuthors`. The SPLICE Factory
 Assistant uses the native session tools (`create_session`, `send_message`, `list_sessions`, `get_session_context`,
@@ -172,7 +176,7 @@ Assistant uses the native session tools (`create_session`, `send_message`, `list
   workflows/learnings-digest.yml      # daily digest of closure learnings
   workflows/dependency-dashboard.yml  # daily report-only dashboard of upgrades, SPLICE included
   renovate.json                       # dashboard settings; tracks the SPLICE pin
-  ISSUE_TEMPLATE/contract.yml         # the contract form
+  ISSUE_TEMPLATE/contract.yml         # SPLICE core: the contract form, replaced by every upgrade
   pull_request_template.md
   copilot/settings.json               # recommends the SPLICE plugin to collaborators
   copilot-instructions.md             # the SPLICE block only; the rest is yours
@@ -181,7 +185,7 @@ docs/README.md, docs/product-specs/README.md, docs/technical-specs/README.md
 research/README.md                    # seeded when absent: the research folder rules
 ```
 
-Every file is written once and then belongs to your project layer: upgrades move the pin and the SPLICE workflow
-tags and refresh the managed SPLICE block in `.github/copilot-instructions.md`, and the release notes say when a
-file needs a change. SPLICE's reusable workflows run from the SPLICE
+Every other file is written once and then belongs to your project layer: upgrades move the pin and the SPLICE
+workflow tags, replace the contract form and refresh the managed SPLICE block in `.github/copilot-instructions.md`,
+and the release notes say when a file needs a change. SPLICE's reusable workflows run from the SPLICE
 repository, so it must be readable by your repository's GitHub Actions (SPLICE is public).

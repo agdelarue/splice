@@ -108,7 +108,8 @@ Anything needing a new decision becomes a `hitl-decide` first. Approval under a 
 
 Contracts approved in the old work form (`work.yml`) keep moving (`status`, `proof`, `queue`, `shelve`,
 `complete`), but `validate`, `approve` and `amend` refuse that form, naming the contract form; `doctor` flags a
-missing contract form (`contract-form`). After upgrading, the Assistant rewrites every open contract into the new
+missing or edited contract form (`contract-form`), a SPLICE core file that `install` writes and every upgrade
+replaces. After upgrading, the Assistant rewrites every open contract into the new
 form through a normal amendment; completed contracts are never changed.
 
 | Old Spec relation or Outcome | New Kind |

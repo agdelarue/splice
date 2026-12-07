@@ -638,17 +638,24 @@ def test_upgrade_seeds_the_contract_form_and_flags_the_superseded_work_form(
     assert doctor_checks(repo, capsys, monkeypatch)["contract-form"]["ok"] is True
 
 
-def test_doctor_flags_a_contract_form_without_the_kind(
+def test_the_contract_form_is_splice_core_restored_by_install_and_checked_by_doctor(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The lifecycle CLIs depend on the form's format: install writes it, every upgrade replaces a local edit, and
+    doctor flags an edited or missing form."""
+    run(repo, capsys, "--apply")
     form = repo / install.CONTRACT_FORM
-    form.parent.mkdir(parents=True)
-    form.write_text((TEMPLATE / install.CONTRACT_FORM).read_text().replace("id: kind", "id: style"))
-    records = run(repo, capsys, "--apply")
-    kept = next(r for r in records if r.get("path") == str(install.CONTRACT_FORM))
-    assert kept["action"] == "keep" and "kind" in kept["note"]
-    checks = doctor_checks(repo, capsys, monkeypatch)
-    assert checks["contract-form"]["ok"] is False and "kind" in str(checks["contract-form"]["detail"])
+    core = (TEMPLATE / install.CONTRACT_FORM).read_text()
+    assert form.read_text() == core and doctor_checks(repo, capsys, monkeypatch)["contract-form"]["ok"] is True
+    form.write_text(core + "      # Never paste raw reports.\n")
+    edited = doctor_checks(repo, capsys, monkeypatch)["contract-form"]
+    assert edited["ok"] is False and "differs from SPLICE" in str(edited["detail"])
+    restored = next(r for r in run(repo, capsys, "--apply") if r.get("path") == str(install.CONTRACT_FORM))
+    assert restored["kind"] == "core" and restored["action"] == "update" and "SPLICE core" in restored["note"]
+    assert form.read_text() == core
+    form.unlink()
+    missing = doctor_checks(repo, capsys, monkeypatch)["contract-form"]
+    assert missing["ok"] is False and "is missing" in str(missing["detail"])
 
 
 def test_research_off_seeds_no_research_readme(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

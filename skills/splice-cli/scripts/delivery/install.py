@@ -102,6 +102,9 @@ PR_MERGE = WORKFLOWS / "pr-merge.yml"
 PREVIEW_RELEASE = WORKFLOWS / "preview-release.yml"
 CONTRACT_FORM = Path(".github/ISSUE_TEMPLATE/contract.yml")
 UPKEEP = (WORKFLOWS / "dependency-dashboard.yml", Path(".github/renovate.json"))
+# SPLICE core files in the repository: the lifecycle CLIs depend on their exact format, so install and every upgrade
+# write them as this version's, and doctor flags any local edit. Project rules belong in the project's instructions.
+CORE = (CONTRACT_FORM,)
 # Seeded files are written only when absent and are then the repository's; an upgrade only moves the SPLICE pin and
 # the tags its workflows call SPLICE at.
 SEEDED = (
@@ -113,7 +116,6 @@ SEEDED = (
     WORKFLOWS / "dependency-dashboard.yml",
     Path(".github/renovate.json"),
     WORKFLOWS / "learnings-digest.yml",
-    CONTRACT_FORM,
     Path(".github/pull_request_template.md"),
     Path(".github/copilot/settings.json"),
     *SPEC_INDEXES,
@@ -146,7 +148,6 @@ DEFAULT_LABELS = {
 # The delivery engine validates the PR CI run name, and the preview release calls the PR merge workflow with `suites`.
 CI_RUN_NAME = "format('#{0} · PR {1} · {2}/{3}'"
 GATE_NAME = "CI gate"
-FORM_FIELDS = ("goal", "kind", "boundaries", "criteria", "references", "tier_budget")
 
 
 def splice_calls(text: str, repository: str) -> list[tuple[str, str]]:
@@ -197,10 +198,22 @@ def full_problems(text: str) -> list[str]:
     return problems
 
 
-def form_problems(text: str) -> list[str]:
-    """What an existing contract form lacks for this SPLICE version; empty when it is compatible."""
-    missing = [field for field in FORM_FIELDS if not re.search(rf"(?m)^\s+id:\s*{field}\s*$", text)]
-    return [f"the fields {', '.join(missing)}"] if missing else []
+def core_content(path: Path) -> str:
+    """This SPLICE version's content of a core file."""
+    return (TEMPLATE / path).read_text(encoding="utf-8")
+
+
+def core_status(root: Path, path: Path) -> tuple[bool, str]:
+    """A core file equals this SPLICE version's: missing or locally edited fails, naming the fix."""
+    current = root / path
+    if not current.is_file():
+        return False, f"{path} is missing: run splice.py install --apply to restore SPLICE core"
+    if read(current) != core_content(path):
+        return False, (
+            f"{path} differs from SPLICE {splice_common.plugin_version()}'s (a local edit, or not yet upgraded): "
+            "run splice.py install --apply to restore it; keep project-specific rules in your own instructions"
+        )
+    return True, f"SPLICE {splice_common.plugin_version()} core"
 
 
 def legacy_paths(root: Path) -> list[str]:
@@ -458,11 +471,6 @@ def plan_files(target: Path, values: dict[str, str], *, profiles: dict[str, Any]
                 f"runs {LEGACY_SCRIPTS}, which this upgrade removes: replace those steps with the template's calls of "
                 "SPLICE's reusable workflows, in this same change"
             )
-        if state == "keep" and path == CONTRACT_FORM and form_problems(text):
-            notes.append(
-                f"existing contract.yml lacks {'; '.join(form_problems(text))}, so contracts from it fail "
-                "validation: copy them from the template"
-            )
         if state == "keep" and path == SPEC_INDEXES[0] and not spec_index(text):
             notes.append(
                 f"{shown} is not a spec index yet: the spec check skips index coverage until you convert it "
@@ -471,6 +479,16 @@ def plan_files(target: Path, values: dict[str, str], *, profiles: dict[str, Any]
             )
         if notes:
             action["note"] = "; ".join(notes)
+        actions.append(action)
+    for path in CORE:
+        content = core_content(path)
+        current_text = read(target / path)
+        state = "unchanged" if current_text == content else ("update" if (target / path).exists() else "create")
+        action = {"path": str(path), "kind": "core", "action": state, "content": content}
+        if state == "update":
+            action["note"] = (
+                f"SPLICE core: replaced with SPLICE {version}'s; keep project-specific rules in your own instructions"
+            )
         actions.append(action)
     seeded = {str(action["path"]) for action in actions}
     for path in workflow_files(target):
@@ -800,9 +818,7 @@ def doctor(target: Path) -> int:
     if "/.github/workflows/splice-specs.yml@" not in read(ci):
         gaps.append(f"the Spec check job in {ci.relative_to(root)}")
     checks.append(("specs", not gaps, "indexes and Spec check present" if not gaps else f"missing {', '.join(gaps)}"))
-    form = root / CONTRACT_FORM
-    problems = form_problems(read(form)) if form.is_file() else ["the whole form"]
-    checks.append(("contract-form", not problems, "compatible" if not problems else f"lacks {'; '.join(problems)}"))
+    checks.append(("contract-form", *core_status(root, CONTRACT_FORM)))
     block = BLOCK_BEGIN in read(root / INSTRUCTIONS)
     checks.append(("instructions", block, "managed block present" if block else "block missing"))
     project = config.get("project")

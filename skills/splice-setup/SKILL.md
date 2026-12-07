@@ -26,7 +26,8 @@ SPLICE's code lives only in the plugin: nothing of it is copied into the reposit
 |---|---|---|
 | config | `.github/splice/config.json`, holding `spliceVersion`, the one SPLICE version it pins | Seeded once, then yours; `install` moves only the pin. |
 | thin workflows | `workflows/pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-bless.yml`, `learnings-digest.yml`, `dependency-dashboard.yml` | Seeded once, then yours. Their SPLICE jobs call `agdelarue/splice/.github/workflows/splice-*.yml@v<pin>`; your jobs sit beside them. `install` moves only the tags. |
-| seeded | `renovate.json`, `ISSUE_TEMPLATE/contract.yml`, `pull_request_template.md`, `copilot/settings.json`, the spec indexes `docs/README.md`, `docs/product-specs/README.md`, `docs/technical-specs/README.md`, and `research/README.md` | Created only when absent; existing files are kept. |
+| core | `ISSUE_TEMPLATE/contract.yml`, the contract form the lifecycle commands parse | Written by `install` and replaced by every upgrade; `doctor` (`contract-form`) flags a missing or edited form. Project-specific issue rules go in the project's own instructions, never in the form. |
+| seeded | `renovate.json`, `pull_request_template.md`, `copilot/settings.json`, the spec indexes `docs/README.md`, `docs/product-specs/README.md`, `docs/technical-specs/README.md`, and `research/README.md` | Created only when absent; existing files are kept. |
 | block | `.github/copilot-instructions.md` | Only the `splice:begin`/`end` block is inserted or replaced. |
 
 Every SPLICE command runs the release the checkout pins (fetched once when the plugin is newer) and refuses when the
@@ -119,7 +120,8 @@ branches are removed without agent action. Each run re-checks the path, so it fo
 | `cleanup` | A project cleanup command is named (`cleanup.command`) but its program is missing; the command is optional. |
 | `test-plan` | The test plan is missing (`ci.suites`), invalid or incomplete: no suite runs locally, a gate job belongs to no suite, a suite lacks a stage or a local suite a command, or a `narrow` command is missing. |
 | `tiers` | `executionProfiles.tiers` is set without `high`, the Tier of every `hitl-` contract. |
-| `contract-form`, `specs`, `instructions`, `dependency-upkeep` | A seeded piece is missing or incompatible. |
+| `contract-form` | The contract form is missing or differs from the pinned release's (a local edit): `install --apply` restores it. |
+| `specs`, `instructions`, `dependency-upkeep` | A seeded piece is missing or incompatible. |
 | `project`, `labels`, `trusted-authors`, `gh-auth`, `git-hook` | GitHub or this clone is not ready. |
 
 The SPLICE Factory Assistant runs `doctor` silently at the start of every chat: it says nothing when every check
@@ -142,8 +144,9 @@ and everyone else updates their plugin. The preview also flags:
   Replace those steps with the template's calls of SPLICE's reusable workflows in the same PR, set `ci.gateJob` to
   `gate / CI gate`, then rerun `github-setup ruleset --apply` so the ruleset requires the new check name.
 - `config.json` without `delivery.trustedAuthors`, the `specs` suite or `executionProfiles`.
-- No contract form (`ISSUE_TEMPLATE/contract.yml`): copy it from the template; `validate`, `approve` and `amend`
-  refuse the old work form (`work.yml`). Contracts already approved in the old form keep moving; the Factory
+- No contract form, or an edited one (`ISSUE_TEMPLATE/contract.yml`): `install` writes SPLICE's; move any project
+  rule it held into the project's own instructions. `validate`, `approve` and `amend` refuse the old work form
+  (`work.yml`). Contracts already approved in the old form keep moving; the Factory
   Assistant rewrites every open contract into the new form through a normal amendment.
 - An existing `docs/README.md` that is not a spec index is kept; the spec check skips index coverage until it is
   converted (`type: index`, the root domain, one line per tree index) when the repository adopts specs.
