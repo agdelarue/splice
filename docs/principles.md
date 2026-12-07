@@ -114,7 +114,7 @@ the repository, issues or PRs.
 ## 10. Prefer the smallest sufficient change
 
 Remove obsolete paths before adding flags, aliases or recovery heuristics. Larger architecture needs an outcome
-the user values. Approval covers the option presented; material growth returns to framing.
+the user values. Approval covers the option presented; material growth goes back to the human as a new decision.
 
 ## 11. The process improves itself
 

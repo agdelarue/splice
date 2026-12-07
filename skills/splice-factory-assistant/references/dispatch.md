@@ -73,8 +73,13 @@ dispatches: each dispatch still needs the human's explicit go ([Confirmation](#c
 
 ## Kinds
 
-Load the `splice-spec-authoring` skill before writing a contract that touches specified behavior, and pick the Kind
-from the work ([Kinds](../../splice-github-issues/SKILL.md#kinds)), never from prose:
+At intake, classify each request first: a **decision** (something about what the product should do is still
+undecided), a **defect** (it does not do what was already decided) or a **new outcome** (something the human wants
+that is already decided in their request or an accepted source). The class picks the Kind: a decision is a
+`hitl-decide`, a defect an `afk-fix`, a new outcome an `afk-spec` (then `afk-deliver`), or an `afk-deliver` when it
+touches no specified behavior; missing evidence first is an `afk-research`. Load the `splice-spec-authoring` skill
+before writing a contract that touches specified behavior, and pick the Kind from the work
+([Kinds](../../splice-github-issues/SKILL.md#kinds)), never from prose:
 
 | The work | Kind |
 |---|---|

@@ -75,8 +75,9 @@ removes its card; a card left behind shows as the `undelivered-card` discrepancy
 
 ## 1. Intake (Factory Assistant)
 
-1. Frame the request (`splice-problem-framing`): is it a decision, a defect or a new outcome? What does the user
-   experience? What is the smallest sufficient change?
+1. Classify the request: a decision (something still undecided), a defect (the product does not do what was
+   decided) or a new outcome (already decided by your request or an accepted source). The class picks the Kind.
+   What does the user experience? What is the smallest sufficient change?
 2. Search for an existing issue with the same outcome. Rework stays on its issue.
 3. Write the [contract](work-contract.md): what and why, never how, with its Kind. A behavior change goes
    `afk-spec` (the spec is written from the accepted source its References cite: your request, an approved PRD, an

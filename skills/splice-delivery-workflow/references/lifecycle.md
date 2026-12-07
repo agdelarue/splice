@@ -201,6 +201,9 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
 
 ## Pausing And Escalation
 
+- Every pause report and every question for the human states the decision in the user's terms (what they would
+  notice, not the mechanism), the real options, each with your view and a reason, and your recommendation, with no
+  internal jargon. If one option is indefensible there is no decision: it is a defect to fix within the contract.
 - Toward the Assistant (what your mode allows): `pause --reason TEXT --next-actor ASSISTANT_LINK`, send the
   Assistant your question with context, options, your recommendation and your chat link, record it with
   `report --body FILE`, follow the `INPUT #N` rename and end your turn. Never block your chat on a question: the
