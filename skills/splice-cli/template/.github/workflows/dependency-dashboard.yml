@@ -26,3 +26,9 @@ jobs:
     uses: {{PLUGIN_REPOSITORY}}/.github/workflows/splice-dependency-dashboard.yml@v{{SPLICE_VERSION}}
     with:
       runs-on: {{RUNS_ON}}
+    # Optional: Renovate runs with your GitHub App (its ID and private key, from which the job mints an installation
+    # token) or a stored token instead of the job token. Unset secrets pass nothing.
+    secrets:
+      renovate_app_id: ${{ secrets.SPLICE_RENOVATE_APP_ID }}
+      renovate_app_private_key: ${{ secrets.SPLICE_RENOVATE_APP_PRIVATE_KEY }}
+      renovate_token: ${{ secrets.SPLICE_RENOVATE_TOKEN }}

@@ -805,6 +805,31 @@ def next_version(tags: list[dict[str, Any]]) -> tuple[int, int, int]:
     return bump_version(newest["version"], match[1] if match else "minor")
 
 
+def newest_release(tags: list[dict[str, Any]]) -> tuple[int, int, int] | None:
+    releases = [tag["version"] for tag in tags if tag["preview"] is None]
+    return max(releases) if releases else None
+
+
+def release_target(github: Gh, ci: CiConfig, sha: str, tags: list[dict[str, Any]]) -> tuple[int, int, int]:
+    """The release version a commit's previews become. With `ci.versionFiles`, the version those files declare at the
+    commit (all agreeing, newer than the newest release); otherwise the version after the newest release."""
+    if not ci.version_files:
+        return next_version(tags)
+    declared = {str(declared_version(github, sha, path, key)) for path, key in ci.version_files}
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", next(iter(declared))) if len(declared) == 1 else None
+    if match is None:
+        files = ", ".join(f"{path} {key}" for path, key in ci.version_files)
+        raise BlockedError(f"{files} do not declare one X.Y.Z version at {sha}: {sorted(declared)}")
+    version = (int(match[1]), int(match[2]), int(match[3]))
+    newest = newest_release(tags)
+    if newest is not None and version <= newest:
+        raise BlockedError(
+            f"{sha} declares {version_name(version)}, not newer than the release {version_name(newest)}: bump the "
+            "version in a PR to preview a new release"
+        )
+    return version
+
+
 def latest_preview(tags: list[dict[str, Any]]) -> dict[str, Any] | None:
     previews = [tag for tag in tags if tag["preview"] is not None]
     return max(previews, key=lambda tag: (tag["version"], tag["preview"])) if previews else None
@@ -887,7 +912,11 @@ def preview_tag(github: Gh, ci: CiConfig, sha: str, validated: str, run_id: int,
     existing = [tag for tag in tags if tag["preview"] is not None and tag["commit"] == sha]
     if existing:
         return {"state": "exists", "tag": existing[0]["name"], "commit": sha}
-    version = next_version(tags)
+    try:
+        version = release_target(github, ci, sha, tags)
+    except BlockedError as error:
+        # A green full run of a commit that declares no new release version tags nothing; it is not a failure.
+        return {"state": "skipped", "reason": str(error), "commit": sha}
     number = 1 + max(
         (tag["preview"] for tag in tags if tag["preview"] is not None and tag["version"] == version), default=0
     )
@@ -920,7 +949,11 @@ def bless_subject(github: Gh, ci: CiConfig, preview: str, tags: list[dict[str, A
     released = [item for item in tags if item["name"] == version]
     if released and released[0]["commit"] != sha:
         raise BlockedError(f"{version} already exists at another commit")
-    if not released and tag["version"] != next_version(tags):
+    newest = newest_release(tags)
+    if ci.version_files:
+        if not released and newest is not None and tag["version"] <= newest:
+            raise BlockedError(f"{preview} is not newer than the release {version_name(newest)}")
+    elif not released and tag["version"] != next_version(tags):
         raise BlockedError(f"{preview} is not a preview of the next version {version_name(next_version(tags))}")
     problems = version_problems(github, ci, sha, version)
     if problems:
@@ -1477,7 +1510,7 @@ def main(argv: list[str] | None = None) -> int:
                     annotate("warning", "Full CI cancelled; nothing tested", result["reason"])
         elif args.action == "preview-tag":
             result = preview_tag(Gh(repository()), ci, args.ref, args.validated_ref, args.run, args.attempt)
-            _output({"tag": result["tag"]})
+            _output({"tag": result.get("tag", "")})
         elif args.action == "bless-candidate":
             result = bless_candidate(Gh(repository()), ci, args.tag)
             _output(result)

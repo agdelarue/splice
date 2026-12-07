@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_ci import HEAD, REPO, bless_gh, config, preview
+from test_ci import HEAD, OLD, REPO, bless_gh, config, preview
 
 from conftest import ROOT
 from delivery import install, plan, wiring
@@ -193,3 +193,89 @@ def test_splice_own_source_is_exempt_from_the_pin_and_no_other_checkout_is(tmp_p
         common.load_config(source, required=True)
     (source / "plugin.json").write_text(json.dumps({"version": running}))
     assert common.load_config(source, required=True)["spliceVersion"] == "0.0.1"
+
+
+def declared(sha: str, version: str, tags: list[dict[str, Any]]) -> Any:
+    gh = bless_gh(tags)
+    gh.routes[f"repos/{REPO}/contents/plugin.json?ref={sha}"] = contents({"version": version})
+    gh.routes[f"repos/{REPO}/contents/.github/plugin/marketplace.json?ref={sha}"] = contents(
+        {"plugins": [{"version": version}]}
+    )
+    return gh
+
+
+@pytest.mark.spec("CI-VERSION-2")
+def test_previews_take_the_declared_version_or_tag_nothing() -> None:
+    from test_ci import release
+
+    from delivery.ci import release_target, version_tags
+
+    def target(version: str, ci: CiConfig | None = None, plugin: str | None = None) -> tuple[int, int, int]:
+        gh = declared(HEAD, version, [release("v0.25.0", OLD)])
+        if plugin is not None:
+            gh.routes[f"repos/{REPO}/contents/plugin.json?ref={HEAD}"] = contents({"version": plugin})
+        return release_target(gh, ci or config(versionFiles=VERSION_FILES), HEAD, version_tags(gh))
+
+    assert target("1.0.0") == (1, 0, 0)
+    for version, reason in (("0.25.0", "not newer than the release v0.25.0"), ("1.0", "do not declare one X.Y.Z")):
+        with pytest.raises(BlockedError, match=reason):
+            target(version)
+    with pytest.raises(BlockedError, match="do not declare one"):
+        target("0.25.0", plugin="0.26.0")
+    assert target("9.9.9", config()) == (0, 26, 0)
+
+
+@pytest.mark.spec("CI-VERSION-2")
+def test_a_green_full_run_without_a_version_bump_tags_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    from test_ci import release
+
+    from delivery import ci as ci_module
+
+    tags = [release("v0.25.0", OLD)]
+    gh = declared(HEAD, "0.25.0", tags)
+    monkeypatch.setattr(ci_module, "full_validation_jobs", lambda *_args: None)
+    monkeypatch.setattr(ci_module, "main_ancestor", lambda *_args: None)
+    result = ci_module.preview_tag(gh, config(versionFiles=VERSION_FILES), HEAD, HEAD, 5, 1)
+    assert result["state"] == "skipped" and "bump the version" in result["reason"] and gh.posted == []
+    gh = declared(HEAD, "1.0.0", tags)
+    result = ci_module.preview_tag(gh, config(versionFiles=VERSION_FILES), HEAD, HEAD, 5, 1)
+    assert result["tag"] == "v1.0.0-preview.1"
+
+
+@pytest.mark.spec("CI-VERSION-3")
+def test_bless_accepts_a_newer_declared_version_and_refuses_an_older_one() -> None:
+    from test_ci import release
+
+    from delivery.ci import bless
+
+    tags = [release("v0.24.0", OLD), preview("v1.0.0-preview.1", HEAD)]
+    result = bless(declared(HEAD, "1.0.0", tags), config(versionFiles=VERSION_FILES), "v1.0.0-preview.1", "minor", 11)
+    assert result["version"] == "v1.0.0"
+    tags = [release("v0.25.0", OLD), preview("v0.24.0-preview.2", HEAD)]
+    with pytest.raises(BlockedError, match="not newer than the release v0.25.0"):
+        bless(declared(HEAD, "0.24.0", tags), config(versionFiles=VERSION_FILES), "v0.24.0-preview.2", "minor", 11)
+
+
+@pytest.mark.spec("WF-DASH-1", "WF-DASH-2")
+def test_the_dashboard_runs_renovate_with_the_callers_app_token_or_the_job_token() -> None:
+    import yaml
+
+    reusable = yaml.safe_load((WORKFLOWS / "splice-dependency-dashboard.yml").read_text())
+    secrets = reusable[True]["workflow_call"]["secrets"]
+    assert set(secrets) == {"renovate_token", "renovate_app_id", "renovate_app_private_key"}
+    assert not any(secret["required"] for secret in secrets.values())
+    job = reusable["jobs"]["dashboard"]
+    mint = next(step for step in job["steps"] if step.get("id") == "app")
+    assert mint["uses"].startswith("actions/create-github-app-token@") and mint["if"] == "env.MINT_APP_TOKEN == 'true'"
+    assert "secrets.renovate_app_id != ''" in job["env"]["MINT_APP_TOKEN"]
+    run = next(step for step in job["steps"] if "renovate@" in str(step.get("run")))
+    assert run["env"]["RENOVATE_TOKEN"] == "${{ steps.app.outputs.token || secrets.renovate_token || github.token }}"
+    template = (ROOT / "skills/splice-cli/template/.github/workflows/dependency-dashboard.yml").read_text()
+    caller = yaml.safe_load(
+        template.replace("{{PLUGIN_REPOSITORY}}", "o/s").replace("{{SPLICE_VERSION}}", "1").replace("{{RUNS_ON}}", "x")
+    )
+    assert caller["jobs"]["dashboard"]["secrets"] == {
+        "renovate_app_id": "${{ secrets.SPLICE_RENOVATE_APP_ID }}",
+        "renovate_app_private_key": "${{ secrets.SPLICE_RENOVATE_APP_PRIVATE_KEY }}",
+        "renovate_token": "${{ secrets.SPLICE_RENOVATE_TOKEN }}",
+    }

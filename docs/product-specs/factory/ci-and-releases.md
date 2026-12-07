@@ -376,3 +376,38 @@ back.
 Given SPLICE's repository pinning `0.23.1` and a blessed `v0.24.0`,
 When the upgrade is delivered,
 Then `spliceVersion` and every SPLICE workflow tag say `0.24.0` in the same change.
+
+## Declared release version
+Status: implemented
+
+Where version files are configured, the version they declare names the release: a preview becomes that version,
+which may skip versions (for example straight to 1.0.0) as long as it is newer than the newest release.
+
+### CI-VERSION-2: Previews take the declared version
+
+WHERE `ci.versionFiles` names version files, WHEN a full run tags a preview, the system SHALL name it after the
+version those files declare at the commit, tagging nothing, without failing the run, when they disagree or declare
+a version no newer than the newest release.
+
+#### Scenario: a 1.0.0 bump
+
+Given the newest release `v0.25.0` and a commit whose version files declare `1.0.0`,
+When its full run passes,
+Then the preview is `v1.0.0-preview.1`.
+
+#### Scenario: no bump since the release
+
+Given the newest release `v0.25.0` and a commit whose version files still declare `0.25.0`,
+When its full run passes,
+Then no preview is tagged, the run stays green, and the reason names the needed version bump.
+
+### CI-VERSION-3: Bless accepts any newer declared version
+
+WHERE `ci.versionFiles` names version files, bless SHALL accept a preview of any version newer than the newest
+release whose commit declares it, and refuse one that is not newer.
+
+#### Scenario: skipping to 1.0.0
+
+Given the newest release `v0.24.0` and `v1.0.0-preview.1` of a commit declaring `1.0.0`,
+When the human blesses it,
+Then `v1.0.0` is tagged and published.
