@@ -179,6 +179,9 @@ class Issue:
     blocked_by: tuple[int, ...] = ()
     reason: str | None = None  # lower-case native close reason: completed, not_planned, duplicate or reopened
     has_item: bool = True  # an item in the configured Project exists, with or without a Status
+    # Native sub-issues as (number, state, reason), lower-case like `state` and `reason`: an issue with any is a
+    # grouping parent.
+    sub_issues: tuple[tuple[int, str, str | None], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -495,6 +498,7 @@ class GhClient:
               issue(number:$number){number url title body state stateReason
               labels(first:100){nodes{name} pageInfo{hasNextPage}}
               blockedBy(first:100){nodes{number state} pageInfo{hasNextPage}}
+              subIssues(first:100){nodes{number state stateReason} pageInfo{hasNextPage}}
               projectItems(first:20){nodes{project{id} fieldValues(first:100){nodes{
               ... on ProjectV2ItemFieldSingleSelectValue{name optionId field{... on ProjectV2SingleSelectField{id}}}}
               pageInfo{hasNextPage}}} pageInfo{hasNextPage}}}}}""",
@@ -503,8 +507,11 @@ class GhClient:
             number=number,
         )
         item = data["repository"]["issue"]
-        if item is None or any(item[key]["pageInfo"]["hasNextPage"] for key in ("labels", "blockedBy", "projectItems")):
-            raise UnavailableError(f"Issue #{number} is missing or its labels, blockers or lanes are incomplete")
+        connections = ("labels", "blockedBy", "subIssues", "projectItems")
+        if item is None or any(item[key]["pageInfo"]["hasNextPage"] for key in connections):
+            raise UnavailableError(
+                f"Issue #{number} is missing or its labels, blockers, sub-issues or lanes are incomplete"
+            )
         nodes = [node for node in item["projectItems"]["nodes"] if node["project"]["id"] == project]
         if len(nodes) > 1:
             raise UnavailableError(f"Issue #{number} has several delivery-project items")
@@ -520,6 +527,10 @@ class GhClient:
             blocked_by=tuple(node["number"] for node in item["blockedBy"]["nodes"] if node["state"] == "OPEN"),
             reason=(item.get("stateReason") or "").lower() or None,
             has_item=bool(nodes),
+            sub_issues=tuple(
+                (int(node["number"]), node["state"].lower(), (node.get("stateReason") or "").lower() or None)
+                for node in item["subIssues"]["nodes"]
+            ),
         )
 
     def comments(self, number: int) -> list[Comment]:

@@ -492,7 +492,8 @@ def test_the_lead_owns_one_issue_and_answers_no_permission_prompts() -> None:
 @pytest.mark.spec("LEAD-PERSIST-1", "LEAD-PERSIST-2", "LEAD-PERSIST-3", "LEAD-PERSIST-4", "LEAD-PERSIST-5")
 def test_the_lead_persists_per_cause() -> None:
     says(
-        (BLOCK,),
+        (BLOCK, "skills/splice-delivery-lead/references/working.md"),
+        "A pending question is not a failed attempt",
         "count failed attempts per cause; a fixed failure followed by a different one is progress.",
         "After three failed attempts at the same cause, reframe and try a materially different approach",
         "with a short chat note (what failed, the new framing, the new approach)",

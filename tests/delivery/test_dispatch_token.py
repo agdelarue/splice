@@ -221,6 +221,8 @@ def test_dispatch_refusals(world: World) -> None:
     blocked = world.issue(blocked_by=(blocker,))
     world.approve(blocked)
     assert refusal(world.assistant("dispatch", blocked)) == "blocked-dependency"
+    world.gh.issues[blocker].state, world.gh.issues[blocker].reason = "closed", "not_planned"
+    assert world.assistant("dispatch", blocked)["ok"]
     world.approve(issue := world.issue())
     ctx = world.context(world.assistant_repo, issue, "assistant")
     no_assistant = lifecycle.execute(ctx, "dispatch", lambda: lifecycle.dispatch(ctx, None, None))

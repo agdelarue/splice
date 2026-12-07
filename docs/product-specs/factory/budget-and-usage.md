@@ -76,6 +76,25 @@ Given a Lead whose AI credits stay under its Budget after many hours and many to
 When it records its next checkpoint,
 Then no time, token or call limit refuses it.
 
+## Earlier sessions count once
+Status: implemented
+
+### BUDGET-COUNT-1: Each earlier session counts once
+
+WHEN the Lead CLI adds an earlier Lead session's spend to an issue's spend, it SHALL count that session once, at the most any of its budget pauses or its usage record shows, never the sum of its records.
+
+#### Scenario: two budget pauses of one session
+
+Given an earlier Lead on issue 41 that recorded budget pauses at 300 and then 450 AI credits and was shelved,
+When a new Lead on issue 41 has spent 50 credits in its own session,
+Then its spend is 500 AI credits, not 800.
+
+#### Scenario: budget pause and usage record of one session
+
+Given an earlier Lead whose budget pause recorded 300 AI credits and whose usage record at closure recorded 420,
+When the issue's earlier spend is counted,
+Then it is 420 AI credits, not 720.
+
 ## Budget pauses and extensions
 Status: implemented
 

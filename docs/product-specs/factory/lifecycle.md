@@ -63,15 +63,21 @@ Given a Ready issue with an approval of its current contract and no open prerequ
 When the Assistant runs `dispatch --assistant` with its chat link,
 Then the result prints a token, the issue carries a reservation checkpoint holding the token's digest and the originating Assistant chat, and the issue stays Ready.
 
-### LIFE-DISPATCH-2: Dispatch needs approval and accepted prerequisites
+### LIFE-DISPATCH-2: Dispatch needs approval and no open blocker
 
-IF the issue's current contract has no recorded approval, an open prerequisite blocks it, or a Lead already started it, THEN `dispatch` SHALL refuse without recording a reservation.
+IF the issue's current contract has no recorded approval, an open blocker blocks it, or a Lead already started it, THEN `dispatch` SHALL refuse without recording a reservation; only open blockers refuse, so a blocker closed as not planned or duplicate no longer blocks.
 
 #### Scenario: blocked issue
 
 Given a Ready issue blocked by an open issue,
 When the Assistant runs `dispatch --assistant`,
 Then the command refuses with `blocked-dependency` and no token is printed.
+
+#### Scenario: blocker closed as not planned
+
+Given a Ready issue whose only blocker was closed as not planned,
+When the Assistant runs `dispatch --assistant`,
+Then the command reserves the issue and prints a token.
 
 ### LIFE-DISPATCH-3: A new dispatch voids an unused token
 
@@ -138,6 +144,53 @@ IF a Lead command other than `start` and `status` runs anywhere but the worktree
 Given issue 41 bound to one worktree,
 When `proof` for issue 41 runs in another worktree,
 Then the command refuses with `wrong-context`.
+
+## Planning parents
+Status: implemented
+
+Larger work is a grouping parent issue whose native sub-issues are the deliveries
+([Factory Assistant](factory-assistant.md#decomposition)). The parent records the combined goal; only its sub-issues
+are dispatched, and it closes only once every one of them is accepted.
+
+### LIFE-PARENT-1: Grouping parents never dispatch
+
+IF an issue has native sub-issues, THEN `dispatch` and `start` SHALL refuse it with `grouping-parent` without writing, `status` offering neither for it.
+
+#### Scenario: approved parent
+
+Given a Ready parent issue with an approval of its current contract and two sub-issues,
+When the Assistant runs `dispatch --assistant` for the parent,
+Then the command refuses with `grouping-parent`, no token is printed and `status` offers no `dispatch`.
+
+### LIFE-PARENT-2: A parent closes on accepted children
+
+WHEN the Assistant runs `close-parent --source TEXT` on an open grouping parent in Not ready or Ready whose every sub-issue is closed as completed, the Assistant CLI SHALL move the parent to Completed and close it as completed, after which `status` reports it consistent without an acceptance checkpoint.
+
+#### Scenario: every child delivered
+
+Given a Ready parent whose two sub-issues were both closed as completed,
+When the Assistant runs `close-parent --source` with the human's go,
+Then the parent is Completed, closed as completed, and its `status` is consistent.
+
+### LIFE-PARENT-3: Cancelled children prove nothing
+
+IF an issue has no sub-issue, or any of its sub-issues is open or closed as not planned or duplicate, THEN `close-parent` SHALL refuse with `children-unaccepted`, naming the open and the cancelled sub-issues, and write nothing.
+
+#### Scenario: one child closed as not planned
+
+Given a parent with one sub-issue closed as completed and one closed as not planned,
+When the Assistant runs `close-parent`,
+Then the command refuses with `children-unaccepted` naming the not-planned sub-issue, and the parent stays open in its lane.
+
+### LIFE-PARENT-4: Closure offered once the children are accepted
+
+WHILE an open grouping parent in Not ready or Ready is consistent and every one of its sub-issues is closed as completed, `status` SHALL offer the Assistant `close-parent`.
+
+#### Scenario: last child merged
+
+Given a parent whose last open sub-issue just merged,
+When the Assistant runs `status` for the parent,
+Then `allowed_commands` includes `close-parent`.
 
 ## Proof and queue
 Status: implemented

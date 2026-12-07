@@ -11,7 +11,7 @@ the SPLICE plugin root, two folders above this skill), then use `status` and exe
 Produce what the contract's Kind outputs per [references/specs.md](references/specs.md): prove every requirement → named scenario → passing spec-marked test, and never edit a spec on your own authority. Before `proof`, run `splice.py plan` and every local command it lists ([Proof](../splice-delivery-workflow/references/lifecycle.md#proof)).
 
 Work as the Kind's prefix says ([Kinds](../splice-delivery-workflow/references/lifecycle.md#kinds-and-working-modes)): `hitl-` in plain chat with the
-human, one topic at a time, every decision theirs, never reopening a Decided boundary unless they do; `afk-` alone. Pause toward the Assistant
+human, one topic at a time with your view and reason, every decision theirs, never reopening a Decided boundary unless they do; `afk-` alone ([working rules](references/working.md): attempts, oracles, `hitl-`). Pause toward the Assistant
 only for what your mode allows ([Pausing](../splice-delivery-workflow/references/lifecycle.md#pausing-and-escalation)) and ask the person a `human:` criterion names directly;
 never block this chat on a question. Resume only on the recorded answer ([runtime](references/runtime.md)). Never answer permission prompts.
 

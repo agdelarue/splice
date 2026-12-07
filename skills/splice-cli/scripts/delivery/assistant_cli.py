@@ -52,6 +52,10 @@ def parser() -> argparse.ArgumentParser:
     shelve.add_argument("--source", required=True, help="Literal link or text of the human's decision")
     ack = commands.add_parser("ack", help="Settle an unreported completion whose Lead cannot close it")
     ack.add_argument("--source", required=True, help="Literal explanation, e.g. crashed or deleted Lead chat")
+    close_parent = commands.add_parser(
+        "close-parent", help="Close a grouping parent as completed once every sub-issue is closed as completed"
+    )
+    close_parent.add_argument("--source", required=True, help="Literal link or text the closure rests on")
     return root
 
 
@@ -83,6 +87,8 @@ def main(argv: list[str] | None = None) -> int:
             return lifecycle.amend(ctx, body(args.body), args.contract, args.approval, args.budget_reason)
         if args.command == "ack":
             return lifecycle.ack(ctx, args.source)
+        if args.command == "close-parent":
+            return lifecycle.close_parent(ctx, args.source)
         return lifecycle.shelve(ctx, args.source)
 
     return lifecycle.emit(queue_step.run_command(ctx, args.command, run))

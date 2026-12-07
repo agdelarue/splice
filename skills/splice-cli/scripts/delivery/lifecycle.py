@@ -124,6 +124,8 @@ PHASES = ("none", "queued", "ci", "premerge", "finalizing")
 # Terminal laneless state of an issue closed as duplicate or not planned with no item in the configured Project.
 CLOSED_NOT_DELIVERED = "Closed, not delivered"
 UNDELIVERED_REASONS = frozenset({"duplicate", "not_planned"})
+# Lanes a grouping parent may close from; Completed admits the retry of a closure whose lane write landed.
+PARENT_LANES = (NOT_READY, READY, COMPLETED)
 REPORT_FLAGS = ("pause-unreported", "completion-unreported")
 SHA = re.compile(r"[0-9a-f]{40}")
 # How long `queue` re-reads a lagging GitHub readback before refusing, and how often.
@@ -798,6 +800,18 @@ def closure_pending(records: list[Record]) -> bool:
     )
 
 
+def unaccepted_children(issue: Issue) -> tuple[list[int], list[int]]:
+    """A grouping parent's open sub-issues and its cancelled ones: only a sub-issue closed as completed is
+    accepted; one closed as not planned or duplicate proves nothing."""
+    pending = [number for number, state, _reason in issue.sub_issues if state == "open"]
+    cancelled = [number for number, state, reason in issue.sub_issues if state != "open" and reason != "completed"]
+    return pending, cancelled
+
+
+def children_accepted(issue: Issue) -> bool:
+    return bool(issue.sub_issues) and unaccepted_children(issue) == ([], [])
+
+
 def associated_pulls(pulls: list[Pull], number: int, base: str) -> list[Pull]:
     return [pull for pull in pulls if number in pull.closing_issues and pull.base_ref == base]
 
@@ -1016,7 +1030,7 @@ def derive(observed: Observed, role: str) -> dict[str, Any]:
         problems.append("pause-missing: Needs input needs an unresolved pause checkpoint")
     if lane == RUNNING and observed.pause_request is not None:
         problems.append("pause-pending: the workflow applies the recorded pause after release")
-    if lane == COMPLETED and observed.latest("acceptance") is None:
+    if lane == COMPLETED and observed.latest("acceptance") is None and not children_accepted(issue):
         problems.append("acceptance-missing: Completed needs an acceptance checkpoint")
     if lane == MERGING:
         phase = _merging_phase(observed, problems, stamped, reserved)
@@ -1061,6 +1075,17 @@ def derive(observed: Observed, role: str) -> dict[str, Any]:
                 allowed.append("report")
         elif role == "assistant" and any(flag == "completion-unreported" for flag, _ in observed.unreported):
             allowed.append("ack")
+    if issue.sub_issues:
+        # A grouping parent never dispatches; it closes once every sub-issue is accepted.
+        allowed = [command for command in allowed if command not in ("dispatch", "start")]
+        if (
+            consistent
+            and role == "assistant"
+            and issue.state == "open"
+            and lane in PARENT_LANES
+            and children_accepted(issue)
+        ):
+            allowed.append("close-parent")
     return {
         "state": lane if lane in LANES else None,
         "phase": phase,
@@ -1616,6 +1641,14 @@ def _require_lane(observed: Observed, *lanes: str, command: str) -> None:
         )
 
 
+def _require_not_parent(observed: Observed) -> None:
+    children = [number for number, _state, _reason in observed.issue.sub_issues]
+    if children:
+        raise RefusalError(
+            "grouping-parent", f"Issue #{observed.issue.number} groups sub-issues {children}; dispatch them instead"
+        )
+
+
 def token_digest(token: str) -> str:
     return "sha256:" + hashlib.sha256(token.encode("utf-8")).hexdigest()
 
@@ -1686,6 +1719,7 @@ def start(ctx: Context, token: str | None) -> dict[str, Any]:
         raise RefusalError("wrong-context", "The token is not this issue's current unused reservation token")
     assert reservation is not None
     _require_lane(observed, READY, command="start")
+    _require_not_parent(observed)
     if reservation.data["dispatch"]["revision"] != observed.revision or observed.approved(observed.revision) is None:
         raise RefusalError("revision-mismatch", "The dispatched, approved revision is not the current native contract")
     if observed.issue.blocked_by:
@@ -2393,6 +2427,33 @@ def ack(ctx: Context, source: str | None) -> dict[str, Any]:
     return finish(ctx, "ack", data["operation"], changed, evidence=[holder[0].url])
 
 
+def close_parent(ctx: Context, source: str | None) -> dict[str, Any]:
+    """Move a grouping parent to Completed and close it as completed once it has sub-issues and every one is closed
+    as completed; a retry finishes the remaining writes. Refusals write nothing."""
+    assistant_checkout(ctx)
+    observed = observe(ctx.gh, ctx.issue)
+    issue = observed.issue
+    if not (source and source.strip()):
+        raise RefusalError("approval-missing", "close-parent needs the source the closure rests on")
+    if not issue.sub_issues:
+        raise RefusalError("children-unaccepted", f"Issue #{ctx.issue} has no sub-issue to accept")
+    pending, cancelled = unaccepted_children(issue)
+    if pending or cancelled:
+        raise RefusalError(
+            "children-unaccepted",
+            f"Open sub-issues: {pending}; closed without completion (not planned or duplicate): {cancelled}",
+        )
+    _require_lane(observed, *PARENT_LANES, command="close-parent")
+    if issue.state != "open" and issue.reason != "completed":
+        raise RefusalError("illegal-transition", f"Issue #{ctx.issue} is closed as {issue.reason}")
+    if not derive(observed, "assistant")["consistent"]:
+        raise RefusalError("state-unavailable", "The issue is inconsistent; close-parent writes nothing until resolved")
+    changed = run_steps([lane_step(ctx.gh, ctx.issue, COMPLETED), close_step(ctx.gh, ctx.issue)])
+    base = issue.url.rsplit("/", 1)[0]
+    children = [f"{base}/{number}" for number, _state, _reason in issue.sub_issues]
+    return finish(ctx, "close-parent", None, changed, evidence=[source, *children])
+
+
 def _same(current: object, wanted: object) -> bool:
     if isinstance(wanted, int | float) and isinstance(current, int | float):
         return float(current) == float(wanted)
@@ -2859,6 +2920,7 @@ def dispatch(ctx: Context, assistant: str | None = None, lead: str | None = None
         changed = run_steps([record_step(gh, issue, data, holder)])
         return finish(ctx, "dispatch", data["operation"], changed, evidence=[holder[0].url])
     _require_lane(observed, READY, command="dispatch")
+    _require_not_parent(observed)
     if observed.approved(observed.revision) is None:
         raise RefusalError("approval-missing", "Dispatch needs an approval of the current contract")
     if observed.issue.blocked_by:

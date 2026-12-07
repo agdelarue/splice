@@ -79,10 +79,40 @@ jobs:
       ref: ${{ inputs.ref }}
       base: ${{ needs.scope.outputs.base }}
 
+  # Suite "canary" (SPLICE's own repository only): the PR's own reusable workflows and splice.py, called locally,
+  # since the jobs above call the pinned release and a changed workflow would otherwise first run after its release.
+  # Selected when .github/workflows/, .github/splice/ or skills/splice-cli/ change.
+  canary-scope:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.suites), 'canary')
+    uses: ./.github/workflows/splice-scope.yml
+    with:
+      runs-on: "ubuntu-latest"
+      ref: ${{ inputs.ref }}
+      suites: ${{ inputs.suites }}
+
+  canary-specs:
+    needs: [scope, canary-scope]
+    if: contains(fromJSON(needs.scope.outputs.suites), 'canary')
+    uses: ./.github/workflows/splice-specs.yml
+    with:
+      runs-on: "ubuntu-latest"
+      ref: ${{ inputs.ref }}
+      base: ${{ needs.canary-scope.outputs.base }}
+
+  canary-gate:
+    needs: [scope, check, specs, canary-scope, canary-specs]
+    if: contains(fromJSON(needs.scope.outputs.suites), 'canary')
+    uses: ./.github/workflows/splice-gate.yml
+    with:
+      runs-on: "ubuntu-latest"
+      needs: ${{ toJSON(needs) }}
+      job: canary-gate
+
   # GitHub names it `gate / CI gate` (ci.gateJob), the check the default-branch ruleset requires.
   gate:
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
-    needs: [scope, check, specs]
+    needs: [scope, check, specs, canary-scope, canary-specs, canary-gate]
     uses: agdelarue/splice/.github/workflows/splice-gate.yml@v0.23.1
     with:
       runs-on: "ubuntu-latest"

@@ -304,3 +304,34 @@ WHEN Preview Release Bless is dispatched from a ref other than the default branc
 Given a dispatch of Preview Release Bless on branch `41`,
 When the workflow runs,
 Then the bless job is skipped and nothing is tagged.
+
+## Canary calls
+Status: implemented
+
+SPLICE's own repository also calls its reusable workflows from the PR's code (`uses: ./.github/workflows/...`), so a
+changed workflow or engine runs before its release.
+
+### WF-CANARY-1: A canary gate does not depend on itself
+
+WHEN `splice-gate.yml` is called with input `job` naming the calling job, a configured suite job, the aggregation
+SHALL count that job as running instead of refusing it as missing from `needs`.
+
+#### Scenario: canary gate
+
+Given a `canary` suite whose jobs include `canary-gate`, and `canary-gate` calling the local gate with its own
+`toJSON(needs)` and `job: canary-gate`,
+When every other required job succeeded,
+Then the aggregation passes; without `job` it refuses, naming `canary-gate` as a configured job the gate does not
+depend on.
+
+### WF-CANARY-2: Local calls count as SPLICE calls
+
+The wiring checks SHALL treat a call of a local `./.github/workflows/splice-*.yml` as a call of SPLICE's reusable
+workflows, which pass the candidate themselves.
+
+#### Scenario: canary jobs
+
+Given canary jobs calling `./.github/workflows/splice-scope.yml`, `splice-specs.yml` and `splice-gate.yml` with the
+PR's `inputs.ref`,
+When doctor runs `candidate-checkout`,
+Then it does not ask them to pass `inputs.ref || github.sha`.

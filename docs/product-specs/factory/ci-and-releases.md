@@ -293,3 +293,86 @@ The system SHALL pass `ci.runsOn`, a runner label or a list of labels defaulting
 Given `ci.runsOn` set to `["self-hosted", "linux"]`,
 When setup renders the thin workflows,
 Then every SPLICE call passes that list and its jobs run on those runners.
+
+## Release version
+Status: implemented
+
+A release's version is set by a reviewed change, never by the release step: the bump lands through a PR before a
+preview of it is blessed.
+
+### CI-VERSION-1: Bless needs the version already declared
+
+WHERE `ci.versionFiles` names version files, IF a preview's commit does not already hold the release version at
+each named file's key, THEN bless SHALL refuse it, naming each mismatch, and create no tag or release.
+
+#### Scenario: version not bumped yet
+
+Given `ci.versionFiles` naming `plugin.json` key `version`, and preview `v0.24.0-preview.1` of a commit whose
+`plugin.json` says `0.23.1`,
+When the human blesses `v0.24.0-preview.1`,
+Then bless refuses, naming `plugin.json version is '0.23.1', not '0.24.0'`, and no `v0.24.0` tag or release exists.
+
+#### Scenario: version bumped in the PR
+
+Given the same preview of a commit whose `plugin.json` says `0.24.0`,
+When the human blesses it,
+Then `v0.24.0` is tagged on that commit and published.
+
+## SPLICE's own repository
+Status: implemented
+
+SPLICE is a SPLICE repository: its factory delivers SPLICE's own changes. Two SPLICEs coexist there: the pinned
+release runs the factory, and each PR's code is proven by SPLICE's own checks before any release carries it.
+
+### CI-SELF-1: The factory runs the pinned release
+
+WHERE the repository is SPLICE's own, the system SHALL run its factory on a pinned, released SPLICE version and call
+SPLICE's reusable workflows at that version's tag, so a PR's changes never run the factory before they are released.
+
+#### Scenario: a PR changes the gate
+
+Given a PR changing SPLICE's gate code,
+When its CI runs,
+Then the `gate / CI gate` check runs the pinned release's gate, and the factory's lifecycle commands keep running
+the pinned release.
+
+### CI-SELF-2: SPLICE's checks prove a PR's code
+
+WHERE the repository is SPLICE's own, the system SHALL run, from the PR's code, the `check` suite (lint, workflow
+lint, tests and SPLICE's own spec check) for every change, research included, and the `canary` suite, calling the
+PR's own reusable workflows, when `.github/workflows/`, `.github/splice/` or `skills/splice-cli/` change.
+
+#### Scenario: engine change
+
+Given a PR changing `skills/splice-cli/scripts/splice.py`,
+When the plan is explained for that path,
+Then it selects `check`, `specs` and the `canary` jobs.
+
+#### Scenario: research change
+
+Given a PR adding a research folder,
+When the plan is explained for its path,
+Then it selects `check`, since repository-wide tests read research folders.
+
+### CI-SELF-3: Releases only through bless
+
+WHERE the repository is SPLICE's own, the system SHALL publish a release only by blessing a preview whose full run
+passed and whose version bump landed through a PR, never by a workflow tagging releases on pushes.
+
+#### Scenario: a version bump merges
+
+Given a merged PR moving `plugin.json` to `0.24.0`,
+When main is pushed,
+Then no release is tagged until a full run tags a preview of that commit and the human blesses it as `v0.24.0`.
+
+### CI-SELF-4: Upgrading and rolling back the factory
+
+WHERE the repository is SPLICE's own, the system SHALL move its factory to a new release through an ordinary
+upgrade contract changing the pin and every SPLICE workflow tag together, so that reverting that change rolls it
+back.
+
+#### Scenario: upgrade
+
+Given SPLICE's repository pinning `0.23.1` and a blessed `v0.24.0`,
+When the upgrade is delivered,
+Then `spliceVersion` and every SPLICE workflow tag say `0.24.0` in the same change.

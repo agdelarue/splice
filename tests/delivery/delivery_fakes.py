@@ -235,6 +235,7 @@ class FakeIssue:
     blocked_by: tuple[int, ...] = ()
     reason: str | None = None
     has_item: bool = True
+    sub_issues: tuple[int, ...] = ()
 
 
 @dataclass
@@ -461,6 +462,7 @@ class FakeGitHub:
             tuple(n for n in item.blocked_by if self.issues.get(n, FakeIssue(0, "", "")).state == "open"),
             item.reason,
             item.has_item,
+            tuple((n, self.issues[n].state, self.issues[n].reason) for n in item.sub_issues),
         )
 
     def comments(self, number: int) -> list[Comment]:
@@ -659,11 +661,13 @@ class FakeGitHub:
         pull.state, pull.merge_commit = "merged", main
         for issue in pull.closing:
             self.issues[issue].state = "closed"
+            self.issues[issue].reason = "completed"
         self.wrote("merge", (number, main))
         return main
 
     def close_issue(self, number: int) -> None:
         self.issues[number].state = "closed"
+        self.issues[number].reason = "completed"
         self.wrote("close", number)
 
     def project_fields(self, number: int) -> dict[str, str | float | None]:

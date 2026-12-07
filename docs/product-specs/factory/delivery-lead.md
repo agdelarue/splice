@@ -89,6 +89,16 @@ Given a Lead whose only way to reproduce a defect writes to a shared real databa
 When it sees the conflict,
 Then the instructions tell it to stop that work at once without trying.
 
+### LEAD-PERSIST-6: A pending question is no failed attempt
+
+The plugin SHALL instruct the Delivery Lead that an attempt waiting on a pending question to the human or the Assistant is not a failed attempt and does not count toward reframing.
+
+#### Scenario: waiting on an answer
+
+Given a Lead with two failed attempts at a cause whose third attempt waits on a question to the Assistant,
+When the answer has not arrived,
+Then the instructions keep its count at two failed attempts for that cause.
+
 ## Grounded engineering
 Status: implemented
 
@@ -283,6 +293,82 @@ The plugin SHALL instruct the Delivery Lead to resolve or explicitly record drif
 Given a requirement next to the Lead's change that no longer matches the code,
 When the Lead completes,
 Then the instructions require the drift to be fixed within the contract or recorded before completion.
+
+## Working with the human (hitl-)
+Status: implemented
+
+### LEAD-HITL-1: A conversation in plain chat
+
+The plugin SHALL instruct a `hitl-` Delivery Lead to work with the human in plain chat, one topic at a time, giving its view on each topic and the reason for it.
+
+#### Scenario: two open topics
+
+Given a `hitl-decide` Lead with two undecided topics,
+When it brings them to the human,
+Then the instructions tell it to raise one topic at a time, each with its view and the reason.
+
+### LEAD-HITL-2: Forms only for very simple choices
+
+The plugin SHALL instruct a `hitl-` Delivery Lead to use question or user-input forms only for a very simple choice.
+
+#### Scenario: trade-off between designs
+
+Given a decision whose options trade cost against what users notice,
+When the Lead asks the human,
+Then the instructions tell it to discuss the options in plain chat rather than through a form.
+
+### LEAD-HITL-3: Every decision is the human's
+
+The plugin SHALL instruct a `hitl-` Delivery Lead to take every decision from the human, never from its own answer or a sub-agent review.
+
+#### Scenario: sub-agent recommends an option
+
+Given a sub-agent review recommending one option,
+When the Lead settles that topic,
+Then the instructions tell it to take the decision from the human, not from the review.
+
+### LEAD-HITL-4: Only the named human accepts a decision record
+
+IF a `hitl-decide` Lead records its decision record as accepted citing its own comment, a sub-agent review or any comment not written by the account its `human:` criterion names, THEN `proof` SHALL refuse that acceptance, so the contract cannot complete until that account's own comment accepts the record.
+
+#### Scenario: Lead accepts its own record
+
+Given a `hitl-decide` contract whose AC-1 is judged by `human: @alice`,
+When the Lead records AC-1 as passed citing a comment from its own account or a sub-agent review,
+Then `proof` refuses, and `complete` succeeds only after proof cites @alice's own comment.
+
+### LEAD-HITL-5: Decided stays decided
+
+The plugin SHALL instruct a `hitl-` Delivery Lead never to reopen a Decided boundary unless the human does.
+
+#### Scenario: better idea on a settled point
+
+Given a boundary listed under Decided,
+When the Lead sees an alternative it prefers,
+Then the instructions tell it to leave the boundary closed unless the human reopens it.
+
+### LEAD-HITL-6: The Assistant hears only contract changes and the completion report
+
+The plugin SHALL instruct a `hitl-` Delivery Lead to contact the Assistant only for a contract change and its completion report.
+
+#### Scenario: question about the human's preference
+
+Given a `hitl-` Lead unsure which option the human prefers,
+When it needs the answer,
+Then the instructions tell it to ask the human in its own chat, not the Assistant.
+
+## Honest oracles
+Status: implemented
+
+### LEAD-ORACLE-1: No weakened oracle in the same attempt
+
+The plugin SHALL instruct the Delivery Lead never to weaken a test, oracle or pass bar mid-attempt and benefit from it in the same attempt.
+
+#### Scenario: assertion loosened after proof
+
+Given a Lead whose proof passed and who then loosens a test assertion in the same attempt,
+When it runs `queue`,
+Then the instructions forbid passing on the loosened assertion and `queue` refuses the earlier proof with `proof-stale`.
 
 ## Closure
 Status: implemented

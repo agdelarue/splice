@@ -152,3 +152,22 @@ The Learnings Digest workflow SHALL use the label names configured as `labels.le
 Given a repository without the two labels,
 When the workflow first writes a digest,
 Then both labels exist with their descriptions.
+
+## Triage proposals
+Status: implemented
+
+### LEARN-TRIAGE-1: Proposed fixes cite evidence and uncertainty
+
+The plugin SHALL instruct the Factory Assistant, proposing a fix from the learnings digest, to cite the recorded evidence it rests on and state how certain it is (measured, observed once or suspected), so that the human decides on the evidence before any contract is drafted.
+
+#### Scenario: shipped instructions
+
+Given the shipped Factory Assistant triage instructions,
+When the rule for an open learnings digest is read,
+Then it says to cite each proposed fix's evidence and state how certain it is.
+
+#### Scenario: a fix seen once
+
+Given a digest entry observed in one delivery with cost `unknown`,
+When the Assistant proposes its fix,
+Then it names the entry's evidence, says it was observed once, and drafts no contract until the human chooses the fix.

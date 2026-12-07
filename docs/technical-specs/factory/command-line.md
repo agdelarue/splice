@@ -15,7 +15,7 @@ no person runs it by hand. It needs Python 3.11 or newer, `git` and an authentic
 | Command | Run by | Use |
 |---|---|---|
 | `lead --issue N <command>` | Delivery Lead | `status`, `start`, `proof`, `queue`, `pause`, `report`, `resume`, `complete`, `watch`, `close` |
-| `assistant --issue N <command>` | Factory Assistant | `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack` |
+| `assistant --issue N <command>` | Factory Assistant | `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`, `close-parent` |
 | `status --issue N --role lead\|assistant` | Either role | Read-only lifecycle state and the role's allowed commands |
 | `ci <action>` | Reusable workflows | `scope`, `aggregate`, `full-candidate`, `preview-tag`, `bless-candidate`, `bless`, `full-failure`, `failure-ready` |
 | `clean [--apply] [--issue N]` | Hook, Factory Assistant | The [Cleanup sweep](cleanup-sweep.md) |
@@ -241,7 +241,9 @@ A lifecycle refusal carries one of these codes:
 | `kind-change`, `classification-change` | The Kind (or the old form's classification) differs from the approved one without an approved amendment |
 | `no-pr-kind`, `evidence-outcome` | `queue` on a contract that produces no PR |
 | `post-merge-evidence` | A criterion is provable only after merge |
-| `blocked-dependency` | An open prerequisite blocks the issue |
+| `blocked-dependency` | An open blocker blocks the issue |
+| `grouping-parent` | `dispatch` or `start` on an issue with sub-issues |
+| `children-unaccepted` | `close-parent` on an issue with no sub-issue, or with one open or closed as not planned or duplicate |
 | `invalid-plan` | Proof results are malformed or name criteria or subjects outside the contract |
 | `fix-requirements-missing` | An `afk-fix` proof names no valid restored requirements or a broken `no-behavior-change` |
 | `decision-record-missing` | `complete` of a `hitl-decide` contract without a decision record its passing human criterion cites |

@@ -60,17 +60,19 @@ the sole automated exception: one `ci-full-failure` contract at a time.
    part in the code and leave unbuilt behavior out; check "only"/"never" claims across the whole repository; check
    schema claims against migrations; make sure the contract does not contradict itself. A contract that is wrong
    about the code costs a pause, an amendment and the human's time.
-5. **File the whole map at once.** Once a decision is clear, file every known-scope step with its parent and
-   blocked-by links in one pass; list steps still awaiting a decision in the issue that decides them. Show the
-   human the map. Use concise actionable titles and native parent/sub-issue, blocked-by and milestone
+5. **File the whole map at once.** Decompose only when outcomes need separate ownership or acceptance: a parent
+   issue with native sub-issues and blocked-by edges. Once a decision is clear, file every known-scope step with its
+   parent and blocked-by links in one pass; list steps still awaiting a decision in the issue that decides them.
+   Show the human the map. Use concise actionable titles and native parent/sub-issue, blocked-by and milestone
    relationships, not just body links. State whether each blocker is technical or deliberate sequencing, and why;
-   avoid cycles.
+   avoid cycles. Assign each issue's milestone explicitly; never infer one from its parent, sub-issues, blockers
+   or text. Only open blockers hold an issue back: a blocker closed as not planned or duplicate no longer blocks.
 6. Amendments go through `amend` with an approved digest; they keep prior evidence and name affected criteria.
    Changing the Kind is an amendment the human must approve.
 
 | GitHub construct | Meaning |
 |---|---|
-| Parent issue | Combined goal and acceptance criteria. Can be approved; never dispatched. |
+| Parent issue | Combined goal and acceptance criteria. Can be approved; never dispatched (`grouping-parent`). Closed with `close-parent` only once every sub-issue is closed as completed |
 | Sub-issue | Independently owned deliverable with its own contract. |
 | Blocked-by | Technical prerequisite or deliberate sequencing, reason stated. |
 | Milestone | Explicit release membership. |

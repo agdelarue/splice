@@ -248,13 +248,18 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 
 ## Developing SPLICE
 
+SPLICE is delivered by SPLICE: its factory runs the release `.github/splice/config.json` pins, and each PR's code is
+proven by the `check` suite and, for engine changes, the `canary` jobs that call the PR's own reusable workflows
+([SPLICE's own repository](docs/product-specs/factory/ci-and-releases.md#splices-own-repository)).
+
 ```bash
-make check     # ruff lint + format check + pytest
+make check     # ruff lint and format check, actionlint, pytest, and SPLICE's own spec check
 ```
 
-Register the clone with `chat.pluginLocations` to try changes live. Bump `version` in `plugin.json` and
-`.github/plugin/marketplace.json` together. Tests also guard manifest validity, skill references, link integrity
-and freedom from any source-application traces.
+Register the clone with `chat.pluginLocations` to try changes live. A release is a blessed preview: bump `version` in
+`plugin.json` and `.github/plugin/marketplace.json` in a PR, let a full run tag a preview of the merged commit, then
+bless it (`preview-release-bless.yml`). Tests also guard manifest validity, skill references, link integrity and
+freedom from any source-application traces.
 
 ## License
 

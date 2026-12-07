@@ -128,6 +128,7 @@ def issue_payload(nodes: list[dict[str, Any]]) -> dict[str, Any]:
                 "state": "OPEN",
                 "labels": {"nodes": [{"name": "agent-ready"}], "pageInfo": page},
                 "blockedBy": {"nodes": [], "pageInfo": page},
+                "subIssues": {"nodes": [], "pageInfo": page},
                 "projectItems": {"nodes": nodes, "pageInfo": page},
             }
         }
