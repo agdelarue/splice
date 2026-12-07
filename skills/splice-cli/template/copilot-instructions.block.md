@@ -53,8 +53,8 @@ instructions outside this block, tools, tests, config and CI jobs.
 - Lanes change only through the lifecycle commands (`splice.py assistant`, `splice.py lead`) and the queue step
   they run, which owns everything inside Merging. Never write lanes, queue labels or PR draft state by hand. Use
   `splice.py status` and execute only the commands it allows. An ended turn never resets work to Ready.
-- Every `splice.py` command refuses when your SPLICE plugin's version differs from the repository's pin, naming
-  who must update; update as it says, never work around it.
+- Every `splice.py` command runs the SPLICE release its checkout pins, and refuses when your plugin is older than
+  that pin; update as it says, never work around it.
 - Keep one owner and one writer per issue and workspace. Parallel edits need separate worktrees.
 - A Lead blocked on a decision pauses and reports to its originating Assistant, which answers within authority the
   human delegated for that scope or asks the human. Never answer permission prompts on the human's behalf.

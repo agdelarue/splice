@@ -122,7 +122,7 @@ def test_install_refuses_a_repository_pinning_a_newer_splice(repo: Path, capsys:
 @pytest.mark.parametrize(
     ("pinned", "ci", "advice"),
     [
-        ("0.0.1", False, "the repository must upgrade"),
+        ("0.0.1", False, "run it through splice.py, which runs the pinned release"),
         ("99.0.0", False, "update your SPLICE plugin to 99.0.0"),
         (None, False, "pins no SPLICE version"),
         ("0.0.1", True, "call SPLICE's workflows at the tag v0.0.1 or bump the pin"),
@@ -140,6 +140,13 @@ def test_every_command_refuses_a_version_skew_naming_who_updates(
         splice_common.load_config(tmp_path, required=True)
     (kit / "config.json").write_text(json.dumps({**config, "spliceVersion": VERSION}))
     assert splice_common.load_config(tmp_path, required=True)["spliceVersion"] == VERSION
+    # A newer installed plugin runs the pinned release through splice.py; an older one must update.
+    monkeypatch.setenv(splice_common.INSTALLED_VERSION, "99.0.0")
+    assert splice_common.load_config(tmp_path, required=True)["spliceVersion"] == VERSION
+    if not ci:
+        monkeypatch.setenv(splice_common.INSTALLED_VERSION, "0.0.1")
+        with pytest.raises(splice_common.VersionSkewError, match=f"update your SPLICE plugin to {VERSION}"):
+            splice_common.load_config(tmp_path, required=True)
 
 
 def test_existing_files_are_kept_and_instructions_block_upserted(
@@ -192,11 +199,10 @@ def test_test_command_detection(tmp_path: Path, files: dict[str, str], kind: str
         assert cmd.endswith("exit 1")
 
 
-def test_linked_worktree_and_subdirectory_targets_are_refused(repo: Path) -> None:
+def test_targets_are_a_checkout_root_the_primary_or_a_linked_worktree(repo: Path) -> None:
     linked = repo.parent / "linked"
     run_git(repo, "worktree", "add", "-b", "agents/x", str(linked))
-    with pytest.raises(install.InstallError, match="primary checkout"):
-        install.check_target(linked)
+    assert install.check_target(linked) == linked.resolve()
     (repo / "sub").mkdir()
     with pytest.raises(install.InstallError, match="repository root"):
         install.check_target(repo / "sub")
@@ -528,16 +534,20 @@ def test_doctor_on_a_bare_repository_reports_only_that_splice_is_missing(
 
 
 @pytest.mark.parametrize(
-    ("pinned", "advice"), [("0.0.1", "the repository must upgrade"), ("99.0.0", "update your SPLICE plugin")]
+    ("pinned", "ok", "advice"),
+    [
+        ("0.0.1", True, "your plugin " + VERSION + " runs it through splice.py"),
+        ("99.0.0", False, "update your SPLICE plugin"),
+    ],
 )
 def test_doctor_says_which_side_of_a_version_skew_to_update(
-    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, pinned: str, advice: str
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, pinned: str, ok: bool, advice: str
 ) -> None:
     run(repo, capsys, "--apply")
     config = repo / ".github/splice/config.json"
     config.write_text(config.read_text().replace(f'"spliceVersion": "{VERSION}"', f'"spliceVersion": "{pinned}"'))
     checks = doctor_checks(repo, capsys, monkeypatch)
-    assert checks["version-pin"]["ok"] is False and advice in str(checks["version-pin"]["detail"])
+    assert checks["version-pin"]["ok"] is ok and advice in str(checks["version-pin"]["detail"])
     assert checks["workflow-tags"]["ok"] is False and f"not at the pin v{pinned}" in str(
         checks["workflow-tags"]["detail"]
     )

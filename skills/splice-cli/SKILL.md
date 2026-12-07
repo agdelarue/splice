@@ -25,17 +25,24 @@ file from the SPLICE repository at the tag the repository pins, and `splice.py d
 | `learnings [--dry-run]` | Adds the closure learnings of issues closed as completed and not yet labelled `learnings-collected` to the one open `learnings-digest` issue, then labels them collected. |
 | `specs [--base REV] [--contract FILE]` | The spec check: schema, requirements and scenarios, links, index coverage and requirement/test conformance against the base (default `origin/<defaultBranch>`); with `--contract`, the change against that issue body's Kind. One JSON report; exit 1 on errors. |
 | `doctor [--target DIR]` | One JSON line per readiness check, exit 1 when any fails. Writes only this clone's post-checkout hook. |
-| `install [--target DIR] [--apply] ...` | Sets SPLICE up in a repository, or upgrades it to this plugin's version: one change bumping the pin and every SPLICE workflow tag. Previews unless `--apply`. |
+| `install [--target DIR] [--apply] ...` | Sets SPLICE up in a repository, or upgrades a checkout to this plugin's version: one change bumping the pin and every SPLICE workflow tag. Runs in the primary checkout or a Lead's worktree. Previews unless `--apply`. |
 | `github-setup labels\|project\|ruleset\|alerts [--apply]` | Agent labels, the delivery Project and its lanes, the default-branch ruleset requiring `gate / CI gate`, Dependabot alerts. |
 
 Lifecycle commands print one JSON result: exit 0 success, 2 refusal, 3 partial or unavailable.
 
-## One pin
+## One pin, run as pinned
 
-The repository pins one SPLICE version: `spliceVersion` in `.github/splice/config.json`, the same version as the
-`@vX.Y.Z` tag its workflows call SPLICE's reusable workflows at. Every command working on the repository refuses
-(`version-skew` for the lifecycle commands) when this plugin's version differs, and names who must update: the
-repository (`install --apply`, one PR) or your plugin. Never work around a skew.
+Each checkout pins one SPLICE version: `spliceVersion` in `.github/splice/config.json`, the same version as the
+`@vX.Y.Z` tag its workflows call SPLICE's reusable workflows at. Every command runs that pinned release:
+
+- When this plugin is newer than the checkout's pin, `splice.py` runs the pinned release instead, fetched once from
+  its tag (with `gh`) into `${XDG_CACHE_HOME:-~/.cache}/splice/<version>/` and checked against its `plugin.json`.
+  So the primary checkout and every Lead worktree run their own branch's pin.
+- When this plugin is older than the pin, commands refuse (`version-skew` for the lifecycle commands): update your
+  plugin. Never work around a skew.
+- `install` always runs as this plugin: it moves the checkout's pin and every SPLICE workflow tag to this plugin's
+  version, in the primary checkout (setup) or in a Lead's worktree (an upgrade delivered as a contract).
+- In CI, SPLICE runs at the workflow tag, which must equal the pin; `doctor` checks it.
 
 The engine sits in `scripts/delivery/`; seeded project files in `template/`; the full CI failure contract in
 `assets/full-ci-failure.md`.

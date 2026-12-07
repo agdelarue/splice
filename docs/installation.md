@@ -21,9 +21,10 @@ repository gets no SPLICE code; the SPLICE Factory Assistant sets it up with you
 changes only with a SPLICE upgrade. Everything in the repository is your **project layer**: its config, workflows,
 forms, skills, instructions, tools and tests. That is where the factory's learnings land.
 
-**One pin.** Every `splice.py` command refuses when the running plugin's version differs from `spliceVersion`, naming
-who must update: the repository, or the person's plugin. CI runs SPLICE at the workflows' tag, so `doctor` also checks
-that every SPLICE workflow tag equals the pin.
+**One pin, run as pinned.** Every `splice.py` command runs the release the checkout pins. When your plugin is newer,
+it runs the pinned release, fetched once from its tag; when it is older, it refuses and asks you to update the plugin.
+So the main checkout and each Lead's worktree run their own branch's pin, which is what lets a Lead deliver a SPLICE
+upgrade. CI runs SPLICE at the workflows' tag, so `doctor` also checks that every SPLICE workflow tag equals the pin.
 
 ### What is in the plugin
 
@@ -114,19 +115,22 @@ unlinked Project, a version skew) it tells you and fixes it with you.
 - The plugin is suggested to them when they open the repository (from `.github/copilot/settings.json`).
 - Add each person's GitHub login to `delivery.trustedAuthors` in `.github/splice/config.json`.
 - Each person's first chat with the Assistant writes the cleanup hook in their clone (`doctor` does it).
-- Everyone runs the plugin version the repository pins; a command run on another version says who must update.
+- Everyone's plugin must be at least the version the repository pins; an older one is refused and told to update.
 
 ## Upgrading SPLICE
 
 SPLICE is a dependency of your repository. `spliceVersion` in `.github/splice/config.json` pins the release, and the
 Dependency Dashboard lists newer ones next to your other dependencies. You can also just ask: *"Upgrade SPLICE."*
 
-1. The Assistant shows the release notes since your version, including any change your project layer must adapt to.
-2. On your go, it walks the upgrade with you like setup, one previewed step at a time: you update your SPLICE plugin
-   (VS Code: **Chat: Update Plugins**; Copilot CLI: `copilot plugin update splice`), then one PR runs
-   `splice.py install --apply`, which moves the pin and every SPLICE workflow tag together, and adapts the project
-   layer. You merge it once `gate / CI gate` passes, and everyone else working in the repository updates their plugin.
-3. Until both sides match, every SPLICE command and `doctor` name who is behind: the repository, or a person's plugin.
+1. The Assistant shows the release notes since your version, including any change your project layer must adapt to,
+   and asks you to update your SPLICE plugin to that release (VS Code: **Chat: Update Plugins**; Copilot CLI:
+   `copilot plugin update splice`). Your work continues meanwhile: a newer plugin runs each checkout's pinned release.
+2. On your go, it is one whole-release contract, delivered by a Lead like any dependency upgrade. In its worktree the
+   Lead runs `splice.py install --apply`, which moves the pin and every SPLICE workflow tag together; from then on its
+   worktree runs the new release, and its PR's CI calls the new tag. It adapts the project layer, proves its
+   criteria, and the queue merges it.
+3. Everyone else working in the repository updates their plugin: once `main` pins the new release, an older plugin is
+   refused with that instruction.
 
 ## Uninstalling
 
@@ -149,7 +153,7 @@ yourself with `--target <repo>`; each previews until you add `--apply`.
 | Project | `github-setup project` | `--number N` to reuse a Project, `--new` to force one. With execution profiles, also creates the usage fields. |
 | Ruleset | `github-setup ruleset` | Private repositories need a plan that supports rulesets. |
 | Alerts | `github-setup alerts` | |
-| Doctor | `doctor` | Writes only this clone's hook. `version-pin` names which side is behind; `workflow-tags` checks every SPLICE workflow tag equals the pin; `legacy-kit` flags SPLICE code an earlier version copied in; `contract-form`, `specs`, `pr-workflow` and `preview-release-workflow` check the seeded pieces. |
+| Doctor | `doctor` | Writes only this clone's hook. `version-pin` fails when your plugin is older than the pin and notes a pending upgrade when it is newer; `workflow-tags` checks every SPLICE workflow tag equals the pin; `legacy-kit` flags SPLICE code an earlier version copied in; `contract-form`, `specs`, `pr-workflow` and `preview-release-workflow` check the seeded pieces. |
 
 The lifecycle commands act with your `gh` login; setup adds it to `delivery.trustedAuthors`. The SPLICE Factory
 Assistant uses the native session tools (`create_session`, `send_message`, `list_sessions`, `get_session_context`,

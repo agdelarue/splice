@@ -13,10 +13,10 @@ merged through the queue like everything else, and only urgent security work ski
 `spliceVersion` in `.github/splice/config.json` pins the SPLICE release, and `renovate.json` tracks it against
 SPLICE's GitHub releases, so a newer SPLICE shows up on the dashboard like any other update. You can also ask the
 SPLICE Factory Assistant to upgrade at any time. An upgrade is always a whole release: the Assistant shows the
-release notes since your version, and on your go walks the upgrade with you like setup: you update your plugin, and
-one PR moves the pin and every SPLICE workflow tag together and adapts your project layer; everyone working in the
-repository updates their plugin to match. Every SPLICE command, and `doctor`, names the side that is behind until they
-do. SPLICE's code never lives in your repository, so an upgrade never has local changes to merge.
+release notes since your version and asks you to update your plugin (it keeps running each checkout's pinned
+release); on your go, one contract's Lead moves the pin and every SPLICE workflow tag together in one PR and adapts
+your project layer. Everyone working in the repository then updates their plugin: once `main` pins the new release, an
+older plugin is refused with that instruction. SPLICE's code never lives in your repository, so an upgrade never has local changes to merge.
 
 ## Two tracks
 

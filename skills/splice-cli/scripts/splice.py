@@ -17,14 +17,17 @@ Usage: splice.py <command> [arguments]   (splice.py <command> --help for each)
   install       Set SPLICE up in a repository, or upgrade it to this plugin's version (previews unless --apply)
   github-setup  Labels, the delivery Project, the default-branch ruleset and Dependabot alerts
 
-Every command working on a SPLICE repository refuses when this plugin's version differs from the version the
-repository pins (spliceVersion in .github/splice/config.json), naming who must update. Python 3.11+, git and an
+Every command runs the SPLICE release the checkout pins (spliceVersion in .github/splice/config.json): when this
+plugin is newer, it runs the pinned release, fetched once from its tag; when it is older, it refuses and says to
+update your plugin. `install` always runs as this plugin, moving the pin to it. Python 3.11+, git and an
 authenticated gh.
 """
 
 from __future__ import annotations
 
 import importlib
+import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -52,6 +55,16 @@ def main(argv: list[str] | None = None) -> int:
     if args[0] not in COMMANDS:
         print(f"splice.py: unknown command {args[0]!r}\n{__doc__}", file=sys.stderr)
         return 2
+    from delivery import release
+    from delivery.common import BlockedError
+
+    try:
+        pinned = release.pinned_release(args[0], args[1:])
+        if pinned is not None:
+            release.hand_over(pinned, args[0], args[1:])
+    except (BlockedError, OSError, subprocess.SubprocessError) as error:
+        print(json.dumps({"error": str(error), "command": args[0]}))
+        return 3
     module, function = COMMANDS[args[0]]
     return int(getattr(importlib.import_module(module), function)(args[1:]))
 

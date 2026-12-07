@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -16,12 +17,13 @@ from pathlib import Path
 from typing import Any
 
 from delivery import common as splice_common
+from delivery import release
 
 PLUGIN_ROOT = splice_common.PLUGIN_ROOT
 SKILL = PLUGIN_ROOT / "skills/splice-cli"
 TEMPLATE = SKILL / "template"
 # The one SPLICE entry point: every skill, SPLICE workflow and this clone's hook runs it.
-ENTRY = SKILL / "scripts/splice.py"
+ENTRY = release.ENTRY
 
 KIT = Path(".github/splice")
 CONFIG = splice_common.CONFIG_PATH
@@ -250,11 +252,11 @@ def plugin_repository() -> str:
 
 
 def check_target(target: Path) -> Path:
+    """The checkout's root: the primary checkout, or a Lead's worktree, where a SPLICE upgrade moves that branch's pin.
+    Hooks are shared by every worktree of a clone, so doctor writes the same hook from either."""
     root = Path(git(target, "rev-parse", "--show-toplevel")).resolve()
     if root != target.resolve():
         raise InstallError(f"--target must be the repository root ({root})")
-    if git(target, "rev-parse", "--git-dir") != git(target, "rev-parse", "--git-common-dir"):
-        raise InstallError("Install from the primary checkout, not a linked worktree")
     return root
 
 
@@ -400,8 +402,8 @@ def plan_files(target: Path, values: dict[str, str], *, profiles: dict[str, Any]
         current_pin = pinned(config_path.read_text(encoding="utf-8"))
         if current_pin and splice_common.version_key(current_pin) > splice_common.version_key(version):
             raise InstallError(
-                f"this repository pins SPLICE {current_pin} and your plugin is {version}: update your SPLICE plugin "
-                f"to {current_pin}"
+                f"this checkout pins SPLICE {current_pin}, newer than your plugin {version}: update your SPLICE "
+                f"plugin to {current_pin}; install never moves the pin back"
             )
     spec_root, _domain = spec_settings(target)
     research = research_root(target)
@@ -556,14 +558,30 @@ def install(
     return 0
 
 
+def pin_status(pin: object, installed: str) -> tuple[bool, str]:
+    """The version-pin check: the installed plugin against the checkout's pin."""
+    if not isinstance(pin, str) or not pin:
+        return False, f"{CONFIG} pins no SPLICE version: run splice.py install"
+    if splice_common.version_key(installed) < splice_common.version_key(pin):
+        return False, f"this repository pins SPLICE {pin} and your plugin is {installed}: update your SPLICE plugin"
+    if installed != pin:
+        return True, (
+            f"this repository runs SPLICE {pin}; your plugin {installed} runs it through splice.py. Upgrading the "
+            "repository is a dependency upgrade the Dependency Dashboard lists"
+        )
+    return True, f"SPLICE {pin}, matching your plugin"
+
+
 def git_hook(root: Path) -> tuple[bool, str]:
     """Write or refresh this clone's post-checkout hook so it runs this plugin's splice.py; (ok, detail)."""
     hooks = Path(git(root, "rev-parse", "--path-format=absolute", "--git-path", "hooks"))
     hook, legacy = hooks / "post-checkout", hooks / "post-checkout.legacy"
-    wanted = hook_wrapper(ENTRY)
+    # The person's installed splice.py, also when a newer plugin handed this doctor to the checkout's pinned release.
+    entry = Path(os.environ.get(release.INSTALLED_ENTRY) or ENTRY)
+    wanted = hook_wrapper(entry)
     current = read(hook)
     if current == wanted:
-        return True, f"current: runs {ENTRY}"
+        return True, f"current: runs {entry}"
     if hook.exists() and HOOK_MARKER not in current:
         if legacy.exists():
             return False, f"{hook} and {legacy} both exist; chain them by hand, then rerun doctor"
@@ -572,7 +590,7 @@ def git_hook(root: Path) -> tuple[bool, str]:
     hooks.mkdir(parents=True, exist_ok=True)
     hook.write_text(wanted, encoding="utf-8")
     hook.chmod(0o755)
-    return True, f"{state}: runs {ENTRY}"
+    return True, f"{state}: runs {entry}"
 
 
 def doctor(target: Path) -> int:
@@ -594,10 +612,8 @@ def doctor(target: Path) -> int:
         checks.append(("config", config.get("schemaVersion") == 1, str(CONFIG)))
     except (OSError, ValueError) as error:
         checks.append(("config", False, f"unreadable: {error}"))
-    version = splice_common.plugin_version()
-    pin = config.get(PIN)
-    skew = splice_common.pin_skew(pin, version)
-    checks.append(("version-pin", skew is None, skew or f"SPLICE {version}, matching your plugin"))
+    installed, pin = splice_common.installed_version(), config.get(PIN)
+    checks.append(("version-pin", *pin_status(pin, installed)))
     repository = plugin_repository()
     calls = [
         (str(path.relative_to(root)), reusable, ref)

@@ -12,8 +12,8 @@ The procedure to make a repository ready for the Factory Assistant to dispatch D
 python3 <plugin>/skills/splice-cli/scripts/splice.py <command> --target <repo> ...
 ```
 
-`<plugin>` is the SPLICE plugin root, two folders above this file. Run from the target repository's **primary
-checkout** (Python 3.11+, `git`, `gh` authenticated with the `repo` and `project` scopes). Every step previews by
+`<plugin>` is the SPLICE plugin root, two folders above this file. Run setup from the target repository's **primary
+checkout**; an upgrade Lead runs `install` and `doctor` in its own worktree (Python 3.11+, `git`, `gh` authenticated with the `repo` and `project` scopes). Every step previews by
 default: show the human the preview in plain words and get explicit approval before each `--apply`, one step at a
 time. Steps that change GitHub settings (Project, ruleset) affect everyone on the repository. Bootstrap work is done
 directly by the coordinator; no issue contract is needed to install the process itself.
@@ -29,7 +29,8 @@ SPLICE's code lives only in the plugin: nothing of it is copied into the reposit
 | seeded | `renovate.json`, `ISSUE_TEMPLATE/contract.yml`, `pull_request_template.md`, `copilot/settings.json`, the spec indexes `docs/README.md`, `docs/product-specs/README.md`, `docs/technical-specs/README.md`, and `research/README.md` | Created only when absent; existing files are kept. |
 | block | `.github/copilot-instructions.md` | Only the `splice:begin`/`end` block is inserted or replaced. |
 
-Every SPLICE command refuses when the plugin's version differs from the pin, naming who must update.
+Every SPLICE command runs the release the checkout pins (fetched once when the plugin is newer) and refuses when the
+plugin is older than the pin. `install` always runs as the installed plugin and moves the pin to it.
 
 ## 1. Repository files
 
@@ -101,7 +102,7 @@ branches are removed without agent action. Each run re-checks the path, so it fo
 
 | Check | Fails when |
 |---|---|
-| `version-pin` | The plugin's version differs from `spliceVersion`; names who updates (the repository or the person's plugin). |
+| `version-pin` | The plugin is older than `spliceVersion` (update it). A newer plugin passes, noting the pending upgrade. |
 | `workflow-tags` | A call of SPLICE's reusable workflows is not at `v<pin>`, or no workflow calls them. |
 | `legacy-kit` | An earlier SPLICE copy (`.github/splice/scripts/`, `hooks/`, `VERSION`) or a workflow running it remains. |
 | `pr-workflow`, `preview-release-workflow` | `pr-merge.yml` or `preview-release.yml` lacks a SPLICE job, the run-name, the `suites` input, `actions: write` on select, or `ci.gateJob` naming its gate. |
@@ -117,11 +118,11 @@ Completed.
 ## Upgrade
 
 SPLICE is a dependency of the repository: the Dependency Dashboard lists newer releases, grouping the pin and the
-workflow tags as one SPLICE update. An upgrade is a whole release done like setup, never by a Lead, since every
-command refuses while a plugin and the pin differ (see the Factory Assistant's dependencies reference). The human
-updates their plugin; one PR runs `splice.py install --apply`, which moves `spliceVersion` and every SPLICE workflow
-tag together and keeps your files; the human merges it once `gate / CI gate` passes, and everyone else updates their
-plugin. Until both sides match, every command and `doctor` name who is behind. The preview also flags:
+workflow tags as one SPLICE update. An upgrade is a whole-release contract delivered by a Lead (see the Factory
+Assistant's dependencies reference): the human first updates their plugin, which keeps running each checkout's pinned
+release; the Lead runs `splice.py install --apply` in its worktree, which moves `spliceVersion` and every SPLICE
+workflow tag together and keeps your files, so its worktree and its PR's CI run the new release; the queue merges it,
+and everyone else updates their plugin. The preview also flags:
 
 - A repository from before SPLICE ran from the plugin: `install` removes `.github/splice/scripts/`, `hooks/`,
   `VERSION`, `README.md` and `full-ci-failure.md`, and names each workflow still running `.github/splice/scripts/`.

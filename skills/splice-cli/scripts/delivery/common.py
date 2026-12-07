@@ -16,6 +16,8 @@ CONFIG_PATH = Path(".github/splice/config.json")
 # repository at the commit of the reusable workflow that runs this code.
 PLUGIN_ROOT = Path(__file__).resolve().parents[4]
 PIN_KEY = "spliceVersion"
+# Set by splice.py when it hands a command to the pinned release: the installed plugin's version.
+INSTALLED_VERSION = "SPLICE_INSTALLED_VERSION"
 LANES = ("Not ready", "Ready", "Running", "Needs input", "Merging", "Completed")
 RECORD_PREFIX = "splice-record"
 
@@ -82,7 +84,7 @@ class BlockedError(RuntimeError):
 
 
 class VersionSkewError(BlockedError):
-    """The running SPLICE differs from the version the repository pins; the message names who must update."""
+    """This release or the installed plugin cannot run the checkout's pinned SPLICE; the message names who updates."""
 
 
 def plugin_version() -> str:
@@ -94,29 +96,46 @@ def version_key(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in re.findall(r"\d+", version)[:3])
 
 
-def pin_skew(pinned: object, running: str, *, ci: bool = False) -> str | None:
-    """Why the running SPLICE cannot work on a repository pinning `pinned`, naming who must update; None when equal."""
-    if pinned == running:
-        return None
+def installed_version() -> str:
+    """The person's installed plugin version: the one that handed this command to the pinned release
+    (`SPLICE_INSTALLED_VERSION`, set by splice.py), else this release's own."""
+    return os.environ.get(INSTALLED_VERSION) or plugin_version()
+
+
+def pin_skew(pinned: object, running: str, installed: str | None = None, *, ci: bool = False) -> str | None:
+    """Why SPLICE `running`, handed over by the installed plugin `installed`, cannot work on a checkout pinning
+    `pinned`, naming who must update; None when it can.
+
+    A checkout runs exactly its pinned release. A newer installed plugin runs it through splice.py; an older one is
+    refused, since its instructions predate the pinned code. In CI the workflow tag must equal the pin.
+    """
+    installed = installed or running
     if ci:
+        if pinned == running:
+            return None
         return (
             f"this workflow runs SPLICE {running} but {CONFIG_PATH} pins {pinned or 'no version'}: the repository must "
             f"call SPLICE's workflows at the tag v{pinned} or bump the pin, in one change (splice.py doctor checks it)"
         )
     if not isinstance(pinned, str) or not pinned:
-        return f"{CONFIG_PATH} pins no SPLICE version: set the repository up with SPLICE {running} (splice-setup)"
-    if version_key(pinned) < version_key(running):
+        return f"{CONFIG_PATH} pins no SPLICE version: set the repository up with SPLICE {installed} (splice-setup)"
+    if version_key(installed) < version_key(pinned) or version_key(running) < version_key(pinned):
         return (
-            f"this repository pins SPLICE {pinned} and your plugin is {running}: the repository must upgrade (one PR "
-            "from splice.py install --apply, bumping the pin and its workflow tags), or install plugin "
-            f"{pinned} to keep working on it"
+            f"this checkout pins SPLICE {pinned} and your plugin is {installed}: update your SPLICE plugin to {pinned}"
         )
-    return f"this repository pins SPLICE {pinned} and your plugin is {running}: update your SPLICE plugin to {pinned}"
+    if running != pinned:
+        return (
+            f"this checkout pins SPLICE {pinned} and this is SPLICE {running}: run it through splice.py, which runs "
+            "the pinned release"
+        )
+    return None
 
 
 def check_pin(config: dict[str, Any]) -> None:
-    """Refuse when the running SPLICE differs from the repository's pin (`spliceVersion` in its config)."""
-    problem = pin_skew(config.get(PIN_KEY), plugin_version(), ci=os.environ.get("GITHUB_ACTIONS") == "true")
+    """Refuse unless this release is the checkout's pin (`spliceVersion`) and the installed plugin is not older."""
+    problem = pin_skew(
+        config.get(PIN_KEY), plugin_version(), installed_version(), ci=os.environ.get("GITHUB_ACTIONS") == "true"
+    )
     if problem:
         raise VersionSkewError(problem)
 

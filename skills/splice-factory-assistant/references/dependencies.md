@@ -53,11 +53,11 @@ records the item, its reason and, where published, the current version's support
 SPLICE is a dependency of this repository: `spliceVersion` in `.github/splice/config.json` pins the release, the
 same tag every SPLICE workflow call uses, and the Dependency Dashboard lists newer SPLICE releases like any other
 update. When it does, or when the human asks to upgrade SPLICE, show the release notes between the pinned and the
-latest release, including every breaking change to the project layer. On the human's go, the upgrade is one whole
-release (no partial adoption) done like setup, with the splice-setup skill and not by a Lead: every SPLICE command
-refuses while a plugin and the pin differ, so no delivery can carry it. The human updates their SPLICE plugin to that
-release; then, one previewed and approved step at a time, run `splice.py install` on a branch, which moves the pin and
-every SPLICE workflow tag together, adapt the project layer to any breaking change the notes list, and open one PR.
-The human merges it once `gate / CI gate` passes, and everyone else updates their plugin; until then `doctor` and
-every SPLICE command name who is behind. After it merges, rewrite every open contract into the release's contract
-form through a normal amendment, when the release changes it.
+latest release, including every breaking change to the project layer. On the human's go, the upgrade is one
+whole-release contract (no partial adoption): first ask the human to update their SPLICE plugin to that release (a
+newer plugin keeps running each checkout's pinned release, so nothing stops), then file and dispatch one
+`afk-deliver` contract. Its Lead runs `splice.py install --apply` in its worktree, which moves the pin and every SPLICE
+workflow tag together, so its worktree and its PR's CI run the new release; it adapts the project layer to any
+breaking change the notes list. Criteria: the splice-setup doctor passes and the project's tests pass before merge.
+After it merges, tell everyone working here to update their plugin (an older one is refused), and rewrite every open
+contract into the release's contract form through a normal amendment, when the release changes it.

@@ -196,7 +196,7 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 | **Hard gates** | `queue` and `complete` refuse without current proof; premerge and merge in code; `pr-merge.yml` scope → suites → `CI gate`; ruleset setup |
 | **Integration and release** | `preview-release.yml` with preview tags; `preview-release-bless.yml`; `preview-release-check.yml` with its contract template; workflow identity that survives renames; optional dependency tracks |
 | **Lifecycle hygiene** | `splice.py clean` guarded sweep, triggered by a per-clone `post-checkout` hook that `doctor` keeps pointing at the plugin; CLI-driven chat names; three-step closure (`close`, `DONE #N`, message) then `archive_chat`; closure learnings and a daily Learnings Digest workflow; duplicates closed as not delivered |
-| **Distribution** | One plugin; `splice-setup` with `splice.py install`, `github-setup` and `doctor`; one version pin per repository, enforced by every command; reusable workflows at release tags |
+| **Distribution** | One plugin; `splice-setup` with `splice.py install`, `github-setup` and `doctor`; one version pin per repository, run by every command; reusable workflows at release tags |
 
 ### Design choices
 
@@ -218,9 +218,10 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
   no Delivery Lead agent: one definition, no picker entry that could drift from it.
 - **All code in the plugin, one pin per repository.** SPLICE's code ships once, in the plugin's `splice-cli` skill;
   nothing is copied into repositories. GitHub Actions reaches the same code through SPLICE's reusable workflows,
-  called at the release tag the repository pins, and every command refuses when the running plugin differs from
-  that pin, naming who must update. So agents, the git hook, CI and humans all run one version per repository, and
-  an upgrade is one PR moving the pin and the workflow tags.
+  called at the release tag the repository pins, and every local command runs the release its checkout pins (a
+  newer plugin fetches it once; an older one is told to update). So agents, the git hook, CI and humans all run the
+  pinned version, each worktree its own branch's, and an upgrade is an ordinary Lead delivery: one PR moving the pin
+  and the workflow tags.
 - **A core you take as a dependency, a project layer you grow.** The repository never edits SPLICE core (the
   `splice-*` skills and agent, `splice.py`, the reusable workflows, the SPLICE instructions block); none of its code
   lives in the repository. Learnings
