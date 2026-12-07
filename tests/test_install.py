@@ -550,6 +550,28 @@ def test_doctor_flags_local_edits_to_splice_core(
     assert core["ok"] is False and "scripts/lead.py" in str(core["detail"])
 
 
+@pytest.mark.parametrize(
+    ("workflow", "check", "other"),
+    [
+        (install.PR_MERGE, "pr-workflow", "preview-release-workflow"),
+        (install.PREVIEW_RELEASE, "preview-release-workflow", "pr-workflow"),
+    ],
+)
+def test_doctor_names_each_workflow_check_after_the_workflow_it_verifies(
+    repo: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    workflow: Path | str,
+    check: str,
+    other: str,
+) -> None:
+    run(repo, capsys, "--apply")
+    (repo / workflow).unlink()
+    checks = doctor_checks(repo, capsys, monkeypatch)
+    assert checks[check]["ok"] is False and "the whole workflow" in str(checks[check]["detail"])
+    assert checks[other]["ok"] is True
+
+
 def test_spec_indexes_are_seeded_once_under_the_configured_root(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

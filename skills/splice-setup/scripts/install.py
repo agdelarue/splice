@@ -575,10 +575,12 @@ def doctor(target: Path) -> int:
         )
     ci = root / str((config.get("ci") or {}).get("workflow") or PR_MERGE)
     problems = ci_problems(ci.read_text(encoding="utf-8")) if ci.is_file() else ["the whole workflow"]
-    checks.append(("ci-workflow", not problems, "compatible" if not problems else f"lacks {'; '.join(problems)}"))
+    checks.append(("pr-workflow", not problems, "compatible" if not problems else f"lacks {'; '.join(problems)}"))
     full = root / str((config.get("ci") or {}).get("fullWorkflow") or PREVIEW_RELEASE)
     problems = full_problems(full.read_text(encoding="utf-8")) if full.is_file() else ["the whole workflow"]
-    checks.append(("full-workflow", not problems, "compatible" if not problems else f"lacks {'; '.join(problems)}"))
+    checks.append(
+        ("preview-release-workflow", not problems, "compatible" if not problems else f"lacks {'; '.join(problems)}")
+    )
     authors = (config.get("delivery") or {}).get("trustedAuthors") or []
     checks.append(
         (
