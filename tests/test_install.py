@@ -752,3 +752,21 @@ def test_a_configured_runner_reaches_every_splice_call_and_doctor_checks_it(
     bless.write_text(bless.read_text().replace(f"runs-on: '{json.dumps(labels)}'", "runs-on: ubuntu-latest"))
     check = doctor_checks(repo, capsys, monkeypatch)["workflow-runners"]
     assert check["ok"] is False and "preview-release-bless.yml job bless runs on ubuntu-latest" in str(check["detail"])
+
+
+def test_doctor_usage_fields_reports_missing_and_mistyped_project_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+    from delivery import github_setup
+
+    fields = [
+        {"name": "Tier", "dataType": "SINGLE_SELECT", "options": [{"name": "low"}, {"name": "medium"}]},
+        {"name": "Budget", "dataType": "TEXT"},
+    ]
+    monkeypatch.setattr(
+        github_setup,
+        "graphql",
+        lambda _query, **_vars: {"node": {"fields": {"nodes": fields, "pageInfo": {"hasNextPage": False}}}},
+    )
+    assert github_setup.usage_field_status({})[0] is False
+    ok, detail = github_setup.usage_field_status({"project": {"id": "P_1"}, "executionProfiles": None})
+    assert not ok and "Tier lacks options high" in detail and "Budget is TEXT, not NUMBER" in detail
+    assert "Model is missing" in detail

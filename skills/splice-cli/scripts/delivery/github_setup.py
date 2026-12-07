@@ -146,6 +146,30 @@ def profile_fields(config: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def usage_field_status(config: dict[str, Any]) -> tuple[bool, str]:
+    """doctor's `usage-fields`: the configured Project has every usage field with its type and options."""
+    project = config.get("project")
+    if not isinstance(project, dict) or not project.get("id"):
+        return False, "no Project configured (see the project check)"
+    query = """query($project:ID!){node(id:$project){... on ProjectV2{fields(first:100){nodes{
+      ... on ProjectV2FieldCommon{name dataType} ... on ProjectV2SingleSelectField{options{name}}}
+      pageInfo{hasNextPage}}}}}"""
+    try:
+        plan = plan_fields(profile_fields(config), existing_fields(graphql(query, project=project["id"])["node"] or {}))
+    except (SetupError, KeyError, TypeError) as error:
+        return False, f"the Project's fields are unreadable: {error}"
+    problems = [
+        f"{item['name']} is missing" if item["action"] == "create" else f"{item['name']} {item['note']}"
+        for item in plan
+        if item["action"] != "unchanged"
+    ]
+    if problems:
+        return False, "; ".join(
+            problems
+        ) + " (usage records skip them; github-setup project --apply creates missing ones)"
+    return True, "every usage field is present"
+
+
 def plan_fields(wanted: list[dict[str, Any]], existing: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """What to do for each wanted field given the Project's fields: create it, keep it, or report a mismatch (never
     changed here: replacing options or a type would clear values already set)."""

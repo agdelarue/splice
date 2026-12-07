@@ -381,3 +381,30 @@ def test_the_result_builder_adds_final_action_only_from_closure_facts(state: str
         assert lead["final_action"]["rename_chat"] == "DONE #7"
     assert "final_action" not in lifecycle.with_final_action(value, "assistant")
     assert "final_action" not in lifecycle.with_final_action(lifecycle.result("status", 7, state=COMPLETED), "lead")
+
+
+def test_a_closure_is_closed_only_with_its_usage_record_unless_it_predates_usage_on_every_closure(world: World) -> None:
+    lead = completed(world)
+    assert lead.close([LEARNING], "All criteria pass.")["ok"]
+    observed = lifecycle.observe(world.gh, lead.issue)
+    acceptance = observed.latest("acceptance")
+    assert observed.closed(acceptance)
+    comments = world.gh.comments_by_issue[lead.issue]
+    (usage,) = [c for c in comments if '"kind":"usage"' in c.body]
+    comments.remove(usage)
+    assert not lifecycle.observe(world.gh, lead.issue).closed(acceptance)
+    # A legacy closure's report carries no usage_recorded marker: it stays closed without a usage record.
+    (report,) = [c for c in comments if '"kind":"report"' in c.body]
+    legacy = replace(report, body=report.body.replace(',"usage_recorded":true', ""))
+    assert legacy.body != report.body
+    comments[comments.index(report)] = legacy
+    assert lifecycle.observe(world.gh, lead.issue).closed(acceptance)
+
+
+def test_status_reports_project_usage_fields_the_usage_record_cannot_be_mirrored_to(world: World) -> None:
+    lead = completed(world)
+    assert "usage_fields" not in lead.cli("status")["final_action"]["close"]
+    world.gh.project_field_names = {"Tier", "Budget"}
+    problems = lead.cli("status")["final_action"]["close"]["usage_fields"]
+    assert "Model is missing" in problems and "Tier is missing" not in problems
+    assert problems[-1] == "github-setup project --apply creates missing ones"

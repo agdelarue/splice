@@ -111,6 +111,8 @@ USAGE_PROJECT_FIELDS = (
     ("Resource coverage", "coverage"),
 )
 BUDGET_FIELDS = ("spent", "budget", "completion_pct", "remaining_credits")
+# A budget extension approved in answer to a budget pause: the new limit in AI credits and who approved it.
+BUDGET_AUTHORITIES = frozenset({"human", "delegated-assistant"})
 # `assistant`: the Factory Assistant approves an afk-spec, afk-deliver or afk-fix contract itself, citing what the
 # human already accepted (a decision record, approved requirements, a reproduced symptom) as the source.
 # `full-failure-reporter`: the failure reporter approving only the full CI failure contract it filed.
@@ -288,11 +290,13 @@ def _check_extension(data: dict[str, Any]) -> None:
         _require(approval.get("decision") == "approved" and _strings(approval.get("source")))
         _require(approval.get("authority") in APPROVAL_AUTHORITIES)
         _require(_strings(approval.get("delegation"), nullable=approval["authority"] != "delegated-assistant"))
+        _require(_strings(approval.get("budget_reason"), nullable=True))
     elif kind == "amendment":
         _require(REVISION.fullmatch(str(data["previous_contract"])))
         approval = data["approval"]
         _require(isinstance(approval, dict) and _strings(approval.get("new")))
         _require(_strings(approval.get("previous"), nullable=True))
+        _require(_strings(approval.get("budget_reason"), nullable=True))
         _require(isinstance(data["affected"], list))
     elif kind == "proof":
         _require(isinstance(data["criteria"], list) and isinstance(data["commands"], list))
@@ -306,7 +310,9 @@ def _check_extension(data: dict[str, Any]) -> None:
             _require(_strings(review["criterion"]) and _strings(review["login"]))
         if "budget" in data:
             budget = data["budget"]
-            _require(isinstance(budget, dict) and set(budget) == set(BUDGET_FIELDS))
+            # `session_spent` (this session's share of `spent`) is recorded since spend became cumulative.
+            _require(isinstance(budget, dict) and set(budget) - {"session_spent"} == set(BUDGET_FIELDS))
+            _require(_number(budget.get("session_spent", 0)))
             _require(all(_number(budget[key]) for key in BUDGET_FIELDS) and 0 <= budget["completion_pct"] <= 100)
     elif kind == "usage":
         record = data["usage"]
@@ -317,11 +323,18 @@ def _check_extension(data: dict[str, Any]) -> None:
     elif kind == "answer":
         answer = data["answer"]
         _require(isinstance(answer, dict) and REVISION.fullmatch(str(answer.get("revision"))))
-        _require(set(answer) == {"revision", "source", "quote"})
+        _require(set(answer) - {"budget"} == {"revision", "source", "quote"})
+        if "budget" in answer:
+            extension = answer["budget"]
+            _require(isinstance(extension, dict) and set(extension) == {"limit", "authority", "delegation"})
+            _require(isinstance(extension["limit"], int) and not isinstance(extension["limit"], bool))
+            _require(extension["limit"] > 0 and extension["authority"] in BUDGET_AUTHORITIES)
+            _require(_strings(extension["delegation"], nullable=extension["authority"] != "delegated-assistant"))
         # The quoted answer and its source are recorded together, or neither for an amendment alone.
         _require(_strings(answer["source"], nullable=True) and _strings(answer["quote"], nullable=True))
         _require((answer["source"] is None) == (answer["quote"] is None))
     elif kind == "report":
+        _require(data.get("usage_recorded", True) is True)
         report = data["report"]
         _require(data["actor"] == "lead" and isinstance(report, dict) and _strings(report.get("event")))
         _require(report.get("flag") in REPORT_FLAGS)
@@ -618,9 +631,13 @@ class Observed:
         )
 
     def closed(self, acceptance: Record) -> bool:
-        """`close` recorded every closure checkpoint for this acceptance: learnings, usage and, last, the completion
-        report (so a report means the earlier checkpoints exist, including for closures that recorded no usage)."""
-        return self.learnings_for(acceptance) is not None and self.report_for(acceptance) is not None
+        """`close` recorded every closure checkpoint for this acceptance: learnings, usage and the completion report.
+        Only a legacy closure, whose report predates usage on every closure (no `usage_recorded` marker), may lack
+        the usage record."""
+        report = self.report_for(acceptance)
+        if self.learnings_for(acceptance) is None or report is None:
+            return False
+        return self.usage_for(acceptance) is not None or not report.data.get("usage_recorded")
 
     def learnings_missing(self, acceptance: Record) -> bool:
         """Closure learnings are required for every acceptance and not yet recorded for this one."""
@@ -1619,6 +1636,21 @@ def _require_model(ctx: Context, contract: WorkContract | None) -> None:
         raise RefusalError("model-mismatch", "The session model or the contract's Model is unreadable")
     if model != profile.model:
         raise RefusalError("model-mismatch", f"This session runs {model}; the contract's Model is {profile.model}")
+    effort = ctx.settings.tiers[profile.tier].effort
+    running = ctx.usage().effort if ctx.usage is not None else None
+    if effort is not None and running is not None and running != effort:
+        raise RefusalError("model-mismatch", f"This session runs at {running} effort; Tier {profile.tier} is {effort}")
+
+
+def dispatch_profile(ctx: Context, contract: WorkContract | None) -> dict[str, Any]:
+    """With execution profiles, the model and effort the Lead must be created with, from the contract's Tier; a
+    contract whose Tier has no readable model is refused before any reservation."""
+    if ctx.settings.tiers is None:
+        return {}
+    profile = _profile(ctx, contract)
+    if profile is None or not profile.model:
+        raise RefusalError("model-mismatch", "The contract's Tier has no configured model to create the Lead on")
+    return {"model": profile.model, "effort": ctx.settings.tiers[profile.tier].effort}
 
 
 def start(ctx: Context, token: str | None) -> dict[str, Any]:
@@ -1697,19 +1729,63 @@ def _require_acknowledged(observed: Observed) -> WorkContract:
     return observed.contract
 
 
-def budget_state(ctx: Context, contract: WorkContract | None) -> dict[str, Any] | None:
-    """The Lead's cumulative AI credits against its contract Budget, with or without execution profiles; None without
-    a declared Budget or a usage reader. Unreadable spend stays null, never estimated."""
-    profile = _profile(ctx, contract)
+def earlier_spend(observed: Observed, owner: str | None) -> float:
+    """AI credits earlier Lead sessions on this issue recorded: per other owner, the most its budget pauses
+    (`session_spent`, or `spent` before it was recorded) and usage records show. A re-dispatched Lead starts a new
+    session log, so its spend adds to theirs."""
+    spends: dict[str, float] = {}
+    for record in observed.records:
+        other = record.data["owner"]
+        if other is None or other == owner:
+            continue
+        if record.kind == "pause" and "budget" in record.data:
+            value = record.data["budget"].get("session_spent", record.data["budget"]["spent"])
+        elif record.kind == "usage" and record.data["usage"]["credits_used"] is not None:
+            value = record.data["usage"]["credits_used"]
+        else:
+            continue
+        spends[other] = max(spends.get(other, 0.0), float(value))
+    return round(sum(spends.values()), 4)
+
+
+def budget_extension(observed: Observed) -> Record | None:
+    """The latest recorded budget extension for the current contract revision: a `resume` answering a budget pause
+    with an approved new limit."""
+    for record in reversed(observed.records):
+        answer = record.data.get("answer") if record.kind == "answer" else None
+        if answer and answer.get("budget") and answer["revision"] == observed.revision:
+            return record
+    return None
+
+
+def effective_budget(observed: Observed, declared: int) -> int:
+    """The contract's Budget, or the limit an approved budget extension set for this contract revision."""
+    extension = budget_extension(observed)
+    return int(extension.data["answer"]["budget"]["limit"]) if extension is not None else declared
+
+
+def budget_state(ctx: Context, observed: Observed, owner: str | None = None) -> dict[str, Any] | None:
+    """Cumulative AI credits on this issue against the effective Budget, with or without execution profiles: earlier
+    Lead sessions' recorded spend plus this session's log. None without a declared Budget or a usage reader.
+    Unreadable spend stays null, never estimated."""
+    profile = _profile(ctx, observed.contract)
     if profile is None or ctx.usage is None:
         return None
     session = ctx.usage()
-    return {"spent": session.credits_used, "budget": profile.budget, "coverage": session.coverage}
+    earlier = earlier_spend(observed, owner if owner is not None else observed.owner)
+    spent = None if session.credits_used is None else round(session.credits_used + earlier, 4)
+    return {
+        "spent": spent,
+        "session_spent": session.credits_used,
+        "earlier_spent": earlier,
+        "budget": effective_budget(observed, profile.budget),
+        "coverage": session.coverage,
+    }
 
 
-def _require_budget(ctx: Context, contract: WorkContract) -> None:
-    """Once spend reaches the Budget, the next checkpoint is the budget pause."""
-    state = budget_state(ctx, contract)
+def _require_budget(ctx: Context, observed: Observed, owner: str) -> None:
+    """Once cumulative spend reaches the effective Budget, the next checkpoint is the budget pause."""
+    state = budget_state(ctx, observed, owner)
     if state is not None and state["spent"] is not None and state["spent"] >= state["budget"]:
         command = f"splice.py lead --issue {ctx.issue} pause --budget --completion PCT --remaining-credits N"
         raise RefusalError(
@@ -1723,7 +1799,7 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
     observed, owner, _branch = lead_observe(ctx)
     _require_lane(observed, RUNNING, command="proof")
     contract = _require_acknowledged(observed)
-    _require_budget(ctx, contract)
+    _require_budget(ctx, observed, owner)
     if not isinstance(results, dict) or not set(results) <= {"criteria", "commands", "requirements"}:
         raise RefusalError(
             "invalid-plan", "The results file must be a JSON object with criteria, commands and requirements only"
@@ -1951,7 +2027,7 @@ def queue(ctx: Context) -> dict[str, Any]:
             )
         if declared_outcome(contract) == "evidence":
             raise RefusalError("evidence-outcome", "An evidence contract produces no PR; complete it with its proof")
-        _require_budget(ctx, contract)
+        _require_budget(ctx, observed, owner)
         if observed.approved(observed.revision) is None:
             raise RefusalError("approval-missing", "No approval of the current contract revision is recorded")
         if ctx.repo.dirty():
@@ -2061,9 +2137,10 @@ def _work_refs(observed: Observed) -> list[str]:
     return refs + ([observed.pr.url] if observed.pr is not None else [])
 
 
-def _budget_pause(ctx: Context, observed: Observed, estimate: dict[str, Any]) -> dict[str, Any]:
-    """Spent credits from the session log, with the Lead's estimates of completion and remaining credits."""
-    state = budget_state(ctx, observed.contract)
+def _budget_pause(ctx: Context, observed: Observed, owner: str, estimate: dict[str, Any]) -> dict[str, Any]:
+    """Cumulative spent credits (and this session's), with the Lead's estimates of completion and remaining
+    credits."""
+    state = budget_state(ctx, observed, owner)
     if state is None or state["spent"] is None:
         raise RefusalError("budget-unavailable", "No declared Budget or readable session credits for a budget pause")
     completion, remaining = estimate.get("completion_pct"), estimate.get("remaining_credits")
@@ -2071,6 +2148,7 @@ def _budget_pause(ctx: Context, observed: Observed, estimate: dict[str, Any]) ->
         raise RefusalError("invalid-budget", "A budget pause needs completion 0-100 and remaining credits >= 0")
     return {
         "spent": state["spent"],
+        "session_spent": state["session_spent"],
         "budget": state["budget"],
         "completion_pct": completion,
         "remaining_credits": remaining,
@@ -2089,7 +2167,7 @@ def pause(
     observed, owner, _branch = lead_observe(ctx)
     if not (reason and reason.strip() and next_actor and next_actor.strip()):
         raise RefusalError("reason-missing", "pause needs a reason and the accountable next actor")
-    spend = {"budget": _budget_pause(ctx, observed, budget)} if budget is not None else {}
+    spend = {"budget": _budget_pause(ctx, observed, owner, budget)} if budget is not None else {}
     if review is not None:
         gates = {
             gate.criterion: handle
@@ -2141,18 +2219,44 @@ def pause(
     return _transition(ctx, "pause", observed, fresh, lambda _r: [lane_step(ctx.gh, ctx.issue, NEEDS_INPUT)])
 
 
-def answer_body(value: object) -> dict[str, str]:
-    """The `resume --answer FILE` body: exactly {"quote": "<the answer, quoted>", "source": "<who answered, where>"}."""
+def answer_body(value: object) -> dict[str, Any]:
+    """The `resume --answer FILE` body: {"quote": "<the answer, quoted>", "source": "<who answered, where>"}, and for
+    an approved budget extension answering a budget pause, "budget": {"limit": <new limit in AI credits>,
+    "authority": "human" | "delegated-assistant", "delegation": "<the human's scoped delegation link>" | null}."""
+    shape = 'The answer file must be {"quote": "<answer text>", "source": "<source>"} (and an optional "budget")'
     if not (
-        isinstance(value, dict) and set(value) == {"quote", "source"} and all(_strings(item) for item in value.values())
+        isinstance(value, dict)
+        and set(value) - {"budget"} == {"quote", "source"}
+        and _strings(value["quote"])
+        and _strings(value["source"])
     ):
-        raise RefusalError("answer-missing", 'The answer file must be {"quote": "<answer text>", "source": "<source>"}')
-    return {"quote": str(value["quote"]).strip(), "source": str(value["source"]).strip()}
+        raise RefusalError("answer-missing", shape)
+    body: dict[str, Any] = {"quote": str(value["quote"]).strip(), "source": str(value["source"]).strip()}
+    if "budget" in value:
+        extension = value["budget"]
+        valid = (
+            isinstance(extension, dict)
+            and set(extension) <= {"limit", "authority", "delegation"}
+            and isinstance(extension.get("limit"), int)
+            and not isinstance(extension.get("limit"), bool)
+            and extension["limit"] > 0
+            and extension.get("authority") in BUDGET_AUTHORITIES
+        )
+        delegation = extension.get("delegation") if isinstance(extension, dict) else None
+        if not valid or (extension["authority"] == "delegated-assistant") != bool(_strings(delegation)):
+            raise RefusalError(
+                "invalid-budget",
+                'A budget extension is {"limit": <AI credits>, "authority": "human" | "delegated-assistant", '
+                '"delegation": "<scoped delegation link, for delegated-assistant>"}',
+            )
+        body["budget"] = {"limit": extension["limit"], "authority": extension["authority"], "delegation": delegation}
+    return body
 
 
-def resume(ctx: Context, contract: str | None, answer: dict[str, str] | None) -> dict[str, Any]:
+def resume(ctx: Context, contract: str | None, answer: dict[str, Any] | None) -> dict[str, Any]:
     """Needs input to Running, recording the answer's quoted text and source (never a message link), or an approved
-    amendment. The result restores the Lead chat name `Lead #<issue> <title>`."""
+    amendment. A budget pause resumes on an amended Budget or an approved budget extension in the answer, which sets
+    the effective Budget for this contract revision. The result restores the Lead chat name `Lead #<issue> <title>`."""
     observed, owner, _branch = lead_observe(ctx)
 
     def fresh(_holder: list[Record]) -> tuple[dict[str, Any], list[Step]]:
@@ -2166,6 +2270,19 @@ def resume(ctx: Context, contract: str | None, answer: dict[str, str] | None) ->
             raise RefusalError("approval-missing", "The changed contract has no recorded approved amendment")
         if not amended and answer is None:
             raise RefusalError("answer-missing", "Record the answer that settles the pause with --answer FILE")
+        extension = (answer or {}).get("budget")
+        if extension is not None and "budget" not in observed.pause.data:
+            raise RefusalError("invalid-budget", "A budget extension answers a budget pause only")
+        if "budget" in observed.pause.data and not amended:
+            if extension is None:
+                raise RefusalError(
+                    "budget-reached",
+                    'A budget pause resumes on an amended Budget or an approved extension: add "budget": '
+                    '{"limit": N, "authority": ..., "delegation": ...} to the answer',
+                )
+            spent = observed.pause.data["budget"]["spent"]
+            if extension["limit"] <= spent:
+                raise RefusalError("invalid-budget", f"The new limit must exceed the {spent} AI credits spent")
         affected = list(required_criteria(observed.contract)) if amended else []
         data = _record(
             ctx,
@@ -2179,6 +2296,7 @@ def resume(ctx: Context, contract: str | None, answer: dict[str, str] | None) ->
                 "source": answer["source"] if answer else None,
                 "quote": answer["quote"] if answer else None,
                 "revision": observed.revision,
+                **({"budget": extension} if extension is not None and not amended else {}),
             },
             affected=affected,
         )
@@ -2288,6 +2406,20 @@ def mirror_values(record: dict[str, Any]) -> dict[str, str | float | None]:
     return values
 
 
+def usage_field_problems(gh: GitHub, tiers: dict[str, Any] | None) -> list[str]:
+    """The Project usage fields a usage record cannot be mirrored to: missing, of another type, or lacking options;
+    close skips their values (`skipped_project_fields`), so status and doctor report them first."""
+    from delivery.github_setup import plan_fields, profile_fields
+
+    profiles = {"tiers": {name: {} for name in tiers}} if tiers else None
+    plan = plan_fields(profile_fields({"executionProfiles": profiles}), gh.project_field_types())
+    return [
+        f"{item['name']} is missing" if item["action"] == "create" else f"{item['name']} {item['note']}"
+        for item in plan
+        if item["action"] != "unchanged"
+    ]
+
+
 def mirror_step(gh: GitHub, issue: int, record: Callable[[], dict[str, Any]], skipped: list[str]) -> Step:
     """Mirror the usage record to the configured Project's fields of those names; a field the Project lacks (or
     whose type or options cannot hold the value) is skipped and reported in `skipped`, never a failure."""
@@ -2320,7 +2452,7 @@ def usage_record(
         "issue": observed.issue.number,
         "contract": acceptance.contract,
         "tier": profile.tier if profile else None,
-        "budget_credits": profile.budget if profile else None,
+        "budget_credits": effective_budget(observed, profile.budget) if profile else None,
         "model": session.model,
         "effort": session.effort,
         "models_used": session.models_used,
@@ -2408,6 +2540,8 @@ def close(ctx: Context, learnings_body: object, report_body: object) -> dict[str
             "report",
             report_holder,
             evidence=[acceptance.url],
+            # Marks a closure that records usage: closed() then requires the usage record.
+            usage_recorded=True,
             report={
                 "event": acceptance.url,
                 "flag": "completion-unreported",
@@ -2458,7 +2592,7 @@ def complete(ctx: Context, contract: str | None, decision_record: str | None = N
         work = _require_acknowledged(observed)
         if declared_outcome(work) != "evidence":
             raise RefusalError("not-evidence-only", "This contract merges a pull request; queue its PR instead")
-        _require_budget(ctx, work)
+        _require_budget(ctx, observed, owner)
         if contract != observed.revision:
             raise RefusalError("revision-mismatch", f"The exact current contract is {observed.revision}")
         if observed.pause is not None or observed.pause_request is not None:
@@ -2525,6 +2659,20 @@ def _profile_validation(ctx: Context, contract: WorkContract, relation: str) -> 
         "budget": profile.budget,
         "budget_range": None if span is None else {"minimum": span[0], "maximum": span[1]},
     }
+
+
+def budget_reason(profile: dict[str, Any] | None, reason: str | None) -> dict[str, str]:
+    """The recorded reason for a Budget outside its Tier's range: required then, kept when given."""
+    why = reason.strip() if reason else ""
+    span = profile.get("budget_range") if profile else None
+    if profile is not None and span is not None and not span["minimum"] <= profile["budget"] <= span["maximum"]:
+        if not why:
+            raise RefusalError(
+                "invalid-budget",
+                f"Budget {profile['budget']} is outside Tier {profile['tier']}'s range {span['minimum']}-"
+                f"{span['maximum']}: record why with --budget-reason",
+            )
+    return {"budget_reason": why} if why else {}
 
 
 def _mode(ctx: Context, contract: WorkContract, kind: Classification) -> str:
@@ -2598,7 +2746,12 @@ def approval_repairable(observed: Observed) -> bool:
 
 
 def approve(
-    ctx: Context, contract: str | None, source: str | None, authority: str, delegation: str | None
+    ctx: Context,
+    contract: str | None,
+    source: str | None,
+    authority: str,
+    delegation: str | None,
+    reason: str | None = None,
 ) -> dict[str, Any]:
     assistant_checkout(ctx)
     observed = observe(ctx.gh, ctx.issue)
@@ -2634,7 +2787,8 @@ def approve(
     def fresh(_holder: list[Record]) -> tuple[dict[str, Any], list[Step]]:
         if observed.issue.lane == READY and not approval_repairable(observed):
             raise RefusalError("owner-conflict", "Ready approval repair needs no prior approval, owner or reservation")
-        _checked, _validation, kind = _checked_contract(ctx, observed.issue.body)
+        _checked, validation, kind = _checked_contract(ctx, observed.issue.body)
+        why = budget_reason(validation.get("profile"), reason)
         prior = _prior_classification(observed)
         if prior is not None and prior != kind.summary:
             if "kind" in prior or kind.kind is not None:
@@ -2658,6 +2812,7 @@ def approve(
                 "authority": authority,
                 "source": source,
                 "delegation": delegation or None,
+                **why,
             },
             classification=kind.summary,
         )
@@ -2712,6 +2867,7 @@ def dispatch(ctx: Context, assistant: str | None = None, lead: str | None = None
         raise RefusalError("owner-conflict", "A Lead already started this issue")
     if assistant is None or chat_target(assistant) is None:
         raise RefusalError("wrong-context", "Dispatch requires --assistant with the originating Assistant chat link")
+    create = dispatch_profile(ctx, observed.contract)
     token = ctx.new_token()
     data = _record(
         ctx,
@@ -2748,7 +2904,7 @@ def dispatch(ctx: Context, assistant: str | None = None, lead: str | None = None
             label_step(gh, issue, ctx.settings.taken_label, True),
         ]
     )
-    return finish(ctx, "dispatch", data["operation"], changed, evidence=[holder[0].url], token=token)
+    return finish(ctx, "dispatch", data["operation"], changed, evidence=[holder[0].url], token=token, **create)
 
 
 def _binder(ctx: Context, key: str) -> Callable[[], bool]:
@@ -2782,7 +2938,9 @@ def _affected(old: WorkContract, new: WorkContract) -> list[str]:
     return changed
 
 
-def amend(ctx: Context, body: str, previous: str | None, approval: str | None) -> dict[str, Any]:
+def amend(
+    ctx: Context, body: str, previous: str | None, approval: str | None, reason: str | None = None
+) -> dict[str, Any]:
     """Replace the native body with an approved digest in Not ready or Needs input; the amendment records the new
     classification (Outcome and Spec relation), so an approved classification change goes through here."""
     assistant_checkout(ctx)
@@ -2820,7 +2978,7 @@ def amend(ctx: Context, body: str, previous: str | None, approval: str | None) -
         raise RefusalError("approval-missing", "Record the explicit approval source of the proposed digest")
     kind = _classified(ctx, new)
     _mode(ctx, new, kind)
-    _profile_validation(ctx, new, kind.relation)
+    why = budget_reason(_profile_validation(ctx, new, kind.relation), reason)
     old_approval = observed.approved(observed.revision)
     data = new_record(
         "amendment",
@@ -2832,7 +2990,7 @@ def amend(ctx: Context, body: str, previous: str | None, approval: str | None) -
         target=observed.issue.lane or NOT_READY,
         operation=ctx.new_id(),
         previous_contract=observed.revision,
-        approval={"previous": old_approval.url if old_approval else None, "new": approval},
+        approval={"previous": old_approval.url if old_approval else None, "new": approval, **why},
         affected=_affected(observed.contract, new) if observed.contract else list(required_criteria(new)),
         classification=kind.summary,
     )
@@ -2917,7 +3075,7 @@ def status(ctx: Context) -> dict[str, Any]:
         slot = observed.statuses.get(ctx.settings.slot_context)
         waiting = host_offline(ctx.gh, holder_run(observed.runs, slot, ctx.settings.pr_workflow))
     lead = ctx.role == "lead"
-    budget: dict[str, Any] = {"budget": budget_state(ctx, observed.contract)} if lead else {}
+    budget: dict[str, Any] = {"budget": budget_state(ctx, observed)} if lead else {}
     guidance: dict[str, Any] = {}
     if lead:
         if observed.pr is not None:
@@ -2981,8 +3139,18 @@ def status(ctx: Context) -> dict[str, Any]:
         waiting=waiting,
         **budget,
         **guidance,
-        **reporting(observed, ctx.role),
+        **_with_usage_fields(ctx, reporting(observed, ctx.role)),
     )
+
+
+def _with_usage_fields(ctx: Context, reported: dict[str, Any]) -> dict[str, Any]:
+    """Before close, the Project usage fields its usage record cannot be mirrored to (`close.usage_fields`)."""
+    close = (reported.get("close_action") or {}).get("close")
+    if close is not None:
+        problems = usage_field_problems(ctx.gh, ctx.settings.tiers)
+        if problems:
+            close["usage_fields"] = problems + ["github-setup project --apply creates missing ones"]
+    return reported
 
 
 def cli_context(cwd: str, issue: int, role: str) -> Context:

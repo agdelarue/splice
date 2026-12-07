@@ -49,10 +49,10 @@ silently.
 
 **Execution profiles (recommended).** Ask the human which model each tier should run on (`low` for wording and small
 changes, `medium` for features and fixes, `high` for key decisions and hard problems), then add
-`--execution-profiles low=MODEL,medium=MODEL,high=MODEL`. Every contract then fills Tier and Budget
-(`<tier>, <AI credits>`); Leads run on the Tier's model, pause when the budget is reached, and record usage at
-closure. The starting budget ranges (low 25–200, medium 150–800, high 250–3500 credits) can be tuned in
-`config.json`. Without the option, contracts carry no budget; `doctor` keeps recommending it.
+`--execution-profiles low=MODEL,medium=MODEL,high=MODEL`, so Leads run on the Tier's model. With or without it,
+every contract fills Tier and Budget (`<tier>, <AI credits>`), Leads pause when the Budget is reached, and they
+record usage at closure. The starting budget ranges (low 25–200, medium 150–800, high 250–3500 credits) can be tuned
+in `config.json`. Without the option there is no model per tier; `doctor` keeps recommending it.
 
 **Your CI jobs.** Keep the repository's jobs, moved into `pr-merge.yml` beside SPLICE's `scope`, `specs` and `gate`
 jobs. Each project job belongs to a suite in `config.json` `ci.suites`: it `needs: scope`, runs
@@ -143,6 +143,7 @@ branches are removed without agent action. Each run re-checks the path, so it fo
 | `candidate-checkout` | A suite job checks out the event's commit instead of `${{ inputs.ref \|\| github.sha }}` or scope's `candidate`, so full runs would not test the commit they tag. |
 | `plan-references` | `skippable` or `exemptWhenTargeted` names a job missing from the workflow, or `ci.scopeCommand`'s program is missing. |
 | `required-check` | The default branch (its rulesets and classic protection, read through `gh`) does not require exactly `ci.gateJob`: a missing requirement leaves merges unprotected, and another required check, such as an old gate name, blocks every PR. `github-setup ruleset` previews the fix. |
+| `usage-fields` | The Project lacks a usage field, or one has another type or lacks options: usage records skip them. `github-setup project --apply` creates missing ones. |
 | `tiers` | `executionProfiles.tiers` is set without `high`, the Tier of every `hitl-` contract. |
 | `contract-form` | The contract form is missing or differs from the pinned release's (a local edit): `install --apply` restores it. |
 | `specs`, `instructions`, `dependency-upkeep` | A seeded piece is missing or incompatible. |

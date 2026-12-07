@@ -131,7 +131,7 @@ allows only `status` and the identified retry.
 | `report-missing` | No report is owed in the current state |
 | `invalid-learnings` | The learnings body is malformed, or differs from learnings already recorded |
 | `budget-reached` | Spend reached the Budget: `pause --budget` instead |
-| `budget-unavailable`, `invalid-budget` | The budget pause lacks readable spend or valid estimates |
+| `budget-unavailable`, `invalid-budget` | The budget pause lacks readable spend or valid estimates; a budget extension is malformed, not above the spend, or answers no budget pause; or a Budget outside its Tier's range has no `--budget-reason` |
 
 Queue step release codes: `ci-not-passed`, `proof-stale`, `revision-mismatch`, `premerge-refused`,
 `pause-requested`, `stamp-invalid`, `merge-conflict`, `wrong-head-branch`.
@@ -230,8 +230,12 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   the spec fix (approved like any amendment), then fix the spec in the same PR. A `hitl-decide` comes first only
   when the fix needs an undecided product decision.
 - Budget reached: `pause --budget --completion PCT --remaining-credits N --reason TEXT
-  --next-actor ASSISTANT_LINK` with your best estimates, then report it. Resume only on an amended Budget or the
-  Assistant's answer. Unreadable usage stays null; never estimate spend.
+  --next-actor ASSISTANT_LINK` with your best estimates, then report it. Resume only on an amended Budget, or with
+  the answer carrying the approved extension: `"budget": {"limit": N, "authority": "human" | "delegated-assistant",
+  "delegation": LINK | null}` in the answer file, where N is the new total limit in AI credits (above the spend) and
+  the delegation, for `delegated-assistant`, is the human's scoped delegation covering budgets. That limit is the
+  effective Budget for this contract revision; `resume` refuses a budget pause with neither. Unreadable usage stays
+  null; never estimate spend.
 - A human pause or stop: `pause`, stop your owned local commands and end the turn. Source and remote CI are kept.
 - An ended turn never resets owned work to Ready.
 
@@ -240,6 +244,11 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
 The contract's Tier and Budget section reads `<tier>, <AI credits>`. When `config.json` sets `executionProfiles`,
 the Tier also fixes your model from the config; delegate only to sub-agents that inherit your model, unless the
 contract's Boundaries allow a separate model and effort. With or without execution profiles, `status` reports
-`budget`: your cumulative AI credits from your session log, sub-agents included, against the Budget. Once spend
-reaches it, `proof`, `queue` and `complete` refuse `budget-reached` until the budget pause. `close` records a `usage` checkpoint (credits, model calls, active and elapsed minutes, rework cycles,
-budget pauses) and mirrors it to the Project's usage fields when they exist.
+`budget`: the AI credits spent on this issue against the effective Budget (the contract's, or an approved
+extension's limit). `spent` is cumulative: `session_spent`, from your session log with sub-agents, plus
+`earlier_spent`, what earlier Lead sessions on the issue recorded in their budget pauses and usage records, so a
+re-dispatch never restarts at zero. Once spend reaches the Budget, `proof`, `queue` and `complete` refuse
+`budget-reached` until the budget pause, and again at an extension's limit. `start` also refuses (`model-mismatch`)
+a session whose reasoning effort differs from the Tier's configured `effort`. `close` records a `usage` checkpoint
+(credits, model calls, active and elapsed minutes, rework cycles, budget pauses) and mirrors it to the Project's
+usage fields; before it, `status` lists the fields it cannot be mirrored to in `close.usage_fields`.

@@ -130,11 +130,13 @@ Lead's model. The Budget is tracked and enforced either way.
 | Part | Meaning |
 |---|---|
 | Tier | One of the tiers, for example `low` (wording, small changes), `medium` (features and fixes) or `high` (key decisions, hard problems, and every `hitl-` contract). With execution profiles the model follows the Tier from the config; the Lead's `start` refuses to run on another model. |
-| Budget | AI credits: a positive whole number, normally within the tier's configured range, sized from the recorded usage of comparable deliveries. The Assistant explains the figure, and any value outside the range, in the review card or its message; the rationale stays out of the contract. |
+| Budget | AI credits: a positive whole number, normally within the tier's configured range, sized from the recorded usage of comparable deliveries. The Assistant explains the figure, and any value outside the range, in the review card or its message; the rationale stays out of the contract, and the reason for a Budget outside the range is recorded with the approval (`--budget-reason`). |
 
-The Lead tracks its spend from its Copilot session log, with or without execution profiles. When it reaches the Budget, it pauses with its estimated
-completion and remaining credits; you decide whether to extend the Budget or stop, or the Assistant does within
-authority you delegated for budgets. At closure it records a usage record (credits, model calls, active and elapsed
+The Lead tracks its spend from its Copilot session log, with or without execution profiles. Spend is cumulative
+per issue: what earlier Lead sessions on it recorded counts too, so a re-dispatched Lead does not start at zero.
+When spend reaches the Budget, the Lead pauses with its estimated completion and remaining credits; you decide
+whether to extend the Budget or stop, or the Assistant does within authority you delegated for budgets. An
+extension is either an amended Budget or the approved new limit recorded in the answer that resumes the Lead. At closure it records a usage record (credits, model calls, active and elapsed
 minutes, rework cycles), mirrored to the Project so costs can be compared across deliveries. If the session log
 can't be read, usage is recorded as partial: the budget is tracked, never guessed.
 

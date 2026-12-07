@@ -301,6 +301,7 @@ class GitHub(Protocol):
     def close_issue(self, number: int) -> None: ...
     def project_fields(self, number: int) -> dict[str, FieldValue]: ...
     def set_project_fields(self, number: int, values: dict[str, FieldValue]) -> list[str]: ...
+    def project_field_types(self) -> list[dict[str, Any]]: ...
 
 
 @dataclass(frozen=True)
@@ -925,6 +926,20 @@ class GhClient:
             if name:
                 values[name] = node.get("text", node.get("number", node.get("name")))
         return values
+
+    def project_field_types(self) -> list[dict[str, Any]]:
+        """The configured Project's fields: name, dataType and (single select) options, each `{"name": ...}`."""
+        project = self.settings.lane_field()[0]
+        data = self.graphql(
+            """query($project:ID!){node(id:$project){... on ProjectV2{fields(first:100){nodes{
+              ... on ProjectV2FieldCommon{name dataType}
+              ... on ProjectV2SingleSelectField{options{name}}} pageInfo{hasNextPage}}}}}""",
+            project=project,
+        )
+        node = data.get("node") or {}
+        if "fields" not in node or node["fields"]["pageInfo"]["hasNextPage"]:
+            raise UnavailableError(f"Delivery project fields are unreadable; {PROJECT_SETUP}")
+        return [{**f, "options": f.get("options") or []} for f in node["fields"]["nodes"] if f.get("name")]
 
     def set_project_fields(self, number: int, values: dict[str, FieldValue]) -> list[str]:
         """Set or clear (None) the named fields of the issue's configured-Project item, looked up by name at runtime.

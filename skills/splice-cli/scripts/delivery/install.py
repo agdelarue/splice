@@ -833,7 +833,7 @@ def doctor(target: Path) -> int:
                 "enabled": bool(tiers),
                 "detail": ", ".join(f"{name}: {tier.get('model')}" for name, tier in tiers.items())
                 if tiers
-                else "off: contracts carry no tier, model or budget; rerun install with --execution-profiles",
+                else "off: no model per tier (Tier and Budget still apply); rerun install with --execution-profiles",
             }
         )
     )
@@ -874,6 +874,9 @@ def doctor(target: Path) -> int:
         absent = sorted(wanted - present)
         checks.append(("labels", not absent, "present" if not absent else f"missing: {', '.join(absent)}"))
         checks.append(("required-check", *required_check_status(root, config)))
+        from delivery.github_setup import usage_field_status
+
+        checks.append(("usage-fields", *usage_field_status(config)))
     for name, passed, detail in checks:
         print(json.dumps({"check": name, "ok": passed, "detail": detail}))
     return 0 if all(passed for _, passed, _ in checks) else 1
@@ -889,7 +892,7 @@ def install_main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--execution-profiles",
         metavar="low=MODEL,medium=MODEL,high=MODEL",
-        help="Recommended: contracts declare a tier, its model and an AI-credit budget",
+        help="Recommended: each contract Tier runs on its own model (Tier and Budget apply either way)",
     )
     args = parser.parse_args(argv)
     try:

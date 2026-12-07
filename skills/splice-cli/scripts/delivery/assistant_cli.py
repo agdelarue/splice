@@ -32,6 +32,7 @@ def parser() -> argparse.ArgumentParser:
         help="assistant: an afk-spec, afk-deliver or afk-fix contract, with --source naming what the human accepted",
     )
     approve.add_argument("--delegation", help="Literal scoped human delegation link, for delegated approval")
+    approve.add_argument("--budget-reason", help="Why the Budget is outside its Tier's range (required then)")
     dispatch = commands.add_parser(
         "dispatch", help="Reserve with a new start token before Lead creation, or record the created Lead chat"
     )
@@ -44,6 +45,7 @@ def parser() -> argparse.ArgumentParser:
         "--contract", required=True, help="The current (old) revision identifier sha256:<digest>, not a file path"
     )
     amend.add_argument("--approval", required=True, help="Literal exact native approval link of the new digest")
+    amend.add_argument("--budget-reason", help="Why the new Budget is outside its Tier's range (required then)")
     shelve = commands.add_parser(
         "shelve", help="Needs input, or Ready with no started Lead, to Not ready on a recorded human decision"
     )
@@ -72,11 +74,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "validate":
             return lifecycle.validate(ctx, body(args.body) if args.body else None)
         if args.command == "approve":
-            return lifecycle.approve(ctx, args.contract, args.source, args.authority, args.delegation)
+            return lifecycle.approve(
+                ctx, args.contract, args.source, args.authority, args.delegation, args.budget_reason
+            )
         if args.command == "dispatch":
             return lifecycle.dispatch(ctx, args.assistant, args.lead)
         if args.command == "amend":
-            return lifecycle.amend(ctx, body(args.body), args.contract, args.approval)
+            return lifecycle.amend(ctx, body(args.body), args.contract, args.approval, args.budget_reason)
         if args.command == "ack":
             return lifecycle.ack(ctx, args.source)
         return lifecycle.shelve(ctx, args.source)

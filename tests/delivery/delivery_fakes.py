@@ -670,6 +670,20 @@ class FakeGitHub:
         self.read("project_fields")
         return dict(self.fields.get(number, {}))
 
+    def project_field_types(self) -> list[dict[str, Any]]:
+        from delivery.github_setup import profile_fields
+
+        self.read("project_field_types")
+        tiers = self.settings.tiers
+        profiles = {"tiers": {name: {} for name in tiers}} if tiers else None
+        wanted = profile_fields({"executionProfiles": profiles})
+        names = self.project_field_names
+        return [
+            {"name": f["name"], "dataType": f["dataType"], "options": [{"name": o} for o in f.get("options", [])]}
+            for f in wanted
+            if names is None or f["name"] in names
+        ]
+
     def set_project_fields(self, number: int, values: dict[str, str | float | None]) -> list[str]:
         current = self.fields.setdefault(number, {})
         skipped = []

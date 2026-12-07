@@ -10,15 +10,15 @@ same command).
 | 1 | `validate` (optionally `--body FILE` for a candidate body) | Nothing: prints the result and the exact revision |
 | 2 | Obtain approval per [Approval](#approval) | None |
 | 3 | `approve --contract REV --source LINK --authority human\|assistant` (or `--authority delegated-assistant --delegation LINK`); it re-runs every validate check | Approval checkpoint; lane Ready; `agent-ready` |
-| 4 | Only after the human's explicit go for this issue in the current conversation ([Confirmation](#confirmation)): `dispatch --assistant ASSISTANT_LINK` | Reservation with this Assistant chat and a token digest; `agent-taken`. The result prints the token once |
-| 5 | Create one visible native Lead chat (`create_session` in the current session, `worktree: true`) with the prompt below, on the contract Tier's model when the repository configures execution profiles | None |
+| 4 | Only after the human's explicit go for this issue in the current conversation ([Confirmation](#confirmation)): `dispatch --assistant ASSISTANT_LINK` | Reservation with this Assistant chat and a token digest; `agent-taken`. The result prints the token once and, with execution profiles, the `model` and `effort` to create the Lead with (it refuses a Tier with no model) |
+| 5 | Create one visible native Lead chat (`create_session` in the current session, `worktree: true`) with the prompt below, on the `model` and `effort` dispatch printed when the repository configures execution profiles | None |
 | 6 | `dispatch --lead LEAD_LINK` with the chat link the host returned | Lead-chat record that archiving targets; the Lead never waits for it |
 
 `REV` is the `contract` revision that `validate` reports. `LINK` is the exact chat message where the human gave
 their go, or, for a contract you approve yourself, the acceptance it traces to. `ASSISTANT_LINK` is this chat's exact link from `get_current_session`; Leads report to it.
 
-The Lead's `start --token` binds its own fresh worktree to the issue, checks its model against the contract Tier's (when
-profiles are configured; `model-mismatch` otherwise) and moves the issue to Running. Parallel dispatches never
+The Lead's `start --token` binds its own fresh worktree to the issue, checks its model and effort against the
+contract Tier's (when profiles are configured; `model-mismatch` otherwise) and moves the issue to Running. Parallel dispatches never
 collide: each Lead binds itself. If a Lead was never created, lost its token, or `dispatch` failed before printing
 one, dispatch again: the new token voids the earlier one.
 
@@ -37,7 +37,7 @@ Originating Assistant: <exact Assistant link from get_current_session>
 |---|---|
 | Human starts discussing a dispatched, about-to-dispatch or amending issue | Message its running Lead to pause, or hold the dispatch or amendment; ask the human and act only on their explicit confirmation |
 | Lead paused on a contract problem | `validate --body FILE`, approval of that digest ([Approval](#approval)), then `amend --body FILE --contract OLD --approval LINK` |
-| Lead paused for budget (the pause carries spent credits, Budget, estimated completion and remaining credits) | Within a delegation covering budgets: decide, then extend (`amend` with the raised Budget, citing the delegation as `--approval`) or stop (`shelve`). Otherwise bring the report to the human and ask which |
+| Lead paused for budget (the pause carries cumulative spent credits, Budget, estimated completion and remaining credits) | Within a delegation covering budgets: decide, then extend or stop (`shelve`). Otherwise bring the report to the human and ask which. Extend by answering the Lead with the new total limit and its approval, which the Lead records with `resume` (`"budget": {"limit": N, "authority": "human" \| "delegated-assistant", "delegation": LINK \| null}`), or by `amend` with the raised Budget |
 | Human shelves paused, or Ready unstarted, work | `shelve --source LINK` (Needs input or Ready → Not ready; voids the reservation, token and approval; branch, PR and evidence kept) |
 | Re-entry after shelving | `approve` the current contract, then, on the human's go, dispatch a new Lead (step 4 onward) |
 | A Lead pauses on a human criterion (`human: @login`) | The Lead asks @login directly, in its own chat or on the issue. Never relay or answer the criterion, even under a delegation or autopilot; you may only tell the human which Lead waits for their sign-off, with its link |
@@ -115,8 +115,10 @@ Every contract fills Tier and Budget as `<tier>, <AI credits>` (for example `med
 `high`. Tiers are `low`, `medium` and `high` unless `.github/splice/config.json` sets `executionProfiles`, where the
 model follows the Tier from the config. `validate`, `approve` and `amend` refuse a missing or invalid one. Choose the Tier from the work's difficulty and stakes
 (the config's `use` text per tier) and the Budget within the Tier's range from the item's estimated complexity and
-the recorded `usage` of comparable deliveries (`splice.py usage` exports them all as CSV). Explain the Budget, and any value outside the range, in the review
-card or your message; keep that rationale out of the contract, where it would only distract the Lead. A separate
+the recorded `usage` of comparable deliveries (`splice.py usage` exports every issue's records as CSV, open or
+closed). Explain the Budget, and any value outside the range, in the review
+card or your message; keep that rationale out of the contract, where it would only distract the Lead. For a Budget
+outside its Tier's range, `approve` and `amend` require `--budget-reason TEXT`, recorded with the approval. A separate
 model session (naming model and effort) is a permission: write it in Boundaries. Never change the Tier-to-model
 mapping (`executionProfiles`) without the human.
 
