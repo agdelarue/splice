@@ -877,6 +877,13 @@ def doctor(target: Path) -> int:
         from delivery.github_setup import usage_field_status
 
         checks.append(("usage-fields", *usage_field_status(config)))
+        if splice_common.splice_source(root):
+            from delivery.github_setup import SetupError, release_tag_status, repo_of
+
+            try:
+                checks.append(("release-tags", *release_tag_status(root, repo_of(root))))
+            except SetupError as error:
+                checks.append(("release-tags", False, f"unreadable: {error}"))
     for name, passed, detail in checks:
         print(json.dumps({"check": name, "ok": passed, "detail": detail}))
     return 0 if all(passed for _, passed, _ in checks) else 1

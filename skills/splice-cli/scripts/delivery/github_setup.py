@@ -97,7 +97,7 @@ def load_config(target: Path) -> dict[str, Any]:
     if not path.is_file():
         raise SetupError(f"{CONFIG} is missing; run splice.py install --apply first")
     config = dict(json.loads(path.read_text(encoding="utf-8")))
-    splice_common.check_pin(config)
+    splice_common.check_pin(config, target)
     return config
 
 
@@ -365,6 +365,88 @@ def adopted(existing: dict[str, Any], gate: str) -> tuple[dict[str, Any], list[s
     return {**{key: existing[key] for key in keys if key in existing}, "rules": rules}, added
 
 
+TAG_RULESET_NAME = "splice release tags"
+
+
+def tag_ruleset_body() -> dict[str, Any]:
+    """Release and preview tags (`v*`) are created once and never moved or deleted; creating them stays allowed, so
+    preview tagging and bless keep working."""
+    return {
+        "name": TAG_RULESET_NAME,
+        "target": "tag",
+        "enforcement": "active",
+        "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
+        "rules": [{"type": "update"}, {"type": "deletion"}],
+    }
+
+
+def release_protection(target: Path, repo: str, *, apply: bool) -> None:
+    """For a repository holding SPLICE's source: the `v*` tag ruleset and GitHub immutable releases, created or
+    updated in place."""
+    rulesets = [item for item in gh("api", f"repos/{repo}/rulesets") if item.get("name") == TAG_RULESET_NAME]
+    action = "update" if rulesets else "create"
+    if apply:
+        if rulesets:
+            gh(
+                "api",
+                f"repos/{repo}/rulesets/{rulesets[0]['id']}",
+                "--method",
+                "PUT",
+                "--input",
+                "-",
+                data=tag_ruleset_body(),
+            )
+        else:
+            gh("api", f"repos/{repo}/rulesets", "--method", "POST", "--input", "-", data=tag_ruleset_body())
+    print(
+        json.dumps(
+            {
+                "ruleset": TAG_RULESET_NAME,
+                "tags": "v*",
+                "refuses": ["update", "deletion"],
+                "action": action,
+                "applied": apply,
+            }
+        )
+    )
+    enabled = bool(gh("api", f"repos/{repo}/immutable-releases").get("enabled"))
+    if apply and not enabled:
+        gh("api", f"repos/{repo}/immutable-releases", "--method", "PUT")
+    print(
+        json.dumps(
+            {
+                "immutableReleases": "enable",
+                "action": "unchanged" if enabled else "enable",
+                "applied": apply and not enabled,
+            }
+        )
+    )
+
+
+def release_tag_status(target: Path, repo: str) -> tuple[bool, str]:
+    """doctor's `release-tags` for a repository holding SPLICE's source: the tag ruleset refuses updating and deleting
+    `v*` tags, and immutable releases are on."""
+    problems = []
+    found = [item for item in gh("api", f"repos/{repo}/rulesets") if item.get("name") == TAG_RULESET_NAME]
+    detail = gh("api", f"repos/{repo}/rulesets/{found[0]['id']}") if found else {}
+    rules = {rule.get("type") for rule in detail.get("rules") or []}
+    includes = ((detail.get("conditions") or {}).get("ref_name") or {}).get("include") or []
+    if (
+        not found
+        or detail.get("target") != "tag"
+        or detail.get("enforcement") != "active"
+        or "refs/tags/v*" not in includes
+        or not {"update", "deletion"} <= rules
+        or "creation" in rules
+    ):
+        problems.append(f"no active `{TAG_RULESET_NAME}` ruleset refusing update and deletion of v* tags")
+    if not gh("api", f"repos/{repo}/immutable-releases").get("enabled"):
+        problems.append("immutable releases are off")
+    if problems:
+        return False, "; ".join(problems) + " (splice.py github-setup ruleset previews the fix)"
+    return True, "v* tags cannot be moved or deleted; releases are immutable"
+
+
 def ruleset(target: Path, *, apply: bool) -> int:
     """Require exactly the gate on the default branch. An existing repository ruleset that requires status checks is
     updated in place (never a second ruleset): its required checks become the gate. Otherwise SPLICE's ruleset is
@@ -400,6 +482,8 @@ def ruleset(target: Path, *, apply: bool) -> int:
                 "applied": apply and changed,
             }
             print(json.dumps(record))
+        if splice_common.splice_source(target):
+            release_protection(target, repo, apply=apply)
         return 0
     body = {
         "name": RULESET_NAME,
@@ -416,6 +500,8 @@ def ruleset(target: Path, *, apply: bool) -> int:
         else:
             gh("api", f"repos/{repo}/rulesets", "--method", "POST", "--input", "-", data=body)
     print(json.dumps({"ruleset": RULESET_NAME, "requiredCheck": gate, "action": action, "applied": apply}))
+    if splice_common.splice_source(target):
+        release_protection(target, repo, apply=apply)
     return 0
 
 

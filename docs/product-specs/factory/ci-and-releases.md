@@ -411,3 +411,44 @@ release whose commit declares it, and refuse one that is not newer.
 Given the newest release `v0.24.0` and `v1.0.0-preview.1` of a commit declaring `1.0.0`,
 When the human blesses it,
 Then `v1.0.0` is tagged and published.
+
+## Protected release tags
+Status: implemented
+
+Repositories call SPLICE's reusable workflows at its `v*` tags, so in a repository holding SPLICE's source (SPLICE's
+own, or a fork publishing it) those tags are created once and never moved or deleted, and releases are immutable.
+
+### CI-TAGS-1: Setup protects the tags
+
+WHERE the repository holds SPLICE's source, WHEN `github-setup ruleset --apply` runs, it SHALL create, or update in
+place, the `splice release tags` ruleset refusing the update and deletion of `refs/tags/v*` tags, and enable GitHub
+immutable releases.
+
+#### Scenario: a fork publishing SPLICE
+
+Given a repository holding SPLICE's source with no tag ruleset and immutable releases off,
+When `github-setup ruleset --apply` runs,
+Then the ruleset `splice release tags` refuses updating and deleting `v*` tags, and immutable releases are on.
+
+### CI-TAGS-2: Doctor checks the protection
+
+WHERE the repository holds SPLICE's source, doctor SHALL report `release-tags`, failing unless an active tag ruleset
+refuses the update and deletion of `v*` tags without refusing their creation and immutable releases are on; other
+repositories get no such check.
+
+#### Scenario: immutable releases off
+
+Given SPLICE's repository with the tag ruleset but immutable releases off,
+When doctor runs,
+Then `release-tags` fails, naming immutable releases.
+
+### CI-TAGS-3: Previews and bless only create tags
+
+The system SHALL tag previews and releases only by creating new tags, never updating or deleting one, so both work
+under the tag ruleset.
+
+#### Scenario: a preview is tagged
+
+Given the tag ruleset refusing update and deletion of `v*` tags,
+When a full run tags `v0.27.0-preview.1`,
+Then SPLICE creates the tag object and its ref and writes nothing to an existing tag.

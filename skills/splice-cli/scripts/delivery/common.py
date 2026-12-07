@@ -139,6 +139,17 @@ def pin_skew(pinned: object, running: str, installed: str | None = None, *, ci: 
     return None
 
 
+def splice_source(root: Path) -> bool:
+    """Whether the checkout holds SPLICE's source (SPLICE's own repository, or a fork publishing SPLICE), whose `v*`
+    tags other repositories call SPLICE's reusable workflows at."""
+    manifest = root / "plugin.json"
+    try:
+        name = json.loads(manifest.read_text(encoding="utf-8")).get("name") if manifest.is_file() else None
+    except (OSError, ValueError):
+        return False
+    return name == "splice" and (root / "skills/splice-cli/scripts/splice.py").is_file()
+
+
 def own_source(root: Path) -> bool:
     """Whether the checkout is SPLICE's own source at this running version: SPLICE checking its own changes (its
     tests, spec check and canary CI), whose code is newer than the release its factory pins."""

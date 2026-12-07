@@ -117,7 +117,10 @@ python3 <plugin>/skills/splice-cli/scripts/splice.py github-setup alerts  --targ
   default branch, and blocks deletion and force pushes. When a repository ruleset already requires status checks,
   it updates that ruleset instead of adding one: its required checks become exactly the gate, SPLICE's rules it lacks
   are added and its other rules and bypass list are kept; the preview shows the checks it required. Organization
-  rulesets and classic branch protection requiring other checks are reported for their owners to change. Private repositories need a plan that supports rulesets;
+  rulesets and classic branch protection requiring other checks are reported for their owners to change. In a
+  repository holding SPLICE's source (SPLICE's own, or a fork publishing it), it also creates the `splice release
+  tags` ruleset, refusing to update or delete `v*` tags (creating them stays allowed, for previews and bless), and
+  enables GitHub immutable releases. Private repositories need a plan that supports rulesets;
   report a 403 as a limitation rather than working around it.
 - `alerts`: Dependabot alerts on, its automatic fix PRs off; fixes arrive as contracts. With the seeded dependency
   dashboard (which also tracks SPLICE's own releases), this is dependency upkeep, part of every install.
@@ -149,6 +152,7 @@ branches are removed without agent action. Each run re-checks the path, so it fo
 | `candidate-checkout` | A suite job checks out the event's commit instead of `${{ inputs.ref \|\| github.sha }}` or scope's `candidate`, so full runs would not test the commit they tag. |
 | `plan-references` | `skippable` or `exemptWhenTargeted` names a job missing from the workflow, or `ci.scopeCommand`'s program is missing. |
 | `required-check` | The default branch (its rulesets and classic protection, read through `gh`) does not require exactly `ci.gateJob`: a missing requirement leaves merges unprotected, and another required check, such as an old gate name, blocks every PR. `github-setup ruleset` previews the fix. |
+| `release-tags` | Only in a repository holding SPLICE's source: no active tag ruleset refusing update and deletion of `v*` tags, or immutable releases off. |
 | `usage-fields` | The Project lacks a usage field, or one has another type or lacks options: usage records skip them. `github-setup project --apply` creates missing ones. |
 | `tiers` | `executionProfiles.tiers` is set without `high`, the Tier of every `hitl-` contract. |
 | `contract-form` | The contract form is missing or differs from the pinned release's (a local edit): `install --apply` restores it. |
