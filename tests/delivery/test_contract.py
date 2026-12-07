@@ -127,14 +127,13 @@ def test_native_and_programmatic_heading_formats_match(heading: str) -> None:
 
 
 def test_the_contract_form_carries_the_contract_sections_in_order() -> None:
-    """The form carries every contract section in order; all but Tier and Budget are required, and the Kind offers
-    exactly the five kinds."""
+    """The form carries every contract section in order, all required, and the Kind offers exactly the five kinds."""
     text = (TEMPLATE / ".github/ISSUE_TEMPLATE/contract.yml").read_text()
     assert tuple(re.findall(r"^    id: (.+)$", text, re.MULTILINE)) == tuple(k for k, _ in delivery.FORM_SECTIONS)
     assert tuple(re.findall(r"^      label: (.+)$", text, re.MULTILINE)) == tuple(
         label for _, label in delivery.FORM_SECTIONS
     )
-    assert text.count("required: true") == len(delivery.FORM_SECTIONS) - 1
+    assert text.count("required: true") == len(delivery.FORM_SECTIONS)
     kinds = re.findall(r"^        - (.+)$", text.split("id: kind\n", 1)[1].split("- type:", 1)[0], re.MULTILINE)
     assert kinds == list(delivery.KINDS)
 

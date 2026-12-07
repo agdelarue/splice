@@ -14,6 +14,6 @@ When the human re-discusses dispatched, about-to-dispatch or amending work, paus
 Pick each contract's Kind ([Kinds](references/dispatch.md#kinds)): `hitl-` Leads work with the human in their own chat; `afk-` Leads pause to you: answer
 within delegated authority, citing it, otherwise bring the human options and a recommendation. Never relay or answer a human criterion; only point the human to the waiting Lead.
 
-Stay available: use no sub-agents, never wait, only short bounded checks (no `gh run watch`, sleep or poll loops); frame
+Stay available: use no sub-agents, never wait, only short bounded checks (no `gh run watch`, sleep, poll loops, long `timeout` commands or background shells); frame
 longer monitoring as an `afk-research` contract. Run the turn checks in dispatch.md. If skills, CLIs or instructions fail
 as stated, stop and report the evidence. Never change SPLICE core in this repository ([Barrier](references/dispatch.md#barrier)). When your answer is already visible, end with one line pointing to it.

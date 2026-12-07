@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import secrets
+import shlex
 import time
 import uuid
 from collections.abc import Callable
@@ -17,9 +18,7 @@ from urllib.parse import parse_qsl, urlsplit
 from delivery import learnings as closure
 from delivery import usage as session_usage
 from delivery.contract import (
-    KINDS as CONTRACT_KINDS,
-)
-from delivery.contract import (
+    DEFAULT_TIERS,
     OUTCOMES,
     RELATIONS,
     REVISION,
@@ -41,8 +40,12 @@ from delivery.contract import (
     proof_problems,
     required_criteria,
     revision,
+    tier_budget,
     validate_contract,
     workflow_owned_criteria,
+)
+from delivery.contract import (
+    KINDS as CONTRACT_KINDS,
 )
 from delivery.github import (
     COMPLETED,
@@ -110,7 +113,8 @@ USAGE_PROJECT_FIELDS = (
 BUDGET_FIELDS = ("spent", "budget", "completion_pct", "remaining_credits")
 # `assistant`: the Factory Assistant approves an afk-spec, afk-deliver or afk-fix contract itself, citing what the
 # human already accepted (a decision record, approved requirements, a reproduced symptom) as the source.
-APPROVAL_AUTHORITIES = frozenset({"human", "delegated-assistant", "assistant"})
+# `full-failure-reporter`: the failure reporter approving only the full CI failure contract it filed.
+APPROVAL_AUTHORITIES = frozenset({"human", "delegated-assistant", "assistant", "full-failure-reporter"})
 # What an afk-fix of tests, CI or tooling records instead of restored requirement IDs.
 NO_BEHAVIOR_CHANGE = "no-behavior-change"
 ACTORS = frozenset({"lead", "assistant", "workflow"})
@@ -1208,9 +1212,9 @@ class Context:
     role: str
     now: Callable[[], str] = utc_now
     new_id: Callable[[], str] = field(default=lambda: str(uuid.uuid4()))
-    # Optional enforced local-proof policy: the commands an own diff (paths, base, tip or None for the working tree,
-    # issue) must record as passed, and the check of recorded command results. None requires no particular command;
-    # the role CLIs install none, and `status` then lists the configured `ci.localCommands` as advisory only.
+    # The local-proof policy: the commands an own diff (paths, base, tip or None for the working tree, issue) must
+    # record as passed, and the check of recorded command results. None uses the repository's configuration
+    # (`localProof`, `ci.localCommands`; see `configured_commands`) and `passing_commands`.
     local_proof: Callable[[list[str], str, str | None, int], list[str]] | None = None
     check_commands: Callable[[list[str], list[Any]], list[str]] | None = None
     # The host-wide queue lock; None takes the flock under the Git common directory.
@@ -1722,7 +1726,7 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
             "invalid-plan", "The results file must be a JSON object with criteria, commands and requirements only"
         )
     problems = [p for p in proof_problems(contract, results) if not _verdict_problem(p, contract)]
-    problems += _human_gate_problems(ctx, contract, results)
+    problems += _human_gate_problems(ctx, contract, results, observed)
     commands = results.get("commands", [])
     if problems or not isinstance(commands, list):
         raise RefusalError("invalid-plan", "; ".join(problems) or "commands must be a list of results")
@@ -1746,7 +1750,15 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
     )
     holder: list[Record] = []
     changed = run_steps([record_step(ctx.gh, ctx.issue, data, holder)])
-    return finish(ctx, "proof", data["operation"], changed, evidence=[holder[0].url])
+    review = human_review(ctx, observed, contract, results["criteria"], tip)
+    return finish(
+        ctx,
+        "proof",
+        data["operation"],
+        changed,
+        evidence=[holder[0].url],
+        **({"human_review": review} if review else {}),
+    )
 
 
 def _main_catalog(ctx: Context) -> Catalog:
@@ -1807,8 +1819,12 @@ def _restored_requirements(
     return list(ids)
 
 
-def _human_gate_problems(ctx: Context, contract: WorkContract, results: dict[str, Any]) -> list[str]:
-    """A required human gate passes only when its evidence links a comment on this issue by the account it names."""
+def _human_gate_problems(
+    ctx: Context, contract: WorkContract, results: dict[str, Any], observed: Observed
+) -> list[str]:
+    """A required human gate passes only when its evidence links a comment on this issue by the account it names,
+    newer than the latest pause and than the approval of the current contract revision: the sign-off answers the
+    review the Lead paused for, on this revision."""
     gates = [(gate, handle) for gate in contract.gates if gate.required and (handle := human_handle(gate))]
     passed = {
         str(entry["id"]): [str(item) for item in entry.get("evidence") or []]
@@ -1818,20 +1834,57 @@ def _human_gate_problems(ctx: Context, contract: WorkContract, results: dict[str
     if not any(gate.criterion in passed for gate, _handle in gates):
         return []
     comments = ctx.gh.comments(ctx.issue)
+    floors = [record.id for record in (observed.latest("pause"), observed.approved(observed.revision)) if record]
+    floor = max(floors, default=0)
     problems = []
     for gate, handle in gates:
         evidence = passed.get(gate.criterion)
         if evidence is None:
             continue
-        if not any(
-            comment.author.casefold() == handle.casefold() and any(comment.url in item for item in evidence)
+        signed = [
+            comment
             for comment in comments
-        ):
+            if comment.author.casefold() == handle.casefold() and any(comment.url in item for item in evidence)
+        ]
+        if not signed:
             problems.append(
                 f"{gate.criterion}: the human gate passes only with evidence linking a comment by @{handle} on this "
                 "issue"
             )
+        elif not any(comment.id > floor for comment in signed):
+            problems.append(
+                f"{gate.criterion}: @{handle}'s comment must be newer than the latest pause and the approval of the "
+                "current contract revision"
+            )
     return problems
+
+
+def human_review(
+    ctx: Context, observed: Observed, contract: WorkContract, criteria: object, commit: str
+) -> list[dict[str, Any]] | None:
+    """Once every other required criterion passes, each pending `human: @login` criterion as a review request: who
+    reviews what (the exact commit, the PR, the criterion's evidence: artifact or decision record) and the next
+    command, a pause toward that person, so the delivery waits in Needs input until their comment arrives."""
+    verdicts = {str(entry.get("id")): entry.get("verdict") for entry in criteria or [] if isinstance(entry, dict)}
+    humans = [(gate, handle) for gate in contract.gates if gate.required and (handle := human_handle(gate))]
+    named = {gate.criterion for gate, _handle in humans}
+    if not humans or any(verdicts.get(c) != "pass" for c in required_criteria(contract) if c not in named):
+        return None
+    pending = [(gate, handle) for gate, handle in humans if verdicts.get(gate.criterion) != "pass"]
+    pr = observed.pr.url if observed.pr is not None else None
+    # The pause names the originating Assistant, which the report reaches; the Lead asks @login directly.
+    assistant = shlex.quote(assistant_for(observed.records) or "ASSISTANT_LINK")
+    return [
+        {
+            "criterion": gate.criterion,
+            "login": f"@{handle}",
+            "criterion_text": gate.inputs,
+            "review": {"commit": commit, "pr": pr, "evidence": gate.evidence},
+            "next": f"splice.py lead --issue {ctx.issue} pause --reason 'Human review of {gate.criterion} by "
+            f"@{handle}' --next-actor {assistant}",
+        }
+        for gate, handle in pending
+    ] or None
 
 
 def _verdict_problem(problem: str, contract: WorkContract) -> bool:
@@ -1906,6 +1959,9 @@ def queue(ctx: Context) -> dict[str, Any]:
         problems = _command_problems(ctx, list(proof.data["commands"]), base, tip)
         if problems:
             raise RefusalError("proof-missing", "; ".join(problems))
+        problems = _human_gate_problems(ctx, contract, proof.data, observed)
+        if problems:
+            raise RefusalError("proof-stale", "; ".join(problems))
         if pr is not None and not pr.draft:
             run_steps([draft_step(gh, pr.number, True)])
         # The push waits for the repository's pre-push hook and tracks origin/<issue>, so `gh pr view` finds the PR.
@@ -1961,11 +2017,26 @@ def _queue_pull(ctx: Context, observed: Observed, branch: str) -> Pull | None:
 
 
 def _command_problems(ctx: Context, commands: list[Any], base: str, tip: str) -> list[str]:
-    """Each command an enforced local-proof policy selects for the own diff needs a recorded passing result."""
-    if ctx.local_proof is None or ctx.check_commands is None:
-        return []
-    required = ctx.local_proof(ctx.repo.changed_paths(base, tip), base, tip, ctx.issue)
-    return ctx.check_commands(required, commands)
+    """Each local proof command selected for the own diff needs a recorded passing result."""
+    required = local_proof_commands(ctx, ctx.repo.changed_paths(base, tip), base, tip)
+    return (ctx.check_commands or passing_commands)(required, commands)
+
+
+def passing_commands(required: list[str], results: list[Any]) -> list[str]:
+    """A command passes with a recorded result of at least one passed and no failed check."""
+    passed = {
+        item.get("command")
+        for item in results
+        if isinstance(item, dict) and _number(item.get("passed")) and item["passed"] > 0 and item.get("failed") == 0
+    }
+    return [f"local proof {command}: no passing result" for command in required if command not in passed]
+
+
+def local_proof_commands(ctx: Context, paths: list[str], base: str, tip: str | None) -> list[str]:
+    """The local proof commands an own diff requires: the context's policy, else the repository's configuration."""
+    if ctx.local_proof is not None:
+        return ctx.local_proof(paths, base, tip, ctx.issue)
+    return configured_commands(ctx.settings, ctx.repo.toplevel(), paths, base, tip, ctx.issue)
 
 
 def _work_refs(observed: Observed) -> list[str]:
@@ -2375,6 +2446,12 @@ def complete(ctx: Context, contract: str | None, decision_record: str | None = N
         if base != tip or ctx.repo.dirty():
             raise RefusalError("not-evidence-only", "This worktree has changes; evidence-only work changes nothing")
         proof = current_proof(observed, work)
+        problems = _command_problems(ctx, list(proof.data["commands"]), base, tip)
+        if problems:
+            raise RefusalError("proof-missing", "; ".join(problems))
+        problems = _human_gate_problems(ctx, work, proof.data, observed)
+        if problems:
+            raise RefusalError("proof-stale", "; ".join(problems))
         record = _decision_record(ctx, observed, proof, decision_record)
         data = _record(
             ctx,
@@ -2396,10 +2473,18 @@ def complete(ctx: Context, contract: str | None, decision_record: str | None = N
 
 
 def _profile_validation(ctx: Context, contract: WorkContract, relation: str) -> dict[str, Any] | None:
-    """With execution profiles: a known Tier, exactly its Model and a positive Budget, with the tier's budget range
-    as guidance only, and Tier high for `specifies`. Without them, None: Tier, Model and Budget are neither required
-    nor checked."""
+    """Every contract-form contract declares Tier and Budget (`hitl-` Kinds Tier high). With execution profiles: a
+    configured Tier, whose Model the Lead runs on, and a positive Budget, the tier's budget range as guidance only.
+    Without them the tiers are low, medium and high with their starting ranges, and no model. A legacy contract
+    declares a profile only with execution profiles."""
     known = ctx.settings.tiers
+    if known is None and contract.form == "contract":
+        try:
+            tier, budget = tier_budget(contract, DEFAULT_TIERS)
+        except ContractError as error:
+            raise RefusalError("invalid-contract", str(error)) from error
+        low, high = DEFAULT_TIERS[tier]
+        return {"tier": tier, "model": None, "budget": budget, "budget_range": {"minimum": low, "maximum": high}}
     if known is None:
         return None
     try:
@@ -2502,6 +2587,12 @@ def approve(
             "approval-missing",
             "Only an afk-spec, afk-deliver or afk-fix contract, which traces to something the human accepted, is "
             "approved by the Assistant itself; show this one to the human and approve it on their go",
+        )
+    if authority == "full-failure-reporter" and (
+        declared_kind(observed.contract) != "afk-fix" or ctx.settings.failure_label not in observed.issue.labels
+    ):
+        raise RefusalError(
+            "approval-missing", "The failure reporter approves only the afk-fix failure contract it filed"
         )
     if authority == "delegated-assistant" and not (delegation and delegation.strip()):
         raise RefusalError("approval-missing", "Delegated approval needs the human's scoped delegation source")
@@ -2811,13 +2902,20 @@ def status(ctx: Context) -> dict[str, Any]:
             if base is None:
                 raise UnavailableError(f"HEAD shares no history with {ctx.settings.default_branch}")
             paths = ctx.repo.changed_paths(base, None)
-            enforced = ctx.local_proof is not None
-            commands = (
-                ctx.local_proof(paths, base, None, ctx.issue)
-                if ctx.local_proof is not None
-                else advisory_commands(ctx.settings, paths)
-            )
-            guidance["local_proof"] = {"base": base, "tip": tip, "commands": commands, "enforced": enforced}
+            commands = local_proof_commands(ctx, paths, base, None)
+            guidance["local_proof"] = {"base": base, "tip": tip, "commands": commands, "enforced": True}
+            proof = observed.proof
+            if (
+                observed.issue.lane == RUNNING
+                and observed.contract is not None
+                and proof is not None
+                and proof.contract == observed.revision
+            ):
+                review = human_review(
+                    ctx, observed, observed.contract, proof.data["criteria"], str(proof.data["proof"]["tip"] or tip)
+                )
+                if review:
+                    guidance["human_review"] = review
             if observed.issue.lane == RUNNING and observed.contract is not None:
                 guidance["proof_template"] = {
                     "criteria": [
@@ -2852,10 +2950,16 @@ def status(ctx: Context) -> dict[str, Any]:
     )
 
 
-def advisory_commands(settings: Settings, paths: list[str]) -> list[str]:
-    """The configured `ci.localCommands` of the CI suites the own diff's paths select; empty for an empty diff or
-    without local commands. Advisory only: proof never requires them."""
-    if not paths or not settings.local_commands:
+def configured_commands(
+    settings: Settings, root: str, paths: list[str], base: str, tip: str | None, issue: int
+) -> list[str]:
+    """The required local proof commands the repository declares for an own diff; none for an empty diff.
+
+    `ci.localCommands` of the CI suites the paths select, and each `localProof.checks` command whose path patterns
+    match a changed path (none: any change). A `localProof.selector` command, the project's own tooling, replaces the
+    pattern selection: run in the checkout with the changed paths on stdin, it prints the declared commands to run.
+    """
+    if not paths:
         return []
     from delivery import ci as splice_ci
     from delivery.common import BlockedError
@@ -2864,7 +2968,45 @@ def advisory_commands(settings: Settings, paths: list[str]) -> list[str]:
         suites = splice_ci.select_suites(paths, splice_ci.CiConfig(settings.config))["suites"]
     except (BlockedError, KeyError, TypeError) as error:
         raise UnavailableError(f"The CI suite configuration is unreadable: {error}") from error
-    return [settings.local_commands[suite] for suite in suites if suite in settings.local_commands]
+    by_suite = [settings.local_commands[suite] for suite in suites if suite in settings.local_commands]
+    declared = [command for command, _patterns in settings.proof_checks]
+    if settings.proof_selector is None:
+        selected = [
+            command
+            for command, patterns in settings.proof_checks
+            if not patterns or any(splice_ci.path_matches(path, pattern) for path in paths for pattern in patterns)
+        ]
+    else:
+        selected = _selected_commands(settings.proof_selector, root, paths, base, tip, issue)
+        unknown = [command for command in selected if command not in declared]
+        if unknown:
+            raise UnavailableError(f"localProof.selector chose undeclared commands: {', '.join(unknown)}")
+    return list(dict.fromkeys((*by_suite, *selected)))
+
+
+def _selected_commands(selector: str, root: str, paths: list[str], base: str, tip: str | None, issue: int) -> list[str]:
+    import os
+    import subprocess
+
+    environment = {**os.environ, "SPLICE_BASE": base, "SPLICE_TIP": tip or "", "SPLICE_ISSUE": str(issue)}
+    try:
+        ran = subprocess.run(
+            selector,
+            shell=True,
+            cwd=root,
+            input="".join(f"{path}\n" for path in paths),
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise UnavailableError(f"localProof.selector failed: {error}") from error
+    if ran.returncode:
+        detail = (ran.stderr or ran.stdout).strip().splitlines()[-1:] or [""]
+        raise UnavailableError(f"localProof.selector exited {ran.returncode}: {detail[0]}")
+    return [line.strip() for line in ran.stdout.splitlines() if line.strip()]
 
 
 def cli_context(cwd: str, issue: int, role: str) -> Context:

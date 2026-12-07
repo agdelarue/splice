@@ -92,7 +92,9 @@ body:
     attributes:
       label: Tier and Budget
       description: |
-        Required when the repository configures execution profiles (executionProfiles in .github/splice/config.json):
-        <tier>, <AI credits>. The model follows the Tier. hitl-decide needs Tier high. The Lead pauses for a decision
-        when its spend reaches the Budget. Leave empty otherwise.
+        Required on every contract: <tier>, <AI credits>. Tiers are low, medium and high unless the repository
+        configures execution profiles (executionProfiles in .github/splice/config.json), where the model follows the
+        Tier and the Lead pauses for a decision when its spend reaches the Budget. hitl- contracts are Tier high.
       placeholder: medium, 600
+    validations:
+      required: true

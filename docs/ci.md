@@ -137,8 +137,9 @@ and go with scope; the gate's name stays stable. No label, comment or agent deci
 - `fullOnlySuites`: slow suites that run only in full CI, never in the PR fast gate.
 - `areas`: area → suites. `"*"` means every PR suite.
 - `localCommands` (optional): suite name → the local command that runs it, for example
-  `{"unit": "npm test", "lint": "npm run lint"}`. A Lead's `status` then lists the commands for the suites its own
-  diff selects, so it knows which local tests to run before proving. Advisory: proof does not enforce them.
+  `{"unit": "npm test", "lint": "npm run lint"}`. Required local proof: a Lead's `status` lists the commands for the
+  suites its own diff selects, and `proof`, `queue` and `complete` refuse without a recorded passing result of each
+  (at least one passed check, none failed). More local proof checks: [Local proof](#local-proof).
 - `areaRules`: first match wins. A pattern ending in `/` is a prefix, a pattern with `*?[` is a glob over the whole
   path (`*` crosses directories), anything else is an exact path.
 - An unmapped path or an empty diff selects **every** PR suite. Only mapped paths can narrow CI.
@@ -151,6 +152,32 @@ Setup seeds a `specs` suite: job `specs` calls SPLICE's spec check (`splice.py s
 gate covers the [specs](specs.md). The `specs` area (`docs/`) selects it; an area that holds spec-marked tests
 should list it too (above, `frontend`), and unmapped paths select it like every other PR suite. An exact-commit run
 checks structure only.
+
+## Local proof
+
+Before `proof`, a Lead runs the project's local proof commands its own diff selects and records each result; `proof`,
+`queue` and `complete` refuse without a passing result of every one. Besides `ci.localCommands`, the project declares
+them in `.github/splice/config.json`:
+
+```json
+"localProof": {
+  "checks": [
+    {"command": "npm test", "paths": ["web/"]},
+    {"command": "uv run pytest tests/integration", "paths": ["src/storage/", "*.sql"]},
+    {"command": "make lint"}
+  ],
+  "selector": null
+}
+```
+
+- `checks`: each command with the path patterns that select it (patterns as in `areaRules`; no `paths`: any change).
+- `selector` (optional): the project's own tooling, for example test impact analysis. It runs in the checkout with
+  the changed paths on standard input, one per line, and `SPLICE_BASE`, `SPLICE_TIP` (empty for the working tree)
+  and `SPLICE_ISSUE` in its environment, and prints the declared commands to run, one per line. It replaces the
+  path-pattern selection; a command it prints that `checks` does not declare, or a failing selector, makes the
+  commands unavailable rather than guessed.
+
+`splice.py lead status` lists the selected commands under `local_proof` and in its `proof_template`.
 
 ## Renaming a workflow
 
@@ -206,12 +233,18 @@ and actions read) if the default `GITHUB_TOKEN` is refused; the workflows fall b
 
 ## Full-run failures
 
-`preview-release-check.yml` runs when a push or scheduled full run fails (never on success, skip or cancellation). It
-comments on the open `ci-full-failure` issue, or files one from SPLICE's reviewed contract template
-(`skills/splice-cli/assets/full-ci-failure.md` in the plugin), with the run link, tested commit, the range since the newest preview,
-failed jobs and candidate commits. The contract is an `afk-fix`. With `executionProfiles` configured, its Tier and
-Budget is `medium` (or the first configured tier) with that tier's budget maximum. It is the only automated contract
-writer, and the filed contract passes the same validation as any other. A proven infrastructure or flaky cause that
-needs no repository change pauses the Lead toward the Factory Assistant, which closes the issue. The Factory Assistant dispatches it on
-pickup, without waiting for a per-issue go, and reports each dispatch to you; amending it needs your go. A PR that
+`preview-release-check.yml` runs when a push or scheduled full run fails (never on success, skip or cancellation).
+There is one failure contract per newest preview tag: a failure since the same newest preview comments on its open
+`ci-full-failure` contract; otherwise the reporter files a new one from SPLICE's reviewed contract template
+(`skills/splice-cli/assets/full-ci-failure.md` in the plugin), with the run link, tested commit, the range since the
+newest preview, failed jobs and candidate commits. The contract is an `afk-fix`. Its Tier and Budget is `medium` (or
+the first configured tier) with that tier's budget maximum (800 without execution profiles). It is the only automated
+contract writer, and the filed contract passes the same validation as any other.
+
+With the optional `SPLICE_PROJECT_TOKEN` secret (a token that can write issues and the delivery Project, whose
+account is in `delivery.trustedAuthors`), the reporter also puts the contract it filed on the Project and approves it
+to Ready (authority `full-failure-reporter`). Otherwise the Factory Assistant approves it and sets it Ready on pickup,
+at low priority. A proven infrastructure or flaky cause that needs no repository change pauses the Lead toward the
+Factory Assistant, which closes the issue. The Factory Assistant dispatches it on pickup, without waiting for a
+per-issue go, and reports each dispatch to you; amending it needs your go. A PR that
 closes it gets queue priority, and two consecutive failed full runs freeze ordinary promotions until it is fixed.

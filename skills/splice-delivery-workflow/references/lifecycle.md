@@ -93,7 +93,7 @@ Every CLI prints one JSON object: `schema`, `ok`, `command`, `issue`, `operation
 `queue_step`, and `flags`, `report_action` and `final_action` where they apply. `validate` adds `validation`: the
 revision, the `classification` (the Kind) and the profile. `status` adds `consistent`, `discrepancies` and `facts`; the Lead's `status`
 also gives `proof_template` (each criterion's exact id and subject),
-`local_proof` (advisory commands for the suites its diff selects, from `ci.localCommands`), the PR number and remote
+`local_proof` (the required local proof commands its diff selects: `ci.localCommands` and `localProof`; `proof`, `queue` and `complete` refuse without a passing result of each), the PR number and remote
 branch once queued, and `budget` when execution profiles are configured. Exit 0 = verified success, 2 = refusal,
 3 = partial or unavailable (`remaining` lists unfinished writes; retry the same command). Inconsistent state
 allows only `status` and the identified retry.
@@ -108,7 +108,7 @@ allows only `status` and the identified retry.
 | `owner-conflict` | Another owner, reservation or binding exists |
 | `state-unavailable` | A read or write failed or is ambiguous; nothing is assumed |
 | `revision-mismatch` | The exact contract digest differs from the acknowledged or named revision |
-| `approval-missing` | No recorded approval source for this digest or decision, or `--authority assistant` on an `afk-research` or `hitl-decide` contract |
+| `approval-missing` | No recorded approval source for this digest or decision, `--authority assistant` on an `afk-research` or `hitl-decide` contract, or `--authority full-failure-reporter` on anything but the `afk-fix` failure contract the reporter filed |
 | `invalid-contract` | The body fails contract validation (its sections, its Kind's required criterion, `afk-deliver` requirement IDs not approved or implemented on the default branch, or the old work form), or a criterion is workflow-owned |
 | `kind-change` | `approve` refuses a Kind that differs from the previously approved revision without an approved amendment |
 | `no-pr-kind` | `queue` refuses a `hitl-decide` contract; it completes with its decision record instead |
@@ -120,8 +120,8 @@ allows only `status` and the identified retry.
 | `decision-record-missing` | `complete` on a `hitl-decide` contract without a decision record: a comment on the issue cited as evidence by the passing `human:` criterion |
 | `dirty-worktree` | Uncommitted or unpushed changes |
 | `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue (a missing `Closes #N` is named) |
-| `proof-missing` | No current passing proof for every criterion |
-| `proof-stale` | Proof predates the contract revision, or the PR's own diff changed |
+| `proof-missing` | No current passing proof for every criterion, or no passing result of a required local proof command |
+| `proof-stale` | Proof predates the contract revision, the PR's own diff changed, or a human sign-off is older than the latest pause or the current revision's approval |
 | `reason-missing` | `pause` needs a reason and the accountable next actor |
 | `answer-missing` | `resume` needs `--answer FILE` with the quoted answer and its source |
 | `not-evidence-only` | `complete` on a contract that is not `hitl-decide`, or a PR or own diff exists; every `afk-` kind merges a PR through the queue |
@@ -175,8 +175,8 @@ in your own chat; `afk-` (away from keyboard) works alone. A Kind change is an a
 | Kind | Output | Required criterion |
 |---|---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` (report, mock variants, prototype, measurements, benchmark, deck) through a PR; it never chooses between options | One naming the folder |
-| `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `high` when execution profiles are on | One judged by `human: @login` accepting the decision record |
-| `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted decision record (or from code truth), through a PR; nothing outside the specs root | One judged by `agentic:` that the spec matches its source (named in References) |
+| `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `high` | One judged by `human: @login` accepting the decision record |
+| `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source its References cite (the human's request, an approved PRD, an accepted research recommendation, a decision record, or code truth), through a PR; nothing outside the specs root | One judged by `agentic:` that the spec matches its source (named in References) |
 | `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter) |
 | `afk-fix` | A bug or CI fix with its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof you name the restored requirement IDs (results key `requirements`), or `"no-behavior-change"` for a fix of tests, CI or tooling |
 
@@ -206,17 +206,22 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   `report --body FILE`, follow the `INPUT #N` rename and end your turn. Never block your chat on a question: the
   Assistant answers within authority the human delegated, or asks the human. Resume with
   `resume --contract REV --answer FILE` (the quoted answer and its source) once answered, or on the amended revision.
-- A human criterion (`human: @login`), in either mode: asked last, once every other criterion passes. `pause` and
-  `report` as above (the recorded Assistant link is not a request to relay it), then ask directly. If @login is the
+- A human criterion (`human: @login`), in either mode: asked last, once every other criterion passes. Then `proof`
+  and `status` return `human_review`: the criterion, @login, the exact commit, PR and evidence to review, and the
+  `pause` to run, so you wait in Needs input. `pause` and `report` as above (the recorded Assistant link is not a
+  request to relay it), then ask directly. If @login is the
   account your `gh` runs as, they are the human in your chat: ask them here with the criterion, the exact commit,
   PR, artifact or decision record and the judgment needed, then post their answer as a reply on the issue, quoting
   it and noting it came from this chat. Otherwise post the question on the issue, mentioning @login, and end your
   turn; the Assistant tells you when their comment arrives. Resume with the answer and cite the link to @login's own
-  comment as that criterion's evidence: `proof` refuses anything else. Never post an answer for anyone else. The
+  comment as that criterion's evidence: `proof` refuses anything else, including a comment older than your latest
+  pause or than the approval of the current contract revision, and `queue` and `complete` refuse such a sign-off
+  until it is proven again. Never post an answer for anyone else. The
   Assistant never relays or answers a human criterion, even with delegated authority. A rejection means rework and
   a new review.
-- A spec defect, or an `afk-fix` that finds the spec wrong or missing: pause; the Assistant files a `hitl-decide`
-  contract the fix waits on.
+- A spec defect (wrong, missing or contradictory), in any Kind: pause; the Assistant amends the contract to cover
+  the spec fix (approved like any amendment), then fix the spec in the same PR. A `hitl-decide` comes first only
+  when the fix needs an undecided product decision.
 - Budget reached (execution profiles): `pause --budget --completion PCT --remaining-credits N --reason TEXT
   --next-actor ASSISTANT_LINK` with your best estimates, then report it. Resume only on an amended Budget or the
   Assistant's answer. Unreadable usage stays null; never estimate spend.

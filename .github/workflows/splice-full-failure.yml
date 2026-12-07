@@ -18,6 +18,13 @@ on:
         description: The failed run's attempt
         required: true
         type: string
+    secrets:
+      project_token:
+        description: >-
+          Optional token with issues write and the delivery Project's write access, whose account is in
+          delivery.trustedAuthors: the reporter then puts the contract it files on the Project and approves it to Ready.
+          Without it the Factory Assistant does so on pickup.
+        required: false
 
 permissions:
   contents: read
@@ -30,6 +37,8 @@ jobs:
     name: Report
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      PROJECT_TOKEN: ${{ secrets.project_token }}
     defaults:
       run:
         working-directory: repo
@@ -47,6 +56,7 @@ jobs:
           path: splice
           persist-credentials: false
       - name: File the full CI failure contract or comment on the open one
+        id: report
         env:
           GH_TOKEN: ${{ github.token }}
           FAILED_HEAD: ${{ inputs.head }}
@@ -55,3 +65,12 @@ jobs:
         run: >-
           python3 ../splice/skills/splice-cli/scripts/splice.py ci full-failure
           --ref "$FAILED_HEAD" --run "$FAILED_RUN" --attempt "$FAILED_ATTEMPT"
+      - name: Set the filed contract Ready
+        if: steps.report.outputs.issue != '' && env.PROJECT_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ secrets.project_token }}
+          ISSUE: ${{ steps.report.outputs.issue }}
+          FAILED_RUN: ${{ inputs.run }}
+        run: >-
+          python3 ../splice/skills/splice-cli/scripts/splice.py ci failure-ready
+          --issue "$ISSUE" --run "$FAILED_RUN"

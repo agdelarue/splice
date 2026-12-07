@@ -8,7 +8,7 @@ Kind, Boundaries and References (the `splice-github-issues` skill, Kinds), and s
 |---|---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` and nothing else; it never chooses between options | The criterion naming the folder; the spec check with `--contract` |
 | `hitl-decide` | No repository change: the decision record, one comment on the issue | The `human:` criterion accepting the record, then `complete --contract REV --decision-record URL` (no PR) |
-| `afk-spec` | Only the specs root (`docs/`), from the source named in References (an accepted decision record, or code truth); authored or changed features `proposed` or `approved` | The `agentic:` criterion that the spec matches its source; the spec check with `--contract` |
+| `afk-spec` | Only the specs root (`docs/`), from the source named in References (one the human accepted: their request, an approved PRD, an accepted research recommendation or a decision record; or code truth); authored or changed features `proposed` or `approved` | The `agentic:` criterion that the spec matches its source; the spec check with `--contract` |
 | `afk-deliver` | Code for the named requirement IDs; their features flip to `implemented`. When its criterion states no specified behavior changes: no spec text or spec-marked test changes beyond structure-only conversion (headings, status lines, frontmatter) | The `hard: spec-conformance` criterion: every requirement → named scenario → passing marked test; otherwise the spec check with `--contract` |
 | `afk-fix` | The fix and a regression test that fails before the fix and passes after | `requirements` in the proof results: the restored IDs, approved or implemented on the default branch, each marked on a test this fix adds or changes; or `"no-behavior-change"` for a fix of tests, CI or tooling, whose own diff changes no spec text or spec-marked test. Otherwise `proof` refuses with `fix-requirements-missing` |
 
@@ -22,8 +22,9 @@ Kind, Boundaries and References (the `splice-github-issues` skill, Kinds), and s
   a research folder only when your contract names it.
 - Before changing an implemented feature with unproven requirements, verify it against code and tests. If they
   disagree, pause and ask the Assistant which side is desired.
-- A spec defect (wrong, missing or contradictory) always pauses delivery toward the Assistant. An `afk-fix` that
-  finds the spec wrong or missing pauses; the Assistant files a `hitl-decide` contract the fix waits on.
+- A spec defect (wrong, missing or contradictory) always pauses delivery toward the Assistant, which amends the
+  contract to cover the spec fix; once that amendment is approved, fix the spec in the same PR. Never fix a spec on
+  your own authority.
 - Resolve or explicitly record drift in the area you touch; unaddressed drift blocks completion.
 - `hitl-decide` work: shape the decision with the human in your chat, one topic at a time, every decision theirs.
   Write it as a decision record ([Kinds](../../splice-delivery-workflow/references/lifecycle.md#kinds-and-working-modes)).

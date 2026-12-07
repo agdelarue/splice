@@ -53,6 +53,12 @@ DEFAULTS: dict[str, Any] = {
     # product-specs/ and technical-specs/ trees, and the root domain cross-domain documents declare. A null domain
     # is the repository name in kebab-case.
     "specs": {"root": "docs", "domain": None},
+    # Required local proof (splice.py lead proof, queue, complete): commands the Lead runs and records as passed before
+    # proof. `checks`: {"command": ..., "paths": [patterns]} selected when a changed path matches (no paths: any
+    # change; patterns as in ci.areaRules). `selector`: an optional project command that reads the changed paths on
+    # stdin (SPLICE_BASE, SPLICE_TIP and SPLICE_ISSUE in its environment) and prints the declared commands to run, one
+    # per line. `ci.localCommands` are required too, for the CI suites the changed paths select.
+    "localProof": {"checks": [], "selector": None},
     # Research (splice.py specs): one `<root>/<date>-<slug>/` folder per piece of research, never edited. None turns
     # the research rules off.
     "research": "research",

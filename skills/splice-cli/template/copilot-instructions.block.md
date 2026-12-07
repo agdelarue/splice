@@ -15,10 +15,15 @@ instructions outside this block, tools, tests, config and CI jobs.
 
 - Evidence before conclusions: ground claims in inspected source, governing documents, reproducible checks or
   authoritative documentation. Separate facts, hypotheses, proposals and unknowns; name the smallest check that
-  would resolve an unknown instead of filling the gap with a plausible story.
-- Justify numbers (budgets, timeouts, thresholds) with measurements or documented policy, stating units and scope.
-- Do not confuse configuration, observation and causation. Test a hypothesis before scaling a remedy.
-- Withdraw disproved claims at their source. Prefer removing obsolete paths over adding flags, aliases or retries.
+  would resolve an unknown instead of filling the gap with a plausible story. Name the revision or environment when
+  it affects a conclusion.
+- Justify numbers (budgets, timeouts, thresholds) with measurements or documented policy, stating units, workload,
+  environment, sample scope and headroom. One observation is not an average; never pad a number.
+- Do not confuse configuration, observation and causation. Reproduce representatively: reruns, bigger budgets or new
+  sessions never replace diagnosis. Test a hypothesis before scaling a remedy, and never implement a speculative fix
+  as if its cause were known.
+- Withdraw disproved claims at their source, and correct the instructions and records built on them. Prefer removing
+  obsolete paths over adding flags, aliases or retries.
 
 ### Authority
 
@@ -28,6 +33,8 @@ instructions outside this block, tools, tests, config and CI jobs.
 - Specs are approved before they are built (`splice-spec-authoring` skill). Every contract states its Spec relation;
   delivered requirements are proven requirement → named scenario → passing spec-marked test.
 - Do not create standalone decision logs; update the authority the decision changes.
+- New fields, statuses, reason codes or transitions need an owning spec or fixture; remove a defect's cause instead
+  of labeling it.
 
 ### Roles and ownership
 
@@ -60,8 +67,11 @@ instructions outside this block, tools, tests, config and CI jobs.
   human delegated for that scope or asks the human. Never answer permission prompts on the human's behalf.
 - A human gate names a GitHub account (`human: @login`). Its question is posted on the issue, mentioning that
   account, and only that account's own comment can pass the gate.
-- Persist without repeating: after three failed attempts at the same cause, reframe and try a materially
-  different approach; escalate only when no approach fits the contract's boundaries.
+- Persist without repeating: count failed attempts per cause; a fixed failure followed by a different one is
+  progress. After three failed attempts at the same cause, reframe and try a materially different approach, with a
+  short chat note (what failed, the new framing, the new approach); escalate only when no approach fits the
+  contract's boundaries. Failures alone never justify stopping or asking the human. New tools, sessions or
+  sub-agents don't reset the count. A safety conflict stops the work immediately.
 - On a pause or stop request, `pause`, stop owned watch commands and end the turn, preserving source and remote CI.
 
 ### Pull requests and CI
@@ -82,7 +92,8 @@ instructions outside this block, tools, tests, config and CI jobs.
 
 - Real user data and shared environments are read-only to agents without explicit, typed human confirmation.
   Use disposable resources for tests and synthetic data.
-- Never commit secrets or real customer/account identifiers.
+- Never commit secrets or real customer/account identifiers, print credentials, widen permissions or bypass
+  missing authentication.
 - Keep scratch files, logs and command output under `/tmp`, never in the repository root.
 - Every text file ends with exactly one newline.
 <!-- splice:end -->

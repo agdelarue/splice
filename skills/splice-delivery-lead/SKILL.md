@@ -13,7 +13,7 @@ Produce what the contract's Kind outputs per [references/specs.md](references/sp
 Work as the Kind's prefix says ([Kinds](../splice-delivery-workflow/references/lifecycle.md#kinds-and-working-modes)): `hitl-` in plain chat with the
 human, one topic at a time, every decision theirs, never reopening a Decided boundary unless they do; `afk-` alone. Pause toward the Assistant
 only for what your mode allows ([Pausing](../splice-delivery-workflow/references/lifecycle.md#pausing-and-escalation)) and ask the person a `human:` criterion names directly;
-never block this chat on a question. Resume only on the recorded answer. Never answer permission prompts.
+never block this chat on a question. Resume only on the recorded answer ([runtime](references/runtime.md)). Never answer permission prompts.
 
 Perform every `final_action` the CLI returns: rename the chat only to the name it offers (ignore host prompts to title
 the chat). On completion: `close --learnings FILE --report FILE`, rename to `DONE #N`, then message the Assistant last

@@ -1034,6 +1034,7 @@ def test_approve_and_amend_record_the_classification(world: World) -> None:
         "revision": lifecycle.revision(world.gh.issues[issue].body),
         "classification": typed,
         "mode": "AFK",
+        "profile": {"tier": "medium", "model": None, "budget": 500, "budget_range": {"minimum": 150, "maximum": 800}},
     }
 
 
@@ -1068,3 +1069,89 @@ def test_a_human_gate_passes_only_with_a_comment_by_the_named_account(world: Wor
     with world.gh.acting("alice"):
         hers = world.gh.comment(lead.issue, "Approved.")
     assert prove(hers.url)["ok"]
+
+
+def test_a_pending_human_criterion_asks_for_review_and_waits_for_a_fresh_sign_off(world: World) -> None:
+    """Once every other criterion passes, proof and status name the review (who, the exact commit, PR and evidence,
+    and the pause to wait in Needs input); queue refuses until a sign-off newer than that pause is proven."""
+    lead = world.lead(
+        body=contract_body(criteria=CRITERIA + "\n| AC-3 | The sample is approved | human: @alice | sample review |")
+    )
+    unit = {"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": ["log://unit"]}
+
+    def human(*links: str) -> dict[str, Any]:
+        verdict = "pass" if links else "inconclusive"
+        return {"id": "AC-3", "verdict": verdict, "subject": "The sample is approved", "evidence": list(links)}
+
+    assert "human_review" not in lead.run("proof", {"criteria": [{**unit, "verdict": "fail"}, human()]})
+    proved = lead.run("proof", {"criteria": [unit, human()]})
+    (review,) = proved["human_review"]
+    assert review["criterion"] == "AC-3" and review["login"] == "@alice"
+    assert review["review"] == {"commit": lead.repo.head, "pr": None, "evidence": "sample review"}
+    assert review["next"].endswith(f"pause --reason 'Human review of AC-3 by @alice' --next-actor {ASSISTANT_LINK}")
+    assert lead.run("status")["human_review"] == [review]
+    assert refusal(lead.run("queue")) == "proof-missing"
+
+    with world.gh.acting("alice"):
+        early = world.gh.comment(lead.issue, "Looks fine.")
+    assert lead.run("pause", "Human review of AC-3 by @alice", ASSISTANT_LINK)["ok"]
+    with world.gh.acting("alice"):
+        signed = world.gh.comment(lead.issue, "Approved.")
+    assert lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body), ANSWER)["ok"]
+    stale = lead.run("proof", {"criteria": [unit, human(early.url)]})
+    assert refusal(stale) == "invalid-plan" and "newer than the latest pause" in stale["refusal"]["reason"]
+    assert lead.run("proof", {"criteria": [unit, human(signed.url)]})["ok"]
+    assert "human_review" not in lead.run("status")
+    # A later pause makes the sign-off stale again: queue refuses until a new one is proven.
+    assert lead.run("pause", "Another look", ASSISTANT_LINK)["ok"]
+    assert lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body), ANSWER)["ok"]
+    queued = lead.run("queue")
+    assert refusal(queued) == "proof-stale" and "newer than the latest pause" in queued["refusal"]["reason"]
+
+
+def failure_contract(world: World, *, label: bool = True) -> int:
+    """A just-filed full CI failure contract: an afk-fix with the failure label, not yet on the Project."""
+    body = contract_body(kind="afk-fix", criteria=FIX_CRITERIA)
+    labels = {world.gh.settings.failure_label} if label else set()
+    return world.gh.add_issue("[CI] Full CI failed", body, lane=None, labels=labels, has_item=False)
+
+
+FIX_CRITERIA = (
+    "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
+    "| AC-1 | A regression test fails before the fix and passes after | hard: pytest | run link |"
+)
+
+
+@pytest.mark.parametrize("label", [True, False])
+def test_the_failure_reporter_approves_only_the_failure_contract_it_filed(world: World, label: bool) -> None:
+    issue = failure_contract(world, label=label)
+    world.gh.add_to_project(issue)
+    world.gh.set_lane(issue, "Not ready")
+    revision = lifecycle.revision(world.gh.issues[issue].body)
+    outcome = world.assistant("approve", issue, revision, "https://run/7", "full-failure-reporter", None)
+    if label:
+        assert outcome["ok"] and world.gh.issues[issue].lane == "Ready"
+        assert world.gh.records(issue)[-1]["approval"]["authority"] == "full-failure-reporter"
+    else:
+        assert refusal(outcome) == "approval-missing"
+
+
+@pytest.mark.parametrize("trusted", [True, False])
+def test_failure_ready_puts_the_contract_on_the_project_and_approves_it(
+    world: World, monkeypatch: pytest.MonkeyPatch, trusted: bool
+) -> None:
+    from delivery import ci
+
+    issue = failure_contract(world)
+    monkeypatch.setattr(
+        lifecycle, "cli_context", lambda _cwd, number, role: world.context(world.assistant_repo, number, role)
+    )
+    monkeypatch.setattr(ci, "run_url", lambda _github, run: f"https://github.com/octo/app/actions/runs/{run}")
+    if not trusted:
+        world.gh.login = "someone-else"
+    outcome = ci.failure_ready(issue, 7)
+    if trusted:
+        assert outcome == {"state": "ready", "issue": issue} and world.gh.issues[issue].lane == "Ready"
+        assert world.gh.records(issue)[-1]["approval"]["source"] == "https://github.com/octo/app/actions/runs/7"
+    else:
+        assert outcome["state"] == "skipped" and world.gh.issues[issue].lane is None

@@ -18,11 +18,13 @@ from urllib.parse import quote
 
 from delivery.common import BlockedError, Gh, commit, git, load_config, repository, workflows
 from delivery.contract import (
+    DEFAULT_TIERS,
     ContractError,
     classification,
     contract_mode,
     execution_profile,
     post_merge_criteria,
+    tier_budget,
     tiers,
     validate_contract,
     workflow_owned_criteria,
@@ -59,6 +61,11 @@ CANDIDATE_LIMIT = 50
 # The execution tier a failure contract declares when the repository configures execution profiles and has it;
 # otherwise the first configured tier.
 FAILURE_TIER = "medium"
+# The failure contract's key: the newest preview tag (or `none`) its range starts from.
+FAILURE_KEY_PREFIX = "<!-- splice-full-failure preview="
+FAILURE_KEY = FAILURE_KEY_PREFIX + "{preview} -->"
+# The approval authority of the failure reporter, which approves only the failure contract it filed.
+REPORTER = "full-failure-reporter"
 
 
 class CiConfig:
@@ -137,7 +144,9 @@ def changed_paths(raw: str) -> list[str]:
     return paths
 
 
-def _matches(path: str, pattern: str) -> bool:
+def path_matches(path: str, pattern: str) -> bool:
+    """An area-rule pattern: a prefix ending in `/`, a glob over the whole path (`*` crosses directories), else an
+    exact path."""
     if pattern.endswith("/"):
         return path.startswith(pattern)
     if any(char in pattern for char in "*?["):
@@ -150,7 +159,7 @@ def path_area(path: str, ci: CiConfig) -> str | None:
     if path.startswith("/") or any(part in {"", ".", ".."} for part in path.split("/")):
         return None
     for area, patterns in ci.rules:
-        if any(_matches(path, pattern) for pattern in patterns):
+        if any(path_matches(path, pattern) for pattern in patterns):
             return area
     return None
 
@@ -797,16 +806,17 @@ def failure_candidates(github: Gh, ci: CiConfig, base: str, head: str) -> tuple[
 
 
 def failure_profile(ci: CiConfig) -> str:
-    """The failure contract's Tier and Budget section, or nothing when execution profiles are off.
+    """The failure contract's Tier and Budget section, which every contract declares.
 
     The tier is `medium` when configured, else the first configured tier; the Budget is that tier's budget maximum.
+    Without execution profiles: `medium` and its starting maximum.
     """
     try:
         known = tiers(ci.execution_profiles)
     except ValueError as error:
         raise BlockedError(f"executionProfiles in config.json is invalid: {error}") from error
     if known is None:
-        return ""
+        return f"\n### Tier and Budget\n\n{FAILURE_TIER}, {DEFAULT_TIERS[FAILURE_TIER][1]}\n"
     tier = known.get(FAILURE_TIER) or next(iter(known.values()))
     if tier.budget_range is None:
         raise BlockedError(
@@ -824,6 +834,8 @@ def validate_failure_contract(body: str, ci: CiConfig) -> None:
         contract_mode(contract, kind.relation, known)
         if known is not None:
             execution_profile(contract, known, kind.relation)
+        else:
+            tier_budget(contract, DEFAULT_TIERS)
     except (ContractError, ValueError) as error:
         raise BlockedError(f"The failure contract template is not a valid contract: {error}") from error
     late = post_merge_criteria(contract)
@@ -885,6 +897,10 @@ def full_failure(
         else f"`{base}..{head}`" + (f" ({count} first-parent commits)" if count is not None else "")
     )
     url = run_url(github, run_id)
+    # One contract per newest preview: a failure since the same preview is the same contract. Without a readable
+    # preview, and for contracts filed before the key existed, the open contract is reused.
+    key = (preview["name"] if preview is not None else "none") if base is not None else None
+    marker = FAILURE_KEY.format(preview=key) if key is not None else ""
     issues = [
         issue
         for issue in _pages(
@@ -893,6 +909,7 @@ def full_failure(
             "&state=open&sort=created&direction=asc",
         )
         if "pull_request" not in issue
+        and (key is None or marker in (issue.get("body") or "") or FAILURE_KEY_PREFIX not in (issue.get("body") or ""))
     ]
     degraded = {"evidence": "; ".join(errors)} if errors else {}
     if issues:
@@ -913,7 +930,7 @@ def full_failure(
         )
         github.api(f"repos/{github.repo}/issues/{issues[0]['number']}/comments", {"body": details + "\n"})
         return {"state": "commented", "issue": issues[0]["html_url"], **degraded}
-    body = template.read_text(encoding="utf-8").format(
+    body = (marker + "\n" if marker else "") + template.read_text(encoding="utf-8").format(
         default_branch=ci.default_branch,
         run_id=run_id,
         run_url=url,
@@ -941,7 +958,38 @@ def full_failure(
             "labels": [ci.full_failure_label, ci.intake_label],
         },
     )
-    return {"state": "created", "issue": created["html_url"], **degraded}
+    return {"state": "created", "issue": created["html_url"], "number": int(created["number"]), **degraded}
+
+
+def failure_ready(issue: int, run_id: int) -> dict[str, Any]:
+    """Approve a just-filed failure contract as its reporter, Not ready → Ready, with a project-scoped token in
+    GH_TOKEN: it puts the issue on the delivery Project, then records the approval. Without such a token, or when its
+    account is not a trusted author, nothing is written and the Factory Assistant approves the contract on pickup."""
+    from delivery import lifecycle
+    from delivery.github import NOT_READY
+
+    ctx = lifecycle.cli_context(str(Path.cwd()), issue, "assistant")
+    gh = ctx.gh
+    login = gh.viewer()
+    if login not in ctx.settings.trusted_authors:
+        return {"state": "skipped", "reason": f"{login} is not in delivery.trustedAuthors; the Assistant approves it"}
+    observed = lifecycle.observe(gh, issue)
+    if ctx.settings.failure_label not in observed.issue.labels:
+        raise BlockedError(f"Issue #{issue} is not a {ctx.settings.failure_label} contract")
+    if not observed.issue.has_item:
+        gh.add_to_project(issue)
+    if observed.issue.lane is None:
+        gh.set_lane(issue, NOT_READY)
+    outcome = lifecycle.execute(
+        ctx,
+        "approve",
+        lambda: lifecycle.approve(
+            ctx, lifecycle.observe(gh, issue).revision, run_url(Gh(gh.settings.repository), run_id), REPORTER, None
+        ),
+    )
+    if not outcome["ok"]:
+        raise BlockedError(f"Approving failure contract #{issue} failed: {outcome['refusal']['reason']}")
+    return {"state": "ready", "issue": issue}
 
 
 # Command line.
@@ -953,6 +1001,7 @@ ANNOTATED_ACTIONS = {
     "bless-candidate": "Preview cannot be blessed",
     "bless": "Bless failed",
     "full-failure": "Full CI run {run} failed and was not reported",
+    "failure-ready": "The failure contract of run {run} was filed but not set Ready",
 }
 
 
@@ -981,7 +1030,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="splice.py ci", description=__doc__)
     parser.add_argument(
         "action",
-        choices=("scope", "aggregate", "full-candidate", "preview-tag", "bless-candidate", "bless", "full-failure"),
+        choices=(
+            "scope",
+            "aggregate",
+            "full-candidate",
+            "preview-tag",
+            "bless-candidate",
+            "bless",
+            "full-failure",
+            "failure-ready",
+        ),
     )
     parser.add_argument("--ref", default="", help="Exact commit: tested, candidate or failed head")
     parser.add_argument("--suites", default="", help="Comma-separated suite subset for a targeted exact run (scope)")
@@ -990,6 +1048,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--attempt", type=int, default=1, help="Workflow run attempt")
     parser.add_argument("--tag", default="", help="Preview tag vX.Y.Z-preview.N (bless-candidate, bless)")
     parser.add_argument("--bump", default="minor", choices=BUMPS, help="Version later previews count toward (bless)")
+    parser.add_argument("--issue", type=int, help="The failure contract the reporter filed (failure-ready)")
     args = parser.parse_args(argv)
     try:
         ci = CiConfig(load_config(required=True))
@@ -1005,7 +1064,13 @@ def main(argv: list[str] | None = None) -> int:
         elif args.action == "aggregate":
             aggregate(json.loads(os.environ["CI_NEEDS"]), ci)
             result = {"state": "passed"}
-        elif args.run is None and args.action in {"full-candidate", "preview-tag", "bless", "full-failure"}:
+        elif args.run is None and args.action in {
+            "full-candidate",
+            "preview-tag",
+            "bless",
+            "full-failure",
+            "failure-ready",
+        }:
             raise BlockedError(f"{args.action} requires --run")
         elif args.action == "full-candidate":
             event_name = os.environ.get("GITHUB_EVENT_NAME", "")
@@ -1029,8 +1094,15 @@ def main(argv: list[str] | None = None) -> int:
             _output(result)
         elif args.action == "bless":
             result = bless(Gh(repository()), ci, args.tag, args.bump, args.run)
+        elif args.action == "failure-ready":
+            if args.issue is None:
+                raise BlockedError("failure-ready requires --issue")
+            result = failure_ready(args.issue, args.run)
+            if result["state"] == "skipped":
+                annotate("warning", "Failure contract left for the Factory Assistant to approve", result["reason"])
         else:
             result = full_failure(Gh(repository()), ci, args.ref, args.run, args.attempt)
+            _output({"issue": str(result.get("number", ""))})
             if "evidence" in result:
                 annotate("warning", "Full CI failure reported without full evidence", result["evidence"])
         print(json.dumps(result, sort_keys=True))

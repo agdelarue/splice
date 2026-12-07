@@ -14,7 +14,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from delivery.specs import Catalog
 
@@ -38,7 +38,8 @@ PROFILE_FIELDS = (
 # The legacy work form's Mode (`HITL` or `AFK`); the contract form's Kind prefix carries the mode instead.
 MODE_FIELD = ("mode", "Mode")
 MODES = ("HITL", "AFK")
-# The contract form: these sections, in this order. Tier and Budget is required only with execution profiles.
+# The contract form: these sections, in this order. Tier and Budget is required when a contract is validated
+# (`tier_budget`); contracts approved before it was required keep moving without it.
 FORM_SECTIONS = (
     ("goal", "Goal"),
     ("kind", "Kind"),
@@ -58,6 +59,9 @@ JUDGE = re.compile(r"(hard|agentic|human):\s*\S")
 JUDGE_PREFIX = re.compile(r"^(?:hard|agentic|human):\s*")
 NO_BEHAVIOR_CHANGE = re.compile(r"\bno specified behaviou?r changes?\b", re.IGNORECASE)
 DECIDE_TIER = "high"
+# Tier names and starting Budget ranges in AI credits when the repository configures no execution profiles; the
+# Assistant sizes each contract's Budget within its tier's range. `hitl-` contracts are Tier high.
+DEFAULT_TIERS: dict[str, tuple[int, int]] = {"low": (25, 200), "medium": (150, 800), "high": (250, 3500)}
 # The Spec relation's payload fields: parsed when present; `classification` requires exactly the relation's payload.
 PAYLOAD_FIELDS = (
     ("requirement_ids", "Requirement IDs"),
@@ -798,19 +802,27 @@ def execution_profile(
     return ExecutionProfile(tier, model, _budget(_typed(contract, "budget") or ""))
 
 
-def _form_profile(contract: WorkContract, known: Mapping[str, Tier]) -> ExecutionProfile:
+def tier_budget(contract: WorkContract, names: Iterable[str]) -> tuple[str, int]:
+    """A contract-form Tier and Budget, `<tier>, <AI credits>`: required on every contract, a known tier (configured,
+    else low, medium or high) and a positive Budget; `hitl-` Kinds are Tier high."""
     value = contract.fields.get("tier_budget", "")
     if not _meaningful(value):
-        raise ContractError("The contract needs an execution profile; missing: Tier and Budget")
+        raise ContractError("The contract needs Tier and Budget: `<tier>, <AI credits>`")
     match = re.fullmatch(r"`?([\w-]+)`?\s*[,;]\s*(.+)", value.strip())
     if match is None:
         raise ContractError(f"Tier and Budget must read `<tier>, <AI credits>`, not {value!r}")
-    tier = match.group(1)
+    tier, known = match.group(1), list(names)
     if tier not in known:
         raise ContractError(f"Unknown Tier {tier!r}; use one of {', '.join(known)}")
-    if contract.fields["kind"] == "hitl-decide" and DECIDE_TIER in known and tier != DECIDE_TIER:
-        raise ContractError(f"A hitl-decide contract needs Tier {DECIDE_TIER}, not {tier}")
-    return ExecutionProfile(tier, known[tier].model, _budget(match.group(2)))
+    kind = contract.fields["kind"]
+    if kind.startswith("hitl-") and tier != DECIDE_TIER:
+        raise ContractError(f"A {kind} contract needs Tier {DECIDE_TIER}, not {tier}")
+    return tier, _budget(match.group(2))
+
+
+def _form_profile(contract: WorkContract, known: Mapping[str, Tier]) -> ExecutionProfile:
+    tier, budget = tier_budget(contract, known)
+    return ExecutionProfile(tier, known[tier].model, budget)
 
 
 def declared_profile(contract: WorkContract | None, known: Mapping[str, Tier] | None) -> ExecutionProfile | None:

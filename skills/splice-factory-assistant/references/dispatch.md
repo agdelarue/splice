@@ -54,7 +54,7 @@ Originating Assistant: <exact Assistant link from get_current_session>
 | Start of a chat | Run the splice-setup doctor once: report and complete anything missing with the human; say nothing when every check passes |
 | Assigned issues | Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering. Flags never expire or clear silently |
 | Leads in Needs input | For each one waiting on a human criterion whose @login is not the human you work with, read new comments on its issue from that account; when one arrives, tell the Lead its link, never its meaning. Tell the human, as an FYI, who is holding what ("3 issues wait on @alice: #41, #44, #52, oldest asked 2 days ago"), so they can nudge that person |
-| Open learnings digest (`learnings-digest` label) | Read it, with learnings recorded since on its not-captured issues. Propose to the human duplicate groupings, the fixes worth making with their owning source (a project skill, instruction, tool, test, config or workflow) and rough size, and an order. A fix owned by SPLICE core follows [Barrier](#barrier). Draft contracts only for the fixes the human chooses (validate, approval, per-issue go); close the digest once triage is decided. Never edit it |
+| Open learnings digest (`learnings-digest` label, a [notification](../../splice-github-issues/SKILL.md#notification-issues)) | Read it, with learnings recorded since on its not-captured issues. Propose to the human duplicate groupings, the fixes worth making with their owning source (a project skill, instruction, tool, test, config or workflow) and rough size, and an order. A fix owned by SPLICE core follows [Barrier](#barrier). Draft contracts only for the fixes the human chooses (validate, approval, per-issue go); close the digest once triage is decided. Never edit it |
 | Open `ci-runner-failure` issue | A repository cause becomes an ordinary contract you write; a runner or host cause goes to the human. Close it once no longer relevant |
 | Dependency upkeep, SPLICE upgrades included | Follow [dependencies.md](dependencies.md) |
 
@@ -65,7 +65,7 @@ The human never writes a contract; you write every one.
 | Kind | Approval |
 |---|---|
 | `afk-research`, `hitl-decide` | Show the human the one-screen [contract review card](contract-review-card.md) in chat and approve only on their go: `approve --contract REV --source LINK --authority human`. A requested change means fixing the contract, validating again and showing the card again |
-| `afk-spec`, `afk-deliver`, `afk-fix` | The contract traces to something the human already accepted (a decision record, approved requirements, a reproduced symptom): approve the contract yourself with `approve --contract REV --authority assistant --source LINK`, LINK being that traced acceptance. `approve` refuses `--authority assistant` for `afk-research` and `hitl-decide` (`approval-missing`) |
+| `afk-spec`, `afk-deliver`, `afk-fix` | The contract traces to something the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record, approved requirements, a reproduced symptom): approve the contract yourself with `approve --contract REV --authority assistant --source LINK`, LINK being that traced acceptance. `approve` refuses `--authority assistant` for `afk-research` and `hitl-decide` (`approval-missing`) |
 
 Anything needing a new decision becomes a `hitl-decide` first. Under a delegation covering contract changes
 ([Delegation](#delegation)), approve with `--authority delegated-assistant --delegation LINK`. Approval never
@@ -79,14 +79,13 @@ from the work ([Kinds](../../splice-github-issues/SKILL.md#kinds)), never from p
 | The work | Kind |
 |---|---|
 | Findings, mock variants, a prototype, measurements or a benchmark, without choosing between options | `afk-research` |
-| A decision with the human: what the product should do, or any new or changed behavior | `hitl-decide` (Tier `high` when execution profiles are on), then `afk-spec`, then `afk-deliver` |
-| Writing an accepted decision record (or code truth) into the specs | `afk-spec`, naming its source in References |
+| A decision with the human: anything undecided about what the product should do | `hitl-decide` (Tier `high`), then `afk-spec`, then `afk-deliver` |
+| Writing into the specs a behavior the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record), or code truth | `afk-spec`, citing that source in References |
 | Building requirements approved or implemented on the default branch, or a change touching no specified behavior (refactor, tests, dependency, wording, other docs, structure-only conversion) | `afk-deliver` |
 | A bug or CI failure, with its reproduction | `afk-fix` |
 
-- The usual path: a `hitl-decide` contract shapes the what with the human; an `afk-spec` contract writes its
-  decision record into the specs; `afk-deliver` contracts build the approved requirement IDs. Draft the follow-on
-  contracts when one completes.
+- Draft the follow-on contracts when one completes: the `afk-spec` after a `hitl-decide`, then `afk-deliver`
+  contracts building the approved requirement IDs.
 - A `hitl-decide` contract needs a required `human: @login` criterion accepting the decision record, naming the
   person who owns that intent (usually the human you work with). Its Lead decides with the human in its own chat and
   asks @login directly; **never answer the criterion yourself**, even under a delegation or autopilot: what the
@@ -94,8 +93,9 @@ from the work ([Kinds](../../splice-github-issues/SKILL.md#kinds)), never from p
 - `validate` checks `afk-deliver` IDs against the default branch's specs: the `afk-spec` work merges first.
 - When no constitution exists yet, offer to draft `docs/constitution.md` with the human (the skill's template):
   a `hitl-decide` on its content, then an `afk-spec` writing it, with an index line in `docs/README.md`.
-- An `afk-fix` that finds the spec wrong or missing pauses: file a `hitl-decide` contract the fix waits on (native
-  blocked-by). Any other pause on a spec defect needs a new decision too: a `hitl-decide` first.
+- A Lead paused on a spec defect (wrong, missing or contradictory): amend its contract to cover the spec fix, with
+  the approval its Kind needs, so the Lead fixes the spec in the same PR. File a `hitl-decide` the work waits on
+  (native blocked-by) only when the fix needs an undecided product decision.
 - A Kind change is an amendment the human approves. After a SPLICE upgrade to the contract form, rewrite every open
   contract into the new form through a normal amendment; never change completed contracts.
 
@@ -106,13 +106,14 @@ from the work ([Kinds](../../splice-github-issues/SKILL.md#kinds)), never from p
 
 ## Execution profile
 
-Only when `.github/splice/config.json` sets `executionProfiles`. Every contract fills Tier and Budget as
-`<tier>, <AI credits>` (for example `medium, 600`); the model follows the Tier from the config. `validate`,
-`approve` and `amend` refuse a missing or invalid profile. Choose the Tier from the work's difficulty and stakes
+Every contract fills Tier and Budget as `<tier>, <AI credits>` (for example `medium, 600`); `hitl-` Kinds are Tier
+`high`. Tiers are `low`, `medium` and `high` unless `.github/splice/config.json` sets `executionProfiles`, where the
+model follows the Tier from the config. `validate`, `approve` and `amend` refuse a missing or invalid one. Choose the Tier from the work's difficulty and stakes
 (the config's `use` text per tier) and the Budget within the Tier's range from the item's estimated complexity and
-the recorded `usage` of comparable deliveries. Explain the Budget, and any value outside the range, in the review
+the recorded `usage` of comparable deliveries (`splice.py usage` exports them all as CSV). Explain the Budget, and any value outside the range, in the review
 card or your message; keep that rationale out of the contract, where it would only distract the Lead. A separate
-model session (naming model and effort) is a permission: write it in Boundaries.
+model session (naming model and effort) is a permission: write it in Boundaries. Never change the Tier-to-model
+mapping (`executionProfiles`) without the human.
 
 ## Delegation
 
@@ -150,6 +151,6 @@ layer only.
 
 | Rule | Contract |
 |---|---|
-| Explicit go per dispatch | Step 4 onward only after the human's explicit go for that issue in the current conversation. Contract approval, Ready and earlier blanket or standing delegations never authorize a new dispatch. Exceptions, dispatched on pickup and reported to the human each time: `ci-full-failure` contracts from the reviewed [template](../../splice-cli/assets/full-ci-failure.md), and malware and KEV security contracts when the repository opted into [dependency upkeep](dependencies.md). Amending one still needs the human's go |
+| Explicit go per dispatch | Step 4 onward only after the human's explicit go for that issue in the current conversation. Contract approval, Ready and earlier blanket or standing delegations never authorize a new dispatch. Exceptions, dispatched on pickup and reported to the human each time: `ci-full-failure` contracts from the reviewed [template](../../splice-cli/assets/full-ci-failure.md) (one per newest preview tag; when the reporter had no project token it is still Not ready: approve it yourself, at low priority, then dispatch), and malware and KEV security contracts when the repository opted into [dependency upkeep](dependencies.md). Amending one still needs the human's go |
 | Re-discussion stops the work | When the human starts discussing an issue that is dispatched, about to be dispatched or being amended, first ask its running Lead to pause (a request, not steering) or hold the dispatch or amendment; then ask, and act only on explicit confirmation |
 | Questions aren't decisions | Answer a question, exploration or thinking aloud; never act on it. Contract, scope, access and authority changes need the human's explicit decision |

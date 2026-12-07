@@ -96,8 +96,10 @@ runners were offline keeps its turn and is rerun.
 
 The constitution, product specs and technical specs are the single source of desired behavior
 ([Specs](specs.md)). Code is implementation evidence; research folders and decision records are dated inputs, never
-authority. Every behavior change goes `hitl-decide` (the human decides, in a decision record) → `afk-spec` (the spec
-is written from it) → `afk-deliver` (the approved requirements are built), and every contract states its Kind.
+authority. A behavior change goes `afk-spec` (the spec is written from an accepted source its References cite: the
+human's request, an approved PRD, an accepted research recommendation) → `afk-deliver` (the approved requirements are
+built); only something undecided goes `hitl-decide` first (the human decides, in a decision record). Every contract
+states its Kind.
 Delivered requirements are proven requirement by requirement, each scenario by a passing test that names it; the
 spec check runs in each Lead's proof and in CI. When code and spec disagree, fix minor drift with tests or escalate
 material drift, rather than adding compatibility branches or heuristics no authority approved. Decisions update the
@@ -125,5 +127,6 @@ stop and report the evidence instead of working around it, so the defect gets fi
 ## 12. Bounded effort, honest reporting
 
 Commands run with justified deadlines. Observation windows are not execution deadlines. After three failed
-attempts at the same objective, stop and ask. Report what was attempted, completed, verified and unknown;
+attempts at the same cause, reframe and try a materially different approach; escalate only when no approach fits
+the contract's boundaries. Report what was attempted, completed, verified and unknown;
 unmeasurable quantities stay blank with a reason instead of being estimated.

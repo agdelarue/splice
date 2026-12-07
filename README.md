@@ -32,8 +32,10 @@ The name is the mechanism: many strands of work, each proven on its own, spliced
 **Specs say what to build; tests prove it was built.** SPLICE brings an opinionated spec convention: a constitution,
 product specs for observable behavior and technical specs for contracts and invariants, written as OpenSpec-style
 requirements (one `SHALL` each, in EARS form) with Given/When/Then scenarios. Specs are the single source of
-desired behavior, so docs never rot: every behavior change goes `hitl-decide` (you decide the what with a Lead, in a
-decision record) → `afk-spec` (the spec is written from it) → `afk-deliver` (the approved requirement IDs are built).
+desired behavior, so docs never rot: a behavior change goes `afk-spec` (the spec is written from what you accepted:
+your request, an approved PRD, an accepted research recommendation) → `afk-deliver` (the approved requirement IDs are
+built), with a `hitl-decide` first only when something is undecided (you decide the what with a Lead, in a decision
+record).
 A delivery is hard-gated on proof: every requirement maps to a scenario and a passing test marked with its ID,
 checked by `splice.py specs` in the Lead's proof and in CI. It suits new projects best; in an existing one, new specs
 follow the templates and older documents are converted chunk by chunk, the first time a change touches them

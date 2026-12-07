@@ -25,13 +25,15 @@ python3 <plugin>/skills/splice-cli/scripts/splice.py status --issue 123 --role a
 
 Read the selected issue before its history; fetch a specific checkpoint, decision record or evidence comment only
 when needed. A milestone is release membership, not readiness. Closed as duplicate or not planned proves nothing.
+Leave unplanned backlog unchanged until it is selected.
 
 ## Write Contracts (Factory Assistant only)
 
 Only the Factory Assistant writes contracts; the human never writes one. The full-CI failure reporter's template is
 the sole automated exception: one `ci-full-failure` contract at a time.
 
-1. Search for the same goal first. Rework stays on its issue. Split only independently deliverable goals;
+1. Search for the same goal first; reconcile work already fixed or obsolete instead of filing a duplicate. Rework
+   stays on its issue. Split only independently deliverable goals;
    follow-ups stand alone with the problem, user consequence, proposed goal and source trace.
 2. Use the contract form `.github/ISSUE_TEMPLATE/contract.yml`: exactly these sections, in this order, under
    consistent `##` or `###` headings:
@@ -43,7 +45,7 @@ the sole automated exception: one `ci-full-failure` contract at a time.
    | Boundaries | **Decided** (the human's decisions, with their source; the Lead builds on them and never reopens them unless the human does), **In scope**, **Out of scope** |
    | Acceptance criteria | One table `\| AC \| Criterion \| Judged by \| Evidence \|` ([Acceptance criteria](#acceptance-criteria)) |
    | References | Inputs (decision records, research folders, specs), related issues and blockers (technical prerequisite or deliberate sequencing, and why; also set native blocked-by), or "none" |
-   | Tier and Budget | `<tier>, <AI credits>` (for example `medium, 600`); the model follows the Tier from config `executionProfiles`. Required only when the repository configures execution profiles; empty otherwise |
+   | Tier and Budget | `<tier>, <AI credits>` (for example `medium, 600`), required on every contract; `hitl-` Kinds are Tier `high`. Tiers are `low`, `medium` and `high` unless config `executionProfiles` configures them, and then the model follows the Tier |
 
    Validate the exact body with `splice.py assistant --issue N validate` (or `--body FILE` before creating or amending); it
    writes nothing. Validation proves structure, never approval. `validate`, `approve` and `amend` refuse the old work
@@ -82,13 +84,14 @@ human in the Lead's own chat; `afk-` (away from keyboard) works alone.
 | Kind | Output | Required criterion |
 |---|---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` (report, mock variants, prototype, measurements, benchmark, deck) through a PR; it never chooses between options | One naming the folder |
-| `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `high` when execution profiles are on | One judged by `human: @login` accepting the decision record |
-| `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted decision record (or from code truth), through a PR; nothing outside the specs root | One judged by `agentic:` that the spec matches its source (named in References) |
+| `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `high` | One judged by `human: @login` accepting the decision record |
+| `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source (or from code truth), through a PR; nothing outside the specs root | One judged by `agentic:` that the spec matches its source (named in References) |
 | `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter) |
 | `afk-fix` | A bug or CI fix with its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof the Lead names the restored requirement IDs (results key `requirements`), or `"no-behavior-change"` for a fix of tests, CI or tooling |
 
-- Every behavior change goes `hitl-decide` → `afk-spec` → `afk-deliver`. `validate` checks `afk-deliver` IDs against
-  the default branch's specs.
+- A behavior change goes `afk-spec` → `afk-deliver`, the `afk-spec` citing its accepted source in References (the
+  human's request, an approved PRD, an accepted research recommendation); only something undecided goes
+  `hitl-decide` first. `validate` checks `afk-deliver` IDs against the default branch's specs.
 - An `afk-fix` that finds the spec wrong or missing pauses; the Assistant files a `hitl-decide` contract the fix
   waits on.
 - `queue` refuses a `hitl-decide` (`no-pr-kind`); `complete` is for `hitl-decide` only, with its decision record.
@@ -149,11 +152,13 @@ gh project item-delete NUMBER --owner OWNER --id ITEM_ID
 
 ## Notification issues
 
-`ci-runner-failure` issues and the dependency dashboard are notifications, not contracts: no lane, no contract, no
-`agent-*` label; never approved or dispatched. The Factory Assistant triages them and writes an ordinary contract when a repository change is needed.
+`ci-runner-failure` issues, the learnings digest and the dependency dashboard are notifications, not contracts: no
+lane, no contract, no `agent-*` label; never approved or dispatched. The Factory Assistant triages them and writes an
+ordinary contract when a repository change is needed.
 
 ## Issue Hygiene
 
 Issue comments are limited to lifecycle checkpoints, contract amendments, decision records and blockers. Timing, queue
-waits and progress narration stay in the Lead's chat. Use commit-pinned links for evidence. Never put secrets,
-credentials, personal data or real customer/account identifiers in an issue.
+waits and progress narration stay in the Lead's chat. Use commit-pinned links for evidence; say so when a revision
+is unpublished, and never invent a link. Never put raw transcripts or logs, secrets, credentials, personal data or
+real customer/account identifiers in an issue.

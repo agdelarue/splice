@@ -27,7 +27,7 @@ A contract has exactly these six sections, in this order, under consistent `##` 
 | Boundaries | Three parts: **Decided**, **In scope**, **Out of scope** ([below](#boundaries)). |
 | Acceptance criteria | One table `\| AC \| Criterion \| Judged by \| Evidence \|` ([below](#acceptance-criteria)). |
 | References | Inputs (decision records, research folders, specs), related issues and blockers (technical prerequisite or deliberate sequencing, and why; the native blocked-by is set too), or "none". |
-| Tier and Budget | `<tier>, <AI credits>`, for example `medium, 600` ([below](#execution-profile)). Required only when the repository configures execution profiles; empty otherwise. |
+| Tier and Budget | `<tier>, <AI credits>`, for example `medium, 600` ([below](#execution-profile)). Required on every contract; `hitl-` Kinds are Tier `high`. |
 
 There is no PR target (a PR always targets the default branch), no Model and no Mode section: the Tier sets the
 model and the Kind's prefix sets the mode.
@@ -52,15 +52,18 @@ keyboard) works alone.
 | Kind | Output | Required criterion |
 |---|---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` (report, mock variants, prototype, measurements, benchmark, deck) through a PR. It never chooses between options | One naming the folder |
-| `hitl-decide` | A decision record agreed with you: one comment on the issue. No PR. Tier `high` when execution profiles are on | One judged by `human: @login` accepting the decision record |
-| `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted decision record (or from code truth), through a PR. It may change nothing outside the specs root | One judged by `agentic:` that the spec matches its source, named in References |
+| `hitl-decide` | A decision record agreed with you: one comment on the issue. No PR. Tier `high` | One judged by `human: @login` accepting the decision record |
+| `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source its References cite (your request, an approved PRD, an accepted research recommendation, a decision record, or code truth), through a PR. It may change nothing outside the specs root | One judged by `agentic:` that the spec matches its source, named in References |
 | `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes; then the PR may change no spec text or spec-marked test beyond structure-only conversion (headings, status lines, frontmatter) |
 | `afk-fix` | A bug or CI fix with its regression test, through a PR | One requiring a regression test that fails before the fix and passes after. At proof the Lead names the restored requirement IDs (results key `requirements`), or `"no-behavior-change"` for a fix of tests, CI or tooling |
 
-The usual path: a `hitl-decide` contract shapes the what with you; an `afk-spec` contract writes its decision record
-into the [specs](specs.md); `afk-deliver` contracts build the approved requirement IDs. The Assistant drafts the
-follow-on contracts when one completes. An `afk-fix` that finds the spec wrong or missing pauses, and the Assistant
-files a `hitl-decide` contract the fix waits on. The scheduled full-run failure contract is an `afk-fix`.
+The usual path: an `afk-spec` contract writes into the [specs](specs.md) what you already accepted, citing it in
+References; `afk-deliver` contracts build the approved requirement IDs. Only when something is undecided does a
+`hitl-decide` contract shape the what with you first. The Assistant drafts the follow-on contracts when one completes.
+A spec found wrong, missing or contradictory during delivery pauses the Lead; the Assistant amends the contract to
+cover the spec fix, approved like any amendment, and the Lead fixes the spec in the same PR, with a `hitl-decide`
+first only when the fix needs an undecided product decision. The scheduled full-run failure contract is an
+`afk-fix`.
 
 | Mode | How the Lead works |
 |---|---|
@@ -110,24 +113,25 @@ form through a normal amendment; completed contracts are never changed.
 
 | Old Spec relation or Outcome | New Kind |
 |---|---|
-| `specifies` | `hitl-decide` (decide with you), then `afk-spec` |
+| `specifies` | `afk-spec` (with a `hitl-decide` first if anything is undecided) |
 | `delivers`, `no-spec` | `afk-deliver` |
-| `changes` | `hitl-decide`, `afk-spec`, then `afk-deliver` |
+| `changes` | `afk-spec`, then `afk-deliver` (with a `hitl-decide` first if anything is undecided) |
 | `fixes` | `afk-fix` |
 | `evidence` / `none` investigation | `afk-research` (a findings folder) or `hitl-decide` (a discussion) |
 
 ### Execution profile
 
-Recommended: install with `--execution-profiles low=MODEL,medium=MODEL,high=MODEL`, which writes the block below.
-When `.github/splice/config.json` sets `executionProfiles`, the Tier and Budget section is required:
-`<tier>, <AI credits>`.
+Every contract declares Tier and Budget: `<tier>, <AI credits>`. Without execution profiles the tiers are `low`
+(25–200 credits), `medium` (150–800) and `high` (250–3500), with no model. Recommended: install with
+`--execution-profiles low=MODEL,medium=MODEL,high=MODEL`, which writes the block below; the tiers then set each
+Lead's model, and the Lead tracks its Budget.
 
 | Part | Meaning |
 |---|---|
-| Tier | One of the configured tiers, for example `low` (wording, small changes), `medium` (features and fixes) or `high` (key decisions, hard problems, and every `hitl-decide` when a `high` tier is configured). The model follows the Tier from the config; the Lead's `start` refuses to run on another model. |
+| Tier | One of the tiers, for example `low` (wording, small changes), `medium` (features and fixes) or `high` (key decisions, hard problems, and every `hitl-` contract). With execution profiles the model follows the Tier from the config; the Lead's `start` refuses to run on another model. |
 | Budget | AI credits: a positive whole number, normally within the tier's configured range, sized from the recorded usage of comparable deliveries. The Assistant explains the figure, and any value outside the range, in the review card or its message; the rationale stays out of the contract. |
 
-The Lead tracks its spend from its Copilot session log. When it reaches the Budget, it pauses with its estimated
+With execution profiles, the Lead tracks its spend from its Copilot session log. When it reaches the Budget, it pauses with its estimated
 completion and remaining credits; you decide whether to extend the Budget or stop, or the Assistant does within
 authority you delegated for budgets. At closure it records a usage record (credits, model calls, active and elapsed
 minutes, rework cycles), mirrored to the Project so costs can be compared across deliveries. If the session log

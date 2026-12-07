@@ -77,7 +77,7 @@ def contract_body(
     goal: str = "Synthetic delivery.",
     kind: str = "afk-deliver",
     criteria: str | None = None,
-    profile: str = "",
+    profile: str | None = None,
     boundaries: str = BOUNDARIES,
     references: str = "None.",
 ) -> str:
@@ -85,6 +85,9 @@ def contract_body(
     the decision record; otherwise a hard criterion stating that no specified behavior changes)."""
     if criteria is None:
         criteria = DECIDE_CRITERIA if kind == "hitl-decide" else CRITERIA
+    if profile is None:
+        # Every contract declares Tier and Budget; `hitl-` Kinds are Tier high.
+        profile = HIGH if kind.startswith("hitl-") else PROFILE
     sections = (
         ("Goal", goal),
         ("Kind", kind),
@@ -305,7 +308,7 @@ class World:
         return lifecycle.execute(ctx, command, lambda: functions[command](ctx, *args))
 
     def issue(self, body: str | None = None, **extra: Any) -> int:
-        default = contract_body(profile=PROFILE if self.gh.settings.tiers is not None else "")
+        default = contract_body()
         return self.gh.add_issue(f"Synthetic issue {self.gh.number + 1}", body or default, **extra)
 
     def approve(self, issue: int, *, legacy: bool = False) -> None:

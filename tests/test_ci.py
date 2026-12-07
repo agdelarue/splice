@@ -1094,7 +1094,7 @@ def failure_gh(
 def test_full_failure_creates_a_valid_escaped_contract(kit: Path) -> None:
     gh, base, head = failure_gh(kit)
     result = full_failure(gh, CiConfig(splice_ci.load_config(kit)), head, 7, 1)
-    assert result == {"state": "created", "issue": f"https://github.com/{REPO}/issues/42"}
+    assert result == {"state": "created", "issue": f"https://github.com/{REPO}/issues/42", "number": 42}
     (issue,) = gh.writes("/issues")
     assert issue["title"] == "[CI] Full CI failed on main"
     assert issue["labels"] == ["ci-full-failure", "agent-intake"]
@@ -1122,7 +1122,7 @@ def test_full_failure_creates_a_valid_escaped_contract(kit: Path) -> None:
 @pytest.mark.parametrize(
     ("profiles", "expected"),
     [
-        (None, None),
+        (None, "medium, 800"),
         (PROFILES, "medium, 800"),
         ({"tiers": {"high": {"model": "model-h", "budget": {"minimum": 1, "maximum": 2000}}}}, "high, 2000"),
     ],
@@ -1163,6 +1163,21 @@ def test_full_failure_comments_on_the_open_failure_issue(kit: Path) -> None:
     (comment,) = gh.writes("/issues/8/comments")
     assert "Full CI failed again." in comment["body"] and f"`{base}..{head}`" in comment["body"]
     assert "- validate / Tests" in comment["body"] and "suites: checks" in comment["body"]
+
+
+def test_full_failure_files_one_contract_per_newest_preview(kit: Path) -> None:
+    """A failure since the same newest preview comments on its contract; a newer preview gets its own contract.
+    A contract filed before the key existed is reused."""
+    older = {"number": 8, "html_url": "u8", "body": splice_ci.FAILURE_KEY.format(preview="v0.0.9-preview.4")}
+    gh, _, head = failure_gh(kit, issues=[older])
+    assert full_failure(gh, config(), head, 7, 1)["state"] == "created"
+    body = gh.writes("/issues")[0]["body"]
+    assert body.startswith(splice_ci.FAILURE_KEY.format(preview="v0.1.0-preview.1") + "\n### Goal")
+    listed = f"repos/{REPO}/issues?labels=ci-full-failure&state=open&sort=created&direction=asc"
+    gh.routes[listed] = [older, {"number": 9, "html_url": "u9", "body": body}]
+    assert full_failure(gh, config(), head, 7, 1) == {"state": "commented", "issue": "u9"}
+    gh.routes[listed] = [{"number": 5, "html_url": "u5", "body": "### Goal\n\nRestore."}]
+    assert full_failure(gh, config(), head, 7, 1) == {"state": "commented", "issue": "u5"}
 
 
 def test_full_failure_before_any_preview_ranges_over_the_failed_commit(kit: Path) -> None:
@@ -1302,7 +1317,7 @@ def test_rendered_failure_template_passes_contract_validation(branch: str, profi
         execution_profile=splice_ci.failure_profile(config(executionProfiles=profiles)),
     )
     assert_valid_contract(body, branch)
-    assert ("### Tier and Budget" in body) == (profiles is not None)
+    assert "### Tier and Budget" in body
     parsed = contract.validate_contract(body, branch, research_root=None)
     if profiles is not None:
         known = contract.tiers(profiles)
@@ -1367,7 +1382,16 @@ def test_seeded_workflows_call_splice_only_through_existing_reusable_workflows_w
 
 def test_reusable_workflows_run_splice_from_their_own_commit() -> None:
     commands = {
-        "ci": {"scope", "aggregate", "full-candidate", "preview-tag", "bless-candidate", "bless", "full-failure"},
+        "ci": {
+            "scope",
+            "aggregate",
+            "full-candidate",
+            "preview-tag",
+            "bless-candidate",
+            "bless",
+            "full-failure",
+            "failure-ready",
+        },
         "specs": set(),
         "learnings": set(),
     }
@@ -1504,7 +1528,11 @@ def test_template_failure_reporter_follows_failed_automatic_full_runs() -> None:
     assert "conclusion == 'failure'" in job["if"] and '["schedule", "push"]' in job["if"]
     assert job["permissions"]["issues"] == "write" and job["permissions"]["actions"] == "read"
     assert called(job) == "splice-full-failure.yml"
-    assert "full-failure" in reusable("splice-full-failure.yml")["jobs"]["report"]["steps"][-1]["run"]
+    steps = reusable("splice-full-failure.yml")["jobs"]["report"]["steps"]
+    assert "ci full-failure" in steps[-2]["run"] and "ci failure-ready" in steps[-1]["run"]
+    # Only with the optional project token does the reporter set its contract Ready.
+    assert steps[-1]["if"] == "steps.report.outputs.issue != '' && env.PROJECT_TOKEN != ''"
+    assert job["secrets"] == {"project_token": "${{ secrets.SPLICE_PROJECT_TOKEN }}"}
 
 
 def test_template_bless_selects_then_blesses_a_preview() -> None:

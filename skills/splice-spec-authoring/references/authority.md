@@ -11,8 +11,8 @@ The codebase is implementation evidence, not the source of desired behavior, and
 - Specs describe the **current desired state only**. Delivery history, migration notes, release labels and issue
   references live in issues and pull requests; durable decisions live in the spec they change.
 - Research folders (`research/<date>-<slug>/`) and decision records (`hitl-decide` issue comments) are dated
-  inputs, never authority: an `afk-spec` contract writes an accepted decision record into the specs, and only the
-  spec then states the desired behavior.
+  inputs, never authority: an `afk-spec` contract writes an accepted source into the specs, and only the spec then
+  states the desired behavior.
 - Before preserving, copying or extending a behavior, check its authority: the constitution for product intent,
   technical specs for architecture and contracts, product specs for observable behavior, issues for selected
   delivery, `.github` instructions and skills for how agents work, and executable fixtures where a spec delegates

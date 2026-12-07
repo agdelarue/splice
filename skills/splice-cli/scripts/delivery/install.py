@@ -18,6 +18,7 @@ from typing import Any
 
 from delivery import common as splice_common
 from delivery import release
+from delivery.contract import DEFAULT_TIERS
 
 PLUGIN_ROOT = splice_common.PLUGIN_ROOT
 SKILL = PLUGIN_ROOT / "skills/splice-cli"
@@ -128,11 +129,12 @@ SUPERSEDED = {
     Path(".github/ISSUE_TEMPLATE/work.yml"): str(CONTRACT_FORM),
 }
 # Starting budget ranges in AI credits per tier; the Assistant sizes each contract's Budget within its tier's range.
-TIER_DEFAULTS = {
-    "low": (None, 25, 200, "Wording, guidance and small changes"),
-    "medium": (None, 150, 800, "Features and fixes; the usual default"),
-    "high": ("high", 250, 3500, "Key decisions, hard problems and anything you ask to be high"),
+TIER_USES = {
+    "low": (None, "Wording, guidance and small changes"),
+    "medium": (None, "Features and fixes; the usual default"),
+    "high": ("high", "Key decisions, hard problems, every hitl- contract and anything you ask to be high"),
 }
+TIER_DEFAULTS = {name: (effort, *DEFAULT_TIERS[name], use) for name, (effort, use) in TIER_USES.items()}
 DEFAULT_LABELS = {
     "intake": "agent-intake",
     "ready": "agent-ready",

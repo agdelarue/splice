@@ -78,9 +78,10 @@ removes its card; a card left behind shows as the `undelivered-card` discrepancy
 1. Frame the request (`splice-problem-framing`): is it a decision, a defect or a new outcome? What does the user
    experience? What is the smallest sufficient change?
 2. Search for an existing issue with the same outcome. Rework stays on its issue.
-3. Write the [contract](work-contract.md): what and why, never how, with its Kind. Every behavior change goes
-   `hitl-decide` (you decide the what, in a decision record) → `afk-spec` (the spec is written from it) →
-   `afk-deliver` (the approved requirements are built) ([Specs](specs.md)). Before proposing a contract, check
+3. Write the [contract](work-contract.md): what and why, never how, with its Kind. A behavior change goes
+   `afk-spec` (the spec is written from the accepted source its References cite: your request, an approved PRD, an
+   accepted research recommendation) → `afk-deliver` (the approved requirements are built); only something
+   undecided goes `hitl-decide` first (you decide the what, in a decision record) ([Specs](specs.md)). Before proposing a contract, check
    every claim it makes about existing code against the code. Run `splice.py assistant --issue N validate`, which checks
    it and writes nothing.
 4. Decompose only when outcomes need separate ownership or acceptance: a parent with sub-issues and explicit

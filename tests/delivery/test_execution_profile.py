@@ -49,7 +49,7 @@ def test_each_tier_validates_with_its_model_and_reports_the_profile(profiled: Wo
 @pytest.mark.parametrize(
     ("declared", "reason"),
     [
-        ("", "missing: Tier and Budget"),
+        ("", "needs Tier and Budget"),
         ("medium", "must read `<tier>, <AI credits>`"),
         ("extreme, 500", "Unknown Tier 'extreme'"),
         ("medium, 0", "positive whole number"),
@@ -74,11 +74,26 @@ def test_validate_approve_and_amend_refuse_a_missing_or_mismatched_profile(
     assert amended["refusal"]["code"] == "invalid-contract" and reason in amended["refusal"]["reason"]
 
 
-def test_without_execution_profiles_no_profile_field_is_required_or_checked(world: World) -> None:
+def test_without_execution_profiles_every_contract_still_declares_tier_and_budget(world: World) -> None:
+    """Tier and Budget is required on every contract, over the default tiers; hitl- Kinds are Tier high. Without
+    execution profiles there is no model, and no budget is tracked."""
     assert world.gh.settings.tiers is None
-    for declared in ("", "unknown, lots"):
-        outcome = validated(world, contract_body(profile=declared))
-        assert outcome["ok"] and "profile" not in outcome["validation"]
+    for declared, reason in (
+        ("", "needs Tier and Budget"),
+        ("unknown, 500", "Unknown Tier 'unknown'; use one of low, medium, high"),
+        ("medium, lots", "positive whole number"),
+    ):
+        refused = validated(world, contract_body(profile=declared))
+        assert refused["refusal"]["code"] == "invalid-contract" and reason in refused["refusal"]["reason"]
+    decide = validated(world, contract_body(kind="hitl-decide", profile="medium, 500"))
+    assert "needs Tier high, not medium" in decide["refusal"]["reason"]
+    outcome = validated(world, contract_body(profile="low, 50"))
+    assert outcome["ok"] and outcome["validation"]["profile"] == {
+        "tier": "low",
+        "model": None,
+        "budget": 50,
+        "budget_range": {"minimum": 25, "maximum": 200},
+    }
     lead = world.lead()
     status = lead.run("status")
     assert "budget" not in status
@@ -376,3 +391,29 @@ def test_lead_cli_reads_the_named_session_log_and_records_a_budget_pause(
         "completion_pct": 40.0,
         "remaining_credits": 60.0,
     }
+
+
+def test_usage_exports_every_recorded_usage_record_as_csv(profiled: World) -> None:
+    from delivery import usage_cli
+
+    world = profiled
+    lead = completed(world)
+    assert lead.close()["ok"]
+    (record,) = usage_records(world, lead.issue)
+
+    class Source:
+        def closed_issues(self) -> list[dict[str, Any]]:
+            return [
+                {"number": lead.issue, "closed_at": "2026-12-01T00:00:00Z"},
+                {"number": 999, "closed_at": "2026-12-01T00:00:00Z", "pull_request": {}},
+            ]
+
+        def comments(self, number: int) -> list[Any]:
+            return world.gh.comments(number)
+
+    trusted = world.gh.settings.trusted_authors
+    exported = usage_cli.usage_records(Source(), trusted)
+    assert exported == [record["usage"]]
+    assert usage_cli.usage_records(Source(), trusted, since="2026-12-02") == []
+    header, row = usage.csv_rows(exported).splitlines()
+    assert header.split(",") == list(usage.USAGE_FIELDS) and row.startswith(f"1,{lead.issue},")

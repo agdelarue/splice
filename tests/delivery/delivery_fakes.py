@@ -570,6 +570,10 @@ class FakeGitHub:
         self.issues[number].lane = lane
         self.wrote("lane", (number, lane))
 
+    def add_to_project(self, number: int) -> None:
+        self.issues[number].has_item = True
+        self.wrote("add_to_project", number)
+
     def add_label(self, number: int, label: str) -> None:
         target = self.pulls.get(number) or self.issues[number]
         target.labels.add(label)

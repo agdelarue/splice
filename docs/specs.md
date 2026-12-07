@@ -44,7 +44,7 @@ delivers.
 |---|---|
 | `proposed` | Draft: not yet approved intent |
 | `approved` | Desired state, not built yet |
-| `implemented` | Built; each requirement is marked on a test that proves it |
+| `implemented` | Built; its requirements may stay unproven only while it is unchanged, listed by the [spec check](#the-spec-check) as the **implemented, unproven** backlog |
 
 Requirements follow the [OpenSpec](https://github.com/Fission-AI/OpenSpec) style: a stable ID heading, one
 normative sentence using the RFC 2119 keyword **SHALL** (`SHALL NOT` prohibits) in an
@@ -117,17 +117,19 @@ change outside a mapped area, which includes spec-marked tests (see [CI](ci.md#c
 
 ## Specs and contracts
 
-Every behavior change goes `hitl-decide` → `afk-spec` → `afk-deliver` (see [Work Contract](work-contract.md#kinds)):
+A behavior change goes `afk-spec` → `afk-deliver`, the `afk-spec` citing its accepted source in References (the
+human's request, an approved PRD, an accepted research recommendation); only something undecided goes `hitl-decide`
+first (see [Work Contract](work-contract.md#kinds)):
 
 | Kind | What it does to the specs | Required criterion |
 |---|---|---|
 | `hitl-decide` | Nothing yet: you and its Lead agree a decision record on the issue (desired behavior, what not how) | `human: @login` accepting the decision record |
-| `afk-spec` | Writes the accepted decision record (or code truth) into the specs; changes nothing outside the specs root | `agentic:`: the spec matches its source, named in References |
+| `afk-spec` | Writes its accepted source (or code truth) into the specs; changes nothing outside the specs root | `agentic:`: the spec matches its source, named in References |
 | `afk-deliver` | Builds approved requirements and flips their features to `implemented`, or changes no specified behavior | `hard: spec-conformance` naming the requirement IDs, or a criterion stating that no specified behavior changes |
 | `afk-fix` | Restores behavior a requirement already states | A regression test that fails before and passes after; at proof, the restored IDs or `"no-behavior-change"` |
 | `afk-research` | Nothing: one research folder, never authority | One naming the folder |
 
-The content of a spec is decided by you in the decision record; the `afk-spec` contract's agentic criterion checks
+The content of a spec is decided by you, in its accepted source; the `afk-spec` contract's agentic criterion checks
 that the spec matches it. A spec found wrong or missing pauses the Lead, and the Assistant files a `hitl-decide`
 contract the work waits on. The Assistant never answers a `human:` criterion itself. The spec check runs in each
 Lead's proof and in CI, so specs and code cannot drift apart unnoticed.
