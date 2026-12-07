@@ -72,6 +72,22 @@ reports a `verdicts` output per suite.
 
 Review the rendered `pr-merge.yml` and `config.json` with the human, then commit through a normal PR.
 
+**Adopting a repository with existing CI.** Walk these with the human, one previewed step at a time:
+
+1. Inventory the existing workflows and jobs: what each runs, on which events and paths, and on which runners.
+2. `splice.py plan --propose`: draft suites, stages and area rules from them; agree each suite's local command.
+3. Move each job into `pr-merge.yml` beside SPLICE's `scope`, `specs` and `gate`, under scope control:
+   `needs: scope`, `if: contains(fromJSON(needs.scope.outputs.suites), '<suite>')` (`scope-control`), checking out
+   `${{ inputs.ref || github.sha }}` (`candidate-checkout`), and listed in the gate's `needs` (`gate-needs`). A job
+   that legitimately skips is declared `skippable` or `exemptWhenTargeted` in its suite.
+4. Set `ci.runsOn` to the repository's runner labels, then `install --apply` renders it into SPLICE's calls.
+5. `github-setup ruleset`: the preview updates the existing ruleset to require exactly `gate / CI gate`, replacing
+   an old required check (which would block every PR), never adding a second ruleset (`required-check`).
+6. `splice.py plan --explain` (or `--explain PATH ...`): review with the human which areas, suites, PR jobs, full jobs
+   and local commands each sample path selects, before any PR.
+7. `doctor` until every check passes; then the setup PR's own CI run, through `gate / CI gate`, is the end-to-end
+   proof before merging it.
+
 ## 2. GitHub
 
 ```bash
@@ -92,7 +108,10 @@ python3 <plugin>/skills/splice-cli/scripts/splice.py github-setup alerts  --targ
   (number) and `Resource coverage` (single select); an existing field of another type or lacking options is only
   reported.
 - `ruleset`: requires a PR, the `gate / CI gate` check (`ci.gateJob`, branch up to date) and squash merges on the
-  default branch, and blocks deletion and force pushes. Private repositories need a plan that supports rulesets;
+  default branch, and blocks deletion and force pushes. When a repository ruleset already requires status checks,
+  it updates that ruleset instead of adding one: its required checks become exactly the gate, SPLICE's rules it lacks
+  are added and its other rules and bypass list are kept; the preview shows the checks it required. Organization
+  rulesets and classic branch protection requiring other checks are reported for their owners to change. Private repositories need a plan that supports rulesets;
   report a 403 as a limitation rather than working around it.
 - `alerts`: Dependabot alerts on, its automatic fix PRs off; fixes arrive as contracts. With the seeded dependency
   dashboard (which also tracks SPLICE's own releases), this is dependency upkeep, part of every install.
@@ -119,6 +138,11 @@ branches are removed without agent action. Each run re-checks the path, so it fo
 | `workflow-runners` | A call of SPLICE's reusable workflows does not pass the configured runner (`ci.runsOn`) as `runs-on`, or `ci.runsOn` is not a label or a list of labels. |
 | `cleanup` | A project cleanup command is named (`cleanup.command`) but its program is missing; the command is optional. |
 | `test-plan` | The test plan is missing (`ci.suites`), invalid or incomplete: no suite runs locally, a gate job belongs to no suite, a suite lacks a stage or a local suite a command, or a `narrow` command is missing. |
+| `gate-needs` | A job of a suite is missing from the gate's `needs` (the gate refuses every run) or from `pr-merge.yml`. |
+| `scope-control` | A suite job does not need `scope`, its `if:` does not test its suite in `needs.scope.outputs.suites` (it runs on every PR; declared `skippable`/`exemptWhenTargeted` jobs may use their own condition), or it tests an unknown suite (it never runs). |
+| `candidate-checkout` | A suite job checks out the event's commit instead of `${{ inputs.ref \|\| github.sha }}` or scope's `candidate`, so full runs would not test the commit they tag. |
+| `plan-references` | `skippable` or `exemptWhenTargeted` names a job missing from the workflow, or `ci.scopeCommand`'s program is missing. |
+| `required-check` | The default branch (its rulesets and classic protection, read through `gh`) does not require exactly `ci.gateJob`: a missing requirement leaves merges unprotected, and another required check, such as an old gate name, blocks every PR. `github-setup ruleset` previews the fix. |
 | `tiers` | `executionProfiles.tiers` is set without `high`, the Tier of every `hitl-` contract. |
 | `contract-form` | The contract form is missing or differs from the pinned release's (a local edit): `install --apply` restores it. |
 | `specs`, `instructions`, `dependency-upkeep` | A seeded piece is missing or incompatible. |

@@ -656,6 +656,37 @@ def test_plan_status(root: Path, config: dict[str, Any], pr_workflow: str) -> tu
     return True, "; ".join(f"{stage}: {', '.join(names) or 'none'}" for stage, names in stages.items())
 
 
+def wiring_checks(root: Path, config: dict[str, Any], pr_workflow: str) -> list[tuple[str, bool, str]]:
+    """How the PR Merge workflow wires the test plan: gate-needs, scope-control, candidate-checkout and
+    plan-references (see delivery.wiring)."""
+    from delivery import wiring
+    from delivery.ci import CiConfig
+
+    names = ("gate-needs", "scope-control", "candidate-checkout", "plan-references")
+    try:
+        ci = CiConfig(splice_common.merged_config(config))
+    except (splice_common.BlockedError, KeyError, TypeError, ValueError):
+        return [(name, False, "needs a valid test plan first (see test-plan)") for name in names]
+    return [
+        ("gate-needs", *wiring.gate_needs(ci, pr_workflow)),
+        ("scope-control", *wiring.scope_control(ci, pr_workflow)),
+        ("candidate-checkout", *wiring.candidate_checkout(ci, pr_workflow)),
+        ("plan-references", *wiring.plan_references(ci, pr_workflow, root)),
+    ]
+
+
+def required_check_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
+    """The default branch requires exactly ci.gateJob, read from its active rulesets and classic protection."""
+    from delivery import wiring
+
+    view = wiring.gh_json("repo", "view", "--json", "nameWithOwner", cwd=root)
+    if not isinstance(view, dict):
+        return False, "the repository is unreadable through gh"
+    gate = str((config.get("ci") or {}).get("gateJob") or splice_common.DEFAULTS["ci"]["gateJob"])
+    branch = str(config.get("defaultBranch") or splice_common.DEFAULTS["defaultBranch"])
+    return wiring.required_check(gate, wiring.required_checks(view["nameWithOwner"], branch, cwd=root))
+
+
 def cleanup_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
     """The optional project cleanup command the sweep runs for each done issue: when named, its program exists."""
     command = (config.get("cleanup") or {}).get("command")
@@ -778,6 +809,7 @@ def doctor(target: Path) -> int:
     except InstallError as error:
         checks.append(("workflow-runners", False, str(error)))
     checks.append(("test-plan", *test_plan_status(root, config, read(ci))))
+    checks += wiring_checks(root, config, read(ci))
     checks.append(("cleanup", *cleanup_status(root, config)))
     authors = (config.get("delivery") or {}).get("trustedAuthors") or []
     checks.append(
@@ -841,6 +873,7 @@ def doctor(target: Path) -> int:
         present = {label["name"] for label in json.loads(labels.stdout or "[]")} if labels.returncode == 0 else set()
         absent = sorted(wanted - present)
         checks.append(("labels", not absent, "present" if not absent else f"missing: {', '.join(absent)}"))
+        checks.append(("required-check", *required_check_status(root, config)))
     for name, passed, detail in checks:
         print(json.dumps({"check": name, "ok": passed, "detail": detail}))
     return 0 if all(passed for _, passed, _ in checks) else 1

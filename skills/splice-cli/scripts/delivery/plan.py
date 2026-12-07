@@ -2,7 +2,8 @@
 the PR checks CI will run (`splice.py plan`). The lifecycle requires the same local commands, each with a recorded
 passing result for the exact head and base, before `proof`, `queue` and `complete`.
 
-`splice.py plan --propose` drafts a test plan from an existing repository's workflows for the human to review."""
+`splice.py plan --propose` drafts a test plan from an existing repository's workflows for the human to review, and
+`splice.py plan --explain [PATH ...]` shows what the plan selects for sample paths, before any PR."""
 
 from __future__ import annotations
 
@@ -140,6 +141,63 @@ def plan(ci: CiConfig, root: str, paths: list[str], base: str, head: str, issue:
     }
 
 
+# Dry run: what the plan selects for sample paths.
+
+UNMAPPED_SAMPLE = "splice-explain/unmapped.sample"
+
+
+def sample_path(pattern: str) -> str:
+    """A path an area-rule pattern matches: a file under a prefix, a glob's wildcards filled in, an exact path."""
+    if pattern.endswith("/"):
+        return pattern + "example"
+    if not any(char in pattern for char in "*?["):
+        return pattern
+    filled = re.sub(r"\[!?([^\]])[^\]]*\]", r"\1", pattern).replace("**", "a").replace("*", "example")
+    return filled.replace("?", "x")
+
+
+def default_samples(ci: CiConfig) -> list[dict[str, str]]:
+    """A docs file, an unmapped path, and one path per area rule and per rule adding suites."""
+    samples = [{"path": "README.md", "sample": "a docs file"}, {"path": UNMAPPED_SAMPLE, "sample": "an unmapped path"}]
+    samples += [{"path": sample_path(patterns[0]), "sample": f"area rule {area}"} for area, patterns in ci.rules]
+    samples += [
+        {"path": sample_path(patterns[0]), "sample": f"rule adding {', '.join(add)}"} for patterns, add in ci.additions
+    ]
+    return samples
+
+
+def explain(ci: CiConfig, samples: list[dict[str, str]]) -> dict[str, Any]:
+    """For each sample path: its area and the suites, PR jobs, full jobs and local commands it selects. A full run
+    always runs every full suite; per sample, `full` lists the selected suites that also run in full runs."""
+
+    def jobs(suites: list[str]) -> list[str]:
+        return sorted({job for suite in suites for job in ci.plan[suite].jobs})
+
+    explained = []
+    for sample in samples:
+        selection = select_suites([sample["path"]], ci)
+        full = [suite for suite in selection["selected"] if suite in ci.full_suites]
+        local = [
+            {
+                "suite": suite,
+                "command": str(ci.plan[suite].local),
+                **({"narrow": ci.plan[suite].narrow} if ci.plan[suite].narrow else {}),
+            }
+            for suite in selection["local"]
+        ]
+        explained.append(
+            {
+                **sample,
+                "area": next(iter(selection["areas"])),
+                "pr": {"suites": selection["suites"], "jobs": jobs(selection["suites"])},
+                "full": {"suites": full, "jobs": jobs(full)},
+                "local": local,
+            }
+        )
+    every = list(ci.full_suites)
+    return {"samples": explained, "full_run": {"suites": every, "jobs": jobs(every)}}
+
+
 # Proposal: a draft test plan from the repository's existing workflows.
 
 SPLICE_CALL = re.compile(r"/\.github/workflows/splice-[\w-]+\.ya?ml@")
@@ -256,12 +314,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--issue", type=int, help="The issue the diff delivers (default: this worktree's binding)")
     parser.add_argument("--propose", action="store_true", help="Draft a test plan from the existing workflows")
     parser.add_argument("--target", type=Path, help="Repository root (--propose; default: this checkout)")
+    parser.add_argument(
+        "--explain",
+        nargs="*",
+        metavar="PATH",
+        help="Show what the plan selects for these paths (default: a docs file, an unmapped path, one per rule)",
+    )
     args = parser.parse_args(argv)
     try:
         if args.propose:
             print(json.dumps(propose(args.target or repo_root()), indent=2))
             return 0
         config = load_config(required=True)
+        if args.explain is not None:
+            ci = CiConfig(config)
+            given = [{"path": path, "sample": "given"} for path in args.explain]
+            print(json.dumps(explain(ci, given or default_samples(ci)), indent=2))
+            return 0
         root = str(repo_root())
         ci = CiConfig(config)
         from delivery.github import GitRepo

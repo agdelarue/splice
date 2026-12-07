@@ -673,8 +673,13 @@ def test_setup_seeds_a_test_plan_and_doctor_checks_it(
     config_path = repo / ".github/splice/config.json"
     config = json.loads(config_path.read_text())
     assert config["ci"]["suites"]["checks"] == {"jobs": ["test"], "stages": ["pr", "full"]}
-    plan = doctor_checks(repo, capsys, monkeypatch)["test-plan"]
+    checks = doctor_checks(repo, capsys, monkeypatch)
+    plan = checks["test-plan"]
     assert plan["ok"] is False and "no suite runs locally" in str(plan["detail"])
+    # The seeded workflow is wired: the gate needs every suite job, scope controls each, each tests the candidate.
+    wired = ("gate-needs", "scope-control", "candidate-checkout", "plan-references")
+    assert all(checks[name]["ok"] for name in wired), [checks[name] for name in wired]
+    assert "required-check" not in checks  # read through gh, which is offline here
     config["ci"]["suites"]["checks"] = {"jobs": ["test"], "stages": ["local", "pr", "full"], "local": "make test"}
     config_path.write_text(json.dumps(config))
     plan = doctor_checks(repo, capsys, monkeypatch)["test-plan"]

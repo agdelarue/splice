@@ -79,12 +79,31 @@ it with you. Each step shows a preview and changes nothing until you approve:
 | Files | Writes the config with the SPLICE pin, the thin workflows and the seeded files (see [layout](#repository-layout-after-install)). It asks which model to use for low, medium and high tiers, so each contract carries a tier and a budget. |
 | Labels | Creates the labels the process uses. |
 | Project | Creates a GitHub Project board with the six lanes. |
-| Ruleset | Protects the default branch: PR required, the `gate / CI gate` check, squash merges, no force push. |
+| Ruleset | Protects the default branch: PR required, exactly the `gate / CI gate` check, squash merges, no force push. An existing ruleset is updated rather than duplicated. |
 | Alerts | Turns on Dependabot alerts, with automatic fix PRs off: fixes arrive as contracts. |
 
 `doctor` also writes this clone's cleanup hook (`.git/hooks/post-checkout`, never committed), pointing at your
-plugin's `splice.py`, and re-checks it after plugin updates. If your repository already has CI, the Assistant helps
-you move those jobs into the new `pr-merge.yml`, beside SPLICE's jobs.
+plugin's `splice.py`, and re-checks it after plugin updates. If your repository already has CI, the Assistant adopts
+it with you (see below).
+
+### Adopting a repository with existing CI
+
+Your jobs keep running; they move under SPLICE's scope and gate. The Assistant walks each step with you:
+
+1. **Inventory** the existing workflows and jobs: what each runs, when, and on which runners.
+2. **Draft the test plan** with `splice.py plan --propose` (suites, stages and path rules from your workflows), and
+   agree each suite's local command.
+3. **Wire each job** into `pr-merge.yml` beside SPLICE's `scope`, `specs` and `gate`: `needs: scope`, run only when
+   scope selects its suite (`if: contains(fromJSON(needs.scope.outputs.suites), '<suite>')`), check out
+   `${{ inputs.ref || github.sha }}`, and list it in the gate's `needs`. Declare jobs that legitimately skip as
+   `skippable` or `exemptWhenTargeted` ([CI](ci.md#skipped-jobs)).
+4. **Set `ci.runsOn`** to your runner labels; install renders it into SPLICE's calls.
+5. **Update the ruleset**: `github-setup ruleset` updates your existing ruleset to require exactly `gate / CI gate`
+   (an old required check name would block every PR), never adding a second one.
+6. **Review the plan** with `splice.py plan --explain`: for a docs file, an unmapped path and one path per rule (or
+   paths you name), which areas, suites, PR jobs, full jobs and local commands it selects.
+7. **Run `doctor`** until every check passes. The setup PR's own CI run, through `gate / CI gate`, is the end-to-end
+   proof before you merge it.
 
 ## 3. Merge the setup PR
 
@@ -155,9 +174,9 @@ yourself with `--target <repo>`; each previews until you add `--apply`.
 | Files | `install` | `--execution-profiles low=MODEL,medium=MODEL,high=MODEL` (recommended): a tier (which sets the model) and an AI-credit [budget](work-contract.md#execution-profile) per contract. On an existing repository it upgrades: one change moving the pin and the workflow tags. |
 | Labels | `github-setup labels` | |
 | Project | `github-setup project` | `--number N` to reuse a Project, `--new` to force one. Also creates the usage fields. |
-| Ruleset | `github-setup ruleset` | Private repositories need a plan that supports rulesets. |
+| Ruleset | `github-setup ruleset` | Updates an existing repository ruleset that requires status checks (its required checks become exactly the gate) instead of adding one; reports organization rulesets and classic protection it cannot change. Private repositories need a plan that supports rulesets. |
 | Alerts | `github-setup alerts` | |
-| Doctor | `doctor` | Writes only this clone's hook. `version-pin` fails when your plugin is older than the pin and notes a pending upgrade when it is newer; `workflow-tags` checks every SPLICE workflow tag equals the pin; `workflow-runners` checks every SPLICE call passes the configured runner (`ci.runsOn`); `tiers` checks configured execution-profile tiers include `high`; `legacy-kit` flags SPLICE code an earlier version copied in; `cleanup` checks the optional project cleanup command exists; `test-plan` checks the test plan (`splice.py plan --propose` drafts one from existing workflows); `contract-form` checks the contract form equals the pinned release's (missing or edited fails); `specs`, `pr-workflow` and `preview-release-workflow` check the seeded pieces. |
+| Doctor | `doctor` | Writes only this clone's hook. `version-pin` fails when your plugin is older than the pin and notes a pending upgrade when it is newer; `workflow-tags` checks every SPLICE workflow tag equals the pin; `workflow-runners` checks every SPLICE call passes the configured runner (`ci.runsOn`); `tiers` checks configured execution-profile tiers include `high`; `legacy-kit` flags SPLICE code an earlier version copied in; `cleanup` checks the optional project cleanup command exists; `test-plan` checks the test plan (`splice.py plan --propose` drafts one from existing workflows); `gate-needs`, `scope-control`, `candidate-checkout` and `plan-references` check `pr-merge.yml` wires it (every suite job in the gate's needs, run only when scope selects its suite, testing the candidate; named jobs and commands exist); `required-check` checks the default branch requires exactly `ci.gateJob`; `contract-form` checks the contract form equals the pinned release's (missing or edited fails); `specs`, `pr-workflow` and `preview-release-workflow` check the seeded pieces. |
 
 The lifecycle commands act with your `gh` login; setup adds it to `delivery.trustedAuthors`. The SPLICE Factory
 Assistant uses the native session tools (`create_session`, `send_message`, `list_sessions`, `get_session_context`,

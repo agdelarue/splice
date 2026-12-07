@@ -296,36 +296,93 @@ def project(target: Path, *, apply: bool, number: int | None, title: str, replac
     return 0
 
 
+def splice_rules(gate: str) -> list[dict[str, Any]]:
+    """The default-branch rules SPLICE relies on: no deletion or force push, PRs merged by squash, the gate required."""
+    return [
+        {"type": "deletion"},
+        {"type": "non_fast_forward"},
+        {
+            "type": "pull_request",
+            "parameters": {
+                "required_approving_review_count": 0,
+                "dismiss_stale_reviews_on_push": False,
+                "require_code_owner_review": False,
+                "require_last_push_approval": False,
+                "required_review_thread_resolution": False,
+                "allowed_merge_methods": ["squash"],
+            },
+        },
+        {
+            "type": "required_status_checks",
+            "parameters": {
+                "strict_required_status_checks_policy": True,
+                "required_status_checks": [{"context": gate, "integration_id": GITHUB_ACTIONS_APP_ID}],
+            },
+        },
+    ]
+
+
+def adopted(existing: dict[str, Any], gate: str) -> tuple[dict[str, Any], list[str]]:
+    """An existing ruleset requiring exactly the gate: its required checks are replaced, its other rules kept, and
+    SPLICE's rules it lacks added. Returns the body to PUT and the rule types added."""
+    wanted = splice_rules(gate)
+    rules, added = [], []
+    for rule in existing.get("rules") or []:
+        if rule.get("type") == "required_status_checks":
+            parameters = {**(rule.get("parameters") or {}), **wanted[-1]["parameters"]}
+            rule = {"type": "required_status_checks", "parameters": parameters}
+        rules.append(rule)
+    present = {rule.get("type") for rule in rules}
+    for rule in wanted:
+        if rule["type"] not in present:
+            rules.append(rule)
+            added.append(str(rule["type"]))
+    keys = ("name", "target", "enforcement", "conditions", "bypass_actors")
+    return {**{key: existing[key] for key in keys if key in existing}, "rules": rules}, added
+
+
 def ruleset(target: Path, *, apply: bool) -> int:
+    """Require exactly the gate on the default branch. An existing repository ruleset that requires status checks is
+    updated in place (never a second ruleset): its required checks become the gate. Otherwise SPLICE's ruleset is
+    created or updated. Organization rulesets and classic branch protection are reported, never changed here."""
+    from delivery import wiring
+
     repo = repo_of(target)
-    gate = load_config(target).get("ci", {}).get("gateJob", splice_common.DEFAULTS["ci"]["gateJob"])
+    config = load_config(target)
+    gate = config.get("ci", {}).get("gateJob", splice_common.DEFAULTS["ci"]["gateJob"])
+    branch = str(config.get("defaultBranch") or splice_common.DEFAULTS["defaultBranch"])
+    found = wiring.required_checks(repo, branch, cwd=target) or {"rulesets": [], "classic": []}
+    for other in found["rulesets"]:
+        if other["source"] != "Repository" and set(other["contexts"]) != {gate}:
+            note = "an organization ruleset: ask an organization admin to require only the gate"
+            print(json.dumps({"ruleset": other["id"], "requires": other["contexts"], "action": "report", "note": note}))
+    if set(found["classic"]) - {gate}:
+        note = "classic branch protection: remove these required checks in the repository's branch settings"
+        print(json.dumps({"protection": branch, "requires": found["classic"], "action": "report", "note": note}))
+    owned = [other for other in found["rulesets"] if other["source"] == "Repository"]
+    if owned:
+        for other in owned:
+            current = gh("api", f"repos/{repo}/rulesets/{other['id']}")
+            body, added = adopted(current, gate)
+            changed = set(other["contexts"]) != {gate} or bool(added)
+            if apply and changed:
+                gh("api", f"repos/{repo}/rulesets/{other['id']}", "--method", "PUT", "--input", "-", data=body)
+            record = {
+                "ruleset": current.get("name", other["id"]),
+                "requiredCheck": gate,
+                "was": other["contexts"],
+                "added": added,
+                "action": "update" if changed else "unchanged",
+                "applied": apply and changed,
+            }
+            print(json.dumps(record))
+        return 0
     body = {
         "name": RULESET_NAME,
         "target": "branch",
         "enforcement": "active",
         "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
-        "rules": [
-            {"type": "deletion"},
-            {"type": "non_fast_forward"},
-            {
-                "type": "pull_request",
-                "parameters": {
-                    "required_approving_review_count": 0,
-                    "dismiss_stale_reviews_on_push": False,
-                    "require_code_owner_review": False,
-                    "require_last_push_approval": False,
-                    "required_review_thread_resolution": False,
-                    "allowed_merge_methods": ["squash"],
-                },
-            },
-            {
-                "type": "required_status_checks",
-                "parameters": {
-                    "strict_required_status_checks_policy": True,
-                    "required_status_checks": [{"context": gate, "integration_id": GITHUB_ACTIONS_APP_ID}],
-                },
-            },
-        ],
+        "rules": splice_rules(gate),
     }
     existing = [item for item in gh("api", f"repos/{repo}/rulesets") if item.get("name") == RULESET_NAME]
     action = "update" if existing else "create"

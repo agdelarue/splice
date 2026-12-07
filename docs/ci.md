@@ -216,7 +216,17 @@ planning and running again. `splice.py lead status` shows the same local command
 
 `splice.py doctor` checks the test plan (`test-plan`): `ci.suites` exists, the configuration is valid, at least one suite runs locally,
 every job the gate depends on belongs to a suite, every suite has a stage, every local suite has a command, and each
-`narrow` command exists. `splice.py plan --propose` drafts a plan from the repository's workflows for the human to
+`narrow` command exists. Doctor also checks the wiring in `pr-merge.yml`: every suite job is in the gate's `needs`
+(`gate-needs`), needs `scope` and runs only when its suite is selected (`scope-control`), checks out the candidate
+(`candidate-checkout`), and the plan's `skippable`, `exemptWhenTargeted` and `scopeCommand` names exist
+(`plan-references`); and that the default branch requires exactly the gate (`required-check`).
+
+`splice.py plan --explain [PATH ...]` is the dry run to review with the human before any PR: for each path (default:
+a docs file, an unmapped path, and one path per area rule and per rule adding suites) it prints the area and the
+suites, PR jobs, full jobs and local commands it selects, plus `full_run`, every full suite. A full run always runs
+every full suite; per path, `full` lists the selected suites that also run in full runs.
+
+`splice.py plan --propose` drafts a plan from the repository's workflows for the human to
 review: each job (other than SPLICE's) becomes a suite, with stages `pr` and `full` when its workflow runs on pull
 requests and `full` otherwise; each workflow's `pull_request` path filters become an area rule for its suites; each
 job's last `run:` step is noted as a candidate local command.
