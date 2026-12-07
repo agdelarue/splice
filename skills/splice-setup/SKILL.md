@@ -115,6 +115,7 @@ branches are removed without agent action. Each run re-checks the path, so it fo
 | `workflow-tags` | A call of SPLICE's reusable workflows is not at `v<pin>`, or no workflow calls them. |
 | `legacy-kit` | An earlier SPLICE copy (`.github/splice/scripts/`, `hooks/`, `VERSION`) or a workflow running it remains. |
 | `pr-workflow`, `preview-release-workflow` | `pr-merge.yml` or `preview-release.yml` lacks a SPLICE job, the run-name, the `suites` input, `actions: write` on select, or `ci.gateJob` naming its gate. |
+| `cleanup` | A project cleanup command is named (`cleanup.command`) but its program is missing; the command is optional. |
 | `test-plan` | The test plan is invalid or incomplete: no suite runs locally, a gate job belongs to no suite, a suite lacks a stage or a local suite a command, or a `narrow` command is missing. |
 | `contract-form`, `specs`, `instructions`, `dependency-upkeep` | A seeded piece is missing or incompatible. |
 | `project`, `labels`, `trusted-authors`, `gh-auth`, `git-hook` | GitHub or this clone is not ready. |

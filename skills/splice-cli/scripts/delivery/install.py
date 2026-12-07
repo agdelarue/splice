@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -592,6 +593,18 @@ def test_plan_status(root: Path, config: dict[str, Any], pr_workflow: str) -> tu
     return True, "; ".join(f"{stage}: {', '.join(names) or 'none'}" for stage, names in stages.items())
 
 
+def cleanup_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
+    """The optional project cleanup command the sweep runs for each done issue: when named, its program exists."""
+    command = (config.get("cleanup") or {}).get("command")
+    if command is None:
+        return True, "no project cleanup command (optional)"
+    if not isinstance(command, str) or not command.strip():
+        return False, "cleanup.command must be a shell command or null"
+    program = shlex.split(command)[0]
+    found = (root / program).exists() if "/" in program else shutil.which(program) is not None
+    return (True, f"runs `{command} <issue> <worktree> <branch>`") if found else (False, f"`{program}` not found")
+
+
 def pin_status(pin: object, installed: str) -> tuple[bool, str]:
     """The version-pin check: the installed plugin against the checkout's pin."""
     if not isinstance(pin, str) or not pin:
@@ -688,6 +701,7 @@ def doctor(target: Path) -> int:
         ("preview-release-workflow", not problems, "compatible" if not problems else f"lacks {'; '.join(problems)}")
     )
     checks.append(("test-plan", *test_plan_status(root, config, read(ci))))
+    checks.append(("cleanup", *cleanup_status(root, config)))
     authors = (config.get("delivery") or {}).get("trustedAuthors") or []
     checks.append(
         (

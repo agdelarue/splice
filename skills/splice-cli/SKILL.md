@@ -21,7 +21,7 @@ file from the SPLICE repository at the tag the repository pins, and `splice.py d
 | `assistant --issue N <command>` | SPLICE Factory Assistant, in the primary checkout: `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`. |
 | `status --issue N --role lead\|assistant` | Read-only state, consistency and the commands that role may run now. |
 | `ci <action>` | Run by SPLICE's reusable workflows: `scope`, `aggregate`, `full-candidate`, `preview-tag`, `bless-candidate`, `bless`, `full-failure`, `failure-ready`. |
-| `clean [--apply] [--issue N]` | Preview (default) or remove done deliveries' worktrees and branches. |
+| `clean [--apply] [--issue N]` | Preview (default) or remove done deliveries' worktrees and branches, first running the project's optional cleanup command (`cleanup.command`) for each done issue; a failing command keeps that target. |
 | `usage [--since DATE] [--output FILE]` | Every recorded delivery usage record (tier, budget, model, credits, minutes, rework) of closed issues as CSV. Read-only. |
 | `learnings [--dry-run]` | Adds the closure learnings of issues closed as completed and not yet labelled `learnings-collected` to the one open `learnings-digest` issue, then labels them collected. |
 | `plan [--base REV] [--issue N]` / `plan --propose` | The test plan for your diff: the local commands to run before `proof` (each recorded for the exact head and base), the PR suites and jobs CI will run, the full suites. `--propose` drafts a test plan from an existing repository's workflows for the human to review. Read-only. |

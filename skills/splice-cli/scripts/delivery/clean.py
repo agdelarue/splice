@@ -1,4 +1,8 @@
-"""Hard-gated sweep of done deliveries' linked worktrees and topic branches. Previews unless --apply."""
+"""Hard-gated sweep of done deliveries' linked worktrees and topic branches. Previews unless --apply.
+
+An optional project cleanup command (config `cleanup.command`) runs for each issue of a target the sweep judges done,
+before anything of it is removed, for example to remove that issue's disposable test stack. A failing command keeps
+the target and reports it."""
 
 from __future__ import annotations
 
@@ -8,6 +12,7 @@ import fnmatch
 import json
 import os
 import re
+import shlex
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,6 +26,8 @@ if TYPE_CHECKING:
 REMOTE = "origin"
 DONE_LANE = "Completed"
 LOCK_NAME = "splice-clean.lock"
+# A project cleanup call (e.g. tearing down a disposable test stack) may take minutes, never forever.
+CLEANUP_SECONDS = 900
 REPOSITORY_SELECTORS = (
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -411,6 +418,11 @@ class Sweep:
         self.retire: list[dict[str, Any]] = []
         self.sections: dict[str, dict[str, list[str]]] = {}
         self.bound: dict[int, Issue] = {}
+        cleanup = self.config.get("cleanup") if isinstance(self.config.get("cleanup"), dict) else {}
+        command = cleanup.get("command")
+        if command is not None and not (isinstance(command, str) and command.strip()):
+            raise SweepError("cleanup.command must be a shell command or null")
+        self.cleanup_command: str | None = command
 
     def run(self) -> int:
         if not self.apply:
@@ -607,10 +619,18 @@ class Sweep:
             "remote": f"{REMOTE}/{remote_branch}" if remote else None,
             "config": f"branch.{target.branch}" if config else None,
         }
+        calls = self._cleanup_calls(record["issues"], worktree, target.branch)
+        if calls:
+            plan["cleanup"] = [call["command"] for call in calls]
         retire = {"issues": record["issues"], "worktree": record["worktree"], "branch": record["branch"]}
         if not self.apply:
             self.retire.append(retire)
             return report("would-remove", **plan)
+        failure = self._run_cleanup(calls)
+        if failure:
+            # Nothing is removed: the project's cleanup and the sweep both retry on the next run.
+            self.failed = True
+            return report("kept", failure, **plan)
         remaining = self._remove(
             target.branch,
             worktree,
@@ -625,6 +645,42 @@ class Sweep:
             return report("partial", "; ".join(remaining), **plan)
         self.retire.append(retire)
         return report("removed", **plan)
+
+    def _cleanup_calls(self, issues: Sequence[int], worktree: Worktree | None, branch: str) -> list[dict[str, Any]]:
+        """The project cleanup command for each issue of a done target: `<command> <issue> <worktree> <branch>` (the
+        worktree path is empty for a branch without one), with SPLICE_ISSUE, SPLICE_WORKTREE and SPLICE_BRANCH set."""
+        if self.cleanup_command is None:
+            return []
+        path = worktree.path if worktree is not None else ""
+        return [
+            {
+                "command": f"{self.cleanup_command} {number} {shlex.quote(path)} {shlex.quote(branch)}",
+                "environment": {"SPLICE_ISSUE": str(number), "SPLICE_WORKTREE": path, "SPLICE_BRANCH": branch},
+            }
+            for number in issues
+        ]
+
+    def _run_cleanup(self, calls: Sequence[dict[str, Any]]) -> str | None:
+        """Run each cleanup call from the invoking checkout; the first failure, or None when every call succeeded."""
+        for call in calls:
+            try:
+                ran = subprocess.run(
+                    call["command"],
+                    shell=True,
+                    cwd=self.invoking,
+                    env={**repository_environment(), **call["environment"]},
+                    capture_output=True,
+                    text=True,
+                    timeout=CLEANUP_SECONDS,
+                    check=False,
+                )
+            except (OSError, subprocess.SubprocessError) as error:
+                return f"cleanup command failed for #{call['environment']['SPLICE_ISSUE']}: {error}"
+            if ran.returncode:
+                detail = (ran.stderr or ran.stdout).strip().splitlines()[-1:] or [""]
+                issue = call["environment"]["SPLICE_ISSUE"]
+                return f"cleanup command failed for #{issue} (exit {ran.returncode}): {detail[0]}"
+        return None
 
     def _remove(
         self,

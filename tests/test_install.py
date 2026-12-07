@@ -686,3 +686,23 @@ def test_a_detected_test_command_also_runs_locally(repo: Path, capsys: pytest.Ca
     run(repo, capsys, "--apply")
     suites = json.loads((repo / ".github/splice/config.json").read_text())["ci"]["suites"]
     assert suites["checks"] == {"jobs": ["test"], "stages": ["local", "pr", "full"], "local": "make test"}
+
+
+def test_doctor_checks_the_named_cleanup_command_exists(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run(repo, capsys, "--apply")
+    assert doctor_checks(repo, capsys, monkeypatch)["cleanup"] == {
+        "check": "cleanup",
+        "ok": True,
+        "detail": "no project cleanup command (optional)",
+    }
+    config_path = repo / ".github/splice/config.json"
+    config = json.loads(config_path.read_text())
+    config["cleanup"] = {"command": "tools/teardown-stack --force"}
+    config_path.write_text(json.dumps(config))
+    missing = doctor_checks(repo, capsys, monkeypatch)["cleanup"]
+    assert missing["ok"] is False and "`tools/teardown-stack` not found" in str(missing["detail"])
+    (repo / "tools").mkdir()
+    (repo / "tools/teardown-stack").write_text("#!/bin/sh\n")
+    assert doctor_checks(repo, capsys, monkeypatch)["cleanup"]["ok"] is True

@@ -367,18 +367,30 @@ flowchart LR
 Any failed check keeps the target and reports the reason. **Lead closed** keeps a finished Lead's worktree until
 its `close` (or the Assistant's `ack`) is recorded (`closure-pending`), so the Lead can still close from it.
 
-Without `--apply` the sweep reports `would-remove` and stops. With it, removal runs in this order:
+Without `--apply` the sweep reports `would-remove`, with the project cleanup calls it would make, and stops. With
+it, removal runs in this order:
 
 ```mermaid
 flowchart LR
-    S1["1 · Remote branch<br/>(lease on tip)"] --> S2["2 · Worktree<br/>(never forced)"] --> S3["3 · Local branch<br/>(only at tip)"] --> S4["4 · Tracking ref<br/>+ config"] --> RT["Report +<br/>Lead chat to retire"]
+    S0["0 · Project cleanup<br/>(optional, per issue)"] --> S1["1 · Remote branch<br/>(lease on tip)"] --> S2["2 · Worktree<br/>(never forced)"] --> S3["3 · Local branch<br/>(only at tip)"] --> S4["4 · Tracking ref<br/>+ config"] --> RT["Report +<br/>Lead chat to retire"]
 ```
 
+- **Project cleanup (optional).** `cleanup.command` in `.github/splice/config.json` names a project command the
+  sweep runs for each issue of a target it judges done, before removing anything:
+  `<command> <issue> <worktree path> <branch>` (the worktree path is empty for a branch without one), from the
+  primary checkout, with `SPLICE_ISSUE`, `SPLICE_WORKTREE` and `SPLICE_BRANCH` also set. Use it for per-issue
+  resources outside Git, for example a disposable test stack bound to the issue. A failing command keeps the whole
+  target (`kept`, with the command's last output line) and exits nonzero, never half-cleaning; the next sweep calls
+  it again, so make it safe to repeat. `doctor` checks the named command exists.
+
+  ```json
+  "cleanup": {"command": "tools/teardown-issue-stack"}
+  ```
 - The local branch is deleted last, so a sweep interrupted midway leaves a target the next sweep still finds.
   Any failure reports `partial` with what remains and exits nonzero.
 - Processes still running inside a removed worktree are listed in the report; they are never signaled.
 - Afterwards, leftover `branch.agents/*` config entries whose branch no longer exists are removed too.
-- Each target produces one JSON line with `result` (`would-remove`, `removed`, `skipped`, `unmapped`, `partial`)
+- Each target produces one JSON line with `result` (`would-remove`, `removed`, `kept`, `skipped`, `unmapped`, `partial`)
   and a `reason`. The final line lists the done issues' Lead chats; the Assistant archives each one once its report
   is recorded, and you delete them from Done.
 

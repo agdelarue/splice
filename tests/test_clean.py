@@ -64,7 +64,7 @@ def sweep(repo: Path, github: FakeGitHub, **kwargs: Any) -> tuple[int, list[dict
     code = Sweep(
         repo,
         github,
-        config=copy.deepcopy(DEFAULTS),
+        config=kwargs.pop("config", None) or copy.deepcopy(DEFAULTS),
         processes=lambda _path: [],
         emit=records.append,
         repository=REPO,
@@ -376,3 +376,36 @@ def test_client_holds_a_completion_until_close_or_ack_with_the_engines_records(
     comments = delivered(*settled)
     monkeypatch.setattr(splice_clean.Gh, "comments", lambda _self, number: comments if number == 7 else [])
     assert GhClient(REPO, None).closure_pending(7, frozenset({"octo"})) is held
+
+
+def cleanup_config(command: str) -> dict[str, Any]:
+    config = copy.deepcopy(DEFAULTS)
+    config["cleanup"] = {"command": command}
+    return config
+
+
+def test_the_project_cleanup_command_runs_for_each_done_issue_before_removal(repo: Path) -> None:
+    path, tip = worktree(repo)
+    calls = repo.parent / "calls"
+    script = repo.parent / "teardown.sh"
+    script.write_text(f'echo "$1|$2|$3|$SPLICE_ISSUE" >> "{calls}"; test -d "$2"\n')
+    github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(),))]})
+    command = f"sh {script}"
+    code, records = sweep(repo, github, config=cleanup_config(command))
+    preview = by_branch(records, "agents/issue-7")
+    assert code == 0 and preview["result"] == "would-remove" and not calls.exists()
+    assert preview["cleanup"] == [f"{command} 7 {path} agents/issue-7"]
+    code, records = sweep(repo, github, apply=True, config=cleanup_config(command))
+    assert code == 0 and by_branch(records, "agents/issue-7")["result"] == "removed"
+    # It ran while the worktree still existed, then the worktree was removed.
+    assert calls.read_text() == f"7|{path}|agents/issue-7|7\n" and not path.exists()
+
+
+def test_a_failing_cleanup_command_keeps_the_target_and_reports_it(repo: Path) -> None:
+    path, tip = worktree(repo)
+    github = FakeGitHub({"agents/issue-7": [PullRequest(5, tip, (issue(),))]})
+    code, records = sweep(repo, github, apply=True, config=cleanup_config("echo 'stack busy' >&2; exit 4 #"))
+    kept = by_branch(records, "agents/issue-7")
+    assert code == 1 and kept["result"] == "kept"
+    assert kept["reason"] == "cleanup command failed for #7 (exit 4): stack busy"
+    assert path.is_dir() and "agents/issue-7" in branches(repo) and "agents/issue-7" in remote_branches(repo)

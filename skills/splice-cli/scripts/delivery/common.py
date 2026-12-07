@@ -53,6 +53,9 @@ DEFAULTS: dict[str, Any] = {
     # product-specs/ and technical-specs/ trees, and the root domain cross-domain documents declare. A null domain
     # is the repository name in kebab-case.
     "specs": {"root": "docs", "domain": None},
+    # The sweep (splice.py clean): an optional project command run for each issue of a done delivery before its
+    # worktree and branches are removed, as `<command> <issue> <worktree path> <branch>`; a failure keeps the target.
+    "cleanup": {"command": None},
     # Research (splice.py specs): one `<root>/<date>-<slug>/` folder per piece of research, never edited. None turns
     # the research rules off.
     "research": "research",

@@ -108,7 +108,7 @@ unlinked Project, a version skew) it tells you and fixes it with you.
 | Preview Release, Check and Bless | Full runs on the default branch tag previews; a failure files a fix contract; you bless releases |
 | Learnings Digest | Daily: gathers what each delivery learned into one issue for the Assistant to triage with you |
 | Dependency Dashboard | Daily: lists available upgrades of your dependencies and of SPLICE itself; Dependabot alerts cover security |
-| Cleanup hook | Removes finished worktrees and branches |
+| Cleanup hook | Removes finished worktrees and branches, after the project's optional cleanup command (`cleanup.command`, e.g. tearing down an issue's test stack) succeeds for each done issue |
 
 ## Teammates
 
@@ -153,7 +153,7 @@ yourself with `--target <repo>`; each previews until you add `--apply`.
 | Project | `github-setup project` | `--number N` to reuse a Project, `--new` to force one. With execution profiles, also creates the usage fields. |
 | Ruleset | `github-setup ruleset` | Private repositories need a plan that supports rulesets. |
 | Alerts | `github-setup alerts` | |
-| Doctor | `doctor` | Writes only this clone's hook. `version-pin` fails when your plugin is older than the pin and notes a pending upgrade when it is newer; `workflow-tags` checks every SPLICE workflow tag equals the pin; `legacy-kit` flags SPLICE code an earlier version copied in; `test-plan` checks the test plan (`splice.py plan --propose` drafts one from existing workflows); `contract-form`, `specs`, `pr-workflow` and `preview-release-workflow` check the seeded pieces. |
+| Doctor | `doctor` | Writes only this clone's hook. `version-pin` fails when your plugin is older than the pin and notes a pending upgrade when it is newer; `workflow-tags` checks every SPLICE workflow tag equals the pin; `legacy-kit` flags SPLICE code an earlier version copied in; `cleanup` checks the optional project cleanup command exists; `test-plan` checks the test plan (`splice.py plan --propose` drafts one from existing workflows); `contract-form`, `specs`, `pr-workflow` and `preview-release-workflow` check the seeded pieces. |
 
 The lifecycle commands act with your `gh` login; setup adds it to `delivery.trustedAuthors`. The SPLICE Factory
 Assistant uses the native session tools (`create_session`, `send_message`, `list_sessions`, `get_session_context`,
