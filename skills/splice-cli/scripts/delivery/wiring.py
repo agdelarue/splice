@@ -18,7 +18,10 @@ from typing import Any
 from delivery.ci import CiConfig
 from delivery.plan import _blocks, _list
 
-SPLICE_CALL = re.compile(r"/\.github/workflows/splice-[\w-]+\.ya?ml@")
+# A call of SPLICE's reusable workflows: at a tag, or (in SPLICE's own repository, a canary) the local file.
+SPLICE_CALL = re.compile(
+    r"/\.github/workflows/splice-[\w-]+\.ya?ml@|uses:\s*\./\.github/workflows/splice-[\w-]+\.ya?ml"
+)
 CANDIDATE = re.compile(r"inputs\.ref\s*\|\|\s*github\.sha|needs\.[\w-]+\.outputs\.candidate")
 
 

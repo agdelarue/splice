@@ -384,3 +384,30 @@ and `full`,
 When SPLICE loads the configuration,
 Then its suites are exactly `check` and `specs` and its areas exactly `docs` and `full`, while an object it merges,
 such as `labels`, keeps every default it does not override.
+
+## Release version files
+Status: implemented
+
+`ci.versionFiles` lists the JSON files whose value must already hold a release's version before bless releases it,
+as `{"path": "<file>", "key": "<dotted key>"}` (numbers index lists); absent or empty, bless checks no file.
+
+### CONFIG-VERSION-1: Version files are validated
+
+IF `ci.versionFiles` is not a list of objects with exactly a nonempty `path` and `key`, THEN loading the CI
+configuration SHALL refuse it, naming the expected shape.
+
+#### Scenario: missing key
+
+Given `ci.versionFiles` holding `{"path": "plugin.json"}`,
+When a CI command loads the configuration,
+Then it refuses, naming `{"path": "<JSON file>", "key": "<dotted key>"}`.
+
+### CONFIG-VERSION-2: Dotted keys reach into lists
+
+WHEN bless reads a version file, it SHALL follow the dotted key through objects by name and lists by index.
+
+#### Scenario: marketplace entry
+
+Given `{"path": ".github/plugin/marketplace.json", "key": "plugins.0.version"}`,
+When bless reads the file at the preview's commit,
+Then it compares the first plugin entry's `version` with the release version.

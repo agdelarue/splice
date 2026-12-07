@@ -18,6 +18,7 @@ The six lanes of the GitHub Project Status field are the lifecycle. PR existence
 | Running → Needs input | `pause` | Lead |
 | Needs input → Running | `resume` | Same Lead |
 | Needs input or Ready (unstarted) → Not ready | `shelve` (voids reservation, token and approval) | Assistant |
+| Not ready or Ready → Completed (grouping parent, every sub-issue closed as completed) | `close-parent --source TEXT` (closes it as completed; no acceptance checkpoint) | Assistant |
 
 No-transition commands: Assistant `validate` (writes nothing), `dispatch --assistant LINK` / `--lead LINK`, `amend`,
 `ack --source EXPLANATION`; Lead `proof --results FILE`, `report --body FILE`, `close --learnings FILE --report
@@ -114,7 +115,9 @@ allows only `status` and the identified retry.
 | `no-pr-kind` | `queue` refuses a `hitl-decide` contract; it completes with its decision record instead |
 | `evidence-outcome`, `classification-change` | The equivalents of `no-pr-kind` and `kind-change` for a contract still in the old work form |
 | `post-merge-evidence` | A criterion is provable only after merge |
-| `blocked-dependency` | An open prerequisite blocks the issue |
+| `blocked-dependency` | An open blocker blocks the issue; a blocker closed as not planned or duplicate no longer blocks |
+| `grouping-parent` | `dispatch` or `start` on an issue with sub-issues; dispatch its sub-issues instead |
+| `children-unaccepted` | `close-parent` on an issue with no sub-issue, or with a sub-issue open or closed as not planned or duplicate (each named) |
 | `invalid-plan` | Proof results name a criterion outside the Acceptance criteria table, use a subject that differs from its Criterion text, or are malformed; or `complete --decision-record` on a contract that is not `hitl-decide` |
 | `fix-requirements-missing` | An `afk-fix` proof names neither restored requirement IDs (approved or implemented on the default branch, each marked on a test the fix adds or changes) nor `"no-behavior-change"`, or names `no-behavior-change` while its own diff changes spec text or a spec-marked test |
 | `decision-record-missing` | `complete` on a `hitl-decide` contract without a decision record: a comment on the issue cited as evidence by the passing `human:` criterion |
@@ -186,7 +189,7 @@ in your own chat; `afk-` (away from keyboard) works alone. A Kind change is an a
 
 | Mode | How you work |
 |---|---|
-| `hitl-` | In plain chat: a conversation, one topic at a time, each with your view and reason. Every decision comes from the human, never from your own answer or a sub-agent review; never reopen a Decided boundary unless the human does. Use question or user-input forms only for a very simple choice. Decisions land in the decision record, not in issue comments. Pause toward the Assistant only for a contract change (scope, boundaries or Budget) |
+| `hitl-` | In plain chat: a conversation, one topic at a time, each with your view and reason. Every decision comes from the human, never from your own answer or a sub-agent review; never reopen a Decided boundary unless the human does. Use question or user-input forms only for a very simple choice. Decisions land in the decision record, not in issue comments. Pause toward the Assistant only for a contract change (scope, boundaries or Budget); otherwise contact it only with your completion report |
 | `afk-` | Alone. Pause toward the Assistant only for budget, a tooling or environment failure you could not work around, a boundary conflict or a spec defect |
 
 Both modes ask the person a `human:` criterion names directly (below) and report completion to the Assistant.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import fnmatch
 import html
 import io
@@ -205,6 +206,20 @@ class CiConfig:
             raise BlockedError("ci.revertAfterMinutes must be a positive whole number of minutes, or null")
         # How long a full-run failure contract waits for a fix-forward before reverting the identified culprit.
         self.revert_after: int | None = revert
+        files = ci.get("versionFiles") or []
+        if not isinstance(files, list) or not all(
+            isinstance(item, dict)
+            and set(item) == {"path", "key"}
+            and isinstance(item["path"], str)
+            and item["path"].strip()
+            and isinstance(item["key"], str)
+            and item["key"].strip()
+            for item in files
+        ):
+            raise BlockedError('ci.versionFiles must be a list of {"path": "<JSON file>", "key": "<dotted key>"}')
+        # JSON files whose value at the dotted key must already hold a release's version (without the `v`) at the
+        # preview commit bless releases: the version bump lands in a PR before the release.
+        self.version_files: tuple[tuple[str, str], ...] = tuple((item["path"], item["key"]) for item in files)
         hours = ci["fullRunIntervalHours"]
         if isinstance(hours, bool) or not isinstance(hours, int | float) or hours <= 0:
             raise BlockedError("ci.fullRunIntervalHours must be a positive number")
@@ -454,14 +469,17 @@ def scope_summary(selection: dict[str, Any], mode: str, ci: CiConfig) -> str:
     return "\n".join(lines) + "\n"
 
 
-def aggregate(needs: dict[str, Any], ci: CiConfig) -> None:
-    """Fail unless every always-run job succeeded and every selected suite passed.
+def aggregate(needs: dict[str, Any], ci: CiConfig, self_job: str = "") -> None:
+    """Fail unless every always-run job succeeded and every selected suite passed. `self_job` names the configured
+    job running this aggregation (a canary gate), which cannot depend on itself and is still running.
 
     A suite passes when each of its jobs succeeded, or skipped and either is declared `skippable` or a sibling job
     covered the suite (it succeeded and its `verdicts` output, a JSON object suite -> verdict, says `pass` for it); on a
     targeted run its `exemptWhenTargeted` jobs are not required at all. A job that succeeded and reports a verdict for
     the suite must report `pass`, and a job several suites share must report one.
     """
+    if self_job:
+        needs = {**needs, self_job: {"result": "success", "outputs": {}}}
     missing_wiring = sorted(ci.all_jobs - needs.keys())
     if missing_wiring:
         raise BlockedError(f"The gate job does not depend on configured jobs: {', '.join(missing_wiring)}")
@@ -904,7 +922,40 @@ def bless_subject(github: Gh, ci: CiConfig, preview: str, tags: list[dict[str, A
         raise BlockedError(f"{version} already exists at another commit")
     if not released and tag["version"] != next_version(tags):
         raise BlockedError(f"{preview} is not a preview of the next version {version_name(next_version(tags))}")
+    problems = version_problems(github, ci, sha, version)
+    if problems:
+        raise BlockedError(
+            f"{preview} cannot become {version}: its commit does not hold that version ({'; '.join(problems)}); "
+            "land the version bump through a PR, then bless a preview of that commit"
+        )
     return {"preview": preview, "commit": sha, "version": version, "run": int(recorded[1]), "released": bool(released)}
+
+
+def declared_version(github: Gh, sha: str, path: str, key: str) -> object:
+    """The value at a dotted key (list indexes as numbers) of a JSON file at an exact commit; None when absent."""
+    try:
+        found = github.api(f"repos/{github.repo}/contents/{quote(path)}?ref={sha}")
+        value: object = json.loads(base64.b64decode(found["content"]).decode("utf-8"))
+    except (BlockedError, KeyError, TypeError, ValueError):
+        return None
+    for part in key.split("."):
+        if isinstance(value, list) and part.isdigit() and int(part) < len(value):
+            value = value[int(part)]
+        elif isinstance(value, dict) and part in value:
+            value = value[part]
+        else:
+            return None
+    return value
+
+
+def version_problems(github: Gh, ci: CiConfig, sha: str, version: str) -> list[str]:
+    """Each configured version file that does not already hold `version` at the commit."""
+    wanted = version.removeprefix("v")
+    return [
+        f"{path} {key} is {found!r}, not {wanted!r}"
+        for path, key in ci.version_files
+        if (found := declared_version(github, sha, path, key)) != wanted
+    ]
 
 
 def every_suite_passed(jobs: list[dict[str, Any]], ci: CiConfig) -> bool:
@@ -1400,7 +1451,7 @@ def main(argv: list[str] | None = None) -> int:
                 with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as step_summary:
                     step_summary.write(summary)
         elif args.action == "aggregate":
-            aggregate(json.loads(os.environ["CI_NEEDS"]), ci)
+            aggregate(json.loads(os.environ["CI_NEEDS"]), ci, os.environ.get("CI_SELF", ""))
             result = {"state": "passed"}
         elif args.run is None and args.action in {
             "full-candidate",

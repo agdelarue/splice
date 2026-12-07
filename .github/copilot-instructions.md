@@ -97,3 +97,18 @@ instructions outside this block, tools, tests, config and CI jobs.
 - Keep scratch files, logs and command output under `/tmp`, never in the repository root.
 - Every text file ends with exactly one newline.
 <!-- splice:end -->
+
+## This repository is SPLICE itself
+
+Here SPLICE core is the project: the plugin's skills, agent, `splice.py` engine and reusable workflows are this
+repository's code, so "improve the project instead" includes them. Two SPLICEs coexist:
+
+- The factory delivering work here runs the release `.github/splice/config.json` pins (`spliceVersion`), like any
+  SPLICE repository; its thin workflows call SPLICE's reusable workflows at that tag. A PR's own changes never run
+  the factory before they are released.
+- A PR's changes are proven by the `check` suite (`make check`: lint, actionlint, tests and SPLICE's own spec check,
+  run from the PR's code) and, when engine paths change, the `canary` jobs, which call the PR's own reusable
+  workflows. The specs under `docs/` are authoritative; every requirement carries a passing marked test.
+- A release is a blessed preview: the version bump (`plugin.json` and `.github/plugin/marketplace.json`) lands in a
+  PR, a full run on main tags a preview, and the human blesses it. Moving the factory to a new release is an ordinary
+  upgrade contract; rolling back reverts the pin.

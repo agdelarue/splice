@@ -121,6 +121,42 @@ Given a review card the human answers with "drop the mobile part",
 When the Assistant revises the contract,
 Then the instructions tell it to validate the new revision and show a new card instead of approving.
 
+## Decomposition
+Status: implemented
+
+The parent, sub-issue and blocking structure the Assistant files for larger work; the lifecycle rules for grouping
+parents are in [Delivery lifecycle](lifecycle.md#planning-parents).
+
+### ASSIST-PLAN-1: Parents, sub-issues and blocking edges
+
+The plugin SHALL instruct the Factory Assistant to decompose work only when its outcomes need separate ownership or acceptance, into a parent issue with native sub-issues and native blocked-by edges whose reasons are stated, filing every known step at once and showing the human the map.
+
+#### Scenario: a feature needing a decision first
+
+Given a requested feature whose storage format is still undecided,
+When the Assistant plans it,
+Then the instructions tell it to file a parent with a `hitl-decide` sub-issue and the delivery sub-issues natively blocked by it, each blocker's reason stated, and to show the human that map.
+
+### ASSIST-PLAN-2: Milestones assigned explicitly
+
+The plugin SHALL instruct the Factory Assistant to assign each issue's milestone explicitly and never infer one from its parent, its sub-issues, its blockers or its text.
+
+#### Scenario: sub-issue of a milestoned parent
+
+Given a parent in milestone 2.4,
+When the Assistant files a sub-issue under it,
+Then the instructions tell it to set that sub-issue's milestone itself rather than assume the parent's.
+
+### ASSIST-PLAN-3: Parents close on accepted children only
+
+The plugin SHALL instruct the Factory Assistant never to dispatch a grouping parent, to close it with `close-parent` only once every sub-issue is closed as completed, and to bring a parent with a sub-issue closed as not planned or duplicate to the human.
+
+#### Scenario: a cancelled child
+
+Given a parent with one sub-issue closed as not planned and the others completed,
+When the Assistant considers closing the parent,
+Then the instructions tell it that the cancelled sub-issue proves nothing and to ask the human whether to file a replacement or close the parent as not planned.
+
 ## Dispatch
 Status: implemented
 

@@ -24,7 +24,7 @@ flowchart LR
 
 | Who | Does | With |
 |---|---|---|
-| Factory Assistant | Writes, approves (on your go, or itself when the contract traces to something you accepted), dispatches, amends and shelves contracts; archives finished Lead chats; triages the learnings digest | `splice.py assistant` |
+| Factory Assistant | Writes, approves (on your go, or itself when the contract traces to something you accepted), dispatches, amends and shelves contracts; closes grouping parents once their sub-issues are completed; archives finished Lead chats; triages the learnings digest | `splice.py assistant` |
 | Delivery Lead | Works inside its contract, with you in its chat (`hitl-`) or alone (`afk-`): produces its Kind's output, proves every criterion, submits proven work; pauses at the contract's edge; closes with learnings and a report | `splice.py lead` |
 | Queue step | Everything inside Merging: CI turn, current default branch, premerge, merge, release | Run inside every mutating CLI command |
 | You | Approve research and decision contracts, make every decision, sign off `human:` criteria, give the go for each dispatch, grant permissions | Native chat answers |
@@ -76,7 +76,10 @@ counted as completion.
    ([Contracts and kinds](product-specs/factory/contracts.md#behavior-change-route)). It checks every claim about
    existing code against the code, then validates the contract, which writes nothing.
 4. It decomposes only when outcomes need separate ownership or acceptance: a parent with sub-issues and explicit
-   blocking edges, every known step filed at once, with the map shown to you. Milestones are assigned explicitly.
+   blocking edges, every known step filed at once, with the map shown to you. Milestones are assigned explicitly,
+   never inferred. The parent is never dispatched; once every sub-issue is closed as completed, `close-parent`
+   closes it as completed. A sub-issue closed as not planned or duplicate proves nothing
+   ([Delivery lifecycle](product-specs/factory/lifecycle.md#planning-parents)).
 5. `approve` moves the issue to **Ready**. Research and decision contracts reach you as a one-screen review card and
    are approved only on your go; the others trace to something you already accepted and the Assistant approves them
    itself ([Contracts and kinds](product-specs/factory/contracts.md#approval-and-amendment)). Ready records approval,
@@ -92,7 +95,8 @@ rules are in [Human gates](product-specs/factory/human-gates.md#explicit-go).
 
 ## 2. Dispatch (Factory Assistant)
 
-For each Ready issue whose prerequisites are accepted, on your explicit go:
+For each Ready issue with no open blocker, on your explicit go (a blocker closed as not planned or duplicate no
+longer blocks):
 
 1. `dispatch --assistant ASSISTANT_LINK` reserves the issue, records the Assistant chat the Lead reports to, and
    prints a one-time start token.

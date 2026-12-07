@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The single CI lane run by the local queue step, and the full runs, preview tags and blessing on the default branch."
-implements: ["CI-LANE-1", "CI-LANE-2", "CI-LANE-3", "CI-LANE-4", "CI-LANE-5", "CI-LANE-6", "CI-LANE-7", "CI-LANE-8", "CI-FULL-1", "CI-FULL-3", "CI-FULL-4", "CI-BLESS-1", "CI-BLESS-2", "LIFE-PROOF-3", "LIFE-PROOF-4", "LIFE-PAUSE-2"]
+implements: ["CI-LANE-1", "CI-LANE-2", "CI-LANE-3", "CI-LANE-4", "CI-LANE-5", "CI-LANE-6", "CI-LANE-7", "CI-LANE-8", "CI-FULL-1", "CI-FULL-3", "CI-FULL-4", "CI-BLESS-1", "CI-BLESS-2", "CI-FAIL-1", "LIFE-PROOF-3", "LIFE-PROOF-4", "LIFE-PAUSE-2"]
 depends_on: ["docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/delivery-records.md", "docs/technical-specs/factory/reusable-workflows.md"]
 ---
 
@@ -343,3 +343,24 @@ publish a GitHub Release, running no tests.
 Given `v1.4.0-preview.2` whose full run failed a full-only suite and a qualifying `v1.4.0-preview.1`,
 When `v1.4.0-preview.2` is blessed,
 Then bless refuses, naming `v1.4.0-preview.1`.
+
+## Failure reporting
+Status: implemented
+
+### QUEUE-REPORT-1: A reporter that cannot report fails
+
+IF the full-failure reporter cannot file the failure contract or comment on the open one, THEN `splice.py ci
+full-failure` SHALL exit nonzero with an error annotation stating that the full run failed and was not reported, so
+that its workflow run fails and never ends green.
+
+#### Scenario: issue creation refused
+
+Given a failed automatic full run and a job token GitHub refuses to create issues with,
+When the reporter runs,
+Then it exits nonzero with the annotation `Full CI run 7 failed and was not reported`, and the Report job fails.
+
+#### Scenario: comment refused
+
+Given an open failure contract for the newest preview and a job token GitHub refuses to comment with,
+When the reporter runs,
+Then it exits nonzero with the same annotation instead of reporting the failure as commented.

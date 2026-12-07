@@ -255,3 +255,27 @@ WHEN `install` finds SPLICE code in the repository (`.github/splice/scripts`, `.
 Given a repository holding `.github/splice/scripts/`,
 When `install --apply` runs,
 Then the folder is removed and `legacy-kit` passes once no workflow runs it.
+
+## SPLICE checking itself
+Status: implemented
+
+SPLICE's own repository pins a released SPLICE for its factory while its PRs carry newer code, which SPLICE's own
+checks (tests, spec check, canary CI) must run.
+
+### PIN-SELF-1: Own source is exempt from the pin
+
+WHERE the checkout is SPLICE's own source at the running version (it holds `skills/splice-cli/scripts/splice.py` and
+its `plugin.json` names the running version), the system SHALL run its own checks there without refusing on the
+checkout's pin.
+
+#### Scenario: a version bump PR
+
+Given SPLICE's repository pinning `0.23.1` and a PR whose code and `plugin.json` say `0.24.0`,
+When the PR's `make check` or canary runs SPLICE's spec check from the PR's code,
+Then the check runs instead of refusing on the pin.
+
+#### Scenario: any other repository
+
+Given a project repository pinning `0.23.1` and SPLICE `0.24.0` code run directly against it,
+When a command loads its configuration,
+Then it refuses on the pin, as every other repository does.

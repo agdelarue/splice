@@ -139,8 +139,22 @@ def pin_skew(pinned: object, running: str, installed: str | None = None, *, ci: 
     return None
 
 
-def check_pin(config: dict[str, Any]) -> None:
-    """Refuse unless this release is the checkout's pin (`spliceVersion`) and the installed plugin is not older."""
+def own_source(root: Path) -> bool:
+    """Whether the checkout is SPLICE's own source at this running version: SPLICE checking its own changes (its
+    tests, spec check and canary CI), whose code is newer than the release its factory pins."""
+    manifest, entry = root / "plugin.json", root / "skills/splice-cli/scripts/splice.py"
+    try:
+        declared = json.loads(manifest.read_text(encoding="utf-8")).get("version") if manifest.is_file() else None
+    except (OSError, ValueError):
+        return False
+    return entry.is_file() and declared == plugin_version()
+
+
+def check_pin(config: dict[str, Any], root: Path | None = None) -> None:
+    """Refuse unless this release is the checkout's pin (`spliceVersion`) and the installed plugin is not older.
+    SPLICE's own source checked by its own code (`own_source`) is exempt: the pin governs its factory, not its PRs."""
+    if root is not None and own_source(root):
+        return
     problem = pin_skew(
         config.get(PIN_KEY), plugin_version(), installed_version(), ci=os.environ.get("GITHUB_ACTIONS") == "true"
     )
@@ -216,7 +230,8 @@ def merged_config(data: dict[str, Any]) -> dict[str, Any]:
 def load_config(root: Path | None = None, *, required: bool = False) -> dict[str, Any]:
     """Return the repository configuration merged over defaults. `required` (every CLI working on a SPLICE
     repository) also refuses a missing configuration and a SPLICE version other than the repository's pin."""
-    path = (root if root is not None else repo_root()) / CONFIG_PATH
+    root = root if root is not None else repo_root()
+    path = root / CONFIG_PATH
     if not path.is_file():
         if required:
             raise BlockedError(f"{CONFIG_PATH} is missing; set the repository up with the splice-setup skill")
@@ -225,7 +240,7 @@ def load_config(root: Path | None = None, *, required: bool = False) -> dict[str
     if not isinstance(data, dict) or data.get("schemaVersion") != 1:
         raise BlockedError(f"{CONFIG_PATH} must be a JSON object with schemaVersion 1")
     if required:
-        check_pin(data)
+        check_pin(data, root)
     return _merge(DEFAULTS, data)
 
 

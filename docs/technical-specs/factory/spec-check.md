@@ -138,13 +138,20 @@ Then it reports that spec marker IDs must be literal strings.
 
 WHEN the spec check reads a `*.test.*` or `*.spec.*` JavaScript or TypeScript file, it SHALL take as proving a
 requirement only a `[spec:ID]` inside the literal first-argument title of `it`, `test` or `describe` (with modifiers
-and `.each`), never inside a template with `${...}`, a comment or another string.
+and `.each`), never inside a template with `${...}`, a comment, a regular-expression literal or another string, and
+reading the titles that follow a regular-expression literal.
 
 #### Scenario: marker in a comment
 
 Given `// [spec:REPORT-EXPORT-1]` above a test whose title has no marker,
 When the spec check runs,
 Then `REPORT-EXPORT-1` has no marking test and the comment is listed under `unread markers`.
+
+#### Scenario: marker in a regular expression
+
+Given `expect(/it("[spec:FAKE-1]")/)` followed by a test titled `"[spec:REPORT-EXPORT-1] renders"`,
+When the spec check runs,
+Then `REPORT-EXPORT-1` is marked and `FAKE-1` is not.
 
 ### CHECK-MARK-3: Unread markers reported
 

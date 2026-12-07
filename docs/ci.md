@@ -228,6 +228,14 @@ full run passed every suite, and names the newest preview that qualifies otherwi
 gh workflow run preview-release-bless.yml -f preview=v1.4.0-preview.3 -f bump=minor
 ```
 
+A release's version is a reviewed change: when the project keeps its version in files, list them in
+`ci.versionFiles`, and bless refuses a preview whose commit does not already hold the release version there
+([CI and releases](product-specs/factory/ci-and-releases.md#release-version)). The bump lands in a PR first.
+
+```json
+"versionFiles": [{"path": "package.json", "key": "version"}]
+```
+
 Creating a tag on a commit whose workflow files differ from every branch tip needs a token with `workflows`
 permission. Set the `SPLICE_RELEASE_TOKEN` secret (a fine-grained token or app token with contents and workflows write,
 and actions read) if the default `GITHUB_TOKEN` is refused; the workflows fall back to `GITHUB_TOKEN` otherwise.
