@@ -387,6 +387,7 @@ def test_the_assistant_runs_doctor_silently_and_walks_failures_one_step_at_a_tim
         "human's explicit approval of all proposed changes",
         "every other fix is a contract a Lead delivers",
     )
+    says((ASSISTANT,), "on `version-skew`, tell the human to pull the default branch and start a new chat")
 
 
 @pytest.mark.spec("ASSIST-INTAKE-1")
