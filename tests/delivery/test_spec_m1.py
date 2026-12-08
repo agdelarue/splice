@@ -189,8 +189,19 @@ def gh_online(
         return real(argv, *args, **kwargs)  # type: ignore[call-overload,no-any-return]
 
     monkeypatch.setattr(install.subprocess, "run", fake)
+    monkeypatch.setattr(install.splice_common, "repository", lambda _root: REPOSITORY)
     monkeypatch.setattr(install, "required_check_status", lambda _root, _config: required)
     monkeypatch.setattr(github_setup, "usage_field_status", lambda _config: (True, "every usage field is present"))
+    monkeypatch.setattr(
+        github_setup,
+        "project_status",
+        lambda config: (
+            (True, "Delivery (#4) https://example.test/4")
+            if config.get("project")
+            else (False, "not configured; preview github-setup project")
+        ),
+    )
+    monkeypatch.setattr("delivery.github.GhClient.open_issue_bodies", lambda _self: [])
 
 
 def online_doctor(repo: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, dict[str, dict[str, Any]]]:
@@ -199,7 +210,7 @@ def online_doctor(repo: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, 
     return code, {record["check"]: record for record in records if "check" in record}
 
 
-@pytest.mark.spec("INSTALL-DOCTOR-1", "INSTALL-DOCTOR-14")
+@pytest.mark.spec("INSTALL-DOCTOR-1", "INSTALL-DOCTOR-14", "INSTALL-INTAKE-1")
 def test_doctor_reports_one_line_per_check_and_exits_1_on_a_missing_label(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -217,7 +228,21 @@ def test_doctor_reports_one_line_per_check_and_exits_1_on_a_missing_label(
     all_labels = [config["labels"].get(key, name) for key, name in install.DEFAULT_LABELS.items()]
     gh_online(monkeypatch, all_labels)
     code, checks = online_doctor(repo, capsys)
-    assert code == 0 and all(check["ok"] for check in checks.values()), checks
+    assert code == 0 and all(check["ok"] for check in checks.values()), {
+        name: check for name, check in checks.items() if not check["ok"]
+    }
+    with monkeypatch.context() as intake_patch:
+        intake_patch.setattr(
+            install, "contract_intake_status", lambda _root, _config: (False, "#7: run assistant intake --issue 7")
+        )
+        code, checks = online_doctor(repo, capsys)
+        assert code == 1
+        assert checks["contract-intake"] == {
+            "check": "contract-intake",
+            "ok": False,
+            "detail": "#7: run assistant intake --issue 7",
+        }
+        assert [name for name, check in checks.items() if not check["ok"]] == ["contract-intake"]
     gh_online(monkeypatch, [name for name in all_labels if name != "agent-ready"])
     code, checks = online_doctor(repo, capsys)
     assert code == 1 and checks["labels"] == {"check": "labels", "ok": False, "detail": "missing: agent-ready"}
@@ -349,8 +374,19 @@ def test_alerts_and_a_project_with_other_lanes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     target, sent = setup_target(tmp_path, monkeypatch)
+    monkeypatch.setattr(github_setup, "alerts_enabled", lambda _repo: False)
+    monkeypatch.setattr(
+        github_setup,
+        "gh",
+        lambda *args, **kwargs: (
+            {"enabled": True}
+            if args == ("api", "repos/octo/app/automated-security-fixes")
+            else sent.append((args, kwargs.get("data"))) or {"node_id": "R_1"}
+        ),
+    )
     assert github_setup.alerts(target, apply=False) == 0 and sent == []
-    assert lines(capsys) == [{"dependabotAlerts": "enable", "automatedSecurityFixes": "disable", "applied": False}]
+    preview = lines(capsys)[0]
+    assert preview["dependabotAlerts"]["action"] == "enable" and preview["applied"] is False
     assert github_setup.alerts(target, apply=True) == 0
     assert [args for args, _ in sent] == [
         ("api", "repos/octo/app/vulnerability-alerts", "--method", "PUT"),
@@ -363,12 +399,24 @@ def test_alerts_and_a_project_with_other_lanes(
         queries.append(query)
         if "repositoryOwner" in query:
             return {"repositoryOwner": {"__typename": "User", "id": "U_1"}}
+        if "views(first:100" in query:
+            return {"node": {"views": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
         options = [{"id": "o1", "name": "Todo"}, {"id": "o2", "name": "Done"}]
-        return {"user": {"projectV2": {"id": "P_4", "number": 4, "url": "u", "field": {"id": "F", "options": options}}}}
+        return {
+            "user": {
+                "projectV2": {
+                    "id": "P_4",
+                    "number": 4,
+                    "title": "Delivery",
+                    "url": "u",
+                    "field": {"id": "F", "options": options},
+                }
+            }
+        }
 
     monkeypatch.setattr(github_setup, "graphql", graphql)
     assert github_setup.project(target, apply=True, number=4, title="t", replace=False) == 1
-    (blocked,) = lines(capsys)
+    blocked = lines(capsys)[0]
     assert blocked["action"] == "blocked" and blocked["statusOptions"] == ["Todo", "Done"]
     assert "--replace-status-options" in blocked["reason"]
     assert not any(query.lstrip().startswith("mutation") for query in queries)

@@ -19,8 +19,15 @@ python3 <skill>/scripts/splice_init.py [--version X.Y.Z]
    agent (upgrades and every other change are contracts it files), and stop.
 2. Otherwise it previews, as JSON lines, what the release (the latest unless the human named a version) would write,
    and the two GitHub steps every issue read needs: the agent labels and the delivery Project (a new one, or the
-   existing Project `--project-number N` names). Show the human the version, the files, the GitHub changes and any
-   notes in plain words, and ask for approval.
+   existing Project `--project-number N` names). Without a choice, the sole linked Project is proposed by name,
+   number and URL. A missing Board with Status columns is part of that preview. The release infers existing
+   `delivery.statusPrefix` from recent PR commit statuses and `issueBindingKey` from Git branch bindings.
+   Show the proposed keys and any unresolved-key questions to the human; ask for unresolved values and pass
+   `--status-prefix VALUE` and `--issue-binding-key VALUE`. Defaults are possible human choices, not observations.
+   Rerun the preview with those choices, then show the human the files, keys and GitHub changes and ask for approval.
+   If the selected Project's Status options differ, the preview is blocked but still shows its identity, option
+   replacement, fields and Board proposal. Explain that removed options clear existing item statuses. Only after
+   explicit human approval, rerun the preview with `--replace-status-options`; retain that flag for approved apply.
 3. On approval, rerun with `--apply` (and the same options): it creates or adopts the labels and the Project,
    records the Project in `.splice/config.json`, writes the files on the branch `splice/setup` and opens the setup
    PR. Give the human the PR link. It merges through the repository's existing checks and review. If a step fails,
@@ -37,3 +44,5 @@ Rules:
 - SPLICE runs on Linux, macOS and WSL2, with Python 3.11+, git and gh authenticated with the `repo` and `project`
   scopes (`gh auth refresh -s project`). Versions before 0.28.0 can't be installed this way.
 - The default branch is read from the remote; if it can't be, ask the human and pass `--default-branch NAME`.
+- Keep the requested release: a release that cannot supply a pre-install configuration preview reports that
+  limitation rather than installing files to make its preview work.
