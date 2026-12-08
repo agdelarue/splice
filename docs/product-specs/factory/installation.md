@@ -384,7 +384,7 @@ When doctor checks contract intake,
 Then the check fails explicitly as unreadable rather than reporting no missing contracts.
 
 ## Doctor
-Status: implemented
+Status: approved
 
 Doctor prints one JSON line per check and is the readiness report the Factory Assistant reads.
 
@@ -508,13 +508,25 @@ Then `trusted-authors` fails, asking for the `gh` logins that run the lifecycle 
 
 ### INSTALL-DOCTOR-11: tiers
 
-WHEN doctor runs, doctor SHALL fail `tiers` when execution profiles are configured without a `high` tier, and pass with the default tiers when none are configured.
+WHEN doctor runs, doctor SHALL fail `tiers` when execution profiles are configured without a `critical` tier after resolving legacy aliases, and pass with the default tiers when none are configured.
 
-#### Scenario: no high tier
+#### Scenario: no critical tier
 
-Given execution profiles configuring only low and medium,
+Given execution profiles configuring only routine and standard,
 When doctor runs,
-Then `tiers` fails, stating that every `hitl-` contract is Tier high.
+Then `tiers` fails, stating that every `hitl-` contract is Tier critical.
+
+#### Scenario: legacy high tier
+
+Given execution profiles with an existing high tier and stored effort,
+When doctor runs,
+Then high resolves to critical, stored effort is ignored, and neither an absent literal critical key nor effort fails the tiers check.
+
+#### Scenario: no execution profiles
+
+Given a repository without execution profiles,
+When doctor runs,
+Then tiers passes with routine, standard and critical and their default ranges.
 
 ### INSTALL-DOCTOR-12: splice-files
 
@@ -897,6 +909,29 @@ WHEN the human wants an earlier SPLICE back, the system SHALL roll back through 
 Given a repository pinning 2.3.0,
 When an upgrade contract to 2.2.0 runs `splice.py upgrade 2.2.0 --apply`,
 Then the SPLICE-owned files, tags, pin and commit are 2.2.0's.
+
+## Tier migrations
+Status: approved
+
+### INSTALL-UPGRADE-6: Tier upgrade preview
+
+WHEN `upgrade` previews a release that uses routine, standard and critical against legacy tier data, it SHALL show the configuration key renames, removal of stored effort and the Project Tier option and selection migrations without writing configuration or Project data.
+
+#### Scenario: preview legacy configuration and Project
+
+Given configuration tiers low, medium and high with chosen models, ranges, uses and stored effort, and Project items selecting those legacy Tier options,
+When the upgrade Lead previews the target release,
+Then the preview shows low to routine, medium to standard and high to critical, effort removal and the matching Project option and selection changes, and writes nothing to those resources.
+
+### INSTALL-UPGRADE-7: Tier upgrade apply
+
+WHEN that upgrade applies, it SHALL migrate the configuration to canonical tier keys without effort and the Project Tier options and selections to their corresponding canonical names, preserving models, budget ranges, uses and unrelated configuration and Project data.
+
+#### Scenario: apply legacy tier migration
+
+Given the previewed tier migration,
+When the upgrade Lead applies it,
+Then configuration and Project Tier selections use routine, standard and critical, no configuration effort remains, the chosen models, ranges, uses and unrelated data are unchanged, and another preview shows no remaining tier alias migration.
 
 ## Release compatibility
 Status: implemented

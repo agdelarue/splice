@@ -109,7 +109,7 @@ layer; SPLICE core is never edited in the repository and improves through its ow
 takes as a dependency. When a skill, CLI or instruction does not work as stated, agents stop and report the evidence
 instead of working around it, so the defect gets fixed rather than hidden.
 
-## 12. Bounded effort, honest reporting
+## 12. Bounded work, honest reporting
 
 Commands run with justified deadlines. Observation windows are not execution deadlines. After three failed attempts
 at the same cause, reframe and try a materially different approach; escalate only when no approach fits the
