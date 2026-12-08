@@ -23,6 +23,12 @@ jobs:
       contents: read
       issues: write
       pull-requests: read
-    uses: agdelarue/splice/.github/workflows/splice-dependency-dashboard.yml@v0.23.1
+    uses: agdelarue/splice/.github/workflows/splice-dependency-dashboard.yml@v0.27.0
     with:
       runs-on: "ubuntu-latest"
+    # Optional: Renovate runs with your GitHub App (its ID and private key, from which the job mints an installation
+    # token) or a stored token instead of the job token. Unset secrets pass nothing.
+    secrets:
+      renovate_app_id: ${{ secrets.SPLICE_RENOVATE_APP_ID }}
+      renovate_app_private_key: ${{ secrets.SPLICE_RENOVATE_APP_PRIVATE_KEY }}
+      renovate_token: ${{ secrets.SPLICE_RENOVATE_TOKEN }}

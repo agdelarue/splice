@@ -27,7 +27,7 @@ jobs:
       issues: write
       # Links candidate commits to their merged pull requests.
       pull-requests: read
-    uses: agdelarue/splice/.github/workflows/splice-full-failure.yml@v0.23.1
+    uses: agdelarue/splice/.github/workflows/splice-full-failure.yml@v0.27.0
     with:
       runs-on: "ubuntu-latest"
       head: ${{ github.event.workflow_run.head_sha }}
