@@ -382,8 +382,10 @@ def test_the_assistant_runs_doctor_silently_and_walks_failures_one_step_at_a_tim
         "if all checks pass, say nothing about it",
         "if its `finalize-setup` line lists checks and no open contract finalizes setup, file the Finalize SPLICE "
         "setup contract from splice-setup's template",
-        "when a check fails, load splice-setup and say what is missing in plain words; every fix is a contract a Lead "
-        "delivers",
+        "when a check fails, load splice-setup and say what is missing in plain words",
+        "For a missing Board grouped by Status, preview `github-setup project` and apply it yourself only on the "
+        "human's explicit approval of all proposed changes",
+        "every other fix is a contract a Lead delivers",
     )
 
 

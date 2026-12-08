@@ -562,10 +562,12 @@ def test_alerts_http_read_distinguishes_disabled_from_permission_failure(
         assert setup.alerts_enabled("octo/app") is expected
 
 
-@pytest.mark.spec("INSTALL-START-8")
+@pytest.mark.spec("INSTALL-START-8", "ASSIST-DOCTOR-2")
 def test_assistant_guidance_requires_preview_and_approval_for_its_board_repair() -> None:
     guidance = (ROOT / "kit/.github/skills/splice-factory-assistant/references/dispatch.md").read_text()
     assert "no Board view grouped by Status" in guidance
     assert "preview `github-setup project`" in guidance
     assert "only on the human's explicit approval" in guidance
     assert "`github-setup project --apply` itself" in guidance
+    assert "without approval, create nothing" in guidance
+    assert "Other repairs still follow the normal contract rules" in guidance
