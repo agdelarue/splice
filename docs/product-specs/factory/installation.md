@@ -29,17 +29,17 @@ SPLICE never modifies `.github/copilot-instructions.md`, which belongs to the pr
 lists the installing person's `gh` login in `delivery.trustedAuthors`.
 
 ## Installing SPLICE
-Status: implemented
+Status: approved
 
 ### INSTALL-INIT-1: /splice-init previews first
 
-WHEN a person runs `/splice-init` in a repository without SPLICE, the installer SHALL fetch the requested SPLICE release (the latest release when none is named) and print that release's install preview, writing nothing.
+WHEN a person runs `/splice-init` in a repository without SPLICE, the installer SHALL fetch the requested SPLICE release (the latest release when none is named) and print that release's file and GitHub setup preview, including label and Project changes, before any installation file exists, writing nothing.
 
 #### Scenario: first look
 
 Given a repository without `.splice/` and a latest SPLICE release 2.3.0,
 When the person runs `/splice-init`,
-Then the preview lists the SPLICE-owned files and the `.splice/config.json` that SPLICE 2.3.0 would write, and the checkout is unchanged.
+Then the preview lists the SPLICE-owned files, the `.splice/config.json` that SPLICE 2.3.0 would write and the label and Project changes, without requiring that configuration file to exist, and neither the checkout nor GitHub is changed.
 
 ### INSTALL-INIT-2: The setup pull request holds only the minimum
 
@@ -194,7 +194,7 @@ When the upgrade previews,
 Then it lists the configuration move, the block removal (the rest of the file kept), the old form's removal and the `.github/splice/` folder's removal.
 
 ## Finishing setup
-Status: implemented
+Status: approved
 
 After the setup pull request merges, the first SPLICE Factory Assistant chat runs doctor. The remaining setup (seeded
 workflows, test plan, configuration, adopting existing CI and GitHub settings) is the "Finalize SPLICE setup" contract,
@@ -256,8 +256,110 @@ Given a repository with Dependabot alerts off,
 When `github-setup alerts --apply` runs,
 Then alerts are on and automatic security fix pull requests are off, so fixes arrive as contracts.
 
+### INSTALL-START-3: Preserve existing work's record keys
+
+WHEN setup adopts an existing delivery process, it SHALL propose the process's existing record keys for human approval rather than silently substitute SPLICE's defaults.
+
+#### Scenario: existing work remains discoverable
+
+Given open work whose commit status contexts and branch bindings use keys different from SPLICE's defaults,
+When setup previews the inferred keys and the human approves applying them,
+Then the configuration uses those keys and the existing work remains discoverable.
+
+#### Scenario: keys need a decision
+
+Given an existing process whose record keys cannot be inferred unambiguously,
+When setup prepares the configuration,
+Then it asks for the unresolved keys before applying them rather than silently choosing defaults.
+
+### INSTALL-START-4: Propose the one linked Project
+
+WHEN exactly one Project is linked to the repository and no Project has been explicitly selected or recorded, setup SHALL propose adopting that Project by default without requiring its number.
+
+#### Scenario: linked Project without a number
+
+Given one linked Project and no selected or recorded Project,
+When `/splice-init` or `github-setup project` previews without a Project number,
+Then it proposes adopting that Project, identifying its name, number and URL, and changes nothing.
+
+#### Scenario: existing selection retained
+
+Given one linked Project and an explicitly selected or recorded Project,
+When `github-setup project` previews,
+Then the existing selection is retained rather than replaced by the linked Project.
+
+### INSTALL-START-5: A board with delivery lanes
+
+WHEN the human approves `github-setup project` for a Project without a board view whose columns use Status, the system SHALL create a view named `Board` with board layout and columns grouped by that Project's Status field.
+
+#### Scenario: installer previews the missing board
+
+Given a repository without SPLICE whose selected Project has only a table view,
+When `/splice-init` previews,
+Then it lists creation of `Board` with Status columns and creates no view.
+
+#### Scenario: setup applies the missing board
+
+Given approval of the previewed Board step during installation or setup,
+When `github-setup project --apply` runs,
+Then the Project has a `Board` view with board layout and columns using its six delivery Status options.
+
+#### Scenario: suitable board already exists
+
+Given a selected Project with a board view whose columns use Status,
+When `github-setup project --apply` runs,
+Then it keeps that view without creating a duplicate or changing existing views.
+
+### INSTALL-START-6: Label previews show actual differences
+
+WHEN `github-setup labels` previews, it SHALL distinguish missing labels, existing labels whose color or description differs and unchanged labels, showing the actual and proposed values for differences.
+
+#### Scenario: label metadata differs
+
+Given an existing process label whose color matches but whose description differs,
+When `github-setup labels` previews,
+Then it identifies the description change with its current and proposed values rather than claiming the color changes, and writes nothing.
+
+#### Scenario: labels already match
+
+Given process labels whose colors and descriptions match the desired values,
+When `github-setup labels` previews,
+Then those labels are reported as unchanged.
+
+### INSTALL-START-7: Alerts previews reflect current settings
+
+WHEN `github-setup alerts` previews, it SHALL read the current Dependabot alerts and automatic security fix pull request settings and report only the changes needed for alerts on and automatic fix pull requests off.
+
+#### Scenario: alerts already configured
+
+Given alerts on and automatic security fix pull requests off,
+When `github-setup alerts` previews,
+Then it reports both settings as unchanged and changes nothing.
+
+#### Scenario: both settings differ
+
+Given alerts off and automatic security fix pull requests on,
+When `github-setup alerts` previews,
+Then it reports enabling alerts and disabling automatic security fix pull requests, and changes nothing.
+
+### INSTALL-START-8: The Assistant repairs a missing board
+
+WHEN doctor reports a missing board with Status columns, the Factory Assistant SHALL preview `github-setup project` and apply that same step itself only on the human's approval, without requiring manual view creation.
+
+#### Scenario: approved repair
+
+Given a configured delivery Project missing a board with Status columns,
+When the human approves the Assistant's `github-setup project` preview,
+Then the Assistant runs `github-setup project --apply` and the Board view is created without a manual step.
+
+#### Scenario: repair not approved
+
+Given a missing Board view and an unapproved repair preview,
+When the Assistant reports the proposed fix,
+Then no view is created.
+
 ## Doctor
-Status: implemented
+Status: approved
 
 Doctor prints one JSON line per check and is the readiness report the Factory Assistant reads.
 
@@ -411,13 +513,19 @@ Then `specs` fails, naming the missing Spec check job.
 
 ### INSTALL-DOCTOR-14: project and labels
 
-WHEN doctor runs, doctor SHALL fail `project` when no Project with its Status field is recorded in the configuration, and `labels` when a process label is missing from the repository.
+WHEN doctor runs, doctor SHALL fail `project` when no Project with its Status field is recorded in the configuration or that Project has no board view grouped by Status, and `labels` when a process label is missing from the repository.
 
 #### Scenario: deleted label
 
 Given a repository whose `agent-ready` label was deleted,
 When doctor runs,
 Then `labels` fails, naming `agent-ready`.
+
+#### Scenario: board missing
+
+Given a configured Project with its Status field but no board view using Status as columns,
+When doctor runs,
+Then `project` fails with "no Board view grouped by Status" and names `github-setup project` as the previewed fix.
 
 ### INSTALL-DOCTOR-15: gh-auth
 
@@ -464,6 +572,16 @@ Then its last line lists `workflow-tags`, `pr-workflow` and the other checks set
 Given a repository whose Finalize SPLICE setup contract completed,
 When doctor runs,
 Then its last line is `{"finalize-setup": []}`.
+
+### INSTALL-DOCTOR-19: Identify the delivery Project
+
+WHEN doctor reports on a configured delivery Project, it SHALL identify that Project by name, number and URL.
+
+#### Scenario: adopted Project identified
+
+Given the configuration records a Project adopted from the repository's linked Projects,
+When doctor runs,
+Then its `project` detail identifies the Project by name, number and URL.
 
 ## Per-clone hook
 Status: approved
