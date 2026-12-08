@@ -11,7 +11,7 @@ depends_on: []
 Product specs of the factory: what the human and its agents observe.
 
 - [Budget and usage](budget-and-usage.md): How a delivery's AI-credit spend is read, accumulated and held to its Budget, how budget pauses are extended, and how usage is recorded, mirrored, exported and tied to execution profiles.
-- [CI and releases](ci-and-releases.md): The PR fast gate, the single CI lane, full runs and previews, blessed releases, full-run failure contracts and the runners SPLICE's workflows use.
+- [CI and releases](ci-and-releases.md): The PR fast gate, the single CI lane, full runs and previews, release-ready notifications and comment-driven blessing, full-run failure contracts and the runners SPLICE's workflows use.
 - [Contracts and kinds](contracts.md): The contract form, its Kinds and what each may change, its approval, amendment, Tier and Budget, and how behavior changes and spec defects route through contracts.
 - [Delivery Lead](delivery-lead.md): How a Delivery Lead works inside its contract: persistence per cause, grounded engineering, issue hygiene, runtime limits, pause reports and closure.
 - [Dependency upkeep](dependency-upkeep.md): How every dependency, SPLICE included, stays supported and free of known high and critical vulnerabilities through ordinary contracts, Leads and the CI lane.
