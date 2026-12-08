@@ -8,6 +8,8 @@ The six lanes of the GitHub Project Status field are the lifecycle. PR existence
 
 | Transition | Command | Actor |
 |---|---|---|
+| New contract → Not ready | `assistant file --title TITLE --body FILE` (creates the issue and Project item) | Assistant |
+| Externally filed contract → Not ready | `assistant intake --issue N` (adds the Project item; retries reuse it) | Assistant |
 | Not ready → Ready | `approve` | Assistant |
 | Ready → Ready (no prior approval, owner or reservation) | `approve` | Assistant |
 | Ready → Running | `start --token T` (binds the Lead's worktree, acknowledges the revision) | Lead |
