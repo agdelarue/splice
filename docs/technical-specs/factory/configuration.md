@@ -2,8 +2,8 @@
 type: technical-spec
 domain: factory
 summary: "The schema of .splice/config.json: its keys, their defaults and the values SPLICE refuses."
-implements: ["PLAN-SUITE-2", "PLAN-SELECT-1", "PLAN-SELECT-2", "CI-RUN-1", "SPEC-CONFIG-1", "SPEC-CONFIG-2", "CONTRACT-TIER-3", "BUDGET-PROFILE-1", "LEARN-LABEL-2", "INSTALL-DOCTOR-9", "INSTALL-DOCTOR-11"]
-depends_on: ["docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/contracts.md"]
+implements: ["PLAN-SUITE-2", "PLAN-SELECT-1", "PLAN-SELECT-2", "CI-RUN-1", "SPEC-CONFIG-1", "SPEC-CONFIG-2", "CONTRACT-TIER-3", "BUDGET-PROFILE-1", "LEARN-LABEL-2", "INSTALL-DOCTOR-9", "INSTALL-DOCTOR-11", "INSTALL-START-3"]
+depends_on: ["docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/installation.md"]
 ---
 
 # Configuration
@@ -122,6 +122,48 @@ guessed.
 Given a `project` record whose Status options lack `Needs input`,
 When a Lead runs `pause`,
 Then the command reports `state-unavailable`, naming the missing lane and `github-setup project`.
+
+## Existing record key adoption
+Status: approved
+
+The defaults of `delivery.statusPrefix` and `issueBindingKey` apply when loading omitted configuration values;
+they are not evidence of the keys an existing process uses.
+
+### CONFIG-ADOPT-1: Infer from existing process records
+
+WHEN setup adopts an existing process, it SHALL infer candidate values for `delivery.statusPrefix` from commit status contexts on recent pull requests and for `issueBindingKey` from branch-binding Git configuration keys.
+
+#### Scenario: nondefault keys observed
+
+Given recent PRs with `acme/delivery/queue`, `acme/delivery/slot` and `acme/delivery/premerge` contexts and branch bindings `branch.agents/work.acme-issue = 7`,
+When setup inspects the existing process,
+Then its proposed keys are `delivery.statusPrefix = acme/delivery` and `issueBindingKey = acme-issue`.
+
+### CONFIG-ADOPT-2: Ask when inference is unresolved
+
+IF the observed records do not determine an unambiguous value for either record key, THEN setup SHALL ask the human for each unresolved value before writing it.
+
+#### Scenario: competing status prefixes
+
+Given recent PRs whose delivery contexts use different prefixes and one unambiguous branch-binding key,
+When setup previews the configuration,
+Then it asks which status prefix to retain and presents the inferred branch-binding key rather than silently selecting a prefix.
+
+#### Scenario: no observable branch bindings
+
+Given recent PRs with one delivery status prefix but no branch-binding Git configuration keys,
+When setup prepares the configuration,
+Then it asks for `issueBindingKey` rather than silently taking `splice-issue`.
+
+### CONFIG-ADOPT-3: Persist the approved record keys explicitly
+
+WHEN the human approves applying setup's resolved record keys, setup SHALL write both `delivery.statusPrefix` and `issueBindingKey` explicitly into `.splice/config.json`.
+
+#### Scenario: approved existing keys
+
+Given approval of `acme/delivery` and `acme-issue` as the existing process's keys,
+When setup applies,
+Then `.splice/config.json` explicitly contains both values, preserving the identity of existing status contexts and branch bindings.
 
 ## CI keys
 Status: implemented
