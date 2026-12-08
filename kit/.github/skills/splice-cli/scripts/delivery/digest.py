@@ -40,18 +40,7 @@ class Source(Protocol):
 
     def closed_issues(self) -> list[dict[str, Any]]: ...
     def open_digests(self, label: str) -> list[dict[str, Any]]: ...
-    def repository_comments(self, since: str | None = None) -> list[tuple[int, Comment]]:
-        """Every issue comment of the repository (updated since `since`), with its issue number, in one paginated
-        read."""
-        query = f"&since={quote(since, safe='')}" if since else ""
-        return [
-            (
-                int(str(c["issue_url"]).rsplit("/", 1)[-1]),
-                Comment(int(c["id"]), c["html_url"], c["body"] or "", c["user"]["login"], c["created_at"]),
-            )
-            for c in self._pages(f"repos/{self.repo}/issues/comments?sort=created&direction=asc{query}")
-        ]
-
+    def repository_comments(self, since: str | None = None) -> list[tuple[int, Comment]]: ...
     def comments(self, number: int) -> list[Comment]: ...
     def labels(self) -> set[str]: ...
     def create_label(self, name: str, color: str, description: str) -> None: ...
@@ -85,6 +74,18 @@ class GitHubSource:
 
     def open_digests(self, label: str) -> list[dict[str, Any]]:
         return self._pages(f"repos/{self.repo}/issues?state=open&labels={quote(label, safe='')}")
+
+    def repository_comments(self, since: str | None = None) -> list[tuple[int, Comment]]:
+        """Every issue comment of the repository (updated since `since`), with its issue number, in one paginated
+        read."""
+        query = f"&since={quote(since, safe='')}" if since else ""
+        return [
+            (
+                int(str(c["issue_url"]).rsplit("/", 1)[-1]),
+                Comment(int(c["id"]), c["html_url"], c["body"] or "", c["user"]["login"], c["created_at"]),
+            )
+            for c in self._pages(f"repos/{self.repo}/issues/comments?sort=created&direction=asc{query}")
+        ]
 
     def comments(self, number: int) -> list[Comment]:
         return [
