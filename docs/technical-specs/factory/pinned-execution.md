@@ -110,7 +110,7 @@ Then it fails: call SPLICE's workflows at v1.5.0 with that release's files, in o
 
 ### PIN-CI-2: The scope job checks SPLICE's files
 
-WHEN the scope job of `splice-scope.yml` runs with `check-kit` true, it SHALL run `splice.py ci kit-check --kit ../splice/kit --commit ${{ job.workflow_sha }}` and fail when the repository's SPLICE-owned files differ from that kit (missing, differing or stale) or `spliceCommit` is not the workflow's commit.
+WHEN the scope job of `splice-scope.yml` runs with `check-kit` true, it SHALL run `splice.py ci kit-check --kit ../splice/kit` and fail when the repository's SPLICE-owned files differ from that kit (missing, differing or stale) or `spliceCommit` is not the commit of that SPLICE checkout (the release tag's commit; `job.workflow_sha` names the tag object of an annotated tag, so it is not compared).
 
 #### Scenario: pin bumped without the files
 
@@ -123,6 +123,12 @@ Then the kit check fails, naming each differing file.
 Given a PR editing `.github/skills/splice-delivery-lead/SKILL.md` by hand,
 When the scope job runs,
 Then the kit check fails, naming that file as differing from the pinned release.
+
+#### Scenario: annotated release tag
+
+Given a repository pinning 1.5.0 at the commit its annotated tag `v1.5.0` points to,
+When the scope job runs at `v1.5.0`,
+Then the kit check compares `spliceCommit` with that commit, not with the tag object, and passes.
 
 ## Install and upgrade
 Status: implemented
