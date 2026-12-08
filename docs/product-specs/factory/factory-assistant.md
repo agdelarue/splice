@@ -74,7 +74,7 @@ When the Assistant reports the proposed repair,
 Then its instructions require a Lead-delivered contract rather than applying the repair itself.
 
 ## Filing
-Status: approved
+Status: implemented
 
 ### ASSIST-FILE-1: Every contract is filed through SPLICE
 
@@ -146,7 +146,7 @@ When the Assistant closes it,
 Then the instructions tell it to close issue 52 as a duplicate in milestone 2.4 and remove its Project card, after which its `status` reports `Closed, not delivered`.
 
 ## Contracts and approval
-Status: approved
+Status: implemented
 
 ### ASSIST-CONTRACT-1: The Assistant writes every contract
 

@@ -436,6 +436,60 @@ def test_the_assistant_writes_verifies_and_validates_every_contract() -> None:
     )
 
 
+@pytest.mark.spec("ASSIST-FILE-1", "ASSIST-FILE-2", "ASSIST-CONTRACT-3", "ASSIST-CONTRACT-4")
+@pytest.mark.parametrize("path", [ASSISTANT, CARD])
+def test_contract_review_is_filed_generated_plain_chat_without_forms(path: str) -> None:
+    says(
+        (path,),
+        "every Kind",
+        "Not ready",
+        "CLI-generated",
+        "plain chat text",
+        "not an Assistant-authored proposal",
+        "Never present an unfiled contract as a proposal or review card",
+        "question or user-input forms for contract review, approval, requested changes or dispatch go",
+    )
+
+
+@pytest.mark.spec("ASSIST-CONTRACT-5")
+@pytest.mark.parametrize("path", [ASSISTANT, CARD])
+def test_forms_are_only_for_small_multiple_choice_decisions_outside_contract_review(path: str) -> None:
+    says(
+        (path,),
+        "Forms are permitted only for quick, small decisions outside contract review suited to multiple-choice options",
+        "prefer plain chat otherwise",
+        "form concerning an issue must name and link that issue",
+    )
+
+
+@pytest.mark.spec("CONTRACT-REVIEW-2", "CONTRACT-REVIEW-3", "CONTRACT-REVIEW-4", "ASSIST-CONTRACT-2")
+def test_contract_replies_preserve_sources_issue_identity_and_separate_dispatch_go() -> None:
+    says(
+        (CARD,),
+        "Record every approval, requested change, hold, rejection and dispatch go with its native chat source",
+        "same issue",
+        "lifecycle checkpoint or an issue decision comment quoting the reply",
+        "Approval alone never authorizes dispatch",
+        "explicit go for that issue in the current conversation",
+        "use `amend` on the same issue under the existing amendment safeguards",
+        "validate the revised exact body",
+        "present its updated generated card",
+        "Keep its issue number and link",
+        "an earlier reply does not approve a revised contract",
+        "A hold keeps a newly filed proposal in Not ready, without approval or dispatch",
+        "A rejection closes that same issue as not planned with the reason and source",
+        "removes its delivery Project item",
+        "Closed, not delivered, never Completed",
+    )
+    says(
+        (DISPATCH,),
+        "Record every human approval, change request, hold, rejection and dispatch go",
+        "native chat source on the same issue",
+        "Present the generated issue-linked card in plain chat too",
+        "Approval never dispatches",
+    )
+
+
 @pytest.mark.spec("ASSIST-DISPATCH-1")
 def test_the_assistant_creates_one_visible_lead_chat_and_records_it() -> None:
     says(

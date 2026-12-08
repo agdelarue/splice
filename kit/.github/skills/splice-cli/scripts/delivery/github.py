@@ -184,6 +184,7 @@ class Issue:
     # Native sub-issues as (number, state, reason), lower-case like `state` and `reason`: an issue with any is a
     # grouping parent.
     sub_issues: tuple[tuple[int, str, str | None], ...] = ()
+    milestone: str | None = None
 
 
 # The queue lease (K3): a ref on GitHub, so one queue step runs at a time per repository across every machine.
@@ -520,7 +521,7 @@ class GhClient:
         project, status, options = self.settings.lane_field()
         data = self.graphql(
             """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){
-              issue(number:$number){number url title body state stateReason
+              issue(number:$number){number url title body state stateReason milestone{title}
               labels(first:100){nodes{name} pageInfo{hasNextPage}}
               blockedBy(first:100){nodes{number state} pageInfo{hasNextPage}}
               subIssues(first:100){nodes{number state stateReason} pageInfo{hasNextPage}}
@@ -556,6 +557,7 @@ class GhClient:
                 (int(node["number"]), node["state"].lower(), (node.get("stateReason") or "").lower() or None)
                 for node in item["subIssues"]["nodes"]
             ),
+            milestone=item["milestone"]["title"] if item.get("milestone") else None,
         )
 
     def open_issue_bodies(self) -> list[tuple[int, str]]:

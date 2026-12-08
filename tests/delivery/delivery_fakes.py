@@ -238,6 +238,7 @@ class FakeIssue:
     reason: str | None = None
     has_item: bool = True
     sub_issues: tuple[int, ...] = ()
+    milestone: str | None = None
 
 
 @dataclass
@@ -465,6 +466,7 @@ class FakeGitHub:
             item.reason,
             item.has_item,
             tuple((n, self.issues[n].state, self.issues[n].reason) for n in item.sub_issues),
+            item.milestone,
         )
 
     def open_issue_bodies(self) -> list[tuple[int, str]]:

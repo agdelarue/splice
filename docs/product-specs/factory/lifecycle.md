@@ -51,7 +51,7 @@ When either role runs `status`,
 Then the state is `Closed, not delivered`, it is never counted as completion and the only allowed command is `status`.
 
 ## Filing contracts
-Status: approved
+Status: implemented
 
 The engine adds contracts to the configured delivery Project and writes its Status field itself, without relying
 on GitHub Project auto-add workflows. Filing precedes proposal review and is neither approval nor dispatch.
