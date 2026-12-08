@@ -8,6 +8,11 @@ refuse any difference, so a hand edit or a pin moved without its files fails.
 
 from __future__ import annotations
 
+import io
+import json
+import re
+import subprocess
+import tarfile
 from pathlib import Path
 
 from delivery.common import owned
@@ -61,3 +66,79 @@ def differences(root: Path, kit: Path) -> list[str]:
     problems += [f"differs {path}" for path in sorted(set(wanted) & set(present)) if wanted[path] != present[path]]
     problems += [f"stale {path}" for path in sorted(set(present) - set(wanted))]
     return problems
+
+
+def workflow_tag_problems(root: Path, repository: str, version: object) -> list[str]:
+    """Calls of SPLICE's reusable workflows not at the tag v<pinned version>."""
+    pattern = re.compile(rf"(?m)^\s*uses:\s*[\"']?{re.escape(repository)}/\.github/workflows/([\w.-]+)@([\w.-]+)")
+    folder = root / GITHUB / "workflows"
+    calls = [
+        (path.name, reusable, ref)
+        for path in (sorted(folder.glob("*.y*ml")) if folder.is_dir() else [])
+        for reusable, ref in pattern.findall(path.read_text(encoding="utf-8", errors="replace"))
+    ]
+    return [
+        f"tag {name} calls {reusable}@{ref}, not v{version}" for name, reusable, ref in calls if ref != f"v{version}"
+    ]
+
+
+def core_problems(root: Path, kit: Path, commit: str, config: dict[str, object], repository: str) -> list[str]:
+    """How a checkout's SPLICE is not exactly the release its pin names, given that release's kit and commit: its
+    SPLICE-owned files, the pinned commit and every SPLICE workflow call tag."""
+    from delivery.common import COMMIT_KEY, PIN_KEY
+
+    problems = differences(root, kit)
+    if config.get(COMMIT_KEY) != commit:
+        problems.insert(0, f"the pin records commit {config.get(COMMIT_KEY) or 'none'}, but the release is {commit}")
+    return problems + workflow_tag_problems(root, repository, config.get(PIN_KEY))
+
+
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=300, check=False)
+
+
+def _tree_owned_files(root: Path, ref: str) -> dict[str, bytes]:
+    """The SPLICE-owned files a Git tree holds, keyed by repository path."""
+    listing = _git(root, "ls-tree", "-r", "--name-only", ref, "--", *OWNED_FOLDERS)
+    paths = [line for line in listing.stdout.decode().splitlines() if owned(line) and not _ignored(Path(line))]
+    if listing.returncode or not paths:
+        return {}
+    archive = _git(root, "archive", "--format=tar", ref, "--", *paths)
+    files: dict[str, bytes] = {}
+    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as bundle:
+        for member in bundle.getmembers():
+            handle = bundle.extractfile(member) if member.isfile() else None
+            if handle is not None:
+                files[member.name] = handle.read()
+    return files
+
+
+def local_problems(root: Path) -> list[str]:
+    """`lead proof` and `lead queue`'s early form of the CI gate: how this worktree's SPLICE differs from the release
+    its pin names. When the pin equals the default branch's, that branch's SPLICE files (which CI verified) are the
+    reference, read with git; when the branch moves the pin (an upgrade), the pinned release is fetched at its tag
+    and commit. Raises BlockedError when the reference cannot be read."""
+    from delivery import release
+    from delivery.common import COMMIT_KEY, CONFIG_PATH, PIN_KEY, BlockedError
+
+    try:
+        config = json.loads((root / CONFIG_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise BlockedError(f"{CONFIG_PATH} is unreadable: {error}") from error
+    pin, commit, repository = config.get(PIN_KEY), config.get(COMMIT_KEY), release.repository()
+    branch = str(config.get("defaultBranch") or "main")
+    shown = _git(root, "show", f"origin/{branch}:{CONFIG_PATH.as_posix()}")
+    try:
+        default = json.loads(shown.stdout) if shown.returncode == 0 else {}
+    except ValueError:
+        default = {}
+    if isinstance(default, dict) and (default.get(PIN_KEY), default.get(COMMIT_KEY)) == (pin, commit):
+        wanted, present = _tree_owned_files(root, f"origin/{branch}"), owned_files(root)
+        problems = [f"missing {path}" for path in sorted(set(wanted) - set(present))]
+        problems += [f"differs {path}" for path in sorted(set(wanted) & set(present)) if wanted[path] != present[path]]
+        problems += [f"stale {path}" for path in sorted(set(present) - set(wanted))]
+        return problems + workflow_tag_problems(root, repository, pin)
+    if not isinstance(pin, str) or not isinstance(commit, str):
+        return [f"{CONFIG_PATH} pins no SPLICE release (spliceVersion and spliceCommit)"]
+    with release.release_checkout(pin, commit) as (source, sha):
+        return core_problems(root, source / "kit", sha, config, repository)

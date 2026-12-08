@@ -1271,8 +1271,11 @@ class Context:
     # stage of `ci.suites`; `splice.py plan`), whose results must name the exact head and base.
     local_proof: Callable[[list[str], str, str | None, int], list[str]] | None = None
     check_commands: Callable[[list[str], list[Any]], list[str]] | None = None
-    # The host-wide queue lock; None takes the flock under the Git common directory.
+    # The queue serialization; None takes the repository's queue lease on GitHub.
     queue_lock: Callable[[], AbstractContextManager[object]] | None = None
+    # How this worktree's SPLICE differs from the release its pin names; None runs the real comparison
+    # (`delivery.kit.local_problems`).
+    splice_core: Callable[[], list[str]] | None = None
     # The running Lead's own session usage; None reads nothing, as for the Assistant.
     usage: Callable[[], session_usage.SessionUsage] | None = None
     # A new single-use dispatch token; only its digest is recorded.
@@ -1667,22 +1670,28 @@ def _require_not_parent(observed: Observed) -> None:
         )
 
 
+def _busy_issues(ctx: Context, own: int) -> list[int]:
+    """The other issues the factory is working on: Running, Needs input or Merging, or Ready with a dispatch
+    reservation (the `taken` label: a Lead was or is being started)."""
+    busy = {number for lane in (RUNNING, NEEDS_INPUT, MERGING) for number in ctx.gh.lane_issues(lane)}
+    busy |= {n for n in ctx.gh.lane_issues(READY) if ctx.settings.taken_label in ctx.gh.issue(n).labels}
+    return sorted(busy - {own})
+
+
 def _require_upgrade_window(ctx: Context, observed: Observed) -> None:
-    """K2: a SPLICE upgrade runs alone. Its contract dispatches only when no other issue is Running, Needs input or
-    Merging, and while it is active every other dispatch is refused."""
+    """K2: a SPLICE upgrade runs alone. Its contract dispatches (and its Lead starts) only when no other issue is
+    reserved, Running, Needs input or Merging; while an upgrade is reserved or active, no other issue dispatches or
+    starts."""
     label = ctx.settings.upgrade_label
-    active = sorted(
-        {number for lane in (RUNNING, NEEDS_INPUT, MERGING) for number in ctx.gh.lane_issues(lane)}
-        - {observed.issue.number}
-    )
+    busy = _busy_issues(ctx, observed.issue.number)
     if label in observed.issue.labels:
-        if active:
+        if busy:
             raise RefusalError(
                 "upgrade-not-idle",
-                f"A SPLICE upgrade dispatches only when no other issue is Running, Needs input or Merging: {active}",
+                f"A SPLICE upgrade runs only when no other issue is reserved, Running, Needs input or Merging: {busy}",
             )
         return
-    upgrading = [number for number in active if label in ctx.gh.issue(number).labels]
+    upgrading = [number for number in busy if label in ctx.gh.issue(number).labels]
     if upgrading:
         raise RefusalError(
             "upgrade-active", f"SPLICE upgrade #{upgrading[0]} is in progress: dispatch once it is Completed"
@@ -1766,6 +1775,7 @@ def start(ctx: Context, token: str | None) -> dict[str, Any]:
         raise RefusalError("blocked-dependency", f"Open prerequisites: {list(observed.issue.blocked_by)}")
     if not derive(observed, "lead")["consistent"]:
         raise RefusalError("state-unavailable", "The issue is inconsistent; start writes nothing until it is resolved")
+    _require_upgrade_window(ctx, observed)
     _require_model(ctx, observed.contract)
     data = _record(
         ctx,
@@ -1867,6 +1877,30 @@ def _require_budget(ctx: Context, observed: Observed, owner: str) -> None:
         )
 
 
+def _require_splice_core(ctx: Context) -> None:
+    """The early form of CI's hard gate: SPLICE's files and workflow tags equal the release the pin names."""
+    if ctx.splice_core is not None:
+        problems = ctx.splice_core()
+    else:
+        import subprocess
+        from pathlib import Path
+
+        from delivery import kit
+        from delivery.common import BlockedError
+
+        try:
+            problems = kit.local_problems(Path(ctx.repo.toplevel()))
+        except (BlockedError, OSError, subprocess.SubprocessError) as error:
+            raise UnavailableError(f"SPLICE's pinned release is unreadable: {error}") from error
+    if problems:
+        shown = "; ".join(problems[:8]) + (f"; and {len(problems) - 8} more" if len(problems) > 8 else "")
+        raise RefusalError(
+            "splice-core-edited",
+            f"SPLICE's files must equal the release the pin names: {shown}. Restore them (an upgrade writes them only "
+            "with `splice.py upgrade <version> --apply`); a change SPLICE needs is a learning with fix_owner `splice`",
+        )
+
+
 def proof(ctx: Context, results: object) -> dict[str, Any]:
     """Check the results against the contract's Gates table (exact criterion ids and Subject/inputs text) and any
     enforced local-proof commands, then record them as one proof checkpoint for this worktree's own diff."""
@@ -1883,6 +1917,7 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
     commands = results.get("commands", [])
     if problems or not isinstance(commands, list):
         raise RefusalError("invalid-plan", "; ".join(problems) or "commands must be a list of results")
+    _require_splice_core(ctx)
     base, tip, diff = own_diff(ctx)
     problems = _command_problems(ctx, commands, base, tip)
     if problems:
@@ -2106,6 +2141,7 @@ def queue(ctx: Context) -> dict[str, Any]:
             raise RefusalError("approval-missing", "No approval of the current contract revision is recorded")
         if ctx.repo.dirty():
             raise RefusalError("dirty-worktree", "Commit every change before queueing")
+        _require_splice_core(ctx)
         head = ctx.repo.rev_parse("HEAD")
         pr = _queue_pull(ctx, observed, branch)
         proof = current_proof(observed, contract)
@@ -2478,16 +2514,34 @@ def splice_entries(observed: Observed) -> list[tuple[Record, int, dict[str, str]
     ]
 
 
+def splice_repository() -> str:
+    """SPLICE's own repository (owner/name), from the running release's manifest."""
+    from delivery.release import repository
+
+    return repository()
+
+
+def splice_issue_link(source: str) -> bool:
+    """Whether `source` is the link of an issue on SPLICE's repository, where SPLICE-owned learnings are reported."""
+    return re.fullmatch(rf"https://github\.com/{re.escape(splice_repository())}/issues/[1-9][0-9]*", source) is not None
+
+
 def learning_outcome(ctx: Context, entry: int, result: str, source: str | None) -> dict[str, Any]:
-    """Record the human's outcome for a SPLICE-owned learnings entry of this issue: `reported` (the link to what they
-    reported to SPLICE) or `rejected` (their reason), so later digests stop listing it. `entry` counts the issue's
-    SPLICE-owned entries from 1, as the digest lists them. An identical retry returns the earlier record."""
+    """Record the human's outcome for a SPLICE-owned learnings entry of this issue: `reported` (the link to the issue
+    filed on SPLICE's repository) or `rejected` (their reason), so later digests stop listing it. `entry` counts the
+    issue's SPLICE-owned entries from 1, as the digest lists them. An identical retry returns the earlier record."""
     assistant_checkout(ctx)
     observed = observe(ctx.gh, ctx.issue)
     if result not in closure.OUTCOMES:
         raise RefusalError("invalid-learnings", f"The outcome is one of {', '.join(closure.OUTCOMES)}")
     if not (source and source.strip()):
-        raise RefusalError("approval-missing", "Record the report link or the human's reason for rejecting it")
+        raise RefusalError("approval-missing", "Record the SPLICE issue link or the human's reason for rejecting it")
+    if result == "reported" and not splice_issue_link(source.strip()):
+        raise RefusalError(
+            "invalid-learnings",
+            f"A reported entry links the issue filed on SPLICE's repository: https://github.com/{splice_repository()}"
+            "/issues/<number>",
+        )
     owned = splice_entries(observed)
     if not 1 <= entry <= len(owned):
         raise RefusalError("invalid-learnings", f"Issue #{ctx.issue} has {len(owned)} SPLICE-owned learnings entries")

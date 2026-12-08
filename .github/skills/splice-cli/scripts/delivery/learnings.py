@@ -31,6 +31,11 @@ _SPLICE_NAMED = re.compile(
     r"(?i)^\s*splice\s*$|\bsplice\s+(core|plugin|skills?|agent|engine|cli)\b|skills/splice-|\bsplice\.py\b"
     r"|\bsplice-(cli|setup|delivery|factory|github|spec)"
 )
+# A path of a SPLICE-owned file (the pinned release's files in the repository), which no project fix may target.
+_SPLICE_PATH = re.compile(
+    r"\.github/(?:skills/splice-[\w.-]*|agents/splice-[\w.-]*|instructions/splice[\w.-]*|ISSUE_TEMPLATE/splice-[\w.-]*)"
+    r"|\bsplice\.instructions\.md\b|\bsplice-contract\.yml\b|\bsplice-factory-assistant\.agent\.md\b"
+)
 OUTCOMES = ("reported", "rejected")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -52,13 +57,24 @@ def entry_problems(entry: object, index: int) -> list[str]:
 
 
 def owner_problems(entries: list[dict[str, str]]) -> list[str]:
-    """Entries whose `fix_owner` names SPLICE core other than as exactly `splice`; checked when a Lead records them."""
-    return [
-        f"entry {index}: a fix owned by SPLICE core names fix_owner exactly `{SPLICE_OWNER}`, "
-        f"not {entry['fix_owner']!r}"
-        for index, entry in enumerate(entries, 1)
-        if entry["fix_owner"] != SPLICE_OWNER and _SPLICE_NAMED.search(entry["fix_owner"])
-    ]
+    """Entries whose `fix_owner` names SPLICE core other than as exactly `splice`, or whose fix targets a SPLICE-owned
+    file without that owner (SPLICE's files always equal the pinned release, so such a fix is contributed to SPLICE);
+    checked when a Lead records them."""
+    problems = []
+    for index, entry in enumerate(entries, 1):
+        if entry["fix_owner"] == SPLICE_OWNER:
+            continue
+        if _SPLICE_NAMED.search(entry["fix_owner"]):
+            problems.append(
+                f"entry {index}: a fix owned by SPLICE core names fix_owner exactly `{SPLICE_OWNER}`, "
+                f"not {entry['fix_owner']!r}"
+            )
+        elif target := _SPLICE_PATH.search(entry["fix"]):
+            problems.append(
+                f"entry {index}: its fix targets the SPLICE-owned {target[0]}, which always equals the pinned "
+                f"release: name fix_owner exactly `{SPLICE_OWNER}` to contribute it to SPLICE"
+            )
+    return problems
 
 
 def splice_owned(entry: dict[str, str]) -> bool:
