@@ -25,8 +25,8 @@ import pytest
 
 from conftest import SCRIPTS, cli_module
 from delivery import lifecycle, queue_step
-from delivery.github import Freeze, Lease, UnavailableError
-from delivery_fakes import BINDING_KEY, DEFAULT_BRANCH, LOCK_NAME, QUEUE_CONTEXT
+from delivery.github import UPDATE_REFS, ZERO_SHA, Freeze, GhClient, Lease, UnavailableError
+from delivery_fakes import BINDING_KEY, DEFAULT_BRANCH, LOCK_NAME, QUEUE_CONTEXT, SETTINGS
 from delivery_world import (
     APPROVAL,
     ASSISTANT_LINK,
@@ -89,7 +89,11 @@ LEAD_COMMANDS = [
     ("start", "start", ["--token", "t"]),
     ("proof", "proof", ["--results", "{plan}"]),
     ("queue", "queue", []),
-    ("pause", "pause", ["--reason", "r", "--next-actor", ASSISTANT_LINK]),
+    (
+        "pause",
+        "pause",
+        ["--reason", "r", "--next-actor", ASSISTANT_LINK, "--case", "cannot-converge", "--question", "q"],
+    ),
     ("resume", "resume", ["--contract", "sha256:" + "0" * 64]),
     ("complete", "complete", ["--contract", "sha256:" + "0" * 64]),
     ("report", "report", ["--body", "{plan}"]),
@@ -439,6 +443,134 @@ class LeaseRef:
             return self.current.sha
 
 
+class LeaseReadback:
+    """Atomic synthetic ref behind the real client's swap and the queue's acquisition."""
+
+    holder = "me@host:1:unique"
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, mode: str, initial: Lease | None = None) -> None:
+        self.current = initial
+        self.previous: Lease | None = None
+        self.mode = mode
+        self.reads = 0
+        self.after_swap = False
+        self.commits: dict[str, Lease] = {}
+        self.updates: list[dict[str, str]] = []
+        self.client = GhClient(SETTINGS, _node_id="R_synthetic")
+        monkeypatch.setattr(self.client, "lease", self.read)
+        monkeypatch.setattr(self.client, "main_sha", lambda: "main")
+        monkeypatch.setattr(self.client, "commit_tree", lambda _sha: "tree")
+        monkeypatch.setattr(self.client, "api", self.api)
+        monkeypatch.setattr(self.client, "graphql", self.update)
+
+    def api(self, path: str, data: dict[str, Any]) -> dict[str, str]:
+        assert path == f"repos/{SETTINGS.repository}/git/commits"
+        message = json.loads(data["message"])
+        sha = f"{len(self.commits) + 1:040x}"
+        self.commits[sha] = Lease(sha, message["holder"], message["expires"])
+        return {"sha": sha}
+
+    def update(self, query: str, **variables: Any) -> dict[str, Any]:
+        assert query == UPDATE_REFS
+        (update,) = variables["updates"]
+        self.updates.append(update)
+        after = update["afterOid"]
+        if self.mode == "lost" and after != ZERO_SHA:
+            self.current = Lease("f" * 40, self.holder + "-foreign", 10000)
+        assert update["name"] == "refs/splice/queue-lease"
+        if update["beforeOid"] != (self.current.sha if self.current else ZERO_SHA):
+            raise UnavailableError("synthetic CAS loss")
+        self.previous = self.current
+        self.current = self.commits[after] if after != ZERO_SHA else None
+        self.after_swap = after != ZERO_SHA
+        return {}
+
+    def read(self) -> Lease | None:
+        self.reads += 1
+        if self.after_swap:
+            self.after_swap = False
+            if self.mode == "read-error":
+                raise UnavailableError("synthetic readback error")
+            if self.mode == "stale":
+                return self.previous
+        return self.current
+
+
+@pytest.mark.spec("QUEUE-LEASE-1", "QUEUE-LEASE-2", "QUEUE-STEP-1")
+@pytest.mark.parametrize("expired", [False, True], ids=["absent", "expired"])
+def test_stale_readback_then_own_holder_acquires_and_releases(monkeypatch: pytest.MonkeyPatch, expired: bool) -> None:
+    initial = Lease("a" * 40, "dead@host", 0) if expired else None
+    ref = LeaseReadback(monkeypatch, "stale", initial)
+    clock = [1000.0]
+
+    def tick(seconds: float) -> None:
+        clock[0] += seconds
+
+    with queue_step.github_lease(ref.client, ref.holder, now=lambda: clock[0], sleep=tick):
+        assert ref.current is not None and ref.current.holder == ref.holder
+        assert ref.reads == 3  # initial read, stale swap readback, one confirmation
+        assert clock[0] == 1000
+        assert len(ref.updates) == 1
+        assert ref.updates[0]["beforeOid"] == (initial.sha if initial else ZERO_SHA)
+    assert ref.current is None
+    assert [update["afterOid"] for update in ref.updates] == [f"{1:040x}", ZERO_SHA]
+
+
+@pytest.mark.spec("QUEUE-LEASE-1", "QUEUE-LEASE-2")
+@pytest.mark.parametrize("mode", ["lost", "foreign"])
+def test_unconfirmed_or_foreign_holder_is_never_released(monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
+    initial = Lease("a" * 40, LeaseReadback.holder + "-foreign", 10000) if mode == "foreign" else None
+    ref, clock = LeaseReadback(monkeypatch, mode, initial), [1000.0]
+
+    def tick(seconds: float) -> None:
+        clock[0] += seconds
+
+    with pytest.raises(UnavailableError, match="held by me@host:1:unique-foreign"):
+        with queue_step.github_lease(ref.client, ref.holder, now=lambda: clock[0], sleep=tick):
+            pytest.fail("another invocation's holder must not acquire")
+    assert ref.current is not None and ref.current.holder == ref.holder + "-foreign"
+    assert all(update["afterOid"] != ZERO_SHA for update in ref.updates)
+    assert len(ref.updates) == (1 if mode == "lost" else 0)
+    assert clock[0] == 1000 + queue_step.LEASE_WAIT_SECONDS
+    assert ref.reads == (27 if mode == "lost" else 25)
+
+
+@pytest.mark.spec("QUEUE-LEASE-2", "QUEUE-STEP-1")
+def test_error_reading_committed_swap_never_releases_unproven_ownership(monkeypatch: pytest.MonkeyPatch) -> None:
+    ref = LeaseReadback(monkeypatch, "read-error")
+    with pytest.raises(UnavailableError, match="synthetic readback error"):
+        with queue_step.github_lease(ref.client, ref.holder):
+            pytest.fail("unreadable ownership must not enter the step")
+    assert ref.current is not None and ref.current.holder == ref.holder
+    assert len(ref.updates) == 1 and ref.updates[0]["afterOid"] != ZERO_SHA
+
+
+@pytest.mark.spec("QUEUE-LEASE-2", "QUEUE-STEP-1")
+@pytest.mark.parametrize("exit_path", ["early", "body-error", "thread-error"])
+def test_proven_lease_is_released_on_every_exit(monkeypatch: pytest.MonkeyPatch, exit_path: str) -> None:
+    ref = LeaseReadback(monkeypatch, "normal")
+
+    def fail_start(_thread: threading.Thread) -> None:
+        raise RuntimeError("thread start failed")
+
+    if exit_path == "thread-error":
+        monkeypatch.setattr(threading.Thread, "start", fail_start)
+
+    def step() -> None:
+        with queue_step.github_lease(ref.client, ref.holder):
+            if exit_path == "body-error":
+                raise RuntimeError("queue work failed")
+            return
+
+    if exit_path == "early":
+        step()
+    else:
+        with pytest.raises(RuntimeError, match="thread start failed|queue work failed"):
+            step()
+    assert ref.current is None
+    assert len(ref.updates) == 2 and ref.updates[-1]["afterOid"] == ZERO_SHA
+
+
 @pytest.mark.spec("QUEUE-STEP-1")
 def test_the_queue_lease_serializes_contending_steps() -> None:
     ref, spans, threads = LeaseRef(), [], []
@@ -532,7 +664,9 @@ def crash(github):
 
 gh.after_write = [crash]
 with file_lock(sys.argv[2]), gh.stepping():
-    QueueStep(gh, primary_checkout(objects), now=gh.tick).step()
+    repo = primary_checkout(objects)
+    repo.remote_branches = gh.branches
+    QueueStep(gh, repo, now=gh.tick).step()
 save()
 """
 

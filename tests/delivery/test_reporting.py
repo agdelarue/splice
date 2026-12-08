@@ -12,7 +12,7 @@ import pytest
 from conftest import cli_module
 from delivery import lifecycle
 from delivery.github import UnavailableError
-from delivery_world import ANSWER, ASSISTANT_LINK, DECIDE, Lead, World
+from delivery_world import ANSWER, ASSISTANT_LINK, DECIDE, NOTIFICATION, Lead, World, legacy_pause_answered
 
 pytest_plugins = ["delivery_fixtures"]
 
@@ -52,29 +52,42 @@ def test_dispatch_requires_assistant_for_new_reservation(world: World) -> None:
     assert lifecycle.observe(world.gh, issue).reservation is None
 
 
-@pytest.mark.spec("LIFE-PAUSE-3", "LIFE-PAUSE-4", "REC-FLAG-1")
+@pytest.mark.spec("LIFE-PAUSE-3", "LIFE-PAUSE-4", "REC-FLAG-1", "REC-INPUT-1", "CLI-INPUT-2", "LEAD-EDGE-4")
 def test_pause_report_is_visible_to_both_roles_and_idempotent(world: World) -> None:
-    """The checkpoint carries the report text, never a message link; the flag clears."""
+    """The report attests the notification already sent, carries the report text (never a message link), clears the
+    flag, and only then offers the INPUT rename followed by the native form as a future host action."""
     lead = world.lead()
     value = lead.cli("pause", "contract question", ASSISTANT_LINK)
-    assert value["flags"] == ["pause-unreported"]
-    assert value["report_action"]["send_message"]["session"] == ASSISTANT_LINK
-    assert value["report_action"]["send_message"]["message"]["reason"] == "contract question"
+    assert value["flags"] == ["pause-unreported"] and "final_action" not in value
+    action = value["report_action"]
+    assert action["send_message"]["session"] == ASSISTANT_LINK
+    message = action["send_message"]["message"]
+    assert message["reason"] == "contract question" and message["question"] == "contract question"
+    assert message["issue"].endswith(f"/issues/{lead.issue}") and message["lead_chat"] == lead.owner
+    assert action["record"].endswith("report --body <FILE> --notification <SENT_MESSAGE>")
     assert "report" in value["allowed_commands"]
     assert world.assistant("status", lead.issue)["flags"] == ["pause-unreported"]
-    report = lead.cli("report", REPORT)
-    assert report["ok"] and not report["flags"]
-    assert report["final_action"] == {"rename_chat": f"INPUT #{lead.issue} {world.gh.issues[lead.issue].title}"}
-    assert report["state"] == "Needs input"
+    planned = lead.cli("report", "I will notify the Assistant, then open my form.")
+    assert planned["refusal"]["code"] == "invalid-report" and "final_action" not in planned
+    assert lead.cli("status")["flags"] == ["pause-unreported"]
+    report = lead.cli("report", REPORT, NOTIFICATION)
+    assert report["ok"] and not report["flags"] and report["state"] == "Needs input"
+    form = report["final_action"]
+    assert form["rename_chat"] == f"INPUT #{lead.issue} {world.gh.issues[lead.issue].title}"
+    assert form["open_form"]["chat"] == lead.owner and form["open_form"]["question"] == "contract question"
+    assert "not open yet" in form["then"]
     record = world.gh.records(lead.issue)[-1]["report"]
-    assert set(record) == {"event", "flag", "assistant", "content"} and record["content"]["summary"] == REPORT
+    assert set(record) == {"event", "flag", "assistant", "content", "notification"}
+    assert record["content"]["summary"] == REPORT and record["content"]["issue"] == message["issue"]
+    assert record["notification"] == {"source": NOTIFICATION, "lead_chat": lead.owner, "question": "contract question"}
     assert record["content"]["reason"] == "contract question" and record["assistant"] == ASSISTANT_LINK
     count = len(world.gh.records(lead.issue))
-    again = lead.cli("report", REPORT)
+    again = lead.cli("report", REPORT, NOTIFICATION)
     assert again["ok"] and not again["changed"] and again["operation"] == report["operation"]
     assert again["final_action"] == report["final_action"]
     assert len(world.gh.records(lead.issue)) == count
     assert not world.assistant("status", lead.issue)["flags"]
+    assert "final_action" not in world.assistant("status", lead.issue)
 
 
 def test_merging_pause_returns_report_instruction_without_changing_queue_semantics(world: World) -> None:
@@ -86,52 +99,76 @@ def test_merging_pause_returns_report_instruction_without_changing_queue_semanti
     assert value["report_action"]["send_message"]["session"] == ASSISTANT_LINK
 
 
-@pytest.mark.parametrize(
-    "source,cleared",
-    [(ASSISTANT_LINK, True), ("agent-host-session://other", False), ("The human, in the Lead chat", False)],
-)
-@pytest.mark.spec("REC-FLAG-1")
-def test_resume_records_the_quoted_answer_and_only_an_assistant_answer_clears_pause(
-    world: World, source: str, cleared: bool
-) -> None:
-    """The checkpoint carries the quoted answer and its source, never a message link."""
+@pytest.mark.spec("REC-FLAG-1", "REC-INPUT-5", "LIFE-PAUSE-5", "CLI-INPUT-4")
+def test_an_answer_before_the_notification_report_is_refused_and_the_flag_stays(world: World) -> None:
+    """An attempted human answer is no proof of the earlier notification: nothing is written."""
     lead = world.lead()
-    lead.run("pause", "question", ASSISTANT_LINK)
-    value = lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body), {**ANSWER, "source": source})
-    assert value["ok"] and value["state"] == "Running"
-    answer = world.gh.records(lead.issue)[-1]["answer"]
-    assert answer["quote"] == ANSWER["quote"] and answer["source"] == source
-    assert ("pause-unreported" not in value["flags"]) == cleared
+    pause = lead.run("pause", "question", ASSISTANT_LINK)["evidence"][0]
+    revision = lifecycle.revision(world.gh.issues[lead.issue].body)
+    mark = len(world.gh.log)
+    for value in (lead.respond(), lead.run("resume", revision)):
+        assert value["refusal"]["code"] == "invalid-report"
+    assert len(world.gh.log) == mark
+    status = lead.run("status")
+    assert status["flags"] == ["pause-unreported"] and status["facts"]["pause"] == pause
+    assert status["state"] == "Needs input" and status["facts"]["owner"] == lead.identity
 
 
-def test_a_human_pause_does_not_require_assistant_reporting(world: World) -> None:
+@pytest.mark.spec("REC-INPUT-5")
+def test_an_out_of_order_answer_already_written_is_a_discrepancy(world: World) -> None:
+    lead = world.lead()
+    pause = lead.run("pause", "question", ASSISTANT_LINK)["evidence"][0]
+    revision = lifecycle.revision(world.gh.issues[lead.issue].body)
+    answer = lifecycle.new_record(
+        "answer",
+        issue=lead.issue,
+        actor="lead",
+        owner=lead.identity,
+        contract=revision,
+        source="Needs input",
+        target="Needs input",
+        operation=world.new_id(),
+        evidence=[pause],
+        answer={"revision": revision, "source": lead.owner, "quote": "Go.", "event": pause, "amendment": "none"},
+        affected=[],
+    )
+    world.gh.comment(lead.issue, lifecycle.format_record(answer))
+    status = world.assistant("status", lead.issue)
+    assert not status["consistent"] and status["flags"] == ["pause-unreported"]
+    assert any(problem.startswith("answer-out-of-order") for problem in status["discrepancies"])
+    assert status["facts"]["pause"] == pause
+
+
+@pytest.mark.spec("LIFE-PAUSE-1", "CLI-INPUT-1")
+def test_the_next_actor_is_the_originating_assistant_to_notify(world: World) -> None:
     lead = world.lead()
     value = lead.run("pause", "human decision", "human")
-    assert not value["flags"] and value["report_action"] is None
+    assert value["refusal"]["code"] == "reason-missing" and ASSISTANT_LINK in value["refusal"]["reason"]
+    assert lifecycle.observe(world.gh, lead.issue).issue.lane == "Running"
 
 
 def test_the_same_report_text_for_a_later_pause_records_a_new_report(world: World) -> None:
     """An identical retry is one for the same pause; the same text for a later pause reports that pause."""
     lead = world.lead()
     lead.run("pause", "first question", ASSISTANT_LINK)
-    first = lead.run("report", REPORT)
+    first = lead.run("report", REPORT, NOTIFICATION)
     lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body), ANSWER)
     second_pause = lead.run("pause", "second question", ASSISTANT_LINK)
     assert second_pause["flags"] == ["pause-unreported"]
-    second = lead.run("report", REPORT)
+    second = lead.run("report", REPORT, NOTIFICATION)
     assert second["ok"] and second["changed"] and second["operation"] != first["operation"]
     assert second["flags"] == [] and not world.assistant("status", lead.issue)["flags"]
     reports = [record["report"] for record in world.gh.records(lead.issue) if record["kind"] == "report"]
     assert len(reports) == 2 and reports[0]["event"] != reports[1]["event"]
-    retry = lead.run("report", REPORT)
+    retry = lead.run("report", REPORT, NOTIFICATION)
     assert retry["ok"] and not retry["changed"] and retry["operation"] == second["operation"]
 
 
 def test_completion_does_not_silently_clear_a_previous_unreported_pause(world: World) -> None:
+    """Only a legacy pause can stay unreported to completion: a direct-human pause resumes only after its report."""
     lead = world.lead(DECIDE)
-    lead.run("pause", "question", ASSISTANT_LINK)
-    lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body), {**ANSWER, "source": "human"})
     record = lead.decide()
+    legacy_pause_answered(world, lead, "human")
     value = lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)
     assert value["flags"] == ["pause-unreported", "completion-unreported"]
     first = lead.cli("report", REPORT)
@@ -196,7 +233,11 @@ def test_role_cli_wires_reporting_commands(
         ctx = lead.ctx if role == "lead" else world.context(world.assistant_repo, issue, role)
         body = tmp_path / "report.txt"
         body.write_text(REPORT, encoding="utf-8")
-        arguments = ["--body", str(body)] if role == "lead" else ["--source", "Lead chat unavailable"]
+        arguments = (
+            ["--body", str(body), "--notification", NOTIFICATION]
+            if role == "lead"
+            else ["--source", "Lead chat unavailable"]
+        )
     monkeypatch.setattr(module.lifecycle, "cli_context", lambda *_args: ctx)
     assert module.main(["--issue", str(issue), command, *arguments]) == 0
     value = json.loads(capsys.readouterr().out)
@@ -205,7 +246,7 @@ def test_role_cli_wires_reporting_commands(
         assert lifecycle.observe(world.gh, issue).reservation.data["dispatch"]["assistant"] == ASSISTANT_LINK
     elif role == "lead":
         assert value["state"] == "Needs input"
-        assert value["final_action"] == {"rename_chat": f"INPUT #{issue} {world.gh.issues[issue].title}"}
+        assert value["final_action"]["rename_chat"] == f"INPUT #{issue} {world.gh.issues[issue].title}"
     else:
         assert value["final_action"] == {"archive_chat": lead.owner}  # an ack needs no closure learnings
 
@@ -233,32 +274,51 @@ def test_partial_report_write_retries_without_duplicate_checkpoint(
 
     with monkeypatch.context() as patch:
         patch.setattr(world.gh, "comment", fail_readback)
-        failed = lead.run("report", REPORT)
+        failed = lead.run("report", REPORT, NOTIFICATION)
         assert not failed["ok"] and "final_action" not in failed
-    retried = lead.run("report", REPORT)
+    retried = lead.run("report", REPORT, NOTIFICATION)
     assert retried["ok"]
-    assert retried["final_action"] == {"rename_chat": f"INPUT #{lead.issue} {world.gh.issues[lead.issue].title}"}
+    assert retried["final_action"]["rename_chat"] == f"INPUT #{lead.issue} {world.gh.issues[lead.issue].title}"
     assert len([record for record in world.gh.records(lead.issue) if record["kind"] == "report"]) == 1
 
 
-@pytest.mark.parametrize("body", [ANSWER, {"quote": "only a quote"}, "not json"])
-@pytest.mark.spec("LIFE-PAUSE-5")
-def test_lead_cli_reads_the_resume_answer_from_its_file(
+@pytest.mark.parametrize(
+    "body", ["valid", {"quote": "only a quote"}, "not json", "no amendment", "agent source", "bad amendment"]
+)
+@pytest.mark.spec("LIFE-PAUSE-8", "CLI-INPUT-3", "LEAD-EDGE-8", "REC-FORMAT-6")
+def test_lead_cli_records_the_human_answer_from_its_file_without_resuming(
     world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, body: object
 ) -> None:
+    """`answer --answer FILE` records the quoted answer with the waiting Lead chat as source and whether it needs an
+    amendment; the issue stays in Needs input with the same owner."""
     spec = importlib.util.spec_from_file_location("lead_answer_cli", cli_module("lead"))
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     lead = paused(world)
+    assert lead.notify()["ok"]
     monkeypatch.setattr(module.lifecycle, "cli_context", lambda *_args: lead.ctx)
+    valid = {"quote": "Use the own diff.", "source": lead.owner, "amendment": "none"}
+    content = (
+        {
+            "valid": valid,
+            "no amendment": {"quote": "Use the own diff.", "source": lead.owner},
+            "agent source": {**valid, "source": ASSISTANT_LINK},
+            "bad amendment": {**valid, "amendment": "maybe"},
+        }.get(body, body)
+        if isinstance(body, str)
+        else body
+    )
     path = tmp_path / "answer.json"
-    path.write_text(body if isinstance(body, str) else json.dumps(body), encoding="utf-8")
-    revision = lifecycle.revision(world.gh.issues[lead.issue].body)
-    code = module.main(["--issue", str(lead.issue), "resume", "--contract", revision, "--answer", str(path)])
+    path.write_text(content if isinstance(content, str) else json.dumps(content), encoding="utf-8")
+    code = module.main(["--issue", str(lead.issue), "answer", "--answer", str(path)])
     value = json.loads(capsys.readouterr().out)
-    if body == ANSWER:
-        assert code == 0 and value["state"] == "Running" and not value["flags"]
-        assert world.gh.records(lead.issue)[-1]["answer"] == {**ANSWER, "revision": revision}
+    if body == "valid":
+        assert code == 0 and value["state"] == "Needs input" and not value["flags"]
+        record = world.gh.records(lead.issue)[-1]
+        assert (record["from"], record["to"], record["owner"]) == ("Needs input", "Needs input", lead.identity)
+        pause = lifecycle.observe(world.gh, lead.issue).pause
+        assert pause is not None
+        assert record["answer"] == {**valid, "revision": record["contract"], "event": pause.url}
     else:
         assert code == 2 and value["refusal"]["code"] == "answer-missing"

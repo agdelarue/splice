@@ -104,8 +104,10 @@ Your jobs keep running; they move under SPLICE's scope and gate. The Finalize SP
 ## 4. Deliver your first change
 
 1. Ask the Assistant for something small and real. It writes the contract as a GitHub issue.
-2. A research or decision contract: approve it on its review card. Other contracts trace to something you already
-   accepted, and the Assistant approves the contract itself. Then say go.
+2. For every proposal, the Assistant first files a Not ready issue, then shows the CLI-generated summary card with
+   its number and link as plain chat text. Discuss it in chat, never a review form; your replies are recorded with
+   their source on that same issue. Research and decision contracts need your approval; other contracts trace to
+   something you already accepted, and the Assistant approves them itself. Then give explicit dispatch go.
 3. A Delivery Lead opens in its own chat and worktree. It proves every criterion, and its PR goes through the
    single CI lane into `main`.
 4. Follow along on the Project board, or by chat name: `Lead #N` working, `INPUT #N` waiting on a decision,

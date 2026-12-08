@@ -2,8 +2,8 @@
 type: technical-spec
 domain: factory
 summary: "The splice.py command line: its commands, JSON results, exit codes, refusal codes, retries and previews."
-implements: ["LIFE-LANE-2", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PAUSE-2", "LIFE-STATUS-1", "LIFE-STATUS-2", "CI-LANE-8", "INSTALL-START-1", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "INSTALL-SETUP-1", "INSTALL-UPGRADE-2", "LIFE-UPGRADE-1", "LIFE-UPGRADE-2", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6"]
-depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/configuration.md"]
+implements: ["LIFE-LANE-2", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PAUSE-1", "LIFE-PAUSE-2", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-PAUSE-9", "LIFE-STATUS-1", "LIFE-STATUS-2", "BUDGET-PAUSE-7", "CI-LANE-8", "INSTALL-INIT-1", "INSTALL-START-1", "INSTALL-START-4", "INSTALL-START-5", "INSTALL-START-6", "INSTALL-START-7", "INSTALL-START-8", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "INSTALL-SETUP-1", "INSTALL-UPGRADE-2", "LIFE-UPGRADE-1", "LIFE-UPGRADE-2", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6", "LIFE-FILE-3", "CONTRACT-REVIEW-1"]
+depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/configuration.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/contracts.md"]
 ---
 
 # Command line
@@ -16,8 +16,10 @@ repository's one SPLICE, the release the default branch pins ([One SPLICE per re
 
 | Command | Run by | Use |
 |---|---|---|
-| `lead --issue N <command>` | Delivery Lead | `status`, `start`, `proof`, `queue`, `pause`, `report`, `resume`, `complete`, `watch`, `close` |
+| `lead --issue N <command>` | Delivery Lead | `status`, `start`, `proof`, `queue`, `pause`, `report`, `answer`, `resume`, `complete`, `watch`, `close` |
 | `assistant --issue N <command>` | Factory Assistant | `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`, `close-parent`, `learning-outcome` |
+| `assistant file --title TITLE --body FILE` | Factory Assistant | Create a contract in Not ready and output its generated issue-linked review card |
+| `assistant intake --issue N` | Factory Assistant | Recover filing or intake an externally filed contract into Not ready |
 | `status --issue N --role lead\|assistant` | Either role | Read-only lifecycle state and the role's allowed commands |
 | `ci <action>` | Reusable workflows | `scope`, `aggregate`, `full-candidate`, `preview-tag`, `bless-candidate`, `bless`, `full-failure`, `failure-ready`, `kit-check` |
 | `clean [--apply] [--issue N]` | Hook, Factory Assistant | The [Cleanup sweep](cleanup-sweep.md) |
@@ -29,7 +31,7 @@ repository's one SPLICE, the release the default branch pins ([One SPLICE per re
 | `setup [--target DIR] [--apply] [--test-command CMD]` | Lead | Seed the project-owned files from the pinned release's templates |
 | `upgrade VERSION [--target DIR] [--apply]` | Lead | Move the checkout to another SPLICE release: run that release's `install` |
 | `install --commit SHA [--target DIR] [--apply] ...` | `/splice-init`, `upgrade` | Run as a fetched release: write its SPLICE-owned files, pin and workflow tags |
-| `github-setup labels\|project\|ruleset\|alerts [--apply]` | Lead | Labels, the delivery Project, the default-branch ruleset, Dependabot alerts |
+| `github-setup labels\|project\|ruleset\|alerts [--apply]` | Lead; Factory Assistant for an approved missing-Board repair | Labels, the delivery Project and its Status board, the default-branch ruleset, Dependabot alerts |
 
 ## Entry point
 Status: implemented
@@ -141,6 +143,137 @@ Given an issue in Merging whose PR holds the CI slot,
 When its Lead runs `pause --reason TEXT --next-actor LINK`,
 Then the result has state `Merging` and `pending` `release-then-pause`, and exit code 0.
 
+## Human input operations
+Status: implemented
+
+The pause, notification and answer payloads are defined in
+[Delivery records](delivery-records.md#human-intervention-ordering). Native messaging and question forms remain host
+actions performed by the Lead; the CLI records evidence and orders obligations, never fabricates UI state.
+
+### CLI-INPUT-1: Pause declares a case, not a completed notification
+
+WHEN `pause` accepts a direct-human case, the CLI SHALL record the required Assistant notification and return that notification as the next host action, without reporting the native form as already opened.
+
+#### Scenario: pause succeeds
+
+Given a Running Lead needing a boundary expansion,
+When it pauses with the case, reason, question summary and recorded Lead and Assistant chats,
+Then the result identifies the notification obligation and does not claim that a message was sent or a form is blocking.
+
+#### Scenario: ordinary clarification submitted
+
+Given a Lead asking a question another agent can answer from existing authority,
+When it submits that as a pause case,
+Then the CLI refuses with `reason-missing`, leaving Running and the contract unchanged.
+
+### CLI-INPUT-2: Verified report permits the next form action
+
+WHEN `report` verifies evidence of the completed Assistant notification for an observed Needs input pause, the CLI SHALL offer the INPUT rename followed by opening the native form in the recorded Lead chat.
+
+#### Scenario: notification recorded
+
+Given Needs input and a valid sent-message reference,
+When `report` records that notification,
+Then the result offers the native form as a future host action only after the rename, not a completed action.
+
+#### Scenario: queue release not observed
+
+Given a pending pause request whose observed lane is Merging,
+When reporting guidance is returned,
+Then it does not offer a blocking form until Needs input and the notification report are verified.
+
+### CLI-INPUT-3: Record an answer separately from resume
+
+WHEN the same Lead runs `answer --answer FILE` with a valid quoted human answer in Needs input after the verified prior notification report, or an authorized delegated Budget extension in Running, the CLI SHALL write the corresponding answer record without a lane transition.
+
+#### Scenario: human answer ready for amendment
+
+Given Needs input with the human response available from the Lead's native form,
+When `answer --answer FILE` records the quote, Lead chat source and pause event,
+Then the issue stays Needs input and its reportable answer is available to the Assistant before amendment.
+
+#### Scenario: extension within existing delegation
+
+Given a Running Lead with an authorized extension within an existing scoped budget delegation,
+When it records that extension answer,
+Then the issue stays Running without a human form or changed contract revision.
+
+### CLI-INPUT-4: Resume verifies the response and revision
+
+WHEN the same Lead resumes a human pause, the CLI SHALL require the verified prior notification report and a resolving answer referencing the previously recorded human response and, when that response states `amendment: required`, an approved amendment on the current revision whose source cites it.
+
+#### Scenario: intent changed without amendment
+
+Given a recorded human answer changing intent, stating `amendment: required`, but no approved amendment,
+When the Lead attempts resume,
+Then it refuses with `revision-mismatch`, preserving Needs input and the same owner.
+
+#### Scenario: cited agent clarification is no human response
+
+Given only an agent's cited clarification rather than a human response to the pause,
+When the Lead attempts resume,
+Then it refuses with `answer-missing`.
+
+#### Scenario: answer or resume skips notification
+
+Given a paused Lead without a verified notification report for that pause,
+When it submits `answer` or `resume`,
+Then it refuses with `invalid-report`, preserving Needs input, ownership, the unresolved pause and reporting flag without writing an answer.
+
+## Filing review-card output
+Status: implemented
+
+The filing command owns the generated card; the Assistant presents its summary as plain chat text under
+[Contracts and kinds](../../product-specs/factory/contracts.md#contract-proposal-review), not as a separate review UI.
+
+### CLI-CARD-1: Successful filing includes the generated card
+
+WHEN filing verifies the issue's exact body and Not ready Project lane, its single JSON result SHALL include `review_card`, a Markdown string generated by the CLI for that issue and validated revision.
+
+#### Scenario: generated filing output
+
+Given a valid body of any Kind and an explicit title,
+When `assistant file --title TITLE --body FILE` succeeds,
+Then the exit code is 0 and its JSON result contains a readable `review_card` for the created issue, ready to show as plain chat text.
+
+### CLI-CARD-2: Card content identifies the reviewed contract
+
+The generated review card SHALL summarize the validated contract in one-screen form with rows for Issue (number, link, title and assigned milestone if any), Goal, Kind, Decided, In scope, Out of scope, Acceptance criteria, References and Tier and Budget, adding nothing beyond the contract except the configured tier model and the Budget's basis.
+
+#### Scenario: linked summary
+
+Given a filed contract with a validated exact body,
+When its card is generated,
+Then the Issue row names and links that issue and the remaining rows summarize that revision in contract order, including each criterion and its judge without inventing scope or decisions.
+
+#### Scenario: changed proposal identity
+
+Given the human requested changes to a filed proposal,
+When its revised validated contract is summarized again,
+Then the updated card retains the same issue number and link and describes the new revision rather than a detached draft or a second issue.
+
+### CLI-CARD-3: Failed filing cannot emit a successful card
+
+IF filing cannot verify creation, the exact body or the Not ready Project lane, THEN its result SHALL omit `review_card` and report the refusal or partial failure using the existing lifecycle error contract.
+
+#### Scenario: validation refusal
+
+Given an invalid contract body,
+When filing validates it,
+Then it refuses before issue creation with no `review_card`.
+
+#### Scenario: partial Project failure
+
+Given creation returned an issue number and URL but a subsequent Project write or verification fails,
+When filing reports its partial result,
+Then it exits 3 with `changed` true, the known issue identity and intake recovery guidance, without `review_card` or a claim that review can proceed.
+
+#### Scenario: creation unavailable
+
+Given issue creation fails without a verified issue identity,
+When filing reports the failure,
+Then it reports the unavailability explicitly without a card or a fabricated number or URL.
+
 ## Retries
 Status: implemented
 
@@ -237,7 +370,7 @@ A lifecycle refusal carries one of these codes:
 | `wrong-context` | Wrong checkout, worktree, branch binding or start token; `start` outside a fresh linked worktree |
 | `version-skew` | The checkout's SPLICE is older than the default branch's pin: pull it and start a new chat |
 | `untrusted-author` | `gh` is authenticated as a login outside `delivery.trustedAuthors`, so the command writes no record |
-| `model-mismatch` | With execution profiles: the session model or effort differs from the Tier's, is unreadable, or the Tier has no model |
+| `model-mismatch` | With execution profiles: the session model differs from the Tier's, is unreadable, or the Tier has no model; reasoning effort never refuses |
 | `owner-conflict` | Another owner, reservation, binding or approval exists |
 | `state-unavailable` | A read or write failed or is ambiguous; nothing is assumed |
 | `revision-mismatch` | The exact contract digest differs from the acknowledged or named revision |
@@ -259,8 +392,8 @@ A lifecycle refusal carries one of these codes:
 | `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue |
 | `proof-missing` | No current passing proof for every criterion or required local command |
 | `proof-stale` | Proof predates the revision, the own diff changed, or a human sign-off predates its latest review pause |
-| `reason-missing` | `pause` without a reason and next actor |
-| `answer-missing` | `resume` without a readable answer `{quote, source}` |
+| `reason-missing` | `pause` without a reason, next actor or one of the five direct-human cases |
+| `answer-missing` | `answer` or `resume` without the required quoted answer, source or prior human response |
 | `not-evidence-only` | `complete` on a contract that merges a PR |
 | `unresolved-wait` | An unsettled pause blocks the command |
 | `queue-active` | A queue entry, slot or PR run is still active |
@@ -352,3 +485,56 @@ comment.
 Given two issues closed as completed without the collected label,
 When `splice.py learnings --dry-run` runs,
 Then it prints state `dry-run` with the rendered digest body, and no issue changes.
+
+## Installation setup previews
+Status: implemented
+
+### CLI-SETUP-1: Preview before configuration exists
+
+WHEN `/splice-init` previews label and Project setup before installation, the fetched release's `github-setup` commands SHALL accept the proposed installation configuration without requiring `.splice/config.json` to exist.
+
+#### Scenario: fresh checkout
+
+Given a Git repository without `.splice/config.json`,
+When `/splice-init` invokes the fetched release's GitHub setup previews,
+Then those steps describe the proposed labels and Project changes without a missing-configuration error or writing configuration.
+
+### CLI-SETUP-2: Project discovery without a number
+
+WHEN `github-setup project` runs without a number or a recorded Project and finds exactly one Project linked to the repository, it SHALL select that Project as its default adoption proposal.
+
+#### Scenario: one linked candidate
+
+Given exactly one linked Project and no recorded Project,
+When `github-setup project` previews without `--number`,
+Then it identifies that Project as the adoption proposal rather than proposing a new Project.
+
+### CLI-SETUP-3: Board creation uses the Status field as columns
+
+WHEN the approved Project setup creates a missing Status board, it SHALL use the GitHub Project views REST API with `name: "Board"`, `layout: "board"` and `vertical_group_by` containing that Project's numeric Status field ID.
+
+#### Scenario: board columns set explicitly
+
+Given a Project with a Status field and no board view using it as columns,
+When `github-setup project --apply` creates the previewed view,
+Then the saved view has board layout and its vertical grouping field is that Project's Status field.
+
+### CLI-SETUP-4: Label metadata read for preview
+
+WHEN `github-setup labels` builds its preview, it SHALL compare existing labels' colors and descriptions with the desired metadata rather than treating every existing name as an update.
+
+#### Scenario: matching label
+
+Given an existing process label whose color and description match,
+When the label preview is produced,
+Then its action is `unchanged`.
+
+### CLI-SETUP-5: Read both alerts settings for preview
+
+WHEN `github-setup alerts` builds its preview, it SHALL read the current alerts and automated security fix settings before deciding whether either needs a change.
+
+#### Scenario: desired settings already present
+
+Given alerts enabled and automated security fixes disabled,
+When the alerts preview is produced,
+Then it reports `unchanged` for each setting rather than unconditional enable and disable actions.

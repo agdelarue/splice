@@ -1,0 +1,818 @@
+{
+  "cases": [
+    {
+      "acquired_at_s": 0.0,
+      "action_changed": true,
+      "action_including_readback_s": 24.0,
+      "action_ok": true,
+      "before_action_s": 0.0,
+      "command": "approve",
+      "events": [
+        {
+          "event": "acquisition-start",
+          "s": 0.0
+        },
+        {
+          "event": "CAS-install",
+          "s": 0.0
+        },
+        {
+          "event": "acquired",
+          "s": 0.0
+        },
+        {
+          "event": "queue-work-start",
+          "s": 0.0
+        },
+        {
+          "event": "queue-work-end",
+          "s": 0.0
+        },
+        {
+          "event": "CAS-delete",
+          "s": 0.0
+        },
+        {
+          "event": "released",
+          "s": 0.0
+        },
+        {
+          "event": "action-start",
+          "s": 0.0
+        },
+        {
+          "event": "record-written",
+          "s": 11.0
+        },
+        {
+          "event": "record-readback",
+          "s": 24.0
+        },
+        {
+          "event": "action-end",
+          "s": 24.0
+        }
+      ],
+      "initial": "absent",
+      "injected_queue_error": false,
+      "injected_queue_work_s": 0,
+      "lease_holder_after": null,
+      "mode": "success",
+      "queue_ok": true,
+      "queue_refusal": null,
+      "read_seconds_per_REST_read": 0,
+      "release_attempts": 1,
+      "synthetic_API_calls_including_final_snapshot": 11
+    },
+    {
+      "acquired_at_s": 0.0,
+      "action_changed": true,
+      "action_including_readback_s": 24.0,
+      "action_ok": true,
+      "before_action_s": 0.0,
+      "command": "approve",
+      "events": [
+        {
+          "event": "acquisition-start",
+          "s": 0.0
+        },
+        {
+          "event": "CAS-install",
+          "s": 0.0
+        },
+        {
+          "event": "acquired",
+          "s": 0.0
+        },
+        {
+          "event": "queue-work-start",
+          "s": 0.0
+        },
+        {
+          "event": "queue-work-end",
+          "s": 0.0
+        },
+        {
+          "event": "CAS-delete",
+          "s": 0.0
+        },
+        {
+          "event": "released",
+          "s": 0.0
+        },
+        {
+          "event": "action-start",
+          "s": 0.0
+        },
+        {
+          "event": "record-written",
+          "s": 11.0
+        },
+        {
+          "event": "record-readback",
+          "s": 24.0
+        },
+        {
+          "event": "action-end",
+          "s": 24.0
+        }
+      ],
+      "initial": "expired",
+      "injected_queue_error": false,
+      "injected_queue_work_s": 0,
+      "lease_holder_after": null,
+      "mode": "success",
+      "queue_ok": true,
+      "queue_refusal": null,
+      "read_seconds_per_REST_read": 0,
+      "release_attempts": 1,
+      "synthetic_API_calls_including_final_snapshot": 12
+    },
+    {
+      "acquired_at_s": null,
+      "action_changed": true,
+      "action_including_readback_s": 24.0,
+      "action_ok": true,
+      "before_action_s": 120.0,
+      "command": "approve",
+      "events": [
+        {
+          "event": "acquisition-start",
+          "s": 0.0
+        },
+        {
+          "event": "action-start",
+          "s": 120.0
+        },
+        {
+          "event": "record-written",
+          "s": 131.0
+        },
+        {
+          "event": "record-readback",
+          "s": 144.0
+        },
+        {
+          "event": "action-end",
+          "s": 144.0
+        }
+      ],
+      "initial": "held",
+      "injected_queue_error": false,
+      "injected_queue_work_s": 0,
+      "lease_holder_after": "other@synthetic:1:foreign",
+      "mode": "success",
+      "queue_ok": false,
+      "queue_refusal": {
+        "code": "state-unavailable",
+        "reason": "the queue lease is held by other@synthetic:1:foreign; the next command retries the queue step",
+        "retryable": true
+      },
+      "read_seconds_per_REST_read": 0,
+      "release_attempts": 0,
+      "synthetic_API_calls_including_final_snapshot": 52
+    },
+    {
+      "acquired_at_s": null,
+      "action_changed": true,
+      "action_including_readback_s": 24.0,
+      "action_ok": true,
+      "before_action_s": 120.0,
+      "command": "approve",
+      "events": [
+        {
+          "event": "acquisition-start",
+          "s": 0.0
+        },
+        {
+          "event": "action-start",
+          "s": 120.0
+        },
+        {
+          "event": "record-written",
+          "s": 131.0
+        },
+        {
+          "event": "record-readback",
+          "s": 144.0
+        },
+        {
+          "event": "action-end",
+          "s": 144.0
+        }
+      ],
+      "initial": "expired",
+      "injected_queue_error": false,
+      "injected_queue_work_s": 0,
+      "lease_holder_after": "other@synthetic:1:foreign",
+      "mode": "lost",
+      "queue_ok": false,
+      "queue_refusal": {
+        "code": "state-unavailable",
+        "reason": "the queue lease is held by other@synthetic:1:foreign; the next command retries the queue step",
+        "retryable": true
+      },
+      "read_seconds_per_REST_read": 0,
+      "release_attempts": 0,
+      "synthetic_API_calls_including_final_snapshot": 61
+    },
+    {
+      "acquired_at_s": null,
+      "action_changed": true,
+      "action_including_readback_s": 24.0,
+      "action_ok": true,
+      "before_action_s": 120.0,
+      "command": "approve",
+      "events": [
+        {
+          "event": "acquisition-start",
+          "s": 0.0
+        },
+        {
+          "event": "CAS-install",
+          "s": 0.0
+        },
+        {
+          "event": "stale-readback",
+          "s": 0.0
+        },
+        {
+          "event": "action-start",
+          "s": 120.0
+        },
+        {
+          "event": "record-written",
+          "s": 131.0
+        },
+        {
+          "event": "record-readback",
+          "s": 144.0
+        },
+        {
+          "event": "action-end",
+          "s": 144.0
+        },
+        {
+          "event": "CAS-install",
+          "s": 900.0
+        },
+        {
+          "event": "CAS-delete",
+          "s": 900.0
+        }
+      ],
+      "initial": "absent",
+      "injected_queue_error": false,
+      "injected_queue_work_s": 0,
+      "lease_holder_after": "self@synthetic:2:unique",
+      "mode": "stale",
+      "queue_ok": false,
+      "queue_refusal": {
+        "code": "state-unavailable",
+        "reason": "the queue lease is held by self@synthetic:2:unique; the next command retries the queue step",
+        "retryable": true
+      },
+      "read_seconds_per_REST_read": 0,
+      "release_attempts": 0,
+      "subsequent_command_blocked_before_expiry": true,
+      "synthetic_API_calls_including_final_snapshot": 59,
+      "takeover_at_s": 900.0
+    },
+    {
+      "acquired_at_s": null,
+      "action_changed": true,
+      "action_including_readback_s": 24.0,
+      "action_ok": true,
+      "before_action_s": 120.0,
+      "command": "approve",
+      "events": [
+        {
+          "event": "acquisition-start",
+          "s": 0.0
+        },
+        {
+          "event": "CAS-install",
+          "s": 0.0
+        },
+        {
+          "event": "stale-readback",
+          "s": 0.0
+        },
+        {
+          "event": "action-start",
+          "s": 120.0
+        },
+        {
+          "event": "record-written",
+          "s": 131.0
+        },
+        {
+          "event": "record-readback",
+          "s": 144.0
+        },
+        {
+          "event": "action-end",
+          "s": 144.0
+        },
+        {
+          "event": "CAS-install",
+          "s": 900.0
+        },
+        {
+          "event": "CAS-delete",
+          "s": 900.0
+        }
+      ],
+      "initial": "expired",
+      "injected_queue_error": false,
+      "injected_queue_work_s": 0,
+      "lease_holder_after": "self@synthetic:2:unique",
+      "mode": "stale",
+      "queue_ok": false,
+      "queue_refusal": {
+        "code": "state-unavailable",
+        "reason": "the queue lease is held by self@synthetic:2:unique; the next command retries the queue step",
+        "retryable": true
+      },
+      "read_seconds_per_REST_read": 0,
+      "release_attempts": 0,
+      "subsequent_command_blocked_before_expiry": true,
+      "synthetic_API_calls_including_final_snapshot": 61,
+      "takeover_at_s": 900.0
+    },
+    {
+      "acquired_at_s": 0.0,
+      "action_changed": true,
+      "action_including_readback_s": 24.0,
+      "action_ok": true,
+      "before_action_s": 0.0,
+      "command": "approve",
+      "events": [
+        {
+          "event": "acquisition-start",
+          "s": 0.0
+        },
+        {
+          "event": "CAS-install",
+          "s": 0.0
+        },
+        {
+          "event": "acquired",
+          "s": 0.0
+        },
+        {
+          "event": "queue-work-start",
+          "s": 0.0
+        },
+        {
+          "event": "queue-work-end",
+          "s": 0.0
+        },
+        {
+          "event": "CAS-delete",
+          "s": 0.0
+        },
+        {
+          "event": "released",
+          "s": 0.0
+        },
+        {
+          "event": "action-start",
+          "s": 0.0
+        },
+        {
+          "event": "record-written",
+          "s": 11.0
+        },
+        {
+          "event": "record-readback",
+          "s": 24.0
+        },
+        {
+          "event": "action-end",
+          "s": 24.0
+        }
+      ],
+      "initial": "expired",
+      "injected_queue_error": false,
+      "injected_queue_work_s": 0,
+      "lease_holder_after": null,
+      "mode": "response-error",
+      "queue_ok": true,
+      "queue_refusal": null,
+      "read_seconds_per_REST_read": 0,
+      "release_attempts": 1,
+      "synthetic_API_calls_including_final_snapshot": 12
+    },
+    {
+      "acquired_at_s": null,
+      "action_changed": true,
+      "action_including_readback_s": 24.0,
+      "action_ok": true,
+      "before_action_s": 0.0,
+      "command": "approve",
+      "events": [
+        {
+          "event": "acquisition-start",
+          "s": 0.0
+        },
+        {
+          "event": "CAS-install",
+          "s": 0.0
+        },
+        {
+          "event": "action-start",
+          "s": 0.0
+        },
+        {
+          "event": "record-written",
+          "s": 11.0
+        },
+        {
+          "event": "record-readback",
+          "s": 24.0
+        },
+        {
+          "event": "action-end",
+          "s": 24.0
+        }
+      ],
+      "initial": "absent",
+      "injected_queue_error": false,
+      "injected_queue_work_s": 0,
+      "lease_holder_after": "self@synthetic:2:unique",
+      "mode": "read-error",
+      "queue_ok": false,
+      "queue_refusal": {
+        "code": "state-unavailable",
+        "reason": "synthetic readback unavailable",
+        "retryable": true
+      },
+      "read_seconds_per_REST_read": 0,
+      "release_attempts": 0,
+      "synthetic_API_calls_including_final_snapshot": 9
+    },
+    {
+      "acquired_at_s": null,
+      "action_changed": true,
+      "action_including_readback_s": 24.0,
+      "action_ok": true,
+      "before_action_s": 128.0,
+      "command": "approve",
+      "events": [
+        {
+          "event": "acquisition-start",
+          "s": 0.0
+        },
+        {
+          "event": "action-start",
+          "s": 128.0
+        },
+        {
+          "event": "record-written",
+          "s": 139.0
+        },
+        {
+          "event": "record-readback",
+          "s": 152.0
+        },
+        {
+          "event": "action-end",
+          "s": 152.0
+        }
+      ],
+      "initial": "held",
+      "injected_queue_error": false,
+      "injected_queue_work_s": 0,
+      "lease_holder_after": "other@synthetic:1:foreign",
+      "mode": "success",
+      "queue_ok": false,
+      "queue_refusal": {
+        "code": "state-unavailable",
+        "reason": "the queue lease is held by other@synthetic:1:foreign; the next command retries the queue step",
+        "retryable": true
+      },
+      "read_seconds_per_REST_read": 7,
+      "release_attempts": 0,
+      "synthetic_API_calls_including_final_snapshot": 16
+    },
+    {
+      "acquired_at_s": 0.0,
+      "action_changed": true,
+      "action_including_readback_s": 24.0,
+      "action_ok": true,
+      "before_action_s": 7.0,
+      "command": "approve",
+      "events": [
+        {
+          "event": "acquisition-start",
+          "s": 0.0
+        },
+        {
+          "event": "CAS-install",
+          "s": 0.0
+        },
+        {
+          "event": "acquired",
+          "s": 0.0
+        },
+        {
+          "event": "queue-work-start",
+          "s": 0.0
+        },
+        {
+          "event": "queue-work-end",
+          "s": 7.0
+        },
+        {
+          "event": "CAS-delete",
+          "s": 7.0
+        },
+        {
+          "event": "released",
+          "s": 7.0
+        },
+        {
+          "event": "action-start",
+          "s": 7.0
+        },
+        {
+          "event": "record-written",
+          "s": 18.0
+        },
+        {
+          "event": "record-readback",
+          "s": 31.0
+        },
+        {
+          "event": "action-end",
+          "s": 31.0
+        }
+      ],
+      "initial": "absent",
+      "injected_queue_error": false,
+      "injected_queue_work_s": 7,
+      "lease_holder_after": null,
+      "mode": "success",
+      "queue_ok": true,
+      "queue_refusal": null,
+      "read_seconds_per_REST_read": 0,
+      "release_attempts": 1,
+      "synthetic_API_calls_including_final_snapshot": 11
+    },
+    {
+      "acquired_at_s": 0.0,
+      "action_changed": true,
+      "action_including_readback_s": 24.0,
+      "action_ok": true,
+      "before_action_s": 7.0,
+      "command": "approve",
+      "events": [
+        {
+          "event": "acquisition-start",
+          "s": 0.0
+        },
+        {
+          "event": "CAS-install",
+          "s": 0.0
+        },
+        {
+          "event": "acquired",
+          "s": 0.0
+        },
+        {
+          "event": "queue-work-start",
+          "s": 0.0
+        },
+        {
+          "event": "CAS-delete",
+          "s": 7.0
+        },
+        {
+          "event": "action-start",
+          "s": 7.0
+        },
+        {
+          "event": "record-written",
+          "s": 18.0
+        },
+        {
+          "event": "record-readback",
+          "s": 31.0
+        },
+        {
+          "event": "action-end",
+          "s": 31.0
+        }
+      ],
+      "initial": "absent",
+      "injected_queue_error": true,
+      "injected_queue_work_s": 7,
+      "lease_holder_after": null,
+      "mode": "success",
+      "queue_ok": false,
+      "queue_refusal": {
+        "code": "state-unavailable",
+        "reason": "synthetic queue API unavailable",
+        "retryable": true
+      },
+      "read_seconds_per_REST_read": 0,
+      "release_attempts": 1,
+      "synthetic_API_calls_including_final_snapshot": 11
+    },
+    {
+      "acquired_at_s": null,
+      "action_changed": true,
+      "action_including_readback_s": 24.0,
+      "action_ok": true,
+      "before_action_s": 120.0,
+      "command": "amend",
+      "events": [
+        {
+          "event": "acquisition-start",
+          "s": 0.0
+        },
+        {
+          "event": "action-start",
+          "s": 120.0
+        },
+        {
+          "event": "record-written",
+          "s": 131.0
+        },
+        {
+          "event": "record-readback",
+          "s": 144.0
+        },
+        {
+          "event": "action-end",
+          "s": 144.0
+        }
+      ],
+      "initial": "held",
+      "injected_queue_error": false,
+      "injected_queue_work_s": 0,
+      "lease_holder_after": "other@synthetic:1:foreign",
+      "mode": "success",
+      "queue_ok": false,
+      "queue_refusal": {
+        "code": "state-unavailable",
+        "reason": "the queue lease is held by other@synthetic:1:foreign; the next command retries the queue step",
+        "retryable": true
+      },
+      "read_seconds_per_REST_read": 0,
+      "release_attempts": 0,
+      "synthetic_API_calls_including_final_snapshot": 52
+    },
+    {
+      "acquired_at_s": null,
+      "action_changed": true,
+      "action_including_readback_s": 24.0,
+      "action_ok": true,
+      "before_action_s": 120.0,
+      "command": "reserve",
+      "events": [
+        {
+          "event": "acquisition-start",
+          "s": 0.0
+        },
+        {
+          "event": "action-start",
+          "s": 120.0
+        },
+        {
+          "event": "record-written",
+          "s": 131.0
+        },
+        {
+          "event": "record-readback",
+          "s": 144.0
+        },
+        {
+          "event": "action-end",
+          "s": 144.0
+        }
+      ],
+      "initial": "held",
+      "injected_queue_error": false,
+      "injected_queue_work_s": 0,
+      "lease_holder_after": "other@synthetic:1:foreign",
+      "mode": "success",
+      "queue_ok": false,
+      "queue_refusal": {
+        "code": "state-unavailable",
+        "reason": "the queue lease is held by other@synthetic:1:foreign; the next command retries the queue step",
+        "retryable": true
+      },
+      "read_seconds_per_REST_read": 0,
+      "release_attempts": 0,
+      "synthetic_API_calls_including_final_snapshot": 52
+    },
+    {
+      "acquired_at_s": null,
+      "action_changed": true,
+      "action_including_readback_s": 24.0,
+      "action_ok": true,
+      "before_action_s": 120.0,
+      "command": "register",
+      "events": [
+        {
+          "event": "acquisition-start",
+          "s": 0.0
+        },
+        {
+          "event": "action-start",
+          "s": 120.0
+        },
+        {
+          "event": "record-written",
+          "s": 131.0
+        },
+        {
+          "event": "record-readback",
+          "s": 144.0
+        },
+        {
+          "event": "action-end",
+          "s": 144.0
+        }
+      ],
+      "initial": "held",
+      "injected_queue_error": false,
+      "injected_queue_work_s": 0,
+      "lease_holder_after": "other@synthetic:1:foreign",
+      "mode": "success",
+      "queue_ok": false,
+      "queue_refusal": {
+        "code": "state-unavailable",
+        "reason": "the queue lease is held by other@synthetic:1:foreign; the next command retries the queue step",
+        "retryable": true
+      },
+      "read_seconds_per_REST_read": 0,
+      "release_attempts": 0,
+      "synthetic_API_calls_including_final_snapshot": 52
+    },
+    {
+      "acquired_at_s": null,
+      "action_changed": true,
+      "action_including_readback_s": 24.0,
+      "action_ok": true,
+      "before_action_s": 120.0,
+      "command": "lead-pause",
+      "events": [
+        {
+          "event": "acquisition-start",
+          "s": 0.0
+        },
+        {
+          "event": "action-start",
+          "s": 120.0
+        },
+        {
+          "event": "record-written",
+          "s": 131.0
+        },
+        {
+          "event": "record-readback",
+          "s": 144.0
+        },
+        {
+          "event": "action-end",
+          "s": 144.0
+        }
+      ],
+      "initial": "held",
+      "injected_queue_error": false,
+      "injected_queue_work_s": 0,
+      "lease_holder_after": "other@synthetic:1:foreign",
+      "mode": "success",
+      "queue_ok": false,
+      "queue_refusal": {
+        "code": "state-unavailable",
+        "reason": "the queue lease is held by other@synthetic:1:foreign; the next command retries the queue step",
+        "retryable": true
+      },
+      "read_seconds_per_REST_read": 0,
+      "release_attempts": 0,
+      "synthetic_API_calls_including_final_snapshot": 52
+    }
+  ],
+  "engine": "installed",
+  "failed": 0,
+  "fingerprints": {
+    "github.py": "b93c97277dad7587f99bc4504f030b96ba2442d104efec69f9665840dd8c24bc",
+    "queue_step.py": "79ccb4b0dccb5646b3aa57b6d66e50286340c4143802e6c6f1ab5670c2b2e45b"
+  },
+  "passed": 16,
+  "python": "3.14.10",
+  "revision": "a133ea1b4c68de60afa6b7c136e7951c4438344d",
+  "samples": "one execution per case; 15 lifecycle cases plus one transport case",
+  "schema": 1,
+  "time_basis": "deterministic virtual seconds; not production latency",
+  "transport_case": {
+    "calls": 2,
+    "case": "rate-limit",
+    "diagnostic": "stderr, not silent",
+    "synthetic_wait_s": 17
+  }
+}

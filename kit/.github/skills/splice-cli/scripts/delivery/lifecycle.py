@@ -112,8 +112,20 @@ USAGE_PROJECT_FIELDS = (
     ("Resource coverage", "coverage"),
 )
 BUDGET_FIELDS = ("spent", "budget", "completion_pct", "remaining_credits")
-# A budget extension approved in answer to a budget pause: the new limit in AI credits and who approved it.
-BUDGET_AUTHORITIES = frozenset({"human", "delegated-assistant"})
+# The five direct-human cases a pause into Needs input names; an agent clarification is none of them.
+INTERVENTION_CASES = (
+    "intent-change",
+    "boundary-expansion",
+    "cannot-converge",
+    "budget-beyond-delegation",
+    "human-signoff",
+)
+# A delegated Budget extension recorded while Running: only an existing scoped human delegation authorizes it.
+BUDGET_AUTHORITIES = frozenset({"delegated-assistant"})
+# A legacy answer's budget extension, written before human Budget changes went through amendments.
+LEGACY_BUDGET_AUTHORITIES = frozenset({"human", "delegated-assistant"})
+# Whether a recorded human response changes the contract: `required` makes resume wait for an approved amendment.
+AMENDMENT_NEEDS = ("required", "none")
 # `assistant`: the Factory Assistant approves an afk-spec, afk-deliver or afk-fix contract itself, citing what the
 # human already accepted (a decision record, approved requirements, a reproduced symptom) as the source.
 # `full-failure-reporter`: the failure reporter approving only the full CI failure contract it filed.
@@ -137,8 +149,8 @@ ROLE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
     "lead": {
         NOT_READY: ("status",),
         READY: ("status", "start"),
-        RUNNING: ("status", "proof", "queue", "pause", "complete"),
-        NEEDS_INPUT: ("status", "resume"),
+        RUNNING: ("status", "proof", "queue", "pause", "answer", "complete"),
+        NEEDS_INPUT: ("status", "answer", "resume"),
         MERGING: ("status", "pause", "watch"),
         COMPLETED: ("status",),
     },
@@ -164,6 +176,7 @@ COMMAND_ROLE = {
     "start": "lead",
     "queue": "lead",
     "pause": "lead",
+    "answer": "lead",
     "resume": "lead",
     "complete": "lead",
     "approve": "assistant",
@@ -270,6 +283,20 @@ def _require(condition: object) -> None:
         raise ValueError("required record field is missing or invalid")
 
 
+def _check_legacy_answer(answer: dict[str, Any]) -> None:
+    """An answer written before direct-human intervention records: quote and source together or both null (an
+    amendment alone), and a budget extension of human or delegated authority."""
+    _require(set(answer) - {"budget"} == {"revision", "source", "quote"})
+    if "budget" in answer:
+        extension = answer["budget"]
+        _require(isinstance(extension, dict) and set(extension) == {"limit", "authority", "delegation"})
+        _require(isinstance(extension["limit"], int) and not isinstance(extension["limit"], bool))
+        _require(extension["limit"] > 0 and extension["authority"] in LEGACY_BUDGET_AUTHORITIES)
+        _require(_strings(extension["delegation"], nullable=extension["authority"] != "delegated-assistant"))
+    _require(_strings(answer["source"], nullable=True) and _strings(answer["quote"], nullable=True))
+    _require((answer["source"] is None) == (answer["quote"] is None))
+
+
 def _check_extension(data: dict[str, Any]) -> None:
     kind = data["kind"]
     if "classification" in data:
@@ -307,6 +334,18 @@ def _check_extension(data: dict[str, Any]) -> None:
         _require(isinstance(proof, dict) and set(proof) == {"base", "tip", "diff"})
     elif kind == "pause":
         _require(_strings(data["reason"]) and _strings(data["next_actor"]))
+        # A legacy pause (written before direct-human intervention records) carries no `intervention`.
+        if "intervention" in data:
+            intervention = data["intervention"]
+            _require(
+                isinstance(intervention, dict)
+                and set(intervention) == {"case", "lead_chat", "question", "notification_required"}
+            )
+            _require(intervention["case"] in INTERVENTION_CASES and intervention["notification_required"] is True)
+            _require(isinstance(intervention["lead_chat"], str) and chat_target(intervention["lead_chat"]) is not None)
+            _require(_strings(intervention["question"]))
+            _require(("review" in data) == (intervention["case"] == "human-signoff"))
+            _require(("budget" in data) == (intervention["case"] == "budget-beyond-delegation"))
         if "review" in data:
             review = data["review"]
             _require(isinstance(review, dict) and set(review) == {"criterion", "login"})
@@ -326,16 +365,24 @@ def _check_extension(data: dict[str, Any]) -> None:
     elif kind == "answer":
         answer = data["answer"]
         _require(isinstance(answer, dict) and REVISION.fullmatch(str(answer.get("revision"))))
-        _require(set(answer) - {"budget"} == {"revision", "source", "quote"})
-        if "budget" in answer:
-            extension = answer["budget"]
+        if "event" not in answer:
+            _check_legacy_answer(answer)
+            return
+        _require(set(answer) - {"budget", "response", "amendment"} == {"revision", "source", "quote", "event"})
+        _require(_strings(answer["source"]) and _strings(answer["quote"]) and _strings(answer["event"]))
+        lanes = (data["from"], data["to"])
+        # A human response (Needs input kept), a resume resolving it, or a delegated extension (Running kept).
+        if lanes == (NEEDS_INPUT, NEEDS_INPUT):
+            _require(answer.get("amendment") in AMENDMENT_NEEDS and "response" not in answer and "budget" not in answer)
+        elif lanes == (NEEDS_INPUT, RUNNING):
+            _require(_strings(answer.get("response")) and "amendment" not in answer and "budget" not in answer)
+        else:
+            _require(lanes == (RUNNING, RUNNING) and "response" not in answer and "amendment" not in answer)
+            extension = answer.get("budget")
             _require(isinstance(extension, dict) and set(extension) == {"limit", "authority", "delegation"})
             _require(isinstance(extension["limit"], int) and not isinstance(extension["limit"], bool))
             _require(extension["limit"] > 0 and extension["authority"] in BUDGET_AUTHORITIES)
-            _require(_strings(extension["delegation"], nullable=extension["authority"] != "delegated-assistant"))
-        # The quoted answer and its source are recorded together, or neither for an amendment alone.
-        _require(_strings(answer["source"], nullable=True) and _strings(answer["quote"], nullable=True))
-        _require((answer["source"] is None) == (answer["quote"] is None))
+            _require(_strings(extension["delegation"]))
     elif kind == "report":
         _require(data.get("usage_recorded", True) is True)
         report = data["report"]
@@ -343,9 +390,15 @@ def _check_extension(data: dict[str, Any]) -> None:
         _require(report.get("flag") in REPORT_FLAGS)
         # Pause and completion reports carry their content, never a message link.
         content = report.get("content")
-        _require(set(report) == {"event", "flag", "assistant", "content"})
+        _require(set(report) - {"notification"} == {"event", "flag", "assistant", "content"})
         _require(isinstance(report["assistant"], str) and chat_target(report["assistant"]) is not None)
         _require(isinstance(content, dict) and _strings(content.get("summary")))
+        # A pause report without `notification` is legacy; a new one attests the already-sent notification.
+        if "notification" in report:
+            notification = report["notification"]
+            _require(report["flag"] == "pause-unreported" and isinstance(notification, dict))
+            _require(set(notification) == {"source", "lead_chat", "question"})
+            _require(all(_strings(value) for value in notification.values()) and _strings(content.get("issue")))
     elif kind == "learnings":
         record = data["learnings"]
         _require(data["actor"] == "lead" and data["from"] == data["to"] == COMPLETED and isinstance(record, dict))
@@ -671,7 +724,14 @@ class Observed:
         if start is None:
             return None
         latest = next(
-            (r for r in reversed(self.since(start)) if r.kind == "answer" and r.data["owner"] == start.data["owner"]),
+            (
+                r
+                for r in reversed(self.since(start))
+                if r.kind == "answer"
+                and r.data["owner"] == start.data["owner"]
+                and r.source == NEEDS_INPUT
+                and r.target == RUNNING
+            ),
             start,
         )
         if latest.kind == "acknowledgement":
@@ -696,9 +756,20 @@ class Observed:
 
     @property
     def pause(self) -> Record | None:
-        """The unresolved pause: the latest pause with no later answer or shelving."""
-        latest = self.latest("pause", "answer", "shelve")
-        return latest if latest is not None and latest.kind == "pause" else None
+        """The unresolved pause: the latest pause not resolved by a resume answer for it or a shelving."""
+        current: Record | None = None
+        for record in self.records:
+            if record.kind == "pause":
+                current = record
+            elif current is not None and resolves(self.records, record, current):
+                current = None
+        return current
+
+    def notification(self, pause: Record) -> Record | None:
+        return notification_report(self.records, pause)
+
+    def response(self, pause: Record) -> Record | None:
+        return human_response(self.records, pause)
 
     @property
     def pause_request(self) -> Record | None:
@@ -751,18 +822,120 @@ def assistant_for(records: list[Record], event: Record | None = None) -> str | N
     return None if reservation is None else str(reservation.data["dispatch"]["assistant"])
 
 
+def legacy(record: Record) -> bool:
+    """A pause, answer or pause report written before direct-human intervention records: well-formed, settled by
+    the earlier rules, never written again."""
+    if record.kind == "pause":
+        return "intervention" not in record.data
+    if record.kind == "answer":
+        return "event" not in record.data["answer"]
+    if record.kind == "report":
+        report = record.data["report"]
+        return report["flag"] == "pause-unreported" and "notification" not in report
+    return False
+
+
+def notification_report(records: list[Record], pause: Record) -> Record | None:
+    """The pause's owner's report attesting the already-sent notification to the dispatch Assistant, with the
+    pause's Lead chat and question."""
+    if legacy(pause):
+        return None
+    intervention = pause.data["intervention"]
+    assistant = assistant_for(records, pause)
+    return next(
+        (
+            record
+            for record in records
+            if record.id > pause.id
+            and record.kind == "report"
+            and not legacy(record)
+            and record.data["owner"] == pause.data["owner"]
+            and record.data["report"]["event"] == pause.url
+            and record.data["report"]["flag"] == "pause-unreported"
+            and record.data["report"]["assistant"] == assistant
+            and record.data["report"]["notification"]["lead_chat"] == intervention["lead_chat"]
+            and record.data["report"]["notification"]["question"] == intervention["question"]
+        ),
+        None,
+    )
+
+
+def human_response(records: list[Record], pause: Record) -> Record | None:
+    """The latest human response to the pause, recorded Needs input to Needs input by its owner after the verified
+    notification report; an answer before that report is out of order and never counts."""
+    report = notification_report(records, pause)
+    if report is None:
+        return None
+    responses = [
+        record
+        for record in records
+        if record.id > report.id
+        and record.kind == "answer"
+        and not legacy(record)
+        and record.source == record.target == NEEDS_INPUT
+        and record.data["owner"] == pause.data["owner"]
+        and record.data["answer"]["event"] == pause.url
+    ]
+    return responses[-1] if responses else None
+
+
+def resolves(records: list[Record], record: Record, pause: Record) -> bool:
+    """A shelving resolves any pause. A legacy pause is resolved by any later answer; a pause since is resolved only
+    by its owner's resume answer, for that pause, after its verified notification report."""
+    if record.id <= pause.id:
+        return False
+    if record.kind == "shelve":
+        return True
+    if record.kind != "answer":
+        return False
+    if legacy(pause):
+        return True
+    report = notification_report(records, pause)
+    return (
+        not legacy(record)
+        and record.source == NEEDS_INPUT
+        and record.target == RUNNING
+        and record.data["answer"]["event"] == pause.url
+        and record.data["owner"] == pause.data["owner"]
+        and report is not None
+        and report.id < record.id
+    )
+
+
+def out_of_order_answers(records: list[Record]) -> list[Record]:
+    """Human responses and resume answers recorded without an earlier verified notification report for their pause:
+    never valid answers, reported as discrepancies."""
+    pauses = {record.url: record for record in records if record.kind == "pause"}
+    wrong = []
+    for record in records:
+        if record.kind != "answer" or legacy(record) or record.source != NEEDS_INPUT:
+            continue
+        pause = pauses.get(record.data["answer"]["event"])
+        report = notification_report(records, pause) if pause is not None else None
+        if report is None or report.id > record.id:
+            wrong.append(record)
+    return wrong
+
+
 def unreported_events(records: list[Record]) -> list[tuple[str, Record]]:
-    """Every pause naming the dispatch Assistant and every acceptance not yet settled, oldest first, with its flag.
-    A report of that event by its owner settles it; an Assistant ack settles a completion; an answer whose source is
-    that Assistant chat settles a pause. Flags never expire."""
+    """Every direct-human pause and every acceptance not yet settled, oldest first, with its flag. A pause is settled
+    only by its owner's report verifying the completed notification to the dispatch Assistant; an acceptance by its
+    completion report or an Assistant ack. A legacy pause is flagged only when it named the dispatch Assistant, and
+    settled by its owner's report or an answer whose source is that chat. Flags never expire."""
     pending = []
     for event in records:
         assistant = assistant_for(records, event)
         if event.kind == "acceptance":
             flag = "completion-unreported"
-        elif event.kind == "pause" and assistant is not None and event.data["next_actor"] == assistant:
+        elif event.kind == "pause" and (
+            not legacy(event) or (assistant is not None and event.data["next_actor"] == assistant)
+        ):
             flag = "pause-unreported"
         else:
+            continue
+        if flag == "pause-unreported" and not legacy(event):
+            if notification_report(records, event) is None:
+                pending.append((flag, event))
             continue
         settled = any(
             (
@@ -981,6 +1154,8 @@ def incomplete(observed: Observed) -> tuple[str, Record] | None:
 
 
 def _command(record: Record) -> str:
+    if record.kind == "answer" and record.source == record.target:
+        return "answer"  # a human response or a delegated extension, recorded without a lane change
     return COMMAND_KIND.get(record.kind) or ("complete" if record.data["actor"] == "lead" else "merge")
 
 
@@ -988,6 +1163,15 @@ def derive(observed: Observed, role: str) -> dict[str, Any]:
     """`status`: declared lane, consistency of observed side effects, phase and the role's allowed commands."""
     issue, pr = observed.issue, observed.pr
     lane = issue.lane
+    can_intake = (
+        role == "assistant"
+        and issue.state == "open"
+        and lane is None
+        and observed.contract is not None
+        and not observed.records
+        and not observed.malformed
+        and not observed.pulls
+    )
     undelivered = issue.state == "closed" and issue.reason in UNDELIVERED_REASONS
     if undelivered and not issue.has_item:
         return {
@@ -1003,7 +1187,8 @@ def derive(observed: Observed, role: str) -> dict[str, Any]:
         closure = str(issue.reason).replace("_", " ")
         problems.append(f"undelivered-card: closed as {closure} but on the board; remove it from the Project")
     elif lane not in LANES:
-        problems.append(f"lane-unavailable: {lane!r}")
+        fix = f"; run assistant intake --issue {issue.number}" if can_intake else ""
+        problems.append(f"lane-unavailable: {lane!r}{fix}")
     if len(observed.pulls) > 1:
         problems.append("ambiguous-pr: several open default-branch PRs close this issue")
     if observed.owner_conflict:
@@ -1037,6 +1222,10 @@ def derive(observed: Observed, role: str) -> dict[str, Any]:
         problems.append("approval-missing: Ready needs an approval of the current contract")
     if lane == NEEDS_INPUT and observed.pause is None:
         problems.append("pause-missing: Needs input needs an unresolved pause checkpoint")
+    problems += [
+        f"answer-out-of-order: {record.url} has no earlier verified notification report for its pause"
+        for record in out_of_order_answers(observed.records)
+    ]
     if lane == RUNNING and observed.pause_request is not None:
         problems.append("pause-pending: the workflow applies the recorded pause after release")
     if lane == COMPLETED and observed.latest("acceptance") is None and not children_accepted(issue):
@@ -1051,6 +1240,8 @@ def derive(observed: Observed, role: str) -> dict[str, Any]:
         allowed = list(ROLE_COMMANDS[role][lane])
     else:
         allowed = ["status"] + ([pending[0]] if pending and COMMAND_ROLE.get(pending[0]) == role else [])
+    if can_intake:
+        allowed = ["status", "validate", "intake"]
     if (
         role == "assistant"
         and lane == READY
@@ -1161,6 +1352,36 @@ def report_content(observed: Observed, event: Record) -> dict[str, Any]:
         "merge_commit": integration.rsplit("/", 1)[-1] if integration else None,
         "criteria": event.data.get("criteria", []),
         **({"budget": event.data["budget"]} if "budget" in event.data else {}),
+        **(
+            {
+                "case": event.data["intervention"]["case"],
+                "question": event.data["intervention"]["question"],
+                "lead_chat": event.data["intervention"]["lead_chat"],
+            }
+            if "intervention" in event.data
+            else {}
+        ),
+    }
+
+
+def form_action(observed: Observed) -> dict[str, Any] | None:
+    """The next host action of a Lead waiting in Needs input once its Assistant notification is verified and no human
+    response is recorded yet: the INPUT rename, then its own native question form. Never claimed as done."""
+    pause = observed.pause
+    if observed.issue.lane != NEEDS_INPUT or pause is None or legacy(pause):
+        return None
+    if observed.notification(pause) is None or observed.response(pause) is not None:
+        return None
+    intervention = pause.data["intervention"]
+    return {
+        "rename_chat": f"INPUT #{observed.issue.number} {observed.issue.title}",
+        "open_form": {
+            "chat": intervention["lead_chat"],
+            "case": intervention["case"],
+            "question": intervention["question"],
+            "record": f"splice.py lead --issue {observed.issue.number} answer --answer <FILE>",
+        },
+        "then": "Rename, then open this native question form in your own chat; it is not open yet",
     }
 
 
@@ -1179,13 +1400,15 @@ def reporting(observed: Observed, role: str) -> dict[str, Any]:
         flag, event = pending[0]
         assistant = observed.assistant_for(event)
         record = close_command(observed.issue.number) if flag == "completion-unreported" else None
+        notify = "" if legacy(event) else " --notification <SENT_MESSAGE>"
         action = {
             "send_message": {"session": assistant, "message": report_content(observed, event)},
-            "record": record or f"splice.py lead --issue {observed.issue.number} report --body <FILE>",
+            "record": record or f"splice.py lead --issue {observed.issue.number} report --body <FILE>{notify}",
         }
         if assistant is None:
             action["unavailable"] = "Dispatch has no Assistant destination; notify the Assistant for ack --source"
     archive = archive_action(observed) if role == "assistant" else None
+    form = form_action(observed) if role == "lead" else None
     acceptance = observed.latest("acceptance")
     closing: dict[str, Any] = {}
     if (
@@ -1216,6 +1439,7 @@ def reporting(observed: Observed, role: str) -> dict[str, Any]:
         "report_action": action,
         **closing,
         **({"final_action": archive} if archive else {}),
+        **({"final_action": form} if form else {}),
     }
 
 
@@ -1453,9 +1677,8 @@ def finish(ctx: Context, command: str, operation: str | None, changed: bool, **e
     observed = observe(ctx.gh, ctx.issue)
     derived = derive(observed, ctx.role)
     actions = reporting(observed, ctx.role)
-    if ctx.role == "lead" and derived["state"] != COMPLETED and command in ("start", "report", "resume"):
-        prefix = "INPUT" if command == "report" else "Lead"
-        actions["final_action"] = {"rename_chat": f"{prefix} #{ctx.issue} {observed.issue.title}"}
+    if ctx.role == "lead" and derived["state"] != COMPLETED and command in ("start", "resume"):
+        actions["final_action"] = {"rename_chat": f"Lead #{ctx.issue} {observed.issue.title}"}
     return result(
         command,
         ctx.issue,
@@ -1871,9 +2094,15 @@ def _require_budget(ctx: Context, observed: Observed, owner: str) -> None:
     """Once cumulative spend reaches the effective Budget, the next checkpoint is the budget pause."""
     state = budget_state(ctx, observed, owner)
     if state is not None and state["spent"] is not None and state["spent"] >= state["budget"]:
-        command = f"splice.py lead --issue {ctx.issue} pause --budget --completion PCT --remaining-credits N"
+        command = (
+            f"splice.py lead --issue {ctx.issue} pause --budget --completion PCT --remaining-credits N "
+            "--case budget-beyond-delegation"
+        )
         raise RefusalError(
-            "budget-reached", f"Spent {state['spent']} of {state['budget']} AI credits: pause first with {command}"
+            "budget-reached",
+            f"Spent {state['spent']} of {state['budget']} AI credits: when an existing scoped budget delegation "
+            "covers the extension, ask the Assistant and record it while Running with answer --answer FILE; "
+            f"otherwise pause for the human with {command}",
         )
 
 
@@ -2076,7 +2305,8 @@ def human_review(
             "criterion_text": gate.inputs,
             "review": {"commit": commit, "pr": pr, "evidence": gate.evidence},
             "next": f"splice.py lead --issue {ctx.issue} pause --review {gate.criterion} --reason 'Human review of "
-            f"{gate.criterion} by @{handle}' --next-actor {assistant}",
+            f"{gate.criterion} by @{handle}' --next-actor {assistant} --case human-signoff --question 'Does @{handle} "
+            f"sign off {gate.criterion} on this candidate?'",
         }
         for gate, handle in pending
     ] or None
@@ -2271,13 +2501,46 @@ def pause(
     next_actor: str | None,
     budget: dict[str, Any] | None = None,
     review: str | None = None,
+    case: str | None = None,
+    question: str | None = None,
 ) -> dict[str, Any]:
-    """Running: checkpoint then Needs input. Merging: a durable request the workflow applies after release. `review`
-    names the `human: @login` criterion this pause waits for; only a later comment by @login can pass it."""
+    """A direct-human wait. Running: checkpoint then Needs input. Merging: a durable request the workflow applies
+    after release. The pause names one of the five direct-human cases, the question summary and the recorded Lead
+    chat; it requires the Assistant notification as the next host action and never attests it. `review` names the
+    `human: @login` criterion a `human-signoff` pause waits for; only a later comment by @login can pass it."""
     observed, owner, _branch = lead_observe(ctx)
-    if not (reason and reason.strip() and next_actor and next_actor.strip()):
-        raise RefusalError("reason-missing", "pause needs a reason and the accountable next actor")
-    spend = {"budget": _budget_pause(ctx, observed, owner, budget)} if budget is not None else {}
+    if not (_strings(reason) and _strings(next_actor) and case in INTERVENTION_CASES and _strings(question)):
+        raise RefusalError(
+            "reason-missing",
+            "pause needs a reason, the originating Assistant as next actor, the question summary and one of the "
+            f"direct-human cases ({', '.join(INTERVENTION_CASES)}); ask a question another agent can answer from "
+            "existing authority as a clarification while Running",
+        )
+    if (case == "human-signoff") != (review is not None) or (case == "budget-beyond-delegation") != (
+        budget is not None
+    ):
+        raise RefusalError(
+            "reason-missing",
+            "A human-signoff pause names its criterion with --review and a budget-beyond-delegation pause carries "
+            "--budget; neither goes with another case",
+        )
+    assistant = observed.assistant_for()
+    if assistant is None or not _same_chat(next_actor, assistant):
+        raise RefusalError("reason-missing", f"The next actor is the originating Assistant to notify: {assistant}")
+    lead_chat = observed.lead_chat
+    if lead_chat is None:
+        raise RefusalError("reason-missing", "Dispatch recorded no Lead chat to hold the native form (dispatch --lead)")
+    assert reason is not None and next_actor is not None and question is not None
+    spend: dict[str, Any] = {
+        "intervention": {
+            "case": case,
+            "lead_chat": lead_chat,
+            "question": question.strip(),
+            "notification_required": True,
+        }
+    }
+    if budget is not None:
+        spend["budget"] = _budget_pause(ctx, observed, owner, budget)
     if review is not None:
         gates = {
             gate.criterion: handle
@@ -2329,71 +2592,219 @@ def pause(
     return _transition(ctx, "pause", observed, fresh, lambda _r: [lane_step(ctx.gh, ctx.issue, NEEDS_INPUT)])
 
 
+ANSWER_SHAPE = (
+    'The answer file is {"quote": "<the human answer, quoted>", "source": "<the waiting Lead chat>", "amendment": '
+    '"required" | "none"} (and "evidence": [<links>]); in Running, a delegated extension is {"quote", "source", '
+    '"event": "<the Budget request>", "budget": {...}}'
+)
+EXTENSION_SHAPE = (
+    'A delegated Budget extension is {"limit": <AI credits above spend>, "authority": "delegated-assistant", '
+    '"delegation": "<the existing scoped human delegation link>"}'
+)
+
+
 def answer_body(value: object) -> dict[str, Any]:
-    """The `resume --answer FILE` body: {"quote": "<the answer, quoted>", "source": "<who answered, where>"}, and for
-    an approved budget extension answering a budget pause, "budget": {"limit": <new limit in AI credits>,
-    "authority": "human" | "delegated-assistant", "delegation": "<the human's scoped delegation link>" | null}."""
-    shape = 'The answer file must be {"quote": "<answer text>", "source": "<source>"} (and an optional "budget")'
+    """An `answer --answer FILE` (or `resume --answer FILE`) body: the quoted human answer and its source, with
+    `amendment` (`required` when the answer changes the contract, otherwise `none`) and optional `evidence` links;
+    or, recorded while Running, a delegated Budget extension with the request as `event`."""
     if not (
         isinstance(value, dict)
-        and set(value) - {"budget"} == {"quote", "source"}
+        and {"quote", "source"} <= set(value) <= {"quote", "source", "amendment", "event", "evidence", "budget"}
         and _strings(value["quote"])
         and _strings(value["source"])
     ):
-        raise RefusalError("answer-missing", shape)
+        raise RefusalError("answer-missing", ANSWER_SHAPE)
     body: dict[str, Any] = {"quote": str(value["quote"]).strip(), "source": str(value["source"]).strip()}
+    if "amendment" in value:
+        if value["amendment"] not in AMENDMENT_NEEDS:
+            raise RefusalError("answer-missing", 'amendment is "required" (the answer changes the contract) or "none"')
+        body["amendment"] = value["amendment"]
+    if "event" in value:
+        if not _strings(value["event"]):
+            raise RefusalError("answer-missing", ANSWER_SHAPE)
+        body["event"] = str(value["event"]).strip()
+    if "evidence" in value:
+        if not (isinstance(value["evidence"], list) and all(_strings(item) for item in value["evidence"])):
+            raise RefusalError("answer-missing", "evidence is a list of links")
+        body["evidence"] = [str(item).strip() for item in value["evidence"]]
     if "budget" in value:
         extension = value["budget"]
-        valid = (
+        if not (
             isinstance(extension, dict)
-            and set(extension) <= {"limit", "authority", "delegation"}
-            and isinstance(extension.get("limit"), int)
-            and not isinstance(extension.get("limit"), bool)
+            and set(extension) == {"limit", "authority", "delegation"}
+            and isinstance(extension["limit"], int)
+            and not isinstance(extension["limit"], bool)
             and extension["limit"] > 0
-            and extension.get("authority") in BUDGET_AUTHORITIES
-        )
-        delegation = extension.get("delegation") if isinstance(extension, dict) else None
-        if not valid or (extension["authority"] == "delegated-assistant") != bool(_strings(delegation)):
-            raise RefusalError(
-                "invalid-budget",
-                'A budget extension is {"limit": <AI credits>, "authority": "human" | "delegated-assistant", '
-                '"delegation": "<scoped delegation link, for delegated-assistant>"}',
-            )
-        body["budget"] = {"limit": extension["limit"], "authority": extension["authority"], "delegation": delegation}
+            and extension["authority"] in BUDGET_AUTHORITIES
+            and _strings(extension["delegation"])
+        ):
+            raise RefusalError("invalid-budget", EXTENSION_SHAPE)
+        body["budget"] = dict(extension)
     return body
 
 
-def resume(ctx: Context, contract: str | None, answer: dict[str, Any] | None) -> dict[str, Any]:
-    """Needs input to Running, recording the answer's quoted text and source (never a message link), or an approved
-    amendment. A budget pause resumes on an amended Budget or an approved budget extension in the answer, which sets
-    the effective Budget for this contract revision. The result restores the Lead chat name `Lead #<issue> <title>`."""
+def _signoff_comment(ctx: Context, pause: Record, evidence: list[str]) -> bool:
+    """The evidence cites the named account's own issue comment, newer than its review pause."""
+    login = pause.data["review"]["login"]
+    return any(
+        comment.url in evidence and comment.author == login and comment.id > pause.id
+        for comment in ctx.gh.comments(ctx.issue)
+    )
+
+
+def answer(ctx: Context, body: dict[str, Any]) -> dict[str, Any]:
+    """Record an answer without a lane change. In Needs input: the human's quoted response from the waiting Lead's
+    own native form, after the verified notification report, stating whether it requires an amendment; the pause
+    stays unresolved for the Assistant's amendment and the same Lead's resume. In Running: a Budget extension an
+    existing scoped delegation authorizes, which sets the effective Budget without any pause or human form."""
+    observed, owner, _branch = lead_observe(ctx)
+    lane = observed.issue.lane
+    if lane == RUNNING:
+        return _delegated_extension(ctx, observed, owner, body)
+    _require_lane(observed, NEEDS_INPUT, RUNNING, command="answer")
+    pause = observed.pause
+    if pause is None or legacy(pause):
+        raise RefusalError("illegal-transition", "No direct-human pause awaits a human answer")
+    if observed.notification(pause) is None:
+        raise RefusalError(
+            "invalid-report",
+            "Notify the Assistant and record it with report --notification before the form and its answer",
+        )
+    if "budget" in body:
+        raise RefusalError(
+            "invalid-budget", "A Budget beyond existing delegation changes through an amendment from this answer"
+        )
+    if "event" in body or body.get("amendment") is None:
+        raise RefusalError("answer-missing", ANSWER_SHAPE)
+    intervention = pause.data["intervention"]
+    if not _same_chat(body["source"], intervention["lead_chat"]):
+        raise RefusalError(
+            "answer-missing",
+            f"The source is the waiting Lead chat where the human answered: {intervention['lead_chat']}",
+        )
+    evidence = body.get("evidence", [])
+    if intervention["case"] == "human-signoff" and not _signoff_comment(ctx, pause, evidence):
+        login = pause.data["review"]["login"]
+        raise RefusalError("answer-missing", f"Cite @{login}'s own issue comment, newer than the pause, in evidence")
+    fields = {
+        "revision": observed.revision,
+        "source": body["source"],
+        "quote": body["quote"],
+        "event": pause.url,
+        "amendment": body["amendment"],
+    }
+    previous = observed.response(pause)
+    if (
+        previous is not None
+        and previous.data["answer"] == fields
+        and previous.data["evidence"] == [pause.url, *evidence]
+    ):
+        return finish(ctx, "answer", previous.operation, False, evidence=[previous.url])
+    data = _record(
+        ctx,
+        observed,
+        "answer",
+        owner,
+        NEEDS_INPUT,
+        NEEDS_INPUT,
+        evidence=[pause.url, *evidence],
+        answer=fields,
+        affected=[],
+    )
+    holder: list[Record] = []
+    changed = run_steps([record_step(ctx.gh, ctx.issue, data, holder)])
+    return finish(ctx, "answer", data["operation"], changed, evidence=[holder[0].url])
+
+
+def _delegated_extension(ctx: Context, observed: Observed, owner: str, body: dict[str, Any]) -> dict[str, Any]:
+    extension = body.get("budget")
+    if extension is None or "event" not in body or "amendment" in body:
+        raise RefusalError(
+            "invalid-budget", f"In Running, answer records only a delegated Budget extension. {EXTENSION_SHAPE}"
+        )
+    state = budget_state(ctx, observed, owner)
+    if state is None or state["spent"] is None:
+        raise RefusalError("budget-unavailable", "No declared Budget or readable session credits for an extension")
+    if extension["limit"] <= state["spent"]:
+        raise RefusalError("invalid-budget", f"The new limit must exceed the {state['spent']} AI credits spent")
+    fields = {
+        "revision": observed.revision,
+        "source": body["source"],
+        "quote": body["quote"],
+        "event": body["event"],
+        "budget": extension,
+    }
+    previous = budget_extension(observed)
+    if previous is not None and previous.data["answer"] == fields:
+        return finish(ctx, "answer", previous.operation, False, evidence=[previous.url])
+    data = _record(
+        ctx,
+        observed,
+        "answer",
+        owner,
+        RUNNING,
+        RUNNING,
+        evidence=[body["event"], extension["delegation"]],
+        answer=fields,
+        affected=[],
+    )
+    holder: list[Record] = []
+    changed = run_steps([record_step(ctx.gh, ctx.issue, data, holder)])
+    return finish(ctx, "answer", data["operation"], changed, evidence=[holder[0].url])
+
+
+def resume(ctx: Context, contract: str | None, answer: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Needs input to Running for the same Lead, resolving the pause with the human response it recorded after its
+    verified notification report. A response stating `amendment: required`, and any budget pause, resume only on an
+    approved amendment citing that response; an amended Budget must exceed the recorded spend. `--answer`, when
+    given, must be that recorded response. The result restores the Lead chat name `Lead #<issue> <title>`."""
     observed, owner, _branch = lead_observe(ctx)
 
     def fresh(_holder: list[Record]) -> tuple[dict[str, Any], list[Step]]:
         _require_lane(observed, NEEDS_INPUT, command="resume")
-        if observed.pause is None:
+        pause = observed.pause
+        if pause is None:
             raise RefusalError("illegal-transition", "No unresolved pause to resume")
         if contract != observed.revision or observed.contract is None:
             raise RefusalError("revision-mismatch", f"Acknowledge the exact current revision {observed.revision}")
+        if legacy(pause):
+            raise RefusalError(
+                "illegal-transition", "This pause predates direct-human records; the Assistant shelves it"
+            )
+        if observed.notification(pause) is None:
+            raise RefusalError("invalid-report", "No verified Assistant notification report precedes this resume")
+        response = observed.response(pause)
+        if response is None:
+            raise RefusalError(
+                "answer-missing",
+                "Record the human's answer from your native form with answer --answer FILE first; an agent's "
+                "clarification is no human response",
+            )
+        recorded = response.data["answer"]
+        if answer is not None and (answer["quote"], answer["source"]) != (recorded["quote"], recorded["source"]):
+            raise RefusalError("answer-missing", f"The answer differs from the recorded human response {response.url}")
         amended = observed.acknowledged != observed.revision
-        if amended and observed.approved(observed.revision) is None:
-            raise RefusalError("approval-missing", "The changed contract has no recorded approved amendment")
-        if not amended and answer is None:
-            raise RefusalError("answer-missing", "Record the answer that settles the pause with --answer FILE")
-        extension = (answer or {}).get("budget")
-        if extension is not None and "budget" not in observed.pause.data:
-            raise RefusalError("invalid-budget", "A budget extension answers a budget pause only")
-        if "budget" in observed.pause.data and not amended:
-            if extension is None:
+        if amended:
+            approval = observed.approved(observed.revision)
+            if approval is None or approval.kind != "amendment" or approval.data["approval"]["new"] != response.url:
+                raise RefusalError(
+                    "approval-missing",
+                    f"The changed contract needs an approved amendment citing the recorded answer {response.url}",
+                )
+        if "budget" in pause.data:
+            spent = pause.data["budget"]["spent"]
+            profile = _profile(ctx, observed.contract)
+            if not amended or profile is None or profile.budget <= spent:
                 raise RefusalError(
                     "budget-reached",
-                    'A budget pause resumes on an amended Budget or an approved extension: add "budget": '
-                    '{"limit": N, "authority": ..., "delegation": ...} to the answer',
+                    f"A budget pause resumes only on an approved amended Budget above the {spent} AI credits spent",
                 )
-            spent = observed.pause.data["budget"]["spent"]
-            if extension["limit"] <= spent:
-                raise RefusalError("invalid-budget", f"The new limit must exceed the {spent} AI credits spent")
-        affected = list(required_criteria(observed.contract)) if amended else []
+        elif recorded["amendment"] == "required" and not amended:
+            raise RefusalError(
+                "revision-mismatch",
+                "The recorded answer requires an amendment: send it to the Assistant, then resume on the amended "
+                "revision",
+            )
         data = _record(
             ctx,
             observed,
@@ -2401,23 +2812,26 @@ def resume(ctx: Context, contract: str | None, answer: dict[str, Any] | None) ->
             owner,
             NEEDS_INPUT,
             RUNNING,
-            evidence=[observed.pause.url],
+            evidence=[pause.url, response.url],
             answer={
-                "source": answer["source"] if answer else None,
-                "quote": answer["quote"] if answer else None,
                 "revision": observed.revision,
-                **({"budget": extension} if extension is not None and not amended else {}),
+                "source": recorded["source"],
+                "quote": recorded["quote"],
+                "event": pause.url,
+                "response": response.url,
             },
-            affected=affected,
+            affected=list(required_criteria(observed.contract)) if amended else [],
         )
         return data, [lane_step(ctx.gh, ctx.issue, RUNNING)]
 
     return _transition(ctx, "resume", observed, fresh, lambda _r: [lane_step(ctx.gh, ctx.issue, RUNNING)])
 
 
-def report(ctx: Context, body: str) -> dict[str, Any]:
+def report(ctx: Context, body: str, notification: str | None = None) -> dict[str, Any]:
     """Record the owed pause report with its content from the file, never a message link; an identical retry is
-    idempotent. The result renames the Lead chat `INPUT #<issue> <title>`."""
+    idempotent. A direct-human pause's report attests the notification already sent to the dispatch Assistant
+    (`notification`: the sent-message reference), never a future send or form; once Needs input is observed the
+    result offers the `INPUT #<issue> <title>` rename, then the native form in the Lead's own chat."""
     observed, owner, _branch = lead_observe(ctx)
     _require_lane(observed, NEEDS_INPUT, MERGING, RUNNING, COMPLETED, command="report")
     summary = body.strip()
@@ -2431,6 +2845,7 @@ def report(ctx: Context, body: str) -> dict[str, Any]:
     # An identical retry is one for the same pause: the pending one, or this owner's latest pause once reported.
     pauses = [record for record in observed.records if record.kind == "pause" and record.data["owner"] == owner]
     current = pending[0][1] if pending else (pauses[-1] if pauses else None)
+    sent = notification.strip() if _strings(notification) else None
     previous = next(
         (
             record
@@ -2441,6 +2856,7 @@ def report(ctx: Context, body: str) -> dict[str, Any]:
             and record.data["report"]["flag"] == "pause-unreported"
             and record.data["report"]["event"] == current.url
             and record.data["report"]["content"]["summary"] == summary
+            and record.data["report"].get("notification", {}).get("source") == sent
         ),
         None,
     )
@@ -2452,6 +2868,20 @@ def report(ctx: Context, body: str) -> dict[str, Any]:
     assistant = observed.assistant_for(event)
     if assistant is None:
         raise RefusalError("invalid-report", "Dispatch has no Assistant destination for this report")
+    attested: dict[str, Any] = {}
+    if not legacy(event):
+        if sent is None:
+            raise RefusalError(
+                "invalid-report",
+                "Send the Assistant the issue, question summary and your chat link first, then record the sent "
+                "message's reference with --notification; a planned send or an opened form is no notification",
+            )
+        intervention = event.data["intervention"]
+        attested["notification"] = {
+            "source": sent,
+            "lead_chat": intervention["lead_chat"],
+            "question": intervention["question"],
+        }
     lane = observed.issue.lane
     assert lane is not None
     data = _record(
@@ -2467,6 +2897,7 @@ def report(ctx: Context, body: str) -> dict[str, Any]:
             "flag": flag,
             "assistant": assistant,
             "content": {**report_content(observed, event), "summary": summary},
+            **attested,
         },
     )
     holder: list[Record] = []
@@ -2939,6 +3370,59 @@ def validate(ctx: Context, body: str | None) -> dict[str, Any]:
         allowed=derived["allowed_commands"],
         validated=contract.revision,
         validation=validation,
+        **(
+            {"review_card": _review_card(observed.issue, contract, validation["profile"])}
+            if contract.form == "contract"
+            and observed.issue.has_item
+            and observed.issue.lane == NOT_READY
+            and observed.issue.state == "open"
+            and contract.revision == observed.revision
+            else {}
+        ),
+    )
+
+
+def _review_card(issue: Issue, contract: WorkContract, profile: dict[str, Any]) -> str:
+    """Render only validated, filed revisions; keep all criteria and their judges."""
+    parts = re.split(
+        r"(?im)^\s*(?:[-*]\s*)?(?:\*\*|#{4,6}\s*)?(Decided|In scope|Out of scope)\b"
+        r"(?:\*\*)?:?(?:\*\*)?[ \t]*",
+        contract.fields["boundaries"],
+    )
+    boundaries = {name.casefold(): text for name, text in zip(parts[1::2], parts[2::2], strict=True)}
+    budget = contract.fields["tier_budget"]
+    if profile["model"]:
+        budget += f" · model: {profile['model']}"
+    budget += " · basis: contract's declared credit allocation"
+    if span := profile["budget_range"]:
+        budget += f"; tier guidance {span['minimum']}-{span['maximum']} credits"
+    identity = f"[#{issue.number}]({issue.url}) {issue.title}"
+    if issue.milestone:
+        identity += f" · milestone {issue.milestone}"
+    rows = (
+        ("Issue", identity),
+        ("Goal", contract.fields["goal"]),
+        ("Kind", contract.fields["kind"]),
+        *((name, boundaries[name.casefold()]) for name in ("Decided", "In scope", "Out of scope")),
+        (
+            "Acceptance criteria",
+            "\n".join(f"{gate.criterion}: {gate.inputs} ({gate.evaluator})" for gate in contract.gates),
+        ),
+        ("References", contract.fields["references"]),
+        ("Tier and Budget", budget),
+    )
+
+    def cell(text: str) -> str:
+        return "<br>".join(line.strip().replace("|", "&#124;") for line in text.strip().splitlines() if line.strip())
+
+    return "\n".join(
+        (
+            f"**Contract review: [#{issue.number}]({issue.url})**",
+            "",
+            "| Row | Contract |",
+            "|---|---|",
+            *(f"| {name} | {cell(text)} |" for name, text in rows),
+        )
     )
 
 
@@ -2952,6 +3436,82 @@ def approval_repairable(observed: Observed) -> bool:
     )
 
 
+def unboarded_contracts(gh: GitHub) -> list[dict[str, Any]]:
+    """Open contracts missing a delivery Project item; notifications and pull requests are not contracts."""
+    missing = []
+    for number, body in gh.open_issue_bodies():
+        try:
+            validate_contract(body, gh.settings.default_branch, research_root=gh.settings.specs.research)
+        except ContractError:
+            continue
+        issue = gh.issue(number)
+        if issue.state == "open" and not issue.has_item:
+            missing.append(
+                {
+                    "number": number,
+                    "title": issue.title,
+                    "url": issue.url,
+                    "command": f"assistant intake --issue {number}",
+                }
+            )
+    return sorted(missing, key=lambda item: item["number"])
+
+
+def _intake_steps(ctx: Context) -> list[Step]:
+    def add() -> bool:
+        if ctx.gh.issue(ctx.issue).has_item:
+            return False
+        ctx.gh.add_to_project(ctx.issue)
+        if not reread(ctx)(lambda: ctx.gh.issue(ctx.issue).has_item):
+            raise UnavailableError("Project item readback failed")
+        return True
+
+    return [("add to delivery Project", add), lane_step(ctx.gh, ctx.issue, NOT_READY, reread(ctx))]
+
+
+def intake(ctx: Context) -> dict[str, Any]:
+    """Bring a newly filed contract onto the board; retries never reset a delivery's lane or ownership."""
+    assistant_checkout(ctx)
+    observed = observe(ctx.gh, ctx.issue)
+    if observed.issue.state != "open" or observed.issue.lane not in (None, NOT_READY):
+        raise RefusalError("illegal-transition", "intake requires an open issue without a lane or in Not ready")
+    if observed.records or observed.malformed or observed.pulls:
+        raise RefusalError("owner-conflict", "intake cannot reset an issue with delivery history or a pull request")
+    _checked_contract(ctx, observed.issue.body)
+    changed = run_steps(_intake_steps(ctx))
+    return finish(ctx, "intake", None, changed, evidence=[observed.issue.url])
+
+
+def file_contract(ctx: Context, title: str, body: str) -> dict[str, Any]:
+    """Validate before creation; if boarding fails, name the created issue for recovery through intake."""
+    assistant_checkout(ctx)
+    if not title.strip():
+        raise RefusalError("invalid-contract", "file requires a nonempty explicit --title")
+    contract, validation, _kind = _checked_contract(ctx, body)
+    ctx.settings.lane_field()
+    ctx.issue = ctx.gh.create_issue(title, body)
+    try:
+        run_steps(_intake_steps(ctx))
+        completed = finish(ctx, "file", None, True)
+        issue = ctx.gh.issue(ctx.issue)
+        if (
+            issue.body != body
+            or issue.title != title
+            or issue.state != "open"
+            or not issue.has_item
+            or issue.lane != NOT_READY
+        ):
+            raise UnavailableError("created issue's exact body, title or Not ready lane could not be verified")
+        completed["evidence"] = [issue.url]
+        completed["review_card"] = _review_card(issue, contract, validation["profile"])
+        return completed
+    except (PartialWriteError, UnavailableError) as error:
+        recovery = f"assistant intake --issue {ctx.issue}"
+        raise PartialWriteError(
+            f"Issue #{ctx.issue} was created; recover with {recovery}: {error}", [recovery], True
+        ) from error
+
+
 def approve(
     ctx: Context,
     contract: str | None,
@@ -2962,6 +3522,10 @@ def approve(
 ) -> dict[str, Any]:
     assistant_checkout(ctx)
     observed = observe(ctx.gh, ctx.issue)
+    if not observed.issue.has_item:
+        raise RefusalError(
+            "illegal-transition", f"approve requires a delivery Project item; run assistant intake --issue {ctx.issue}"
+        )
     _require_lane(observed, NOT_READY, READY, command="approve")
     if observed.contract is None:
         raise RefusalError("invalid-contract", "The native contract is invalid")
@@ -3185,6 +3749,15 @@ def amend(
         raise RefusalError("invalid-contract", "Required criteria must be provable before merge")
     if not (approval and approval.strip()):
         raise RefusalError("approval-missing", "Record the explicit approval source of the proposed digest")
+    pause = observed.pause
+    if observed.issue.lane == NEEDS_INPUT and pause is not None and not legacy(pause):
+        response = observed.response(pause)
+        if response is None or approval.strip() != response.url:
+            raise RefusalError(
+                "approval-missing",
+                "A started delivery's contract changes only from the human answer its Lead recorded in Needs input: "
+                f"cite that answer record{f' ({response.url})' if response else ''}; a clarification is no approval",
+            )
     kind = _classified(ctx, new)
     _mode(ctx, new, kind)
     why = budget_reason(_profile_validation(ctx, new, kind.relation), reason)
@@ -3285,7 +3858,7 @@ def status(ctx: Context) -> dict[str, Any]:
         waiting = host_offline(ctx.gh, holder_run(observed.runs, slot, ctx.settings.pr_workflow))
     lead = ctx.role == "lead"
     budget: dict[str, Any] = {"budget": budget_state(ctx, observed)} if lead else {}
-    guidance: dict[str, Any] = {}
+    guidance: dict[str, Any] = {"unboarded_contracts": unboarded_contracts(ctx.gh)}
     if lead:
         if observed.pr is not None:
             # Once queued, the PR's head is the remote branch named after the issue, which the local branch tracks.
