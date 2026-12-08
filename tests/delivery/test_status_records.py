@@ -92,6 +92,7 @@ def test_running_consistent_and_with_a_non_draft_pr_or_stamp(world: World) -> No
         "proof",
         "queue",
         "pause",
+        "answer",
         "complete",
     ]
     facts = outcome["facts"]
@@ -247,7 +248,7 @@ def test_every_lane_offers_each_role_its_own_commands_only(lane: str) -> None:
     lead = set(lifecycle.ROLE_COMMANDS["lead"][lane])
     assistant = set(lifecycle.ROLE_COMMANDS["assistant"][lane])
     assert "status" in lead and "status" in assistant
-    assert lead <= {"status", "start", "proof", "queue", "pause", "resume", "complete", "watch"}
+    assert lead <= {"status", "start", "proof", "queue", "pause", "answer", "resume", "complete", "watch"}
     assert assistant <= {"status", "validate", "approve", "dispatch", "amend", "shelve"}
 
 
@@ -629,7 +630,5 @@ def test_amended_contract_makes_earlier_proof_stale_for_queue(world: World) -> N
     lead.push()
     assert lead.run("proof", RESULTS)["ok"]
     lead.run("pause", "gap", ASSISTANT_LINK)
-    old = lifecycle.revision(world.gh.issues[lead.issue].body)
-    world.assistant("amend", lead.issue, contract_body("New."), old, "agent-host-session://h")
-    lead.run("resume", lifecycle.revision(contract_body("New.")), None)
+    lead.run("resume", lead.amended(contract_body("New.")), None)
     assert lead.run("queue")["refusal"]["code"] == "proof-stale"

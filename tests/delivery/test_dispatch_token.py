@@ -200,11 +200,12 @@ def test_the_assistant_records_the_lead_chat_after_start_without_changing_the_la
 
 @pytest.mark.spec("LIFE-CLOSE-5")
 def test_archiving_waits_for_the_lead_chat(world: World) -> None:
-    issue, token = reserved(world, DECIDE)
+    """A delivery that never paused completes without the Lead chat record; archiving waits for it."""
+    issue, token = reserved(world)
     lead = fresh_lead(world, issue, token)
     assert lead.run("start")["ok"]
-    record = lead.decide()
-    assert lead.run("complete", lifecycle.revision(world.gh.issues[issue].body), record)["ok"]
+    assert lead.deliver()["ok"]
+    assert lead.cli("watch")["state"] == "Completed"
     assert lead.close()["ok"]
     status = world.assistant("status", issue)
     assert "final_action" not in status and "dispatch" in status["allowed_commands"]

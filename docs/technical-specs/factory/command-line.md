@@ -200,11 +200,11 @@ Then the issue stays Running without a human form or changed contract revision.
 
 ### CLI-INPUT-4: Resume verifies the response and revision
 
-WHEN the same Lead resumes a human pause, the CLI SHALL require the verified prior notification report and a resolving answer referencing the previously recorded human response and any needed amendment on the approved revision.
+WHEN the same Lead resumes a human pause, the CLI SHALL require the verified prior notification report and a resolving answer referencing the previously recorded human response and, when that response states `amendment: required`, an approved amendment on the current revision whose source cites it.
 
 #### Scenario: intent changed without amendment
 
-Given a recorded human answer changing intent but no approved amendment,
+Given a recorded human answer changing intent, stating `amendment: required`, but no approved amendment,
 When the Lead attempts resume,
 Then it refuses with `revision-mismatch`, preserving Needs input and the same owner.
 

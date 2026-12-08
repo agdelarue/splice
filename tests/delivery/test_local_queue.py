@@ -89,7 +89,11 @@ LEAD_COMMANDS = [
     ("start", "start", ["--token", "t"]),
     ("proof", "proof", ["--results", "{plan}"]),
     ("queue", "queue", []),
-    ("pause", "pause", ["--reason", "r", "--next-actor", ASSISTANT_LINK]),
+    (
+        "pause",
+        "pause",
+        ["--reason", "r", "--next-actor", ASSISTANT_LINK, "--case", "cannot-converge", "--question", "q"],
+    ),
     ("resume", "resume", ["--contract", "sha256:" + "0" * 64]),
     ("complete", "complete", ["--contract", "sha256:" + "0" * 64]),
     ("report", "report", ["--body", "{plan}"]),

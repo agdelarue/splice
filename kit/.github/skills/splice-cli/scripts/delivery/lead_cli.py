@@ -46,9 +46,20 @@ def parser() -> argparse.ArgumentParser:
         ),
     )
     commands.add_parser("queue", help="Running to Merging: submit the proven, pushed head")
-    pause = commands.add_parser("pause", help="Running to Needs input, or a durable pause request in Merging")
+    pause = commands.add_parser(
+        "pause", help="Direct-human wait: Running to Needs input, or a durable pause request in Merging"
+    )
     pause.add_argument("--reason", required=True, help="Literal explanation of why delivery must pause")
-    pause.add_argument("--next-actor", required=True, help="Literal next actor, e.g. the originating Assistant link")
+    pause.add_argument(
+        "--next-actor", required=True, help="Literal originating Assistant link, notified before the native form"
+    )
+    pause.add_argument(
+        "--case",
+        required=True,
+        choices=lifecycle.INTERVENTION_CASES,
+        help="Literal direct-human case; a question another agent can answer is a clarification, not a pause",
+    )
+    pause.add_argument("--question", required=True, help="Literal summary of the question the native form asks")
     pause.add_argument("--budget", action="store_true", help="Flag, no value: spend reached the contract Budget")
     pause.add_argument(
         "--review", help="Literal criterion id of the human: @login criterion this pause waits for, e.g. AC-3"
@@ -57,13 +68,26 @@ def parser() -> argparse.ArgumentParser:
     pause.add_argument(
         "--remaining-credits", type=float, help="Literal estimated AI credits still needed, with --budget"
     )
-    resume = commands.add_parser("resume", help="Needs input to Running with the exact current revision")
+    answer = commands.add_parser(
+        "answer", help="Record the human's answer in Needs input, or a delegated Budget extension in Running"
+    )
+    answer.add_argument(
+        "--answer",
+        type=Path,
+        required=True,
+        help='File path to JSON: {"quote": "<the human answer>", "source": "<this Lead chat>", "amendment": '
+        '"required" | "none"}; in Running {"quote", "source", "event", "budget": {"limit", "authority", "delegation"}}',
+    )
+    resume = commands.add_parser("resume", help="Needs input to Running on the recorded answer and exact revision")
     resume.add_argument("--contract", required=True, help=REVISION_HELP)
     resume.add_argument(
-        "--answer", type=Path, help='File path to JSON: {"quote": "<the answer>", "source": "<who answered, where>"}'
+        "--answer", type=Path, help="File path to JSON: the recorded human answer {quote, source}, to confirm it"
     )
     report = commands.add_parser("report", help="Record the pause report sent to the dispatch Assistant")
     report.add_argument("--body", type=Path, required=True, help="File path to UTF-8 text with the report content")
+    report.add_argument(
+        "--notification", help="Literal reference of the notification message already sent to the Assistant"
+    )
     close = commands.add_parser("close", help="Completed: record learnings, usage and the completion report")
     close.add_argument(
         "--learnings",
@@ -112,7 +136,17 @@ def main(argv: list[str] | None = None) -> int:
             return lifecycle.queue(ctx)
         if args.command == "pause":
             estimate = {"completion_pct": args.completion, "remaining_credits": args.remaining_credits}
-            return lifecycle.pause(ctx, args.reason, args.next_actor, estimate if args.budget else None, args.review)
+            return lifecycle.pause(
+                ctx,
+                args.reason,
+                args.next_actor,
+                estimate if args.budget else None,
+                args.review,
+                args.case,
+                args.question,
+            )
+        if args.command == "answer":
+            return lifecycle.answer(ctx, lifecycle.answer_body(read_json(args.answer, "answer-missing")))
         if args.command == "resume":
             answer = None
             if args.answer is not None:
@@ -123,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
                 text = args.body.read_text(encoding="utf-8")
             except (OSError, UnicodeError) as error:
                 raise lifecycle.RefusalError("invalid-report", f"{args.body} is unreadable: {error}") from error
-            return lifecycle.report(ctx, text)
+            return lifecycle.report(ctx, text, args.notification)
         if args.command == "close":
             return lifecycle.close(
                 ctx, read_json(args.learnings, "invalid-learnings"), read_json(args.report, "invalid-report")
