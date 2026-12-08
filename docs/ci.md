@@ -258,6 +258,6 @@ Two settings shape it:
   in `delivery.trustedAuthors`): the reporter then puts its contract on the Project and approves it to Ready itself.
 
 The reporter is the only automated contract writer, and its contract passes the same validation as any other, with
-Tier `medium` (or the first configured tier) at that tier's budget maximum. A cause proven to be infrastructure or a
+Tier `standard` (or the first configured tier) at that tier's budget maximum. A cause proven to be infrastructure or a
 flaky test, needing no repository change, pauses the Lead toward the Assistant, which closes the issue. The rules are
 in [CI and releases](product-specs/factory/ci-and-releases.md#full-run-failures).

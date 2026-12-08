@@ -4,6 +4,7 @@ the learnings digest: the behavior the existing suites leave unasserted, and the
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -153,7 +154,22 @@ def test_the_research_root_is_configurable_and_off_refuses_research_contracts() 
 
 
 def installed(repo: Path, capsys: pytest.CaptureFixture[str]) -> Path:
-    assert install.install_main(["--target", str(repo), "--commit", "c" * 40, "--apply"]) == 0
+    assert (
+        install.install_main(
+            [
+                "--target",
+                str(repo),
+                "--commit",
+                "c" * 40,
+                "--apply",
+                "--status-prefix",
+                "splice/delivery",
+                "--issue-binding-key",
+                "splice-issue",
+            ]
+        )
+        == 0
+    )
     assert install.setup_main(["--target", str(repo), "--apply"]) == 0
     capsys.readouterr()
     return repo
@@ -200,13 +216,19 @@ def test_alerts_setup_enables_alerts_and_disables_automatic_fix_pull_requests(
 ) -> None:
     calls: list[tuple[str, ...]] = []
     monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
-    monkeypatch.setattr(github_setup, "gh", lambda *args, **_kwargs: calls.append(args))
+    monkeypatch.setattr(github_setup, "alerts_enabled", lambda _repo: False)
+
+    def gh(*args: str, **_kwargs: object) -> object:
+        calls.append(args)
+        return {"enabled": True}
+
+    monkeypatch.setattr(github_setup, "gh", gh)
     assert github_setup.alerts(tmp_path, apply=apply) == 0
     expected = [
         ("api", "repos/octo/app/vulnerability-alerts", "--method", "PUT"),
         ("api", "repos/octo/app/automated-security-fixes", "--method", "DELETE"),
     ]
-    assert calls == (expected if apply else [])
+    assert calls == [("api", "repos/octo/app/automated-security-fixes"), *(expected if apply else [])]
     assert json.loads(capsys.readouterr().out)["applied"] is apply
 
 
@@ -237,7 +259,21 @@ def test_the_dashboard_runs_daily_and_on_demand_and_cannot_open_pull_requests() 
 
 @pytest.mark.spec("DEP-DASH-2")
 def test_the_dashboard_holds_back_releases_younger_than_seven_days() -> None:
-    assert renovate()["minimumReleaseAge"] == "7 days"
+    seeded = renovate()
+    own = json.loads((ROOT / ".github/renovate.json").read_text())
+
+    def age(config: dict[str, object], package: str) -> str:
+        result = config["minimumReleaseAge"]
+        for rule in config["packageRules"]:
+            if package in rule["matchPackageNames"]:
+                result = rule.get("minimumReleaseAge", result)
+        return result
+
+    assert age(own, "agdelarue/splice") == "0 days"
+    for package in ("pytest", "actions/checkout", "agdelarue/other"):
+        assert age(own, package) == "7 days"
+    assert age(seeded, "{{SPLICE_REPOSITORY}}") == "7 days"
+    assert age(seeded, "pytest") == "7 days"
 
 
 @pytest.mark.spec("DEP-DASH-5")
@@ -324,7 +360,8 @@ def test_the_lead_reads_named_research_only_and_checks_unproven_features_and_dri
         (LEAD_SPECS,),
         "Read a research folder only when your contract names it.",
         "Before changing an implemented feature with unproven requirements, verify it against code and tests. If they "
-        "disagree, pause and ask the Assistant which side is desired.",
+        "disagree, ask the Assistant for existing authority while Running; use the direct-human sequence when "
+        "resolving it needs changed intent or expanded boundaries.",
         "Resolve or explicitly record drift in the area you touch; unaddressed drift blocks completion.",
     )
 
@@ -346,9 +383,12 @@ def test_the_assistant_runs_doctor_silently_and_walks_failures_one_step_at_a_tim
         "if all checks pass, say nothing about it",
         "if its `finalize-setup` line lists checks and no open contract finalizes setup, file the Finalize SPLICE "
         "setup contract from splice-setup's template",
-        "when a check fails, load splice-setup and say what is missing in plain words; every fix is a contract a Lead "
-        "delivers",
+        "when a check fails, load splice-setup and say what is missing in plain words",
+        "For a missing Board grouped by Status, preview `github-setup project` and apply it yourself only on the "
+        "human's explicit approval of all proposed changes",
+        "every other fix is a contract a Lead delivers",
     )
+    says((ASSISTANT,), "on `version-skew`, tell the human to pull the default branch and start a new chat")
 
 
 @pytest.mark.spec("ASSIST-INTAKE-1")
@@ -394,6 +434,60 @@ def test_the_assistant_writes_verifies_and_validates_every_contract() -> None:
         "named part in the code",
         "Validate the exact body with `splice.py assistant --issue N validate`",
         "A requested change means fixing the contract, validating again and showing the card again",
+    )
+
+
+@pytest.mark.spec("ASSIST-FILE-1", "ASSIST-FILE-2", "ASSIST-CONTRACT-3", "ASSIST-CONTRACT-4")
+@pytest.mark.parametrize("path", [ASSISTANT, CARD])
+def test_contract_review_is_filed_generated_plain_chat_without_forms(path: str) -> None:
+    says(
+        (path,),
+        "every Kind",
+        "Not ready",
+        "CLI-generated",
+        "plain chat text",
+        "not an Assistant-authored proposal",
+        "Never present an unfiled contract as a proposal or review card",
+        "question or user-input forms for contract review, approval, requested changes or dispatch go",
+    )
+
+
+@pytest.mark.spec("ASSIST-CONTRACT-5")
+@pytest.mark.parametrize("path", [ASSISTANT, CARD])
+def test_forms_are_only_for_small_multiple_choice_decisions_outside_contract_review(path: str) -> None:
+    says(
+        (path,),
+        "Forms are permitted only for quick, small decisions outside contract review suited to multiple-choice options",
+        "prefer plain chat otherwise",
+        "form concerning an issue must name and link that issue",
+    )
+
+
+@pytest.mark.spec("CONTRACT-REVIEW-2", "CONTRACT-REVIEW-3", "CONTRACT-REVIEW-4", "ASSIST-CONTRACT-2")
+def test_contract_replies_preserve_sources_issue_identity_and_separate_dispatch_go() -> None:
+    says(
+        (CARD,),
+        "Record every approval, requested change, hold, rejection and dispatch go with its native chat source",
+        "same issue",
+        "lifecycle checkpoint or an issue decision comment quoting the reply",
+        "Approval alone never authorizes dispatch",
+        "explicit go for that issue in the current conversation",
+        "use `amend` on the same issue under the existing amendment safeguards",
+        "validate the revised exact body",
+        "present its updated generated card",
+        "Keep its issue number and link",
+        "an earlier reply does not approve a revised contract",
+        "A hold keeps a newly filed proposal in Not ready, without approval or dispatch",
+        "A rejection closes that same issue as not planned with the reason and source",
+        "removes its delivery Project item",
+        "Closed, not delivered, never Completed",
+    )
+    says(
+        (DISPATCH,),
+        "Record every human approval, change request, hold, rejection and dispatch go",
+        "native chat source on the same issue",
+        "Present the generated issue-linked card in plain chat too",
+        "Approval never dispatches",
     )
 
 
@@ -447,6 +541,26 @@ def test_the_assistant_never_waits() -> None:
         "never wait, only short bounded checks (no `gh run watch`, sleep, poll loops, long `timeout` commands or "
         "background shells); frame longer monitoring as an `afk-research` contract",
         "Never wait on long tasks: frame monitoring as an `afk-research` contract or check again next turn.",
+        "Blocking native forms are only for your own decisions needing the human.",
+    )
+
+
+@pytest.mark.spec("ASSIST-SUPERVISE-4", "ASSIST-SUPERVISE-5", "ASSIST-SUPERVISE-6", "ASSIST-SUPERVISE-7")
+def test_the_assistant_answers_clarifications_and_points_to_waiting_leads() -> None:
+    says(
+        (ASSISTANT, DISPATCH),
+        "Running Leads ask you clarifications: answer from the contract and its References, approved specs or the "
+        "human's recorded decisions, citing the source, never changing the contract.",
+        "say it needs the Lead's direct-human question; never authorize a contract change as a clarification",
+        "A Lead needing the human notifies you before opening its own native form: point the human to that Lead and "
+        "its question, never re-ask it",
+        "Draw the human's attention only to that Lead and its question, with its link. Never re-ask its question in a "
+        "form of yours, answer it for the human or collect the answer elsewhere",
+        "amend only from the answer it recorded, leaving resume to it.",
+        "Amend from that recorded answer while the issue stays in Needs input",
+        "Never ask the human the Lead's question again; the same Lead resumes on the amended revision",
+        "They are your own decisions, never a question relayed from a Lead.",
+        "Never use question or user-input forms for contract review, approval, requested changes or dispatch go.",
     )
 
 
@@ -497,8 +611,9 @@ def test_the_lead_owns_one_issue_and_answers_no_permission_prompts() -> None:
     says(
         (LEAD, BLOCK),
         "Own one assigned issue; never edit contracts or start Leads.",
-        "A Lead never edits contracts, creates issues or starts Leads; on a contract problem it pauses and notifies "
-        "the Assistant.",
+        "A Lead never edits contracts, creates issues or starts Leads; on a contract question it asks the Assistant "
+        "for a cited clarification while Running, or asks the human through Needs input when the contract must "
+        "change.",
         "Never answer permission prompts.",
     )
 
@@ -563,18 +678,41 @@ def test_the_lead_knows_its_runtime_limits() -> None:
     )
 
 
-@pytest.mark.spec("LEAD-EDGE-1", "LEAD-EDGE-2", "LEAD-EDGE-3", "LEAD-EDGE-4")
+@pytest.mark.spec("LEAD-EDGE-1", "LEAD-EDGE-2", "LEAD-EDGE-3", "LEAD-EDGE-4", "LIFE-PAUSE-7")
 def test_the_lead_pauses_only_at_its_contracts_edge_and_reports_in_the_users_terms() -> None:
     says(
         (LIFECYCLE, LEAD),
-        "Pause toward the Assistant only for budget, a tooling or environment failure you could not work around, a "
-        "boundary conflict or a spec defect",
-        "Pause toward the Assistant only for a contract change (scope, boundaries or Budget)",
+        "In either mode, enter Needs input only for one of five direct-human cases: a clear need to change intent "
+        "(`intent-change`), a boundary needing expansion (`boundary-expansion`), inability to converge on a solution "
+        "after trials (`cannot-converge`), Budget beyond any existing delegation (`budget-beyond-delegation`) or a "
+        "`human:` sign-off (`human-signoff`).",
+        "Repeated failures with another defensible approach inside the contract are no case: keep diagnosing under "
+        "the persistence rules.",
         "states the decision in the user's terms (what they would notice, not the mechanism), the real options, each "
         "with your view and a reason, and your recommendation, with no internal jargon.",
         "If one option is indefensible there is no decision: it is a defect to fix within the contract.",
-        "record it with `report --body FILE`, follow the `INPUT #N` rename and end your turn.",
-        "never block this chat on a question",
+        "pause, notify your originating Assistant (the issue, question summary and your chat link) and record it, "
+        "then open the blocking native question form in this chat.",
+        "If the message could not be sent, say so and stop there: never open the form or claim the Assistant was "
+        "notified.",
+        "When `report` or `status` offers `final_action.open_form` (Needs input observed; a pause requested in "
+        "Merging waits for the queue to release and apply it), rename to `INPUT #N <title>`, then open the blocking "
+        "native question form in your own chat",
+    )
+
+
+@pytest.mark.spec("LEAD-EDGE-7", "LEAD-EDGE-8", "LEAD-EDGE-9", "LEAD-EDGE-10")
+def test_the_lead_clarifies_while_running_and_asks_the_human_about_the_contract_impact() -> None:
+    says(
+        (LEAD, LIFECYCLE),
+        "Ask your Assistant for cited clarifications by agent-to-agent message while Running, with no pause or form",
+        "Its cited answer never amends the contract; work inside the contract with it.",
+        "record the human's quoted answer with this chat as source before any amendment or resume",
+        "The form states the problem with your contract and asks whether a contract update, a workaround inside the "
+        "contract or a clarification applies",
+        "offering only real options consistent with named-human sign-off and safety.",
+        "send a contract-changing one to the Assistant for amendment.",
+        "send the recorded answer's link to the Assistant for amendment and stay in Needs input.",
     )
 
 
@@ -667,6 +805,27 @@ def test_a_splice_upgrade_is_one_whole_release_contract() -> None:
         "`splice.py upgrade [target] --apply` in the Lead's worktree writes SPLICE's files, the pin, its commit "
         "and the workflow tags",
         "adapting the project layer to the breaking changes the release notes list.",
-        "`splice.py doctor` reports every check ok on the upgraded worktree",
+        "`splice.py doctor` reports every check ok on the upgraded worktree except",
+        "`release-tags` while immutable releases are off by decision",
+        "`version-pin` before the upgrade merges, when it reports the worktree's target release against "
+        "the default branch's pin",
         "The project's tests pass on the upgraded worktree",
+        "every local command of its test plan",
+        "No specified behavior changes",
     )
+
+
+@pytest.mark.spec("INSTALL-UPGRADE-1", "DEP-SPLICE-1", "DEP-SPLICE-2")
+def test_filling_only_the_upgrade_templates_brackets_yields_a_valid_contract() -> None:
+    text = (ROOT / UPGRADE).read_text().split("```markdown\n", 1)[1].split("```", 1)[0]
+    replacements = {
+        "target": "1.5.0",
+        "pinned": "1.4.0",
+        "Why now: the release notes' relevant changes.": "Adopt the published upgrade fixes.",
+        "link": "https://example.test/approval",
+        "credits": "400",
+    }
+    filled = re.sub(r"\[([^\]]+)\]", lambda match: replacements[match[1]], text)
+    parsed = contract.validate_contract(filled)
+    assert parsed.fields["kind"] == "afk-deliver"
+    assert len(parsed.gates) == 4

@@ -25,10 +25,13 @@ def test_a_hitl_lead_talks_in_plain_chat_one_topic_at_a_time() -> None:
     says(
         (LEAD, WORKING, LIFECYCLE),
         "`hitl-` in plain chat with the human, one topic at a time with your view and reason",
-        "talk with the human in plain chat, one topic at a time, each with your view and the reason",
-        "use question or user-input forms only for a very simple choice",
+        "talk with the human in plain chat, one topic at a time, each with your view and the reason; keep blocking "
+        "questions for the direct-human sequence",
+        "use native question forms only for the five direct-human cases in Needs input, however simple or complex the "
+        "choice",
         "In plain chat: a conversation, one topic at a time, each with your view and reason.",
-        "Use question or user-input forms only for a very simple choice.",
+        "Use native question forms only for the five direct-human cases in Needs input, whatever the choice's "
+        "complexity.",
     )
 
 
@@ -45,12 +48,13 @@ def test_a_hitl_lead_takes_every_decision_from_the_human_and_keeps_decided_close
 
 
 @pytest.mark.spec("LEAD-HITL-6")
-def test_a_hitl_lead_contacts_the_assistant_only_for_contract_changes_and_its_report() -> None:
+def test_a_hitl_lead_uses_the_afk_routes_to_the_assistant() -> None:
     says(
         (WORKING, LIFECYCLE),
-        "Contact the Assistant only for a contract change and your completion report.",
-        "Pause toward the Assistant only for a contract change (scope, boundaries or Budget); otherwise contact it "
-        "only with your completion report",
+        "Use the same routes as an `afk-` Lead: cited clarifications from the Assistant while Running (a preference "
+        "the human already recorded), the Assistant notification before your form, and your completion report; never "
+        "ask the Assistant to invent the human's preference.",
+        "Clarifications, notifications and your completion report reach the Assistant as for `afk-`",
     )
 
 

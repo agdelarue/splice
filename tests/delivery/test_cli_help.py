@@ -32,11 +32,22 @@ def load_parser(script: str) -> argparse.ArgumentParser:
         (None, ["Literal positive", "File path"]),
         ("start", ["Literal dispatch token"]),
         ("proof", ["File path", "proof_template", "verbatim", "evidence is a list"]),
-        ("pause", ["Literal explanation", "Literal next actor", "Flag, no value", "Literal estimated"]),
+        (
+            "pause",
+            [
+                "Literal explanation",
+                "Literal originating Assistant",
+                "Literal direct-human case",
+                "Literal summary",
+                "Flag, no value",
+                "Literal estimated",
+            ],
+        ),
+        ("answer", ["File path to JSON", "amendment"]),
         ("resume", ["revision identifier sha256:<digest>", "not a file path", "File path to JSON"]),
         ("complete", ["revision identifier sha256:<digest>", "not a file path"]),
         ("close", ["File path to JSON"]),
-        ("report", ["File path to UTF-8"]),
+        ("report", ["File path to UTF-8", "Literal reference of the notification"]),
     ],
 )
 @pytest.mark.spec("LIFE-STATUS-6")
@@ -59,6 +70,8 @@ def test_lead_argument_help_states_value_kind(
 @pytest.mark.parametrize(
     ("command", "expected"),
     [
+        ("file", ["Literal issue title", "File path"]),
+        ("intake", ["--issue"]),
         ("validate", ["File path"]),
         ("approve", ["revision identifier sha256:<digest>", "not a file path", "Literal"]),
         ("amend", ["File path", "revision identifier sha256:<digest>"]),

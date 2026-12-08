@@ -141,6 +141,8 @@ class FakeRepo:
     is_dirty: bool = False
     remote: str = f"{REPO_URL}.git"
     fetched: list[tuple[str, ...]] = field(default_factory=list)
+    remote_branches: dict[str, str] = field(default_factory=dict)
+    fetched_head: str = ""
     on_push: Callable[[str, str], None] | None = None
 
     def toplevel(self) -> str:
@@ -172,10 +174,18 @@ class FakeRepo:
         return self.is_dirty
 
     def rev_parse(self, ref: str) -> str:
+        if ref == "FETCH_HEAD":
+            return self.fetched_head
         return self.head if ref == "HEAD" else ref
 
     def fetch(self, *refs: str) -> None:
         self.fetched.append(refs)
+        for ref in refs:
+            if ref.startswith("refs/heads/"):
+                branch = ref.removeprefix("refs/heads/")
+                if branch not in self.remote_branches:
+                    raise UnavailableError(f"couldn't find remote ref {ref}")
+                self.fetched_head = self.remote_branches[branch]
 
     def push(self, branch: str) -> None:
         assert self.on_push is not None
@@ -238,6 +248,7 @@ class FakeIssue:
     reason: str | None = None
     has_item: bool = True
     sub_issues: tuple[int, ...] = ()
+    milestone: str | None = None
 
 
 @dataclass
@@ -465,7 +476,12 @@ class FakeGitHub:
             item.reason,
             item.has_item,
             tuple((n, self.issues[n].state, self.issues[n].reason) for n in item.sub_issues),
+            item.milestone,
         )
+
+    def open_issue_bodies(self) -> list[tuple[int, str]]:
+        self.read("open_issue_bodies")
+        return [(item.number, item.body) for item in self.issues.values() if item.state == "open"]
 
     def comments(self, number: int) -> list[Comment]:
         self.read("comments")
@@ -632,8 +648,8 @@ class FakeGitHub:
         ]
         self.wrote("rerun", (run_id, attempt))
 
-    def create_issue(self, title: str, body: str, label: str) -> int:
-        number = self.add_issue(title, body, lane=None, labels={label}, has_item=False)
+    def create_issue(self, title: str, body: str, label: str | None = None) -> int:
+        number = self.add_issue(title, body, lane=None, labels={label} if label else set(), has_item=False)
         self.wrote("create_issue", number)
         return number
 
