@@ -2,8 +2,8 @@
 type: technical-spec
 domain: factory
 summary: "The splice.py command line: its commands, JSON results, exit codes, refusal codes, retries and previews."
-implements: ["LIFE-LANE-2", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PAUSE-1", "LIFE-PAUSE-2", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-PAUSE-9", "LIFE-STATUS-1", "LIFE-STATUS-2", "BUDGET-PAUSE-7", "CI-LANE-8", "INSTALL-START-1", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "INSTALL-SETUP-1", "INSTALL-UPGRADE-2", "LIFE-UPGRADE-1", "LIFE-UPGRADE-2", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6"]
-depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/configuration.md"]
+implements: ["LIFE-LANE-2", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PAUSE-1", "LIFE-PAUSE-2", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-PAUSE-9", "LIFE-STATUS-1", "LIFE-STATUS-2", "BUDGET-PAUSE-7", "CI-LANE-8", "INSTALL-INIT-1", "INSTALL-START-1", "INSTALL-START-4", "INSTALL-START-5", "INSTALL-START-6", "INSTALL-START-7", "INSTALL-START-8", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "INSTALL-SETUP-1", "INSTALL-UPGRADE-2", "LIFE-UPGRADE-1", "LIFE-UPGRADE-2", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6"]
+depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/configuration.md", "docs/product-specs/factory/installation.md"]
 ---
 
 # Command line
@@ -29,7 +29,7 @@ repository's one SPLICE, the release the default branch pins ([One SPLICE per re
 | `setup [--target DIR] [--apply] [--test-command CMD]` | Lead | Seed the project-owned files from the pinned release's templates |
 | `upgrade VERSION [--target DIR] [--apply]` | Lead | Move the checkout to another SPLICE release: run that release's `install` |
 | `install --commit SHA [--target DIR] [--apply] ...` | `/splice-init`, `upgrade` | Run as a fetched release: write its SPLICE-owned files, pin and workflow tags |
-| `github-setup labels\|project\|ruleset\|alerts [--apply]` | Lead | Labels, the delivery Project, the default-branch ruleset, Dependabot alerts |
+| `github-setup labels\|project\|ruleset\|alerts [--apply]` | Lead; Factory Assistant for an approved missing-Board repair | Labels, the delivery Project and its Status board, the default-branch ruleset, Dependabot alerts |
 
 ## Entry point
 Status: implemented
@@ -429,3 +429,56 @@ comment.
 Given two issues closed as completed without the collected label,
 When `splice.py learnings --dry-run` runs,
 Then it prints state `dry-run` with the rendered digest body, and no issue changes.
+
+## Installation setup previews
+Status: approved
+
+### CLI-SETUP-1: Preview before configuration exists
+
+WHEN `/splice-init` previews label and Project setup before installation, the fetched release's `github-setup` commands SHALL accept the proposed installation configuration without requiring `.splice/config.json` to exist.
+
+#### Scenario: fresh checkout
+
+Given a Git repository without `.splice/config.json`,
+When `/splice-init` invokes the fetched release's GitHub setup previews,
+Then those steps describe the proposed labels and Project changes without a missing-configuration error or writing configuration.
+
+### CLI-SETUP-2: Project discovery without a number
+
+WHEN `github-setup project` runs without a number or a recorded Project and finds exactly one Project linked to the repository, it SHALL select that Project as its default adoption proposal.
+
+#### Scenario: one linked candidate
+
+Given exactly one linked Project and no recorded Project,
+When `github-setup project` previews without `--number`,
+Then it identifies that Project as the adoption proposal rather than proposing a new Project.
+
+### CLI-SETUP-3: Board creation uses the Status field as columns
+
+WHEN the approved Project setup creates a missing Status board, it SHALL use the GitHub Project views REST API with `name: "Board"`, `layout: "board"` and `vertical_group_by` containing that Project's numeric Status field ID.
+
+#### Scenario: board columns set explicitly
+
+Given a Project with a Status field and no board view using it as columns,
+When `github-setup project --apply` creates the previewed view,
+Then the saved view has board layout and its vertical grouping field is that Project's Status field.
+
+### CLI-SETUP-4: Label metadata read for preview
+
+WHEN `github-setup labels` builds its preview, it SHALL compare existing labels' colors and descriptions with the desired metadata rather than treating every existing name as an update.
+
+#### Scenario: matching label
+
+Given an existing process label whose color and description match,
+When the label preview is produced,
+Then its action is `unchanged`.
+
+### CLI-SETUP-5: Read both alerts settings for preview
+
+WHEN `github-setup alerts` builds its preview, it SHALL read the current alerts and automated security fix settings before deciding whether either needs a change.
+
+#### Scenario: desired settings already present
+
+Given alerts enabled and automated security fixes disabled,
+When the alerts preview is produced,
+Then it reports `unchanged` for each setting rather than unconditional enable and disable actions.

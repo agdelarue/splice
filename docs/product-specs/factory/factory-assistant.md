@@ -55,6 +55,19 @@ Given doctor's `version-pin` failing because this checkout's SPLICE is older tha
 When the Assistant chat starts,
 Then the instructions tell it to ask the human to pull the default branch and start a new chat, filing nothing.
 
+## Filing
+Status: implemented
+
+### ASSIST-FILE-1: Every contract is filed through SPLICE
+
+The system SHALL instruct the Factory Assistant to file every new contract with `assistant file --title TITLE --body FILE`, using `assistant intake --issue N` for contracts filed another way rather than manually writing Project lanes.
+
+#### Scenario: new contract
+
+Given the Assistant has written a contract,
+When it follows the filing instructions,
+Then it uses the SPLICE filing command with an explicit title and body file, before validation and approval.
+
 ## Intake
 Status: implemented
 

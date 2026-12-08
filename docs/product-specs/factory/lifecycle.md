@@ -50,6 +50,98 @@ Given an issue closed as a duplicate whose Project item was removed,
 When either role runs `status`,
 Then the state is `Closed, not delivered`, it is never counted as completion and the only allowed command is `status`.
 
+## Filing contracts
+Status: implemented
+
+The engine adds contracts to the configured delivery Project and writes its Status field itself, without relying
+on GitHub Project auto-add workflows. Filing is not approval.
+
+### LIFE-FILE-1: File onto the board
+
+WHEN the Assistant runs `assistant file --title TITLE --body FILE` with a valid contract, the CLI SHALL create the issue with that body and place it in the configured delivery Project's Not ready lane.
+
+#### Scenario: a newly filed contract
+
+Given a valid contract body and a configured delivery Project,
+When the Assistant files it,
+Then the issue has that exact body and a Project item in Not ready, ready for a separate approval.
+
+#### Scenario: invalid contract
+
+Given a body that is not a valid contract,
+When the Assistant files it,
+Then the command refuses before creating an issue.
+
+#### Scenario: Project write fails after creation
+
+Given an issue was created but adding its Project item fails,
+When filing reports the failure,
+Then the result identifies the created issue and directs recovery through `assistant intake --issue N` rather than another filing.
+
+### LIFE-FILE-2: Explicit title
+
+The filing CLI SHALL require `--title TITLE` and use its value exactly as the issue title, without deriving a title from Goal or adding a title field to the contract body.
+
+#### Scenario: explicit title differs from Goal
+
+Given a contract body and an explicit title different from its Goal,
+When the Assistant files it,
+Then the issue uses the explicit title exactly and the body is unchanged.
+
+#### Scenario: omitted title
+
+Given a valid body file but no `--title`,
+When the Assistant invokes `assistant file --body FILE`,
+Then argument validation fails before issue creation.
+
+### LIFE-INTAKE-1: Intake an externally filed contract
+
+WHEN the Assistant runs `assistant intake --issue N` for an open contract without delivery history or a pull request and with no lane or in Not ready, the CLI SHALL ensure its Project item is in Not ready without resetting an existing delivery.
+
+#### Scenario: filed outside SPLICE
+
+Given an open contract created outside SPLICE with no delivery Project item,
+When the Assistant runs intake,
+Then the engine adds the Project item and sets its Status to Not ready.
+
+#### Scenario: retry after adding the item
+
+Given intake added the Project item but did not yet set its Status,
+When the Assistant retries intake,
+Then it reuses that item and sets Not ready.
+
+#### Scenario: already intaken
+
+Given a contract in Not ready without delivery history,
+When the Assistant retries intake,
+Then the command succeeds without additional writes.
+
+#### Scenario: existing delivery
+
+Given a contract already approved into Ready,
+When the Assistant runs intake,
+Then intake refuses without changing its lane.
+
+### LIFE-APPROVE-1: Missing item guidance
+
+IF approval is requested for an issue without a delivery Project item, THEN `approve` SHALL refuse with guidance naming `assistant intake --issue N`.
+
+#### Scenario: approving an unboarded contract
+
+Given a valid contract filed without a Project item,
+When the Assistant requests approval,
+Then it refuses with `illegal-transition`, names intake and writes nothing.
+
+### LIFE-STATUS-7: Contracts missing from the board
+
+WHEN either role runs `status`, the CLI SHALL list open valid contracts missing a delivery Project item with their issue numbers and intake commands.
+
+#### Scenario: contract and notification outside the board
+
+Given an open unboarded contract, an unboarded notification and a contract already on the board,
+When the Assistant reads status,
+Then only the unboarded contract appears in `unboarded_contracts` and no writes occur.
+
 ## Dispatch
 Status: implemented
 
@@ -510,13 +602,19 @@ Then the result lists `dispatch` among the allowed commands and the issue is unc
 
 ### LIFE-STATUS-2: Discrepancies
 
-IF the observed state is inconsistent with the lane, THEN `status` SHALL list each discrepancy by name and allow only `status` and the identified retry.
+IF the observed state is inconsistent with the lane, THEN `status` SHALL list each discrepancy by name and allow only `status` and the identified retry, except validation and intake for an open contract without a lane, delivery history or a pull request.
 
 #### Scenario: card left on a duplicate
 
 Given an issue closed as a duplicate whose Project item remains outside Completed,
 When either role runs `status`,
 Then the discrepancies include `undelivered-card` and only `status` is allowed.
+
+#### Scenario: contract not on the board
+
+Given an open contract without a lane, delivery history or a pull request,
+When the Assistant reads status,
+Then the discrepancy names `assistant intake --issue N` and the allowed commands include `validate` and `intake`.
 
 ### LIFE-STATUS-3: Local proof shown before proof
 
