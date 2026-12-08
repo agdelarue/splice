@@ -311,3 +311,53 @@ WHERE the repository is SPLICE's own source, the system SHALL install SPLICE the
 Given SPLICE's repository pinning 0.27.0 while `kit/` holds 0.28.0 work in progress,
 When a Copilot session starts at the repository root,
 Then the SPLICE Factory Assistant and skills it loads are 0.27.0's, because hosts discover project skills and agents only in the repository root's `.github/skills` and `.github/agents` (the Copilot CLI also walks up from the working directory to the Git root, never down).
+
+## SPLICE's files equal the pin
+Status: implemented
+
+SPLICE's files never "never change": they always equal the release the pin names (`spliceVersion` and
+`spliceCommit`), so an upgrade, which writes the new release's files with the new pin, passes, and every other edit
+is refused. CI enforces it with SPLICE's code at the called tag, never the repository's copy; `lead proof` and
+`lead queue` refuse earlier, locally.
+
+### PIN-EQUAL-1: The CI gate compares with the release at the pin
+
+WHEN the scope job runs with `check-kit` true, it SHALL fail unless every SPLICE-owned file of the checkout equals the
+called release's kit, `spliceCommit` is that release's commit and every call of SPLICE's reusable workflows is at the
+tag of the pinned version.
+
+#### Scenario: upgrade
+
+Given a PR that ran `splice.py upgrade 1.5.0 --apply`, moving the files, the pin, its commit and the workflow tags,
+When the scope job runs at `v1.5.0`,
+Then the check passes.
+
+#### Scenario: upgrade plus a tweak
+
+Given the same PR also editing `.github/skills/splice-delivery-lead/SKILL.md` after the upgrade,
+When the scope job runs at `v1.5.0`,
+Then the check fails, naming that file as differing.
+
+#### Scenario: pin bumped by hand
+
+Given a PR moving `spliceVersion` and `spliceCommit` to 1.5.0 but keeping 1.4.0's files and workflow tags,
+When the scope job runs,
+Then the check fails, naming the differing files and every workflow call not at `v1.5.0`.
+
+### PIN-EQUAL-2: Proof and queue refuse early
+
+WHEN `lead proof` or `lead queue` runs, it SHALL refuse with `splice-core-edited`, writing nothing, unless the
+worktree's SPLICE-owned files and SPLICE workflow tags equal the release its pin names: the default branch's SPLICE
+files when the pin equals the default branch's, otherwise the pinned release fetched at its tag and commit.
+
+#### Scenario: a contract edits a SPLICE skill
+
+Given a Lead whose branch edits `.github/ISSUE_TEMPLATE/splice-contract.yml`,
+When it runs `lead proof`,
+Then the command refuses with `splice-core-edited`, naming that file, and records no proof.
+
+#### Scenario: an upgrade Lead
+
+Given an upgrade Lead's worktree after `splice.py upgrade 1.5.0 --apply`,
+When it runs `lead proof`,
+Then the comparison uses release 1.5.0 and passes.

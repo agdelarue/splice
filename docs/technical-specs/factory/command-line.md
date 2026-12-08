@@ -255,6 +255,7 @@ A lifecycle refusal carries one of these codes:
 | `fix-requirements-missing` | An `afk-fix` proof names no valid restored requirements or a broken `no-behavior-change` |
 | `decision-record-missing` | `complete` of a `hitl-decide` contract without a decision record its passing human criterion cites |
 | `dirty-worktree` | Uncommitted changes |
+| `splice-core-edited` | `proof` or `queue` in a worktree whose SPLICE-owned files or SPLICE workflow tags differ from the release its pin names |
 | `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue |
 | `proof-missing` | No current passing proof for every criterion or required local command |
 | `proof-stale` | Proof predates the revision, the own diff changed, or a human sign-off predates its latest review pause |

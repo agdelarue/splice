@@ -11,8 +11,9 @@ in `.splice/config.json`.
 
 SPLICE core is installed in this repository, byte for byte its pinned release: the `splice-*` skills under
 `.github/skills/` (all SPLICE code is `.github/skills/splice-cli/scripts/splice.py`, which SPLICE's reusable workflows
-also run), the SPLICE Factory Assistant agent, this file and the contract form. Never edit them: doctor and CI refuse
-any difference, and only an upgrade contract (`splice.py upgrade`) changes them. Improve the project instead: its own
+also run), the SPLICE Factory Assistant agent, this file and the contract form. They always equal the release the
+pin names: only an upgrade contract (`splice.py upgrade`) changes them, and doctor, CI, `lead proof` and `lead queue`
+refuse any other difference. Improve the project instead: its own
 skills, instructions, tools, tests, config and CI jobs.
 
 ### Grounded engineering

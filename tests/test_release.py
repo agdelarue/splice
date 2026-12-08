@@ -204,7 +204,7 @@ def test_the_scope_jobs_kit_check_refuses_files_or_a_commit_other_than_the_calle
     installed(repo, push=False)
     config = json.loads((repo / CONFIG).read_text())
     assert ci.kit_check(repo, KIT, COMMIT, config) == {"state": "passed", "files": len(kit_files(KIT))}
-    with pytest.raises(BlockedError, match=f"the pin records commit {COMMIT}, but the workflows run SPLICE at"):
+    with pytest.raises(BlockedError, match=f"the pin records commit {COMMIT}, but the release is"):
         ci.kit_check(repo, KIT, "d" * 40, config)
     form = repo / install.CONTRACT_FORM
     form.write_text(form.read_text() + "# edited\n")
@@ -224,5 +224,68 @@ def test_the_kit_check_compares_the_pin_with_the_release_tags_commit_not_the_tag
     installed(repo, sha, push=False)
     config = json.loads((repo / CONFIG).read_text())
     assert ci.kit_check(repo, source / "kit", None, config)["state"] == "passed"
-    with pytest.raises(BlockedError, match=f"but the workflows run SPLICE at {sha}"):
+    with pytest.raises(BlockedError, match=f"but the release is {sha}"):
         ci.kit_check(repo, source / "kit", None, {**config, "spliceCommit": "d" * 40})
+
+
+# SPLICE's files always equal the release the pin names ---------------------------------------------------------
+
+
+def upgraded(repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, str]:
+    """The repository installed from this kit, set up, merged, then upgraded in place to release 99.0.0."""
+    if not (repo / CONFIG).is_file():
+        installed(repo)
+    assert install.setup_main(["--target", str(repo), "--apply"]) == 0
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-qm", "Finalize SPLICE setup")
+    run_git(repo, "push", "-q", "origin", "main")
+    source, sha = release_source(tmp_path, "99.0.0", newer_kit)
+    monkeypatch.setenv(release.SOURCE, str(source))
+    assert install.upgrade_main(["99.0.0", "--target", str(repo), "--apply"]) == 0
+    return source, sha
+
+
+@pytest.mark.spec("PIN-EQUAL-1")
+def test_the_ci_gate_passes_an_upgrade_and_fails_a_tweak_a_bare_pin_bump_and_a_stray_tag(
+    repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source, sha = upgraded(repo, tmp_path, monkeypatch)
+    config = json.loads((repo / CONFIG).read_text())
+    assert ci.kit_check(repo, source / "kit", None, config)["state"] == "passed"  # the upgrade PR
+    lead = repo / ".github/skills/splice-next/SKILL.md"
+    lead.write_text(lead.read_text() + "A local tweak.\n")  # an upgrade plus a tweak
+    with pytest.raises(BlockedError, match="differs .github/skills/splice-next/SKILL.md"):
+        ci.kit_check(repo, source / "kit", None, config)
+    run_git(repo, "checkout", "-q", "--", ".")
+    run_git(repo, "clean", "-qfd")
+    bumped = {**json.loads(run_git(repo, "show", f"HEAD:{CONFIG}")), "spliceVersion": "99.0.0", "spliceCommit": sha}
+    (repo / CONFIG).write_text(json.dumps(bumped))  # a pin bump without `upgrade`: the old release's files stay
+    with pytest.raises(BlockedError, match="differs .github/skills/splice-delivery-lead/SKILL.md"):
+        ci.kit_check(repo, source / "kit", None, bumped)
+    with pytest.raises(BlockedError, match=f"tag pr-merge.yml calls splice-scope.yml@v{VERSION}, not v99.0.0"):
+        ci.kit_check(repo, source / "kit", None, bumped)
+
+
+@pytest.mark.spec("PIN-EQUAL-2")
+def test_proof_and_queue_compare_locally_with_the_default_branch_or_the_pinned_release(
+    repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from delivery import kit
+
+    installed(repo)
+    assert kit.local_problems(repo) == []  # same pin as main: compared with main's SPLICE files, offline
+    form = repo / install.CONTRACT_FORM
+    form.write_text(form.read_text() + "# a local edit\n")
+    (repo / ".github/skills/splice-extra").mkdir()
+    (repo / ".github/skills/splice-extra/SKILL.md").write_text("x\n")
+    assert kit.local_problems(repo) == [
+        f"differs {install.CONTRACT_FORM}",
+        "stale .github/skills/splice-extra/SKILL.md",
+    ]
+    run_git(repo, "checkout", "-q", "--", ".")
+    run_git(repo, "clean", "-qfd")
+    source, _sha = upgraded(repo, tmp_path, monkeypatch)  # the branch moves the pin: compared with that release
+    assert kit.local_problems(repo) == []
+    lead = repo / ".github/skills/splice-next/SKILL.md"
+    lead.write_text(lead.read_text() + "A local tweak.\n")
+    assert kit.local_problems(repo) == ["differs .github/skills/splice-next/SKILL.md"]

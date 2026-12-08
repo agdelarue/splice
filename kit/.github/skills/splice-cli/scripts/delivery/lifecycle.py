@@ -1271,8 +1271,11 @@ class Context:
     # stage of `ci.suites`; `splice.py plan`), whose results must name the exact head and base.
     local_proof: Callable[[list[str], str, str | None, int], list[str]] | None = None
     check_commands: Callable[[list[str], list[Any]], list[str]] | None = None
-    # The host-wide queue lock; None takes the flock under the Git common directory.
+    # The queue serialization; None takes the repository's queue lease on GitHub.
     queue_lock: Callable[[], AbstractContextManager[object]] | None = None
+    # How this worktree's SPLICE differs from the release its pin names; None runs the real comparison
+    # (`delivery.kit.local_problems`).
+    splice_core: Callable[[], list[str]] | None = None
     # The running Lead's own session usage; None reads nothing, as for the Assistant.
     usage: Callable[[], session_usage.SessionUsage] | None = None
     # A new single-use dispatch token; only its digest is recorded.
@@ -1867,6 +1870,30 @@ def _require_budget(ctx: Context, observed: Observed, owner: str) -> None:
         )
 
 
+def _require_splice_core(ctx: Context) -> None:
+    """The early form of CI's hard gate: SPLICE's files and workflow tags equal the release the pin names."""
+    if ctx.splice_core is not None:
+        problems = ctx.splice_core()
+    else:
+        import subprocess
+        from pathlib import Path
+
+        from delivery import kit
+        from delivery.common import BlockedError
+
+        try:
+            problems = kit.local_problems(Path(ctx.repo.toplevel()))
+        except (BlockedError, OSError, subprocess.SubprocessError) as error:
+            raise UnavailableError(f"SPLICE's pinned release is unreadable: {error}") from error
+    if problems:
+        shown = "; ".join(problems[:8]) + (f"; and {len(problems) - 8} more" if len(problems) > 8 else "")
+        raise RefusalError(
+            "splice-core-edited",
+            f"SPLICE's files must equal the release the pin names: {shown}. Restore them (an upgrade writes them only "
+            "with `splice.py upgrade <version> --apply`); a change SPLICE needs is a learning with fix_owner `splice`",
+        )
+
+
 def proof(ctx: Context, results: object) -> dict[str, Any]:
     """Check the results against the contract's Gates table (exact criterion ids and Subject/inputs text) and any
     enforced local-proof commands, then record them as one proof checkpoint for this worktree's own diff."""
@@ -1883,6 +1910,7 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
     commands = results.get("commands", [])
     if problems or not isinstance(commands, list):
         raise RefusalError("invalid-plan", "; ".join(problems) or "commands must be a list of results")
+    _require_splice_core(ctx)
     base, tip, diff = own_diff(ctx)
     problems = _command_problems(ctx, commands, base, tip)
     if problems:
@@ -2106,6 +2134,7 @@ def queue(ctx: Context) -> dict[str, Any]:
             raise RefusalError("approval-missing", "No approval of the current contract revision is recorded")
         if ctx.repo.dirty():
             raise RefusalError("dirty-worktree", "Commit every change before queueing")
+        _require_splice_core(ctx)
         head = ctx.repo.rev_parse("HEAD")
         pr = _queue_pull(ctx, observed, branch)
         proof = current_proof(observed, contract)

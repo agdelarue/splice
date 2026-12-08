@@ -257,6 +257,8 @@ class World:
     on_poll: Callable[[FakeGitHub], None] = field(default=lambda gh: gh.finish_active())
     # What every Lead's session log reads as.
     session: SessionUsage = SESSION
+    # How the Lead's worktree's SPLICE differs from its pinned release (`lead proof` and `lead queue` refuse on any).
+    splice_core: list[str] = field(default_factory=list)
 
     def new_id(self) -> str:
         return str(uuid.UUID(int=next(self.ids) + 1))
@@ -283,6 +285,7 @@ class World:
             now=self.gh.tick,
             new_id=self.new_id,
             queue_lock=self.locked,
+            splice_core=lambda: list(self.splice_core),
             usage=(lambda: self.session) if role == "lead" else None,
             new_token=lambda: f"token-{next(self.ids)}",
             clock=self.clock,

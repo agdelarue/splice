@@ -160,3 +160,23 @@ def test_the_draft_is_free_of_project_details_and_filed_only_on_the_humans_go() 
         "file it with `gh issue create --repo` only on the human's explicit go for it, then record its link on the "
         "learning (`learning-outcome --entry K --result reported --source SPLICE-ISSUE-LINK`) so it stops reappearing.",
     )
+
+
+@pytest.mark.spec("LEARN-SPLICE-5", "CLI-REFUSE-1")
+@pytest.mark.parametrize(
+    "fix",
+    [
+        "Shorten the rule in .github/skills/splice-delivery-lead/SKILL.md",
+        "Add a line to .github/instructions/splice.instructions.md",
+        "Add a field to splice-contract.yml",
+    ],
+)
+def test_close_refuses_a_fix_targeting_a_splice_owned_file_unless_owned_by_splice(world: World, fix: str) -> None:
+    lead = world.lead(DECIDE)
+    record = lead.decide()
+    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)["ok"]
+    refused = lead.close([{**LEARNING, "fix": fix, "fix_owner": "project instructions"}])
+    assert refused["refusal"]["code"] == "invalid-learnings"
+    assert "which always equals the pinned release: name fix_owner exactly `splice`" in refused["refusal"]["reason"]
+    assert not [r for r in world.gh.records(lead.issue) if r["kind"] == "learnings"]
+    assert lead.close([{**LEARNING, "fix": fix, "fix_owner": "splice"}])["ok"]
