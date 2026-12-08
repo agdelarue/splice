@@ -117,7 +117,7 @@
         ]
       }
     },
-    "fullRunIntervalHours": 4,
+    "fullRunIntervalHours": 1,
     "areas": {
       "engine": [
         "*"
