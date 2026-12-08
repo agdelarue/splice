@@ -609,7 +609,7 @@ When doctor runs,
 Then its `project` detail identifies the Project by name, number and URL.
 
 ## Per-clone hook
-Status: approved
+Status: implemented
 
 Doctor keeps a post-checkout hook in each clone that starts the cleanup sweep whenever a Lead's worktree is
 created. It is never committed.
@@ -683,7 +683,7 @@ When doctor or setup runs,
 Then neither hook file changes.
 
 ## Adopting a repository with an existing delivery process
-Status: approved
+Status: implemented
 
 ### INSTALL-ADOPT-10: Inventory competing delivery assets
 

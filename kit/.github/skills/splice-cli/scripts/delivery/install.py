@@ -40,6 +40,10 @@ CONFIG = splice_common.CONFIG_PATH
 PIN = splice_common.PIN_KEY
 COMMIT = splice_common.COMMIT_KEY
 HOOK_MARKER = "splice-clean-hook"
+ADOPTION_GUIDANCE = (
+    "Ask the human to replace this asset with SPLICE's equivalent, or keep it alongside SPLICE with explicitly "
+    "separated responsibilities; nothing is removed automatically"
+)
 WORKFLOWS = Path(".github/workflows")
 CONTRACT_FORM = Path(".github/ISSUE_TEMPLATE/splice-contract.yml")
 INSTRUCTIONS_FILE = Path(".github/instructions/splice.instructions.md")
@@ -229,6 +233,139 @@ def workflow_files(root: Path) -> list[Path]:
 
 def read(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+
+
+def cleanup_hook(root: Path) -> Path | None:
+    """Inspect the hook and repository-local helpers without executing them."""
+    hooks = Path(git(root, "rev-parse", "--path-format=absolute", "--git-path", "hooks"))
+    hook = hooks / "post-checkout"
+    if HOOK_MARKER in read(hook):
+        return None
+    pending, seen = [hook], set()
+    while pending:
+        path = pending.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        text = re.sub(r"(?m)^\s*#.*$", "", read(path))
+        if re.search(
+            r"(?:^|[;&|]|\b(?:exec|then|do|if))\s*git\s+(?:-[^\n;|]+\s+)?worktree\s+(?:prune|remove)\b"
+            r"""|["']worktree["']\s*,\s*["'](?:prune|remove)["']""",
+            text,
+            re.M,
+        ):
+            return hook
+        # A deletion must consume worktree paths, not just coexist with worktree inspection in the same file.
+        for statement in re.split(r"[;\n]|&&|\|\|", text.replace("\\\n", " ").replace("|\n", "| ")):
+            deletion = re.search(
+                r"\brm\s+(?:-[a-z]+\s+)*-(?:[a-z]*r|-recursive)\S*\s*(.*)|\b(?:rmtree|rmdir)\s*\((.*)",
+                statement,
+            )
+            if deletion and (
+                any("worktree" in (target or "").lower() for target in deletion.groups())
+                or ("worktree" in statement.lower() and "|" in statement[: deletion.start()])
+            ):
+                return hook
+        for reference in re.findall(r"[\w./-]+", text):
+            for base in (root, path.parent):
+                helper = (base / reference).resolve()
+                if helper.is_relative_to(root) or helper.is_relative_to(hooks):
+                    if helper.is_file() and not helper.is_symlink():
+                        pending.append(helper)
+    return None
+
+
+def cleanup_hook_choice(hook: Path) -> str:
+    return (
+        f"{hook} already sweeps worktrees; ask the human to choose: replace it with SPLICE's hook, or keep it "
+        "by explicitly chaining it. Leave post-checkout and post-checkout.legacy unchanged pending that choice; "
+        "after approval, arrange the chosen hook chain by hand, then rerun doctor"
+    )
+
+
+def competing_assets(root: Path) -> list[dict[str, str]]:
+    """Inventory delivery responsibilities in project assets, not merely similarly named project files."""
+    assets = []
+    configs: dict[str, str] = {}
+    referenced_configs: set[str] = set()
+    paths = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
+    own_source = splice_common.splice_source(root)
+    for name in sorted(set(paths) - {""}):
+        path = Path(name)
+        if (
+            path.parts[0] in {"tests", "docs", "research", ".splice"}
+            or (own_source and path.parts[0] == "kit")
+            or splice_common.owned(name)
+        ):
+            continue
+        skill = name.startswith(".github/skills/") and path.name == "SKILL.md"
+        agent = name.startswith(".github/agents/") and path.suffix == ".md"
+        form = name.startswith(".github/ISSUE_TEMPLATE/") and path.suffix in {".md", ".yml", ".yaml"}
+        instructions = (name.startswith(".github/instructions/") and path.suffix == ".md") or name in {
+            ".github/copilot-instructions.md",
+            "AGENTS.md",
+            "CLAUDE.md",
+        }
+        config = path.suffix in {".json", ".toml", ".yml", ".yaml"} and len(path.parts) > 1
+        cli = path.suffix in {"", ".py", ".sh", ".js", ".mjs", ".ts"} and not name.startswith(".github/workflows/")
+        if not any((skill, agent, form, instructions, config, cli)) or (root / path).is_symlink():
+            continue
+        content = read(root / path)
+        text = content.lower()
+        delivery = re.search(
+            r"\b(?:delivery|contract|issue)[ -](?:lifecycle|process|workflow)\b"
+            r"|\b(?:delivery|factory)[ -](?:lead|assistant)\b",
+            text,
+        ) or ("contract" in text and re.search(r"\b(?:dispatch|proof|queue)\b", text))
+        responsibility = ""
+        if (skill or agent) and delivery:
+            responsibility = "delivery process skills and agents"
+        elif form and (delivery or "contract" in path.stem.lower() or "acceptance criteria" in text):
+            responsibility = "issue contract authoring"
+        elif instructions and delivery:
+            responsibility = f"delivery instructions overlapping {INSTRUCTIONS_FILE}"
+        elif config and not name.startswith(".github/workflows/"):
+            configs[name] = text
+        elif cli and delivery:
+            responsibility = "delivery lifecycle CLI"
+            for reference in re.findall(r"[\w./-]+\.(?:json|toml|yml|yaml)\b", content):
+                referenced = (root / reference).resolve()
+                if referenced.is_relative_to(root):
+                    referenced_configs.add(referenced.relative_to(root).as_posix())
+        if responsibility:
+            asset = {
+                "path": name,
+                "responsibility": responsibility,
+                "guidance": ADOPTION_GUIDANCE,
+            }
+            if asset not in assets:
+                assets.append(asset)
+    for name, text in configs.items():
+        keys = set(re.findall(r"""["']?([\w-]+)["']?\s*[:=]""", text))
+        delivery_config = (
+            name in referenced_configs
+            or re.search(r"\b(?:delivery|contract|issue)[ -](?:lifecycle|process|workflow)\b", text)
+            or ("contract" in text and re.search(r"\b(?:dispatch|proof|queue)\b", text))
+            or ("delivery" in keys and keys & {"lanes", "contracts", "queue", "labels", "statusfield", "branchprefix"})
+        )
+        if delivery_config:
+            asset = {
+                "path": str(Path(name).parent) + "/",
+                "responsibility": "delivery configuration",
+                "guidance": ADOPTION_GUIDANCE,
+            }
+            if asset not in assets:
+                assets.append(asset)
+    hook = cleanup_hook(root)
+    if hook is not None:
+        assets.append(
+            {
+                "path": str(hook),
+                "responsibility": "post-checkout worktree cleanup",
+                "guidance": cleanup_hook_choice(hook),
+            }
+        )
+    return assets
 
 
 def research_root(target: Path) -> str | None:
@@ -739,6 +876,15 @@ def setup(target: Path, *, apply: bool, test_command: str | None = None) -> int:
         values = config_values(root, branch=None, test_command=test_command, profiles=None)
         values.update(SPLICE_VERSION=str(config[PIN]), SPLICE_COMMIT=str(config.get(COMMIT) or ""))
         actions = setup_actions(root, templates, values)
+        actions += [
+            {
+                "path": asset["path"],
+                "kind": "adoption",
+                "action": "keep",
+                "note": f"{asset['responsibility']}: {asset['guidance']}",
+            }
+            for asset in competing_assets(root)
+        ]
     finally:
         context.__exit__(None, None, None)
     if apply:
@@ -925,6 +1071,9 @@ def git_hook(root: Path) -> tuple[bool, str]:
     if current == wanted:
         return True, "current"
     if hook.exists() and HOOK_MARKER not in current:
+        competing = cleanup_hook(root)
+        if competing is not None:
+            return False, cleanup_hook_choice(competing)
         if legacy.exists():
             return False, f"{hook} and {legacy} both exist; chain them by hand, then rerun doctor"
         shutil.move(hook, legacy)
@@ -961,6 +1110,15 @@ def doctor(target: Path) -> int:
     """Readiness report for a SPLICE repository; it writes only this clone's (uncommitted) post-checkout hook."""
     root = check_target(target)
     checks: list[tuple[str, bool, str]] = []
+    assets = competing_assets(root)
+    if assets:
+        checks.append(
+            (
+                "competing-delivery-assets",
+                True,
+                "; ".join(f"{asset['path']}: {asset['responsibility']}; {asset['guidance']}" for asset in assets),
+            )
+        )
     if not (root / CONFIG).is_file():
         auth = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True, timeout=30, check=False)
         checks.append(("installed", False, f"SPLICE is not installed: no {CONFIG}; run /splice-init"))
