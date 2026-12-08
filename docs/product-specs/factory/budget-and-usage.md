@@ -10,11 +10,10 @@ depends_on: ["docs/product-specs/factory/contracts.md", "docs/product-specs/fact
 
 Every contract declares a Tier and a Budget in AI credits ([Contracts and kinds](contracts.md#tier-and-budget)).
 SPLICE tracks a delivery's spend from the Lead's own Copilot session log, holds it to the Budget, and records what
-each delivery used so costs can be compared. Execution profiles add one thing: the model (and effort) each Tier
-runs on.
+each delivery used so costs can be compared. Execution profiles add one thing: the model each Tier runs on.
 
 ## Spend tracking
-Status: implemented
+Status: approved
 
 ### BUDGET-SPEND-1: Tracked with or without execution profiles
 
@@ -22,7 +21,7 @@ The Lead CLI SHALL track and enforce a contract's Budget whether or not the repo
 
 #### Scenario: no execution profiles
 
-Given a repository without execution profiles and a contract declaring `low, 120`,
+Given a repository without execution profiles and a contract declaring `routine, 120`,
 When the Lead's spend reaches 120 AI credits,
 Then its next `proof` refuses with `budget-reached`.
 
@@ -96,7 +95,7 @@ When the issue's earlier spend is counted,
 Then it is 420 AI credits, not 720.
 
 ## Budget pauses and extensions
-Status: implemented
+Status: approved
 
 ### BUDGET-PAUSE-1: The budget pause report
 
@@ -178,15 +177,21 @@ Then its next `proof` refuses with `budget-reached` at 900.
 
 #### Scenario: amended contract
 
-Given an extension to 900 followed by an approved amendment declaring `medium, 1000`,
+Given an extension to 900 followed by an approved amendment declaring `standard, 1000`,
 When the Lead resumes on the amended revision,
 Then the effective Budget is 1000.
 
+#### Scenario: a tier rename does not reset a budget extension
+
+Given a budget pause on an existing medium contract resumed with an approved extension to 900,
+When that contract is read as Tier standard,
+Then its effective Budget remains 900 and its next proof refuses once cumulative spend reaches 900.
+
 ## Usage records
-Status: implemented
+Status: approved
 
 At closure each Lead records one usage record on its issue: schema, issue, contract revision, tier, effective
-budget, model, effort, credits per model, total credits, model calls, input, cached-input and output tokens, active
+budget, model, credits per model, total credits, model calls, input, cached-input and output tokens, active
 minutes, elapsed minutes, rework cycles, budget pauses and coverage.
 
 ### BUDGET-USAGE-1: Every closure records usage
@@ -201,7 +206,7 @@ Then the issue carries learnings, then a usage record with every usage field, th
 
 ### BUDGET-USAGE-2: Observed model, not declared model
 
-The usage record SHALL name the model and effort observed in the Lead's session log, not those the contract's Tier declares.
+The usage record SHALL name the model observed in the Lead's session log, not the model the contract's Tier declares.
 
 #### Scenario: model changed during the session
 
@@ -247,7 +252,7 @@ Then the issue carries one usage record with `rework_cycles` 1 and the credits o
 
 ### BUDGET-USAGE-6: Usage on the Project
 
-WHEN a usage record is recorded, the Lead CLI SHALL mirror its tier, model, effort, budget, credits used, active minutes, elapsed minutes and coverage to that issue's own Project fields Tier, Model, Effort, Budget, AI credits used, Agent-min, Elapsed min and Resource coverage.
+WHEN a usage record is recorded, the Lead CLI SHALL mirror its tier, model, budget, credits used, active minutes, elapsed minutes and coverage to that issue's own Project fields Tier, Model, Budget, AI credits used, Agent-min, Elapsed min and Resource coverage.
 
 #### Scenario: board mirror
 
@@ -260,6 +265,32 @@ Then its usage fields equal the record's values.
 Given a parent issue with no usage record and two children with usage records,
 When the parent's Project item is read,
 Then its usage fields are blank.
+
+### BUDGET-USAGE-11: No effort in new usage
+
+WHEN recording usage, the Lead CLI SHALL omit reasoning effort from the usage record.
+
+#### Scenario: session log contains effort
+
+Given a completed Lead whose session log contains a reasoning-effort value,
+When the Lead closes,
+Then the usage record contains its observed model and no effort field.
+
+### BUDGET-USAGE-12: The Project's Effort field is unused
+
+The system SHALL NOT create, require or write a delivery Project Effort field.
+
+#### Scenario: existing Effort field
+
+Given a Project with an Effort field holding an earlier value,
+When setup, doctor, status or closure runs,
+Then the field is left unchanged and is not required for readiness or closure.
+
+#### Scenario: no Effort field
+
+Given a Project without an Effort field,
+When Project setup runs,
+Then no Effort field is created and its absence is not a usage-field problem.
 
 ### BUDGET-USAGE-7: A missing field never blocks closure
 
@@ -299,7 +330,7 @@ Then the closure counts as complete without a usage record and the `DONE` rename
 
 ### BUDGET-USAGE-10: The Project gets its usage fields
 
-WHEN `github-setup project --apply` runs, the system SHALL create each missing usage field with its type and options (Tier offering the configured tiers, else low, medium and high, and Resource coverage offering Complete and Partial), and only report an existing field of another type or lacking options.
+WHEN `github-setup project --apply` runs, the system SHALL create each missing usage field with its type and options (Tier offering canonical configured tier names, else routine, standard and critical, and Resource coverage offering Complete and Partial), and only report an existing field of another type or lacking options except for the Tier alias migration.
 
 #### Scenario: existing project
 
@@ -307,8 +338,28 @@ Given a Project with a text field named Budget,
 When `github-setup project --apply` runs,
 Then it creates the other missing usage fields and reports Budget as mistyped without changing it.
 
+### BUDGET-USAGE-13: Project Tier migration previews first
+
+WHEN `github-setup project` runs without `--apply`, the system SHALL preview the replacement of legacy Tier options low, medium and high with routine, standard and critical and their corresponding item selections, writing nothing.
+
+#### Scenario: preview existing Tier options
+
+Given a delivery Project with low, medium and high Tier options and issues selecting them,
+When Project setup previews,
+Then it lists the corresponding routine, standard and critical options and selections without modifying the Project.
+
+### BUDGET-USAGE-14: Project Tier aliases migrate on apply
+
+WHEN `github-setup project --apply` runs on a Project with legacy Tier options, the system SHALL migrate those options and their item selections to the corresponding canonical names while preserving unrelated fields and options.
+
+#### Scenario: apply Tier migration
+
+Given a preview showing low to routine, medium to standard and high to critical,
+When Project setup applies,
+Then those options and issue selections use the new names, unrelated Project data is unchanged, and another preview reports no remaining tier alias migration.
+
 ## Usage export
-Status: implemented
+Status: approved
 
 ### BUDGET-EXPORT-1: Every usage record as CSV
 
@@ -326,6 +377,12 @@ Given usage records from October and November,
 When the Assistant runs `splice.py usage --since 2026-11-01`,
 Then only the November records are rows.
 
+#### Scenario: legacy usage exported without effort
+
+Given trusted usage records with tiers low, medium and high and stored effort fields,
+When the Assistant exports usage,
+Then the rows use routine, standard and critical, preserve their other usage values, and the CSV has no effort column.
+
 ### BUDGET-EXPORT-2: Only trusted records count
 
 The usage export SHALL include only usage records written by the repository's trusted authors.
@@ -337,45 +394,70 @@ When the Assistant exports usage,
 Then that comment is not a row.
 
 ## Execution profiles
-Status: implemented
+Status: approved
 
-Execution profiles map each Tier to a model and an optional effort. They change nothing about Tier and Budget.
+Execution profiles map each Tier to a model, a budget range and its use, with no reasoning-effort setting. They
+change nothing about Tier and Budget.
 
 ### BUDGET-PROFILE-1: Installing execution profiles
 
-WHEN install runs with `--execution-profiles low=MODEL,medium=MODEL,high=MODEL`, install SHALL write an `executionProfiles` block mapping each of the three tiers to its model, with high effort for `high` and the default budget ranges, refusing a value that does not name a model for exactly those three tiers.
+WHEN install runs with `--execution-profiles routine=MODEL,standard=MODEL,critical=MODEL`, install SHALL write an `executionProfiles` block mapping each of the three tiers to its model, default budget range and use without effort, refusing a value that does not name a model for exactly those three tiers.
 
 #### Scenario: three models
 
 Given the human chose a model for each tier,
 When `/splice-init` runs the release's install with `--execution-profiles` naming those models,
-Then the configuration maps low, medium and high to them, with `high` at high effort.
+Then the configuration maps routine, standard and critical to those models, their default budget ranges and uses, with no effort field.
 
 #### Scenario: a tier missing
 
-Given `--execution-profiles low=A,medium=B`,
+Given `--execution-profiles routine=A,standard=B`,
 When install runs,
-Then it refuses, stating that it needs a model for high.
+Then it refuses, stating that it needs a model for critical.
 
 ### BUDGET-PROFILE-2: Dispatch names the model
 
-WHERE execution profiles are configured, `dispatch` SHALL print the model and effort of the contract's Tier for the Assistant to create the Lead with, and refuse with `model-mismatch` before reserving the issue when that Tier has no model.
+WHERE execution profiles are configured, `dispatch` SHALL state the contract's canonical tier and its model in plain words for the Assistant to create the Lead with, and refuse with `model-mismatch` before reserving the issue when that Tier has no model.
 
 #### Scenario: dispatch model
 
-Given an approved contract declaring Tier medium with medium mapped to a model,
+Given an approved contract declaring Tier critical mapped to claude-opus-5.5 and the human's explicit go for that issue,
 When the Assistant dispatches it,
-Then the result names that model, and the Assistant creates the Lead's chat on it.
+Then the result says "Tier critical → claude-opus-5.5" without an effort setting, and the Assistant creates the Lead's chat on that model.
+
+#### Scenario: approval is not dispatch authority
+
+Given an approved Ready contract without the human's explicit go for that issue,
+When the Assistant considers dispatch,
+Then the tier-to-model mapping supplies no authority to dispatch it.
+
+#### Scenario: tier has no model
+
+Given an execution profile whose contract tier has no model,
+When dispatch runs,
+Then it refuses with model-mismatch before reserving the issue.
 
 ### BUDGET-PROFILE-3: The Lead runs on its Tier's model
 
-WHERE execution profiles are configured, `start` SHALL refuse with `model-mismatch` when the Lead's session model differs from or cannot be read against the Tier's model, or its effort differs from the Tier's effort.
+WHERE execution profiles are configured, `start` SHALL compare only the Lead's session model against the Tier's model, refusing with `model-mismatch` when that model differs or cannot be read.
 
 #### Scenario: wrong model
 
-Given a contract declaring Tier high,
-When a Lead whose session runs the medium model runs `start`,
+Given a contract declaring Tier critical,
+When a Lead whose session runs the standard model runs `start`,
 Then start refuses with `model-mismatch`, naming both models.
+
+#### Scenario: unreadable model
+
+Given a contract with execution profiles and a Lead whose session model cannot be read,
+When the Lead runs `start`,
+Then start refuses with `model-mismatch` rather than guessing a model.
+
+#### Scenario: effort never refuses
+
+Given a critical contract and a Lead on its configured model,
+When the Lead runs `start` with a different or unreadable session effort and any ignored stored effort,
+Then no effort check refuses it.
 
 #### Scenario: no profiles
 
@@ -405,6 +487,6 @@ Then they say never to change the Tier-to-model mapping (`executionProfiles`) wi
 
 #### Scenario: cheaper model suggested
 
-Given usage records showing medium deliveries overrun,
-When the Assistant thinks another model would suit the medium tier,
+Given usage records showing standard deliveries overrun,
+When the Assistant thinks another model would suit the standard tier,
 Then it proposes the change to the human and edits nothing until they decide.

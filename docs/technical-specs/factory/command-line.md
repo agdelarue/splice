@@ -227,7 +227,7 @@ When `splice.py assistant --issue 4 status` runs,
 Then it refuses `version-skew`: this checkout has SPLICE 1.3.0 but main pins 1.4.0, pull main and start a new chat.
 
 ## Refusal codes
-Status: implemented
+Status: approved
 
 A lifecycle refusal carries one of these codes:
 
@@ -237,7 +237,7 @@ A lifecycle refusal carries one of these codes:
 | `wrong-context` | Wrong checkout, worktree, branch binding or start token; `start` outside a fresh linked worktree |
 | `version-skew` | The checkout's SPLICE is older than the default branch's pin: pull it and start a new chat |
 | `untrusted-author` | `gh` is authenticated as a login outside `delivery.trustedAuthors`, so the command writes no record |
-| `model-mismatch` | With execution profiles: the session model or effort differs from the Tier's, is unreadable, or the Tier has no model |
+| `model-mismatch` | With execution profiles: the session model differs from the Tier's, is unreadable, or the Tier has no model; reasoning effort never refuses |
 | `owner-conflict` | Another owner, reservation, binding or approval exists |
 | `state-unavailable` | A read or write failed or is ambiguous; nothing is assumed |
 | `revision-mismatch` | The exact contract digest differs from the acknowledged or named revision |

@@ -386,10 +386,13 @@ When its Lead runs `proof`,
 Then proof refuses with `revision-mismatch`.
 
 ## Tier and Budget
-Status: implemented
+Status: approved
 
-Every contract declares `<tier>, <AI credits>`, for example `medium, 600`. The Tier names the difficulty and stakes
-(and, with execution profiles, the model); the Budget is the AI credits the delivery may spend.
+Every contract declares `<tier>, <AI credits>`, for example `standard, 600`. The Tier names the complexity and
+criticality of the work (and, with execution profiles, its model), never a reasoning effort; the Budget is the
+AI credits the delivery may spend. `routine` means low complexity and low risk: wording, guidance and small
+changes. `standard` covers usual features and fixes. `critical` covers key decisions, hard problems, high stakes
+and every `hitl-` contract.
 
 ### CONTRACT-TIER-1: Tier and Budget required
 
@@ -397,35 +400,41 @@ WHEN a contract is validated, approved or amended, the system SHALL refuse it wi
 
 #### Scenario: missing budget
 
-Given a contract whose Tier and Budget section reads `medium`,
+Given a contract whose Tier and Budget section reads `standard`,
 When the Assistant validates it,
 Then validation refuses it, showing the `<tier>, <AI credits>` form.
 
 #### Scenario: unknown tier
 
-Given a contract declaring `urgent, 300` in a repository whose tiers are low, medium and high,
+Given a contract declaring `urgent, 300` in a repository whose tiers are routine, standard and critical,
 When the Assistant validates it,
 Then validation refuses it, listing the known tiers.
 
-### CONTRACT-TIER-2: Human-in-the-loop Kinds are Tier high
+### CONTRACT-TIER-2: Human-in-the-loop Kinds are Tier critical
 
-WHERE a contract's Kind starts with `hitl-`, the system SHALL refuse any Tier other than `high`.
+WHERE a contract's Kind starts with `hitl-`, the system SHALL refuse any Tier other than `critical`, after resolving legacy aliases.
 
-#### Scenario: medium decide
+#### Scenario: standard decide
 
-Given a `hitl-decide` contract declaring `medium, 600`,
+Given a `hitl-decide` contract declaring `standard, 600`,
 When the Assistant validates it,
-Then validation refuses it, stating that it needs Tier high.
+Then validation refuses it, stating that it needs Tier critical.
+
+#### Scenario: legacy critical decide
+
+Given an existing `hitl-decide` contract declaring `high, 600`,
+When the Assistant validates it,
+Then its Tier resolves to critical and satisfies the Kind's tier rule.
 
 ### CONTRACT-TIER-3: Default tiers
 
-WHERE the repository configures no execution profiles, the system SHALL accept the tiers `low`, `medium` and `high`, with budget ranges of 25 to 200, 150 to 800 and 250 to 3500 AI credits and no model.
+WHERE the repository configures no execution profiles, the system SHALL accept the tiers `routine`, `standard` and `critical`, with budget ranges of 25 to 200, 150 to 800 and 250 to 3500 AI credits respectively and no model.
 
 #### Scenario: default ranges
 
 Given a repository without execution profiles,
-When the Assistant validates a contract declaring `low, 120`,
-Then validation accepts it, reporting Tier low, no model and the range 25 to 200.
+When the Assistant validates contracts declaring `routine, 120`, `standard, 600` and `critical, 1000`,
+Then validation accepts each, reporting no model and the respective ranges 25 to 200, 150 to 800 and 250 to 3500.
 
 ### CONTRACT-TIER-4: A Budget outside its range needs a reason
 
@@ -433,7 +442,7 @@ IF a contract's Budget lies outside its Tier's range, THEN `approve` and `amend`
 
 #### Scenario: large budget
 
-Given a `medium, 1200` contract with the medium range 150 to 800,
+Given a `standard, 1200` contract with the standard range 150 to 800,
 When the Assistant approves it without `--budget-reason`,
 Then `approve` refuses with `invalid-budget`, naming the range.
 
@@ -449,9 +458,45 @@ WHEN the Factory Assistant sets a contract's Budget, its instructions SHALL requ
 
 #### Scenario: explained budget
 
-Given the Assistant proposing `medium, 600` for a feature,
+Given the Assistant proposing `standard, 600` for a feature,
 When it presents the contract,
-Then its message cites comparable deliveries' recorded usage, and the Tier and Budget section holds only `medium, 600`.
+Then its message cites comparable deliveries' recorded usage, and the Tier and Budget section holds only `standard, 600`.
+
+### CONTRACT-TIER-6: Tier meanings in the form and guidance
+
+The contract form's help text and the contract-writing instructions SHALL describe tiers by their complexity and criticality meanings, with routine for low-complexity low-risk wording, guidance and small changes, standard for usual features and fixes, and critical for key decisions, hard problems, high stakes and every `hitl-` contract.
+
+#### Scenario: choosing a tier
+
+Given a person reading the contract form and the Assistant's sizing guidance,
+When they choose a tier,
+Then both sources explain routine, standard and critical with those meanings rather than reasoning-effort levels.
+
+### CONTRACT-TIER-7: New contracts use canonical names
+
+WHEN the Factory Assistant writes a new contract or an amended contract body, its instructions SHALL require the canonical tier name rather than a legacy alias.
+
+#### Scenario: amending a legacy contract
+
+Given a contract declaring `medium, 600`,
+When the Assistant prepares an amendment without changing its tier or budget,
+Then the amended Tier and Budget section reads `standard, 600`.
+
+### CONTRACT-TIER-8: Existing contracts read through aliases
+
+WHEN the system reads an existing contract, it SHALL resolve tier names `low`, `medium` and `high` to `routine`, `standard` and `critical` respectively before applying the configured-tier, Kind and budget rules.
+
+#### Scenario: existing contracts keep their ranges
+
+Given existing contracts declaring low, medium and high and no execution profiles,
+When the system reads their Tier and Budget,
+Then they resolve to routine, standard and critical with ranges 25 to 200, 150 to 800 and 250 to 3500 respectively, without rewriting the issue bodies or their revisions.
+
+#### Scenario: alias cannot bypass configured tiers
+
+Given execution profiles configuring routine and critical only and an existing contract declaring `medium, 600`,
+When the Assistant validates it,
+Then validation refuses the unknown resolved tier standard rather than using a default model or range.
 
 ## Behavior change route
 Status: implemented
@@ -506,7 +551,7 @@ When the Assistant handles the pause,
 Then it amends the contract to include the spec correction, and the Lead resumes and fixes the spec in its pull request.
 
 ## Boundaries
-Status: implemented
+Status: approved
 
 Boundaries carry every limit: Decided (the human's decisions with their sources), In scope and Out of scope. There
 is no separate escalation section.
@@ -533,7 +578,7 @@ Then it builds CSV export and does not propose other formats.
 
 ### CONTRACT-BOUND-3: Separate model sessions are a permission
 
-WHERE a Lead delegates model work, the delivery instructions SHALL require it to use only sub-agents that inherit its model unless the Boundaries authorize a separate model session naming its model and effort.
+WHERE a Lead delegates model work, the delivery instructions SHALL require it to use only sub-agents that inherit its model unless the Boundaries authorize a separate model session naming its model.
 
 #### Scenario: no authorized separate session
 
