@@ -319,6 +319,28 @@ def test_doctor_will_not_overwrite_an_unchained_hook(
     assert (hooks / "post-checkout").read_text() == "#!/bin/sh\necho mine\n"
 
 
+@pytest.mark.parametrize(
+    "content",
+    [
+        "git worktree list --porcelain\ngit clean -fd -- build/\n",
+        "git worktree list --porcelain; rm -rf build/\n",
+        "# git worktree prune is not run here\necho 'git worktree remove is a cleanup command'\n",
+    ],
+)
+@pytest.mark.spec("INSTALL-HOOK-2", "PIN-HOOK-2")
+def test_worktree_inspection_and_unrelated_cleanup_are_not_a_sweep(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, content: str
+) -> None:
+    run(repo, capsys, "--apply")
+    hook = repo / ".git/hooks/post-checkout"
+    original = "#!/bin/sh\n" + content
+    hook.write_text(original)
+    assert str(hook) not in {asset["path"] for asset in install.competing_assets(repo)}
+    assert doctor_checks(repo, capsys, monkeypatch)["git-hook"]["ok"] is True
+    assert hook.read_text() == install.hook_wrapper()
+    assert hook.with_suffix(".legacy").read_text() == original
+
+
 @pytest.mark.spec("INSTALL-ADOPT-10", "INSTALL-ADOPT-11")
 def test_doctor_and_setup_inventory_competing_delivery_assets_without_changing_them(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch

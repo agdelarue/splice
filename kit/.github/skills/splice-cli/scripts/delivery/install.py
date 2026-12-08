@@ -247,13 +247,25 @@ def cleanup_hook(root: Path) -> Path | None:
         if path in seen:
             continue
         seen.add(path)
-        text = read(path)
-        if re.search(r"worktree", text, re.I) and re.search(
-            r"\b(?:clean\w*|sweep\w*|prune|remove|rmtree|rmdir)\b|\brm\s+(?:-[a-z]+\s+)*-(?:[a-z]*r|-recursive)",
+        text = re.sub(r"(?m)^\s*#.*$", "", read(path))
+        if re.search(
+            r"(?:^|[;&|]|\b(?:exec|then|do|if))\s*git\s+(?:-[^\n;|]+\s+)?worktree\s+(?:prune|remove)\b"
+            r"""|["']worktree["']\s*,\s*["'](?:prune|remove)["']""",
             text,
-            re.I,
+            re.M,
         ):
             return hook
+        # A deletion must consume worktree paths, not just coexist with worktree inspection in the same file.
+        for statement in re.split(r"[;\n]|&&|\|\|", text.replace("\\\n", " ").replace("|\n", "| ")):
+            deletion = re.search(
+                r"\brm\s+(?:-[a-z]+\s+)*-(?:[a-z]*r|-recursive)\S*\s*(.*)|\b(?:rmtree|rmdir)\s*\((.*)",
+                statement,
+            )
+            if deletion and (
+                any("worktree" in (target or "").lower() for target in deletion.groups())
+                or ("worktree" in statement.lower() and "|" in statement[: deletion.start()])
+            ):
+                return hook
         for reference in re.findall(r"[\w./-]+", text):
             for base in (root, path.parent):
                 helper = (base / reference).resolve()
