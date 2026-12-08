@@ -286,3 +286,22 @@ file it only on the human's explicit go.
 Given a drafted SPLICE issue shown to the human,
 When the human gives an explicit go for it,
 Then the Assistant files it on SPLICE's repository and records its link with `learning-outcome --result reported`.
+
+## Fixes that target SPLICE's files
+Status: implemented
+
+SPLICE's files always equal the pinned release, so a proposed fix that edits one can only be made in SPLICE itself.
+
+### LEARN-SPLICE-5: A fix targeting a SPLICE file is owned by SPLICE
+
+IF a learnings entry's `fix` targets a SPLICE-owned file (`.github/skills/splice-*`, the SPLICE agent,
+`splice.instructions.md` or `splice-contract.yml`) and its `fix_owner` is not `splice`, THEN `close` SHALL refuse
+with `invalid-learnings` and record nothing.
+
+#### Scenario: edit the Lead skill
+
+Given an entry whose fix is "shorten the rule in `.github/skills/splice-delivery-lead/SKILL.md`" and whose
+`fix_owner` is `project instructions`,
+When the Lead runs `close`,
+Then the command refuses with `invalid-learnings`, asking for `fix_owner` exactly `splice`, so the fix is contributed
+to SPLICE.
