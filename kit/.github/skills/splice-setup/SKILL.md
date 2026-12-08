@@ -100,6 +100,19 @@ Review the rendered `pr-merge.yml` and `config.json` with the human; they merge 
 7. `doctor` until every check passes; then the wiring PR's own CI run, through `gate / CI gate`, is the end-to-end
    proof before merging it.
 
+**Adopting an existing delivery process.** Doctor's `competing-delivery-assets` inventory and setup's `adoption`
+notes identify overlapping lifecycle CLIs, process skills and agents, contract forms, delivery configuration,
+cleanup hooks and instructions. They inspect files, never run foreign code or remove competing assets. Review
+each location and responsibility with the human: replace it with SPLICE's equivalent, or keep it with explicitly
+separated responsibilities. A second contract form or delivery instructions are not an earlier SPLICE layout.
+The inventory uses static content inspection; inspect any indirect or dynamically constructed cleanup commands
+with the human too.
+
+For a foreign post-checkout hook that sweeps worktrees, ask whether to replace it or explicitly chain it.
+Until that choice is approved, leave both `post-checkout` and any `post-checkout.legacy` unchanged; doctor fails
+`git-hook` rather than silently chaining the sweep. After approval, arrange the chosen chain by hand and rerun
+doctor. Setup reports the choice even with `--apply` and does not change either hook.
+
 ## 2. GitHub
 
 ```bash
@@ -150,7 +163,7 @@ python3 .github/skills/splice-cli/scripts/splice.py doctor
 
 All checks should report `ok: true`; the last line, `{"finalize-setup": [...]}`, lists the failing checks the
 Finalize SPLICE setup contract completes. `doctor` writes only this clone's `.git/hooks/post-checkout`, never
-committed: it chains an existing hook as `post-checkout.legacy`, and on linked-worktree creation starts the primary
+committed: it chains an existing non-sweeping hook as `post-checkout.legacy`, and on linked-worktree creation starts the primary
 checkout's `splice.py clean --apply` in the background (resolved when it runs), so done deliveries' worktrees and
 branches are removed without agent action. Checks to read:
 

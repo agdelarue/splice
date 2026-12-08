@@ -44,6 +44,13 @@ it cannot be combined with `--apply` or replace an installed configuration. Proj
 Project when none is selected and previews a missing Status-grouped Board. `doctor` identifies the configured
 Project by name, number and URL and checks for that Board.
 
+`plan --propose` only prints a draft. It excludes control and SPLICE jobs, preserves suite membership expressed in
+job `if:` conditions, and retains PR/full stages and workflow PR path filters. Notes name candidate test commands,
+not later telemetry or report steps; review their environment and dependencies before adding a `local` stage.
+The draft's `runsOn` preserves literal hosted or self-hosted labels; differing or dynamic runners need human review.
+When scope/select code selects suites without workflow path filters, the notes say path selection lives in code:
+review that selector rather than adopting guessed area rules. Unrecognized commands and conditions need review too.
+
 ## One SPLICE per repository
 
 The repository pins one SPLICE release in `.splice/config.json` (`spliceVersion`, and `spliceCommit`, its exact
