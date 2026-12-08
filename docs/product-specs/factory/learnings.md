@@ -176,8 +176,9 @@ Then it names the entry's evidence, says it was observed once, and drafts no con
 Status: implemented
 
 Some fixes only SPLICE itself can make. Their entries name `fix_owner: splice`; the digest lists them in their own
-section, and each keeps reappearing until the human reports it to SPLICE (the `afk-research` route) or rejects it,
-an outcome the Factory Assistant records on the entry's issue.
+section, and each keeps reappearing until an issue for it is filed on SPLICE's repository (see Contributing to SPLICE
+below) or the human rejects it, an outcome the Factory Assistant records
+on the entry's issue.
 
 ### LEARN-SPLICE-1: SPLICE core is named exactly `splice`
 
@@ -222,13 +223,66 @@ Then its `SPLICE core` section lists issue 41's entry, marked not yet reported a
 
 ### LEARN-SPLICE-4: A recorded outcome settles the entry
 
-WHEN the Factory Assistant runs `learning-outcome --entry K --result reported|rejected --source LINK-OR-REASON` for a
-SPLICE entry of the issue, the system SHALL record that outcome once, refusing a conflicting second outcome or an
-entry number with no SPLICE entry with `invalid-learnings`, so that later digests stop listing the entry once its
-issue has left the open digest.
+WHEN the Factory Assistant runs `learning-outcome --entry K --result reported|rejected --source
+SPLICE-ISSUE-LINK-OR-REASON` for a SPLICE entry of the issue, the system SHALL record that outcome once, refusing with
+`invalid-learnings` a conflicting second outcome, an entry number with no SPLICE entry, or a `reported` source other
+than the link of an issue on SPLICE's repository, so that later digests stop listing the entry once its issue has left
+the open digest.
 
 #### Scenario: reported to SPLICE
 
 Given issue 41's unsettled SPLICE entry 1,
-When the human reports it to SPLICE and the Assistant records `--result reported` with the report's link,
+When its issue is filed on SPLICE's repository and the Assistant records `--result reported` with that issue's link,
 Then a later digest for issue 57 no longer lists it, and recording `--result rejected` for it is refused.
+
+#### Scenario: reported without a SPLICE issue
+
+Given issue 41's unsettled SPLICE entry 1,
+When the Assistant records `--result reported` with a link to a discussion in the project's own repository,
+Then the command refuses with `invalid-learnings`, naming the SPLICE issue link it needs, and records nothing.
+
+## Contributing to SPLICE
+Status: implemented
+
+SPLICE's files live in each adopting repository, byte for byte its pinned release, so a learning about SPLICE itself is
+never fixed there: it is contributed to SPLICE as an issue on SPLICE's repository, when it is worth it for every SPLICE
+repository, on the human's explicit go.
+
+### LEARN-CONTRIB-1: No in-place edit of SPLICE's files
+
+The plugin SHALL instruct the Delivery Lead and the Factory Assistant, in the always-on instructions, the closure
+learnings rules and the Barrier, never to propose or make an in-place edit of SPLICE-owned files or of the logic of
+SPLICE's jobs, naming such a fix `fix_owner: splice` instead.
+
+#### Scenario: a skill rule that slowed the Lead
+
+Given a Lead whose delivery was slowed by a rule in `.github/skills/splice-delivery-lead/SKILL.md`,
+When it writes its closure learnings,
+Then the instructions tell it to describe the change SPLICE needs under `fix_owner: splice`, never to edit the skill.
+
+### LEARN-CONTRIB-2: A SPLICE issue is proposed only when it fits SPLICE
+
+The plugin SHALL instruct the Factory Assistant, for a learning whose fix belongs to SPLICE, to propose filing an issue
+on SPLICE's repository only when the improvement is sound, generic and consistent with SPLICE's constitution, after
+checking SPLICE's latest default branch, its open issues for a duplicate and its constitution itself, with an
+`afk-research` contract only when the human asks for deeper study, and a project-layer adaptation offered meanwhile
+where one fits.
+
+#### Scenario: a need of this project only
+
+Given a SPLICE learning asking for a setting only this project needs,
+When the Assistant triages the digest,
+Then the instructions tell it the proposal fails the generic criterion and to let the human reject it or keep it
+listed.
+
+### LEARN-CONTRIB-3: The draft and the human's go
+
+The plugin SHALL instruct the Factory Assistant to draft the SPLICE issue with the problem, its evidence, the proposed
+change and the constitution principles it serves, free of project-specific names, data or private details, and to
+file it only on the human's explicit go.
+
+#### Scenario: human approves the draft
+
+Given a drafted SPLICE issue shown to the human,
+When the human gives an explicit go for it,
+Then the Assistant files it on SPLICE's repository and records its link with `learning-outcome --result reported`.

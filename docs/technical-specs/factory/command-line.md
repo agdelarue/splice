@@ -265,7 +265,7 @@ A lifecycle refusal carries one of these codes:
 | `queue-active` | A queue entry, slot or PR run is still active |
 | `invalid-report` | The report body is empty or malformed, or no Assistant destination was recorded |
 | `report-missing` | No report is owed |
-| `invalid-learnings` | The learnings body is malformed, names SPLICE core other than as `fix_owner: splice`, or differs from recorded learnings; or a `learning-outcome` names no SPLICE entry, an unknown result or an entry already settled otherwise |
+| `invalid-learnings` | The learnings body is malformed, names SPLICE core other than as `fix_owner: splice`, or differs from recorded learnings; or a `learning-outcome` names no SPLICE entry, an unknown result, a `reported` source other than an issue link on SPLICE's repository or an entry already settled otherwise |
 | `budget-reached` | Spend reached the effective Budget |
 | `budget-unavailable`, `invalid-budget` | A budget pause without readable spend or valid estimates; a malformed or too-low extension; a Budget outside its Tier's range without `--budget-reason` |
 

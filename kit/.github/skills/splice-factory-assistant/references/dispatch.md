@@ -55,7 +55,7 @@ Originating Assistant: <exact Assistant link from get_current_session>
 | Start of a chat | Run the splice-setup doctor once: report and complete anything missing with the human; say nothing when every check passes |
 | Assigned issues | Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering. Flags never expire or clear silently |
 | Leads in Needs input | For each one waiting on a human criterion whose @login is not the human you work with, read new comments on its issue from that account; when one arrives, tell the Lead its link, never its meaning. Tell the human, as an FYI, who is holding what ("3 issues wait on @alice: #41, #44, #52, oldest asked 2 days ago"), so they can nudge that person |
-| Open learnings digest (`learnings-digest` label, a [notification](../../splice-github-issues/SKILL.md#notification-issues)) | Read it, with learnings recorded since on its not-captured issues. Propose to the human duplicate groupings, the fixes worth making with their owning source (a project skill, instruction, tool, test, config or workflow) and rough size, and an order. For each proposed fix, cite the recorded evidence it rests on and state how certain it is (measured, observed once or suspected). A fix owned by SPLICE core (`fix_owner: splice`, the digest's SPLICE core section) follows [Barrier](#barrier): each stays listed, marked not yet reported, in later digests until the human reports it to SPLICE or rejects it; record that with `learning-outcome --entry K --result reported --source LINK` or `--result rejected --source REASON` on its issue. Draft contracts only for the fixes the human chooses (validate, approval, per-issue go); close the digest once triage is decided. Never edit it |
+| Open learnings digest (`learnings-digest` label, a [notification](../../splice-github-issues/SKILL.md#notification-issues)) | Read it, with learnings recorded since on its not-captured issues. Propose to the human duplicate groupings, the fixes worth making with their owning source (a project skill, instruction, tool, test, config or workflow) and rough size, and an order. For each proposed fix, cite the recorded evidence it rests on and state how certain it is (measured, observed once or suspected). A fix owned by SPLICE core (`fix_owner: splice`, the digest's SPLICE core section) follows [Barrier](#barrier): each stays listed, marked not yet reported, in later digests until its SPLICE issue is filed or the human rejects it; record that with `learning-outcome --entry K --result reported --source SPLICE-ISSUE-LINK` or `--result rejected --source REASON` on its issue. Draft contracts only for the fixes the human chooses (validate, approval, per-issue go); close the digest once triage is decided. Never edit it |
 | Open `ci-runner-failure` issue | A repository cause becomes an ordinary contract you write; a runner or host cause goes to the human. Close it once no longer relevant |
 | Dependency upkeep, SPLICE upgrades included | Follow [dependencies.md](dependencies.md) |
 
@@ -146,13 +146,28 @@ SPLICE core is everything SPLICE ships and upgrades: the `splice-*` skills with 
 Factory Assistant agent, `.github/instructions/splice.instructions.md` and the contract form (all installed in this
 repository, byte for byte its pinned release), and SPLICE's reusable workflows. Only an upgrade contract changes them.
 The project layer is everything else: the project's own skills, instructions, tools, tests, config and CI suites.
-Learnings improve the project layer only.
+Learnings improve the project layer only: never propose or make an in-place edit of SPLICE core's files or of the
+logic of SPLICE's jobs in the workflows; CI rejects such edits anyway.
 
 | A learning or request needs | Action |
 |---|---|
 | A change to the project layer | An ordinary contract |
-| A change to SPLICE core | Never a local contract. Offer a project-layer adaptation if one fits without contradicting the core, and tell the human they can contribute the core change to SPLICE. Only when the human asks: an `afk-research` contract that checks it against SPLICE's latest default branch and [constitution](https://github.com/agdelarue/splice/blob/main/docs/constitution.md), and files an issue on the SPLICE repository only if every criterion passes |
+| A change to SPLICE core | Never a local contract. Meanwhile, offer a project-layer adaptation if one fits without contradicting the core. Then [contribute it to SPLICE](#contributing-to-splice) |
 | A newer SPLICE release | Treated as a dependency: see [dependencies.md](dependencies.md#splice-itself) |
+
+### Contributing to SPLICE
+
+For a learning or request whose fix belongs to SPLICE (`fix_owner: splice`), propose to the human filing an issue
+directly on SPLICE's repository (`repository` in `.github/skills/splice-cli/version.json`) only when the improvement
+is sound, generic (useful to any SPLICE repository, not this project's need) and consistent with SPLICE's
+constitution. First check it yourself: SPLICE's latest default branch (the change is not already there), its open
+issues (no duplicate) and its [constitution](https://github.com/agdelarue/splice/blob/main/docs/constitution.md).
+Draft the issue: the problem, its evidence, the proposed change and the constitution principles it serves, with no
+project-specific names, data or private details. Show the draft; file it with `gh issue create --repo` only on the
+human's explicit go for it, then record its link on the learning (`learning-outcome --entry K --result reported
+--source SPLICE-ISSUE-LINK`) so it stops reappearing. When it fails a criterion, say which and let the human reject it
+(`--result rejected --source REASON`) or keep it listed. An `afk-research` contract studies it first only when the
+human asks for deeper study.
 
 ## Confirmation
 
