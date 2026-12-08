@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The contracts of SPLICE's reusable workflows and the thin caller workflows setup seeds into a repository."
-implements: ["CI-GATE-1", "CI-GATE-2", "CI-GATE-4", "CI-GATE-5", "CI-RUN-1", "CI-FULL-2", "CI-FULL-4", "CI-FAIL-6", "PLAN-SCOPE-1", "PLAN-SCOPE-2", "SPEC-RUN-4", "DEP-DASH-1", "LEARN-DIGEST-6"]
+implements: ["CI-GATE-1", "CI-GATE-2", "CI-GATE-4", "CI-GATE-5", "CI-RUN-1", "CI-FULL-2", "CI-FULL-4", "CI-FAIL-6", "PLAN-SCOPE-1", "PLAN-SCOPE-2", "SPEC-RUN-4", "DEP-DASH-1", "LEARN-DIGEST-6", "CI-READY-1", "CI-READY-2", "CI-READY-3", "CI-COMMENT-1", "CI-COMMENT-2", "CI-COMMENT-3", "CI-COMMENT-4", "CI-COMMENT-5", "CI-COMMENT-6", "CI-COMMENT-7"]
 depends_on: ["docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/configuration.md", "docs/technical-specs/factory/pinned-execution.md"]
 ---
 
@@ -306,6 +306,104 @@ WHEN Preview Release Bless is dispatched from a ref other than the default branc
 Given a dispatch of Preview Release Bless on branch `41`,
 When the workflow runs,
 Then the bless job is skipped and nothing is tagged.
+
+## Release-ready notification and comment handling
+Status: approved
+
+This path extends [CI and releases](../../product-specs/factory/ci-and-releases.md#comment-driven-releases) in
+every repository using SPLICE's preview and bless workflows. It uses the repository's existing
+[Configuration](configuration.md), including `delivery.trustedAuthors` and `ci.versionFiles`, not a separate list
+of release approvers. The manual `splice-bless.yml` and Preview Release Bless contracts above remain unchanged.
+
+### WF-READY-1: Notification identity and candidate
+
+WHEN notification handling processes a qualifying preview tag, it SHALL reconcile the repository's SPLICE release-ready issue keyed by release version with the newest qualifying preview's tag, exact commit and recorded full run, without duplicating the issue or replacing a newer preview with an older one.
+
+#### Scenario: two previews of one version
+
+Given an issue for `1.4.0` naming `v1.4.0-preview.1` and qualifying tag `v1.4.0-preview.2`,
+When notification handling processes the newer tag and later repeats the older event,
+Then only that issue exists for `1.4.0` and it still identifies `v1.4.0-preview.2`, its commit and its recorded run.
+
+### WF-READY-2: Comment entry point and authority
+
+WHEN an `issue_comment` creation event contains `/bless` as its entire trimmed body on an open SPLICE release-ready issue rather than a pull request or ordinary issue, the seeded caller SHALL handle it using the default branch's pinned SPLICE code and configuration, authorizing the comment's own author by `delivery.trustedAuthors` with the existing repository-owner default when that list is empty.
+
+#### Scenario: no explicit trusted authors
+
+Given repository `acme/shop` with `delivery.trustedAuthors` empty and an open release-ready issue,
+When `acme` comments `/bless`,
+Then the handler authorizes `acme` using the default branch's configuration, not the event actor or issue author's identity.
+
+#### Scenario: configured trusted author
+
+Given `delivery.trustedAuthors` naming `maintainer` and an open release-ready issue,
+When `maintainer` comments `/bless`,
+Then the handler authorizes that comment author to request blessing of the issue's named preview.
+
+#### Scenario: untrusted commenter is refused
+
+Given an open release-ready issue and a comment author not trusted by the default branch's configuration,
+When that author comments `/bless`,
+Then the handler creates no release tag or GitHub Release and comments the refusal reason on the still-open issue.
+
+#### Scenario: unrelated comment is not a request
+
+Given a comment on a pull request or ordinary issue, or a release-ready issue comment merely mentioning `/bless` in prose,
+When the comment event arrives,
+Then it does not request blessing.
+
+### WF-READY-3: Bind the request to one candidate
+
+WHEN handling an authorized `/bless`, the system SHALL bind the request to the issue's named preview tag, commit and run, refusing without release writes if that identity changes or no longer matches the newest qualifying preview for the issue's version before release creation.
+
+#### Scenario: newer preview while blessing
+
+Given the handler read an issue naming `v1.4.0-preview.1` and its commit and run,
+When `v1.4.0-preview.2` qualifies before release creation,
+Then the handler refuses the stale request, comments the reason, leaves the issue open and releases neither preview.
+
+#### Scenario: preview identity disagrees
+
+Given a release-ready issue whose named commit or run does not match the preview tag's recorded identity,
+When a trusted author comments `/bless`,
+Then the handler refuses with the mismatch and creates no release tag or GitHub Release.
+
+### WF-READY-4: Reuse the bless checks and publication
+
+WHEN an authorized, current comment request reaches blessing, the system SHALL use the existing read-only bless verification and publication path for that exact preview, including full-run qualification, configured version files, newer-release checks, generated release notes and create-only tags, with the existing default bump and no tests or version-file edits.
+
+#### Scenario: comment path passes existing verification
+
+Given a current request naming a qualifying preview whose commit declares the release version,
+When bless verification passes,
+Then the existing publication path creates the release tag on that commit and publishes generated notes without a validation run or version-file change.
+
+#### Scenario: existing bless verification refuses
+
+Given a current request naming a preview that is non-qualifying, has mismatched version files or is no newer than the newest release,
+When the existing verification runs,
+Then its refusal reason is commented on the still-open issue and no release tag or GitHub Release is created.
+
+### WF-READY-5: Notification settlement
+
+WHEN comment-driven publication has produced both the release tag and GitHub Release, the system SHALL settle the notification by recording the comment author, request link, preview identity and resulting tag and Release links before closing it as completed.
+
+#### Scenario: successful release is recorded before closing
+
+Given a successful comment-driven bless of `v1.4.0-preview.2`,
+When the notification is settled,
+Then the success comment identifies the requesting author, links their `/bless` comment, names the preview and links `v1.4.0` and its GitHub Release before the issue closes as completed.
+
+### WF-READY-6: Notification permissions do not start a delivery
+
+The release-ready workflow path SHALL use issue-write access for notification creation, updates and comments alongside the existing bless path's release permissions, without assigning a delivery lane or agent labels.
+
+#### Scenario: repository other than SPLICE
+
+Given another repository whose setup seeds SPLICE's preview and bless callers,
+When its full run produces a qualifying preview,
+Then it can publish a release-ready notification and handle a trusted `/bless` without a Project transition, contract approval or Delivery Lead.
 
 ## Canary calls
 Status: implemented
