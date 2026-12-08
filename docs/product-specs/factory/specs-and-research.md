@@ -123,7 +123,7 @@ Then it fails, stating that lifecycle headers and coverage tables are forbidden.
 
 ### SPEC-DOC-9: A constitution with the human
 
-The plugin SHALL instruct the Factory Assistant, when the repository has no constitution, to offer to draft it with the human, as a `hitl-decide` contract on its content followed by an `afk-spec` contract writing it with its root index line.
+The system SHALL instruct the Factory Assistant, when the repository has no constitution, to offer to draft it with the human, as a `hitl-decide` contract on its content followed by an `afk-spec` contract writing it with its root index line.
 
 #### Scenario: new project
 
@@ -238,7 +238,7 @@ Then the report includes the classification and any change outside the specs roo
 
 ### SPEC-RUN-3: In every Lead's proof
 
-The plugin SHALL instruct a Lead whose Kind is `afk-research`, `afk-spec`, `afk-deliver` or `afk-fix` to run the spec check with `--contract` on the exact issue body before `proof` and cite its output.
+The system SHALL instruct a Lead whose Kind is `afk-research`, `afk-spec`, `afk-deliver` or `afk-fix` to run the spec check with `--contract` on the exact issue body before `proof` and cite its output.
 
 #### Scenario: deliver proof
 
@@ -377,7 +377,7 @@ Then `research/README.md` states the research rules.
 
 ### SPEC-RES-5: Research is read only when named
 
-The plugin SHALL instruct the Lead to read a research folder only when its contract names it.
+The system SHALL instruct the Lead to read a research folder only when its contract names it.
 
 #### Scenario: unrelated research
 

@@ -124,7 +124,9 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--appl
 - `alerts`: Dependabot alerts on, its automatic fix PRs off; fixes arrive as contracts. With the seeded dependency
   dashboard (which also tracks SPLICE's own releases), this is dependency upkeep, part of every install.
 
-Commit the updated `config.json` after `project --apply`, in the contract's PR.
+`/splice-init` already ran `labels` and `project` (every issue read needs the Project's lanes) and recorded the
+Project in the setup PR; rerun them only to repair or extend. Commit the updated `config.json` after `project
+--apply`, in the contract's PR.
 
 ## 3. Verify
 

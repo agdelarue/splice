@@ -19,7 +19,7 @@ Status: implemented
 
 ### LEAD-ROLE-1: One issue, no contract edits
 
-The plugin SHALL instruct the Delivery Lead to work only on its assigned issue, pausing toward the Assistant on a contract problem rather than editing contracts, creating issues or starting other Leads.
+The system SHALL instruct the Delivery Lead to work only on its assigned issue, pausing toward the Assistant on a contract problem rather than editing contracts, creating issues or starting other Leads.
 
 #### Scenario: contract wrong about the code
 
@@ -29,7 +29,7 @@ Then the instructions tell it to pause toward its Assistant and leave the issue 
 
 ### LEAD-ROLE-2: Permission prompts are not its to answer
 
-The plugin SHALL instruct the Delivery Lead never to answer permission prompts on the human's behalf.
+The system SHALL instruct the Delivery Lead never to answer permission prompts on the human's behalf.
 
 #### Scenario: tool permission requested
 
@@ -42,7 +42,7 @@ Status: implemented
 
 ### LEAD-PERSIST-1: Count failed attempts per cause
 
-The plugin SHALL instruct the Delivery Lead to count failed attempts per cause, treating a fixed failure followed by a different one as progress, and after three failed attempts at the same cause try a materially different approach.
+The system SHALL instruct the Delivery Lead to count failed attempts per cause, treating a fixed failure followed by a different one as progress, and after three failed attempts at the same cause try a materially different approach.
 
 #### Scenario: new failure after a fix
 
@@ -52,7 +52,7 @@ Then the instructions tell it to count the new failure as progress, a first atte
 
 ### LEAD-PERSIST-2: Failures alone never justify stopping
 
-The plugin SHALL instruct the Delivery Lead that failures alone never justify stopping or asking the human, escalating only when no approach fits the contract's boundaries.
+The system SHALL instruct the Delivery Lead that failures alone never justify stopping or asking the human, escalating only when no approach fits the contract's boundaries.
 
 #### Scenario: flaky test
 
@@ -62,7 +62,7 @@ Then the instructions tell it to keep diagnosing instead of pausing to ask the h
 
 ### LEAD-PERSIST-3: A note at each reframing
 
-The plugin SHALL instruct the Delivery Lead, when it reframes after repeated failures, to write a short chat note stating what failed, the new framing and the new approach.
+The system SHALL instruct the Delivery Lead, when it reframes after repeated failures, to write a short chat note stating what failed, the new framing and the new approach.
 
 #### Scenario: third failed attempt
 
@@ -72,7 +72,7 @@ Then the instructions tell it to write one short chat note with what failed, the
 
 ### LEAD-PERSIST-4: Fresh tools do not reset the count
 
-The plugin SHALL instruct the Delivery Lead that a new tool, session or sub-agent on the same cause does not reset its count of failed attempts.
+The system SHALL instruct the Delivery Lead that a new tool, session or sub-agent on the same cause does not reset its count of failed attempts.
 
 #### Scenario: sub-agent retry
 
@@ -82,7 +82,7 @@ Then the instructions count that as the third attempt and tell the Lead to refra
 
 ### LEAD-PERSIST-5: Safety conflicts stop at once
 
-The plugin SHALL instruct the Delivery Lead to stop work that conflicts with safety immediately, regardless of its attempt count.
+The system SHALL instruct the Delivery Lead to stop work that conflicts with safety immediately, regardless of its attempt count.
 
 #### Scenario: test would touch real data
 
@@ -92,7 +92,7 @@ Then the instructions tell it to stop that work at once without trying.
 
 ### LEAD-PERSIST-6: A pending question is no failed attempt
 
-The plugin SHALL instruct the Delivery Lead that an attempt waiting on a pending question to the human or the Assistant is not a failed attempt and does not count toward reframing.
+The system SHALL instruct the Delivery Lead that an attempt waiting on a pending question to the human or the Assistant is not a failed attempt and does not count toward reframing.
 
 #### Scenario: waiting on an answer
 
@@ -105,7 +105,7 @@ Status: implemented
 
 ### LEAD-GROUND-1: Name the revision or environment
 
-The plugin SHALL instruct the Delivery Lead to name the revision or environment with any conclusion that depends on it.
+The system SHALL instruct the Delivery Lead to name the revision or environment with any conclusion that depends on it.
 
 #### Scenario: passing locally
 
@@ -115,7 +115,7 @@ Then the instructions tell it to name the commit and the environment it ran in.
 
 ### LEAD-GROUND-2: No speculative fix as if the cause were known
 
-The plugin SHALL instruct the Delivery Lead never to implement a speculative fix as if its cause were known, testing the hypothesis before scaling a remedy.
+The system SHALL instruct the Delivery Lead never to implement a speculative fix as if its cause were known, testing the hypothesis before scaling a remedy.
 
 #### Scenario: suspected race
 
@@ -125,7 +125,7 @@ Then the instructions tell it to test that hypothesis before adding locking.
 
 ### LEAD-GROUND-3: Reproduce representatively
 
-The plugin SHALL instruct the Delivery Lead to reproduce a problem representatively, never replacing diagnosis with reruns, bigger budgets or new sessions.
+The system SHALL instruct the Delivery Lead to reproduce a problem representatively, never replacing diagnosis with reruns, bigger budgets or new sessions.
 
 #### Scenario: timeout in CI
 
@@ -135,7 +135,7 @@ Then the instructions tell it to reproduce the timeout under comparable load ins
 
 ### LEAD-GROUND-4: Numbers carry their basis
 
-The plugin SHALL instruct the Delivery Lead to justify every number it states, such as a budget, timeout or threshold, with measurements or documented policy, stating its units, workload, environment, sample scope and headroom.
+The system SHALL instruct the Delivery Lead to justify every number it states, such as a budget, timeout or threshold, with measurements or documented policy, stating its units, workload, environment, sample scope and headroom.
 
 #### Scenario: new timeout
 
@@ -145,7 +145,7 @@ Then the instructions tell it to give the measured durations, their workload and
 
 ### LEAD-GROUND-5: Disproved claims are withdrawn at their source
 
-The plugin SHALL instruct the Delivery Lead to withdraw a disproved claim at its source and correct the instructions and records built on it.
+The system SHALL instruct the Delivery Lead to withdraw a disproved claim at its source and correct the instructions and records built on it.
 
 #### Scenario: wrong note in a project skill
 
@@ -158,7 +158,7 @@ Status: implemented
 
 ### LEAD-VOCAB-1: New states need an owner
 
-The plugin SHALL instruct the Delivery Lead that a new field, status, reason code or transition needs an owning spec or fixture.
+The system SHALL instruct the Delivery Lead that a new field, status, reason code or transition needs an owning spec or fixture.
 
 #### Scenario: new refusal code
 
@@ -171,7 +171,7 @@ Status: implemented
 
 ### LEAD-ISSUE-1: Credentials and permissions
 
-The plugin SHALL instruct the Delivery Lead never to print credentials, widen permissions or bypass missing authentication.
+The system SHALL instruct the Delivery Lead never to print credentials, widen permissions or bypass missing authentication.
 
 #### Scenario: missing token
 
@@ -181,7 +181,7 @@ Then the instructions tell it not to print any credential, grant itself broader 
 
 ### LEAD-ISSUE-2: Honest links
 
-The plugin SHALL instruct the Delivery Lead to cite evidence with commit-pinned links, say when a revision is unpublished, and never invent a link.
+The system SHALL instruct the Delivery Lead to cite evidence with commit-pinned links, say when a revision is unpublished, and never invent a link.
 
 #### Scenario: local commit
 
@@ -191,7 +191,7 @@ Then the instructions tell it to name the commit as unpublished instead of writi
 
 ### LEAD-ISSUE-3: No raw logs in issues
 
-The plugin SHALL instruct the Delivery Lead never to put raw transcripts or logs, secrets, credentials, personal data or real customer identifiers in an issue, keeping timing, queue waits and progress in its chat.
+The system SHALL instruct the Delivery Lead never to put raw transcripts or logs, secrets, credentials, personal data or real customer identifiers in an issue, keeping timing, queue waits and progress in its chat.
 
 #### Scenario: failing command output
 
@@ -204,7 +204,7 @@ Status: implemented
 
 ### LEAD-RUNTIME-1: Sub-agents and the model
 
-The plugin SHALL instruct the Delivery Lead to pass its own model to explore and task sub-agents, or do the work itself, since only general-purpose sub-agents inherit it.
+The system SHALL instruct the Delivery Lead to pass its own model to explore and task sub-agents, or do the work itself, since only general-purpose sub-agents inherit it.
 
 #### Scenario: explore sub-agent
 
@@ -214,7 +214,7 @@ Then the instructions tell it to pass its own model to that sub-agent.
 
 ### LEAD-RUNTIME-2: Shared resources are not isolated
 
-The plugin SHALL instruct the Delivery Lead that credentials, real data and host capacity are not isolated between parallel Leads.
+The system SHALL instruct the Delivery Lead that credentials, real data and host capacity are not isolated between parallel Leads.
 
 #### Scenario: heavy test suite
 
@@ -224,7 +224,7 @@ Then the instructions tell it that the host's capacity and credentials are not i
 
 ### LEAD-RUNTIME-3: Only the recorded answer resumes
 
-The plugin SHALL instruct the Delivery Lead that a watcher or observer finishing is no permission to resume a paused delivery, only the recorded answer is.
+The system SHALL instruct the Delivery Lead that a watcher or observer finishing is no permission to resume a paused delivery, only the recorded answer is.
 
 #### Scenario: CI finished while paused
 
@@ -237,7 +237,7 @@ Status: implemented
 
 ### LEAD-EDGE-1: What pauses each mode
 
-The plugin SHALL instruct the Delivery Lead to pause toward the Assistant, on an `afk-` contract, only for budget, a tooling or environment failure it could not work around, a boundary conflict or a spec defect, and on a `hitl-` contract only for a contract change.
+The system SHALL instruct the Delivery Lead to pause toward the Assistant, on an `afk-` contract, only for budget, a tooling or environment failure it could not work around, a boundary conflict or a spec defect, and on a `hitl-` contract only for a contract change.
 
 #### Scenario: design choice in an afk contract
 
@@ -247,7 +247,7 @@ Then the instructions tell it to choose itself and not pause.
 
 ### LEAD-EDGE-2: Pause reports in the user's terms
 
-The plugin SHALL instruct the Delivery Lead to state, in every pause report and question, the decision in the user's terms with the real options, each with its view and a reason, and its recommendation, without internal jargon.
+The system SHALL instruct the Delivery Lead to state, in every pause report and question, the decision in the user's terms with the real options, each with its view and a reason, and its recommendation, without internal jargon.
 
 #### Scenario: boundary conflict
 
@@ -257,7 +257,7 @@ Then the instructions tell it to describe what users would notice, list the opti
 
 ### LEAD-EDGE-3: An indefensible option is no decision
 
-The plugin SHALL instruct the Delivery Lead that a choice where only one option is defensible is no decision but a defect to fix within the contract.
+The system SHALL instruct the Delivery Lead that a choice where only one option is defensible is no decision but a defect to fix within the contract.
 
 #### Scenario: one sane option
 
@@ -267,7 +267,7 @@ Then the instructions tell it to fix the bug and not ask.
 
 ### LEAD-EDGE-4: Never block the chat on a question
 
-The plugin SHALL instruct the Delivery Lead, pausing toward the Assistant, to record the pause, send and record its report, follow the `INPUT #N` rename and end its turn.
+The system SHALL instruct the Delivery Lead, pausing toward the Assistant, to record the pause, send and record its report, follow the `INPUT #N` rename and end its turn.
 
 #### Scenario: question sent
 
@@ -277,7 +277,7 @@ Then the instructions tell it to rename its chat `INPUT #N <title>` and end its 
 
 ### LEAD-EDGE-5: Unproven implemented features are checked first
 
-The plugin SHALL instruct the Delivery Lead, before changing an implemented feature with unproven requirements, to verify the feature against code and tests and pause to ask which side is desired when they disagree.
+The system SHALL instruct the Delivery Lead, before changing an implemented feature with unproven requirements, to verify the feature against code and tests and pause to ask which side is desired when they disagree.
 
 #### Scenario: code and spec disagree
 
@@ -287,7 +287,7 @@ Then the instructions tell it to pause asking the Assistant which side is desire
 
 ### LEAD-EDGE-6: Drift does not pass silently
 
-The plugin SHALL instruct the Delivery Lead to resolve or explicitly record drift between specs and code in the area it touches before completion.
+The system SHALL instruct the Delivery Lead to resolve or explicitly record drift between specs and code in the area it touches before completion.
 
 #### Scenario: stale requirement nearby
 
@@ -300,7 +300,7 @@ Status: implemented
 
 ### LEAD-HITL-1: A conversation in plain chat
 
-The plugin SHALL instruct a `hitl-` Delivery Lead to work with the human in plain chat, one topic at a time, giving its view on each topic and the reason for it.
+The system SHALL instruct a `hitl-` Delivery Lead to work with the human in plain chat, one topic at a time, giving its view on each topic and the reason for it.
 
 #### Scenario: two open topics
 
@@ -310,7 +310,7 @@ Then the instructions tell it to raise one topic at a time, each with its view a
 
 ### LEAD-HITL-2: Forms only for very simple choices
 
-The plugin SHALL instruct a `hitl-` Delivery Lead to use question or user-input forms only for a very simple choice.
+The system SHALL instruct a `hitl-` Delivery Lead to use question or user-input forms only for a very simple choice.
 
 #### Scenario: trade-off between designs
 
@@ -320,7 +320,7 @@ Then the instructions tell it to discuss the options in plain chat rather than t
 
 ### LEAD-HITL-3: Every decision is the human's
 
-The plugin SHALL instruct a `hitl-` Delivery Lead to take every decision from the human, never from its own answer or a sub-agent review.
+The system SHALL instruct a `hitl-` Delivery Lead to take every decision from the human, never from its own answer or a sub-agent review.
 
 #### Scenario: sub-agent recommends an option
 
@@ -340,7 +340,7 @@ Then `proof` refuses, and `complete` succeeds only after proof cites @alice's ow
 
 ### LEAD-HITL-5: Decided stays decided
 
-The plugin SHALL instruct a `hitl-` Delivery Lead never to reopen a Decided boundary unless the human does.
+The system SHALL instruct a `hitl-` Delivery Lead never to reopen a Decided boundary unless the human does.
 
 #### Scenario: better idea on a settled point
 
@@ -350,7 +350,7 @@ Then the instructions tell it to leave the boundary closed unless the human reop
 
 ### LEAD-HITL-6: The Assistant hears only contract changes and the completion report
 
-The plugin SHALL instruct a `hitl-` Delivery Lead to contact the Assistant only for a contract change and its completion report.
+The system SHALL instruct a `hitl-` Delivery Lead to contact the Assistant only for a contract change and its completion report.
 
 #### Scenario: question about the human's preference
 
@@ -363,7 +363,7 @@ Status: implemented
 
 ### LEAD-ORACLE-1: No weakened oracle in the same attempt
 
-The plugin SHALL instruct the Delivery Lead never to weaken a test, oracle or pass bar mid-attempt and benefit from it in the same attempt.
+The system SHALL instruct the Delivery Lead never to weaken a test, oracle or pass bar mid-attempt and benefit from it in the same attempt.
 
 #### Scenario: assertion loosened after proof
 
@@ -376,7 +376,7 @@ Status: implemented
 
 ### LEAD-CLOSE-1: Close, rename, report last
 
-The plugin SHALL instruct the Delivery Lead, once its issue is Completed, to run `close` with its learnings and report, rename its chat `DONE #N`, then send its completion report to the originating Assistant as its last action and end its turn.
+The system SHALL instruct the Delivery Lead, once its issue is Completed, to run `close` with its learnings and report, rename its chat `DONE #N`, then send its completion report to the originating Assistant as its last action and end its turn.
 
 #### Scenario: merged delivery
 
@@ -386,7 +386,7 @@ Then its issue carries the closure records, `status` offers the `DONE #N` rename
 
 ### LEAD-CLOSE-2: Only offered names
 
-The plugin SHALL instruct the Delivery Lead to rename its chat only to the names the CLI offers and ignore host suggestions to title the chat.
+The system SHALL instruct the Delivery Lead to rename its chat only to the names the CLI offers and ignore host suggestions to title the chat.
 
 #### Scenario: host proposes a title
 
@@ -396,7 +396,7 @@ Then the instructions tell it to use only the `Lead #N <title>`, `INPUT #N <titl
 
 ### LEAD-CLOSE-3: Messaging unavailable
 
-The plugin SHALL instruct the Delivery Lead, when it cannot message its Assistant, to tell the Assistant through any native channel available so that the Assistant can `ack` the completion.
+The system SHALL instruct the Delivery Lead, when it cannot message its Assistant, to tell the Assistant through any native channel available so that the Assistant can `ack` the completion.
 
 #### Scenario: no messaging tool
 

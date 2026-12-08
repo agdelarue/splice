@@ -58,6 +58,8 @@ def test_the_installer_plugin_holds_only_its_manifest_and_the_init_skill() -> No
     assert files == ["plugin.json", "skills/splice-init/SKILL.md", "skills/splice-init/scripts/splice_init.py"]
     marketplace = json.loads((ROOT / ".github/plugin/marketplace.json").read_text())
     assert marketplace["plugins"][0]["source"] == "./installer"
+    skill = (ROOT / "installer/skills/splice-init/SKILL.md").read_text()
+    assert "--project-number N" in skill and "the agent labels and the delivery Project" in skill
 
 
 def test_skills_are_discoverable() -> None:

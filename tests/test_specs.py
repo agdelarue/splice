@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import VERSION, run_git
+from conftest import ROOT, VERSION, run_git
 from delivery import specs as specs
 
 PRODUCT = "docs/product-specs/export/reports.md"
@@ -865,3 +865,13 @@ def test_a_contract_check_applies_the_kind_and_the_research_rules() -> None:
     errors = specs.report(files, before, layout, contract)["errors"]
     assert "research/2026-01-01-old/r.md: existing research is never edited" in errors
     assert any(error.startswith("hitl-decide produces no PR") for error in errors)
+
+
+def test_splices_specs_require_splice_not_a_plugin() -> None:
+    """SPLICE lives in each repository: its requirements bind SPLICE, the plugin being only the installer."""
+    stale = [
+        str(path.relative_to(ROOT))
+        for path in sorted((ROOT / "docs").rglob("*.md"))
+        if "The plugin SHALL" in path.read_text(encoding="utf-8")
+    ]
+    assert stale == []

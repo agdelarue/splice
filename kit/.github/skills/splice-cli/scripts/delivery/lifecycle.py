@@ -1670,22 +1670,28 @@ def _require_not_parent(observed: Observed) -> None:
         )
 
 
+def _busy_issues(ctx: Context, own: int) -> list[int]:
+    """The other issues the factory is working on: Running, Needs input or Merging, or Ready with a dispatch
+    reservation (the `taken` label: a Lead was or is being started)."""
+    busy = {number for lane in (RUNNING, NEEDS_INPUT, MERGING) for number in ctx.gh.lane_issues(lane)}
+    busy |= {n for n in ctx.gh.lane_issues(READY) if ctx.settings.taken_label in ctx.gh.issue(n).labels}
+    return sorted(busy - {own})
+
+
 def _require_upgrade_window(ctx: Context, observed: Observed) -> None:
-    """K2: a SPLICE upgrade runs alone. Its contract dispatches only when no other issue is Running, Needs input or
-    Merging, and while it is active every other dispatch is refused."""
+    """K2: a SPLICE upgrade runs alone. Its contract dispatches (and its Lead starts) only when no other issue is
+    reserved, Running, Needs input or Merging; while an upgrade is reserved or active, no other issue dispatches or
+    starts."""
     label = ctx.settings.upgrade_label
-    active = sorted(
-        {number for lane in (RUNNING, NEEDS_INPUT, MERGING) for number in ctx.gh.lane_issues(lane)}
-        - {observed.issue.number}
-    )
+    busy = _busy_issues(ctx, observed.issue.number)
     if label in observed.issue.labels:
-        if active:
+        if busy:
             raise RefusalError(
                 "upgrade-not-idle",
-                f"A SPLICE upgrade dispatches only when no other issue is Running, Needs input or Merging: {active}",
+                f"A SPLICE upgrade runs only when no other issue is reserved, Running, Needs input or Merging: {busy}",
             )
         return
-    upgrading = [number for number in active if label in ctx.gh.issue(number).labels]
+    upgrading = [number for number in busy if label in ctx.gh.issue(number).labels]
     if upgrading:
         raise RefusalError(
             "upgrade-active", f"SPLICE upgrade #{upgrading[0]} is in progress: dispatch once it is Completed"
@@ -1769,6 +1775,7 @@ def start(ctx: Context, token: str | None) -> dict[str, Any]:
         raise RefusalError("blocked-dependency", f"Open prerequisites: {list(observed.issue.blocked_by)}")
     if not derive(observed, "lead")["consistent"]:
         raise RefusalError("state-unavailable", "The issue is inconsistent; start writes nothing until it is resolved")
+    _require_upgrade_window(ctx, observed)
     _require_model(ctx, observed.contract)
     data = _record(
         ctx,

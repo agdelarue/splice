@@ -22,8 +22,10 @@ afk-deliver
 
 - SPLICE [version] is installed and pinned by the merged setup PR [link]; this contract never changes SPLICE's own
   files or its pin.
-- Every GitHub setting change (labels, Project, ruleset, alerts) is applied only after the human approves its
-  preview in this issue; the ruleset requires the gate only after the workflow wiring has merged.
+- The agent labels and the delivery Project already exist: `/splice-init` set them up and the setup PR recorded the
+  Project in `.splice/config.json`, so this issue can be read, approved and dispatched.
+- Every GitHub setting change (ruleset, alerts, usage fields) is applied only after the human approves its preview
+  in this issue; the ruleset requires the gate only after the workflow wiring has merged.
 
 **In scope**
 
@@ -32,7 +34,7 @@ afk-deliver
 - The test plan (`ci.suites`, `areas`, `areaRules`), `delivery.trustedAuthors`, `executionProfiles` and the other
   settings in `.splice/config.json`.
 - Adopting an existing process: converting its issue forms, labels and workflows to SPLICE's.
-- `splice.py github-setup labels`, `project`, `ruleset` and `alerts`.
+- `splice.py github-setup ruleset` and `alerts`, and `project` only to add missing usage fields.
 
 **Out of scope**
 

@@ -22,11 +22,22 @@ from delivery_fakes import SETTINGS
 INIT = ROOT / "installer/skills/splice-init/scripts/splice_init.py"
 
 
-def installer() -> ModuleType:
+def installer(steps: list[tuple[bool, int | None]] | None = None) -> ModuleType:
+    """The installer script as a module; its GitHub setup steps (labels and the Project) are recorded in `steps`,
+    the Project recorded in the configuration as the release's `github-setup project --apply` does."""
     spec = importlib.util.spec_from_file_location("splice_init", INIT)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+
+    def github_steps(_entry: Path, root: Path, *, apply: bool, project_number: int | None) -> int:
+        (steps if steps is not None else []).append((apply, project_number))
+        if apply:
+            config = root / ".splice/config.json"
+            config.write_text(config.read_text().replace('"project": null', '"project": {"id": "PVT_1", "number": 4}'))
+        return 0
+
+    module.github_steps = github_steps
     return module
 
 
@@ -46,8 +57,9 @@ def test_init_previews_the_latest_releases_install_writing_nothing(
 ) -> None:
     source, sha = release_source(tmp_path)
     monkeypatch.setenv(release.SOURCE, str(source))
-    before = run_git(repo, "status", "--porcelain")
-    assert installer().main(["--target", str(repo)]) == 0
+    before, steps = run_git(repo, "status", "--porcelain"), []
+    assert installer(steps).main(["--target", str(repo)]) == 0
+    assert steps == [(False, None)]  # the labels and Project steps are previewed too
     lines = [json.loads(line) for line in capfd.readouterr().out.splitlines()]
     assert lines[-1]["summary"].startswith("preview") and lines[-1]["spliceCommit"] == sha
     assert {line["path"] for line in lines if line.get("kind") == "splice"} == set(kit_files(KIT))
@@ -60,7 +72,8 @@ def test_init_writes_only_splice_and_its_pin_on_the_setup_branch_and_opens_the_s
 ) -> None:
     source, sha = release_source(tmp_path)
     monkeypatch.setenv(release.SOURCE, str(source))
-    module = installer()
+    steps: list[tuple[bool, int | None]] = []
+    module = installer(steps)
     real, opened = module.run, []
 
     def run(*args: str, cwd: Path | None = None, check: bool = True) -> str:
@@ -70,7 +83,8 @@ def test_init_writes_only_splice_and_its_pin_on_the_setup_branch_and_opens_the_s
         return str(real(*args, cwd=cwd, check=check))
 
     monkeypatch.setattr(module, "run", run)
-    assert module.main(["--target", str(repo), "--version", VERSION, "--apply"]) == 0
+    assert module.main(["--target", str(repo), "--version", VERSION, "--apply", "--project-number", "4"]) == 0
+    assert steps == [(True, 4)]
     assert json.loads(capfd.readouterr().out.splitlines()[-1]) == {
         "pr": "https://github.com/octo/app/pull/1",
         "spliceVersion": VERSION,
@@ -81,6 +95,7 @@ def test_init_writes_only_splice_and_its_pin_on_the_setup_branch_and_opens_the_s
     assert set(changed) == {*kit_files(KIT), ".splice/config.json"} and owned_files(repo) == kit_files(KIT)
     config = json.loads((repo / ".splice/config.json").read_text())
     assert (config["spliceVersion"], config["spliceCommit"]) == (VERSION, sha)
+    assert config["project"] == {"id": "PVT_1", "number": 4} and config["defaultBranch"] == "main"
     assert run_git(repo, "ls-remote", "origin", "refs/heads/splice/setup").startswith(
         run_git(repo, "rev-parse", "HEAD")
     )
@@ -209,12 +224,55 @@ def test_the_setup_skill_documents_the_uninstall_order() -> None:
 
 @pytest.mark.spec("PIN-SELF-2")
 def test_splice_runs_its_factory_from_root_github_and_never_the_kit_under_development() -> None:
-    pin = json.loads((ROOT / ".splice/config.json").read_text())["spliceVersion"]
+    config = json.loads((ROOT / ".splice/config.json").read_text())
     installed = ROOT / ".github/skills/splice-cli/version.json"
-    if installed.is_file():  # SPLICE installed in itself: its factory is the pinned release
-        assert json.loads(installed.read_text())["version"] == pin
+    # SPLICE is installed in itself: the factory runs the pinned release from the root .github, while kit/ (the
+    # product under development) holds the next version.
+    assert json.loads(installed.read_text())["version"] == config["spliceVersion"]
+    assert len(config["spliceCommit"]) == 40
+    factory = {path.relative_to(ROOT / ".github").as_posix() for path in (ROOT / ".github/skills").iterdir()}
+    assert factory == {path.relative_to(KIT / ".github").as_posix() for path in (KIT / ".github/skills").iterdir()}
+    assert (ROOT / ".github/agents/splice-factory-assistant.agent.md").is_file()
+    assert not (ROOT / "kit/.vscode").exists() and not (ROOT / ".github/skills/kit").exists()
     settings = ROOT / ".vscode/settings.json"
     assert not settings.is_file() or "kit/.github" not in settings.read_text()
     tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     assert not [path for path in tracked.splitlines() if path.startswith(".claude/") or path.startswith(".agents/")]
     assert (KIT / ".github/skills/splice-cli/version.json").is_file() and (KIT / "templates").is_dir()
+
+
+@pytest.mark.spec("INSTALL-INIT-6")
+def test_init_refuses_versions_before_the_in_repository_layout(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    source, _sha = release_source(tmp_path, "0.27.0")
+    monkeypatch.setenv(release.SOURCE, str(source))
+    assert installer().main(["--target", str(repo), "--version", "0.27.0", "--apply"]) == 2
+    error = json.loads(capfd.readouterr().out)["error"]
+    assert error == "SPLICE versions before 0.28.0 can't be installed with /splice-init, not 0.27.0"
+    assert run_git(repo, "branch", "--show-current") == "main"
+
+
+@pytest.mark.spec("INSTALL-INIT-7")
+def test_a_failed_apply_returns_to_the_original_branch_with_nothing_written(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    source, _sha = release_source(tmp_path)
+    monkeypatch.setenv(release.SOURCE, str(source))
+    module = installer()
+    module.github_steps = lambda *_args, **_kwargs: 1  # the Project step fails (say, no `project` scope)
+    assert module.main(["--target", str(repo), "--apply"]) == 1
+    assert run_git(repo, "branch", "--show-current") == "main" and run_git(repo, "status", "--porcelain") == ""
+    assert "splice/setup" not in run_git(repo, "branch", "--list")
+
+
+@pytest.mark.spec("INSTALL-INIT-8")
+def test_init_reads_the_default_branch_from_the_remote_never_guessing(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = installer()
+    run_git(repo, "switch", "-q", "-c", "feature")
+    assert module.default_branch(repo) == "main"  # no origin/HEAD here: the remote's HEAD names it
+    monkeypatch.setattr(module, "run", lambda *_args, **_kwargs: "")
+    with pytest.raises(module.InitError, match="rerun with --default-branch NAME"):
+        module.default_branch(repo)

@@ -1,0 +1,365 @@
+{
+ "issue": 401,
+ "records": [
+  {
+   "actor": "assistant",
+   "approval": {
+    "authority": "human",
+    "decision": "approved",
+    "delegation": null,
+    "revision": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+    "source": "agent-host-session://human/approval"
+   },
+   "classification": {
+    "kind": "afk-deliver"
+   },
+   "contract": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+   "evidence": [],
+   "from": "Not ready",
+   "issue": 401,
+   "kind": "approval",
+   "operation": "00000000-0000-0000-0000-000000000001",
+   "owner": null,
+   "reason": null,
+   "schema": 1,
+   "subject": null,
+   "to": "Ready"
+  },
+  {
+   "actor": "assistant",
+   "contract": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+   "dispatch": {
+    "assistant": "agent-host-session://assistant",
+    "phase": "reservation",
+    "revision": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+    "supersedes": null,
+    "token": "sha256:3f08aace122ee2368432c1ca23a049bc640bafbf00fdf33a52429f38ba12dbf9"
+   },
+   "evidence": [],
+   "from": "Ready",
+   "issue": 401,
+   "kind": "dispatch",
+   "operation": "00000000-0000-0000-0000-000000000003",
+   "owner": null,
+   "reason": null,
+   "schema": 1,
+   "subject": null,
+   "to": "Ready"
+  },
+  {
+   "actor": "assistant",
+   "contract": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+   "dispatch": {
+    "assistant": "agent-host-session://assistant",
+    "lead": "agent-host-session://lead/401",
+    "phase": "lead",
+    "revision": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb"
+   },
+   "evidence": [],
+   "from": "Ready",
+   "issue": 401,
+   "kind": "dispatch",
+   "operation": "00000000-0000-0000-0000-000000000004",
+   "owner": null,
+   "reason": null,
+   "schema": 1,
+   "subject": null,
+   "to": "Ready"
+  },
+  {
+   "acknowledgement": {
+    "assignment": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1002",
+    "binding": {
+     "branch": "agents/issue-401",
+     "worktree": "/repo.worktrees/issue-401"
+    },
+    "revision": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb"
+   },
+   "actor": "lead",
+   "contract": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+   "evidence": [],
+   "from": "Ready",
+   "issue": 401,
+   "kind": "acknowledgement",
+   "operation": "00000000-0000-0000-0000-000000000005",
+   "owner": "/repo.worktrees/issue-401#agents/issue-401",
+   "reason": null,
+   "schema": 1,
+   "subject": null,
+   "to": "Running"
+  },
+  {
+   "actor": "lead",
+   "contract": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+   "evidence": [],
+   "from": "Running",
+   "issue": 401,
+   "kind": "pause",
+   "next_actor": "agent-host-session://assistant",
+   "operation": "00000000-0000-0000-0000-000000000006",
+   "owner": "/repo.worktrees/issue-401#agents/issue-401",
+   "reason": "question",
+   "schema": 1,
+   "subject": null,
+   "to": "Needs input"
+  },
+  {
+   "actor": "lead",
+   "affected": [],
+   "answer": {
+    "quote": "Proceed with the own diff.",
+    "revision": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+    "source": "agent-host-session://assistant"
+   },
+   "contract": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+   "evidence": [
+    "https://github.com/example-owner/example-repo/issues/401#issuecomment-1005"
+   ],
+   "from": "Needs input",
+   "issue": 401,
+   "kind": "answer",
+   "operation": "00000000-0000-0000-0000-000000000007",
+   "owner": "/repo.worktrees/issue-401#agents/issue-401",
+   "reason": null,
+   "schema": 1,
+   "subject": null,
+   "to": "Running"
+  },
+  {
+   "actor": "lead",
+   "commands": [],
+   "contract": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+   "criteria": [
+    {
+     "evidence": [
+      "log://unit"
+     ],
+     "id": "AC-1",
+     "subject": "Fixtures pass; no specified behavior changes",
+     "verdict": "pass"
+    }
+   ],
+   "evidence": [],
+   "from": "Running",
+   "issue": 401,
+   "kind": "proof",
+   "operation": "00000000-0000-0000-0000-000000000008",
+   "owner": "/repo.worktrees/issue-401#agents/issue-401",
+   "proof": {
+    "base": "323ea40e81a4a235b6664e3a9921433de34383aa",
+    "diff": "sha256:dd6ae38329380ac0366a511f3910fbc69794ad7b3be7db6a624e6ff92b9256e1",
+    "tip": "5cfca155678871aeca13b30eca88d1bb18893059"
+   },
+   "reason": null,
+   "schema": 1,
+   "subject": {
+    "diff": "sha256:dd6ae38329380ac0366a511f3910fbc69794ad7b3be7db6a624e6ff92b9256e1",
+    "head": "5cfca155678871aeca13b30eca88d1bb18893059",
+    "proof": null
+   },
+   "to": "Running"
+  },
+  {
+   "actor": "lead",
+   "contract": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+   "evidence": [
+    "https://github.com/example-owner/example-repo/pull/402",
+    "https://github.com/example-owner/example-repo/issues/401#issuecomment-1007"
+   ],
+   "from": "Running",
+   "issue": 401,
+   "kind": "queue",
+   "operation": "00000000-0000-0000-0000-000000000009",
+   "owner": "/repo.worktrees/issue-401#agents/issue-401",
+   "pr": 402,
+   "proof": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1007",
+   "queued_at": "2026-11-09T00:00:09Z",
+   "reason": null,
+   "schema": 1,
+   "subject": {
+    "diff": "sha256:dd6ae38329380ac0366a511f3910fbc69794ad7b3be7db6a624e6ff92b9256e1",
+    "head": "5cfca155678871aeca13b30eca88d1bb18893059",
+    "proof": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1007"
+   },
+   "to": "Merging"
+  },
+  {
+   "actor": "workflow",
+   "ci": "https://github.com/example-owner/example-repo/actions/runs/9001",
+   "contract": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+   "criteria": [
+    {
+     "evidence": [
+      "log://unit"
+     ],
+     "id": "AC-1",
+     "subject": "Fixtures pass; no specified behavior changes",
+     "verdict": "pass"
+    }
+   ],
+   "evidence": [
+    "https://github.com/example-owner/example-repo/issues/401#issuecomment-1008",
+    "https://github.com/example-owner/example-repo/pull/402",
+    "https://github.com/example-owner/example-repo/commit/5cfca155678871aeca13b30eca88d1bb18893059"
+   ],
+   "from": "Merging",
+   "integration": "https://github.com/example-owner/example-repo/commit/5cfca155678871aeca13b30eca88d1bb18893059",
+   "issue": 401,
+   "kind": "acceptance",
+   "operation": "3423aa7d-0aed-5ebd-9f05-d09e780673cf",
+   "owner": "/repo.worktrees/issue-401#agents/issue-401",
+   "pr": 402,
+   "premerge": "https://github.com/example-owner/example-repo/actions/runs/9001",
+   "reason": null,
+   "schema": 1,
+   "subject": {
+    "diff": "sha256:dd6ae38329380ac0366a511f3910fbc69794ad7b3be7db6a624e6ff92b9256e1",
+    "head": "5cfca155678871aeca13b30eca88d1bb18893059",
+    "proof": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1007"
+   },
+   "to": "Completed"
+  },
+  {
+   "actor": "lead",
+   "contract": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+   "evidence": [
+    "https://github.com/example-owner/example-repo/issues/401#issuecomment-1009"
+   ],
+   "from": "Completed",
+   "issue": 401,
+   "kind": "learnings",
+   "learnings": {
+    "entries": [
+     {
+      "category": "slow-or-flaky",
+      "cost": "4 min",
+      "evidence": "python3 -m pytest tests/unit",
+      "fix": "Fake the stub",
+      "fix_owner": "tests/delivery/delivery_world.py",
+      "what": "The unit suite waited on a stub"
+     },
+     {
+      "category": "harness",
+      "cost": "4 min",
+      "evidence": "python3 -m pytest tests/unit",
+      "fix": "Fake the stub",
+      "fix_owner": "splice",
+      "what": "The unit suite waited on a stub"
+     }
+    ],
+    "event": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1009"
+   },
+   "operation": "00000000-0000-0000-0000-00000000000b",
+   "owner": "/repo.worktrees/issue-401#agents/issue-401",
+   "reason": null,
+   "schema": 1,
+   "subject": null,
+   "to": "Completed"
+  },
+  {
+   "actor": "lead",
+   "contract": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+   "evidence": [
+    "https://github.com/example-owner/example-repo/issues/401#issuecomment-1009"
+   ],
+   "from": "Completed",
+   "issue": 401,
+   "kind": "usage",
+   "operation": "00000000-0000-0000-0000-00000000000b",
+   "owner": "/repo.worktrees/issue-401#agents/issue-401",
+   "reason": null,
+   "schema": 1,
+   "subject": null,
+   "to": "Completed",
+   "usage": {
+    "active_min": 35.25,
+    "budget_credits": 500,
+    "budget_pauses": 0,
+    "contract": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+    "coverage": "complete",
+    "credits_used": 120.5,
+    "effort": "medium",
+    "elapsed_min": 0.18,
+    "event": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1009",
+    "issue": 401,
+    "model": "example-model-medium",
+    "model_calls": 40,
+    "models_used": {
+     "example-model-medium": 120.5
+    },
+    "rework_cycles": 0,
+    "schema": 1,
+    "tier": "medium",
+    "tokens": {
+     "cached_input": 800000,
+     "input": 900000,
+     "output": 20000
+    }
+   }
+  },
+  {
+   "actor": "lead",
+   "contract": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+   "evidence": [
+    "https://github.com/example-owner/example-repo/issues/401#issuecomment-1009"
+   ],
+   "from": "Completed",
+   "issue": 401,
+   "kind": "report",
+   "operation": "00000000-0000-0000-0000-00000000000b",
+   "owner": "/repo.worktrees/issue-401#agents/issue-401",
+   "reason": null,
+   "report": {
+    "assistant": "agent-host-session://assistant",
+    "content": {
+     "criteria": [
+      {
+       "evidence": [
+        "log://unit"
+       ],
+       "id": "AC-1",
+       "subject": "Fixtures pass; no specified behavior changes",
+       "verdict": "pass"
+      }
+     ],
+     "flag": "completion-unreported",
+     "issue": "https://github.com/example-owner/example-repo/issues/401",
+     "lead": "/repo.worktrees/issue-401#agents/issue-401",
+     "merge_commit": "5cfca155678871aeca13b30eca88d1bb18893059",
+     "pr": "https://github.com/example-owner/example-repo/pull/402",
+     "reason": null,
+     "summary": "Delivered."
+    },
+    "event": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1009",
+    "flag": "completion-unreported"
+   },
+   "schema": 1,
+   "subject": null,
+   "to": "Completed",
+   "usage_recorded": true
+  },
+  {
+   "actor": "assistant",
+   "contract": "sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb",
+   "evidence": [
+    "https://github.com/example-owner/example-repo/issues/401#issuecomment-1010"
+   ],
+   "from": "Completed",
+   "issue": 401,
+   "kind": "learning-outcome",
+   "operation": "00000000-0000-0000-0000-00000000000c",
+   "outcome": {
+    "entry": 2,
+    "learnings": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1010",
+    "result": "reported",
+    "source": "https://example.test/report"
+   },
+   "owner": "/repo.worktrees/issue-401#agents/issue-401",
+   "reason": null,
+   "schema": 1,
+   "subject": null,
+   "to": "Completed"
+  }
+ ],
+ "release": "0.28.1"
+}

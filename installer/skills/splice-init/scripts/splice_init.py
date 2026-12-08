@@ -87,6 +87,48 @@ def tag_commit(url: str, version: str) -> str:
     return sha
 
 
+# The first release installable this way: earlier releases were a user-level plugin with no kit.
+FIRST_RELEASE = (0, 28, 0)
+
+
+def default_branch(root: Path) -> str:
+    """The repository's default branch: origin/HEAD, else the remote's HEAD, else GitHub's; never a guess."""
+    head = run("git", "-C", str(root), "symbolic-ref", "--short", "refs/remotes/origin/HEAD", check=False)
+    if head.startswith("origin/"):
+        return head.removeprefix("origin/")
+    remote = run("git", "-C", str(root), "ls-remote", "--symref", "origin", "HEAD", check=False)
+    match = re.search(r"(?m)^ref: refs/heads/(\S+)\s+HEAD$", remote)
+    if match:
+        return match[1]
+    name = run(
+        "gh", "repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name", cwd=root, check=False
+    )
+    if name:
+        return name
+    raise InitError("cannot read the repository's default branch: rerun with --default-branch NAME")
+
+
+def github_steps(entry: Path, root: Path, *, apply: bool, project_number: int | None) -> int:
+    """The release's own GitHub setup steps the factory needs before any issue can be read: the agent labels and the
+    delivery Project, created or adopted and recorded in .splice/config.json (previews unless `apply`)."""
+    environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    steps = [["labels"], ["project", *(["--number", str(project_number)] if project_number else [])]]
+    for step in steps:
+        command = [sys.executable, str(entry), "github-setup", *step, "--target", str(root)]
+        result = subprocess.run([*command, *(["--apply"] if apply else [])], env=environment, timeout=600, check=False)
+        if result.returncode:
+            return result.returncode
+    return 0
+
+
+def restore(root: Path, original: str) -> None:
+    """Undo a failed --apply: the checkout was clean, so drop what was written and return to the original branch."""
+    run("git", "-C", str(root), "reset", "--quiet", "--hard", check=False)
+    run("git", "-C", str(root), "clean", "--quiet", "-fd", check=False)
+    run("git", "-C", str(root), "switch", "--quiet", original or "-", check=False)
+    run("git", "-C", str(root), "branch", "--quiet", "-D", SETUP_BRANCH, check=False)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="splice_init.py", description=__doc__.split("\n\n")[0])
     parser.add_argument("--version", help="The SPLICE release to install (default: the latest)")
@@ -95,6 +137,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-pr", action="store_true", help="With --apply: write into this checkout, no branch or PR")
     parser.add_argument("--test-command")
     parser.add_argument("--execution-profiles")
+    parser.add_argument("--default-branch", help="The repository's default branch (default: read from origin)")
+    parser.add_argument("--project-number", type=int, help="Adopt this existing GitHub Project as the delivery Project")
     args = parser.parse_args(argv)
     try:
         problem = platform_problem()
@@ -117,54 +161,71 @@ def main(argv: list[str] | None = None) -> int:
         version = (args.version or latest(repo, url)).removeprefix("v")
         if not re.fullmatch(r"\d+\.\d+\.\d+", version):
             raise InitError(f"{version!r} is not a SPLICE release version")
+        if tuple(int(part) for part in version.split(".")) < FIRST_RELEASE:
+            raise InitError(f"SPLICE versions before 0.28.0 can't be installed with /splice-init, not {version}")
         sha = tag_commit(url, version)
+        branch = args.default_branch or default_branch(root)
         pr = args.apply and not args.no_pr
+        original = run("git", "-C", str(root), "branch", "--show-current")
         if pr:
             if run("git", "-C", str(root), "status", "--porcelain"):
                 raise InitError("the checkout has uncommitted changes: commit or stash them, then rerun")
             run("git", "-C", str(root), "switch", "-c", SETUP_BRANCH)
         scratch = Path(tempfile.mkdtemp(prefix=f"splice-{version}-"))
+        result = subprocess.CompletedProcess([], 1)
         try:
             clone = scratch / "release"
             run("git", "clone", "--quiet", "--depth", "1", "--branch", f"v{version}", url, str(clone))
             head = run("git", "-C", str(clone), "rev-parse", "HEAD")
+            if not (clone / MANIFEST).is_file() or not (clone / ENTRY).is_file():
+                raise InitError(f"SPLICE {version} predates /splice-init: install 0.28.0 or later")
             declared = json.loads((clone / MANIFEST).read_text(encoding="utf-8")).get("version")
             if head != sha or declared != version:
                 raise InitError(f"SPLICE's tag v{version} does not hold release {version} at {sha}")
             command = [sys.executable, str(clone / ENTRY), "install", "--target", str(root), "--commit", sha]
-            command += ["--apply"] if args.apply else []
+            command += ["--default-branch", branch, *(["--apply"] if args.apply else [])]
             if args.test_command:
                 command += ["--test-command", args.test_command]
             if args.execution_profiles:
                 command += ["--execution-profiles", args.execution_profiles]
             environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
             result = subprocess.run(command, env=environment, timeout=600, check=False)
+            if result.returncode == 0 and not args.no_pr:
+                code = github_steps(clone / ENTRY, root, apply=args.apply, project_number=args.project_number)
+                result = subprocess.CompletedProcess(command, code)
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
+            if pr and result.returncode:
+                restore(root, original)
         if result.returncode or not pr:
             return result.returncode
-        run("git", "-C", str(root), "add", "-A")
-        run("git", "-C", str(root), "commit", "--quiet", "-m", f"Install SPLICE {version}")
-        run("git", "-C", str(root), "push", "--quiet", "-u", "origin", SETUP_BRANCH)
-        body = (
-            f"Installs SPLICE {version} (commit {sha}): SPLICE's skills and code under `.github/skills/splice-*`, the "
-            "SPLICE Factory Assistant agent, `.github/instructions/splice.instructions.md`, the contract form and "
-            "`.splice/config.json` pinning the release.\n\nAfter this merges, open a chat with the SPLICE Factory "
-            "Assistant agent: it runs doctor and files the Finalize SPLICE setup contract (workflows, test plan, "
-            "GitHub settings), delivered by a Lead like every later change.\n"
-        )
-        link = run(
-            "gh",
-            "pr",
-            "create",
-            "--head",
-            SETUP_BRANCH,
-            "--title",
-            f"Install SPLICE {version}",
-            "--body",
-            body,
-            cwd=root,
-        )
+        try:
+            run("git", "-C", str(root), "add", "-A")
+            run("git", "-C", str(root), "commit", "--quiet", "-m", f"Install SPLICE {version}")
+            run("git", "-C", str(root), "push", "--quiet", "-u", "origin", SETUP_BRANCH)
+            body = (
+                f"Installs SPLICE {version} (commit {sha}): SPLICE's skills and code under `.github/skills/splice-*`, "
+                "the SPLICE Factory Assistant agent, `.github/instructions/splice.instructions.md`, the contract form "
+                "and `.splice/config.json` pinning the release and recording the delivery Project (labels and Project "
+                "are set up on GitHub).\n\nAfter this merges, open a chat with the SPLICE Factory Assistant agent: "
+                "it runs doctor and files the Finalize SPLICE setup contract (workflows, test plan, "
+                "GitHub settings), delivered by a Lead like every later change.\n"
+            )
+            link = run(
+                "gh",
+                "pr",
+                "create",
+                "--head",
+                SETUP_BRANCH,
+                "--title",
+                f"Install SPLICE {version}",
+                "--body",
+                body,
+                cwd=root,
+            )
+        except InitError:
+            run("git", "-C", str(root), "switch", "--quiet", original or "-", check=False)
+            raise
         print(json.dumps({"pr": link, "spliceVersion": version, "spliceCommit": sha}))
         return 0
     except (InitError, OSError, ValueError, subprocess.SubprocessError) as error:
