@@ -37,6 +37,13 @@ checkout's copy. Requires Linux, macOS or WSL2, Python 3.11+, `git` and an authe
 
 Lifecycle commands print one JSON result: exit 0 success, 2 refusal, 3 partial or unavailable.
 
+`plan --propose` only prints a draft. It excludes control and SPLICE jobs, preserves suite membership expressed in
+job `if:` conditions, and retains PR/full stages and workflow PR path filters. Notes name candidate test commands,
+not later telemetry or report steps; review their environment and dependencies before adding a `local` stage.
+The draft's `runsOn` preserves literal hosted or self-hosted labels; differing or dynamic runners need human review.
+When scope/select code selects suites without workflow path filters, the notes say path selection lives in code:
+review that selector rather than adopting guessed area rules. Unrecognized commands and conditions need review too.
+
 ## One SPLICE per repository
 
 The repository pins one SPLICE release in `.splice/config.json` (`spliceVersion`, and `spliceCommit`, its exact

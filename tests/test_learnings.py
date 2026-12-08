@@ -14,7 +14,7 @@ import yaml
 from conftest import ROOT, TEMPLATE, VERSION
 from delivery import digest as splice_learnings
 from delivery import lifecycle
-from delivery.common import DEFAULTS
+from delivery.common import DEFAULTS, Gh
 from delivery.github import COMPLETED, Comment
 
 REPO = "octo/app"
@@ -139,6 +139,58 @@ def test_nothing_to_collect_is_a_no_op() -> None:
     source = FakeSource(issues=[issue(1, labels=(COLLECTED,)), issue(2, reason="not_planned")])
     assert digest(source) == {"state": "noop", "selected": []}
     assert source.writes == []
+
+
+@pytest.mark.spec("LEARN-DIGEST-6", "LEARN-SPLICE-2", "LEARN-SPLICE-3")
+def test_real_source_digest_reads_splice_learnings_beyond_the_first_comment_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    current = learnings_comment(1, [ENTRY, {**ENTRY, "what": "Current core fix", "fix_owner": "splice"}])
+    earlier = learnings_comment(2, [{**ENTRY, "what": "Earlier core fix", "fix_owner": "splice"}])
+
+    def rest(comment: Comment, number: int) -> dict[str, Any]:
+        return {
+            "id": comment.id,
+            "issue_url": f"https://api.github.com/repos/{REPO}/issues/{number}",
+            "html_url": comment.url,
+            "body": comment.body,
+            "user": {"login": comment.author},
+            "created_at": "2026-11-01T12:00:00Z",
+        }
+
+    first, second = rest(current, 1), rest(earlier, 2)
+    prefix = f"repos/{REPO}/issues"
+    responses = {
+        f"{prefix}?state=closed&per_page=100&page=1": [issue(1), issue(2, labels=(COLLECTED,))],
+        f"{prefix}?state=open&labels={DIGEST}&per_page=100&page=1": [],
+        f"{prefix}/1/comments?per_page=100&page=1": [first],
+        f"{prefix}/comments?sort=created&direction=asc&per_page=100&page=1": [
+            first,
+            *[{**first, "id": 10**6 + i, "body": None} for i in range(99)],
+        ],
+        f"{prefix}/comments?sort=created&direction=asc&per_page=100&page=2": [second],
+    }
+    reads: list[str] = []
+
+    def api(
+        self: Gh, path: str, data: dict[str, Any] | None = None, *, method: str | None = None
+    ) -> list[dict[str, Any]]:
+        assert self.repo == REPO and data is None and method is None
+        assert path not in reads
+        reads.append(path)
+        return responses[path]
+
+    monkeypatch.setattr(Gh, "api", api)
+    result = splice_learnings.digest(splice_learnings.GitHubSource(Gh(REPO)), SETTINGS, dry_run=True)
+    assert result["state"] == "dry-run" and result["selected"] == [1]
+    body = result["body"]
+    core = body.split("## SPLICE core", 1)[1].split("\n## ", 1)[0]
+    assert "#1 SPLICE entry 1 (slow-or-flaky): Current core fix" in core
+    assert "#2 SPLICE entry 1 (slow-or-flaky): Earlier core fix" in core
+    assert "**Not yet reported** (from an earlier digest)" in core
+    assert "SPLICE core: 2 (2 not yet reported)" in body
+    assert "- #1: Queue waited on another PR" in body.split("## slow-or-flaky", 1)[1]
+    assert reads == list(responses)
 
 
 @pytest.mark.spec("LEARN-DIGEST-1", "LEARN-DIGEST-2", "LEARN-LABEL-1")

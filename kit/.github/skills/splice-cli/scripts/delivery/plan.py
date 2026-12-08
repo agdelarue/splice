@@ -201,6 +201,23 @@ def explain(ci: CiConfig, samples: list[dict[str, str]]) -> dict[str, Any]:
 # Proposal: a draft test plan from the repository's existing workflows.
 
 SPLICE_CALL = re.compile(r"/\.github/workflows/splice-[\w-]+\.ya?ml@")
+CONTROL_JOBS = {"scope", "gate", "select", "tag-preview", "dashboard", "digest"}
+SUITE_CONDITION = re.compile(
+    r"(?<!!)\bcontains\(\s*(?:fromJSON\(\s*)?needs\.[\w-]+\.outputs\.suites\s*\)?\s*,\s*['\"]([^'\"]+)['\"]\s*\)",
+    re.IGNORECASE,
+)
+TEST_COMMAND = re.compile(
+    r"\b(?:tests?|pytest|unittest|tox|nox|jest|vitest|mocha|playwright|cypress|ctest|rspec|"
+    r"lint|ruff|eslint|check|verify|specs?|unit|integration|e2e|smoke|scale)\b",
+    re.IGNORECASE,
+)
+REPORT_COMMAND = re.compile(
+    r"\b(?:telemetry|reports?|reporting|upload|publish|summary|coverage|metrics|usage)\b", re.IGNORECASE
+)
+TEST_RUNNER = re.compile(
+    r"^\s*(?:(?:uv|poetry|pipenv)\s+run\s+)?(?:python[\d.]*\s+-m\s+)?"
+    r"(pytest|unittest|tox|nox|jest|vitest|mocha|playwright|cypress|ctest|rspec)\b"
+)
 
 
 def _blocks(lines: list[str], indent: int) -> dict[str, list[str]]:
@@ -246,43 +263,157 @@ def _rule_pattern(pattern: str) -> str:
     return pattern[:-2] if pattern.endswith("/**") else pattern
 
 
+def _value(block: list[str]) -> str:
+    """A scalar or block scalar, without its key or YAML quotes."""
+    if not block:
+        return ""
+    value = block[0].split(":", 1)[1].strip()
+    if value in {"|", "|-", "|+", ">", ">-", ">+"}:
+        separator = " " if value.startswith(">") else "\n"
+        return separator.join(line.strip() for line in block[1:])
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        return value[1:-1]
+    return value
+
+
+def _without_comment(line: str) -> str:
+    quote = ""
+    for index, char in enumerate(line):
+        if quote:
+            if char == quote and (quote == "'" or index == 0 or line[index - 1] != "\\"):
+                quote = ""
+        elif char in "'\"":
+            quote = char
+        elif char == "#" and (index == 0 or line[index - 1].isspace()):
+            return line[:index].rstrip()
+    return line
+
+
+def _candidate_commands(body: list[str]) -> list[str]:
+    from delivery.wiring import _steps
+
+    commands = []
+    for step in _steps(body):
+        first = step[0]
+        indent = len(first) - len(first.lstrip()) + 2
+        fields = _blocks([" " * indent + first.lstrip()[2:], *step[1:]], indent)
+        command = _value(fields.get("run", []))
+        name = _value(fields.get("name", []))
+        # A report step can mention tests in its arguments; that does not make it a test run.
+        if (
+            command
+            and not REPORT_COMMAND.search(name)
+            and (
+                (re.match(r"^(?:run\s+)?tests?\b", name, re.IGNORECASE) and not REPORT_COMMAND.search(command))
+                or any(_test_invocation(line) for line in command.splitlines())
+            )
+        ):
+            commands.append(command)
+    return commands
+
+
+def _test_invocation(line: str) -> bool:
+    runner = TEST_RUNNER.search(line)
+    if runner:
+        if runner.group(1) in {"playwright", "cypress"}:
+            subcommand = "test" if runner.group(1) == "playwright" else "run"
+            return bool(re.match(rf"\s+{subcommand}\b", line[runner.end() :]))
+        return True
+    # Inspect the invoked task/script, not arguments such as `echo pytest` or `report.py tests/unit`.
+    match = re.match(
+        r"^\s*(?:(?:make|npm|pnpm|yarn|bun|cargo|go|dotnet|gradle|mvn)\s+(?:run\s+)?|"
+        r"(?:python[\d.]*|node|bash|sh)\s+(?:-m\s+)?)?([^\s;&|]+)",
+        line,
+    )
+    target = match.group(1) if match else ""
+    return bool(TEST_COMMAND.search(target) and not REPORT_COMMAND.search(target))
+
+
 def propose(root: Path) -> dict[str, Any]:
-    """A draft test plan from the workflows: each job (other than SPLICE's) becomes a suite, its stages from the
-    workflow's triggers, and each workflow's path filters become an area rule for its suites. Local commands are
-    left for the human: a candidate is noted from the job's last single-line `run:` step."""
+    """Draft test suites, preserving explicit grouping, stages, filters and literal runner labels.
+    Commands remain reviewable candidates, never executed or adopted."""
     suites: dict[str, Any] = {}
     areas: dict[str, list[str]] = {}
     rules: list[dict[str, Any]] = []
     notes: list[str] = []
+    runners: list[str | list[str]] = []
+    unresolved_runner = False
     folder = root / ".github/workflows"
     for path in sorted(folder.glob("*.y*ml")) if folder.is_dir() else []:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
         top = _blocks(lines, 0)
         triggers = top.get("on") or top.get("true") or []
-        events = set(_blocks(triggers[1:], 2)) | set(_list(triggers, "on"))
+        events = set(_blocks(triggers[1:], 2)) | set(_list(triggers, "on")) | {_value(triggers)}
         if not (events & {"pull_request", "push", "schedule", "workflow_call", "merge_group"}):
             continue
         stages = (["pr"] if events & {"pull_request", "merge_group", "workflow_call"} else []) + ["full"]
-        names = []
-        for job, body in _blocks(top.get("jobs", [])[1:], 2).items():
-            text = "\n".join(body)
-            if SPLICE_CALL.search(text) or re.search(r"(?m)^\s+uses:\s*\./\.github/workflows/", text):
-                continue
-            name = job if job not in suites else f"{path.stem}-{job}"
-            suites[name] = {"jobs": [job], "stages": stages}
-            names.append(name)
-            runs = [m.group(1).strip() for m in re.finditer(r"(?m)^\s+(?:-\s+)?run:\s*(?![|>])(\S.*)$", text)]
-            if runs:
-                notes.append(f"{name}: candidate local command `{runs[-1]}`; add it as `local` with a local stage")
+        names: list[str] = []
+        jobs = _blocks(top.get("jobs", [])[1:], 2)
         filters = _list(_blocks(triggers[1:], 2).get("pull_request", []), "paths")
+        for job, body in jobs.items():
+            fields = _blocks(body[1:], 4)
+            uses = _value(fields.get("uses", []))
+            if job in CONTROL_JOBS or SPLICE_CALL.search(uses) or uses.startswith("./.github/workflows/splice-"):
+                continue
+            # Reusable project workflows are opaque here, not evidence of a test-running job.
+            runs = _candidate_commands(body)
+            condition = _value(fields.get("if", []))
+            grouped = list(dict.fromkeys(SUITE_CONDITION.findall(condition)))
+            if grouped and re.search(r"!\s*(?:contains\s*\(|\()", condition, re.IGNORECASE):
+                notes.append(f"{path.name}/{job}: negated suite condition; review membership by hand")
+                grouped = []
+            if not runs and not grouped:
+                notes.append(f"{path.name}/{job}: no recognizable test command or suite condition; review by hand")
+                continue
+            membership = grouped or [job if job not in suites else f"{path.stem}-{job}"]
+            for name in membership:
+                suite = suites.setdefault(name, {"jobs": [], "stages": []})
+                if job not in suite["jobs"]:
+                    suite["jobs"].append(job)
+                suite["stages"] = [stage for stage in ("pr", "full") if stage in suite["stages"] or stage in stages]
+                if name not in names:
+                    names.append(name)
+            if runs:
+                for command in runs:
+                    notes.append(
+                        f"{', '.join(membership)} ({path.name}/{job}): candidate local command `{command}`; "
+                        "add it as `local` with a local stage"
+                    )
+            else:
+                notes.append(f"{path.name}/{job}: suite membership preserved; review its local test command by hand")
+            runner_block = [_without_comment(line) for line in fields.get("runs-on", [])]
+            runner: str | list[str] = _list(runner_block, "runs-on") or _value(runner_block)
+            if runner and not _blocks(runner_block[1:], 6) and "${{" not in str(runner):
+                if runner not in runners:
+                    runners.append(runner)
+            else:
+                unresolved_runner = True
+                notes.append(f"{path.name}/{job}: runs-on is absent or not literal labels; choose ci.runsOn by hand")
         if names and filters:
             areas[path.stem] = names
             rules.append({"area": path.stem, "paths": [_rule_pattern(item) for item in filters]})
             notes.append(f"{path.stem}: its pull_request path filters became the `{path.stem}` area rule")
+        if names and not filters:
+            for job, body in jobs.items():
+                fields = _blocks(body[1:], 4)
+                if (job in {"scope", "select"} or "suites" in "\n".join(fields.get("outputs", []))) and re.search(
+                    r"(?m)^\s+(?:-\s+)?run:\s*(?:(?:python[\d.]*|node|bash|sh)\s+)?"
+                    r"(?:\./|[\w.-]+/)[\w./-]+",
+                    "\n".join(body),
+                ):
+                    notes.append(
+                        f"{path.name}/{job}: calls repository code for suite selection without workflow path filters; "
+                        "path-based rules, if any, live in that code. Review the selector before declaring area rules"
+                    )
     if not suites:
         notes.append("No workflow job was found; declare the suites by hand")
-    notes.append("Review with the human; then put the plan in ci.suites, ci.areas and ci.areaRules (`full`: ['*'])")
-    return {"proposal": {"suites": suites, "areas": areas, "areaRules": rules}, "notes": notes}
+    proposal = {"suites": suites, "areas": areas, "areaRules": rules}
+    if len(runners) == 1 and not unresolved_runner:
+        proposal["runsOn"] = runners[0]
+    elif runners:
+        notes.append(f"Workflow runners differ or need review: {json.dumps(runners)}; choose ci.runsOn by hand")
+    notes.append("Review with the human; then put the draft in ci.suites, ci.areas, ci.areaRules and ci.runsOn")
+    return {"proposal": proposal, "notes": notes}
 
 
 # Command line.
