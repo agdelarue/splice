@@ -351,6 +351,7 @@ class World:
 
     def context(self, repo: FakeRepo, issue: int, role: str) -> lifecycle.Context:
         repo.on_push = self.gh.push
+        repo.remote_branches = self.gh.branches
         return lifecycle.Context(
             self.gh,
             repo,
@@ -368,7 +369,9 @@ class World:
 
     @property
     def assistant_repo(self) -> FakeRepo:
-        return primary_checkout(self.objects, self.trees)
+        repo = primary_checkout(self.objects, self.trees)
+        repo.remote_branches = self.gh.branches
+        return repo
 
     trees: list[Worktree] = field(default_factory=lambda: [Worktree("/repo", DEFAULT_BRANCH)])
 

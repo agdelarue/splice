@@ -141,6 +141,8 @@ class FakeRepo:
     is_dirty: bool = False
     remote: str = f"{REPO_URL}.git"
     fetched: list[tuple[str, ...]] = field(default_factory=list)
+    remote_branches: dict[str, str] = field(default_factory=dict)
+    fetched_head: str = ""
     on_push: Callable[[str, str], None] | None = None
 
     def toplevel(self) -> str:
@@ -172,10 +174,18 @@ class FakeRepo:
         return self.is_dirty
 
     def rev_parse(self, ref: str) -> str:
+        if ref == "FETCH_HEAD":
+            return self.fetched_head
         return self.head if ref == "HEAD" else ref
 
     def fetch(self, *refs: str) -> None:
         self.fetched.append(refs)
+        for ref in refs:
+            if ref.startswith("refs/heads/"):
+                branch = ref.removeprefix("refs/heads/")
+                if branch not in self.remote_branches:
+                    raise UnavailableError(f"couldn't find remote ref {ref}")
+                self.fetched_head = self.remote_branches[branch]
 
     def push(self, branch: str) -> None:
         assert self.on_push is not None

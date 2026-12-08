@@ -10,8 +10,9 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from delivery import lifecycle
-from delivery.github import Freeze, UnavailableError
+from conftest import run_git
+from delivery import lifecycle, queue_step
+from delivery.github import Freeze, GitRepo, UnavailableError
 from delivery.lifecycle import PartialWriteError
 from delivery_fakes import (
     DEFAULT_BRANCH,
@@ -25,6 +26,7 @@ from delivery_world import ASSISTANT_LINK, DECIDE, Lead, World, contract_body
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
 pytest_plugins = ["delivery_fixtures"]
 
@@ -48,6 +50,95 @@ def queued(world: World, *count: int) -> list[Lead]:
 
 def last_release(world: World, lead: Lead) -> dict[str, Any]:
     return next(r for r in reversed(world.gh.records(lead.issue)) if r["kind"] == "release")
+
+
+@pytest.mark.parametrize("pull_ref", [False, True], ids=["missing-pull-ref", "normal"])
+@pytest.mark.spec("QUEUE-PROMOTE-1")
+def test_promotion_fetches_verified_head_branch(world: World, repo: Path, pull_ref: bool) -> None:
+    lead = queued(world, 1)[0]
+    head = run_git(repo, "rev-parse", "HEAD")
+    branch = str(lead.issue)
+    run_git(repo, "push", "origin", f"HEAD:refs/heads/{branch}")
+    if pull_ref:
+        run_git(repo, "push", "origin", f"HEAD:refs/pull/{lead.pr}/head")
+    else:
+        assert not run_git(repo, "ls-remote", "origin", f"refs/pull/{lead.pr}/head")
+    engine = queue_step.QueueStep(world.gh, GitRepo(str(repo)))
+    view = engine.view(world.gh.pull(lead.pr))
+    view.pull = dataclasses.replace(view.pull, head_sha=head)
+    assert engine.update_main(view, head) == head
+
+
+@pytest.mark.spec("QUEUE-PROMOTE-1", "QUEUE-SETTLE-3")
+def test_updated_head_is_fetched_and_verified_without_pull_ref(
+    world: World, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = queued(world, 1)[0]
+    original = run_git(repo, "rev-parse", "HEAD")
+    branch = str(lead.issue)
+    run_git(repo, "checkout", "-b", branch)
+    (repo / "feature.txt").write_text("feature\n")
+    run_git(repo, "add", ".")
+    run_git(repo, "commit", "-m", "feature")
+    head = run_git(repo, "rev-parse", "HEAD")
+    run_git(repo, "push", "origin", f"HEAD:refs/heads/{branch}")
+    run_git(repo, "checkout", "main")
+    (repo / "base.txt").write_text("base\n")
+    run_git(repo, "add", ".")
+    run_git(repo, "commit", "-m", "advance base")
+    main = run_git(repo, "rev-parse", "HEAD")
+    run_git(repo, "push", "origin", f"HEAD:refs/heads/{DEFAULT_BRANCH}")
+    engine = queue_step.QueueStep(world.gh, GitRepo(str(repo)))
+    view = engine.view(world.gh.pull(lead.pr))
+    view.pull = dataclasses.replace(view.pull, head_sha=head)
+    stamped: list[str] = []
+
+    def update(number: int, expected: str) -> str:
+        assert number == lead.pr and expected == head
+        run_git(repo, "checkout", branch)
+        run_git(repo, "merge", "--no-ff", "main", "-m", "merge base")
+        run_git(repo, "push", "origin", branch)
+        return run_git(repo, "rev-parse", "HEAD")
+
+    monkeypatch.setattr(world.gh, "update_branch", update)
+    monkeypatch.setattr(world.gh, "main_sha", lambda: main)
+    monkeypatch.setattr(engine, "stamp", lambda _view, new: stamped.append(new))
+    new = engine.update_main(view, main)
+    assert new is not None and new not in {original, main, head}
+    assert stamped == [new]
+    assert not run_git(repo, "ls-remote", "origin", f"refs/pull/{lead.pr}/head")
+    assert run_git(repo, "rev-parse", f"{new}^1") == head
+    assert run_git(repo, "rev-parse", f"{new}^2") == main
+
+
+@pytest.mark.parametrize("branch_state", ["mismatch", "missing"])
+@pytest.mark.spec("QUEUE-PROMOTE-1")
+def test_unavailable_head_branch_is_retryable(
+    world: World, repo: Path, monkeypatch: pytest.MonkeyPatch, branch_state: str
+) -> None:
+    lead = queued(world, 1)[0]
+    main = run_git(repo, "rev-parse", "HEAD")
+    if branch_state == "mismatch":
+        run_git(repo, "push", "origin", f"HEAD:refs/heads/{lead.issue}")
+    engine = queue_step.QueueStep(world.gh, GitRepo(str(repo)))
+    view = engine.view(world.gh.pull(lead.pr))
+    # The reported PR head must not be accepted just because its object is already local.
+    run_git(repo, "commit", "--allow-empty", "-m", "reported head")
+    view.pull = dataclasses.replace(view.pull, head_sha=run_git(repo, "rev-parse", "HEAD"))
+    ctx = world.context(world.assistant_repo, lead.issue, "assistant")
+    ctx.repo = engine.repo
+    monkeypatch.setattr(queue_step, "queue_context", lambda *_args: None)
+    monkeypatch.setattr(queue_step.QueueStep, "step", lambda self: self.update_main(view, main))
+    outcome = queue_step.local_step(ctx)
+    assert not outcome["ok"]
+    assert outcome["refusal"]["code"] == "state-unavailable"
+    assert outcome["refusal"]["retryable"]
+    reason = outcome["refusal"]["reason"]
+    if branch_state == "mismatch":
+        assert main in reason and view.pull.head_sha in reason
+    else:
+        assert "couldn't find remote ref" in reason
+    assert world.gh.pulls[lead.pr].draft and lane(world, lead) == "Merging"
 
 
 # Q1. One at a time ----------------------------------------------------------------------------------------------
