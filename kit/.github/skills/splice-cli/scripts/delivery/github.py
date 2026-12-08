@@ -1191,7 +1191,14 @@ class GitRepo:
 
     def merge_base(self, first: str, second: str) -> str | None:
         result = _run_git(self.cwd, "merge-base", first, second)
-        return str(result.stdout).strip() or None if not result.returncode else None
+        if result.returncode == 1:
+            return None
+        if result.returncode:
+            raise UnavailableError(
+                f"git merge-base {first} {second} failed: {str(result.stderr).strip()}. "
+                "If a commit is missing locally, run `git fetch origin` and retry."
+            )
+        return str(result.stdout).strip()
 
     def is_ancestor(self, ancestor: str, descendant: str) -> bool:
         result = _run_git(self.cwd, "merge-base", "--is-ancestor", ancestor, descendant)
