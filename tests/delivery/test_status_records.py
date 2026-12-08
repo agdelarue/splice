@@ -13,7 +13,7 @@ import pytest
 
 from conftest import command
 from delivery import lifecycle
-from delivery.github import LANES, Comment, GitRepo
+from delivery.github import LANES, Comment, GitRepo, UnavailableError
 from delivery_fakes import (
     BINDING_KEY,
     DEFAULT_BRANCH,
@@ -499,6 +499,72 @@ def test_status_selects_only_committed_changes_without_writing(
     assert outcome["local_proof"]["enforced"] is True and seen == [committed]
     assert git(root, "status", "--porcelain") == before
     assert repo.rev_parse("HEAD") == head
+
+
+@pytest.mark.parametrize("history", ["unfetched", "fetched", "unrelated"])
+@pytest.mark.spec("LIFE-STATUS-1", "LIFE-STATUS-3", "CLI-RESULT-5")
+def test_status_distinguishes_unfetched_commits_from_unrelated_history_without_writing(
+    real: tuple[Path, GitRepo], world: World, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, history: str
+) -> None:
+    root, remote = real
+    clone = tmp_path / "clone"
+    git(root, "clone", "-q", str(root), str(clone))
+    repo = GitRepo(str(clone))
+    base = repo.rev_parse("HEAD")
+    (clone / "own.py").write_text("value = 1\n")
+    git(clone, "add", ".")
+    git(clone, "commit", "-qm", "own change")
+    tip = repo.rev_parse("HEAD")
+    if history == "unrelated":
+        git(root, "switch", "--orphan", "replacement")
+        git(root, "commit", "--allow-empty", "-qm", "unrelated root")
+        git(root, "branch", "-M", "main")
+    else:
+        git(root, "commit", "--allow-empty", "-qm", "main advanced")
+    main = remote.rev_parse("HEAD")
+    if history != "unfetched":
+        git(clone, "fetch", "-q", "origin")
+
+    lead = world.lead()
+    world.gh.branches[DEFAULT_BRANCH] = main
+    monkeypatch.setattr(lead.repo, "rev_parse", repo.rev_parse)
+    monkeypatch.setattr(lead.repo, "merge_base", repo.merge_base)
+    monkeypatch.setattr(lead.repo, "changed_paths", repo.changed_paths)
+    selected: list[list[str]] = []
+
+    def policy(paths: list[str], proof_base: str, head: str | None, _issue: int) -> list[str]:
+        assert (proof_base, head) == (base, tip)
+        selected.append(paths)
+        return ["python3 -m pytest tests/unit"]
+
+    ctx = dataclasses.replace(lead.ctx, local_proof=policy)
+    before = {str(path.relative_to(clone)): path.read_bytes() for path in clone.rglob("*") if path.is_file()}
+    writes = len(world.gh.log)
+    fetched = list(lead.repo.fetched)
+    outcome = lifecycle.execute(ctx, "status", lambda: lifecycle.status(ctx))
+    assert len(world.gh.log) == writes
+    assert lead.repo.fetched == fetched
+    assert {str(path.relative_to(clone)): path.read_bytes() for path in clone.rglob("*") if path.is_file()} == before
+    if history == "fetched":
+        assert outcome["ok"] and outcome["state"] == "Running" and outcome["consistent"]
+        assert "proof" in outcome["allowed_commands"]
+        assert outcome["local_proof"]["base"] == base and outcome["local_proof"]["tip"] == tip
+        assert outcome["local_proof"]["commands"] == ["python3 -m pytest tests/unit"]
+        assert selected == [["own.py"]]
+    else:
+        assert not outcome["ok"] and outcome["refusal"]["code"] == "state-unavailable"
+        reason = outcome["refusal"]["reason"]
+        if history == "unfetched":
+            assert "shares no history" not in reason
+            assert main in reason and "git fetch origin" in reason
+        else:
+            assert reason == f"HEAD shares no history with {DEFAULT_BRANCH}"
+        assert selected == []
+
+
+def test_merge_base_surfaces_git_failures_outside_a_repository(tmp_path: Path) -> None:
+    with pytest.raises(UnavailableError, match="not a git repository"):
+        GitRepo(str(tmp_path)).merge_base("HEAD", "main")
 
 
 @pytest.mark.spec("REC-PROOF-1")

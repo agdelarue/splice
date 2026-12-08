@@ -5,6 +5,20 @@ Run every command from the primary checkout as `python3 .github/skills/splice-cl
 Each prints one JSON result: exit 0 success, 2 refusal (read `refusal.code`), 3 partial or unavailable (retry the
 same command).
 
+Before step 1, file every new contract with `splice.py assistant file --title TITLE --body FILE` (no `--issue`).
+The title is explicit and required; the engine creates the issue in Not ready. For a contract filed outside SPLICE,
+or a filing result that identifies a created issue but failed to board it, run `splice.py assistant intake --issue N`.
+Do not retry `file` after creation or write a lane manually. `status` and `doctor` list open contracts missing from
+the board; select one before intaking it, leaving unplanned backlog unchanged.
+For every Kind, verify filing succeeded in Not ready before review and show its CLI-generated `review_card` as
+plain chat text per [Contract Review Card](contract-review-card.md). Never propose an unfiled draft or use a
+question or user-input form for contract review, approval, changes or dispatch go. After an intake recovery or
+an amendment, `assistant --issue N validate` returns the updated generated card only for that issue's exact
+current body in Not ready. Record every human approval, change request, hold, rejection and dispatch go with its
+native chat source on the same issue through the applicable lifecycle checkpoint or an issue decision comment.
+Keep a held new proposal in Not ready without approving or dispatching it. Reject on the same issue as not planned
+with its reason and source, removing its Project item, never claiming delivery.
+
 | Step | Action | Writes |
 |---|---|---|
 | 1 | `validate` (optionally `--body FILE` for a candidate body) | Nothing: prints the result and the exact revision |
@@ -50,6 +64,12 @@ Originating Assistant: <exact Assistant link from get_current_session>
 
 ## Each turn
 
+When doctor reports "no Board view grouped by Status", preview `github-setup project` and show the proposed
+Board repair. Run `github-setup project --apply` itself only on the human's explicit approval of that preview;
+without approval, create nothing. Use this same setup step, never ask the human to create the view manually.
+The step also previews missing usage fields and any Status-option changes: approval must cover every change
+it would apply. Other repairs still follow the normal contract rules.
+
 | Check | Action |
 |---|---|
 | Start of a chat | Run the splice-setup doctor once: report and complete anything missing with the human; say nothing when every check passes |
@@ -66,7 +86,7 @@ The human never writes a contract; you write every one.
 | Kind | Approval |
 |---|---|
 | `afk-research`, `hitl-decide` | Show the human the one-screen [contract review card](contract-review-card.md) in chat and approve only on their go: `approve --contract REV --source LINK --authority human`. A requested change means fixing the contract, validating again and showing the card again |
-| `afk-spec`, `afk-deliver`, `afk-fix` | The contract traces to something the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record, approved requirements, a reproduced symptom): approve the contract yourself with `approve --contract REV --authority assistant --source LINK`, LINK being that traced acceptance. `approve` refuses `--authority assistant` for `afk-research` and `hitl-decide` (`approval-missing`) |
+| `afk-spec`, `afk-deliver`, `afk-fix` | Present the generated issue-linked card in plain chat too. The contract traces to something the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record, approved requirements, a reproduced symptom): approve the contract yourself with `approve --contract REV --authority assistant --source LINK`, LINK being that traced acceptance. `approve` refuses `--authority assistant` for `afk-research` and `hitl-decide` (`approval-missing`) |
 
 Anything needing a new decision becomes a `hitl-decide` first. Under a delegation covering contract changes
 ([Delegation](#delegation)), approve with `--authority delegated-assistant --delegation LINK`. Approval never

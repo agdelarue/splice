@@ -4,6 +4,7 @@ the learnings digest: the behavior the existing suites leave unasserted, and the
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -153,7 +154,22 @@ def test_the_research_root_is_configurable_and_off_refuses_research_contracts() 
 
 
 def installed(repo: Path, capsys: pytest.CaptureFixture[str]) -> Path:
-    assert install.install_main(["--target", str(repo), "--commit", "c" * 40, "--apply"]) == 0
+    assert (
+        install.install_main(
+            [
+                "--target",
+                str(repo),
+                "--commit",
+                "c" * 40,
+                "--apply",
+                "--status-prefix",
+                "splice/delivery",
+                "--issue-binding-key",
+                "splice-issue",
+            ]
+        )
+        == 0
+    )
     assert install.setup_main(["--target", str(repo), "--apply"]) == 0
     capsys.readouterr()
     return repo
@@ -200,13 +216,19 @@ def test_alerts_setup_enables_alerts_and_disables_automatic_fix_pull_requests(
 ) -> None:
     calls: list[tuple[str, ...]] = []
     monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
-    monkeypatch.setattr(github_setup, "gh", lambda *args, **_kwargs: calls.append(args))
+    monkeypatch.setattr(github_setup, "alerts_enabled", lambda _repo: False)
+
+    def gh(*args: str, **_kwargs: object) -> object:
+        calls.append(args)
+        return {"enabled": True}
+
+    monkeypatch.setattr(github_setup, "gh", gh)
     assert github_setup.alerts(tmp_path, apply=apply) == 0
     expected = [
         ("api", "repos/octo/app/vulnerability-alerts", "--method", "PUT"),
         ("api", "repos/octo/app/automated-security-fixes", "--method", "DELETE"),
     ]
-    assert calls == (expected if apply else [])
+    assert calls == [("api", "repos/octo/app/automated-security-fixes"), *(expected if apply else [])]
     assert json.loads(capsys.readouterr().out)["applied"] is apply
 
 
@@ -237,7 +259,21 @@ def test_the_dashboard_runs_daily_and_on_demand_and_cannot_open_pull_requests() 
 
 @pytest.mark.spec("DEP-DASH-2")
 def test_the_dashboard_holds_back_releases_younger_than_seven_days() -> None:
-    assert renovate()["minimumReleaseAge"] == "7 days"
+    seeded = renovate()
+    own = json.loads((ROOT / ".github/renovate.json").read_text())
+
+    def age(config: dict[str, object], package: str) -> str:
+        result = config["minimumReleaseAge"]
+        for rule in config["packageRules"]:
+            if package in rule["matchPackageNames"]:
+                result = rule.get("minimumReleaseAge", result)
+        return result
+
+    assert age(own, "agdelarue/splice") == "0 days"
+    for package in ("pytest", "actions/checkout", "agdelarue/other"):
+        assert age(own, package) == "7 days"
+    assert age(seeded, "{{SPLICE_REPOSITORY}}") == "7 days"
+    assert age(seeded, "pytest") == "7 days"
 
 
 @pytest.mark.spec("DEP-DASH-5")
@@ -346,9 +382,12 @@ def test_the_assistant_runs_doctor_silently_and_walks_failures_one_step_at_a_tim
         "if all checks pass, say nothing about it",
         "if its `finalize-setup` line lists checks and no open contract finalizes setup, file the Finalize SPLICE "
         "setup contract from splice-setup's template",
-        "when a check fails, load splice-setup and say what is missing in plain words; every fix is a contract a Lead "
-        "delivers",
+        "when a check fails, load splice-setup and say what is missing in plain words",
+        "For a missing Board grouped by Status, preview `github-setup project` and apply it yourself only on the "
+        "human's explicit approval of all proposed changes",
+        "every other fix is a contract a Lead delivers",
     )
+    says((ASSISTANT,), "on `version-skew`, tell the human to pull the default branch and start a new chat")
 
 
 @pytest.mark.spec("ASSIST-INTAKE-1")
@@ -394,6 +433,60 @@ def test_the_assistant_writes_verifies_and_validates_every_contract() -> None:
         "named part in the code",
         "Validate the exact body with `splice.py assistant --issue N validate`",
         "A requested change means fixing the contract, validating again and showing the card again",
+    )
+
+
+@pytest.mark.spec("ASSIST-FILE-1", "ASSIST-FILE-2", "ASSIST-CONTRACT-3", "ASSIST-CONTRACT-4")
+@pytest.mark.parametrize("path", [ASSISTANT, CARD])
+def test_contract_review_is_filed_generated_plain_chat_without_forms(path: str) -> None:
+    says(
+        (path,),
+        "every Kind",
+        "Not ready",
+        "CLI-generated",
+        "plain chat text",
+        "not an Assistant-authored proposal",
+        "Never present an unfiled contract as a proposal or review card",
+        "question or user-input forms for contract review, approval, requested changes or dispatch go",
+    )
+
+
+@pytest.mark.spec("ASSIST-CONTRACT-5")
+@pytest.mark.parametrize("path", [ASSISTANT, CARD])
+def test_forms_are_only_for_small_multiple_choice_decisions_outside_contract_review(path: str) -> None:
+    says(
+        (path,),
+        "Forms are permitted only for quick, small decisions outside contract review suited to multiple-choice options",
+        "prefer plain chat otherwise",
+        "form concerning an issue must name and link that issue",
+    )
+
+
+@pytest.mark.spec("CONTRACT-REVIEW-2", "CONTRACT-REVIEW-3", "CONTRACT-REVIEW-4", "ASSIST-CONTRACT-2")
+def test_contract_replies_preserve_sources_issue_identity_and_separate_dispatch_go() -> None:
+    says(
+        (CARD,),
+        "Record every approval, requested change, hold, rejection and dispatch go with its native chat source",
+        "same issue",
+        "lifecycle checkpoint or an issue decision comment quoting the reply",
+        "Approval alone never authorizes dispatch",
+        "explicit go for that issue in the current conversation",
+        "use `amend` on the same issue under the existing amendment safeguards",
+        "validate the revised exact body",
+        "present its updated generated card",
+        "Keep its issue number and link",
+        "an earlier reply does not approve a revised contract",
+        "A hold keeps a newly filed proposal in Not ready, without approval or dispatch",
+        "A rejection closes that same issue as not planned with the reason and source",
+        "removes its delivery Project item",
+        "Closed, not delivered, never Completed",
+    )
+    says(
+        (DISPATCH,),
+        "Record every human approval, change request, hold, rejection and dispatch go",
+        "native chat source on the same issue",
+        "Present the generated issue-linked card in plain chat too",
+        "Approval never dispatches",
     )
 
 
@@ -667,6 +760,27 @@ def test_a_splice_upgrade_is_one_whole_release_contract() -> None:
         "`splice.py upgrade [target] --apply` in the Lead's worktree writes SPLICE's files, the pin, its commit "
         "and the workflow tags",
         "adapting the project layer to the breaking changes the release notes list.",
-        "`splice.py doctor` reports every check ok on the upgraded worktree",
+        "`splice.py doctor` reports every check ok on the upgraded worktree except",
+        "`release-tags` while immutable releases are off by decision",
+        "`version-pin` before the upgrade merges, when it reports the worktree's target release against "
+        "the default branch's pin",
         "The project's tests pass on the upgraded worktree",
+        "every local command of its test plan",
+        "No specified behavior changes",
     )
+
+
+@pytest.mark.spec("INSTALL-UPGRADE-1", "DEP-SPLICE-1", "DEP-SPLICE-2")
+def test_filling_only_the_upgrade_templates_brackets_yields_a_valid_contract() -> None:
+    text = (ROOT / UPGRADE).read_text().split("```markdown\n", 1)[1].split("```", 1)[0]
+    replacements = {
+        "target": "1.5.0",
+        "pinned": "1.4.0",
+        "Why now: the release notes' relevant changes.": "Adopt the published upgrade fixes.",
+        "link": "https://example.test/approval",
+        "credits": "400",
+    }
+    filled = re.sub(r"\[([^\]]+)\]", lambda match: replacements[match[1]], text)
+    parsed = contract.validate_contract(filled)
+    assert parsed.fields["kind"] == "afk-deliver"
+    assert len(parsed.gates) == 4

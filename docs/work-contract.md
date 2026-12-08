@@ -53,12 +53,20 @@ by what each Kind may change and how it completes. How each mode pauses is in
 
 ### Approval
 
-Research and decision contracts reach you as a one-screen **contract review card** in chat (Issue, Goal, Kind,
-Decided, In scope, Out of scope, Acceptance criteria, References, Tier and Budget); the Assistant approves only on
-your go, and a requested change means a fixed contract and a new card. Spec, deliver and fix contracts trace to
-something you already accepted (a decision record, approved requirements, a reproduced symptom), so the Assistant
-approves them itself, citing that acceptance. You can also delegate approval for a scoped set of work. Every dispatch
-still needs your explicit go. See [Contracts and kinds](product-specs/factory/contracts.md#approval-and-amendment).
+Every proposed contract is filed in **Not ready** before review. `assistant file --title TITLE --body FILE`
+generates and returns its one-screen **contract review card** (Issue, Goal, Kind, Decided, In scope, Out of scope,
+Acceptance criteria, References, Tier and Budget), naming and linking that GitHub issue. The Assistant shows the
+generated summary as plain chat text, never an unfiled draft or a review form. Discuss it conversationally and
+reply in your own words; approval, changes, hold, rejection and dispatch go are recorded with their chat sources
+on that same issue.
+
+A requested change means revising and validating the same issue and showing its updated card; holding a new
+proposal leaves it in Not ready; rejection closes it as not planned with the reason and removes its Project item,
+never counting as delivery. Research and decision contracts require your approval. Spec, deliver and fix contracts
+trace to something you already accepted (a decision record, approved requirements, a reproduced symptom), so the
+Assistant approves them itself, citing that acceptance. You can also delegate approval for a scoped set of work.
+Filing and displaying a card grant neither approval nor dispatch; every dispatch still needs your explicit go.
+See [Contracts and kinds](product-specs/factory/contracts.md#contract-proposal-review).
 
 ### From the work form
 
@@ -101,7 +109,8 @@ stored effort. Upgrade previews and applies the configuration and Project Tier m
 previews its Tier option and selection migration before apply. Models, budget ranges and uses stay unchanged.
 
 The Finalize SPLICE setup Lead runs `splice.py github-setup project --apply`, which creates the Project's usage fields. When spend
-reaches the Budget, the Lead pauses and you decide whether to extend it or stop; every closure records its usage on
+needs an extension, an existing scoped budget delegation can authorize it while Running; otherwise the Lead
+pauses for the human's extend-or-stop decision. Every closure records its usage on
 the Project without writing an Effort field, so costs can be compared across deliveries. Renaming tiers changes
 neither spend accounting nor approved budget extensions, and a model mapping never replaces the human's explicit
 go to dispatch an issue. See
