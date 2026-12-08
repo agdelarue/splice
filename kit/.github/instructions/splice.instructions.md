@@ -39,6 +39,10 @@ skills, instructions, tools, tests, config and CI jobs.
 - Do not create standalone decision logs; update the authority the decision changes.
 - New fields, statuses, reason codes or transitions need an owning spec or fixture; remove a defect's cause instead
   of labeling it.
+- Never propose or make an in-place edit of SPLICE-owned files (`.github/skills/splice-*`, the SPLICE Factory
+  Assistant agent, this file, `.github/ISSUE_TEMPLATE/splice-contract.yml`) or of the logic of SPLICE's jobs in the
+  workflows; CI rejects such edits anyway. A fix only SPLICE can make is a learning with `fix_owner: splice`, which the
+  Factory Assistant may propose to contribute as an issue on SPLICE's repository.
 
 ### Roles and ownership
 

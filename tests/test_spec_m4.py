@@ -455,6 +455,7 @@ def test_the_assistant_triages_the_learnings_digest_as_a_notification() -> None:
         "Propose to the human duplicate groupings, the fixes worth making with their owning source",
         "and rough size, and an order",
         "Draft contracts only for the fixes the human chooses",
+        "until its SPLICE issue is filed or the human rejects it",
         "Never edit it",
         "the learnings digest and the dependency dashboard are notifications, not contracts: no lane, no contract, no "
         "`agent-*` label; never approved or dispatched",
@@ -465,8 +466,9 @@ def test_the_assistant_triages_the_learnings_digest_as_a_notification() -> None:
 def test_the_assistant_files_no_local_contract_for_splice_core() -> None:
     says(
         (DISPATCH,),
-        "| A change to SPLICE core | Never a local contract. Offer a project-layer adaptation if one fits without "
-        "contradicting the core, and tell the human they can contribute the core change to SPLICE.",
+        "| A change to SPLICE core | Never a local contract. Meanwhile, offer a project-layer adaptation if one fits "
+        "without contradicting the core. Then [contribute it to SPLICE](#contributing-to-splice) |",
+        "never propose or make an in-place edit of SPLICE core's files",
     )
 
 
@@ -477,6 +479,7 @@ def test_the_assistant_upgrades_splice_on_the_humans_go_and_migrates_open_contra
         "show the release notes between the pinned and the target release",
         "On the human's go, file one whole-release contract (no partial adoption) from the",
         "labelled `splice-upgrade`",
+        "tell the human which issues it waits for",
         "After a SPLICE upgrade to the contract form, rewrite every open contract into the new form through a normal "
         "amendment; never change completed contracts.",
     )

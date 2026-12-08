@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from conftest import ROOT
 from delivery import digest, lifecycle
 from delivery.github import Comment
 from delivery_world import DECIDE, LEARNING, Lead, World
@@ -55,6 +56,8 @@ def test_close_refuses_splice_core_named_another_way(world: World, owner: str) -
     assert refused["refusal"]["code"] == "invalid-learnings" and "exactly `splice`" in refused["refusal"]["reason"]
     assert not [r for r in world.gh.records(lead.issue) if r["kind"] == "learnings"]
     assert lead.close([{**LEARNING, "fix_owner": ".splice/config.json"}, SPLICE_ENTRY])["ok"]
+    rules = " ".join((ROOT / LIFECYCLE).read_text().split())
+    assert "exactly `splice` when only a change to SPLICE itself would fix it" in rules
 
 
 @pytest.mark.spec("LEARN-SPLICE-2")
@@ -65,6 +68,8 @@ def test_the_digest_lists_splice_entries_in_their_own_section(world: World) -> N
     assert f"#{lead.issue} SPLICE entry 1 (harness): The gate needed a canary" in core
     assert "**Not yet reported**." in core and "SPLICE core: 1 (1 not yet reported)" in body
     assert "## harness" not in body and "The unit suite waited on a stub" in body.split("## slow-or-flaky", 1)[1]
+    assert "never made by editing SPLICE's files here" in core and "drafts an issue for SPLICE's repository" in core
+    assert "afk-research" not in core
 
 
 @pytest.mark.spec("LEARN-SPLICE-3", "LEARN-SPLICE-4", "CLI-REFUSE-1")
@@ -74,6 +79,12 @@ def test_unsettled_splice_entries_reappear_until_an_outcome_is_recorded(world: W
     body = rendered(world, [later.issue])
     assert body.count("(from an earlier digest)") == 2 and f"#{earlier.issue} SPLICE entry 2" in body
     link = "https://github.com/agdelarue/splice/issues/9"
+    for elsewhere in ("https://github.com/octo/app/issues/9", "https://github.com/agdelarue/splice/pull/9", "reported"):
+        refused = outcome(world, earlier.issue, 1, "reported", elsewhere)
+        assert (
+            refused["refusal"]["code"] == "invalid-learnings"
+            and "agdelarue/splice/issues/<number>" in (refused["refusal"]["reason"])
+        )
     assert outcome(world, earlier.issue, 1, "reported", link)["ok"]
     again = outcome(world, earlier.issue, 1, "reported", link)
     assert again["ok"] and not again["changed"]
@@ -86,3 +97,66 @@ def test_unsettled_splice_entries_reappear_until_an_outcome_is_recorded(world: W
     assert "## SPLICE core" not in rendered(world, [later.issue])
     shown = rendered(world, [earlier.issue, later.issue])
     assert f"Reported: {link}." in shown and "Rejected: The human decided it is project-specific." in shown
+    recorded = next(r for r in world.gh.records(earlier.issue) if r["kind"] == "learning-outcome")
+    assert recorded["outcome"]["source"] == link
+    # Records an earlier release wrote with another link stay readable: only writing requires the SPLICE issue.
+    earlier_release = {**recorded, "outcome": {**recorded["outcome"], "source": "https://example.test/report"}}
+    assert lifecycle.check_record(earlier_release, earlier.issue)
+
+
+INSTRUCTIONS = "kit/.github/instructions/splice.instructions.md"
+LIFECYCLE = "kit/.github/skills/splice-delivery-workflow/references/lifecycle.md"
+DISPATCH = "kit/.github/skills/splice-factory-assistant/references/dispatch.md"
+
+
+def says(path: str, *rules: str) -> None:
+    text = " ".join((ROOT / path).read_text().split())
+    assert [rule for rule in rules if rule not in text] == []
+
+
+@pytest.mark.spec("LEARN-CONTRIB-1")
+def test_no_role_proposes_or_makes_an_in_place_edit_of_splices_files() -> None:
+    says(
+        INSTRUCTIONS,
+        "Never propose or make an in-place edit of SPLICE-owned files (`.github/skills/splice-*`, the SPLICE Factory "
+        "Assistant agent, this file, `.github/ISSUE_TEMPLATE/splice-contract.yml`) or of the logic of SPLICE's jobs",
+        "CI rejects such edits anyway. A fix only SPLICE can make is a learning with `fix_owner: splice`",
+    )
+    says(
+        LIFECYCLE,
+        "Never propose or make an in-place edit of SPLICE-owned files",
+        "describe the change SPLICE needs in the entry's `fix`, generic and free of project names or data",
+    )
+    says(
+        DISPATCH,
+        "Learnings improve the project layer only: never propose or make an in-place edit of SPLICE core's files",
+        "| A change to SPLICE core | Never a local contract.",
+    )
+
+
+@pytest.mark.spec("LEARN-CONTRIB-2")
+def test_a_splice_issue_is_proposed_only_when_sound_generic_and_constitutional_after_checking_splice() -> None:
+    says(
+        DISPATCH,
+        "propose to the human filing an issue directly on SPLICE's repository",
+        "only when the improvement is sound, generic (useful to any SPLICE repository, not this project's need) and "
+        "consistent with SPLICE's constitution",
+        "SPLICE's latest default branch (the change is not already there), its open issues (no duplicate) and its "
+        "[constitution]",
+        "When it fails a criterion, say which and let the human reject it",
+        "An `afk-research` contract studies it first only when the human asks for deeper study.",
+        "Meanwhile, offer a project-layer adaptation if one fits without contradicting the core.",
+    )
+    text = (ROOT / DISPATCH).read_text()
+    assert "Only when the human asks: an `afk-research` contract that checks it" not in text
+
+
+@pytest.mark.spec("LEARN-CONTRIB-3")
+def test_the_draft_is_free_of_project_details_and_filed_only_on_the_humans_go() -> None:
+    says(
+        DISPATCH,
+        "Draft the issue: the problem, its evidence, the proposed change and the constitution principles it serves, "
+        "with no project-specific names, data or private details.",
+        "file it with `gh issue create --repo` only on the human's explicit go for it, then record its link on the "
+        "learning (`learning-outcome --entry K --result reported --source SPLICE-ISSUE-LINK`) so it stops reappearing.",
+    )

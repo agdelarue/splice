@@ -2478,16 +2478,34 @@ def splice_entries(observed: Observed) -> list[tuple[Record, int, dict[str, str]
     ]
 
 
+def splice_repository() -> str:
+    """SPLICE's own repository (owner/name), from the running release's manifest."""
+    from delivery.release import repository
+
+    return repository()
+
+
+def splice_issue_link(source: str) -> bool:
+    """Whether `source` is the link of an issue on SPLICE's repository, where SPLICE-owned learnings are reported."""
+    return re.fullmatch(rf"https://github\.com/{re.escape(splice_repository())}/issues/[1-9][0-9]*", source) is not None
+
+
 def learning_outcome(ctx: Context, entry: int, result: str, source: str | None) -> dict[str, Any]:
-    """Record the human's outcome for a SPLICE-owned learnings entry of this issue: `reported` (the link to what they
-    reported to SPLICE) or `rejected` (their reason), so later digests stop listing it. `entry` counts the issue's
-    SPLICE-owned entries from 1, as the digest lists them. An identical retry returns the earlier record."""
+    """Record the human's outcome for a SPLICE-owned learnings entry of this issue: `reported` (the link to the issue
+    filed on SPLICE's repository) or `rejected` (their reason), so later digests stop listing it. `entry` counts the
+    issue's SPLICE-owned entries from 1, as the digest lists them. An identical retry returns the earlier record."""
     assistant_checkout(ctx)
     observed = observe(ctx.gh, ctx.issue)
     if result not in closure.OUTCOMES:
         raise RefusalError("invalid-learnings", f"The outcome is one of {', '.join(closure.OUTCOMES)}")
     if not (source and source.strip()):
-        raise RefusalError("approval-missing", "Record the report link or the human's reason for rejecting it")
+        raise RefusalError("approval-missing", "Record the SPLICE issue link or the human's reason for rejecting it")
+    if result == "reported" and not splice_issue_link(source.strip()):
+        raise RefusalError(
+            "invalid-learnings",
+            f"A reported entry links the issue filed on SPLICE's repository: https://github.com/{splice_repository()}"
+            "/issues/<number>",
+        )
     owned = splice_entries(observed)
     if not 1 <= entry <= len(owned):
         raise RefusalError("invalid-learnings", f"Issue #{ctx.issue} has {len(owned)} SPLICE-owned learnings entries")

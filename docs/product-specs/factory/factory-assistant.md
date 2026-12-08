@@ -247,13 +247,13 @@ Then the instructions tell it to propose groupings and fixes to the human, givin
 
 ### ASSIST-TRIAGE-2: SPLICE core stays out of the repository
 
-The plugin SHALL instruct the Factory Assistant, when a learning or request needs a change to SPLICE core, to offer a project-layer adaptation where one fits and tell the human they can contribute the change to SPLICE, filing no local contract for it.
+The plugin SHALL instruct the Factory Assistant, when a learning or request needs a change to SPLICE core, to file no local contract for it and never to propose or make an in-place edit of SPLICE's files, offering a project-layer adaptation where one fits and contributing the change to SPLICE as an issue on SPLICE's repository ([Learnings](learnings.md#contributing-to-splice)).
 
 #### Scenario: CLI defect
 
 Given a learning whose fix is a change to `splice.py`,
 When the Assistant triages it,
-Then the instructions tell it to file no contract changing SPLICE's code in the repository and to tell the human how to contribute it.
+Then the instructions tell it to file no contract changing SPLICE's code in the repository and to propose an issue on SPLICE's repository.
 
 ### ASSIST-UPGRADE-1: Upgrade on the human's go
 
