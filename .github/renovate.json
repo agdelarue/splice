@@ -13,9 +13,9 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "SPLICE itself: the version this repository pins (spliceVersion in .github/splice/config.json)",
+      "description": "SPLICE itself: the version this repository pins (spliceVersion in .splice/config.json)",
       "managerFilePatterns": [
-        "/^\\.github/splice/config\\.json$/"
+        "/^\\.splice/config\\.json$/"
       ],
       "matchStrings": [
         "\"spliceVersion\":\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""

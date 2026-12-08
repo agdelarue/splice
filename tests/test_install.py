@@ -151,6 +151,9 @@ def test_install_migrates_an_earlier_layout_moving_pin_commit_and_every_splice_t
     assert not legacy.exists() and not form.exists()
     assert (repo / ".github/copilot-instructions.md").read_text() == "# House rules\n\nAfter.\n"
     assert json.loads(settings.read_text()) == {"model": "x"}
+    settings.write_text(json.dumps({"enabledPlugins": {"splice@splice": True}}))
+    run(repo, capsys, "--apply")
+    assert not settings.parent.exists()  # nothing else was in it: the folder goes too
     assert json.loads(renovate.read_text()) == {"managerFilePatterns": ["/^\\.splice/config\\.json$/"]}
     assert {ref for _, _, ref in calls(repo)} == {f"v{VERSION}"}
     assert own.read_text().endswith("x.yml@v0.0.1\n")

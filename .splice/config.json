@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "spliceVersion": "0.27.0",
-  "spliceCommit": "daa7f41e2e31207b8d061f671137f121b2190553",
+  "spliceVersion": "0.28.1",
+  "spliceCommit": "1fb8e6d67038cf4b744b5632879ecc859a831b74",
   "defaultBranch": "main",
   "branchPrefix": "agents/",
   "issueBindingKey": "splice-issue",
@@ -136,7 +136,7 @@
         "area": "engine",
         "paths": [
           ".github/workflows/",
-          ".github/splice/",
+          ".github/skills/",
           ".splice/",
           "kit/.github/skills/splice-cli/"
         ]
