@@ -674,6 +674,27 @@ def test_doctor_checks_the_pin_its_commit_and_that_this_splice_is_the_default_br
         )
 
 
+@pytest.mark.spec("PIN-DOCTOR-2")
+def test_doctor_explains_the_newer_upgrade_worktree_after_handover(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run(repo, capsys, "--apply")
+    run_git(repo, "add", ".")
+    run_git(repo, "commit", "-m", "install pinned SPLICE")
+    run_git(repo, "push", "origin", "main")
+    worktree = repo.parent / "upgrade"
+    run_git(repo, "worktree", "add", "-b", "upgrade", str(worktree))
+    config = worktree / CONFIG
+    config.write_text(config.read_text().replace(f'"spliceVersion": "{VERSION}"', '"spliceVersion": "99.0.0"'))
+    monkeypatch.setenv(splice_common.DISPATCHED, "1")
+    pin = doctor_checks(worktree, capsys, monkeypatch)["version-pin"]
+    assert pin["ok"] is False
+    detail = str(pin["detail"])
+    assert "99.0.0" in detail and f"main pins {VERSION}" in detail
+    assert "expected until the upgrade merges" in detail
+    assert "splice.py" not in detail
+
+
 @pytest.mark.spec("INSTALL-DOCTOR-4", "PIN-DOCTOR-1")
 def test_doctor_requires_every_splice_workflow_tag_to_equal_the_pin(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch

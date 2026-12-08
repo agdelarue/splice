@@ -584,14 +584,14 @@ When doctor runs,
 Then its `project` detail identifies the Project by name, number and URL.
 
 ## Per-clone hook
-Status: implemented
+Status: approved
 
 Doctor keeps a post-checkout hook in each clone that starts the cleanup sweep whenever a Lead's worktree is
 created. It is never committed.
 
 ### INSTALL-HOOK-1: Doctor writes and refreshes the hook
 
-WHEN doctor runs, doctor SHALL write this clone's `post-checkout` hook, which resolves the primary checkout's `.github/skills/splice-cli/scripts/splice.py` when it runs, rewriting an older SPLICE hook, and report `git-hook` as written, refreshed or current.
+WHEN doctor runs without an unresolved choice about an existing worktree-sweeping hook, doctor SHALL write this clone's `post-checkout` hook, which resolves the primary checkout's `.github/skills/splice-cli/scripts/splice.py` when it runs, rewriting an older SPLICE hook, and report `git-hook` as written, refreshed or current.
 
 #### Scenario: hook from an earlier SPLICE
 
@@ -599,19 +599,19 @@ Given a SPLICE hook written by an earlier version that embedded a plugin path,
 When doctor runs,
 Then the hook resolves the primary checkout's `splice.py` at run time and `git-hook` reports refreshed.
 
-### INSTALL-HOOK-2: An existing hook is chained
+### INSTALL-HOOK-2: An existing hook without a worktree sweep is chained
 
-IF the clone already has a post-checkout hook SPLICE did not write, THEN doctor SHALL move it to `post-checkout.legacy`, which the SPLICE hook runs first, and fail `git-hook` when both files already exist.
+IF the clone already has a post-checkout hook SPLICE did not write and it does not sweep worktrees, THEN doctor SHALL move it to `post-checkout.legacy`, which the SPLICE hook runs first, and fail `git-hook` when both files already exist.
 
 #### Scenario: project hook
 
-Given a clone with its own post-checkout hook,
+Given a clone with its own post-checkout hook that does not sweep worktrees,
 When doctor runs,
 Then that hook is `post-checkout.legacy`, still runs on every checkout, and its exit status is the hook's.
 
 #### Scenario: both exist
 
-Given a clone with a foreign `post-checkout` and a `post-checkout.legacy`,
+Given a clone with a foreign `post-checkout` that does not sweep worktrees and a `post-checkout.legacy`,
 When doctor runs,
 Then `git-hook` fails, asking the human to chain them by hand.
 
@@ -630,6 +630,67 @@ Then no sweep starts and the checkout's result is unchanged.
 Given a clone with the hook,
 When the Assistant's dispatch creates a Lead worktree,
 Then a sweep starts in the background, as the delivery lifecycle describes, without delaying the dispatch.
+
+### INSTALL-HOOK-4: A competing cleanup hook needs a human choice
+
+IF an existing post-checkout hook SPLICE did not write already sweeps worktrees, THEN doctor and setup SHALL ask the human whether to replace it with SPLICE's hook or chain it explicitly.
+
+#### Scenario: existing cleanup discovered
+
+Given a clone with a project post-checkout hook that already sweeps worktrees,
+When doctor or setup inspects the clone,
+Then it identifies the existing sweep and asks the human to choose replacement or chaining.
+
+### INSTALL-HOOK-5: No silent cleanup-hook chaining
+
+WHILE the human has not chosen how to resolve an existing worktree-sweeping post-checkout hook, doctor and setup SHALL leave the existing hook files unchanged.
+
+#### Scenario: no answer yet
+
+Given a foreign post-checkout hook that sweeps worktrees and no human choice,
+When doctor or setup runs,
+Then the existing hook stays in place and is not silently moved to `post-checkout.legacy`.
+
+#### Scenario: an existing legacy hook is preserved
+
+Given a foreign worktree-sweeping post-checkout hook and an existing `post-checkout.legacy` with no human choice,
+When doctor or setup runs,
+Then neither hook file changes.
+
+## Adopting a repository with an existing delivery process
+Status: approved
+
+### INSTALL-ADOPT-10: Inventory competing delivery assets
+
+WHEN doctor or setup inspects a repository, it SHALL inventory competing lifecycle CLIs, process skills and agents, additional contract forms, delivery configuration folders, existing post-checkout cleanup hooks and instructions overlapping `.github/instructions/splice.instructions.md`.
+
+#### Scenario: another delivery process is present
+
+Given a repository with another lifecycle CLI, process skills and agents, `.github/ISSUE_TEMPLATE/contract.yml` beside `splice-contract.yml`, another delivery configuration folder, a post-checkout cleanup hook and overlapping instructions,
+When doctor or setup runs,
+Then the inventory identifies each of those competing assets by its location and overlapping delivery responsibility.
+
+#### Scenario: unrelated project assets
+
+Given project skills, agents, configuration and instructions that do not overlap SPLICE's delivery process,
+When doctor or setup inventories competing assets,
+Then those unrelated assets are not reported as competing delivery assets.
+
+### INSTALL-ADOPT-11: Replace-or-keep guidance
+
+WHEN doctor or setup reports a competing delivery asset, it SHALL provide guidance for deliberately replacing it or keeping it alongside SPLICE, including the replace-or-chain choice for a worktree-sweeping post-checkout hook.
+
+#### Scenario: a second contract form and overlapping instructions
+
+Given a project-owned contract form beside `splice-contract.yml` and instructions overlapping `splice.instructions.md`,
+When doctor or setup reports them,
+Then the guidance explains the replace-or-keep alternatives for each rather than treating their coexistence as resolved or silently removing them as an earlier SPLICE layout.
+
+#### Scenario: competing cleanup
+
+Given a project post-checkout hook that already sweeps worktrees,
+When doctor or setup reports it,
+Then the guidance presents replacement or explicit chaining for the human's choice, not silent chaining as `post-checkout.legacy`.
 
 ## Adopting a repository with existing CI
 Status: implemented
