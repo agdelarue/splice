@@ -2,8 +2,8 @@
 type: technical-spec
 domain: factory
 summary: "The delivery records SPLICE writes as issue comments, the commit statuses it sets, and how state derives from them."
-implements: ["LIFE-LANE-1", "LIFE-LANE-3", "LIFE-DISPATCH-1", "LIFE-PROOF-1", "LIFE-PROOF-2", "LIFE-PAUSE-3", "LIFE-CLOSE-2", "LIFE-STATUS-2", "CI-LANE-2", "BUDGET-PAUSE-6", "BUDGET-USAGE-9"]
-depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/configuration.md", "docs/technical-specs/factory/command-line.md"]
+implements: ["LIFE-LANE-1", "LIFE-LANE-3", "LIFE-DISPATCH-1", "LIFE-PROOF-1", "LIFE-PROOF-2", "LIFE-PAUSE-1", "LIFE-PAUSE-3", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-CLOSE-2", "LIFE-STATUS-2", "LEAD-EDGE-8", "ASSIST-SUPERVISE-6", "CI-LANE-2", "BUDGET-PAUSE-6", "BUDGET-PAUSE-7", "BUDGET-USAGE-9"]
+depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/budget-and-usage.md", "docs/technical-specs/factory/configuration.md", "docs/technical-specs/factory/command-line.md"]
 ---
 
 # Delivery records
@@ -13,7 +13,7 @@ an issue comment written through the human's `gh`. Together with the issue's Pro
 statuses below and the PR's CI runs, the records are everything `status` and the commands read.
 
 ## Record format
-Status: implemented
+Status: approved
 
 A record comment is exactly:
 
@@ -47,13 +47,13 @@ Its JSON object is compact with sorted keys. Every record carries exactly these 
 | `acknowledgement` | `acknowledgement: {revision, assignment: <reservation URL>, binding: {branch, worktree}}` |
 | `amendment` | `previous_contract`, `approval: {new, previous, budget_reason?}`, `affected` (criterion ids) |
 | `proof` | `criteria`, `commands`, `proof: {base, tip, diff}`, `requirements?` |
-| `pause` | `reason`, `next_actor`, `review?: {criterion, login}`, `budget?: {spent, session_spent, budget, completion_pct, remaining_credits}`, `pending?` |
-| `answer` | `answer: {revision, source, quote, budget?: {limit, authority, delegation}}`, `affected` |
+| `pause` | `reason`, `next_actor`, `intervention: {case, lead_chat, question, notification_required: true}`, `review?: {criterion, login}`, `budget?: {spent, session_spent, budget, completion_pct, remaining_credits}`, `pending?` |
+| `answer` | `answer: {revision, source, quote, event, response?, budget?: {limit, authority, delegation}}`, `affected`; `response` links the earlier human answer on resume; an intervention answer records the human response without resuming, or resolves an already-recorded response on resume; a delegated extension preserves Running |
 | `shelve` | `shelve: {source, ...}` |
 | `queue` | `pr`, `queued_at`, `proof` |
 | `release` | `pr`, `refusal: {code, reason}` |
 | `acceptance` | `criteria`, `pr?`, `ci?`, `premerge?`, `integration?`, `decision_record?: {url, text}` |
-| `report` | `report: {event, flag, assistant, content}`, `usage_recorded?` |
+| `report` | `report: {event, flag, assistant, content, notification?: {source, lead_chat, question}}`, `usage_recorded?`; `notification` is required for a pause report and attests a sent message, not a future form |
 | `ack` | `ack: {event, source}` |
 | `learnings` | `learnings: {event, entries}` |
 | `usage` | `usage: {event, schema, issue, contract, tier, budget_credits, model, effort, models_used, credits_used, model_calls, tokens, active_min, elapsed_min, rework_cycles, budget_pauses, coverage}` |
@@ -104,7 +104,8 @@ Then it holds `sha256:` of `T` and not `T`.
 
 ### REC-FORMAT-5: Pause extensions
 
-WHEN a `pause` record is checked, the system SHALL require a nonempty `reason` and `next_actor`, a `review` of
+WHEN a `pause` record is checked, the system SHALL require a nonempty `reason` and `next_actor`, an `intervention` of
+exactly `case`, `lead_chat`, `question` and `notification_required: true`, a `review` of
 exactly `{criterion, login}` when present, and a `budget` of exactly `spent`, `budget`, `completion_pct` (0 to 100),
 `remaining_credits` and optionally `session_spent`, all non-negative numbers, when present.
 
@@ -114,17 +115,40 @@ Given a trusted budget pause whose `completion_pct` is 120,
 When the issue is read,
 Then the record is malformed.
 
+The intervention `case` is exactly one of `intent-change`, `boundary-expansion`, `cannot-converge`,
+`budget-beyond-delegation` and `human-signoff`, corresponding to the five cases in
+[Delivery Lead](../../product-specs/factory/delivery-lead.md#at-the-contracts-edge). `lead_chat` is the recorded Lead
+chat, `question` is a nonempty summary, and `next_actor` is the originating Assistant to notify, not authority to
+answer for the human. Review and budget extensions are required exactly for `human-signoff` and
+`budget-beyond-delegation` respectively. The pause requires notification but never attests it has happened.
+
+#### Scenario: ordinary clarification labeled as intervention
+
+Given a pause with `case: clarification` or a missing `notification_required`,
+When its record is checked,
+Then it is malformed rather than a valid direct-human wait.
+
 ### REC-FORMAT-6: Answer extensions
 
-WHEN an `answer` record is checked, the system SHALL require `source` and `quote` both set or both null (an
-amendment alone), and a `budget` extension, when present, of exactly a positive whole `limit`, an `authority` of
-`human` or `delegated-assistant`, and a `delegation` that is required for `delegated-assistant`.
+WHEN an `answer` record is checked, the system SHALL require nonempty `source` and `quote`, `revision`, an `event`
+link to the answered pause or delegated Budget request, a `response` link to the earlier human answer on resume, and a `budget` extension, when present, of exactly a
+positive whole `limit`, `authority: delegated-assistant` and the existing scoped human `delegation` link.
 
 #### Scenario: quote without source
 
 Given a trusted `answer` record with a `quote` and a null `source`,
 When the issue is read,
 Then the record is malformed.
+
+For a human intervention, `source` is the waiting Lead chat containing the quoted human response. A named-human
+sign-off additionally cites the named account's own issue comment in `evidence`; the chat source does not replace
+that comment. Human Budget changes use the recorded answer and an approved amendment, not a delegated extension.
+
+#### Scenario: amendment-only answer
+
+Given an answer with null `source` and `quote`,
+When its record is checked,
+Then it is malformed even if an approved amendment exists.
 
 ### REC-FORMAT-7: Closure records
 
@@ -137,6 +161,71 @@ WHEN a `learnings`, `usage`, `report` or `ack` record is checked, the system SHA
 Given a trusted `usage` record whose `actor` is `assistant`,
 When the issue is read,
 Then the record is malformed.
+
+## Human intervention ordering
+Status: approved
+
+### REC-INPUT-1: Notification evidence precedes the form
+
+WHEN a pause report is recorded, the system SHALL require its `report.notification` to contain a nonempty sent-message `source`, the recorded `lead_chat` and question summary matching the pause, with the issue identified in `report.content`.
+
+#### Scenario: ordered pause and notification
+
+Given a pause requiring Assistant notification,
+When the Lead sends that Assistant the issue, summary and chat link and records the sent message reference,
+Then the report attests only that completed notification and the native form remains the next host action.
+
+#### Scenario: report claims a future send
+
+Given a report containing only a promise to notify or a form-open claim without a sent-message source,
+When it is submitted,
+Then it is refused with `invalid-report` and the reporting obligation remains outstanding.
+
+### REC-INPUT-2: Human answers can precede amendments without resolving the pause
+
+WHEN a human response is first recorded with both lanes Needs input after the verified notification report for that pause, the system SHALL retain the unresolved pause until an explicit resume answer references that pause and the recorded response.
+
+#### Scenario: answer recorded before boundary amendment
+
+Given a quoted human answer recorded Needs input to Needs input,
+When the Assistant reads the issue,
+Then it can cite that answer for amendment while the pause remains unresolved and only the same Lead can resume.
+
+### REC-INPUT-3: Resume resolves the answered pause
+
+WHEN resume records an answer from Needs input to Running, the system SHALL require the prior verified notification report, the already-recorded human response to that pause and any needed approved amendment whose source cites that response.
+
+#### Scenario: human authorizes Budget increase
+
+Given the human's recorded answer and an approved Budget amendment from that answer,
+When the same Lead resumes on the amended revision,
+Then the resolving answer cites the pause and response, preserves the human quote and Lead chat source and resolves only that pause.
+
+### REC-INPUT-4: Delegated Budget extensions do not invent human waits
+
+WHEN an existing scoped budget delegation authorizes an extension while the Lead is Running, the system SHALL record an `answer` from Running to Running with the request as `event`, the quoted authorization and its source, and the valid delegated `budget` extension.
+
+#### Scenario: covered extension recorded
+
+Given a Running Lead's Budget request and an existing delegation covering its limit,
+When the extension answer is recorded,
+Then the contract revision and Running lane are preserved, no pause is resolved or created and the effective Budget uses the recorded limit.
+
+### REC-INPUT-5: Missing notification cannot be bypassed
+
+IF a human-response or resume answer has no earlier verified notification report for its pause, THEN the system SHALL refuse the write with `invalid-report` or report an already-written record as inconsistent, without treating it as a valid answer.
+
+#### Scenario: answer submitted before notification report
+
+Given a direct-human pause with no verified Assistant notification report,
+When its Lead submits a human answer or resolving resume answer,
+Then the write refuses with `invalid-report`, leaving the pause unresolved and `pause-unreported` raised.
+
+#### Scenario: out-of-order answer already present
+
+Given trusted comments holding a human answer before its pause's verified notification report,
+When status reads those records,
+Then it reports the out-of-order answer as a discrepancy rather than silently accepting the answer or clearing the pause.
 
 ## Trusted authors
 Status: implemented
@@ -252,7 +341,7 @@ When the next queue step releases the same PR at the same head,
 Then no second release record is written.
 
 ## State derivation
-Status: implemented
+Status: approved
 
 `status` joins the issue's lane, open or closed state, records, the associated open default-branch PR (one closing
 the issue), its draft bit and queue label, the commit statuses of its head and its CI runs. The lane is the declared
@@ -293,15 +382,21 @@ Then `discrepancies` include `approval-missing`.
 
 ### REC-STATE-4: Pause, queue entry and proof
 
-The system SHALL take as unresolved pause the latest `pause`, `answer` or `shelve` record when it is a `pause`, as
+The system SHALL take as unresolved pause the latest pause not resolved by a resume answer for that event or shelving, as
 active queue entry the latest `queue`, `release`, `answer`, `acknowledgement` or `acceptance` record when it is a
 `queue`, and as current proof the latest `proof` record since the owner's start.
 
 #### Scenario: answered pause
 
-Given a pause followed by an answer,
+Given a pause followed by an answer explicitly resolving it from Needs input to Running,
 When `status` runs,
 Then the issue has no unresolved pause.
+
+#### Scenario: human response awaiting amendment
+
+Given a pause followed by a human response recorded Needs input to Needs input,
+When `status` runs,
+Then that pause is still unresolved and its human response is available for amendment.
 
 ### REC-STATE-5: Lane consistency
 
@@ -353,8 +448,7 @@ Then `discrepancies` includes `undelivered-card`.
 
 ### REC-FLAG-1: Reporting obligations
 
-The system SHALL raise `pause-unreported` for each pause naming the dispatch-recorded Assistant chat as next actor
-until the same owner's `report` of it or an `answer` whose source is that chat, and `completion-unreported` for each
+The system SHALL raise `pause-unreported` for each direct-human pause until the same owner's `report` verifies the completed notification to the dispatch-recorded Assistant, and `completion-unreported` for each
 acceptance until a completion `report` or an `ack` of it.
 
 #### Scenario: pause reported
@@ -362,6 +456,12 @@ acceptance until a completion `report` or an `ack` of it.
 Given a pause toward the Assistant chat recorded at dispatch,
 When the Lead runs `report --body FILE`,
 Then `flags` no longer lists `pause-unreported` for that pause.
+
+#### Scenario: attempted answer is no notification
+
+Given a pause but no verified Assistant notification report,
+When a human answer is submitted,
+Then the answer is refused and `pause-unreported` remains raised rather than treating the attempted answer as proof of the required earlier notification.
 
 ### REC-CLOSE-1: Closure complete
 

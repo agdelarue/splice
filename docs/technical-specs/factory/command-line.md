@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The splice.py command line: its commands, JSON results, exit codes, refusal codes, retries and previews."
-implements: ["LIFE-LANE-2", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PAUSE-2", "LIFE-STATUS-1", "LIFE-STATUS-2", "CI-LANE-8", "INSTALL-INIT-1", "INSTALL-START-1", "INSTALL-START-4", "INSTALL-START-5", "INSTALL-START-6", "INSTALL-START-7", "INSTALL-START-8", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "INSTALL-SETUP-1", "INSTALL-UPGRADE-2", "LIFE-UPGRADE-1", "LIFE-UPGRADE-2", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6", "LIFE-FILE-3", "CONTRACT-REVIEW-1"]
+implements: ["LIFE-LANE-2", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PAUSE-1", "LIFE-PAUSE-2", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-PAUSE-9", "LIFE-STATUS-1", "LIFE-STATUS-2", "BUDGET-PAUSE-7", "CI-LANE-8", "INSTALL-INIT-1", "INSTALL-START-1", "INSTALL-START-4", "INSTALL-START-5", "INSTALL-START-6", "INSTALL-START-7", "INSTALL-START-8", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "INSTALL-SETUP-1", "INSTALL-UPGRADE-2", "LIFE-UPGRADE-1", "LIFE-UPGRADE-2", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6", "LIFE-FILE-3", "CONTRACT-REVIEW-1"]
 depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/configuration.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/contracts.md"]
 ---
 
@@ -16,7 +16,7 @@ repository's one SPLICE, the release the default branch pins ([One SPLICE per re
 
 | Command | Run by | Use |
 |---|---|---|
-| `lead --issue N <command>` | Delivery Lead | `status`, `start`, `proof`, `queue`, `pause`, `report`, `resume`, `complete`, `watch`, `close` |
+| `lead --issue N <command>` | Delivery Lead | `status`, `start`, `proof`, `queue`, `pause`, `report`, `answer`, `resume`, `complete`, `watch`, `close` |
 | `assistant --issue N <command>` | Factory Assistant | `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`, `close-parent`, `learning-outcome` |
 | `assistant file --title TITLE --body FILE` | Factory Assistant | Create a contract in Not ready and output its generated issue-linked review card |
 | `assistant intake --issue N` | Factory Assistant | Recover filing or intake an externally filed contract into Not ready |
@@ -59,7 +59,7 @@ When `splice.py lead --issue 4 status` runs,
 Then it prints `{"command": "lead", "error": "origin/main holds no SPLICE (.github/skills/splice-cli): pull main and retry"}` and exits 3.
 
 ## Lifecycle results
-Status: implemented
+Status: approved
 
 `lead`, `assistant` and `status` print one JSON object with sorted keys. Every result carries `schema` (1), `ok`,
 `command`, `issue`, `operation` (the recorded operation id or null), `state` (the lane, `Closed, not delivered`, or
@@ -142,6 +142,83 @@ lane and `pending: "release-then-pause"`, never claiming Needs input before that
 Given an issue in Merging whose PR holds the CI slot,
 When its Lead runs `pause --reason TEXT --next-actor LINK`,
 Then the result has state `Merging` and `pending` `release-then-pause`, and exit code 0.
+
+## Human input operations
+Status: approved
+
+The pause, notification and answer payloads are defined in
+[Delivery records](delivery-records.md#human-intervention-ordering). Native messaging and question forms remain host
+actions performed by the Lead; the CLI records evidence and orders obligations, never fabricates UI state.
+
+### CLI-INPUT-1: Pause declares a case, not a completed notification
+
+WHEN `pause` accepts a direct-human case, the CLI SHALL record the required Assistant notification and return that notification as the next host action, without reporting the native form as already opened.
+
+#### Scenario: pause succeeds
+
+Given a Running Lead needing a boundary expansion,
+When it pauses with the case, reason, question summary and recorded Lead and Assistant chats,
+Then the result identifies the notification obligation and does not claim that a message was sent or a form is blocking.
+
+#### Scenario: ordinary clarification submitted
+
+Given a Lead asking a question another agent can answer from existing authority,
+When it submits that as a pause case,
+Then the CLI refuses with `reason-missing`, leaving Running and the contract unchanged.
+
+### CLI-INPUT-2: Verified report permits the next form action
+
+WHEN `report` verifies evidence of the completed Assistant notification for an observed Needs input pause, the CLI SHALL offer the INPUT rename followed by opening the native form in the recorded Lead chat.
+
+#### Scenario: notification recorded
+
+Given Needs input and a valid sent-message reference,
+When `report` records that notification,
+Then the result offers the native form as a future host action only after the rename, not a completed action.
+
+#### Scenario: queue release not observed
+
+Given a pending pause request whose observed lane is Merging,
+When reporting guidance is returned,
+Then it does not offer a blocking form until Needs input and the notification report are verified.
+
+### CLI-INPUT-3: Record an answer separately from resume
+
+WHEN the same Lead runs `answer --answer FILE` with a valid quoted human answer in Needs input after the verified prior notification report, or an authorized delegated Budget extension in Running, the CLI SHALL write the corresponding answer record without a lane transition.
+
+#### Scenario: human answer ready for amendment
+
+Given Needs input with the human response available from the Lead's native form,
+When `answer --answer FILE` records the quote, Lead chat source and pause event,
+Then the issue stays Needs input and its reportable answer is available to the Assistant before amendment.
+
+#### Scenario: extension within existing delegation
+
+Given a Running Lead with an authorized extension within an existing scoped budget delegation,
+When it records that extension answer,
+Then the issue stays Running without a human form or changed contract revision.
+
+### CLI-INPUT-4: Resume verifies the response and revision
+
+WHEN the same Lead resumes a human pause, the CLI SHALL require the verified prior notification report and a resolving answer referencing the previously recorded human response and any needed amendment on the approved revision.
+
+#### Scenario: intent changed without amendment
+
+Given a recorded human answer changing intent but no approved amendment,
+When the Lead attempts resume,
+Then it refuses with `revision-mismatch`, preserving Needs input and the same owner.
+
+#### Scenario: cited agent clarification is no human response
+
+Given only an agent's cited clarification rather than a human response to the pause,
+When the Lead attempts resume,
+Then it refuses with `answer-missing`.
+
+#### Scenario: answer or resume skips notification
+
+Given a paused Lead without a verified notification report for that pause,
+When it submits `answer` or `resume`,
+Then it refuses with `invalid-report`, preserving Needs input, ownership, the unresolved pause and reporting flag without writing an answer.
 
 ## Filing review-card output
 Status: approved
@@ -283,7 +360,7 @@ When `splice.py assistant --issue 4 status` runs,
 Then it refuses `version-skew`: this checkout has SPLICE 1.3.0 but main pins 1.4.0, pull main and start a new chat.
 
 ## Refusal codes
-Status: implemented
+Status: approved
 
 A lifecycle refusal carries one of these codes:
 
@@ -315,8 +392,8 @@ A lifecycle refusal carries one of these codes:
 | `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue |
 | `proof-missing` | No current passing proof for every criterion or required local command |
 | `proof-stale` | Proof predates the revision, the own diff changed, or a human sign-off predates its latest review pause |
-| `reason-missing` | `pause` without a reason and next actor |
-| `answer-missing` | `resume` without a readable answer `{quote, source}` |
+| `reason-missing` | `pause` without a reason, next actor or one of the five direct-human cases |
+| `answer-missing` | `answer` or `resume` without the required quoted answer, source or prior human response |
 | `not-evidence-only` | `complete` on a contract that merges a PR |
 | `unresolved-wait` | An unsettled pause blocks the command |
 | `queue-active` | A queue entry, slot or PR run is still active |
