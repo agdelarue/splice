@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from delivery import lifecycle
-from delivery.github import Worktree
+from delivery.github import Comment, Worktree
 from delivery_fakes import BINDING_KEY, DEFAULT_BRANCH, TAKEN_LABEL, lead_checkout
 from delivery_world import DECIDE, Lead, World
 
@@ -58,6 +58,8 @@ def test_dispatch_records_a_token_digest_and_prints_the_token_once(world: World)
     assert writes(world, mark) == ["comment", "add_label"]
     reservation = world.gh.records(issue)[-1]["dispatch"]
     token = outcome["token"]
+    copy = Comment(10**9, "u", lifecycle.format_record(world.gh.records(issue)[-1]), "mallory", "")
+    assert lifecycle.parse_record(copy, issue, world.gh.settings.trusted_authors) is None
     assert reservation["phase"] == "reservation" and reservation["token"] == lifecycle.token_digest(token)
     assert all(token not in comment.body for comment in world.gh.comments_by_issue[issue])
     assert world.assistant("status", issue)["allowed_commands"] == ["status", "validate", "dispatch", "shelve"]

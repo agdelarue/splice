@@ -154,7 +154,7 @@ def test_the_default_branch_requires_exactly_the_gate(
 def test_the_ruleset_step_updates_the_existing_ruleset_instead_of_adding_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    config = tmp_path / ".github/splice/config.json"
+    config = tmp_path / ".splice/config.json"
     config.parent.mkdir(parents=True)
     config.write_text(json.dumps({"spliceVersion": VERSION, "defaultBranch": "main", "ci": {"gateJob": GATE}}))
     existing = {
@@ -183,6 +183,8 @@ def test_the_ruleset_step_updates_the_existing_ruleset_instead_of_adding_one(
     def gh(*args: str, data: Any = None, cwd: Path | None = None) -> Any:
         sent.append((args, data))
         return existing if args[1] == "repos/octo/app/rulesets/9" else []
+
+    monkeypatch.setattr(github_setup, "gate_workflow_present", lambda *_args: None)
 
     def gh_json(*args: str, cwd: Path | None = None) -> Any:
         return rules if args[1].endswith("/rules/branches/main") else None

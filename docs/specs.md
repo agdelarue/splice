@@ -94,8 +94,8 @@ scenario → passing test. What counts as a marker and when a feature needs test
 The Lead, and the PR fast gate's `specs` suite, run it:
 
 ```bash
-python3 <plugin>/skills/splice-cli/scripts/splice.py specs                       # against origin/<default branch>
-python3 <plugin>/skills/splice-cli/scripts/splice.py specs --contract issue.md   # also against a contract
+python3 .github/skills/splice-cli/scripts/splice.py specs                       # against origin/<default branch>
+python3 .github/skills/splice-cli/scripts/splice.py specs --contract issue.md   # also against a contract
 ```
 
 It checks the documents, their links and indexes, the research folders and, against the default branch, that
@@ -148,7 +148,7 @@ this one, notes, site pages) is outside the spec system. See
 
 ## Configuration
 
-`.github/splice/config.json`:
+`.splice/config.json`:
 
 ```json
 "specs": {"root": "docs", "domain": "my-app"}

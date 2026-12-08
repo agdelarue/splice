@@ -11,7 +11,8 @@ depends_on: ["docs/product-specs/factory/ci-and-releases.md", "docs/technical-sp
 Leads implement and prove in parallel; only one PR runs CI at a time. The lane is code, the queue step, run in-process
 by the role CLIs on the workstation with the human's authenticated `gh`: every mutating `lead` or `assistant` command
 runs exactly one step before its own action, and `lead watch` repeats steps. No workflow, timer, daemon or agent
-procedure runs it, and it uses no app or Project token. A step reconciles GitHub state, settles partial writes and
+procedure runs it, and it uses no app or Project token. One step runs at a time per repository, under a lease held
+on GitHub, so Leads on different worktrees and machines never interleave steps. A step reconciles GitHub state, settles partial writes and
 unauthorized queue artifacts, merges or releases the PR holding the CI slot, then promotes the next eligible PR into
 an empty slot. It never waits on a Lead and never polls CI to completion; a still-running authorized run occupies the
 slot until a later step.
@@ -25,17 +26,57 @@ Full runs validate the default branch head separately, take no queue turn and ne
 ## Queue step
 Status: implemented
 
-### QUEUE-STEP-1: Host lock
+The lease is the ref `refs/splice/queue-lease`, pointing to a commit whose message is the JSON
+`{"holder": "<login>@<host>:<pid>:<id>", "expires": <epoch seconds>}`. A step takes the lease when the ref is absent or
+expired, and deletes it when done. A lease expires 900 seconds after it is taken, so a holder that died never blocks
+the queue; a step that cannot take the lease within 120 seconds, polling every 5 seconds, is `state-unavailable` and
+the next command retries it. Both are design bounds, not measured step durations: the expiry only has to outlast a
+step, and the wait only bounds how long a command blocks before reporting. GitHub's REST ref update is not a
+compare and swap (a non-fast-forward update with `force` false was accepted on a custom ref in a live probe), so
+the lease moves only through the GraphQL `updateRefs` mutation, whose `beforeOid` makes creating over an existing ref
+or swapping from a stale commit fail.
 
-WHEN a queue step runs, it SHALL hold an exclusive lock on `splice-delivery-queue.lock` in the Git common directory
-from before it reads GitHub state until its writes are read back, the operating system releasing it if the process
-dies.
+### QUEUE-STEP-1: One step at a time per repository
 
-#### Scenario: two Leads on one host
+WHEN a queue step runs, it SHALL hold the repository's queue lease on GitHub, the ref `refs/splice/queue-lease`, from before it reads GitHub state until its writes are read back, and release it afterwards.
 
-Given two Leads in worktrees of one clone running `queue` at the same moment,
+#### Scenario: two Leads on two machines
+
+Given two Leads on different workstations running `queue` at the same moment,
 When both commands run their queue step,
-Then the second step starts only after the first finished, and at most one PR is promoted.
+Then the second step starts only after the first released the lease, and at most one PR is promoted.
+
+### QUEUE-LEASE-1: Expired leases are taken over
+
+WHEN a queue step finds the lease absent or past its expiry, it SHALL take it over, waiting for a live lease at most the wait bound before reporting the step unavailable.
+
+#### Scenario: holder died
+
+Given a lease whose holder's process died and whose expiry has passed,
+When a Lead runs `queue`,
+Then its step takes the lease and runs.
+
+#### Scenario: live holder
+
+Given a lease held by a running step that does not release it within the wait bound,
+When another Lead runs `queue`,
+Then its step reports `state-unavailable` naming the holder, and the next command retries the queue step.
+
+### QUEUE-LEASE-2: Take and release compare and swap
+
+WHEN a queue step takes or releases the lease, it SHALL move the ref only from the lease commit it read, through GitHub's GraphQL `updateRefs` with that commit as `beforeOid`, and decide the outcome by reading the ref back.
+
+#### Scenario: two takers
+
+Given an expired lease read by two queue steps at the same moment,
+When both try to take it,
+Then exactly one holds the lease and the other waits.
+
+#### Scenario: late release
+
+Given a step whose lease expired and was taken over by another step,
+When the first step releases its lease,
+Then the release fails to move the ref and the other step still holds the lease.
 
 ### QUEUE-STEP-2: Step context
 
@@ -120,6 +161,16 @@ authorized current-head stamp, the acknowledged contract it was queued under, an
 Given PR 10 released to Running whose Lead is offline, and an eligible PR 11,
 When a queue step runs,
 Then PR 11 is promoted without waiting for PR 10's Lead.
+
+### QUEUE-OWN-1: Only the Lead's own pull request is queued
+
+WHEN `queue` stamps and enters a pull request, the system SHALL take only the open pull request in this repository whose head is the Lead's own branch (`<owner>:<branch>`), so an outside contributor's pull request is never queued directly and a Lead adopts its changes on the Lead's branch instead.
+
+#### Scenario: pull request from a fork
+
+Given a contract whose fix arrived as a pull request from a contributor's fork,
+When the Lead runs `queue`,
+Then only the pull request from the Lead's branch in this repository, holding the adopted commits, is stamped and entered.
 
 ### QUEUE-FREEZE-1: Broken default branch
 

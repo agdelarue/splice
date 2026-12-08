@@ -1,8 +1,8 @@
 # Dependency Upkeep
 
 Keeps every dependency supported and free of known high and critical vulnerabilities, SPLICE itself included, using
-the same contracts, Leads and queue as any other work. It is part of every install: setup seeds the dashboard
-workflow and `renovate.json`, and turns on Dependabot alerts with your approval. The rules are in
+the same contracts, Leads and queue as any other work. It is part of every SPLICE setup: the Finalize SPLICE setup
+contract seeds the dashboard workflow and `renovate.json`, and turns on Dependabot alerts with your approval. The rules are in
 [Dependency upkeep](product-specs/factory/dependency-upkeep.md).
 
 **Why it matters:** dependency bots open PRs on their own schedule, outside your priorities, and each one competes
@@ -11,11 +11,12 @@ merged through the queue like everything else, and only urgent security work ski
 
 ## SPLICE is a dependency too
 
-`spliceVersion` in `.github/splice/config.json` pins the SPLICE release, and `renovate.json` tracks it against
-SPLICE's GitHub releases, so a newer SPLICE shows up on the dashboard like any other update. You can also ask the
-SPLICE Factory Assistant to upgrade at any time. An upgrade is always a whole release, delivered by one contract whose
-Lead moves the pin and every SPLICE workflow tag together; SPLICE's code never lives in your repository, so an upgrade
-never has local changes to merge. The step-by-step is in [Installation](installation.md#upgrading-splice); the rules
+`spliceVersion` in `.splice/config.json` pins the SPLICE release, and a Renovate custom manager in `renovate.json`
+reads it and tracks it against SPLICE's GitHub releases, so a newer SPLICE shows up on the dashboard like any other
+update. You can also ask the SPLICE Factory Assistant to upgrade at any time. An upgrade is always a whole release,
+delivered by one contract (label `splice-upgrade`) that runs alone: its Lead runs `splice.py upgrade <version>`, which
+writes the release's SPLICE files, the pin, its commit and every SPLICE workflow tag together. SPLICE's files are
+never edited by hand, so an upgrade never has local changes to merge. The step-by-step is in [Installation](installation.md#upgrading-splice); the rules
 in [Dependency upkeep](product-specs/factory/dependency-upkeep.md#splice-upgrades).
 
 ## Two tracks

@@ -57,6 +57,7 @@ def test_a_failure_fix_is_promoted_before_older_work_without_a_freeze(world: Wor
     world.gh.finish(fix.pr)
     world.step()
     assert world.gh.authorized_ci() == {ordinary.pr}
+    assert not world.gh.in_step  # one step at a time: each released before the next
 
 
 @pytest.mark.spec("QUEUE-SLOT-3")

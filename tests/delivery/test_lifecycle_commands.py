@@ -1003,6 +1003,8 @@ def test_every_command_refuses_the_wrong_context(world: World) -> None:
     ctx = world.context(lead.repo, lead.issue, "assistant")
     outcome = lifecycle.execute(ctx, "validate", lambda: lifecycle.validate(ctx, None))
     assert refusal(outcome) == "wrong-context"
+    world.gh.login = "drive-by"
+    assert refusal(lead.cli("pause", "q", ASSISTANT_LINK)) == "untrusted-author"
 
 
 @pytest.mark.spec("CLI-RESULT-1")

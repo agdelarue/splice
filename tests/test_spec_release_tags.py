@@ -79,12 +79,16 @@ def test_doctor_release_tags_needs_the_ruleset_and_immutable_releases(monkeypatc
 @pytest.mark.spec("CI-TAGS-2")
 def test_only_a_repository_holding_splice_source_gets_the_check(tmp_path: Path) -> None:
     assert common.splice_source(ROOT)
-    (tmp_path / "plugin.json").write_text(json.dumps({"name": "my-app"}))
-    (tmp_path / "skills/splice-cli/scripts").mkdir(parents=True)
-    (tmp_path / "skills/splice-cli/scripts/splice.py").write_text("")
+    manifest = tmp_path / "kit/.github/skills/splice-cli/version.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(json.dumps({"name": "my-app", "version": "9.9.9"}))
     assert not common.splice_source(tmp_path)
-    (tmp_path / "plugin.json").write_text(json.dumps({"name": "splice", "version": "9.9.9"}))
+    manifest.write_text(json.dumps({"name": "splice", "version": "9.9.9"}))
     assert common.splice_source(tmp_path)
+    installed = tmp_path / "adopter/.github/skills/splice-cli/version.json"  # SPLICE installed, not its source
+    installed.parent.mkdir(parents=True)
+    installed.write_text(json.dumps({"name": "splice", "version": "9.9.9"}))
+    assert not common.splice_source(tmp_path / "adopter")
 
 
 @pytest.mark.spec("CI-TAGS-3")
@@ -93,5 +97,5 @@ def test_tagging_only_creates_a_tag_object_and_its_ref() -> None:
     create_tag(gh, "v0.27.0-preview.1", HEAD, "Preview")
     assert [path for path, _ in gh.posted] == [f"repos/{REPO}/git/tags", f"repos/{REPO}/git/refs"]
     assert gh.posted[1][1]["ref"] == "refs/tags/v0.27.0-preview.1"
-    source = (ROOT / "skills/splice-cli/scripts/delivery/ci.py").read_text()
+    source = (ROOT / "kit/.github/skills/splice-cli/scripts/delivery/ci.py").read_text()
     assert 'method="PATCH"' not in source and 'method="DELETE"' not in source and "force" not in source

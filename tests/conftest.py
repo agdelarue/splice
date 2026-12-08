@@ -8,11 +8,13 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-CLI = ROOT / "skills/splice-cli"
-TEMPLATE = CLI / "template"
+KIT = ROOT / "kit"
+SKILLS = KIT / ".github/skills"
+CLI = SKILLS / "splice-cli"
+TEMPLATE = KIT / "templates"
 SCRIPTS = CLI / "scripts"
 ENTRY = SCRIPTS / "splice.py"
-VERSION = json.loads((ROOT / "plugin.json").read_text())["version"]
+VERSION = json.loads((CLI / "version.json").read_text())["version"]
 
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
@@ -50,3 +52,9 @@ def repo(tmp_path: Path) -> Path:
     run_git(work, "remote", "add", "origin", str(origin))
     run_git(work, "push", "-u", "origin", "main")
     return work
+
+
+@pytest.fixture(autouse=True)
+def offline_splice_source(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests never fetch SPLICE from GitHub: releases come from a local source a test sets up, else from none."""
+    monkeypatch.setenv("SPLICE_SOURCE", str(tmp_path_factory.getbasetemp() / "no-splice-source"))

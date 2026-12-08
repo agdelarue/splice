@@ -309,18 +309,18 @@ Then it reports no missing index coverage.
 
 ### SPEC-ADOPT-5: Seeded indexes
 
-WHEN install runs, install SHALL seed the root index and the product and technical spec tree indexes under the specs root when they are absent, keeping an existing root index and noting when it is not yet a spec index, and never writing a constitution.
+WHEN setup runs, setup SHALL seed the root index and the product and technical spec tree indexes under the specs root when they are absent, keeping an existing root index and noting when it is not yet a spec index, and never writing a constitution.
 
 #### Scenario: new repository
 
 Given a repository without a `docs/` directory,
-When install applies,
+When setup applies,
 Then `docs/README.md`, `docs/product-specs/README.md` and `docs/technical-specs/README.md` exist and `docs/constitution.md` does not.
 
 #### Scenario: existing docs readme
 
 Given a repository whose `docs/README.md` has no spec frontmatter,
-When install previews the setup,
+When setup previews,
 Then it keeps the file and notes that index coverage is skipped until it is converted.
 
 ## Research folders
@@ -367,12 +367,12 @@ Then it fails, stating that the research root holds only `README.md` and dated f
 
 ### SPEC-RES-4: The rules are written down once
 
-WHEN install runs with the research rules on, install SHALL seed the research root's `README.md`, when absent, stating that research is dated input and never authority, one folder per piece of research, never edited or deleted, read only when a contract names it.
+WHEN setup runs with the research rules on, setup SHALL seed the research root's `README.md`, when absent, stating that research is dated input and never authority, one folder per piece of research, never edited or deleted, read only when a contract names it.
 
 #### Scenario: seeded research readme
 
 Given a repository without a research root,
-When install applies,
+When setup applies,
 Then `research/README.md` states the research rules.
 
 ### SPEC-RES-5: Research is read only when named
@@ -390,7 +390,7 @@ Status: implemented
 
 ### SPEC-CONFIG-1: Specs root and root domain
 
-WHERE `.github/splice/config.json` sets `specs.root` or `specs.domain`, the spec check SHALL look for the constitution, the root index and both spec trees under that root, and require that root domain of the documents directly under it and of the tree indexes, the domain defaulting to the repository name in kebab-case.
+WHERE `.splice/config.json` sets `specs.root` or `specs.domain`, the spec check SHALL look for the constitution, the root index and both spec trees under that root, and require that root domain of the documents directly under it and of the tree indexes, the domain defaulting to the repository name in kebab-case.
 
 #### Scenario: moved specs root
 
@@ -400,7 +400,7 @@ Then it checks `handbook/README.md`, `handbook/constitution.md` and the trees un
 
 ### SPEC-CONFIG-2: Research root
 
-WHERE `.github/splice/config.json` sets `research`, the spec check SHALL apply the research rules under that directory, and with `null` apply none, in which case `afk-research` contracts are refused.
+WHERE `.splice/config.json` sets `research`, the spec check SHALL apply the research rules under that directory, and with `null` apply none, in which case `afk-research` contracts are refused.
 
 #### Scenario: research turned off
 

@@ -70,7 +70,7 @@ jobs:
           FAILED_RUN: ${{ inputs.run }}
           FAILED_ATTEMPT: ${{ inputs.attempt }}
         run: >-
-          python3 ../splice/skills/splice-cli/scripts/splice.py ci full-failure
+          python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci full-failure
           --ref "$FAILED_HEAD" --run "$FAILED_RUN" --attempt "$FAILED_ATTEMPT"
       - name: Set the filed contract Ready
         if: steps.report.outputs.issue != '' && env.PROJECT_TOKEN != ''
@@ -79,5 +79,5 @@ jobs:
           ISSUE: ${{ steps.report.outputs.issue }}
           FAILED_RUN: ${{ inputs.run }}
         run: >-
-          python3 ../splice/skills/splice-cli/scripts/splice.py ci failure-ready
+          python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci failure-ready
           --issue "$ISSUE" --run "$FAILED_RUN"

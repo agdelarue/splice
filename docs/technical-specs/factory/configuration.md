@@ -1,17 +1,18 @@
 ---
 type: technical-spec
 domain: factory
-summary: "The schema of .github/splice/config.json: its keys, their defaults and the values SPLICE refuses."
+summary: "The schema of .splice/config.json: its keys, their defaults and the values SPLICE refuses."
 implements: ["PLAN-SUITE-2", "PLAN-SELECT-1", "PLAN-SELECT-2", "CI-RUN-1", "SPEC-CONFIG-1", "SPEC-CONFIG-2", "CONTRACT-TIER-3", "BUDGET-PROFILE-1", "LEARN-LABEL-2", "INSTALL-DOCTOR-9", "INSTALL-DOCTOR-11"]
 depends_on: ["docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/contracts.md"]
 ---
 
 # Configuration
 
-Every repository SPLICE runs in keeps one configuration file, `.github/splice/config.json`. It is the only place a
-repository tells SPLICE about itself: its default branch, labels, Project, trusted authors, test plan, CI workflows,
-cleanup command, specs layout and execution profiles. SPLICE's code reads it; nothing else in the repository
-configures SPLICE.
+Every repository SPLICE runs in keeps one configuration file, `.splice/config.json`. It is the only place a
+repository tells SPLICE about itself: the SPLICE release it pins, its default branch, labels, Project, trusted
+authors, test plan, CI workflows, cleanup command, specs layout and execution profiles. SPLICE's code reads it;
+nothing else in the repository configures SPLICE. The file is the project's, except its pin (`spliceVersion` and
+`spliceCommit`), which only installing or upgrading SPLICE moves. `.splice/` holds SPLICE configuration only.
 
 ## Configuration file
 Status: implemented
@@ -21,7 +22,8 @@ The file is one JSON object. Keys a repository leaves out take SPLICE's defaults
 | Key | Default | Meaning |
 |---|---|---|
 | `schemaVersion` | `1` | The configuration schema; only `1` is accepted |
-| `spliceVersion` | none | The one SPLICE release the checkout runs (see [Pinned execution](pinned-execution.md)) |
+| `spliceVersion` | none | The one SPLICE release the repository runs (see [One SPLICE per repository](pinned-execution.md)) |
+| `spliceCommit` | none | The pinned release's exact commit (40 hex digits), which detects a moved tag |
 | `defaultBranch` | `main` | The branch every PR targets and every full run validates |
 | `branchPrefix` | `agents/` | The prefix of Lead branches whose Git config the sweep may remove |
 | `issueBindingKey` | `splice-issue` | The Git config key binding a Lead branch to its issue: `branch.<branch>.<key>` |
@@ -35,13 +37,14 @@ The file is one JSON object. Keys a repository leaves out take SPLICE's defaults
 | `ci` | see below | The test plan, CI workflows and full-run settings |
 
 `labels` maps the roles `intake`, `ready`, `taken`, `queued`, `fullFailure`, `runnerFailure`, `dependencies`,
-`security`, `learningsDigest` and `learningsCollected` to `agent-intake`, `agent-ready`, `agent-taken`,
-`queued-for-ci`, `ci-full-failure`, `ci-runner-failure`, `dependencies`, `security`, `learnings-digest` and
-`learnings-collected`.
+`security`, `learningsDigest`, `learningsCollected` and `upgrade` to `agent-intake`, `agent-ready`, `agent-taken`,
+`queued-for-ci`, `ci-full-failure`, `ci-runner-failure`, `dependencies`, `security`, `learnings-digest`,
+`learnings-collected` and `splice-upgrade`. The `upgrade` label marks a SPLICE upgrade contract, which runs alone
+([Delivery lifecycle](../../product-specs/factory/lifecycle.md)).
 
 ### CONFIG-FILE-1: Schema version
 
-IF `.github/splice/config.json` is not a JSON object whose `schemaVersion` is `1`, THEN every SPLICE command that
+IF `.splice/config.json` is not a JSON object whose `schemaVersion` is `1`, THEN every SPLICE command that
 reads it SHALL stop without acting on the repository, naming the file and schema version 1.
 
 #### Scenario: unknown schema version
@@ -70,14 +73,14 @@ Then it requires exactly `scope` and `lint`.
 ### CONFIG-FILE-3: Missing configuration refused
 
 IF a command that works on a SPLICE repository (`lead`, `assistant`, `status`, `ci`, `clean`, `plan`, `learnings`,
-`usage`) runs in a checkout without `.github/splice/config.json`, THEN it SHALL stop without acting, naming the
-splice-setup skill.
+`usage`) runs in a checkout without `.splice/config.json`, THEN it SHALL stop without acting, naming
+`/splice-init`.
 
 #### Scenario: sweep in an unconfigured clone
 
-Given a Git checkout without `.github/splice/config.json`,
+Given a Git checkout without `.splice/config.json`,
 When `splice.py clean` runs,
-Then it prints one failed result naming the splice-setup skill and removes nothing.
+Then it prints one failed result naming `/splice-init` and removes nothing.
 
 ## Delivery keys
 Status: implemented
@@ -160,8 +163,8 @@ Then it reports blocked, naming `ci.revertAfterMinutes`.
 
 ### CONFIG-CI-3: Runner setting
 
-IF `ci.runsOn` is neither a nonempty runner label nor a nonempty list of nonempty labels, THEN `install` and `doctor`
-SHALL reject it: `install` refuses and the `doctor` check `workflow-runners` fails.
+IF `ci.runsOn` is neither a nonempty runner label nor a nonempty list of nonempty labels, THEN `install`, `setup` and
+`doctor` SHALL reject it: `install` and `setup` refuse and the `doctor` check `workflow-runners` fails.
 
 #### Scenario: empty runner list
 
@@ -176,7 +179,10 @@ Status: implemented
 `pr`, `full`), `local` (shell command), `narrow` (shell command), `junit` (job id to JUnit artifact name globs),
 `skippable` and `exemptWhenTargeted` (job ids), or to a plain list of job ids. A suite with only the `full` stage is
 a full-only suite. `ci.areas` maps each area to the suites it selects (`"*"` for every suite); `ci.areaRules` is an
-ordered list of `{"paths": [...], "area": "<area>", "add": [...]}` rules with an area, added suites, or both.
+ordered list of `{"paths": [...], "area": "<area>", "add": [...]}` rules with an area, added suites, or both. The
+defaults are the areas `{"docs": [], "full": ["*"]}` and the rules `{"area": "full", "paths": [".github/",
+".splice/"]}` then `{"area": "docs", "paths": ["docs/", "*.md", "LICENSE"]}`, so a change to SPLICE's files, the
+workflows or the configuration runs every suite.
 
 ### CONFIG-SUITE-1: Suite object keys and stages
 

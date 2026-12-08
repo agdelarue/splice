@@ -1,132 +1,214 @@
-"""Pinned execution: splice.py runs the release a checkout pins, so a Lead can deliver a SPLICE upgrade."""
+"""One SPLICE per repository (K1), fetching releases (install and upgrade only), the CI kit check and platforms."""
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from test_install import COMMIT, CONFIG, SPLICE, release_source
 
-from conftest import ENTRY, VERSION, run_git
-from delivery import release
+from conftest import CLI, ENTRY, KIT, ROOT, VERSION, run_git
+from delivery import ci, common, install, release
 from delivery.common import BlockedError
+from delivery.kit import kit_files, owned_files
 
-PINNED = "0.0.9"
-REPORTER = """import json, os, sys
-print(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(),
-                  "installed": os.environ.get("SPLICE_INSTALLED_VERSION"),
-                  "entry": os.environ.get("SPLICE_INSTALLED_ENTRY")}))
-"""
+PIN_PATH = ".splice/config.json"
 
 
-def splice_release(tmp_path: Path, tag: str, version: str) -> Path:
-    """A SPLICE repository whose tag `tag` holds a release `version` whose splice.py reports how it was run."""
-    source = tmp_path / f"source-{tag}"
-    entry = source / release.ENTRY_PATH
-    entry.parent.mkdir(parents=True)
-    entry.write_text(REPORTER)
-    (source / "plugin.json").write_text(json.dumps({"version": version}))
-    run_git(tmp_path, "init", "-q", "-b", "main", str(source))
-    run_git(source, "add", ".")
-    run_git(source, "-c", "user.email=a@b", "-c", "user.name=n", "commit", "-qm", "release")
-    run_git(source, "tag", tag)
-    return source
-
-
-def pin(repo: Path, version: str) -> None:
-    kit = repo / ".github/splice"
-    kit.mkdir(parents=True, exist_ok=True)
-    (kit / "config.json").write_text(json.dumps({"schemaVersion": 1, "spliceVersion": version}))
+def installed(repo: Path, commit: str = COMMIT, *, push: bool = True) -> None:
+    """SPLICE installed from this kit and merged on origin/main."""
+    assert install.install_main(["--target", str(repo), "--commit", commit, "--apply"]) == 0
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-qm", "Install SPLICE")
+    if push:
+        run_git(repo, "push", "-q", "origin", "main")
 
 
 @pytest.fixture
-def environment(tmp_path: Path) -> dict[str, str]:
-    env = {key: value for key, value in os.environ.items() if not key.startswith(("SPLICE_", "GITHUB_ACTIONS"))}
-    return {**env, release.CACHE: str(tmp_path / "cache")}
+def quiet(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> pytest.CaptureFixture[str]:
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv(common.DISPATCHED, raising=False)
+    return capsys
 
 
-def splice(cwd: Path, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
+def splice(cwd: Path, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    environment = {key: value for key, value in os.environ.items() if not key.startswith(("SPLICE_", "GITHUB_"))}
     return subprocess.run(
-        [sys.executable, str(ENTRY), *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=120, check=False
+        [sys.executable, str(ENTRY), *args],
+        cwd=cwd,
+        env={**environment, **(env or {})},
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
 
 
-@pytest.mark.spec("PIN-RUN-1", "PIN-RUN-3", "INSTALL-TEAM-5")
-def test_a_newer_plugin_runs_the_checkouts_pinned_release_fetched_once(
-    tmp_path: Path, repo: Path, environment: dict[str, str]
+@pytest.mark.spec("PIN-RUN-1", "PIN-RUN-3")
+def test_a_newer_checkout_runs_the_default_branchs_splice_extracted_once_per_tree(
+    repo: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    pin(repo, PINNED)
-    environment[release.SOURCE] = str(splice_release(tmp_path, f"v{PINNED}", PINNED))
-    ran = splice(repo, environment, "lead", "--issue", "7", "status")
-    assert ran.returncode == 0, ran.stderr
-    report = json.loads(ran.stdout)
-    assert report["argv"] == ["lead", "--issue", "7", "status"] and Path(report["cwd"]) == repo
-    assert report["installed"] == VERSION and report["entry"] == str(ENTRY)
-    assert (tmp_path / "cache" / PINNED / "plugin.json").is_file()
-    # The cached release serves later commands without its source.
-    environment[release.SOURCE] = str(tmp_path / "gone")
-    assert json.loads(splice(repo, environment, "doctor").stdout)["argv"] == ["doctor"]
+    installed(repo)
+    assert release.dispatch("status", ["--target", str(repo)]) is None  # equal: runs here
+    monkeypatch.setattr(release, "splice_version", lambda: "99.0.0")  # an upgrade Lead's newer checkout
+    entry = release.dispatch("status", ["--target", str(repo)])
+    tree = run_git(repo, "rev-parse", "origin/main:.github/skills/splice-cli")
+    assert entry == repo / ".git/splice/engines" / tree / release.ENTRY_PATH
+    assert json.loads((entry.parents[1] / "version.json").read_text())["version"] == VERSION
+    stamp = entry.stat().st_mtime_ns
+    assert release.dispatch("lead", ["--target", str(repo)]) == entry and entry.stat().st_mtime_ns == stamp
+    seen: list[list[str]] = []
+    monkeypatch.setattr(release.os, "execve", lambda _exe, argv, env: seen.append([*argv, env[common.DISPATCHED]]))
+    release.hand_over(entry, "lead", ["--issue", "7", "status"])
+    assert seen == [[sys.executable, str(entry), "lead", "--issue", "7", "status", "1"]]
+    monkeypatch.setenv(common.DISPATCHED, "1")
+    assert release.dispatch("status", ["--target", str(repo)]) is None  # the handed-over engine runs itself
 
 
-@pytest.mark.spec("PIN-CI-1", "PIN-INSTALL-1")
-def test_install_and_ci_never_hand_over_and_a_matching_pin_runs_here(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.spec("PIN-RUN-2")
+def test_the_checkout_is_the_commands_target_else_the_current_directory(
+    repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    installed(repo)
+    monkeypatch.setattr(release, "splice_version", lambda: "99.0.0")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    monkeypatch.chdir(outside)
+    assert release.dispatch("doctor", []) is None  # not a checkout: runs here
+    assert release.dispatch("doctor", ["--target", str(repo)]) is not None
+    assert release.dispatch("doctor", [f"--target={repo}"]) is not None
     monkeypatch.chdir(repo)
-    assert release.pinned_release("status", []) is None
-    pin(repo, PINNED)
-    assert release.pinned_release("status", []) == PINNED
-    assert release.pinned_release("install", ["--apply"]) is None
-    assert release.pinned_release("doctor", ["--target", str(repo.parent)]) is None
-    monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    assert release.pinned_release("ci", ["scope"]) is None
-    monkeypatch.delenv("GITHUB_ACTIONS")
-    for version in (VERSION, "99.0.0"):
-        pin(repo, version)
-        assert release.pinned_release("lead", []) is None
+    assert release.dispatch("status", []) is not None
 
 
 @pytest.mark.spec("PIN-RUN-5", "INSTALL-TEAM-3")
 @pytest.mark.spec("CLI-CONTEXT-4")
-def test_an_older_plugin_is_told_to_update_instead_of_handing_over(repo: Path, environment: dict[str, str]) -> None:
-    pin(repo, "99.0.0")
-    ran = splice(repo, environment, "status", "--issue", "7", "--role", "lead")
-    assert ran.returncode == 2
-    refusal = json.loads(ran.stdout)["refusal"]
-    assert refusal["code"] == "version-skew" and "update your SPLICE plugin to 99.0.0" in refusal["reason"]
+def test_an_older_checkout_refuses_until_pulled(repo: Path, quiet: pytest.CaptureFixture[str]) -> None:
+    installed(repo)
+    config = json.loads((repo / PIN_PATH).read_text())
+    (repo / PIN_PATH).write_text(json.dumps({**config, "spliceVersion": "99.0.0"}))
+    run_git(repo, "commit", "-qam", "Upgrade SPLICE")
+    run_git(repo, "push", "-q", "origin", "main")
+    run_git(repo, "reset", "-q", "--hard", "HEAD~1")  # this checkout has not pulled the upgrade
+    ran = splice(repo, "status", "--issue", "7", "--role", "lead")
+    assert ran.returncode == 3, ran.stderr
+    assert "but main pins 99.0.0: pull main and start a new chat" in json.loads(ran.stdout)["error"]
 
 
-@pytest.mark.spec("PIN-RUN-4")
-@pytest.mark.spec("CLI-ENTRY-2")
-def test_a_tag_not_holding_its_release_is_refused(
-    tmp_path: Path, repo: Path, environment: dict[str, str], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.spec("PIN-CI-1", "PIN-INSTALL-1")
+def test_ci_and_install_never_hand_over(
+    repo: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv(release.CACHE, str(tmp_path / "cache"))
-    monkeypatch.setenv(release.SOURCE, str(splice_release(tmp_path, f"v{PINNED}", "0.0.8")))
-    with pytest.raises(BlockedError, match=f"does not hold release {PINNED}"):
-        release.release_entry(PINNED)
-    assert not (tmp_path / "cache" / PINNED).exists()
-    pin(repo, PINNED)
-    environment[release.SOURCE] = str(tmp_path / "missing")
-    ran = splice(repo, environment, "clean")
-    assert ran.returncode == 3 and f"Cannot fetch SPLICE {PINNED}" in json.loads(ran.stdout)["error"]
+    installed(repo)
+    monkeypatch.setattr(release, "splice_version", lambda: "99.0.0")
+    assert release.dispatch("install", ["--target", str(repo)]) is None
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert release.dispatch("ci", ["scope"]) is None
 
 
-@pytest.mark.spec("PIN-INSTALL-1")
-def test_install_in_a_worktree_moves_that_checkouts_pin_to_the_plugin(
-    repo: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.spec("PIN-RUN-7")
+def test_splice_writes_no_bytecode_beside_its_committed_code(tmp_path: Path) -> None:
+    copy = tmp_path / "splice-cli"
+    shutil.copytree(CLI, copy, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    ran = subprocess.run(
+        [sys.executable, str(copy / "scripts/splice.py"), "usage", "--help"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+        env={key: value for key, value in os.environ.items() if key != "PYTHONDONTWRITEBYTECODE"},
+    )
+    assert ran.returncode == 0, ran.stderr
+    assert not list(copy.rglob("__pycache__")) and not list(copy.rglob("*.pyc"))
+
+
+@pytest.mark.spec("PIN-RUN-4", "INSTALL-INIT-4")
+def test_a_fetched_release_must_be_its_tags_commit_and_hold_its_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from delivery import install
+    source, sha = release_source(tmp_path)
+    monkeypatch.setenv(release.SOURCE, str(source))
+    with release.release_checkout(VERSION, sha) as (tree, commit):
+        assert commit == sha and (tree / "kit" / release.ENTRY_PATH).is_file()
+        folder = tree
+    assert not folder.exists()  # removed afterwards: no cache
+    with pytest.raises(BlockedError, match=f"points to {sha}, not the pinned commit"):
+        with release.release_checkout(VERSION, "d" * 40):
+            pass
+    wrong, _ = release_source(tmp_path / "wrong", "1.2.3")
+    run_git(wrong, "tag", "v1.2.4")
+    monkeypatch.setenv(release.SOURCE, str(wrong))
+    with pytest.raises(BlockedError, match="tag v1.2.4 does not hold release 1.2.4"):
+        with release.release_checkout("1.2.4"):
+            pass
+    with pytest.raises(BlockedError, match="no release tag v9.9.9"):
+        with release.release_checkout("9.9.9"):
+            pass
 
-    pin(repo, PINNED)
-    worktree = repo.parent / "upgrade"
-    run_git(repo, "add", ".")
-    run_git(repo, "commit", "-qm", "pinned")
-    run_git(repo, "worktree", "add", "-q", "-b", "agents/9", str(worktree))
-    assert install.install_main(["--target", str(worktree), "--apply"]) == 0
-    capsys.readouterr()
-    assert release.checkout_pin(worktree) == VERSION and release.checkout_pin(repo) == PINNED
+
+def newer_kit(kit: Path) -> None:
+    """Release 99.0.0's kit: one skill changed, one reference gone, a new skill."""
+    lead = kit / ".github/skills/splice-delivery-lead/SKILL.md"
+    lead.write_text(lead.read_text() + "\nA rule of 99.0.0.\n")
+    (kit / ".github/skills/splice-delivery-lead/references/runtime.md").unlink()
+    (kit / ".github/skills/splice-next").mkdir()
+    (kit / ".github/skills/splice-next/SKILL.md").write_text("---\nname: splice-next\n---\n")
+
+
+@pytest.mark.spec("INSTALL-UPGRADE-2", "INSTALL-FILES-3", "INSTALL-FILES-4", "PIN-INSTALL-3")
+def test_upgrade_runs_the_target_releases_install_moving_files_pin_commit_and_tags_together(
+    repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installed(repo)
+    assert install.setup_main(["--target", str(repo), "--apply"]) == 0
+    source, sha = release_source(tmp_path, "99.0.0", newer_kit)
+    monkeypatch.setenv(release.SOURCE, str(source))
+    before = run_git(repo, "status", "--porcelain")
+    assert install.upgrade_main(["99.0.0", "--target", str(repo)]) == 0
+    assert run_git(repo, "status", "--porcelain") == before  # a preview writes nothing
+    assert install.upgrade_main(["99.0.0", "--target", str(repo), "--apply"]) == 0
+    assert owned_files(repo) == kit_files(source / "kit")
+    assert not (repo / ".github/skills/splice-delivery-lead/references/runtime.md").exists()
+    config = json.loads((repo / CONFIG).read_text())
+    assert (config["spliceVersion"], config["spliceCommit"]) == ("99.0.0", sha)
+    workflows = "".join(path.read_text() for path in (repo / ".github/workflows").glob("*.yml"))
+    assert f"{SPLICE}/.github/workflows/splice-scope.yml@v99.0.0" in workflows and f"@v{VERSION}" not in workflows
+
+
+@pytest.mark.spec("INSTALL-PLATFORM-1", "INSTALL-DOCTOR-17")
+def test_splice_runs_on_linux_macos_and_wsl2_only(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert common.platform_problem("Linux", "6.8.0-48-generic") is None
+    assert common.platform_problem("Linux", "5.15.153.1-microsoft-standard-WSL2") is None
+    assert common.platform_problem("Darwin", "24.1.0") is None
+    assert "WSL 1" in str(common.platform_problem("Linux", "4.4.0-19041-Microsoft"))
+    assert "use WSL2 on Windows" in str(common.platform_problem("Windows", "10"))
+    import splice as entry
+
+    monkeypatch.setattr(common, "platform_problem", lambda: "SPLICE runs on Linux, macOS and WSL2, not Windows")
+    assert entry.main(["status", "--issue", "7", "--role", "lead"]) == 3
+    assert "not Windows" in json.loads(capsys.readouterr().out)["error"]
+
+
+@pytest.mark.spec("PIN-CI-2")
+def test_the_scope_jobs_kit_check_refuses_files_or_a_commit_other_than_the_called_release(
+    repo: Path, quiet: pytest.CaptureFixture[str]
+) -> None:
+    installed(repo, push=False)
+    config = json.loads((repo / CONFIG).read_text())
+    assert ci.kit_check(repo, KIT, COMMIT, config) == {"state": "passed", "files": len(kit_files(KIT))}
+    with pytest.raises(BlockedError, match=f"the pin records commit {COMMIT}, but the workflows run SPLICE at"):
+        ci.kit_check(repo, KIT, "d" * 40, config)
+    form = repo / install.CONTRACT_FORM
+    form.write_text(form.read_text() + "# edited\n")
+    with pytest.raises(BlockedError, match=f"differs {install.CONTRACT_FORM}.*splice.py upgrade"):
+        ci.kit_check(repo, KIT, COMMIT, config)
+    scope = (ROOT / ".github/workflows/splice-scope.yml").read_text()
+    assert "if: inputs.check-kit" in scope and "ci kit-check --kit ../splice/kit" in scope

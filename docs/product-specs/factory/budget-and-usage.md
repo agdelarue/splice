@@ -348,7 +348,7 @@ WHEN install runs with `--execution-profiles low=MODEL,medium=MODEL,high=MODEL`,
 #### Scenario: three models
 
 Given the human chose a model for each tier,
-When the Assistant runs install with those models,
+When `/splice-init` runs the release's install with `--execution-profiles` naming those models,
 Then the configuration maps low, medium and high to them, with `high` at high effort.
 
 #### Scenario: a tier missing

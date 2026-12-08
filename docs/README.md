@@ -13,7 +13,7 @@ specs for the rules. Issues and pull requests own execution; these documents nev
 delivery.
 
 - [SPLICE constitution](constitution.md): What SPLICE is, who it serves and the principles that guide its decisions.
-- [Product specs](product-specs/README.md): Observable behavior of the SPLICE plugin and factory, one directory per domain.
+- [Product specs](product-specs/README.md): Observable behavior of the SPLICE factory and its installer, one directory per domain.
 - [Technical specs](technical-specs/README.md): Contracts, data and invariants that realize the product specs, one directory per domain.
 
 Guides (not specs): [Installation](installation.md), [Process](process.md), [CI](ci.md),

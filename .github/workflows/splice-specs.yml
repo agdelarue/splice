@@ -51,4 +51,4 @@ jobs:
       - name: Check specs
         env:
           SPEC_BASE: ${{ inputs.base }}
-        run: python3 ../splice/skills/splice-cli/scripts/splice.py specs --base "$SPEC_BASE"
+        run: python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py specs --base "$SPEC_BASE"

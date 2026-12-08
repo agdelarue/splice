@@ -1,7 +1,8 @@
 name: SPLICE scope
 # Reusable (called by a SPLICE repository's PR Merge workflow, job `scope`): classifies the complete PR diff, or the
 # exact commit, into the suites the caller's jobs run. SPLICE's code runs at this workflow's own commit, so the caller's
-# pinned tag fixes it; it refuses when that differs from the repository's spliceVersion.
+# pinned tag fixes it; it refuses when that differs from the repository's spliceVersion, and when the repository's
+# SPLICE-owned files or spliceCommit are not that release's (a pin moved without its files, or a hand edit).
 
 on:
   workflow_call:
@@ -23,6 +24,13 @@ on:
         required: false
         default: ""
         type: string
+      check-kit:
+        description: >-
+          Check the repository's SPLICE-owned files and spliceCommit against this workflow's release (false only for
+          SPLICE's own canary, which runs a PR's unreleased workflows)
+        required: false
+        default: true
+        type: boolean
     outputs:
       mode:
         value: ${{ jobs.scope.outputs.mode }}
@@ -75,10 +83,15 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: splice
           persist-credentials: false
+      - name: Check SPLICE's files are this release's
+        if: inputs.check-kit
+        env:
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci kit-check --kit ../splice/kit --commit "$WORKFLOW_SHA"
       # A PR runs the fast gate: the PR suites its complete diff selects. An exact commit runs every suite.
       - name: Classify the complete PR diff or the exact commit
         id: scope
         env:
           CI_REF: ${{ inputs.ref }}
           CI_SUITES: ${{ inputs.suites }}
-        run: python3 ../splice/skills/splice-cli/scripts/splice.py ci scope --ref "$CI_REF" --suites "$CI_SUITES"
+        run: python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci scope --ref "$CI_REF" --suites "$CI_SUITES"

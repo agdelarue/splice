@@ -59,7 +59,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PREVIEW: ${{ inputs.preview }}
-        run: python3 ../splice/skills/splice-cli/scripts/splice.py ci bless-candidate --tag "$PREVIEW"
+        run: python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci bless-candidate --tag "$PREVIEW"
   bless:
     name: Bless
     needs: select
@@ -86,5 +86,5 @@ jobs:
           PREVIEW: ${{ inputs.preview }}
           BUMP: ${{ inputs.bump }}
         run: >-
-          python3 ../splice/skills/splice-cli/scripts/splice.py ci bless
+          python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci bless
           --tag "$PREVIEW" --bump "$BUMP" --run "$GITHUB_RUN_ID"

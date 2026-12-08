@@ -25,8 +25,8 @@ import pytest
 
 from conftest import SCRIPTS, cli_module
 from delivery import lifecycle, queue_step
-from delivery.github import Freeze
-from delivery_fakes import BINDING_KEY, DEFAULT_BRANCH, QUEUE_CONTEXT
+from delivery.github import Freeze, Lease, UnavailableError
+from delivery_fakes import BINDING_KEY, DEFAULT_BRANCH, LOCK_NAME, QUEUE_CONTEXT
 from delivery_world import (
     APPROVAL,
     ASSISTANT_LINK,
@@ -258,9 +258,15 @@ def test_a_refused_role_context_runs_no_queue_step(world: World, monkeypatch: py
 
 
 @pytest.mark.spec("QUEUE-STEP-2")
-def test_a_refused_queue_step_is_reported_and_never_blocks_the_action(world: World) -> None:
+def test_a_refused_queue_step_is_reported_and_never_blocks_the_action(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
     lead = world.lead()
-    world.gh.login = "someone-else"
+
+    def refused(*_args: object) -> None:
+        raise lifecycle.RefusalError("wrong-context", "origin is not this repository")
+
+    monkeypatch.setattr(queue_step, "queue_context", refused)
     value = lead.cli("pause", "human pause", ASSISTANT_LINK)
     assert value["ok"] and value["state"] == "Needs input"
     assert value["queue_step"]["refusal"]["code"] == "wrong-context"
@@ -398,62 +404,87 @@ def test_an_already_stamped_merging_pr_is_adopted_without_restamping(world: Worl
     assert lane(world, lead) == "Completed"
 
 
-# AC-3: the host lock across processes ----------------------------------------------------------------------------
-
-HOLDER = """
-import os, sys, time
-sys.path[:0] = sys.argv[1].split(os.pathsep)
-from delivery.queue_step import host_lock
-with host_lock(sys.argv[2]):
-    with open(sys.argv[3], "a") as log:
-        log.write(f"{os.getpid()} enter {time.monotonic()}\\n")
-    print("held", flush=True)
-    time.sleep(float(sys.argv[4]))
-    with open(sys.argv[3], "a") as log:
-        log.write(f"{os.getpid()} exit {time.monotonic()}\\n")
-"""
+# AC-3: the queue lease on GitHub (K3) ------------------------------------------------------------------------------
 
 
-def holder(lock_dir: Path, log: Path, seconds: float) -> subprocess.Popen[str]:
-    return subprocess.Popen(
-        [sys.executable, "-c", HOLDER, CHILD_PATH, str(lock_dir), str(log), str(seconds)],
-        stdout=subprocess.PIPE,
-        text=True,
-    )
+class LeaseRef:
+    """refs/splice/queue-lease with GitHub updateRefs' compare-and-swap: a swap from a stale `before` fails."""
+
+    def __init__(self) -> None:
+        self.current: Lease | None = None
+        self.guard = threading.Lock()
+        self.commits = 0
+
+    def lease(self) -> Lease | None:
+        return self.current
+
+    def swap_lease(self, before: str | None, holder: str | None, expires: float = 0) -> str | None:
+        with self.guard:
+            if (self.current.sha if self.current else None) != before:
+                return None
+            if holder is None:
+                self.current = None
+                return before
+            self.commits += 1
+            self.current = Lease(f"{self.commits:040x}", holder, expires)
+            return self.current.sha
 
 
 @pytest.mark.spec("QUEUE-STEP-1")
-def test_the_host_lock_serializes_contending_processes(tmp_path: Path) -> None:
-    log = tmp_path / "log"
-    children = [holder(tmp_path, log, 0.2) for _ in range(4)]
-    for child in children:
-        assert child.wait(timeout=CHILD_SECONDS) == 0
-    events: dict[str, dict[str, float]] = {}
-    for line in log.read_text().splitlines():
-        pid, kind, moment = line.split()
-        events.setdefault(pid, {})[kind] = float(moment)
-    spans = sorted((times["enter"], times["exit"]) for times in events.values())
-    assert len(spans) == 4
+def test_the_queue_lease_serializes_contending_steps() -> None:
+    ref, spans, threads = LeaseRef(), [], []
+
+    def step(name: str) -> None:
+        with queue_step.github_lease(ref, name, sleep=lambda _seconds: time.sleep(0.005)):  # type: ignore[arg-type]
+            start = time.monotonic()
+            time.sleep(0.02)
+            spans.append((start, time.monotonic()))
+
+    for index in range(4):
+        threads.append(threading.Thread(target=step, args=(f"holder-{index}",)))
+        threads[-1].start()
+    for thread in threads:
+        thread.join(timeout=CHILD_SECONDS)
+    spans.sort()
+    assert len(spans) == 4 and ref.current is None
     assert all(earlier[1] <= later[0] for earlier, later in zip(spans, spans[1:], strict=False))
 
 
-@pytest.mark.spec("QUEUE-STEP-1")
-def test_the_os_releases_the_lock_of_a_killed_holder(tmp_path: Path) -> None:
-    child = holder(tmp_path, tmp_path / "log", CHILD_SECONDS)
-    assert child.stdout is not None and child.stdout.readline().strip() == "held"
-    with (tmp_path / queue_step.LOCK_NAME).open("a") as handle:
-        with pytest.raises(BlockingIOError):
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        child.send_signal(signal.SIGKILL)
-        assert child.wait(timeout=CHILD_SECONDS) == -signal.SIGKILL
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+@pytest.mark.spec("QUEUE-STEP-1", "QUEUE-LEASE-1")
+def test_a_dead_holders_lease_expires_and_a_live_one_makes_the_step_unavailable() -> None:
+    ref, clock = LeaseRef(), [1000.0]
+    ref.swap_lease(None, "dead@host-a", clock[0] - 1)
+
+    def tick(seconds: float) -> None:
+        clock[0] += seconds
+
+    with queue_step.github_lease(ref, "alive@host-b", now=lambda: clock[0], sleep=tick):  # type: ignore[arg-type]
+        assert ref.current is not None and ref.current.holder == "alive@host-b"
+        assert ref.current.expires == clock[0] + queue_step.LEASE_SECONDS
+        started = clock[0]
+        with pytest.raises(UnavailableError, match="held by alive@host-b"):
+            with queue_step.github_lease(ref, "late@host-c", now=lambda: clock[0], sleep=tick):  # type: ignore[arg-type]
+                pass
+        assert clock[0] - started >= queue_step.LEASE_WAIT_SECONDS
+    assert ref.current is None
+
+
+@pytest.mark.spec("QUEUE-STEP-1", "QUEUE-LEASE-2")
+def test_of_two_takers_of_an_expired_lease_exactly_one_wins_and_release_never_frees_another_lease() -> None:
+    ref = LeaseRef()
+    expired = ref.swap_lease(None, "dead", 0)
+    assert ref.swap_lease(None, "a", 10) is None  # creating over an existing lease fails
+    first, second = ref.swap_lease(expired, "a", 10), ref.swap_lease(expired, "b", 10)
+    assert first is not None and second is None and ref.current is not None and ref.current.holder == "a"
+    ref.swap_lease(expired, None)  # a stale release (the dead holder's) leaves a's lease
+    assert ref.current is not None and ref.current.holder == "a"
 
 
 CRASHING_STEP = """
 import os, pickle, signal, sys
 sys.path[:0] = sys.argv[1].split(os.pathsep)
-from delivery.queue_step import QueueStep, host_lock
-from delivery_fakes import primary_checkout
+from delivery.queue_step import QueueStep
+from delivery_fakes import file_lock, primary_checkout
 
 with open(sys.argv[3], "rb") as source:
     objects, gh = pickle.load(source)
@@ -473,7 +504,7 @@ def crash(github):
         os.kill(os.getpid(), signal.SIGKILL)
 
 gh.after_write = [crash]
-with host_lock(sys.argv[2]), gh.stepping():
+with file_lock(sys.argv[2]), gh.stepping():
     QueueStep(gh, primary_checkout(objects), now=gh.tick).step()
 save()
 """
@@ -521,7 +552,7 @@ def test_a_cli_killed_while_holding_the_lock_between_writes_is_recovered_by_the_
             check=False,
         )
         assert child.returncode in {0, -signal.SIGKILL}, child.stderr
-        with (lock_dir / queue_step.LOCK_NAME).open("a") as handle:
+        with (lock_dir / LOCK_NAME).open("a") as handle:
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)  # the OS freed the killed holder's lock
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
         objects, gh = pickle.loads(state.read_bytes())

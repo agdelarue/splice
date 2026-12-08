@@ -138,7 +138,7 @@ def test_recorded_results_count_only_for_the_exact_head_and_base() -> None:
 @pytest.mark.spec("PLAN-SHOW-1", "PLAN-SELECT-4")
 @pytest.mark.spec("CLI-TOOL-4")
 def test_splice_plan_shows_the_lead_its_local_commands_and_pr_checks(repo: Path) -> None:
-    kit = repo / ".github/splice"
+    kit = repo / ".splice"
     kit.mkdir(parents=True)
     data = config()
     data["ci"]["suites"] = {**SUITES, "browser": {**SUITES["browser"], "narrow": "echo 'npx playwright test'"}}

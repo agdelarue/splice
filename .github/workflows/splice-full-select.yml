@@ -56,4 +56,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE: ${{ inputs.ref }}
-        run: python3 ../splice/skills/splice-cli/scripts/splice.py ci full-candidate --ref "$CANDIDATE" --run "$GITHUB_RUN_ID"
+        run: python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci full-candidate --ref "$CANDIDATE" --run "$GITHUB_RUN_ID"

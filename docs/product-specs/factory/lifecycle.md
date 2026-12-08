@@ -99,6 +99,33 @@ Given an issue its Lead already started with its token,
 When the Assistant records the Lead chat link,
 Then the issue stays Running and the recorded chat is the one later offered for archiving.
 
+## SPLICE upgrades run alone
+Status: implemented
+
+A SPLICE upgrade contract carries the upgrade label (`labels.upgrade`, default `splice-upgrade`). Upgrading changes
+the SPLICE every Lead runs, so it starts only when no other delivery is in progress and keeps other deliveries from
+starting until it completes ([Installation and doctor](installation.md)).
+
+### LIFE-UPGRADE-1: An upgrade dispatches only when idle
+
+IF an issue carrying the upgrade label is dispatched while another issue is Running, Needs input or Merging, THEN `dispatch` SHALL refuse with `upgrade-not-idle`, naming those issues, without recording a reservation.
+
+#### Scenario: delivery in progress
+
+Given an approved SPLICE upgrade issue and another issue in Merging,
+When the Assistant runs `dispatch --assistant` on the upgrade,
+Then the command refuses with `upgrade-not-idle`, naming the issue in Merging.
+
+### LIFE-UPGRADE-2: Nothing else dispatches during an upgrade
+
+IF another issue is dispatched while an issue carrying the upgrade label is Running, Needs input or Merging, THEN `dispatch` SHALL refuse with `upgrade-active`, naming the upgrade issue.
+
+#### Scenario: upgrade running
+
+Given a SPLICE upgrade issue in Running,
+When the Assistant runs `dispatch --assistant` on another approved Ready issue,
+Then the command refuses with `upgrade-active` until the upgrade is Completed.
+
 ## Start
 Status: implemented
 

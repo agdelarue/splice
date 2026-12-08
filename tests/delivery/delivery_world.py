@@ -16,7 +16,7 @@ from unittest.mock import patch
 from delivery import lifecycle, queue_step
 from delivery.contract import WorkContract, parse_contract
 from delivery.github import Settings, Worktree
-from delivery.queue_step import QueueStep, host_lock
+from delivery.queue_step import QueueStep
 from delivery.usage import SessionUsage
 from delivery_fakes import (
     DEFAULT_BRANCH,
@@ -24,6 +24,7 @@ from delivery_fakes import (
     FakeGitHub,
     FakeRepo,
     Objects,
+    file_lock,
     lead_checkout,
     primary_checkout,
     sample_config,
@@ -262,7 +263,7 @@ class World:
 
     @contextmanager
     def locked(self) -> Iterator[None]:
-        with host_lock(str(self.lock_dir)), self.gh.stepping():
+        with file_lock(str(self.lock_dir)), self.gh.stepping():
             yield
 
     def clock(self) -> float:

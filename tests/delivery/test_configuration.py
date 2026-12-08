@@ -327,20 +327,26 @@ def test_configured_trusted_author_runs_the_whole_delivery(tmp_path: Path) -> No
     assert world.gh.issues[lead.issue].lane == "Completed" and world.gh.pulls[lead.pr].state == "merged"
 
 
-def test_checkpoints_by_an_untrusted_author_are_discrepancies(world: World) -> None:
+@pytest.mark.spec("REC-TRUST-1")
+def test_marked_comments_of_an_untrusted_account_are_ignored_not_records_or_discrepancies(world: World) -> None:
     lead = world.lead()
+    before = lead.run("status")
     good = world.gh.comments_by_issue[lead.issue][-1]
     world.gh.comments_by_issue[lead.issue].append(Comment(99999, "u", good.body, "example-owner-bot", good.created_at))
+    world.gh.comments_by_issue[lead.issue].append(Comment(99998, "u", good.body + "x", "drive-by", good.created_at))
     outcome = lead.run("status")
-    assert not outcome["consistent"] and "trusted" in outcome["discrepancies"][0]
+    assert outcome["consistent"] and outcome["state"] == before["state"]
 
 
-def test_queue_step_refuses_a_login_outside_the_trusted_authors(world: World) -> None:
+@pytest.mark.spec("REC-TRUST-2")
+def test_a_record_writing_command_refuses_an_untrusted_login_up_front(world: World) -> None:
     lead = world.lead()
+    records = list(world.gh.records(lead.issue))
     world.gh.login = "release-bot"
     value = lead.cli("pause", "human pause", ASSISTANT_LINK)
-    assert value["ok"] and value["queue_step"]["refusal"]["code"] == "wrong-context"
-    assert "release-bot" in value["queue_step"]["refusal"]["reason"]
+    assert not value["ok"] and value["refusal"]["code"] == "untrusted-author"
+    assert "release-bot" in value["refusal"]["reason"] and "queue_step" not in value
+    assert world.gh.records(lead.issue) == records
 
 
 # Optional local-proof policy ----------------------------------------------------------------------------------------
@@ -443,8 +449,8 @@ def test_cli_in_a_checkout_without_the_kit_is_unavailable(repo: Path) -> None:
 def test_cli_without_a_configured_project_is_unavailable_naming_the_setup_step(repo: Path) -> None:
     run_git(repo, "remote", "set-url", "origin", f"https://github.com/{REPOSITORY}.git")
     config = {**copy.deepcopy(splice_common.DEFAULTS), "spliceVersion": VERSION}
-    (repo / ".github/splice").mkdir(parents=True)
-    (repo / ".github/splice/config.json").write_text(json.dumps(config) + "\n")
+    (repo / ".splice").mkdir(parents=True)
+    (repo / ".splice/config.json").write_text(json.dumps(config) + "\n")
     code, value = run_cli(repo, "status.py", "--issue", "7", "--role", "assistant")
     assert code == 3 and value["refusal"]["code"] == "state-unavailable"
     assert "project step" in value["refusal"]["reason"]

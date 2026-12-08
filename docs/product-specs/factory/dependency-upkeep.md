@@ -8,7 +8,7 @@ depends_on: ["docs/product-specs/factory/factory-assistant.md", "docs/product-sp
 
 # Dependency upkeep
 
-Dependency upkeep is part of every install. Detection is automated, but no bot creates a branch, pull request or CI
+Dependency upkeep is part of every SPLICE setup. Detection is automated, but no bot creates a branch, pull request or CI
 run: every dependency change is a contract a Lead delivers through the CI lane like any other work, and only urgent
 security work skips the line. Two tracks feed it: security, from alerts read each Assistant turn, and upgrades, from
 a report-only dashboard read at release planning.
@@ -81,7 +81,7 @@ Then the instructions tell it to tell the human the dashboard is stale before fi
 
 ### DEP-DASH-5: SPLICE releases on the dashboard
 
-The Dependency Dashboard SHALL list newer SPLICE releases against the pinned `spliceVersion`, grouping the pin as one SPLICE update.
+The Dependency Dashboard SHALL list newer SPLICE releases against the pinned `spliceVersion`, read from `.splice/config.json` by a Renovate custom manager on SPLICE's GitHub releases, grouping the pin as one SPLICE update.
 
 #### Scenario: new SPLICE release
 
@@ -144,7 +144,7 @@ Then the instructions require the pull request to show how each upgrade-guide it
 
 ### DEP-CONTRACT-6: Holds
 
-WHERE the human agrees to hold a major update whose breaking changes need separate product or data work, the plugin SHALL instruct the Factory Assistant to have the held item recorded in the upgrade pull request with its reason and, where published, its support end date, and carry it into the next release planning's upgrade issue, nearest support end first.
+WHERE the human agrees to hold a major update whose breaking changes need separate product or data work, the system SHALL instruct the Factory Assistant to have the held item recorded in the upgrade pull request with its reason and, where published, its support end date, and carry it into the next release planning's upgrade issue, nearest support end first.
 
 #### Scenario: held major
 
@@ -190,19 +190,19 @@ Status: implemented
 
 ### DEP-SPLICE-1: One whole-release upgrade contract
 
-The plugin SHALL instruct the Factory Assistant to make a SPLICE upgrade, on the human's go, one `afk-deliver` contract whose Lead runs `splice.py install --apply` in its worktree, moving the pin and every SPLICE workflow tag together in one pull request and adapting the project layer to the release's breaking changes.
+The plugin SHALL instruct the Factory Assistant to make a SPLICE upgrade one `afk-deliver` contract from its fixed upgrade template, labelled `splice-upgrade` and dispatched on the human's go, whose Lead runs `splice.py upgrade <version> --apply` in its worktree, moving the SPLICE-owned files, the pin and every SPLICE workflow tag together in one pull request and adapting the project layer to the release's breaking changes.
 
 #### Scenario: upgrade pull request
 
 Given an approved SPLICE upgrade contract to `1.3.0`,
-When its Lead runs `splice.py install --apply` in its worktree,
-Then `install --apply` moves `spliceVersion` and every SPLICE workflow tag to `1.3.0` together, so that the pull request's CI runs `1.3.0`.
+When its Lead runs `splice.py upgrade 1.3.0 --apply` in its worktree,
+Then the SPLICE-owned files, `spliceVersion`, `spliceCommit` and every SPLICE workflow tag move to `1.3.0` together, so that the pull request's CI runs `1.3.0` and checks its files.
 
 ### DEP-SPLICE-2: Upgrade proof
 
 The plugin SHALL instruct the Factory Assistant to give a SPLICE upgrade contract the criteria that doctor and the project's tests pass before merge.
 
-#### Scenario: doctor fails after install
+#### Scenario: doctor fails after the upgrade
 
 Given an upgrade whose new release adds a doctor check the repository fails,
 When the Lead runs doctor,

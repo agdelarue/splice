@@ -54,7 +54,7 @@ def test_close_refuses_splice_core_named_another_way(world: World, owner: str) -
     refused = lead.close([{**SPLICE_ENTRY, "fix_owner": owner}])
     assert refused["refusal"]["code"] == "invalid-learnings" and "exactly `splice`" in refused["refusal"]["reason"]
     assert not [r for r in world.gh.records(lead.issue) if r["kind"] == "learnings"]
-    assert lead.close([{**LEARNING, "fix_owner": ".github/splice/config.json"}, SPLICE_ENTRY])["ok"]
+    assert lead.close([{**LEARNING, "fix_owner": ".splice/config.json"}, SPLICE_ENTRY])["ok"]
 
 
 @pytest.mark.spec("LEARN-SPLICE-2")

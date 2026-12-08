@@ -58,4 +58,4 @@ jobs:
         env:
           CI_NEEDS: ${{ inputs.needs }}
           CI_SELF: ${{ inputs.job }}
-        run: python3 ../splice/skills/splice-cli/scripts/splice.py ci aggregate
+        run: python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci aggregate

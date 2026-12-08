@@ -57,6 +57,6 @@ jobs:
           CANDIDATE: ${{ inputs.candidate }}
           VALIDATED: ${{ inputs.validated }}
         run: >-
-          python3 ../splice/skills/splice-cli/scripts/splice.py ci preview-tag
+          python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci preview-tag
           --ref "$CANDIDATE" --validated-ref "$VALIDATED"
           --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"

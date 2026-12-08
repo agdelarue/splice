@@ -340,11 +340,11 @@ the pinned release.
 
 WHERE the repository is SPLICE's own, the system SHALL run, from the PR's code, the `check` suite (lint, workflow
 lint, tests and SPLICE's own spec check) for every change, research included, and the `canary` suite, calling the
-PR's own reusable workflows, when `.github/workflows/`, `.github/splice/` or `skills/splice-cli/` change.
+PR's own reusable workflows, when `.github/workflows/`, `.splice/` or `kit/.github/skills/splice-cli/` change.
 
 #### Scenario: engine change
 
-Given a PR changing `skills/splice-cli/scripts/splice.py`,
+Given a PR changing `kit/.github/skills/splice-cli/scripts/splice.py`,
 When the plan is explained for that path,
 Then it selects `check`, `specs` and the `canary` jobs.
 
@@ -361,21 +361,21 @@ passed and whose version bump landed through a PR, never by a workflow tagging r
 
 #### Scenario: a version bump merges
 
-Given a merged PR moving `plugin.json` to `0.24.0`,
+Given a merged PR moving the version files to `0.24.0`,
 When main is pushed,
 Then no release is tagged until a full run tags a preview of that commit and the human blesses it as `v0.24.0`.
 
 ### CI-SELF-4: Upgrading and rolling back the factory
 
-WHERE the repository is SPLICE's own, the system SHALL move its factory to a new release through an ordinary
-upgrade contract changing the pin and every SPLICE workflow tag together, so that reverting that change rolls it
-back.
+WHERE the repository is SPLICE's own, the system SHALL move its factory to another release, newer for an upgrade or
+earlier for a rollback, through an ordinary upgrade contract whose `splice.py upgrade` changes the SPLICE-owned files,
+the pin, its commit and every SPLICE workflow tag together.
 
 #### Scenario: upgrade
 
-Given SPLICE's repository pinning `0.23.1` and a blessed `v0.24.0`,
+Given SPLICE's repository pinning `0.27.0` and a blessed `v0.28.0`,
 When the upgrade is delivered,
-Then `spliceVersion` and every SPLICE workflow tag say `0.24.0` in the same change.
+Then the root `.github/` SPLICE files are `v0.28.0`'s `kit/.github/`, and `spliceVersion`, `spliceCommit` and every SPLICE workflow tag say `0.28.0` in the same change.
 
 ## Declared release version
 Status: implemented

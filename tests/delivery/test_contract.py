@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from conftest import TEMPLATE
+from conftest import KIT
 from delivery import contract as delivery
 
 # Not "main": the PR target must equal the configured default branch, whatever it is.
@@ -128,7 +128,7 @@ def test_native_and_programmatic_heading_formats_match(heading: str) -> None:
 
 def test_the_contract_form_carries_the_contract_sections_in_order() -> None:
     """The form carries every contract section in order, all required, and the Kind offers exactly the five kinds."""
-    text = (TEMPLATE / ".github/ISSUE_TEMPLATE/contract.yml").read_text()
+    text = (KIT / ".github/ISSUE_TEMPLATE/splice-contract.yml").read_text()
     assert tuple(re.findall(r"^    id: (.+)$", text, re.MULTILINE)) == tuple(k for k, _ in delivery.FORM_SECTIONS)
     assert tuple(re.findall(r"^      label: (.+)$", text, re.MULTILINE)) == tuple(
         label for _, label in delivery.FORM_SECTIONS

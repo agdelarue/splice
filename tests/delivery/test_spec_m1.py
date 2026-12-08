@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_install import doctor_checks, run
+from test_install import COMMIT, doctor_checks, release_source, run
 
 from conftest import ROOT, VERSION, command, run_git
 from delivery import clean as splice_clean
@@ -35,32 +35,16 @@ from test_specs import OLD_SPEC, PRODUCT, TECHNICAL, spec, structured
 
 pytest_plugins = ["delivery_fixtures"]
 
-SKILLS = ROOT / "skills"
+SKILLS = ROOT / "kit/.github/skills"
 
 
 def pin(repo: Path, version: str) -> None:
-    kit = repo / ".github/splice"
+    kit = repo / ".splice"
     kit.mkdir(parents=True, exist_ok=True)
     (kit / "config.json").write_text(json.dumps({"schemaVersion": 1, "spliceVersion": version}))
 
 
 # Pinned execution.
-
-
-@pytest.mark.spec("PIN-RUN-2")
-def test_the_release_is_read_from_the_target_checkout_not_the_current_directory(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    monkeypatch.chdir(outside)
-    pin(repo, "0.0.9")
-    assert release.pinned_release("doctor", ["--target", str(repo)]) == "0.0.9"
-    assert release.pinned_release("doctor", [f"--target={repo}"]) == "0.0.9"
-    assert release.pinned_release("doctor", []) is None
-    monkeypatch.chdir(repo)
-    assert release.pinned_release("status", []) == "0.0.9"
 
 
 # Configuration file.
@@ -69,7 +53,7 @@ def test_the_release_is_read_from_the_target_checkout_not_the_current_directory(
 @pytest.mark.spec("CONFIG-FILE-1")
 def test_an_unknown_schema_version_stops_every_command_naming_the_file(repo: Path) -> None:
     pin(repo, VERSION)
-    (repo / ".github/splice/config.json").write_text(json.dumps({"schemaVersion": 2, "spliceVersion": VERSION}))
+    (repo / ".splice/config.json").write_text(json.dumps({"schemaVersion": 2, "spliceVersion": VERSION}))
     before = run_git(repo, "status", "--porcelain")
     ran = subprocess.run(
         [sys.executable, *command("lead"), "--issue", "7", "status"],
@@ -82,7 +66,7 @@ def test_an_unknown_schema_version_stops_every_command_naming_the_file(repo: Pat
     )
     refusal = json.loads(ran.stdout)["refusal"]
     assert ran.returncode == 3 and refusal["code"] == "state-unavailable"
-    assert ".github/splice/config.json" in refusal["reason"] and "schemaVersion 1" in refusal["reason"]
+    assert ".splice/config.json" in refusal["reason"] and "schemaVersion 1" in refusal["reason"]
     assert run_git(repo, "status", "--porcelain") == before
     with pytest.raises(BlockedError, match="schemaVersion 1"):
         splice_common.load_config(repo)
@@ -127,13 +111,13 @@ def test_an_invalid_runner_setting_is_refused_by_install_and_failed_by_doctor(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, runner: object
 ) -> None:
     run(repo, capsys, "--apply")
-    config_path = repo / ".github/splice/config.json"
+    config_path = repo / ".splice/config.json"
     config = json.loads(config_path.read_text())
     config["ci"]["runsOn"] = runner
     config_path.write_text(json.dumps(config))
     check = doctor_checks(repo, capsys, monkeypatch)["workflow-runners"]
     assert check["ok"] is False and "ci.runsOn" in str(check["detail"])
-    assert install.install_main(["--target", str(repo), "--apply"]) == 2
+    assert install.install_main(["--target", str(repo), "--commit", COMMIT, "--apply"]) == 2
     assert "ci.runsOn" in json.loads(capsys.readouterr().out)["error"]
 
 
@@ -178,7 +162,7 @@ def test_a_blank_cleanup_command_stops_the_sweep_and_fails_doctor(
     with pytest.raises(splice_clean.SweepError, match="cleanup.command must be a shell command or null"):
         splice_clean.Sweep(repo, object(), config=config, processes=lambda _path: [], repository="octo/app")
     run(repo, capsys, "--apply")
-    config_path = repo / ".github/splice/config.json"
+    config_path = repo / ".splice/config.json"
     data = json.loads(config_path.read_text())
     data["cleanup"] = {"command": value}
     config_path.write_text(json.dumps(data))
@@ -217,10 +201,12 @@ def online_doctor(repo: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, 
 
 @pytest.mark.spec("INSTALL-DOCTOR-1", "INSTALL-DOCTOR-14")
 def test_doctor_reports_one_line_per_check_and_exits_1_on_a_missing_label(
-    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    run(repo, capsys, "--apply")
-    config_path = repo / ".github/splice/config.json"
+    source, sha = release_source(tmp_path)
+    monkeypatch.setenv(release.SOURCE, str(source))
+    run(repo, capsys, "--apply", commit=sha)
+    config_path = repo / ".splice/config.json"
     config = json.loads(config_path.read_text())
     config["delivery"]["trustedAuthors"] = ["alice"]
     config["project"] = {"id": "P_1", "statusField": {"id": "F", "options": {}}}
@@ -259,7 +245,7 @@ def test_doctor_fails_trusted_authors_until_a_login_is_listed(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run(repo, capsys, "--apply")
-    config_path = repo / ".github/splice/config.json"
+    config_path = repo / ".splice/config.json"
     config = json.loads(config_path.read_text())
     config["delivery"]["trustedAuthors"] = []
     config_path.write_text(json.dumps(config))
@@ -271,37 +257,31 @@ def test_doctor_fails_trusted_authors_until_a_login_is_listed(
 
 
 @pytest.mark.spec("INSTALL-DOCTOR-13")
-def test_doctor_checks_the_seeded_upkeep_spec_check_and_instructions(
+def test_doctor_checks_the_seeded_upkeep_and_spec_check(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run(repo, capsys, "--apply")
     checks = doctor_checks(repo, capsys, monkeypatch)
-    assert all(checks[name]["ok"] for name in ("dependency-upkeep", "specs", "instructions"))
+    assert all(checks[name]["ok"] for name in ("dependency-upkeep", "specs"))
     (repo / ".github/renovate.json").unlink()
     workflow = repo / ".github/workflows/pr-merge.yml"
     workflow.write_text(workflow.read_text().replace("splice-specs.yml@", "splice-specs-removed.yml@"))
-    (repo / ".github/copilot-instructions.md").write_text("# House rules\n")
     checks = doctor_checks(repo, capsys, monkeypatch)
     assert (
         checks["dependency-upkeep"]["ok"] is False and ".github/renovate.json" in checks["dependency-upkeep"]["detail"]
     )
     assert checks["specs"]["ok"] is False and "the Spec check job" in checks["specs"]["detail"]
-    assert checks["instructions"] == {"check": "instructions", "ok": False, "detail": "block missing"}
 
 
-@pytest.mark.spec("INSTALL-TEAM-1", "INSTALL-TEAM-2")
-def test_install_recommends_the_plugin_and_trusts_the_installer(
+@pytest.mark.spec("INSTALL-TEAM-1")
+def test_teammates_need_only_the_repository_and_the_installer_is_trusted(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(install, "trusted_author", lambda: json.dumps("alice"))
     run(repo, capsys, "--apply")
-    settings = json.loads((repo / ".github/copilot/settings.json").read_text())
-    assert settings["extraKnownMarketplaces"]["splice"]["source"] == {
-        "source": "github",
-        "repo": install.plugin_repository(),
-    }
-    assert settings["enabledPlugins"] == {"splice@splice": True}
-    assert json.loads((repo / ".github/splice/config.json").read_text())["delivery"]["trustedAuthors"] == ["alice"]
+    assert not (repo / ".github/copilot").exists()  # no plugin to recommend: SPLICE comes with the checkout
+    assert (repo / ".github/agents/splice-factory-assistant.agent.md").is_file()
+    assert json.loads((repo / ".splice/config.json").read_text())["delivery"]["trustedAuthors"] == ["alice"]
 
 
 @pytest.mark.spec("INSTALL-TOOL-2")
@@ -310,7 +290,13 @@ def test_install_adds_no_wrapper_for_splice(repo: Path, capsys: pytest.CaptureFi
     (repo / "Makefile").write_text(makefile)
     run(repo, capsys, "--apply")
     assert (repo / "Makefile").read_text() == makefile
-    written = [path for path in repo.rglob("*") if path.is_file() and ".git" not in path.relative_to(repo).parts]
+    written = [
+        path
+        for path in repo.rglob("*")
+        if path.is_file()
+        and ".git" not in path.relative_to(repo).parts
+        and not splice_common.owned(path.relative_to(repo).as_posix())
+    ]
     assert not [path for path in written if path.suffix in {".sh", ".py"} or path.name in {"splice", "justfile"}]
     assert not [path for path in written if path.stat().st_mode & 0o111]
     steps = [line for path in (repo / ".github/workflows").glob("*.yml") for line in path.read_text().splitlines()]
@@ -321,7 +307,7 @@ def test_install_adds_no_wrapper_for_splice(repo: Path, capsys: pytest.CaptureFi
 
 
 def setup_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, list[tuple[tuple[str, ...], Any]]]:
-    kit = tmp_path / ".github/splice"
+    kit = tmp_path / ".splice"
     kit.mkdir(parents=True)
     (kit / "config.json").write_text(json.dumps({"schemaVersion": 1, "spliceVersion": VERSION}))
     sent: list[tuple[tuple[str, ...], Any]] = []
@@ -332,7 +318,26 @@ def setup_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path,
 
     monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
     monkeypatch.setattr(github_setup, "gh", gh)
+    monkeypatch.setattr(github_setup, "gate_workflow_present", lambda *_args: None)
     return tmp_path, sent
+
+
+@pytest.mark.spec("INSTALL-SETUP-3")
+def test_the_ruleset_requires_the_gate_only_once_the_default_branch_runs_it(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run(repo, capsys, "--apply")
+    config = json.loads((repo / ".splice/config.json").read_text())
+    sent: list[tuple[str, ...]] = []
+    monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
+    monkeypatch.setattr(github_setup, "gh", lambda *args, **_kwargs: sent.append(args) or [])
+    with pytest.raises(github_setup.SetupError, match="origin/main has no .github/workflows/pr-merge.yml calling"):
+        github_setup.ruleset(repo, apply=True)
+    assert sent == []
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-qm", "Wire SPLICE")
+    run_git(repo, "push", "-q", "origin", "main")
+    github_setup.gate_workflow_present(repo, config, "main")  # the wiring merged: requiring the gate is allowed
 
 
 def lines(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
@@ -367,7 +372,7 @@ def test_alerts_and_a_project_with_other_lanes(
     assert blocked["action"] == "blocked" and blocked["statusOptions"] == ["Todo", "Done"]
     assert "--replace-status-options" in blocked["reason"]
     assert not any(query.lstrip().startswith("mutation") for query in queries)
-    assert "project" not in json.loads((target / ".github/splice/config.json").read_text())
+    assert "project" not in json.loads((target / ".splice/config.json").read_text())
 
 
 def required(rulesets: list[dict[str, Any]], classic: list[str]) -> Any:
@@ -516,17 +521,26 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "Set `ci.runsOn` to the repository's runner labels",
             "`github-setup ruleset`: the preview updates the existing ruleset",
             "`splice.py plan --explain` (or `--explain PATH ...`): review with the human",
-            "`doctor` until every check passes; then the setup PR's own CI run, through `gate / CI gate`, is the "
+            "`doctor` until every check passes; then the wiring PR's own CI run, through `gate / CI gate`, is the "
             "end-to-end proof",
         ),
     ),
     "INSTALL-TEAM-4": (
         (ASSISTANT, CLI),
-        ("on `version-skew`, tell the human who updates", "update your plugin. Never work around a skew."),
+        (
+            "on `version-skew`, tell the human to pull the default branch and start a new chat",
+            "pull the default branch and start a new chat, so the instructions and the code are the pinned release's. "
+            "Never work around a skew.",
+        ),
     ),
     "INSTALL-UPGRADE-1": (
         (DEPENDENCIES,),
-        ("After it merges, tell everyone working here to update their plugin (an older one is refused)",),
+        (
+            "file one whole-release contract (no partial adoption) from the [upgrade "
+            "template](../../splice-setup/references/upgrade.md), labelled `splice-upgrade`",
+            "After it merges, tell everyone working here to pull the default branch and start a new chat (an older "
+            "checkout is refused)",
+        ),
     ),
     "INSTALL-TOOL-1": (
         (SETUP,),
