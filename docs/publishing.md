@@ -21,7 +21,7 @@ lists: `kit/.github/skills/splice-cli/version.json` (`version`), `installer/plug
 `.github/plugin/marketplace.json` (`metadata.version` and `plugins.0.version`). A PR bumps all four; the full run on
 the merged commit tags a qualifying preview; SPLICE opens or updates the release-ready notification issue for that
 version. The issue names and links the preview, commit and full run. A human trusted by `delivery.trustedAuthors`
-comments `/bless` to release the named preview as `v<version>`. Success records the author, request, preview, tag
+comments exactly `/promote`, with no surrounding text or whitespace, to release the named preview as `v<version>`. Success records the author, request, preview, tag
 and GitHub Release on the issue and closes it as completed; a refusal comments its reason and leaves it open.
 Untrusted comments release nothing. A newer qualifying preview of the same version updates the same notification;
 a request superseded during processing releases nothing and needs a new comment.

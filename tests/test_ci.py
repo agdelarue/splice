@@ -1556,6 +1556,8 @@ def test_reusable_workflows_run_splice_from_their_own_commit() -> None:
             "full-failure",
             "failure-ready",
             "kit-check",
+            "release-ready",
+            "promote",
         },
         "specs": set(),
         "learnings": set(),

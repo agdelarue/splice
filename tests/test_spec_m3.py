@@ -92,6 +92,16 @@ PERMISSIONS = {
         {"contents": "read", "actions": "read", "issues": "write", "pull-requests": "read"},
     ),
     "splice-bless.yml": ("preview-release-bless.yml", "bless", {"contents": "write", "actions": "read"}),
+    "splice-release-ready.yml": (
+        "preview-release-check.yml",
+        "notify",
+        {"contents": "read", "actions": "read", "issues": "write"},
+    ),
+    "splice-promote.yml": (
+        "preview-release-promote.yml",
+        "bless",
+        {"contents": "write", "actions": "read", "issues": "write"},
+    ),
     "splice-learnings.yml": ("learnings-digest.yml", "digest", {"contents": "read", "issues": "write"}),
     "splice-dependency-dashboard.yml": (
         "dependency-dashboard.yml",
@@ -101,7 +111,7 @@ PERMISSIONS = {
 }
 
 
-@pytest.mark.spec("WF-RUN-3")
+@pytest.mark.spec("WF-RUN-3", "WF-CALLER-1")
 def test_each_reusable_workflow_and_its_caller_job_hold_exactly_the_declared_permissions() -> None:
     assert set(PERMISSIONS) == {path.name for path in REUSABLE.glob("splice-*.yml")}
     for name, (caller, job, permissions) in PERMISSIONS.items():
@@ -109,6 +119,7 @@ def test_each_reusable_workflow_and_its_caller_job_hold_exactly_the_declared_per
         workflow = load(CALLERS / caller)
         call = workflow["jobs"][job]
         assert call["uses"] == f"agdelarue/splice/.github/workflows/{name}@v{VERSION}"
+        assert call["with"]["runs-on"] == "ubuntu-latest"
         assert call.get("permissions", workflow["permissions"]) == permissions, (caller, job)
 
 

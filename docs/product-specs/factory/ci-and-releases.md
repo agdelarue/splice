@@ -219,7 +219,7 @@ When the human runs bless with bump `minor`,
 Then the same commit is tagged `v1.4.0` and a GitHub Release `v1.4.0` exists.
 
 ## Comment-driven releases
-Status: approved
+Status: implemented
 
 Every SPLICE repository that blesses previews offers the same release-ready notification and comment-driven path.
 The existing qualification, version-file and immutable-tag rules apply unchanged to both comment-driven and manual
@@ -255,13 +255,13 @@ Then it opens no release-ready issue and supersedes no named preview.
 
 ### CI-READY-2: Notification identifies what will be released
 
-The release-ready issue SHALL identify the release version, preview tag, exact commit and qualifying full run, with links to the preview, commit and run and instructions to comment `/bless` to release that preview.
+The release-ready issue SHALL identify the release version, preview tag, exact commit and qualifying full run, with links to the preview, commit and run and instructions to comment exactly `/promote` to release that preview.
 
 #### Scenario: inspect the candidate
 
 Given a release-ready issue naming `v1.4.0-preview.2`,
 When the human reads it,
-Then they can follow its preview, commit and full-run links and see that `/bless` releases the named preview.
+Then they can follow its preview, commit and full-run links and see that exactly `/promote` releases the named preview.
 
 ### CI-READY-3: Notifications are not delivery contracts
 
@@ -275,22 +275,22 @@ Then it is a notification, not an issue contract assigned a lane or an agent.
 
 ### CI-COMMENT-1: A trusted comment blesses the named preview
 
-WHEN a trusted author from `delivery.trustedAuthors` comments `/bless` on an open release-ready issue, the system SHALL bless the preview that issue names through the existing bless rules.
+WHEN a trusted author from `delivery.trustedAuthors` comments exactly `/promote` as the whole text on an open release-ready issue, the system SHALL bless the preview that issue names through the existing bless rules.
 
 #### Scenario: trusted human releases a preview
 
 Given an open issue naming qualifying preview `v1.4.0-preview.2` whose version files agree and a trusted human author,
-When that author comments `/bless`,
+When that author comments exactly `/promote`,
 Then the existing bless path releases that preview's exact commit as `v1.4.0` without a manual workflow dispatch or another test run.
 
 ### CI-COMMENT-2: Untrusted comments release nothing
 
-IF a `/bless` commenter is not trusted, THEN the system SHALL refuse the request without creating a release tag or GitHub Release.
+IF a `/promote` commenter is not trusted, THEN the system SHALL refuse the request without creating a release tag or GitHub Release.
 
 #### Scenario: another commenter
 
 Given an open release-ready issue and a commenter outside the repository's trusted authors,
-When that commenter posts `/bless`,
+When that commenter posts `/promote`,
 Then no release tag or GitHub Release is created.
 
 ### CI-COMMENT-3: Invalid or superseded candidates release nothing
@@ -300,25 +300,25 @@ IF the named preview fails the existing bless checks or is superseded while a co
 #### Scenario: named preview no longer qualifies
 
 Given a release-ready issue naming a preview whose recorded full run did not succeed in every validation job,
-When a trusted author comments `/bless`,
+When a trusted author comments `/promote`,
 Then bless refuses, names the newest qualifying preview or says none qualifies, and creates no release tag or GitHub Release.
 
 #### Scenario: version files disagree
 
 Given an issue naming `v1.4.0-preview.2` whose commit has a configured version file declaring `1.3.0`,
-When a trusted author comments `/bless`,
+When a trusted author comments `/promote`,
 Then bless refuses with the version-file mismatch and creates no release tag or GitHub Release.
 
 #### Scenario: preview changes during processing
 
-Given a trusted `/bless` being processed for an issue naming `v1.4.0-preview.1`,
+Given a trusted `/promote` being processed for an issue naming `v1.4.0-preview.1`,
 When qualifying preview `v1.4.0-preview.2` supersedes it before release creation,
 Then that request releases neither preview and a new comment is needed for the updated issue.
 
 #### Scenario: release version is stale
 
 Given an open issue naming a preview of a version no newer than the newest release,
-When a trusted author comments `/bless`,
+When a trusted author comments `/promote`,
 Then the existing version rule refuses it and no tag is moved or release created.
 
 ### CI-COMMENT-4: Refusals stay visible
@@ -327,17 +327,17 @@ WHEN a comment-driven bless is refused, the system SHALL comment the reason on t
 
 #### Scenario: refused request remains actionable
 
-Given a `/bless` request refused for an untrusted author, a non-qualifying preview, a version mismatch or a superseded candidate,
+Given a `/promote` request refused for an untrusted author, a non-qualifying preview, a version mismatch or a superseded candidate,
 When the refusal is reported,
 Then the issue has a comment explaining that reason and remains open.
 
 ### CI-COMMENT-5: Successful blessing records its author and result
 
-WHEN comment-driven blessing succeeds, the system SHALL comment on the issue identifying the blessing author and their `/bless` comment, the preview released, and links to the resulting release tag and GitHub Release.
+WHEN comment-driven blessing succeeds, the system SHALL comment on the issue identifying the blessing author and their `/promote` comment, the preview released, and links to the resulting release tag and GitHub Release.
 
 #### Scenario: trace a release to the human request
 
-Given a trusted author's `/bless` successfully releasing `v1.4.0-preview.2`,
+Given a trusted author's `/promote` successfully releasing `v1.4.0-preview.2`,
 When success is reported,
 Then the issue links that author's request and the resulting `v1.4.0` tag and GitHub Release, naming the preview released.
 
@@ -359,7 +359,7 @@ The system SHALL preserve the manually dispatched Preview Release Bless workflow
 
 Given a qualifying preview whose version files agree,
 When the human dispatches Preview Release Bless on the default branch with that preview and the existing bump input,
-Then the existing workflow can release it without a `/bless` comment.
+Then the existing workflow can release it without a `/promote` comment.
 
 ## Full-run failures
 Status: implemented

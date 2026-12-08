@@ -344,9 +344,10 @@ def record_marker(key: str) -> str:
 class Gh:
     """Thin authenticated `gh api` wrapper; failures raise instead of returning partial success."""
 
-    def __init__(self, repo: str) -> None:
+    def __init__(self, repo: str, *, token: str | None = None) -> None:
         self.repo = repo
         self.owner, self.name = repo.split("/", 1)
+        self._env = {**os.environ, "GH_TOKEN": token} if token else None
 
     def api(self, path: str, data: dict[str, Any] | None = None, *, method: str | None = None) -> Any:
         args = ["gh", "api", path, "--method", method or ("POST" if data is not None else "GET")]
@@ -359,6 +360,7 @@ class Gh:
             capture_output=True,
             timeout=60,
             check=False,
+            env=self._env,
         )
         if result.returncode:
             detail = (result.stderr or result.stdout).strip().splitlines()[:1]
@@ -373,7 +375,7 @@ class Gh:
 
     def download(self, path: str) -> bytes:
         """A binary `gh api` response, such as an artifact archive."""
-        result = subprocess.run(["gh", "api", path], capture_output=True, timeout=120, check=False)
+        result = subprocess.run(["gh", "api", path], capture_output=True, timeout=120, check=False, env=self._env)
         if result.returncode:
             detail = result.stderr.decode(errors="replace").strip().splitlines()[:1]
             raise BlockedError(f"GitHub {path} failed (exit {result.returncode}): {' '.join(detail)}")
@@ -382,7 +384,7 @@ class Gh:
     def set_draft(self, number: int, draft: bool) -> None:
         """Mark a PR draft or ready for review with the native `gh pr ready` command."""
         args = ["gh", "pr", "ready", str(number), "--repo", self.repo, *(["--undo"] if draft else [])]
-        result = subprocess.run(args, text=True, capture_output=True, timeout=60, check=False)
+        result = subprocess.run(args, text=True, capture_output=True, timeout=60, check=False, env=self._env)
         if result.returncode:
             state = "draft" if draft else "ready"
             raise BlockedError(f"Marking PR #{number} {state} failed (exit {result.returncode}); state is unconfirmed")
