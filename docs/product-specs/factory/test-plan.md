@@ -137,7 +137,7 @@ When the Lead runs `splice.py plan` or `proof`,
 Then the plan is unavailable, naming the suite and the command's last output line.
 
 ## Seeing the plan
-Status: implemented
+Status: approved
 
 ### PLAN-SHOW-1: The plan for a diff
 
@@ -159,15 +159,79 @@ Given a draft test plan with three area rules,
 When `splice.py plan --explain` runs without paths,
 Then the output has a sample for each rule, a docs file and an unmapped path, and a `full_run` entry listing every full suite.
 
-### PLAN-SHOW-3: Draft from existing workflows
+### PLAN-SHOW-3: Test suites, not control jobs
 
-WHEN `splice.py plan --propose` runs, the system SHALL draft a test plan from the repository's workflows, other than SPLICE's own calls, in which each job becomes a suite with stages `pr` and `full` when its workflow runs on pull requests and `full` otherwise, each workflow's pull request path filters become an area rule for its suites, and each job's last `run:` step is noted as a candidate local command.
+WHEN `splice.py plan --propose` runs, the system SHALL draft suites from the repository's test jobs, excluding control jobs (scope, gate, select, tag-preview, dashboard and digest) and SPLICE's own jobs, with stages `pr` and `full` when their workflow runs on pull requests and `full` otherwise, and each workflow's pull request path filters as an area rule for its suites.
 
 #### Scenario: adopting a repository
 
 Given a repository whose `test.yml` runs job `unit` on pull requests filtered to `src/`,
 When `splice.py plan --propose` runs,
 Then the draft has a suite `unit` with stages `pr` and `full` and an area rule for `src/` selecting it.
+
+#### Scenario: control jobs alongside tests
+
+Given a workflow with a test job `unit`, control jobs scope, gate, select, tag-preview, dashboard and digest, and calls to SPLICE's reusable workflows,
+When `splice.py plan --propose` runs,
+Then only the test job contributes a suite; none of the control or SPLICE jobs becomes a suite.
+
+#### Scenario: full-only tests
+
+Given a scheduled workflow with a test job `scale` that does not run on pull requests,
+When `splice.py plan --propose` runs,
+Then the draft's `scale` suite has only the `full` stage.
+
+### PLAN-SHOW-4: Preserve existing suite grouping
+
+WHEN workflow job `if:` conditions express existing suite grouping, `splice.py plan --propose` SHALL preserve those suite names and their job membership in the draft.
+
+#### Scenario: two jobs in one suite
+
+Given jobs `unit-a` and `unit-b` whose `if:` conditions both test `contains(needs.scope.outputs.suites, 'python-unit')`,
+When `splice.py plan --propose` runs,
+Then the draft has one suite `python-unit` containing both jobs, rather than separate suites named after the jobs.
+
+#### Scenario: one job serving multiple suites
+
+Given a job `tests` whose `if:` condition selects it for either suite `unit` or suite `integration`,
+When `splice.py plan --propose` runs,
+Then the draft preserves both suite names with `tests` in each suite's jobs.
+
+### PLAN-SHOW-5: Real candidate local commands
+
+WHEN `splice.py plan --propose` notes candidate local commands, it SHALL use actual test-running commands from the workflow steps, not telemetry or report commands.
+
+#### Scenario: reporting follows the tests
+
+Given a test job that runs `pytest tests/unit` followed by telemetry and report steps,
+When `splice.py plan --propose` runs,
+Then its candidate local command is `pytest tests/unit`, not a telemetry or report command.
+
+### PLAN-SHOW-6: Propose the repository's runner
+
+WHEN `splice.py plan --propose` runs, it SHALL propose `ci.runsOn` from the existing workflows' `runs-on` setting.
+
+#### Scenario: self-hosted runner labels
+
+Given test jobs whose workflows use `runs-on: [self-hosted, linux, x64]`,
+When `splice.py plan --propose` runs,
+Then the proposed `ci.runsOn` is `["self-hosted", "linux", "x64"]`.
+
+#### Scenario: hosted runner label
+
+Given test jobs whose workflows use `runs-on: ubuntu-latest`,
+When `splice.py plan --propose` runs,
+Then the proposed `ci.runsOn` is `ubuntu-latest`.
+
+### PLAN-SHOW-7: Explain code-based path selection
+
+WHERE path-based suite selection lives in repository code rather than workflow path filters, `splice.py plan --propose` SHALL note that the path selection lives in code rather than workflow path filters.
+
+#### Scenario: selector script instead of workflow path filters
+
+Given workflows without pull request path filters whose scope job calls repository code to select suites from changed paths,
+When `splice.py plan --propose` runs,
+Then the draft notes that path selection lives in code rather than workflow path filters.
 
 ## Verdicts and skipped jobs
 Status: implemented

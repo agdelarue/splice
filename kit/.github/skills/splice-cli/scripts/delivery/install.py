@@ -888,6 +888,12 @@ def pin_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
             f"{CONFIG} pins SPLICE {pin} without its release commit (spliceCommit): run splice.py upgrade {pin}",
         )
     default, branch = splice_common.default_pin(root, config)
+    if default and splice_common.version_key(pin) > splice_common.version_key(default):
+        return (
+            False,
+            f"this worktree pins SPLICE {pin} but {branch} pins {default}: the newer worktree is expected until "
+            "the upgrade merges",
+        )
     problem = splice_common.pin_skew(pin, splice_common.splice_version(), default=default, branch=branch)
     if problem:
         return False, problem

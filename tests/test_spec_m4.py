@@ -4,6 +4,7 @@ the learnings digest: the behavior the existing suites leave unasserted, and the
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -237,7 +238,21 @@ def test_the_dashboard_runs_daily_and_on_demand_and_cannot_open_pull_requests() 
 
 @pytest.mark.spec("DEP-DASH-2")
 def test_the_dashboard_holds_back_releases_younger_than_seven_days() -> None:
-    assert renovate()["minimumReleaseAge"] == "7 days"
+    seeded = renovate()
+    own = json.loads((ROOT / ".github/renovate.json").read_text())
+
+    def age(config: dict[str, object], package: str) -> str:
+        result = config["minimumReleaseAge"]
+        for rule in config["packageRules"]:
+            if package in rule["matchPackageNames"]:
+                result = rule.get("minimumReleaseAge", result)
+        return result
+
+    assert age(own, "agdelarue/splice") == "0 days"
+    for package in ("pytest", "actions/checkout", "agdelarue/other"):
+        assert age(own, package) == "7 days"
+    assert age(seeded, "{{SPLICE_REPOSITORY}}") == "7 days"
+    assert age(seeded, "pytest") == "7 days"
 
 
 @pytest.mark.spec("DEP-DASH-5")
@@ -667,6 +682,27 @@ def test_a_splice_upgrade_is_one_whole_release_contract() -> None:
         "`splice.py upgrade [target] --apply` in the Lead's worktree writes SPLICE's files, the pin, its commit "
         "and the workflow tags",
         "adapting the project layer to the breaking changes the release notes list.",
-        "`splice.py doctor` reports every check ok on the upgraded worktree",
+        "`splice.py doctor` reports every check ok on the upgraded worktree except",
+        "`release-tags` while immutable releases are off by decision",
+        "`version-pin` before the upgrade merges, when it reports the worktree's target release against "
+        "the default branch's pin",
         "The project's tests pass on the upgraded worktree",
+        "every local command of its test plan",
+        "No specified behavior changes",
     )
+
+
+@pytest.mark.spec("INSTALL-UPGRADE-1", "DEP-SPLICE-1", "DEP-SPLICE-2")
+def test_filling_only_the_upgrade_templates_brackets_yields_a_valid_contract() -> None:
+    text = (ROOT / UPGRADE).read_text().split("```markdown\n", 1)[1].split("```", 1)[0]
+    replacements = {
+        "target": "1.5.0",
+        "pinned": "1.4.0",
+        "Why now: the release notes' relevant changes.": "Adopt the published upgrade fixes.",
+        "link": "https://example.test/approval",
+        "credits": "400",
+    }
+    filled = re.sub(r"\[([^\]]+)\]", lambda match: replacements[match[1]], text)
+    parsed = contract.validate_contract(filled)
+    assert parsed.fields["kind"] == "afk-deliver"
+    assert len(parsed.gates) == 4
