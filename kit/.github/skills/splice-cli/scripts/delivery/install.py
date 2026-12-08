@@ -888,6 +888,12 @@ def pin_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
             f"{CONFIG} pins SPLICE {pin} without its release commit (spliceCommit): run splice.py upgrade {pin}",
         )
     default, branch = splice_common.default_pin(root, config)
+    if default and splice_common.version_key(pin) > splice_common.version_key(default):
+        return (
+            False,
+            f"this worktree pins SPLICE {pin} but {branch} pins {default}: the newer worktree is expected until "
+            "the upgrade merges",
+        )
     problem = splice_common.pin_skew(pin, splice_common.splice_version(), default=default, branch=branch)
     if problem:
         return False, problem
@@ -1093,6 +1099,8 @@ def doctor(target: Path) -> int:
         from delivery.github_setup import usage_field_status
 
         checks.append(("usage-fields", *usage_field_status(config)))
+        if has_project:
+            checks.append(("contract-intake", *contract_intake_status(root, config)))
         if splice_common.splice_source(root):
             from delivery.github_setup import SetupError, release_tag_status, repo_of
 
@@ -1105,6 +1113,20 @@ def doctor(target: Path) -> int:
     unfinished = [name for name, passed, _ in checks if not passed and name in FINALIZE_CHECKS]
     print(json.dumps({"finalize-setup": unfinished}))
     return 0 if all(passed for _, passed, _ in checks) else 1
+
+
+def contract_intake_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
+    from delivery.github import GhClient, Settings, UnavailableError
+    from delivery.lifecycle import unboarded_contracts
+
+    try:
+        client = GhClient(Settings.from_config(config, splice_common.repository(root)))
+        missing = unboarded_contracts(client)
+    except (UnavailableError, splice_common.BlockedError) as error:
+        return False, f"unreadable: {error}"
+    if missing:
+        return False, "; ".join(f"#{item['number']}: run {item['command']}" for item in missing)
+    return True, "every open contract has a delivery Project item"
 
 
 def install_main(argv: list[str] | None = None) -> int:

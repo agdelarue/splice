@@ -5,6 +5,12 @@ Run every command from the primary checkout as `python3 .github/skills/splice-cl
 Each prints one JSON result: exit 0 success, 2 refusal (read `refusal.code`), 3 partial or unavailable (retry the
 same command).
 
+Before step 1, file every new contract with `splice.py assistant file --title TITLE --body FILE` (no `--issue`).
+The title is explicit and required; the engine creates the issue in Not ready. For a contract filed outside SPLICE,
+or a filing result that identifies a created issue but failed to board it, run `splice.py assistant intake --issue N`.
+Do not retry `file` after creation or write a lane manually. `status` and `doctor` list open contracts missing from
+the board; select one before intaking it, leaving unplanned backlog unchanged.
+
 | Step | Action | Writes |
 |---|---|---|
 | 1 | `validate` (optionally `--body FILE` for a candidate body) | Nothing: prints the result and the exact revision |

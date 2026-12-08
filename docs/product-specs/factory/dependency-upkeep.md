@@ -51,13 +51,19 @@ Then no branch or pull request is created, because its job token can read conten
 
 ### DEP-DASH-2: Young releases held back
 
-The Dependency Dashboard SHALL hold back releases younger than 7 days, so that registries can withdraw compromised ones before an upgrade adopts them.
+The Dependency Dashboard SHALL hold back releases younger than 7 days, except SPLICE's own releases in SPLICE's own repository, so that registries can withdraw compromised dependencies before an upgrade adopts them.
 
 #### Scenario: release published yesterday
 
 Given a dependency release published one day ago,
 When the dashboard workflow runs,
 Then that release is not offered as an update yet.
+
+#### Scenario: SPLICE adopts its own published release
+
+Given SPLICE's own repository and a SPLICE release published one day ago,
+When the dashboard workflow runs,
+Then that SPLICE release is offered immediately, while every other dependency there and every dependency in other repositories keeps the 7-day release age.
 
 ### DEP-DASH-3: The dashboard is a notification
 
@@ -200,10 +206,16 @@ Then the SPLICE-owned files, `spliceVersion`, `spliceCommit` and every SPLICE wo
 
 ### DEP-SPLICE-2: Upgrade proof
 
-The system SHALL instruct the Factory Assistant to give a SPLICE upgrade contract the criteria that doctor and the project's tests pass before merge.
+The system SHALL instruct the Factory Assistant to give a SPLICE upgrade contract the criteria that doctor and every local command of the project's test plan pass before merge, except doctor's `release-tags` while immutable releases are off by decision and `version-pin` before the upgrade merges.
 
 #### Scenario: doctor fails after the upgrade
 
 Given an upgrade whose new release adds a doctor check the repository fails,
 When the Lead runs doctor,
 Then the contract's criteria require doctor to pass before merge, so the Lead fixes the project layer until it does.
+
+#### Scenario: expected pre-merge doctor failures
+
+Given an upgraded worktree whose target release differs from the default branch's pin and a decision keeping immutable releases off,
+When the Lead proves the upgrade before merge,
+Then the criteria exclude only `version-pin` and `release-tags`, requiring every other doctor check and every local test-plan command to pass.

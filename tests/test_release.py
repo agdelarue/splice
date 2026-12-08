@@ -161,7 +161,7 @@ def newer_kit(kit: Path) -> None:
     (kit / ".github/skills/splice-next/SKILL.md").write_text("---\nname: splice-next\n---\n")
 
 
-@pytest.mark.spec("INSTALL-UPGRADE-2", "INSTALL-FILES-3", "INSTALL-FILES-4", "PIN-INSTALL-3")
+@pytest.mark.spec("INSTALL-UPGRADE-2", "INSTALL-FILES-3", "INSTALL-FILES-4", "PIN-INSTALL-3", "PIN-DOCTOR-2")
 def test_upgrade_runs_the_target_releases_install_moving_files_pin_commit_and_tags_together(
     repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -177,6 +177,8 @@ def test_upgrade_runs_the_target_releases_install_moving_files_pin_commit_and_ta
     assert not (repo / ".github/skills/splice-delivery-lead/references/runtime.md").exists()
     config = json.loads((repo / CONFIG).read_text())
     assert (config["spliceVersion"], config["spliceCommit"]) == ("99.0.0", sha)
+    ok, detail = install.pin_status(repo, config)
+    assert not ok and "expected until the upgrade merges" in detail
     workflows = "".join(path.read_text() for path in (repo / ".github/workflows").glob("*.yml"))
     assert f"{SPLICE}/.github/workflows/splice-scope.yml@v99.0.0" in workflows and f"@v{VERSION}" not in workflows
 
