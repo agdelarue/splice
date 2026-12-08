@@ -221,7 +221,7 @@ When it submits `answer` or `resume`,
 Then it refuses with `invalid-report`, preserving Needs input, ownership, the unresolved pause and reporting flag without writing an answer.
 
 ## Filing review-card output
-Status: approved
+Status: implemented
 
 The filing command owns the generated card; the Assistant presents its summary as plain chat text under
 [Contracts and kinds](../../product-specs/factory/contracts.md#contract-proposal-review), not as a separate review UI.

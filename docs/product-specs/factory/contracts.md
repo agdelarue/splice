@@ -281,7 +281,7 @@ When the Lead records proof,
 Then proof refuses with `fix-requirements-missing`.
 
 ## Contract proposal review
-Status: approved
+Status: implemented
 
 Review concerns a durable issue, not a detached chat draft. The Assistant's presentation rules are in
 [Factory Assistant](factory-assistant.md#contracts-and-approval); filing is defined in

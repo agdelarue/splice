@@ -2951,6 +2951,59 @@ def validate(ctx: Context, body: str | None) -> dict[str, Any]:
         allowed=derived["allowed_commands"],
         validated=contract.revision,
         validation=validation,
+        **(
+            {"review_card": _review_card(observed.issue, contract, validation["profile"])}
+            if contract.form == "contract"
+            and observed.issue.has_item
+            and observed.issue.lane == NOT_READY
+            and observed.issue.state == "open"
+            and contract.revision == observed.revision
+            else {}
+        ),
+    )
+
+
+def _review_card(issue: Issue, contract: WorkContract, profile: dict[str, Any]) -> str:
+    """Render only validated, filed revisions; keep all criteria and their judges."""
+    parts = re.split(
+        r"(?im)^\s*(?:[-*]\s*)?(?:\*\*|#{4,6}\s*)?(Decided|In scope|Out of scope)\b"
+        r"(?:\*\*)?:?(?:\*\*)?[ \t]*",
+        contract.fields["boundaries"],
+    )
+    boundaries = {name.casefold(): text for name, text in zip(parts[1::2], parts[2::2], strict=True)}
+    budget = contract.fields["tier_budget"]
+    if profile["model"]:
+        budget += f" · model: {profile['model']}"
+    budget += " · basis: contract's declared credit allocation"
+    if span := profile["budget_range"]:
+        budget += f"; tier guidance {span['minimum']}-{span['maximum']} credits"
+    identity = f"[#{issue.number}]({issue.url}) {issue.title}"
+    if issue.milestone:
+        identity += f" · milestone {issue.milestone}"
+    rows = (
+        ("Issue", identity),
+        ("Goal", contract.fields["goal"]),
+        ("Kind", contract.fields["kind"]),
+        *((name, boundaries[name.casefold()]) for name in ("Decided", "In scope", "Out of scope")),
+        (
+            "Acceptance criteria",
+            "\n".join(f"{gate.criterion}: {gate.inputs} ({gate.evaluator})" for gate in contract.gates),
+        ),
+        ("References", contract.fields["references"]),
+        ("Tier and Budget", budget),
+    )
+
+    def cell(text: str) -> str:
+        return "<br>".join(line.strip().replace("|", "&#124;") for line in text.strip().splitlines() if line.strip())
+
+    return "\n".join(
+        (
+            f"**Contract review: [#{issue.number}]({issue.url})**",
+            "",
+            "| Row | Contract |",
+            "|---|---|",
+            *(f"| {name} | {cell(text)} |" for name, text in rows),
+        )
     )
 
 
@@ -3015,12 +3068,24 @@ def file_contract(ctx: Context, title: str, body: str) -> dict[str, Any]:
     assistant_checkout(ctx)
     if not title.strip():
         raise RefusalError("invalid-contract", "file requires a nonempty explicit --title")
-    _checked_contract(ctx, body)
+    contract, validation, _kind = _checked_contract(ctx, body)
     ctx.settings.lane_field()
     ctx.issue = ctx.gh.create_issue(title, body)
     try:
         run_steps(_intake_steps(ctx))
-        return finish(ctx, "file", None, True, evidence=[ctx.gh.issue(ctx.issue).url])
+        completed = finish(ctx, "file", None, True)
+        issue = ctx.gh.issue(ctx.issue)
+        if (
+            issue.body != body
+            or issue.title != title
+            or issue.state != "open"
+            or not issue.has_item
+            or issue.lane != NOT_READY
+        ):
+            raise UnavailableError("created issue's exact body, title or Not ready lane could not be verified")
+        completed["evidence"] = [issue.url]
+        completed["review_card"] = _review_card(issue, contract, validation["profile"])
+        return completed
     except (PartialWriteError, UnavailableError) as error:
         recovery = f"assistant intake --issue {ctx.issue}"
         raise PartialWriteError(
