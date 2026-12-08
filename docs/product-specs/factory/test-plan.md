@@ -137,7 +137,7 @@ When the Lead runs `splice.py plan` or `proof`,
 Then the plan is unavailable, naming the suite and the command's last output line.
 
 ## Seeing the plan
-Status: approved
+Status: implemented
 
 ### PLAN-SHOW-1: The plan for a diff
 
