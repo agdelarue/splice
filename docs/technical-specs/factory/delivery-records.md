@@ -13,7 +13,7 @@ an issue comment written through the human's `gh`. Together with the issue's Pro
 statuses below and the PR's CI runs, the records are everything `status` and the commands read.
 
 ## Record format
-Status: approved
+Status: implemented
 
 A record comment is exactly:
 
@@ -200,7 +200,7 @@ When the issue is read,
 Then the record is malformed.
 
 ## Human intervention ordering
-Status: approved
+Status: implemented
 
 ### REC-INPUT-1: Notification evidence precedes the form
 
@@ -378,7 +378,7 @@ When the next queue step releases the same PR at the same head,
 Then no second release record is written.
 
 ## State derivation
-Status: approved
+Status: implemented
 
 `status` joins the issue's lane, open or closed state, records, the associated open default-branch PR (one closing
 the issue), its draft bit and queue label, the commit statuses of its head and its CI runs. The lane is the declared

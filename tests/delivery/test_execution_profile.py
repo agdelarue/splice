@@ -332,7 +332,7 @@ def test_an_amended_budget_resumes_the_lead_past_its_old_budget(profiled: World)
     assert lead.run("proof", RESULTS)["ok"]
 
 
-@pytest.mark.spec("BUDGET-PAUSE-5", "BUDGET-PAUSE-6", "BUDGET-PAUSE-7", "REC-INPUT-4", "CLI-INPUT-3")
+@pytest.mark.spec("BUDGET-SPEND-5", "BUDGET-PAUSE-5", "BUDGET-PAUSE-6", "BUDGET-PAUSE-7", "REC-INPUT-4", "CLI-INPUT-3")
 def test_a_delegated_budget_extension_is_recorded_while_running_until_the_new_limit(profiled: World) -> None:
     """An extension within an existing scoped delegation is an answer Running to Running: no pause, no human form,
     the same revision; it is the effective Budget, and the refusal re-arms when spend reaches it."""

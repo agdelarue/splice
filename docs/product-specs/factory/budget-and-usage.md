@@ -14,7 +14,7 @@ each delivery used so costs can be compared. Execution profiles add one thing: t
 runs on.
 
 ## Spend tracking
-Status: approved
+Status: implemented
 
 ### BUDGET-SPEND-1: Tracked with or without execution profiles
 
@@ -102,7 +102,7 @@ When the issue's earlier spend is counted,
 Then it is 420 AI credits, not 720.
 
 ## Budget pauses and extensions
-Status: approved
+Status: implemented
 
 ### BUDGET-PAUSE-1: The budget pause report
 

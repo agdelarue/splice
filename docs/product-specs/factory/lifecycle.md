@@ -394,7 +394,7 @@ When the Lead runs `queue`,
 Then the command succeeds without a refusal.
 
 ## Pause, report and resume
-Status: approved
+Status: implemented
 
 Needs input is a rare, direct-human wait, paired with the waiting Lead chat's native input-needed badge. Agent
 clarifications remain Running; they are neither pauses nor human questions. The applicable cases and question
