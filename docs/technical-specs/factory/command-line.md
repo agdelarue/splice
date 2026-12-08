@@ -370,7 +370,7 @@ A lifecycle refusal carries one of these codes:
 | `wrong-context` | Wrong checkout, worktree, branch binding or start token; `start` outside a fresh linked worktree |
 | `version-skew` | The checkout's SPLICE is older than the default branch's pin: pull it and start a new chat |
 | `untrusted-author` | `gh` is authenticated as a login outside `delivery.trustedAuthors`, so the command writes no record |
-| `model-mismatch` | With execution profiles: the session model or effort differs from the Tier's, is unreadable, or the Tier has no model |
+| `model-mismatch` | With execution profiles: the session model differs from the Tier's, is unreadable, or the Tier has no model; reasoning effort never refuses |
 | `owner-conflict` | Another owner, reservation, binding or approval exists |
 | `state-unavailable` | A read or write failed or is ambiguous; nothing is assumed |
 | `revision-mismatch` | The exact contract digest differs from the acknowledged or named revision |

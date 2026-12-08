@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The delivery records SPLICE writes as issue comments, the commit statuses it sets, and how state derives from them."
-implements: ["LIFE-LANE-1", "LIFE-LANE-3", "LIFE-DISPATCH-1", "LIFE-PROOF-1", "LIFE-PROOF-2", "LIFE-PAUSE-1", "LIFE-PAUSE-3", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-CLOSE-2", "LIFE-STATUS-2", "LEAD-EDGE-8", "ASSIST-SUPERVISE-6", "CI-LANE-2", "BUDGET-PAUSE-6", "BUDGET-PAUSE-7", "BUDGET-USAGE-9"]
+implements: ["LIFE-LANE-1", "LIFE-LANE-3", "LIFE-DISPATCH-1", "LIFE-PROOF-1", "LIFE-PROOF-2", "LIFE-PAUSE-1", "LIFE-PAUSE-3", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-CLOSE-2", "LIFE-STATUS-2", "LEAD-EDGE-8", "ASSIST-SUPERVISE-6", "CI-LANE-2", "BUDGET-PAUSE-6", "BUDGET-PAUSE-7", "BUDGET-USAGE-9", "BUDGET-USAGE-11", "CONTRACT-TIER-8"]
 depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/budget-and-usage.md", "docs/technical-specs/factory/configuration.md", "docs/technical-specs/factory/command-line.md"]
 ---
 
@@ -56,7 +56,7 @@ Its JSON object is compact with sorted keys. Every record carries exactly these 
 | `report` | `report: {event, flag, assistant, content, notification?: {source, lead_chat, question}}`, `usage_recorded?`; `notification` is required for a pause report and attests a sent message, not a future form |
 | `ack` | `ack: {event, source}` |
 | `learnings` | `learnings: {event, entries}` |
-| `usage` | `usage: {event, schema, issue, contract, tier, budget_credits, model, effort, models_used, credits_used, model_calls, tokens, active_min, elapsed_min, rework_cycles, budget_pauses, coverage}` |
+| `usage` | `usage: {event, schema, issue, contract, tier, budget_credits, model, models_used, credits_used, model_calls, tokens, active_min, elapsed_min, rework_cycles, budget_pauses, coverage}` |
 
 ### REC-FORMAT-1: Exact record comment
 
@@ -198,6 +198,39 @@ WHEN a `learnings`, `usage`, `report` or `ack` record is checked, the system SHA
 Given a trusted `usage` record whose `actor` is `assistant`,
 When the issue is read,
 Then the record is malformed.
+
+## Tier compatibility
+Status: approved
+
+### REC-TIER-1: Legacy record tier aliases
+
+WHEN reading an existing delivery record with a tier, the system SHALL resolve low, medium and high to routine, standard and critical respectively without rewriting the stored comment.
+
+#### Scenario: historical usage
+
+Given trusted usage records whose tiers are low, medium and high,
+When status or usage export reads those records,
+Then it interprets them as routine, standard and critical respectively while leaving the source comments unchanged.
+
+### REC-TIER-2: Stored effort ignored
+
+WHEN reading an existing delivery record containing effort, the system SHALL ignore that stored effort without rejecting the record or using the value in lifecycle decisions or usage output.
+
+#### Scenario: historical effort does not invalidate usage
+
+Given a trusted usage record with a stored effort field,
+When the system reads the record,
+Then it accepts the otherwise valid record and its other usage values without exposing or checking effort.
+
+### REC-TIER-3: New records use canonical tiers
+
+WHEN writing a delivery record with a tier, the system SHALL write its canonical name rather than a legacy alias.
+
+#### Scenario: closing a legacy contract
+
+Given an accepted delivery whose unchanged issue body declares `medium, 600`,
+When its Lead closes,
+Then the new usage record names tier standard without effort, preserving the acknowledged contract revision and effective Budget.
 
 ## Human intervention ordering
 Status: implemented

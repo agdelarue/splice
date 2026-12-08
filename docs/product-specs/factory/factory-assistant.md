@@ -241,17 +241,17 @@ When the Assistant considers closing the parent,
 Then the instructions tell it that the cancelled sub-issue proves nothing and to ask the human whether to file a replacement or close the parent as not planned.
 
 ## Dispatch
-Status: implemented
+Status: approved
 
 ### ASSIST-DISPATCH-1: One visible Lead chat
 
-The system SHALL instruct the Factory Assistant, dispatching an issue, to create one visible native Lead chat in its own worktree with the dispatch prompt naming the issue, contract revision, start token and originating Assistant link, on the model and effort dispatch printed when execution profiles are configured, and record that chat with `dispatch --lead`.
+The system SHALL instruct the Factory Assistant, dispatching an issue, to create one visible native Lead chat in its own worktree with the dispatch prompt naming the issue, contract revision, start token and originating Assistant link, on the model dispatch printed when execution profiles are configured, and record that chat with `dispatch --lead`.
 
-#### Scenario: dispatching a high-tier contract
+#### Scenario: dispatching a critical-tier contract
 
-Given a repository with execution profiles and a `high` contract,
+Given a repository with execution profiles and a `critical` contract,
 When the human says go,
-Then the instructions tell it to create the Lead chat on the `high` tier's model that dispatch printed and record its link.
+Then the instructions tell it to create the Lead chat on the `critical` tier's model that dispatch printed and record its link, without setting reasoning effort.
 
 ## Supervising Leads
 Status: implemented
