@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "How a repository runs one SPLICE, the release its default branch pins: the SPLICE files in each checkout, the version check, install and upgrade, CI identity, doctor's pin checks, the per-clone hook and SPLICE installed in itself."
-implements: ["INSTALL-INIT-1", "INSTALL-INIT-2", "INSTALL-INIT-3", "INSTALL-INIT-4", "INSTALL-INIT-5", "INSTALL-FILES-1", "INSTALL-FILES-2", "INSTALL-FILES-3", "INSTALL-FILES-4", "INSTALL-FILES-5", "INSTALL-FILES-6", "INSTALL-FILES-7", "INSTALL-SETUP-1", "INSTALL-DOCTOR-3", "INSTALL-DOCTOR-4", "INSTALL-DOCTOR-6", "INSTALL-DOCTOR-12", "INSTALL-DOCTOR-17", "INSTALL-DOCTOR-18", "INSTALL-HOOK-1", "INSTALL-HOOK-2", "INSTALL-HOOK-3", "INSTALL-TEAM-1", "INSTALL-TEAM-3", "INSTALL-UPGRADE-2", "INSTALL-UPGRADE-3", "INSTALL-REMOVE-1", "INSTALL-PLATFORM-1", "LIFE-CLEAN-1"]
+implements: ["INSTALL-INIT-1", "INSTALL-INIT-2", "INSTALL-INIT-3", "INSTALL-INIT-4", "INSTALL-INIT-5", "INSTALL-FILES-1", "INSTALL-FILES-2", "INSTALL-FILES-3", "INSTALL-FILES-4", "INSTALL-FILES-5", "INSTALL-FILES-6", "INSTALL-FILES-7", "INSTALL-SETUP-1", "INSTALL-DOCTOR-3", "INSTALL-DOCTOR-4", "INSTALL-DOCTOR-6", "INSTALL-DOCTOR-12", "INSTALL-DOCTOR-17", "INSTALL-DOCTOR-18", "INSTALL-HOOK-1", "INSTALL-HOOK-2", "INSTALL-HOOK-3", "INSTALL-HOOK-5", "INSTALL-TEAM-1", "INSTALL-TEAM-3", "INSTALL-UPGRADE-2", "INSTALL-UPGRADE-3", "INSTALL-REMOVE-1", "INSTALL-PLATFORM-1", "LIFE-CLEAN-1"]
 depends_on: ["docs/product-specs/factory/installation.md", "docs/technical-specs/factory/configuration.md"]
 ---
 
@@ -191,7 +191,7 @@ WHEN `doctor` runs, its `version-pin` check SHALL fail when `spliceVersion` is n
 
 Given an upgrade Lead's worktree holding SPLICE 1.5.0 while `origin/main` pins 1.4.0,
 When the default branch's SPLICE runs `doctor` there,
-Then `version-pin` reports the worktree's pin against main's and passes only once the upgrade merged.
+Then `version-pin` fails with the worktree's target release against main's pin, explaining that the newer worktree is expected until the upgrade merges without telling the caller to run `splice.py`, and passes only once the upgrade merged.
 
 ### PIN-DOCTOR-3: SPLICE files byte for byte
 
@@ -208,7 +208,7 @@ Status: implemented
 
 ### PIN-HOOK-1: Hook written by doctor
 
-WHEN `doctor` runs, it SHALL write the clone's `post-checkout` hook in Git's hooks path, marked `splice-clean-hook`, resolving at run time the primary checkout (the parent of the Git common directory) and its `.github/skills/splice-cli/scripts/splice.py`, rewriting a SPLICE hook of other content and never committing it.
+WHEN `doctor` runs without an unresolved choice about an existing worktree-sweeping hook, it SHALL write the clone's `post-checkout` hook in Git's hooks path, marked `splice-clean-hook`, resolving at run time the primary checkout (the parent of the Git common directory) and its `.github/skills/splice-cli/scripts/splice.py`, rewriting a SPLICE hook of other content and never committing it.
 
 #### Scenario: hook with an embedded path
 
@@ -216,13 +216,13 @@ Given a SPLICE hook naming a plugin path,
 When `splice.py doctor` runs,
 Then the `git-hook` check reports the hook refreshed to resolve the primary checkout's `splice.py`.
 
-### PIN-HOOK-2: Existing hook chained
+### PIN-HOOK-2: Existing hook without a worktree sweep chained
 
-WHEN `doctor` finds a `post-checkout` hook it did not write, it SHALL move it to `post-checkout.legacy`, which the SPLICE hook runs first and whose exit status it returns; when `post-checkout.legacy` already exists, the `git-hook` check fails instead and both hooks stay as they are.
+WHEN `doctor` finds a `post-checkout` hook it did not write that does not sweep worktrees, it SHALL move it to `post-checkout.legacy`, which the SPLICE hook runs first and whose exit status it returns; when `post-checkout.legacy` already exists, the `git-hook` check fails instead and both hooks stay as they are.
 
 #### Scenario: project hook kept
 
-Given a project `post-checkout` hook and no `post-checkout.legacy`,
+Given a project `post-checkout` hook without a worktree sweep and no `post-checkout.legacy`,
 When `splice.py doctor` runs,
 Then the project hook becomes `post-checkout.legacy` and still runs on every checkout.
 
@@ -235,6 +235,22 @@ WHEN Git creates a linked worktree and the primary checkout holds `splice.py`, t
 Given a clone with the SPLICE hook,
 When the Factory Assistant creates a Lead worktree,
 Then `git worktree add` returns at once and a sweep appends to `.git/splice-clean.log`.
+
+### PIN-HOOK-4: Competing cleanup hook files await consent
+
+WHILE the human has not chosen replacement or explicit chaining for a foreign worktree-sweeping `post-checkout` hook, doctor and setup SHALL preserve the hook files in Git's hooks path.
+
+#### Scenario: sweeping hook without a legacy file
+
+Given a foreign worktree-sweeping `post-checkout` hook and no `post-checkout.legacy`,
+When doctor or setup inspects the hooks,
+Then `post-checkout` is unchanged and no `post-checkout.legacy` is created.
+
+#### Scenario: sweeping hook with a legacy file
+
+Given a foreign worktree-sweeping `post-checkout` hook and an existing `post-checkout.legacy`,
+When doctor or setup inspects the hooks without a human choice,
+Then both files remain unchanged.
 
 ## Repository contents
 Status: implemented

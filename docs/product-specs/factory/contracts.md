@@ -280,15 +280,68 @@ Given an `afk-fix` naming `no-behavior-change` whose diff edits a spec-marked te
 When the Lead records proof,
 Then proof refuses with `fix-requirements-missing`.
 
+## Contract proposal review
+Status: approved
+
+Review concerns a durable issue, not a detached chat draft. The Assistant's presentation rules are in
+[Factory Assistant](factory-assistant.md#contracts-and-approval); filing is defined in
+[Delivery lifecycle](lifecycle.md#filing-contracts). Review does not change who may approve each Kind.
+
+### CONTRACT-REVIEW-1: Every proposal has an issue-linked card
+
+WHEN a contract of any Kind is presented for review, the system SHALL identify its already-filed Not ready issue by number and link on a one-screen summary card.
+
+#### Scenario: successful proposal
+
+Given a valid contract of any of the five Kinds has been filed in Not ready,
+When its review card is presented,
+Then the card names and links that issue, rather than an unfiled draft.
+
+### CONTRACT-REVIEW-2: Human replies retain their source
+
+WHEN the human approves, requests changes, holds, rejects or gives dispatch go for a proposal in chat, the Factory Assistant's instructions SHALL require recording that reply and its native chat source on the same issue through the applicable lifecycle checkpoint or issue decision comment.
+
+#### Scenario: sourced approval and go
+
+Given a filed proposal the human approves in a chat reply and separately says to dispatch,
+When the Assistant records those decisions,
+Then the issue records each reply with its chat source, approval names the exact validated revision and dispatch still requires explicit go for that issue in the current conversation.
+
+#### Scenario: approval without go
+
+Given a human chat reply approving a proposal without authorizing dispatch,
+When the Assistant records the approval under the applicable authority,
+Then the source is retained on that issue and no dispatch is authorized by approval alone.
+
+### CONTRACT-REVIEW-3: Hold keeps the proposal
+
+WHEN the human holds a newly filed proposal, the Factory Assistant's instructions SHALL require retaining that same issue in Not ready without approving or dispatching it.
+
+#### Scenario: held proposal
+
+Given a proposal in Not ready,
+When the human replies "hold this for later",
+Then the hold and its chat source are recorded on that issue, which remains in Not ready without approval or dispatch.
+
+### CONTRACT-REVIEW-4: Rejection is not delivery
+
+WHEN the human rejects a proposal, the Factory Assistant's instructions SHALL require closing that same issue as not planned with the rejection reason and removing its delivery Project item.
+
+#### Scenario: rejected proposal
+
+Given a filed proposal the human rejects with a reason,
+When the Assistant records the rejection and its chat source,
+Then the issue is closed as not planned with that reason, its Project item is removed and it is Closed, not delivered rather than Completed.
+
 ## Approval and amendment
-Status: implemented
+Status: approved
 
 `approve` re-runs every validation check and records who approved the exact revision and on what source. The
 human never writes a contract; the Assistant writes every one.
 
 | Kind | Approved by |
 |---|---|
-| `afk-research`, `hitl-decide` | The human, on the contract review card (`--authority human`) |
+| `afk-research`, `hitl-decide` | The human, by a chat reply to the issue-linked contract review card (`--authority human`) |
 | `afk-spec`, `afk-deliver`, `afk-fix` | The Assistant itself, citing the acceptance it traces to (`--authority assistant`) |
 | Any Kind, under a scoped delegation | The Assistant (`--authority delegated-assistant --delegation LINK`) |
 | The full-run failure contract | Its reporter (`--authority full-failure-reporter`) |
@@ -305,13 +358,13 @@ Then `approve` refuses with `revision-mismatch`, naming the current revision.
 
 ### CONTRACT-APPROVE-2: The human approves research and decisions
 
-WHEN the Assistant drafts an `afk-research` or `hitl-decide` contract, the Factory Assistant skill SHALL instruct it to show the human a one-screen contract review card in chat, with one row each for Issue, Goal, Kind, Decided, In scope, Out of scope, Acceptance criteria, References and Tier and Budget, and to approve only on the human's go with `--authority human`.
+WHEN the Assistant would approve an `afk-research` or `hitl-decide` contract, the Factory Assistant skill SHALL require a human chat reply approving the exact validated revision shown on its issue-linked review card as the source for `--authority human`.
 
 #### Scenario: decide contract drafted
 
-Given a drafted `hitl-decide` contract,
+Given a filed `hitl-decide` contract whose CLI-generated review card has been shown in plain chat,
 When the Assistant would approve it,
-Then it has shown the review card in chat and records the human's go message as the approval source.
+Then it records the human's approving chat reply as the approval source without a review form, and approval alone grants no dispatch go.
 
 ### CONTRACT-APPROVE-3: Self-approval only for traced Kinds
 
@@ -363,9 +416,12 @@ Then `approve` refuses with `kind-change`.
 
 WHEN the Assistant amends a contract, the system SHALL accept the amendment only in Not ready or Needs input, with the current revision, a validated new body and its approval source, replace the body with exactly that digest, and record which criteria the change affects.
 
+For a started Lead's contract or Budget change, the approval source is the human's quoted answer recorded from
+that Lead's own native form while in Needs input; a cited clarification is not an amendment or approval.
+
 #### Scenario: steering a paused delivery
 
-Given a Lead paused in Needs input and a validated new body approved by the human,
+Given a Lead paused in Needs input with its quoted human answer and Lead chat source recorded and a validated new body reflecting that answer,
 When the Assistant runs `amend --body FILE --contract OLD --approval LINK`,
 Then the issue body becomes the new revision and the amendment record lists the affected criteria the Lead must prove again.
 
@@ -374,6 +430,12 @@ Then the issue body becomes the new revision and the amendment record lists the 
 Given a contract whose Lead is Running,
 When the Assistant runs `amend`,
 Then the command refuses, and the Lead must pause first.
+
+#### Scenario: clarification used as expansion approval
+
+Given a cited agent clarification but no recorded human answer authorizing boundary expansion,
+When the Assistant tries to amend a started contract using that clarification,
+Then amendment refuses with `approval-missing` and preserves the existing body and Lead ownership.
 
 ### CONTRACT-APPROVE-8: Unapproved edits stop the lifecycle
 
@@ -480,46 +542,46 @@ When the Assistant writes the contracts,
 Then it files a `hitl-decide` contract first and the `afk-spec` contract only after the decision record is accepted.
 
 ## Spec defects
-Status: implemented
+Status: approved
 
 A spec found wrong, missing or contradictory during delivery is fixed through the contract, never on the Lead's
 own authority.
 
-### CONTRACT-DEFECT-1: A spec defect pauses the Lead
+### CONTRACT-DEFECT-1: A spec defect needs authority, not a unilateral edit
 
-IF a Lead finds the spec governing its work wrong, missing or contradictory, THEN the Delivery Lead's instructions SHALL require it to pause toward the Assistant instead of editing the spec on its own authority.
+IF a Lead finds the spec governing its work wrong, missing or contradictory, THEN the Delivery Lead's instructions SHALL require it to seek a cited clarification while Running, using the direct-human Needs input sequence if a correction needs changed intent or expanded boundaries rather than editing on its own authority.
 
 #### Scenario: spec gap found in a fix
 
 Given an `afk-fix` investigation that finds no requirement covering the broken behavior,
 When the Lead classifies it,
-Then the Lead pauses toward the Assistant with the defect and leaves the spec unchanged.
+Then the Lead asks the Assistant for existing authority and leaves the spec unchanged, pausing for the human if adding the missing requirement needs a contract expansion.
 
 ### CONTRACT-DEFECT-2: The fix rides in the same pull request
 
-WHEN a Lead pauses on a spec defect, the Factory Assistant's instructions SHALL require it to amend the contract to cover the spec fix, approved like any amendment, so that the Lead fixes the spec in the same pull request, filing a `hitl-decide` contract the work waits on only when the fix needs an undecided product decision.
+WHEN correcting a spec defect requires expanding the delivery contract, the Factory Assistant's instructions SHALL require it to amend from the human answer recorded in the paused Lead's chat so the authorized spec fix rides in that pull request, with a `hitl-decide` prerequisite only for an undecided product decision.
 
 #### Scenario: contradictory requirement
 
-Given an `afk-deliver` Lead paused because two approved requirements contradict each other and the human's request settles which holds,
+Given an `afk-deliver` Lead whose clarification establishes the desired correction but whose contract excludes spec edits,
 When the Assistant handles the pause,
-Then it amends the contract to include the spec correction, and the Lead resumes and fixes the spec in its pull request.
+Then it amends only after the Lead's native form obtains and records human approval of that expansion, and the same Lead resumes and fixes the spec in its pull request.
 
 ## Boundaries
-Status: implemented
+Status: approved
 
 Boundaries carry every limit: Decided (the human's decisions with their sources), In scope and Out of scope. There
 is no separate escalation section.
 
 ### CONTRACT-BOUND-1: Outside the boundaries is a pause
 
-IF the Lead's work needs anything outside the contract's Boundaries, or the goal cannot be reached within them, THEN the delivery instructions SHALL require the Lead to pause toward the Assistant for a decision instead of crossing them.
+IF the Lead's work needs anything outside the contract's Boundaries, or the goal cannot be reached within them after trials, THEN the delivery instructions SHALL require the Lead's direct-human Needs input sequence instead of crossing those boundaries.
 
 #### Scenario: fix crossing a boundary
 
 Given an `afk-fix` whose only fix would change a service the Boundaries list as out of scope,
 When the Lead finds it,
-Then it pauses toward the Assistant with the options and its recommendation.
+Then it pauses for boundary expansion, notifies the Assistant, and opens its own native form with the options and recommendation without crossing the boundary.
 
 ### CONTRACT-BOUND-2: Decided is not reopened
 

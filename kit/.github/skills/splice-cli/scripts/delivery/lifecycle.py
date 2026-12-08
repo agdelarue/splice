@@ -988,6 +988,15 @@ def derive(observed: Observed, role: str) -> dict[str, Any]:
     """`status`: declared lane, consistency of observed side effects, phase and the role's allowed commands."""
     issue, pr = observed.issue, observed.pr
     lane = issue.lane
+    can_intake = (
+        role == "assistant"
+        and issue.state == "open"
+        and lane is None
+        and observed.contract is not None
+        and not observed.records
+        and not observed.malformed
+        and not observed.pulls
+    )
     undelivered = issue.state == "closed" and issue.reason in UNDELIVERED_REASONS
     if undelivered and not issue.has_item:
         return {
@@ -1003,7 +1012,8 @@ def derive(observed: Observed, role: str) -> dict[str, Any]:
         closure = str(issue.reason).replace("_", " ")
         problems.append(f"undelivered-card: closed as {closure} but on the board; remove it from the Project")
     elif lane not in LANES:
-        problems.append(f"lane-unavailable: {lane!r}")
+        fix = f"; run assistant intake --issue {issue.number}" if can_intake else ""
+        problems.append(f"lane-unavailable: {lane!r}{fix}")
     if len(observed.pulls) > 1:
         problems.append("ambiguous-pr: several open default-branch PRs close this issue")
     if observed.owner_conflict:
@@ -1051,6 +1061,8 @@ def derive(observed: Observed, role: str) -> dict[str, Any]:
         allowed = list(ROLE_COMMANDS[role][lane])
     else:
         allowed = ["status"] + ([pending[0]] if pending and COMMAND_ROLE.get(pending[0]) == role else [])
+    if can_intake:
+        allowed = ["status", "validate", "intake"]
     if (
         role == "assistant"
         and lane == READY
@@ -2952,6 +2964,70 @@ def approval_repairable(observed: Observed) -> bool:
     )
 
 
+def unboarded_contracts(gh: GitHub) -> list[dict[str, Any]]:
+    """Open contracts missing a delivery Project item; notifications and pull requests are not contracts."""
+    missing = []
+    for number, body in gh.open_issue_bodies():
+        try:
+            validate_contract(body, gh.settings.default_branch, research_root=gh.settings.specs.research)
+        except ContractError:
+            continue
+        issue = gh.issue(number)
+        if issue.state == "open" and not issue.has_item:
+            missing.append(
+                {
+                    "number": number,
+                    "title": issue.title,
+                    "url": issue.url,
+                    "command": f"assistant intake --issue {number}",
+                }
+            )
+    return sorted(missing, key=lambda item: item["number"])
+
+
+def _intake_steps(ctx: Context) -> list[Step]:
+    def add() -> bool:
+        if ctx.gh.issue(ctx.issue).has_item:
+            return False
+        ctx.gh.add_to_project(ctx.issue)
+        if not reread(ctx)(lambda: ctx.gh.issue(ctx.issue).has_item):
+            raise UnavailableError("Project item readback failed")
+        return True
+
+    return [("add to delivery Project", add), lane_step(ctx.gh, ctx.issue, NOT_READY, reread(ctx))]
+
+
+def intake(ctx: Context) -> dict[str, Any]:
+    """Bring a newly filed contract onto the board; retries never reset a delivery's lane or ownership."""
+    assistant_checkout(ctx)
+    observed = observe(ctx.gh, ctx.issue)
+    if observed.issue.state != "open" or observed.issue.lane not in (None, NOT_READY):
+        raise RefusalError("illegal-transition", "intake requires an open issue without a lane or in Not ready")
+    if observed.records or observed.malformed or observed.pulls:
+        raise RefusalError("owner-conflict", "intake cannot reset an issue with delivery history or a pull request")
+    _checked_contract(ctx, observed.issue.body)
+    changed = run_steps(_intake_steps(ctx))
+    return finish(ctx, "intake", None, changed, evidence=[observed.issue.url])
+
+
+def file_contract(ctx: Context, title: str, body: str) -> dict[str, Any]:
+    """Validate before creation; if boarding fails, name the created issue for recovery through intake."""
+    assistant_checkout(ctx)
+    if not title.strip():
+        raise RefusalError("invalid-contract", "file requires a nonempty explicit --title")
+    _checked_contract(ctx, body)
+    ctx.settings.lane_field()
+    ctx.issue = ctx.gh.create_issue(title, body)
+    try:
+        run_steps(_intake_steps(ctx))
+        return finish(ctx, "file", None, True, evidence=[ctx.gh.issue(ctx.issue).url])
+    except (PartialWriteError, UnavailableError) as error:
+        recovery = f"assistant intake --issue {ctx.issue}"
+        raise PartialWriteError(
+            f"Issue #{ctx.issue} was created; recover with {recovery}: {error}", [recovery], True
+        ) from error
+
+
 def approve(
     ctx: Context,
     contract: str | None,
@@ -2962,6 +3038,10 @@ def approve(
 ) -> dict[str, Any]:
     assistant_checkout(ctx)
     observed = observe(ctx.gh, ctx.issue)
+    if not observed.issue.has_item:
+        raise RefusalError(
+            "illegal-transition", f"approve requires a delivery Project item; run assistant intake --issue {ctx.issue}"
+        )
     _require_lane(observed, NOT_READY, READY, command="approve")
     if observed.contract is None:
         raise RefusalError("invalid-contract", "The native contract is invalid")
@@ -3285,7 +3365,7 @@ def status(ctx: Context) -> dict[str, Any]:
         waiting = host_offline(ctx.gh, holder_run(observed.runs, slot, ctx.settings.pr_workflow))
     lead = ctx.role == "lead"
     budget: dict[str, Any] = {"budget": budget_state(ctx, observed)} if lead else {}
-    guidance: dict[str, Any] = {}
+    guidance: dict[str, Any] = {"unboarded_contracts": unboarded_contracts(ctx.gh)}
     if lead:
         if observed.pr is not None:
             # Once queued, the PR's head is the remote branch named after the issue, which the local branch tracks.

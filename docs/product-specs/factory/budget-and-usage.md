@@ -3,7 +3,7 @@ type: product-spec
 domain: factory
 summary: "How a delivery's AI-credit spend is read, accumulated and held to its Budget, how budget pauses are extended, and how usage is recorded, mirrored, exported and tied to execution profiles."
 implements: []
-depends_on: ["docs/product-specs/factory/contracts.md", "docs/product-specs/factory/human-gates.md"]
+depends_on: ["docs/product-specs/factory/contracts.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/lifecycle.md"]
 ---
 
 # Budget and usage
@@ -14,7 +14,7 @@ each delivery used so costs can be compared. Execution profiles add one thing: t
 runs on.
 
 ## Spend tracking
-Status: implemented
+Status: approved
 
 ### BUDGET-SPEND-1: Tracked with or without execution profiles
 
@@ -58,13 +58,19 @@ Then the budget shows spent 300, session_spent 200, earlier_spent 100 and budget
 
 ### BUDGET-SPEND-5: The Budget stops progress
 
-IF an issue's spend reaches its effective Budget, THEN `proof`, `queue` and `complete` SHALL refuse with `budget-reached`, naming the budget pause command.
+IF an issue's spend reaches its effective Budget, THEN `proof`, `queue` and `complete` SHALL refuse with `budget-reached`, directing a covered extension to the existing budget delegation and an uncovered extension to the direct-human budget pause.
 
 #### Scenario: budget reached
 
-Given a Lead whose spend reaches its Budget before it is done,
+Given a Lead whose spend reaches its Budget before it is done and no existing delegation covers an extension,
 When it runs `proof`,
 Then proof refuses with `budget-reached` and names `pause --budget --completion PCT --remaining-credits N`.
+
+#### Scenario: delegation already covers the extension
+
+Given a Lead at its effective Budget with an existing scoped delegation covering the needed extension,
+When its next proof is refused,
+Then the guidance directs it to obtain and record the delegated extension while Running rather than creating a human wait.
 
 ### BUDGET-SPEND-6: The Budget is the only resource limit
 
@@ -96,17 +102,17 @@ When the issue's earlier spend is counted,
 Then it is 420 AI credits, not 720.
 
 ## Budget pauses and extensions
-Status: implemented
+Status: approved
 
 ### BUDGET-PAUSE-1: The budget pause report
 
-WHEN a Lead runs `pause --budget --completion PCT --remaining-credits N`, the Lead CLI SHALL record the cumulative spend, this session's spend, the effective Budget, the estimated completion percentage and the estimated remaining credits, and move the issue to Needs input.
+WHEN a Lead needs Budget beyond any existing delegation and runs `pause --budget --completion PCT --remaining-credits N`, the Lead CLI SHALL record the cumulative spend, this session's spend, effective Budget, estimated completion percentage and remaining credits in a direct-human budget pause into Needs input.
 
 #### Scenario: budget pause
 
-Given a Lead at 610 of 600 AI credits that estimates 80% done and 150 credits remaining,
+Given a Lead at 610 of 600 AI credits that estimates 80% done and 150 credits remaining with no delegation covering the extension,
 When it runs `pause --budget --completion 80 --remaining-credits 150` with a reason and the Assistant as next actor,
-Then the pause record carries spent 610, budget 600, completion 80 and remaining 150, and the issue is in Needs input.
+Then the pause record carries spent 610, budget 600, completion 80 and remaining 150, and the Lead notifies its Assistant before opening its own native form in Needs input.
 
 ### BUDGET-PAUSE-2: No budget pause on unknown spend
 
@@ -120,29 +126,35 @@ Then the command refuses with `budget-unavailable`, and no spend is estimated.
 
 ### BUDGET-PAUSE-3: Someone with authority decides
 
-WHEN a Lead pauses for budget, the Factory Assistant skill SHALL instruct the Assistant to decide whether to extend the Budget or stop the work only within a delegation covering budgets, and otherwise to bring the Lead's report to the human and ask which.
+WHEN a Lead needs more Budget, the Factory Assistant skill SHALL instruct the Assistant to apply only an already-existing scoped budget delegation, otherwise leaving the extend-or-stop question to the Lead's direct-human form.
 
 #### Scenario: shipped instructions
 
 Given the shipped Factory Assistant skill,
 When its rule for a Lead paused for budget is read,
-Then it says to decide within a delegation covering budgets and otherwise to bring the report to the human and ask which.
+Then it says to decide only within an existing delegation and otherwise point to the waiting Lead, never re-asking its question.
 
 #### Scenario: supervised pause
 
 Given a budget pause and no delegation covering budgets,
 When the Assistant receives the report,
-Then it shows the human the spend, estimated completion and remaining credits and asks whether to extend or stop.
+Then it points to the Lead's form containing spend, estimated completion and remaining credits rather than asking whether to extend or stop in its own form.
 
 #### Scenario: delegated extension
 
-Given the human wrote "extend budgets up to 50%" and a pause needing 30% more,
+Given the human wrote "extend budgets up to 50%" and a Running Lead needs 30% more,
 When the Assistant receives the report,
-Then it extends the Budget citing that delegation and tells the human in its next reply.
+Then it extends the effective Budget citing that existing delegation, tells the human in its next reply and leaves the Lead Running without a human question form.
+
+#### Scenario: delegation does not cover the extension
+
+Given a scoped delegation permits 50% more but the Lead needs 70% more,
+When the Lead asks about Budget,
+Then the existing delegation grants no such extension and the Lead uses Needs input and its own native form for the human's decision.
 
 ### BUDGET-PAUSE-4: Resume needs an extension
 
-IF a Lead resumes a budget pause without an amended Budget or an approved extension in its answer, THEN `resume` SHALL refuse with `budget-reached`.
+IF a Lead resumes a direct-human budget pause without the recorded human answer and an approved amended Budget above recorded spend, THEN `resume` SHALL refuse with `budget-reached`.
 
 #### Scenario: plain answer
 
@@ -150,29 +162,29 @@ Given a budget pause answered with "keep going" and no budget extension,
 When the Lead runs `resume --answer FILE`,
 Then resume refuses with `budget-reached`.
 
-### BUDGET-PAUSE-5: A valid extension
+### BUDGET-PAUSE-5: A valid delegated extension
 
-IF a budget extension in an answer lacks a positive whole limit above the recorded spend, an authority of `human` or `delegated-assistant`, or the delegation link a `delegated-assistant` authority needs, THEN `resume` SHALL refuse it with `invalid-budget`.
+IF a delegated budget extension lacks a positive whole limit above recorded spend, `delegated-assistant` authority or the link to an existing scoped human delegation covering that limit, THEN the lifecycle SHALL refuse it with `invalid-budget`.
 
 #### Scenario: limit below spend
 
-Given a budget pause at 610 credits,
-When the Lead resumes with an extension whose limit is 600,
-Then resume refuses with `invalid-budget`, stating that the limit must exceed 610.
+Given recorded spend of 610 credits,
+When a delegated extension with limit 600 is recorded,
+Then the lifecycle refuses with `invalid-budget`, stating that the limit must exceed 610.
 
 #### Scenario: delegated without a link
 
 Given an extension with authority `delegated-assistant` and no delegation,
-When the Lead resumes with it,
-Then resume refuses with `invalid-budget`.
+When it is recorded,
+Then the lifecycle refuses with `invalid-budget`.
 
 ### BUDGET-PAUSE-6: The extension sets the effective Budget
 
-WHEN a Lead resumes a budget pause with an approved extension, the Lead CLI SHALL use its limit as the effective Budget for that contract revision, so that the `budget-reached` refusal returns once spend reaches the new limit.
+WHEN a valid delegated extension is recorded while Running or a direct-human budget pause resumes on an approved amended Budget, the Lead CLI SHALL use that limit as the effective Budget for that revision.
 
 #### Scenario: extended then reached again
 
-Given a pause at 610 credits resumed with an extension to 900,
+Given a Running Lead at 610 credits with a recorded delegated extension to 900,
 When the Lead's spend reaches 900,
 Then its next `proof` refuses with `budget-reached` at 900.
 
@@ -181,6 +193,16 @@ Then its next `proof` refuses with `budget-reached` at 900.
 Given an extension to 900 followed by an approved amendment declaring `medium, 1000`,
 When the Lead resumes on the amended revision,
 Then the effective Budget is 1000.
+
+### BUDGET-PAUSE-7: No human wait within an existing delegation
+
+WHEN an existing budget delegation covers the needed extension, the lifecycle SHALL record the authorized extension without moving the Lead to Needs input or granting a new delegation.
+
+#### Scenario: delegated request while Running
+
+Given a Running Lead whose needed extension fits an existing scoped delegation,
+When the Assistant authorizes it with that delegation as source,
+Then an extension record preserves Running and the contract revision, with no pause or human form and no change to default Budget caps.
 
 ## Usage records
 Status: implemented
