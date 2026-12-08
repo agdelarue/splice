@@ -33,13 +33,13 @@ Status: implemented
 
 ### INSTALL-INIT-1: /splice-init previews first
 
-WHEN a person runs `/splice-init` in a repository without SPLICE, the installer SHALL fetch the requested SPLICE release (the latest release when none is named) and print that release's install preview, writing nothing.
+WHEN a person runs `/splice-init` in a repository without SPLICE, the installer SHALL fetch the requested SPLICE release (the latest release when none is named) and print that release's file and GitHub setup preview, including label and Project changes, before any installation file exists, writing nothing.
 
 #### Scenario: first look
 
 Given a repository without `.splice/` and a latest SPLICE release 2.3.0,
 When the person runs `/splice-init`,
-Then the preview lists the SPLICE-owned files and the `.splice/config.json` that SPLICE 2.3.0 would write, and the checkout is unchanged.
+Then the preview lists the SPLICE-owned files, the `.splice/config.json` that SPLICE 2.3.0 would write and the label and Project changes, without requiring that configuration file to exist, and neither the checkout nor GitHub is changed.
 
 ### INSTALL-INIT-2: The setup pull request holds only the minimum
 
@@ -256,6 +256,133 @@ Given a repository with Dependabot alerts off,
 When `github-setup alerts --apply` runs,
 Then alerts are on and automatic security fix pull requests are off, so fixes arrive as contracts.
 
+### INSTALL-START-3: Preserve existing work's record keys
+
+WHEN setup adopts an existing delivery process, it SHALL propose the process's existing record keys for human approval rather than silently substitute SPLICE's defaults.
+
+#### Scenario: existing work remains discoverable
+
+Given open work whose commit status contexts and branch bindings use keys different from SPLICE's defaults,
+When setup previews the inferred keys and the human approves applying them,
+Then the configuration uses those keys and the existing work remains discoverable.
+
+#### Scenario: keys need a decision
+
+Given an existing process whose record keys cannot be inferred unambiguously,
+When setup prepares the configuration,
+Then it asks for the unresolved keys before applying them rather than silently choosing defaults.
+
+### INSTALL-START-4: Propose the one linked Project
+
+WHEN exactly one Project is linked to the repository and no Project has been explicitly selected or recorded, setup SHALL propose adopting that Project by default without requiring its number.
+
+#### Scenario: linked Project without a number
+
+Given one linked Project and no selected or recorded Project,
+When `/splice-init` or `github-setup project` previews without a Project number,
+Then it proposes adopting that Project, identifying its name, number and URL, and changes nothing.
+
+#### Scenario: existing selection retained
+
+Given one linked Project and an explicitly selected or recorded Project,
+When `github-setup project` previews,
+Then the existing selection is retained rather than replaced by the linked Project.
+
+### INSTALL-START-5: A board with delivery lanes
+
+WHEN the human approves `github-setup project` for a Project without a board view whose columns use Status, the system SHALL create a view named `Board` with board layout and columns grouped by that Project's Status field.
+
+#### Scenario: installer previews the missing board
+
+Given a repository without SPLICE whose selected Project has only a table view,
+When `/splice-init` previews,
+Then it lists creation of `Board` with Status columns and creates no view.
+
+#### Scenario: setup applies the missing board
+
+Given approval of the previewed Board step during installation or setup,
+When `github-setup project --apply` runs,
+Then the Project has a `Board` view with board layout and columns using its six delivery Status options.
+
+#### Scenario: suitable board already exists
+
+Given a selected Project with a board view whose columns use Status,
+When `github-setup project --apply` runs,
+Then it keeps that view without creating a duplicate or changing existing views.
+
+### INSTALL-START-6: Label previews show actual differences
+
+WHEN `github-setup labels` previews, it SHALL distinguish missing labels, existing labels whose color or description differs and unchanged labels, showing the actual and proposed values for differences.
+
+#### Scenario: label metadata differs
+
+Given an existing process label whose color matches but whose description differs,
+When `github-setup labels` previews,
+Then it identifies the description change with its current and proposed values rather than claiming the color changes, and writes nothing.
+
+#### Scenario: labels already match
+
+Given process labels whose colors and descriptions match the desired values,
+When `github-setup labels` previews,
+Then those labels are reported as unchanged.
+
+### INSTALL-START-7: Alerts previews reflect current settings
+
+WHEN `github-setup alerts` previews, it SHALL read the current Dependabot alerts and automatic security fix pull request settings and report only the changes needed for alerts on and automatic fix pull requests off.
+
+#### Scenario: alerts already configured
+
+Given alerts on and automatic security fix pull requests off,
+When `github-setup alerts` previews,
+Then it reports both settings as unchanged and changes nothing.
+
+#### Scenario: both settings differ
+
+Given alerts off and automatic security fix pull requests on,
+When `github-setup alerts` previews,
+Then it reports enabling alerts and disabling automatic security fix pull requests, and changes nothing.
+
+### INSTALL-START-8: The Assistant repairs a missing board
+
+WHEN doctor reports a missing board with Status columns, the Factory Assistant SHALL preview `github-setup project` and apply that same step itself only on the human's approval, without requiring manual view creation.
+
+#### Scenario: approved repair
+
+Given a configured delivery Project missing a board with Status columns,
+When the human approves the Assistant's `github-setup project` preview,
+Then the Assistant runs `github-setup project --apply` and the Board view is created without a manual step.
+
+#### Scenario: repair not approved
+
+Given a missing Board view and an unapproved repair preview,
+When the Assistant reports the proposed fix,
+Then no view is created.
+
+## Contract intake readiness
+Status: implemented
+
+### INSTALL-INTAKE-1: Unboarded contracts
+
+WHEN doctor can read the configured Project and open issues, doctor SHALL report a failing `contract-intake` check listing every open valid contract without a delivery Project item and its `assistant intake --issue N` recovery command.
+
+#### Scenario: contract outside the board
+
+Given a configured Project and an open valid contract without an item,
+When doctor checks contract intake,
+Then its check fails, names that issue and its intake command, and changes no issue or lane.
+
+#### Scenario: every contract on the board
+
+Given no open valid contract is missing a Project item,
+When doctor checks contract intake,
+Then its `contract-intake` check passes.
+
+#### Scenario: unreadable issues
+
+Given open issues cannot be read,
+When doctor checks contract intake,
+Then the check fails explicitly as unreadable rather than reporting no missing contracts.
+
 ## Doctor
 Status: implemented
 
@@ -411,13 +538,19 @@ Then `specs` fails, naming the missing Spec check job.
 
 ### INSTALL-DOCTOR-14: project and labels
 
-WHEN doctor runs, doctor SHALL fail `project` when no Project with its Status field is recorded in the configuration, and `labels` when a process label is missing from the repository.
+WHEN doctor runs, doctor SHALL fail `project` when no Project with its Status field is recorded in the configuration or that Project has no board view grouped by Status, and `labels` when a process label is missing from the repository.
 
 #### Scenario: deleted label
 
 Given a repository whose `agent-ready` label was deleted,
 When doctor runs,
 Then `labels` fails, naming `agent-ready`.
+
+#### Scenario: board missing
+
+Given a configured Project with its Status field but no board view using Status as columns,
+When doctor runs,
+Then `project` fails with "no Board view grouped by Status" and names `github-setup project` as the previewed fix.
 
 ### INSTALL-DOCTOR-15: gh-auth
 
@@ -465,6 +598,16 @@ Given a repository whose Finalize SPLICE setup contract completed,
 When doctor runs,
 Then its last line is `{"finalize-setup": []}`.
 
+### INSTALL-DOCTOR-19: Identify the delivery Project
+
+WHEN doctor reports on a configured delivery Project, it SHALL identify that Project by name, number and URL.
+
+#### Scenario: adopted Project identified
+
+Given the configuration records a Project adopted from the repository's linked Projects,
+When doctor runs,
+Then its `project` detail identifies the Project by name, number and URL.
+
 ## Per-clone hook
 Status: implemented
 
@@ -473,7 +616,7 @@ created. It is never committed.
 
 ### INSTALL-HOOK-1: Doctor writes and refreshes the hook
 
-WHEN doctor runs, doctor SHALL write this clone's `post-checkout` hook, which resolves the primary checkout's `.github/skills/splice-cli/scripts/splice.py` when it runs, rewriting an older SPLICE hook, and report `git-hook` as written, refreshed or current.
+WHEN doctor runs without an unresolved choice about an existing worktree-sweeping hook, doctor SHALL write this clone's `post-checkout` hook, which resolves the primary checkout's `.github/skills/splice-cli/scripts/splice.py` when it runs, rewriting an older SPLICE hook, and report `git-hook` as written, refreshed or current.
 
 #### Scenario: hook from an earlier SPLICE
 
@@ -481,19 +624,19 @@ Given a SPLICE hook written by an earlier version that embedded a plugin path,
 When doctor runs,
 Then the hook resolves the primary checkout's `splice.py` at run time and `git-hook` reports refreshed.
 
-### INSTALL-HOOK-2: An existing hook is chained
+### INSTALL-HOOK-2: An existing hook without a worktree sweep is chained
 
-IF the clone already has a post-checkout hook SPLICE did not write, THEN doctor SHALL move it to `post-checkout.legacy`, which the SPLICE hook runs first, and fail `git-hook` when both files already exist.
+IF the clone already has a post-checkout hook SPLICE did not write and it does not sweep worktrees, THEN doctor SHALL move it to `post-checkout.legacy`, which the SPLICE hook runs first, and fail `git-hook` when both files already exist.
 
 #### Scenario: project hook
 
-Given a clone with its own post-checkout hook,
+Given a clone with its own post-checkout hook that does not sweep worktrees,
 When doctor runs,
 Then that hook is `post-checkout.legacy`, still runs on every checkout, and its exit status is the hook's.
 
 #### Scenario: both exist
 
-Given a clone with a foreign `post-checkout` and a `post-checkout.legacy`,
+Given a clone with a foreign `post-checkout` that does not sweep worktrees and a `post-checkout.legacy`,
 When doctor runs,
 Then `git-hook` fails, asking the human to chain them by hand.
 
@@ -512,6 +655,67 @@ Then no sweep starts and the checkout's result is unchanged.
 Given a clone with the hook,
 When the Assistant's dispatch creates a Lead worktree,
 Then a sweep starts in the background, as the delivery lifecycle describes, without delaying the dispatch.
+
+### INSTALL-HOOK-4: A competing cleanup hook needs a human choice
+
+IF an existing post-checkout hook SPLICE did not write already sweeps worktrees, THEN doctor and setup SHALL ask the human whether to replace it with SPLICE's hook or chain it explicitly.
+
+#### Scenario: existing cleanup discovered
+
+Given a clone with a project post-checkout hook that already sweeps worktrees,
+When doctor or setup inspects the clone,
+Then it identifies the existing sweep and asks the human to choose replacement or chaining.
+
+### INSTALL-HOOK-5: No silent cleanup-hook chaining
+
+WHILE the human has not chosen how to resolve an existing worktree-sweeping post-checkout hook, doctor and setup SHALL leave the existing hook files unchanged.
+
+#### Scenario: no answer yet
+
+Given a foreign post-checkout hook that sweeps worktrees and no human choice,
+When doctor or setup runs,
+Then the existing hook stays in place and is not silently moved to `post-checkout.legacy`.
+
+#### Scenario: an existing legacy hook is preserved
+
+Given a foreign worktree-sweeping post-checkout hook and an existing `post-checkout.legacy` with no human choice,
+When doctor or setup runs,
+Then neither hook file changes.
+
+## Adopting a repository with an existing delivery process
+Status: implemented
+
+### INSTALL-ADOPT-10: Inventory competing delivery assets
+
+WHEN doctor or setup inspects a repository, it SHALL inventory competing lifecycle CLIs, process skills and agents, additional contract forms, delivery configuration folders, existing post-checkout cleanup hooks and instructions overlapping `.github/instructions/splice.instructions.md`.
+
+#### Scenario: another delivery process is present
+
+Given a repository with another lifecycle CLI, process skills and agents, `.github/ISSUE_TEMPLATE/contract.yml` beside `splice-contract.yml`, another delivery configuration folder, a post-checkout cleanup hook and overlapping instructions,
+When doctor or setup runs,
+Then the inventory identifies each of those competing assets by its location and overlapping delivery responsibility.
+
+#### Scenario: unrelated project assets
+
+Given project skills, agents, configuration and instructions that do not overlap SPLICE's delivery process,
+When doctor or setup inventories competing assets,
+Then those unrelated assets are not reported as competing delivery assets.
+
+### INSTALL-ADOPT-11: Replace-or-keep guidance
+
+WHEN doctor or setup reports a competing delivery asset, it SHALL provide guidance for deliberately replacing it or keeping it alongside SPLICE, including the replace-or-chain choice for a worktree-sweeping post-checkout hook.
+
+#### Scenario: a second contract form and overlapping instructions
+
+Given a project-owned contract form beside `splice-contract.yml` and instructions overlapping `splice.instructions.md`,
+When doctor or setup reports them,
+Then the guidance explains the replace-or-keep alternatives for each rather than treating their coexistence as resolved or silently removing them as an earlier SPLICE layout.
+
+#### Scenario: competing cleanup
+
+Given a project post-checkout hook that already sweeps worktrees,
+When doctor or setup reports it,
+Then the guidance presents replacement or explicit chaining for the human's choice, not silent chaining as `post-checkout.legacy`.
 
 ## Adopting a repository with existing CI
 Status: implemented

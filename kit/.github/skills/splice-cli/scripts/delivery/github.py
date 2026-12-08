@@ -290,6 +290,7 @@ class GitHub(Protocol):
 
     def viewer(self) -> str: ...
     def issue(self, number: int) -> Issue: ...
+    def open_issue_bodies(self) -> list[tuple[int, str]]: ...
     def comments(self, number: int) -> list[Comment]: ...
     def open_pulls(self) -> list[Pull]: ...
     def pull(self, number: int) -> Pull: ...
@@ -321,7 +322,7 @@ class GitHub(Protocol):
     def set_draft(self, number: int, draft: bool) -> None: ...
     def cancel_run(self, run_id: int) -> None: ...
     def rerun(self, run_id: int) -> None: ...
-    def create_issue(self, title: str, body: str, label: str) -> int: ...
+    def create_issue(self, title: str, body: str, label: str | None = None) -> int: ...
     def update_branch(self, number: int, expected_head: str) -> str: ...
     def merge(self, number: int, head: str) -> str: ...
     def close_issue(self, number: int) -> None: ...
@@ -556,6 +557,13 @@ class GhClient:
                 for node in item["subIssues"]["nodes"]
             ),
         )
+
+    def open_issue_bodies(self) -> list[tuple[int, str]]:
+        return [
+            (int(item["number"]), item.get("body") or "")
+            for item in self._pages(f"repos/{self._repo}/issues?state=open")
+            if "pull_request" not in item
+        ]
 
     def comments(self, number: int) -> list[Comment]:
         return [
@@ -929,8 +937,10 @@ class GhClient:
         """`gh run rerun`: every job of the same run again, as its next attempt."""
         self.api(f"repos/{self._repo}/actions/runs/{run_id}/rerun", {})
 
-    def create_issue(self, title: str, body: str, label: str) -> int:
-        item = self.api(f"repos/{self._repo}/issues", {"title": title, "body": body, "labels": [label]})
+    def create_issue(self, title: str, body: str, label: str | None = None) -> int:
+        item = self.api(
+            f"repos/{self._repo}/issues", {"title": title, "body": body, "labels": [label] if label else []}
+        )
         return int(item["number"])
 
     def update_branch(self, number: int, expected_head: str) -> str:
@@ -1191,7 +1201,14 @@ class GitRepo:
 
     def merge_base(self, first: str, second: str) -> str | None:
         result = _run_git(self.cwd, "merge-base", first, second)
-        return str(result.stdout).strip() or None if not result.returncode else None
+        if result.returncode == 1:
+            return None
+        if result.returncode:
+            raise UnavailableError(
+                f"git merge-base {first} {second} failed: {str(result.stderr).strip()}. "
+                "If a commit is missing locally, run `git fetch origin` and retry."
+            )
+        return str(result.stdout).strip()
 
     def is_ancestor(self, ancestor: str, descendant: str) -> bool:
         result = _run_git(self.cwd, "merge-base", "--is-ancestor", ancestor, descendant)

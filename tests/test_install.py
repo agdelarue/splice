@@ -20,13 +20,14 @@ CALL = re.compile(rf"uses: {re.escape(SPLICE)}/\.github/workflows/(splice-[\w-]+
 COMMIT = "c" * 40
 CONFIG = ".splice/config.json"
 # install's options; setup takes only --apply and --test-command.
-INSTALL_ONLY = ("--execution-profiles", "--default-branch")
+INSTALL_ONLY = ("--execution-profiles", "--default-branch", "--status-prefix", "--issue-binding-key")
+RECORD_KEYS = ["--status-prefix", "splice/delivery", "--issue-binding-key", "splice-issue"]
 
 
 def run(repo: Path, capsys: pytest.CaptureFixture[str], *extra: str, commit: str = COMMIT) -> list[dict]:
     """SPLICE's whole setup from its kit: install (SPLICE's files and the pinned configuration), then, once SPLICE is
     installed, setup (the seeded project files). Both print their JSON lines; install's come first."""
-    assert install.install_main(["--target", str(repo), "--commit", commit, *extra]) == 0
+    assert install.install_main(["--target", str(repo), "--commit", commit, *RECORD_KEYS, *extra]) == 0
     options, skip = [], False
     for argument in extra:
         if skip:
@@ -36,6 +37,11 @@ def run(repo: Path, capsys: pytest.CaptureFixture[str], *extra: str, commit: str
         else:
             options.append(argument)
     if (repo / CONFIG).is_file():
+        config = json.loads((repo / CONFIG).read_text())
+        if not (config.get("delivery") or {}).get("statusPrefix"):
+            options += RECORD_KEYS[:2]
+        if not config.get("issueBindingKey"):
+            options += RECORD_KEYS[2:]
         assert install.setup_main(["--target", str(repo), *options]) == 0
     return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
 
@@ -169,7 +175,7 @@ def test_upgrade_pins_an_unpinned_configuration_keeping_it_as_written(
     kit = repo / ".splice"
     kit.mkdir(parents=True)
     (kit / "config.json").write_text('{\n  "schemaVersion": 1,\n  "branchPrefix": "work/"\n}\n')
-    run(repo, capsys, "--apply")
+    assert install.install_main(["--target", str(repo), "--commit", COMMIT, "--apply"]) == 0
     text = (kit / "config.json").read_text()
     pin = f'"spliceVersion": "{VERSION}",\n  "spliceCommit": "{COMMIT}"'
     assert text == f'{{\n  {pin},\n  "schemaVersion": 1,\n  "branchPrefix": "work/"\n}}\n'
@@ -317,6 +323,124 @@ def test_doctor_will_not_overwrite_an_unchained_hook(
     check = doctor_checks(repo, capsys, monkeypatch)["git-hook"]
     assert check["ok"] is False and "chain them by hand" in str(check["detail"])
     assert (hooks / "post-checkout").read_text() == "#!/bin/sh\necho mine\n"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "git worktree list --porcelain\ngit clean -fd -- build/\n",
+        "git worktree list --porcelain; rm -rf build/\n",
+        "# git worktree prune is not run here\necho 'git worktree remove is a cleanup command'\n",
+    ],
+)
+@pytest.mark.spec("INSTALL-HOOK-2", "PIN-HOOK-2")
+def test_worktree_inspection_and_unrelated_cleanup_are_not_a_sweep(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, content: str
+) -> None:
+    run(repo, capsys, "--apply")
+    hook = repo / ".git/hooks/post-checkout"
+    original = "#!/bin/sh\n" + content
+    hook.write_text(original)
+    assert str(hook) not in {asset["path"] for asset in install.competing_assets(repo)}
+    assert doctor_checks(repo, capsys, monkeypatch)["git-hook"]["ok"] is True
+    assert hook.read_text() == install.hook_wrapper()
+    assert hook.with_suffix(".legacy").read_text() == original
+
+
+@pytest.mark.spec("INSTALL-ADOPT-10", "INSTALL-ADOPT-11")
+def test_doctor_and_setup_inventory_competing_delivery_assets_without_changing_them(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run(repo, capsys, "--apply")
+    files = {
+        "tools/other.py": "# Contract lifecycle CLI: dispatch, proof and queue\n"
+        "CONFIG = '.delivery/config.json'\nraise RuntimeError('never run')\n",
+        "bin/delivery": "#!/usr/bin/env python3\n# Contract lifecycle CLI\nraise RuntimeError('never run')\n",
+        "installer/delivery.py": "# Contract lifecycle CLI\nraise RuntimeError('never run')\n",
+        ".github/skills/other/SKILL.md": "# Delivery process\nDispatch contracts and collect proof.\n",
+        ".github/agents/other.agent.md": "# Delivery lead\nOwn contract proof.\n",
+        ".github/ISSUE_TEMPLATE/contract.yml": "name: Project contract\nbody: []\n",
+        ".delivery/config.json": '{"issueLabels": ["ready"], "lifecycleStates": ["Running"]}\n',
+        ".factory/config.yaml": "delivery:\n  lanes: [Running]\n",
+        ".github/instructions/delivery.instructions.md": "# Delivery process\nDispatch contract owners.\n",
+        ".git/hooks/post-checkout": "#!/bin/sh\n# Sweep finished worktrees\ngit worktree prune\nexit 97\n",
+    }
+    unrelated = {
+        "tools/build.py": "# Build application\n",
+        ".github/skills/build/SKILL.md": "# Build and test the application\n",
+        ".github/agents/build.agent.md": "# Compile the application\n",
+        ".github/ISSUE_TEMPLATE/bug.yml": "name: Bug report\nbody: []\n",
+        ".app/config.json": '{"theme": "dark"}\n',
+        ".app/state.json": '{"lifecycle": {"states": ["growing", "flowering"]}}\n',
+        ".github/instructions/style.instructions.md": "# Python formatting rules\n",
+    }
+    for name, content in {**files, **unrelated}.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    before = {name: (repo / name).read_bytes() for name in (*files, *unrelated)}
+    assets = install.competing_assets(repo)
+    expected = (set(files) - {".delivery/config.json", ".factory/config.yaml", ".git/hooks/post-checkout"}) | {
+        ".delivery/",
+        ".factory/",
+        str(repo / ".git/hooks/post-checkout"),
+    }
+    assert {asset["path"] for asset in assets} == expected
+    for asset in assets:
+        assert asset["responsibility"]
+        assert "replace" in asset["guidance"] and "keep" in asset["guidance"]
+    detail = str(doctor_checks(repo, capsys, monkeypatch)["competing-delivery-assets"]["detail"])
+    for location in expected:
+        assert location in detail
+    for apply in (False, True):
+        assert install.setup_main(["--target", str(repo), *(["--apply"] if apply else [])]) == 0
+        records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+        inventory = [record for record in records if record.get("kind") == "adoption"]
+        assert {record["path"] for record in inventory} == expected
+        assert all(record["action"] == "keep" and not record["applied"] for record in inventory)
+    assert {name: (repo / name).read_bytes() for name in before} == before
+    assert not (repo / ".git/hooks/post-checkout.legacy").exists()
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("sweep_kind", ["direct", "python-helper", "extensionless-helper", "directory-removal"])
+@pytest.mark.spec("INSTALL-HOOK-4", "INSTALL-HOOK-5", "PIN-HOOK-4", "INSTALL-ADOPT-11")
+def test_sweeping_hook_awaits_human_choice_preserving_both_hook_files(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, legacy: bool, sweep_kind: str
+) -> None:
+    run(repo, capsys, "--apply")
+    # A configured hooks path is shared by this disposable clone's worktrees, just like .git/hooks.
+    hooks = repo / ".project-hooks"
+    hooks.mkdir()
+    run_git(repo, "config", "core.hooksPath", str(hooks))
+    sweep = "#!/bin/sh\ngit worktree prune\nexit 93\n"
+    if sweep_kind == "python-helper":
+        (repo / "tools").mkdir()
+        (repo / "tools/tidy.py").write_text("import subprocess\nsubprocess.run(['git', 'worktree', 'prune'])\n")
+        sweep = "#!/bin/sh\npython3 tools/tidy.py\n"
+    elif sweep_kind == "extensionless-helper":
+        (repo / "tools").mkdir()
+        (repo / "tools/tidy").write_text("#!/bin/sh\ngit worktree prune\n")
+        sweep = "#!/bin/sh\n./tools/tidy\n"
+    elif sweep_kind == "directory-removal":
+        sweep = "#!/bin/sh\ngit worktree list --porcelain | sed -n 's/^worktree //p' | tail -n +2 | xargs rm -rf\n"
+    hook, old = hooks / "post-checkout", hooks / "post-checkout.legacy"
+    hook.write_text(sweep)
+    hook.chmod(0o751)
+    if legacy:
+        old.write_bytes(b"#!/bin/sh\n# older project hook\nexit 4\n")
+        old.chmod(0o750)
+    before = {path: (path.read_bytes(), path.stat().st_mode) for path in (hook, old) if path.exists()}
+    for apply in (False, True):
+        assert install.setup_main(["--target", str(repo), *(["--apply"] if apply else [])]) == 0
+        records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+        note = next(record["note"] for record in records if record.get("path") == str(hook))
+        assert "replace" in note and "explicitly chaining" in note and "human" in note
+    check = doctor_checks(repo, capsys, monkeypatch)["git-hook"]
+    assert check["ok"] is False
+    assert "replace" in str(check["detail"]) and "explicitly chaining" in str(check["detail"])
+    assert {path: (path.read_bytes(), path.stat().st_mode) for path in before} == before
+    assert old.exists() is legacy
 
 
 def checkout(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -498,14 +622,14 @@ def test_labels_create_the_learnings_digest_labels_under_configured_names(
     def gh(*args: str, **_kwargs: object) -> object:
         if args[:2] == ("label", "create"):
             created.append(args[2])
-        return [{"name": "agent-intake"}] if args[:2] == ("label", "list") else {}
+        return [[{"name": "agent-intake", "color": "ededed", "description": "old"}]] if "--slurp" in args else {}
 
     monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
     monkeypatch.setattr(github_setup, "gh", gh)
     assert github_setup.labels(target, apply=True) == 0
     assert {"learnings-digest", "triaged"} <= set(created) and "learnings-collected" not in created
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    assert {"label": "learnings-digest", "action": "create", "applied": True} in lines
+    assert any(line["label"] == "learnings-digest" and line["action"] == "create" and line["applied"] for line in lines)
 
 
 PROFILES = {"tiers": {"low": {"model": "m-l"}, "medium": {"model": "m-m"}}}
@@ -571,6 +695,7 @@ def test_project_creates_usage_fields_with_apply_with_or_without_profiles(
             "id": "P_4",
             "number": 4,
             "url": "u",
+            "title": "Delivery",
             "field": {"id": "F", "options": lanes},
             "fields": {"nodes": fields, "pageInfo": {"hasNextPage": False}},
         }
@@ -579,6 +704,7 @@ def test_project_creates_usage_fields_with_apply_with_or_without_profiles(
     monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
     monkeypatch.setattr(github_setup, "gh", lambda *args, **_kw: {"node_id": "R_1"})
     monkeypatch.setattr(github_setup, "graphql", graphql)
+    monkeypatch.setattr(github_setup, "has_status_board", lambda *_args: True)
     assert github_setup.project(target, apply=apply, number=None, title="t", replace=False) == 0
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     planned = {line["field"]: line["action"] for line in lines if "field" in line}
@@ -672,6 +798,27 @@ def test_doctor_checks_the_pin_its_commit_and_that_this_splice_is_the_default_br
         assert checks["workflow-tags"]["ok"] is False and f"not at the pin v{pinned}" in str(
             checks["workflow-tags"]["detail"]
         )
+
+
+@pytest.mark.spec("PIN-DOCTOR-2")
+def test_doctor_explains_the_newer_upgrade_worktree_after_handover(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run(repo, capsys, "--apply")
+    run_git(repo, "add", ".")
+    run_git(repo, "commit", "-m", "install pinned SPLICE")
+    run_git(repo, "push", "origin", "main")
+    worktree = repo.parent / "upgrade"
+    run_git(repo, "worktree", "add", "-b", "upgrade", str(worktree))
+    config = worktree / CONFIG
+    config.write_text(config.read_text().replace(f'"spliceVersion": "{VERSION}"', '"spliceVersion": "99.0.0"'))
+    monkeypatch.setenv(splice_common.DISPATCHED, "1")
+    pin = doctor_checks(worktree, capsys, monkeypatch)["version-pin"]
+    assert pin["ok"] is False
+    detail = str(pin["detail"])
+    assert "99.0.0" in detail and f"main pins {VERSION}" in detail
+    assert "expected until the upgrade merges" in detail
+    assert "splice.py" not in detail
 
 
 @pytest.mark.spec("INSTALL-DOCTOR-4", "PIN-DOCTOR-1")

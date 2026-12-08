@@ -179,10 +179,11 @@ def test_project_setup_reuses_recorded_project(tmp_path: Path, monkeypatch: pyte
         if "repositoryOwner" in query:
             return {"repositoryOwner": {"__typename": "User", "id": "U_1"}}
         lanes = [{"id": f"o{i}", "name": lane} for i, (lane, _, _) in enumerate(github_setup.LANES)]
-        project = {"id": "P_4", "number": 4, "url": "u", "field": {"id": "F", "options": lanes}}
+        project = {"id": "P_4", "number": 4, "url": "u", "title": "Delivery", "field": {"id": "F", "options": lanes}}
         return {"user": {"projectV2": project}}
 
     monkeypatch.setattr(github_setup, "graphql", graphql)
+    monkeypatch.setattr(github_setup, "has_status_board", lambda *_args: True)
     assert github_setup.project(tmp_path, apply=False, number=None, title="t", replace=False) == 0
     assert not any(call.startswith("mutation") for call in calls)
 

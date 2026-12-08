@@ -152,6 +152,7 @@ def test_status_names_queued_remote_branch_without_changing_assistant_output(wor
     assert outcome["facts"]["pr"]["number"] == lead.pr
     assert outcome["facts"]["pr"]["head_ref"] == str(lead.issue)
     assert outcome["facts"]["pr"]["head_ref"] != lead.repo.current_branch
+    assert outcome["unboarded_contracts"] == []
     assert "proof_template" not in outcome
     assistant = world.assistant("status", lead.issue)
     assert "head_ref" not in assistant["facts"]["pr"]

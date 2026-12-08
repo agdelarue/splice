@@ -34,7 +34,8 @@ afk-deliver
 - The test plan (`ci.suites`, `areas`, `areaRules`), `delivery.trustedAuthors`, `executionProfiles` and the other
   settings in `.splice/config.json`.
 - Adopting an existing process: converting its issue forms, labels and workflows to SPLICE's.
-- `splice.py github-setup ruleset` and `alerts`, and `project` only to add missing usage fields.
+- `splice.py github-setup ruleset` and `alerts`, and `project` to add missing usage fields or a previewed
+  Status-grouped Board, without duplicating an existing suitable board.
 
 **Out of scope**
 
