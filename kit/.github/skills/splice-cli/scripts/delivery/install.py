@@ -126,6 +126,7 @@ SEEDED = (
     PREVIEW_RELEASE,
     WORKFLOWS / "preview-release-check.yml",
     WORKFLOWS / "preview-release-bless.yml",
+    WORKFLOWS / "preview-release-promote.yml",
     WORKFLOWS / "dependency-dashboard.yml",
     Path(".github/renovate.json"),
     WORKFLOWS / "learnings-digest.yml",

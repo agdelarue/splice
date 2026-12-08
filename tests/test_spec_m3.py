@@ -92,6 +92,16 @@ PERMISSIONS = {
         {"contents": "read", "actions": "read", "issues": "write", "pull-requests": "read"},
     ),
     "splice-bless.yml": ("preview-release-bless.yml", "bless", {"contents": "write", "actions": "read"}),
+    "splice-release-ready.yml": (
+        "preview-release-check.yml",
+        "notify",
+        {"contents": "read", "actions": "read", "issues": "write"},
+    ),
+    "splice-promote.yml": (
+        "preview-release-promote.yml",
+        "bless",
+        {"contents": "write", "actions": "read", "issues": "write"},
+    ),
     "splice-learnings.yml": ("learnings-digest.yml", "digest", {"contents": "read", "issues": "write"}),
     "splice-dependency-dashboard.yml": (
         "dependency-dashboard.yml",
