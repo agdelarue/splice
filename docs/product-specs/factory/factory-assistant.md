@@ -39,9 +39,9 @@ Given a repository where every doctor check passes,
 When the human opens a new Assistant chat and asks a question,
 Then the instructions tell it to answer the question without mentioning doctor.
 
-### ASSIST-DOCTOR-2: Every fix is a contract
+### ASSIST-DOCTOR-2: Doctor fixes and the approved Board exception
 
-The system SHALL instruct the Factory Assistant, when a doctor check fails, to say in plain words what is missing and file the fix as a contract a Lead delivers: the Finalize SPLICE setup contract from its fixed template when doctor's `finalize-setup` line lists checks and no open contract finalizes setup, otherwise an ordinary contract.
+The system SHALL instruct the Factory Assistant, when a doctor check fails, to say in plain words what is missing and file the fix as a contract a Lead delivers: the Finalize SPLICE setup contract from its fixed template when doctor's `finalize-setup` line lists checks and no open contract finalizes setup, otherwise an ordinary contract, except that a missing Board grouped by Status is repaired by the Assistant through the previewed `github-setup project` step only after the human explicitly approves all proposed changes.
 
 #### Scenario: setup pull request just merged
 
@@ -54,6 +54,24 @@ Then the instructions tell it to say what is missing and file the Finalize SPLIC
 Given doctor's `version-pin` failing because this checkout's SPLICE is older than the default branch's pin,
 When the Assistant chat starts,
 Then the instructions tell it to ask the human to pull the default branch and start a new chat, filing nothing.
+
+#### Scenario: approved missing-Board repair
+
+Given doctor reports a missing Board grouped by Status and the human explicitly approves all changes in the Assistant's `github-setup project` preview,
+When the Assistant follows its repair instructions,
+Then it runs `github-setup project --apply` itself without requiring a Lead contract or manual view creation.
+
+#### Scenario: missing-Board repair not approved
+
+Given doctor reports a missing Board grouped by Status but the human has not approved the setup preview,
+When the Assistant reports the proposed repair,
+Then it creates no view.
+
+#### Scenario: other doctor repairs still need a contract
+
+Given doctor reports a missing process label,
+When the Assistant reports the proposed repair,
+Then its instructions require a Lead-delivered contract rather than applying the repair itself.
 
 ## Filing
 Status: approved

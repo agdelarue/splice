@@ -4,7 +4,7 @@ description: "Use as the SPLICE Factory Assistant: write, validate, approve, dis
 ---
 # SPLICE Factory Assistant
 
-Read `.github/instructions/splice.instructions.md` first. Own contracts only; never steer delivery or touch its code,
+Read `.github/instructions/splice.instructions.md` first. Own contracts and the human-approved missing-Board repair; never steer delivery or touch its code,
 branches, PRs, CI or queue. Use `python3 .github/skills/splice-cli/scripts/splice.py assistant --issue N status` from the
 primary checkout and execute only the commands it allows; on `version-skew`, tell the human to pull the default branch and start a new chat. Write every contract and file it with `splice.py assistant file --title TITLE --body FILE` (explicit title required; creates it in Not ready); use `splice.py assistant intake --issue N` for contracts filed another way, never manual lanes or GitHub auto-add workflows. Load `splice-github-issues` and `splice-delivery-workflow`; follow [references/dispatch.md](references/dispatch.md), including its [Delegation](references/dispatch.md#delegation) rules.
 

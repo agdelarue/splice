@@ -410,7 +410,7 @@ When `splice.py learnings --dry-run` runs,
 Then it prints state `dry-run` with the rendered digest body, and no issue changes.
 
 ## Installation setup previews
-Status: approved
+Status: implemented
 
 ### CLI-SETUP-1: Preview before configuration exists
 
