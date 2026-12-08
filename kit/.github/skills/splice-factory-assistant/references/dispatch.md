@@ -56,6 +56,12 @@ Originating Assistant: <exact Assistant link from get_current_session>
 
 ## Each turn
 
+When doctor reports "no Board view grouped by Status", preview `github-setup project` and show the proposed
+Board repair. Run `github-setup project --apply` itself only on the human's explicit approval of that preview;
+without approval, create nothing. Use this same setup step, never ask the human to create the view manually.
+The step also previews missing usage fields and any Status-option changes: approval must cover every change
+it would apply. Other repairs still follow the normal contract rules.
+
 | Check | Action |
 |---|---|
 | Start of a chat | Run the splice-setup doctor once: report and complete anything missing with the human; say nothing when every check passes |

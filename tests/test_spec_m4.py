@@ -154,7 +154,22 @@ def test_the_research_root_is_configurable_and_off_refuses_research_contracts() 
 
 
 def installed(repo: Path, capsys: pytest.CaptureFixture[str]) -> Path:
-    assert install.install_main(["--target", str(repo), "--commit", "c" * 40, "--apply"]) == 0
+    assert (
+        install.install_main(
+            [
+                "--target",
+                str(repo),
+                "--commit",
+                "c" * 40,
+                "--apply",
+                "--status-prefix",
+                "splice/delivery",
+                "--issue-binding-key",
+                "splice-issue",
+            ]
+        )
+        == 0
+    )
     assert install.setup_main(["--target", str(repo), "--apply"]) == 0
     capsys.readouterr()
     return repo
@@ -201,13 +216,19 @@ def test_alerts_setup_enables_alerts_and_disables_automatic_fix_pull_requests(
 ) -> None:
     calls: list[tuple[str, ...]] = []
     monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
-    monkeypatch.setattr(github_setup, "gh", lambda *args, **_kwargs: calls.append(args))
+    monkeypatch.setattr(github_setup, "alerts_enabled", lambda _repo: False)
+
+    def gh(*args: str, **_kwargs: object) -> object:
+        calls.append(args)
+        return {"enabled": True}
+
+    monkeypatch.setattr(github_setup, "gh", gh)
     assert github_setup.alerts(tmp_path, apply=apply) == 0
     expected = [
         ("api", "repos/octo/app/vulnerability-alerts", "--method", "PUT"),
         ("api", "repos/octo/app/automated-security-fixes", "--method", "DELETE"),
     ]
-    assert calls == (expected if apply else [])
+    assert calls == [("api", "repos/octo/app/automated-security-fixes"), *(expected if apply else [])]
     assert json.loads(capsys.readouterr().out)["applied"] is apply
 
 

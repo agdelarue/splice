@@ -9,7 +9,8 @@ SPLICE is installed in the repository by `/splice-init` (the SPLICE installer pl
 SPLICE's files and `.splice/config.json`. Everything after that is a contract a Lead delivers: the Finalize SPLICE
 setup contract ([template](references/finalize-setup.md)) completes the setup, an upgrade contract
 ([template](references/upgrade.md)) moves SPLICE to another release, and any fix doctor asks for is an ordinary
-contract. All commands are the one SPLICE command line from the `splice-cli` skill, run from the checkout's root:
+contract, except the Assistant's previewed, human-approved missing-Board repair below. All commands are the one
+SPLICE command line from the `splice-cli` skill, run from the checkout's root:
 
 ```bash
 python3 .github/skills/splice-cli/scripts/splice.py <command> ...
@@ -49,6 +50,13 @@ branch, runner and test command. The test command is inferred from `package.json
 `Cargo.toml` or a Makefile `test` target (override `--test-command`). With no match the test job fails with a
 message until configured: CI must never pass silently. `delivery.trustedAuthors` holds the GitHub logins whose
 delivery records count (the setup PR's author by default): add teammates' logins if several people run the commands.
+
+**Existing delivery identity.** Installation and setup preserve explicitly selected keys. When keys are absent,
+they propose `delivery.statusPrefix` from commit statuses on the 100 most recent PRs (the API's maximum page size),
+and `issueBindingKey` from numeric Git branch bindings. Multiple candidates or no observations produce a question,
+not a default observation. Ask the human for each unresolved value; preview with `--status-prefix VALUE` and
+`--issue-binding-key VALUE`, then apply only on approval. Both approved keys are explicitly written to the
+configuration; previews never write them.
 
 **Execution profiles (recommended).** Ask the human which model each tier should run on (`low` for wording and small
 changes, `medium` for features and fixes, `high` for key decisions and hard problems), then write
@@ -101,16 +109,21 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup ruleset [--appl
 python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--apply]
 ```
 
-- `labels`: creates or updates `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `ci-full-failure`,
+- `labels`: compares actual colors and descriptions, reports unchanged metadata, and creates or updates
+  `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `ci-full-failure`,
   `ci-runner-failure`, `dependencies`, `security`, `learnings-digest`, `learnings-collected` and `splice-upgrade`.
 - `project` (required: the lifecycle reads and writes its Status lanes): reuses the Project recorded in
-  `config.json`, uses `--number`, or creates one (`--new` forces a new one); it is linked to the repository, sets
+  `config.json`, uses `--number`, proposes the sole linked Project when neither is selected, or creates one
+  (`--new` forces a new one); it identifies the proposal by name, number and URL, is linked to the repository, sets
   its Status options to the six lanes, and records IDs in `config.json`. An existing Project with other Status
   options needs `--replace-status-options`; that clears statuses that used removed options, so confirm with the
   human first. It also creates the missing usage fields `Tier` (single select of the configured tiers, else `low`,
   `medium` and `high`), `Model`, `Effort` (text), `Budget`, `AI credits used`, `Agent-min`, `Elapsed min`
   (number) and `Resource coverage` (single select); an existing field of another type or lacking options is only
-  reported.
+  reported. It also previews a missing `Board` view with Status columns and creates it only with approved
+  `--apply`, keeping any existing suitable board. Creation uses the REST views API with the numeric Status field
+  ID; GraphQL saved-view readback verifies the layout and grouping, not browser rendering. No REST view-listing
+  endpoint or organization-owned experimental coverage is assumed.
 - `ruleset`: refuses until the default branch holds the PR workflow calling SPLICE's gate (requiring the gate before
   it runs would block every merge, the wiring's own included), then requires a PR, the `gate / CI gate` check (`ci.gateJob`, branch up to date) and squash merges on the
   default branch, and blocks deletion and force pushes. When a repository ruleset already requires status checks,
@@ -121,7 +134,8 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--appl
   tags` ruleset, refusing to update or delete `v*` tags (creating them stays allowed, for previews and bless), and
   enables GitHub immutable releases. Private repositories need a plan that supports rulesets;
   report a 403 as a limitation rather than working around it.
-- `alerts`: Dependabot alerts on, its automatic fix PRs off; fixes arrive as contracts. With the seeded dependency
+- `alerts`: reads both current settings and reports only actual changes for Dependabot alerts on and its automatic
+  fix PRs off; fixes arrive as contracts. With the seeded dependency
   dashboard (which also tracks SPLICE's own releases), this is dependency upkeep, part of every install.
 
 `/splice-init` already ran `labels` and `project` (every issue read needs the Project's lanes) and recorded the
@@ -164,7 +178,10 @@ branches are removed without agent action. Checks to read:
 
 The SPLICE Factory Assistant runs `doctor` silently at the start of every chat: it says nothing when every check
 passes, files the Finalize SPLICE setup contract when the `finalize-setup` line lists checks, and otherwise says
-what is missing; every fix is a contract. Then confirm with a real but small issue: the Assistant
+what is missing. When `project` names "no Board view grouped by Status", the Assistant previews
+`github-setup project`, obtains explicit human approval for all proposed changes, then runs that same step with
+`--apply` itself; it never requires manual view creation and never applies an unapproved repair.
+Other fixes are contracts. Then confirm with a real but small issue: the Assistant
 writes and validates a contract, approves it and, on your go, dispatches a Lead. The Lead proves its criteria and
 queues; the queue step runs the PR through `scope / CI scope` and `gate / CI gate`, merges, and the issue ends
 Completed.

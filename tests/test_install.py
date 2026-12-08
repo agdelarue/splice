@@ -20,13 +20,14 @@ CALL = re.compile(rf"uses: {re.escape(SPLICE)}/\.github/workflows/(splice-[\w-]+
 COMMIT = "c" * 40
 CONFIG = ".splice/config.json"
 # install's options; setup takes only --apply and --test-command.
-INSTALL_ONLY = ("--execution-profiles", "--default-branch")
+INSTALL_ONLY = ("--execution-profiles", "--default-branch", "--status-prefix", "--issue-binding-key")
+RECORD_KEYS = ["--status-prefix", "splice/delivery", "--issue-binding-key", "splice-issue"]
 
 
 def run(repo: Path, capsys: pytest.CaptureFixture[str], *extra: str, commit: str = COMMIT) -> list[dict]:
     """SPLICE's whole setup from its kit: install (SPLICE's files and the pinned configuration), then, once SPLICE is
     installed, setup (the seeded project files). Both print their JSON lines; install's come first."""
-    assert install.install_main(["--target", str(repo), "--commit", commit, *extra]) == 0
+    assert install.install_main(["--target", str(repo), "--commit", commit, *RECORD_KEYS, *extra]) == 0
     options, skip = [], False
     for argument in extra:
         if skip:
@@ -36,6 +37,11 @@ def run(repo: Path, capsys: pytest.CaptureFixture[str], *extra: str, commit: str
         else:
             options.append(argument)
     if (repo / CONFIG).is_file():
+        config = json.loads((repo / CONFIG).read_text())
+        if not (config.get("delivery") or {}).get("statusPrefix"):
+            options += RECORD_KEYS[:2]
+        if not config.get("issueBindingKey"):
+            options += RECORD_KEYS[2:]
         assert install.setup_main(["--target", str(repo), *options]) == 0
     return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
 
@@ -169,7 +175,7 @@ def test_upgrade_pins_an_unpinned_configuration_keeping_it_as_written(
     kit = repo / ".splice"
     kit.mkdir(parents=True)
     (kit / "config.json").write_text('{\n  "schemaVersion": 1,\n  "branchPrefix": "work/"\n}\n')
-    run(repo, capsys, "--apply")
+    assert install.install_main(["--target", str(repo), "--commit", COMMIT, "--apply"]) == 0
     text = (kit / "config.json").read_text()
     pin = f'"spliceVersion": "{VERSION}",\n  "spliceCommit": "{COMMIT}"'
     assert text == f'{{\n  {pin},\n  "schemaVersion": 1,\n  "branchPrefix": "work/"\n}}\n'
@@ -498,14 +504,14 @@ def test_labels_create_the_learnings_digest_labels_under_configured_names(
     def gh(*args: str, **_kwargs: object) -> object:
         if args[:2] == ("label", "create"):
             created.append(args[2])
-        return [{"name": "agent-intake"}] if args[:2] == ("label", "list") else {}
+        return [[{"name": "agent-intake", "color": "ededed", "description": "old"}]] if "--slurp" in args else {}
 
     monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
     monkeypatch.setattr(github_setup, "gh", gh)
     assert github_setup.labels(target, apply=True) == 0
     assert {"learnings-digest", "triaged"} <= set(created) and "learnings-collected" not in created
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    assert {"label": "learnings-digest", "action": "create", "applied": True} in lines
+    assert any(line["label"] == "learnings-digest" and line["action"] == "create" and line["applied"] for line in lines)
 
 
 PROFILES = {"tiers": {"low": {"model": "m-l"}, "medium": {"model": "m-m"}}}
@@ -571,6 +577,7 @@ def test_project_creates_usage_fields_with_apply_with_or_without_profiles(
             "id": "P_4",
             "number": 4,
             "url": "u",
+            "title": "Delivery",
             "field": {"id": "F", "options": lanes},
             "fields": {"nodes": fields, "pageInfo": {"hasNextPage": False}},
         }
@@ -579,6 +586,7 @@ def test_project_creates_usage_fields_with_apply_with_or_without_profiles(
     monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
     monkeypatch.setattr(github_setup, "gh", lambda *args, **_kw: {"node_id": "R_1"})
     monkeypatch.setattr(github_setup, "graphql", graphql)
+    monkeypatch.setattr(github_setup, "has_status_board", lambda *_args: True)
     assert github_setup.project(target, apply=apply, number=None, title="t", replace=False) == 0
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     planned = {line["field"]: line["action"] for line in lines if "field" in line}

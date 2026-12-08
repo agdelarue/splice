@@ -22,7 +22,22 @@ PIN_PATH = ".splice/config.json"
 
 def installed(repo: Path, commit: str = COMMIT, *, push: bool = True) -> None:
     """SPLICE installed from this kit and merged on origin/main."""
-    assert install.install_main(["--target", str(repo), "--commit", commit, "--apply"]) == 0
+    assert (
+        install.install_main(
+            [
+                "--target",
+                str(repo),
+                "--commit",
+                commit,
+                "--apply",
+                "--status-prefix",
+                "splice/delivery",
+                "--issue-binding-key",
+                "splice-issue",
+            ]
+        )
+        == 0
+    )
     run_git(repo, "add", "-A")
     run_git(repo, "commit", "-qm", "Install SPLICE")
     if push:

@@ -37,6 +37,13 @@ checkout's copy. Requires Linux, macOS or WSL2, Python 3.11+, `git` and an authe
 
 Lifecycle commands print one JSON result: exit 0 success, 2 refusal, 3 partial or unavailable.
 
+Installation and `setup` accept `--status-prefix VALUE` and `--issue-binding-key VALUE` for human-resolved record
+keys; otherwise missing keys are inferred from existing records or reported as unresolved questions.
+`github-setup labels|project --proposed-config JSON` is a read-only installer preview before configuration exists;
+it cannot be combined with `--apply` or replace an installed configuration. Project setup proposes the sole linked
+Project when none is selected and previews a missing Status-grouped Board. `doctor` identifies the configured
+Project by name, number and URL and checks for that Board.
+
 ## One SPLICE per repository
 
 The repository pins one SPLICE release in `.splice/config.json` (`spliceVersion`, and `spliceCommit`, its exact
