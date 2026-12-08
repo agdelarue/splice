@@ -65,7 +65,7 @@ TAG_READBACK_POLL_SECONDS = 2
 CANDIDATE_LIMIT = 50
 # The execution tier a failure contract declares when the repository configures execution profiles and has it;
 # otherwise the first configured tier.
-FAILURE_TIER = "medium"
+FAILURE_TIER = "standard"
 # The failure contract's key: the newest preview tag (or `none`) its range starts from.
 FAILURE_KEY_PREFIX = "<!-- splice-full-failure preview="
 FAILURE_KEY = FAILURE_KEY_PREFIX + "{preview} -->"
@@ -1209,8 +1209,8 @@ def revert_rule(ci: CiConfig) -> str:
 def failure_profile(ci: CiConfig) -> str:
     """The failure contract's Tier and Budget section, which every contract declares.
 
-    The tier is `medium` when configured, else the first configured tier; the Budget is that tier's budget maximum.
-    Without execution profiles: `medium` and its starting maximum.
+    The tier is `standard` when configured, else the first configured tier; the Budget is that tier's budget maximum.
+    Without execution profiles: `standard` and its starting maximum.
     """
     try:
         known = tiers(ci.execution_profiles)

@@ -373,7 +373,7 @@ When a change edits a file under `research/`,
 Then the spec check reports no research error.
 
 ## Execution profiles
-Status: approved
+Status: implemented
 
 `executionProfiles` is null or `{"tiers": {"<tier>": {"model", "budget": {"minimum", "maximum"}, "use"}}}`.
 Without it every contract still declares a Tier and Budget over the default tiers `routine` (25 to 200 AI credits),

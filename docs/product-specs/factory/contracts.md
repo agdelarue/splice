@@ -448,7 +448,7 @@ When its Lead runs `proof`,
 Then proof refuses with `revision-mismatch`.
 
 ## Tier and Budget
-Status: approved
+Status: implemented
 
 Every contract declares `<tier>, <AI credits>`, for example `standard, 600`. The Tier names the complexity and
 criticality of the work (and, with execution profiles, its model), never a reasoning effort; the Budget is the

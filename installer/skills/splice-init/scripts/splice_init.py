@@ -2,7 +2,7 @@
 """Install SPLICE into this repository: fetch a SPLICE release, verify its commit, run that release's install.
 
 Usage: splice_init.py [--version X.Y.Z] [--target DIR] [--apply] [--no-pr] [--test-command CMD]
-                      [--execution-profiles low=MODEL,medium=MODEL,high=MODEL]
+                      [--execution-profiles routine=MODEL,standard=MODEL,critical=MODEL]
 
 Without --apply it previews what the release would write. With --apply it writes only what the factory needs (SPLICE's
 own files and .splice/config.json pinning the release) on a new branch and opens the setup PR, merged through the

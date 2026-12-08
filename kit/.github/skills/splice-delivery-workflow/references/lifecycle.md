@@ -193,7 +193,7 @@ in your own chat; `afk-` (away from keyboard) works alone. A Kind change is an a
 | Kind | Output | Required criterion |
 |---|---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` (report, mock variants, prototype, measurements, benchmark, deck) through a PR; it never chooses between options | One naming the folder |
-| `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `high` | One judged by `human: @login` accepting the decision record |
+| `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `critical` | One judged by `human: @login` accepting the decision record |
 | `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source its References cite (the human's request, an approved PRD, an accepted research recommendation, a decision record, or code truth), through a PR; nothing outside the specs root | One judged by `agentic:` that the spec matches its source (named in References) |
 | `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter) |
 | `afk-fix` | A bug or CI fix with its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof you name the restored requirement IDs (results key `requirements`), or `"no-behavior-change"` for a fix of tests, CI or tooling |
@@ -287,12 +287,12 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
 
 The contract's Tier and Budget section reads `<tier>, <AI credits>`. When `config.json` sets `executionProfiles`,
 the Tier also fixes your model from the config; delegate only to sub-agents that inherit your model, unless the
-contract's Boundaries allow a separate model and effort. With or without execution profiles, `status` reports
+contract's Boundaries allow a separate model. With or without execution profiles, `status` reports
 `budget`: the AI credits spent on this issue against the effective Budget (the contract's, or an approved
 extension's limit). `spent` is cumulative: `session_spent`, from your session log with sub-agents, plus
 `earlier_spent`, what earlier Lead sessions on the issue recorded in their budget pauses and usage records, so a
 re-dispatch never restarts at zero. Once spend reaches the Budget, `proof`, `queue` and `complete` refuse
-`budget-reached` until a delegated extension or the budget pause, and again at an extension's limit. `start` also refuses (`model-mismatch`)
-a session whose reasoning effort differs from the Tier's configured `effort`. `close` records a `usage` checkpoint
+`budget-reached` until a delegated extension or the budget pause, and again at an extension's limit.
+`start` checks only the configured model, never reasoning effort. `close` records a `usage` checkpoint
 (credits, model calls, active and elapsed minutes, rework cycles, budget pauses) and mirrors it to the Project's
 usage fields; before it, `status` lists the fields it cannot be mirrored to in `close.usage_fields`.

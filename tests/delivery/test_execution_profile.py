@@ -12,6 +12,7 @@ import pytest
 
 from conftest import cli_module
 from delivery import lifecycle, usage
+from delivery.contract import canonical_profiles
 from delivery.github import Comment
 from delivery_world import (
     ANSWER,
@@ -42,12 +43,14 @@ def validated(world: World, body: str) -> dict[str, Any]:
     return world.assistant("validate", world.issue(body), None)
 
 
-@pytest.mark.parametrize("tier", ["low", "medium", "high"])
+@pytest.mark.parametrize("tier", ["routine", "standard", "critical"])
 def test_each_tier_validates_with_its_model_and_reports_the_profile(profiled: World, tier: str) -> None:
-    model = PROFILES["tiers"][tier]["model"]
+    profiles = canonical_profiles(PROFILES)
+    assert profiles is not None
+    model = profiles["tiers"][tier]["model"]
     outcome = validated(profiled, contract_body(profile=f"{tier}, 2,000"))
     assert outcome["ok"], outcome
-    span = PROFILES["tiers"][tier]["budget"]
+    span = profiles["tiers"][tier]["budget"]
     assert outcome["validation"]["profile"] == {"tier": tier, "model": model, "budget": 2000, "budget_range": span}
 
 
@@ -55,10 +58,10 @@ def test_each_tier_validates_with_its_model_and_reports_the_profile(profiled: Wo
     ("declared", "reason"),
     [
         ("", "needs Tier and Budget"),
-        ("medium", "must read `<tier>, <AI credits>`"),
+        ("standard", "must read `<tier>, <AI credits>`"),
         ("extreme, 500", "Unknown Tier 'extreme'"),
-        ("medium, 0", "positive whole number"),
-        ("medium, lots", "positive whole number"),
+        ("standard, 0", "positive whole number"),
+        ("standard, lots", "positive whole number"),
     ],
 )
 @pytest.mark.spec("CONTRACT-TIER-1", "CONFIG-TIER-2")
@@ -83,18 +86,18 @@ def test_validate_approve_and_amend_refuse_a_missing_or_mismatched_profile(
 @pytest.mark.spec("CONTRACT-TIER-4")
 def test_a_budget_outside_its_tiers_range_is_approved_only_with_a_recorded_reason(profiled: World) -> None:
     world = profiled
-    issue = world.issue(contract_body(profile="medium, 1000"))
+    issue = world.issue(contract_body(profile="standard, 1000"))
     assert validated(world, world.gh.issues[issue].body)["ok"]
     revision = lifecycle.revision(world.gh.issues[issue].body)
     refused = world.assistant("approve", issue, revision, "agent-host-session://h", "human", None)
     assert (
-        refusal(refused) == "invalid-budget" and "outside Tier medium's range 150-800" in refused["refusal"]["reason"]
+        refusal(refused) == "invalid-budget" and "outside Tier standard's range 150-800" in refused["refusal"]["reason"]
     )
     why = "Two migrations measured at 450 credits each"
     assert world.assistant("approve", issue, revision, "agent-host-session://h", "human", None, why)["ok"]
     assert world.gh.records(issue)[-1]["approval"]["budget_reason"] == why
     assert world.assistant("shelve", issue, "agent-host-session://human/shelve")["ok"]
-    wider = contract_body(profile="medium, 2000")
+    wider = contract_body(profile="standard, 2000")
     assert refusal(world.assistant("amend", issue, wider, revision, ASSISTANT_LINK)) == "invalid-budget"
     assert world.assistant("amend", issue, wider, revision, ASSISTANT_LINK, why)["ok"]
     amendment = next(r for r in reversed(world.gh.records(issue)) if r["kind"] == "amendment")
@@ -103,49 +106,57 @@ def test_a_budget_outside_its_tiers_range_is_approved_only_with_a_recorded_reaso
 
 @pytest.mark.spec("CONFIG-TIER-2")
 @pytest.mark.spec("BUDGET-PROFILE-2", "BUDGET-PROFILE-3")
-def test_dispatch_names_the_tiers_model_and_start_checks_its_effort(profiled: World) -> None:
+@pytest.mark.parametrize("effort", ["low", "medium", "high", None, {"unreadable": True}])
+def test_dispatch_names_the_tiers_model_and_start_ignores_effort(
+    profiled: World, tmp_path: Path, effort: object
+) -> None:
     world = profiled
-    issue = world.issue(contract_body(profile="high, 500"))
+    issue = world.issue(contract_body(profile="critical, 500"))
     world.approve(issue)
     reserved = world.assistant("dispatch", issue)
-    assert (reserved["model"], reserved["effort"]) == ("example-model-high", "high")
-    from delivery import install
-
-    rendered = install.execution_profiles("low=a,medium=b,high=example-model-high")
-    assert rendered is not None and (rendered["tiers"]["high"]["model"], rendered["tiers"]["high"]["effort"]) == (
-        reserved["model"],
-        reserved["effort"],
-    )
+    assert reserved["model"] == "example-model-high" and reserved["tier"] == "critical"
+    assert reserved["message"] == "Tier critical → example-model-high" and "effort" not in reserved
     lead = world.dispatch(issue)
-    world.session = replace(SESSION, model="example-model-high", effort="low")
-    refused = lead.run("start")
-    assert refusal(refused) == "model-mismatch" and "low effort; Tier high is high" in refused["refusal"]["reason"]
-    world.session = replace(SESSION, model="example-model-high", effort="high")
+    world.session = usage.read_session(
+        write_log(
+            tmp_path / "session.jsonl",
+            {"type": "session.start", "data": {"selectedModel": "example-model-high"}},
+            {"type": "session.usage_record", "data": {"usage": {"reasoningEffort": effort}}},
+        )
+    )
     assert lead.run("start")["ok"]
 
 
-@pytest.mark.spec("CONTRACT-TIER-1", "CONTRACT-TIER-2", "CONTRACT-TIER-3")
+@pytest.mark.spec("CONTRACT-TIER-1", "CONTRACT-TIER-2", "CONTRACT-TIER-3", "CONTRACT-TIER-8")
 @pytest.mark.spec("BUDGET-SPEND-1")
 def test_without_execution_profiles_every_contract_still_declares_tier_and_budget(world: World) -> None:
-    """Tier and Budget is required on every contract, over the default tiers; hitl- Kinds are Tier high. Without
+    """Tier and Budget is required on every contract, over the default tiers; hitl- Kinds are Tier critical. Without
     execution profiles there is no model, but the Budget is tracked and enforced all the same."""
     assert world.gh.settings.tiers is None
     for declared, reason in (
         ("", "needs Tier and Budget"),
-        ("unknown, 500", "Unknown Tier 'unknown'; use one of low, medium, high"),
-        ("medium, lots", "positive whole number"),
+        ("unknown, 500", "Unknown Tier 'unknown'; use one of routine, standard, critical"),
+        ("standard, lots", "positive whole number"),
     ):
         refused = validated(world, contract_body(profile=declared))
         assert refused["refusal"]["code"] == "invalid-contract" and reason in refused["refusal"]["reason"]
-    decide = validated(world, contract_body(kind="hitl-decide", profile="medium, 500"))
-    assert "needs Tier high, not medium" in decide["refusal"]["reason"]
-    outcome = validated(world, contract_body(profile="low, 50"))
-    assert outcome["ok"] and outcome["validation"]["profile"] == {
-        "tier": "low",
-        "model": None,
-        "budget": 50,
-        "budget_range": {"minimum": 25, "maximum": 200},
-    }
+    decide = validated(world, contract_body(kind="hitl-decide", profile="standard, 500"))
+    assert "needs Tier critical, not standard" in decide["refusal"]["reason"]
+    for old, canonical, budget, span in (
+        ("low", "routine", 120, (25, 200)),
+        ("medium", "standard", 600, (150, 800)),
+        ("high", "critical", 1000, (250, 3500)),
+    ):
+        for tier in (old, canonical):
+            body = contract_body(profile=f"{tier}, {budget}")
+            outcome = validated(world, body)
+            assert outcome["ok"] and outcome["validation"]["profile"] == {
+                "tier": canonical,
+                "model": None,
+                "budget": budget,
+                "budget_range": {"minimum": span[0], "maximum": span[1]},
+            }
+            assert world.gh.issues[outcome["issue"]].body == body
     lead = world.lead()
     budget = lead.run("status")["budget"]
     assert (budget["spent"], budget["budget"], budget["coverage"]) == (SESSION.credits_used, 500, "complete")
@@ -159,7 +170,7 @@ def test_without_execution_profiles_every_contract_still_declares_tier_and_budge
 # Session log ----------------------------------------------------------------------------------------------------
 
 
-def usage_event(model: str, nano: int | None, *, agent: str | None = None, effort: str = "high") -> dict[str, Any]:
+def usage_event(model: str, nano: int | None, *, agent: str | None = None, effort: str = "critical") -> dict[str, Any]:
     record: dict[str, Any] = {
         "model": model,
         "inputTokens": 1000,
@@ -193,7 +204,7 @@ def complete_log(path: Path) -> Path:
         {"type": "subagent.started", "data": {"model": "example-model-high"}, "agentId": "a1"},
         {"type": "session.model_change", "data": {"newModel": "example-model-low"}, "agentId": "a1"},
         turn("start", 0, "2026-11-23T10:00:30Z", agent="a1"),
-        usage_event("example-model-high", 4_500_000_000, agent="a1", effort="low"),
+        usage_event("example-model-high", 4_500_000_000, agent="a1", effort="routine"),
         turn("end", 0, "2026-11-23T10:00:40Z", agent="a1"),
         turn("end", 0, "2026-11-23T10:01:00Z"),
         turn("start", 1, "2026-11-23T10:05:00Z"),
@@ -206,7 +217,7 @@ def complete_log(path: Path) -> Path:
 def test_a_complete_log_counts_the_lead_and_its_inheriting_sub_agents(tmp_path: Path) -> None:
     read = usage.read_session(complete_log(tmp_path / "events.jsonl"))
     assert read.coverage == "complete" and read.gaps == ()
-    assert (read.model, read.effort) == ("example-model-high", "high")
+    assert read.model == "example-model-high" and not hasattr(read, "effort")
     assert read.models_used == {"example-model-high": 30.0} and read.credits_used == 30.0
     assert read.model_calls == 3
     assert read.tokens == {"input": 3000, "cached_input": 2400, "output": 150}
@@ -321,7 +332,7 @@ def test_an_amended_budget_resumes_the_lead_past_its_old_budget(profiled: World)
     answered = lead.respond("Raise it to 800.", "required")
     assert answered["ok"] and answered["state"] == "Needs input"
     assert refusal(lead.run("resume", previous)) == "budget-reached"
-    extended = contract_body(profile="medium, 800")
+    extended = contract_body(profile="standard, 800")
     assert refusal(world.assistant("amend", lead.issue, extended, previous, ASSISTANT_LINK)) == "approval-missing"
     assert world.assistant("amend", lead.issue, extended, previous, answered["evidence"][0])["ok"]
     resumed = lead.run("resume", lifecycle.revision(extended))
@@ -349,8 +360,8 @@ def test_a_delegated_budget_extension_is_recorded_while_running_until_the_new_li
         lifecycle.answer_body({**request, "budget": human})
     with pytest.raises(lifecycle.RefusalError):
         lifecycle.answer_body({**request, "budget": {"limit": 900, "authority": "delegated-assistant"}})
-    low = {"limit": 600, "authority": "delegated-assistant", "delegation": delegation}
-    below = lead.run("answer", lifecycle.answer_body({**request, "budget": low}))
+    routine = {"limit": 600, "authority": "delegated-assistant", "delegation": delegation}
+    below = lead.run("answer", lifecycle.answer_body({**request, "budget": routine}))
     assert refusal(below) == "invalid-budget" and "600.0" in below["refusal"]["reason"]
     covered = {"limit": 900, "authority": "delegated-assistant", "delegation": delegation}
     extended = lead.run("answer", lifecycle.answer_body({**request, "budget": covered}))
@@ -437,20 +448,19 @@ def test_completion_records_the_usage_checkpoint_and_mirrors_it_before_the_repor
     acceptance = lifecycle.observe(world.gh, lead.issue).latest("acceptance")
     assert data["event"] == acceptance.url and data["contract"] == acceptance.contract
     assert data["schema"] == 1 and data["issue"] == lead.issue
-    assert (data["tier"], data["budget_credits"], data["model"], data["effort"]) == (
-        "medium",
+    assert "effort" not in data
+    assert (data["tier"], data["budget_credits"], data["model"]) == (
+        "standard",
         500,
         "example-model-medium",
-        "medium",
     )
     assert (data["credits_used"], data["model_calls"], data["active_min"]) == (120.5, 40, 35.25)
     assert data["models_used"] == {"example-model-medium": 120.5} and data["tokens"] == SESSION.tokens
     assert data["elapsed_min"] is not None and data["elapsed_min"] > 0
     assert (data["rework_cycles"], data["budget_pauses"], data["coverage"]) == (0, 0, "complete")
     assert world.gh.fields[lead.issue] == {
-        "Tier": "medium",
+        "Tier": "standard",
         "Model": "example-model-medium",
-        "Effort": "medium",
         "Budget": 500.0,
         "AI credits used": 120.5,
         "Agent-min": 35.25,
@@ -481,7 +491,7 @@ def test_an_interrupted_mirror_finishes_on_retry_without_a_second_record(profile
     assert lead.run("close", {"entries": []}, {"summary": "ok"})["refusal"]["code"] == "state-unavailable"
     world.gh.unavailable_reads.clear()
     assert lead.run("close", {"entries": []}, {"summary": "ok"})["ok"]
-    assert world.gh.fields[lead.issue]["Tier"] == "medium"
+    assert world.gh.fields[lead.issue]["Tier"] == "standard"
     assert len(usage_records(world, lead.issue)) == 1
 
 
@@ -612,3 +622,109 @@ def test_usage_exports_every_recorded_usage_record_as_csv(profiled: World) -> No
     assert reads == [None, "2099-01-01"]
     header, row = usage.csv_rows(exported).splitlines()
     assert header.split(",") == list(usage.USAGE_FIELDS) and row.startswith(f"1,{lead.issue},")
+
+
+@pytest.mark.spec("CONFIG-TIER-4")
+@pytest.mark.parametrize("name", ["xhigh", "max", "minor", "major", "patch", "HIGH"])
+def test_configured_tier_names_cannot_resemble_effort_or_versions(name: str) -> None:
+    from delivery.contract import tiers
+
+    with pytest.raises(ValueError, match="complexity and criticality"):
+        tiers({"tiers": {name: {"model": "chosen-model"}}})
+
+
+@pytest.mark.spec("CONFIG-TIER-5", "CONFIG-TIER-6", "CONTRACT-TIER-8")
+@pytest.mark.parametrize(("old", "new"), [("low", "routine"), ("medium", "standard"), ("high", "critical")])
+def test_existing_configuration_and_contract_aliases_preserve_choices_and_revision(
+    tmp_path: Path, world: World, old: str, new: str
+) -> None:
+    from delivery.common import load_config
+    from delivery.contract import execution_profile, parse_contract, tiers
+
+    config = {
+        "schemaVersion": 1,
+        "executionProfiles": {
+            "tiers": {
+                old: {
+                    "model": "chosen-model",
+                    "budget": {"minimum": 1, "maximum": 900},
+                    "use": "chosen use",
+                    "effort": {"not": "an execution setting"},
+                }
+            }
+        },
+    }
+    path = tmp_path / ".splice/config.json"
+    path.parent.mkdir()
+    text = json.dumps(config)
+    path.write_text(text)
+    loaded = load_config(tmp_path)["executionProfiles"]
+    assert loaded == {
+        "tiers": {new: {"model": "chosen-model", "budget": {"minimum": 1, "maximum": 900}, "use": "chosen use"}}
+    }
+    assert path.read_text() == text
+    body = contract_body(profile=f"{old}, 600")
+    parsed = parse_contract(body)
+    known = tiers(loaded)
+    assert known is not None
+    assert execution_profile(parsed, known).tier == new
+    assert parsed.revision == lifecycle.revision(body) and parsed.fields["tier_budget"] == f"{old}, 600"
+
+
+@pytest.mark.spec("CONTRACT-TIER-8", "CONFIG-TIER-2")
+def test_aliases_cannot_bypass_the_configured_tier_set() -> None:
+    from delivery.contract import ContractError, execution_profile, parse_contract, tiers
+
+    known = tiers({"tiers": {"routine": {"model": "A"}, "critical": {"model": "B"}}})
+    assert known is not None
+    with pytest.raises(ContractError, match="Unknown Tier 'standard'"):
+        execution_profile(parse_contract(contract_body(profile="medium, 600")), known)
+
+
+@pytest.mark.spec("REC-TIER-1", "REC-TIER-2", "BUDGET-EXPORT-1")
+@pytest.mark.parametrize(("old", "new"), [("low", "routine"), ("medium", "standard"), ("high", "critical")])
+def test_historical_usage_aliases_and_effort_are_read_without_rewriting_comments(
+    profiled: World, old: str, new: str
+) -> None:
+    import csv
+    import io
+
+    from delivery import usage_cli
+
+    lead = completed(profiled)
+    assert lead.close()["ok"]
+    original = usage_records(profiled, lead.issue)[0]
+    original["usage"].update(tier=old, effort={"arbitrary": "ignored"})
+    body = lifecycle.format_record(original)
+    comment = Comment(10**9, "historical", body, "example-owner", "2026-12-08T00:00:00Z")
+    trusted = frozenset({"example-owner"})
+    parsed = lifecycle.parse_record(comment, lead.issue, trusted)
+    assert parsed is not None
+    assert parsed.data["usage"] == {
+        key: new if key == "tier" else value for key, value in original["usage"].items() if key != "effort"
+    }
+    assert comment.body == body and original["usage"]["tier"] == old
+
+    class Source:
+        def repository_comments(self, _since: str | None) -> list[tuple[int, Comment]]:
+            return [(lead.issue, comment)]
+
+    exported = usage_cli.usage_records(Source(), trusted)
+    (row,) = csv.DictReader(io.StringIO(usage.csv_rows(exported)))
+    assert row["tier"] == new and "effort" not in row
+    assert float(row["credits_used"]) == original["usage"]["credits_used"]
+
+
+@pytest.mark.spec("REC-TIER-3", "BUDGET-USAGE-11", "BUDGET-USAGE-12")
+def test_closing_legacy_contract_omits_log_effort_and_leaves_existing_project_effort_untouched(
+    profiled: World, tmp_path: Path
+) -> None:
+    lead = completed(profiled)
+    body = profiled.gh.issues[lead.issue].body
+    profiled.session = usage.read_session(complete_log(tmp_path / "events.jsonl"))
+    profiled.gh.fields[lead.issue] = {"Effort": "historical value"}
+    assert lead.close()["ok"]
+    record = usage_records(profiled, lead.issue)[0]["usage"]
+    assert record["tier"] == "standard" and record["model"] == "example-model-high" and "effort" not in record
+    assert record["contract"] == lifecycle.revision(body) and record["budget_credits"] == 500
+    assert profiled.gh.fields[lead.issue]["Effort"] == "historical value"

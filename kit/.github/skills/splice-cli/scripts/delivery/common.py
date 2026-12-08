@@ -62,8 +62,8 @@ DEFAULTS: dict[str, Any] = {
         "statusPrefix": "splice/delivery",
     },
     # Optional execution profiles: each contract names a tier; the tier fixes the Lead's model and a budget range in
-    # AI credits. None turns the Tier/Model/Budget contract fields, the model check and budget tracking off. Shape:
-    # {"tiers": {"low": {"model": "...", "effort": null, "budget": {"minimum": 25, "maximum": 200}, "use": "..."}}}
+    # AI credits. None disables only the model check; Tier and Budget still apply. Shape:
+    # {"tiers": {"routine": {"model": "...", "budget": {"minimum": 25, "maximum": 200}, "use": "..."}}}
     "executionProfiles": None,
     # Product and technical specs (splice.py specs): the docs root holding the constitution, the root index and the
     # product-specs/ and technical-specs/ trees, and the root domain cross-domain documents declare. A null domain
@@ -288,7 +288,11 @@ def _merge(base: dict[str, Any], override: dict[str, Any], path: tuple[str, ...]
 
 def merged_config(data: dict[str, Any]) -> dict[str, Any]:
     """A repository configuration merged over the defaults, without the pin check."""
-    return _merge(DEFAULTS, data)
+    from delivery.contract import canonical_profiles
+
+    merged = _merge(DEFAULTS, data)
+    merged["executionProfiles"] = canonical_profiles(merged["executionProfiles"])
+    return merged
 
 
 def load_config(root: Path | None = None, *, required: bool = False) -> dict[str, Any]:
@@ -305,7 +309,7 @@ def load_config(root: Path | None = None, *, required: bool = False) -> dict[str
         raise BlockedError(f"{CONFIG_PATH} must be a JSON object with schemaVersion 1")
     if required:
         check_pin(data, root)
-    return _merge(DEFAULTS, data)
+    return merged_config(data)
 
 
 def origin_repository(url: str) -> str:

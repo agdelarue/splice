@@ -1103,7 +1103,7 @@ def test_approve_and_amend_record_the_classification(world: World) -> None:
         "revision": lifecycle.revision(world.gh.issues[issue].body),
         "classification": typed,
         "mode": "AFK",
-        "profile": {"tier": "medium", "model": None, "budget": 500, "budget_range": {"minimum": 150, "maximum": 800}},
+        "profile": {"tier": "standard", "model": None, "budget": 500, "budget_range": {"minimum": 150, "maximum": 800}},
     }
 
 

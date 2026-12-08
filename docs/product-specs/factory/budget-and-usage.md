@@ -210,7 +210,7 @@ When the Assistant authorizes it with that delegation as source,
 Then an extension record preserves Running and the contract revision, with no pause or human form and no change to default Budget caps.
 
 ## Usage records
-Status: approved
+Status: implemented
 
 At closure each Lead records one usage record on its issue: schema, issue, contract revision, tier, effective
 budget, model, credits per model, total credits, model calls, input, cached-input and output tokens, active
@@ -381,7 +381,7 @@ When Project setup applies,
 Then those options and issue selections use the new names, unrelated Project data is unchanged, and another preview reports no remaining tier alias migration.
 
 ## Usage export
-Status: approved
+Status: implemented
 
 ### BUDGET-EXPORT-1: Every usage record as CSV
 
@@ -416,7 +416,7 @@ When the Assistant exports usage,
 Then that comment is not a row.
 
 ## Execution profiles
-Status: approved
+Status: implemented
 
 Execution profiles map each Tier to a model, a budget range and its use, with no reasoning-effort setting. They
 change nothing about Tier and Budget.

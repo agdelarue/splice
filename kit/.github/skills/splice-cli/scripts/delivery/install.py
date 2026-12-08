@@ -144,11 +144,11 @@ SUPERSEDED = {
 }
 # Starting budget ranges in AI credits per tier; the Assistant sizes each contract's Budget within its tier's range.
 TIER_USES = {
-    "low": (None, "Wording, guidance and small changes"),
-    "medium": (None, "Features and fixes; the usual default"),
-    "high": ("high", "Key decisions, hard problems, every hitl- contract and anything you ask to be high"),
+    "routine": "Low-complexity, low-risk wording, guidance and small changes",
+    "standard": "Usual features and fixes",
+    "critical": "Key decisions, hard problems, high stakes and every hitl- contract",
 }
-TIER_DEFAULTS = {name: (effort, *DEFAULT_TIERS[name], use) for name, (effort, use) in TIER_USES.items()}
+TIER_DEFAULTS = {name: (*DEFAULT_TIERS[name], use) for name, use in TIER_USES.items()}
 DEFAULT_LABELS = {
     "intake": "agent-intake",
     "ready": "agent-ready",
@@ -509,7 +509,7 @@ def without_block(existing: str) -> str:
 
 
 def execution_profiles(spec: str | None) -> dict[str, Any] | None:
-    """`low=MODEL,medium=MODEL,high=MODEL` as the config's executionProfiles; None leaves profiles off."""
+    """`routine=MODEL,standard=MODEL,critical=MODEL` as executionProfiles; None leaves profiles off."""
     if not spec:
         return None
     models: dict[str, str] = {}
@@ -517,15 +517,15 @@ def execution_profiles(spec: str | None) -> dict[str, Any] | None:
         tier, _, model = part.partition("=")
         tier, model = tier.strip(), model.strip()
         if tier not in TIER_DEFAULTS or not model or tier in models:
-            raise InstallError(f"--execution-profiles takes low=MODEL,medium=MODEL,high=MODEL, not {spec!r}")
+            raise InstallError(f"--execution-profiles takes routine=MODEL,standard=MODEL,critical=MODEL, not {spec!r}")
         models[tier] = model
     missing = [tier for tier in TIER_DEFAULTS if tier not in models]
     if missing:
         raise InstallError(f"--execution-profiles needs a model for {', '.join(missing)}")
     return {
         "tiers": {
-            tier: {"model": models[tier], "effort": effort, "budget": {"minimum": low, "maximum": high}, "use": use}
-            for tier, (effort, low, high, use) in TIER_DEFAULTS.items()
+            tier: {"model": models[tier], "budget": {"minimum": low, "maximum": high}, "use": use}
+            for tier, (low, high, use) in TIER_DEFAULTS.items()
         }
     }
 
@@ -689,12 +689,12 @@ def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[
         actions.append({"path": path, "kind": "splice", "action": "remove", "note": f"not part of SPLICE {version}"})
     if (root / CONFIG).is_file():
         text = read(root / CONFIG)
-        updated = with_pin(text, version, commit)
+        updated = migrate_tier_config(with_pin(text, version, commit))
         if updated != text:
             note = f"pins SPLICE {version} at {commit[:12]} (was {pinned(text) or 'unpinned'})"
             actions.append({"path": str(CONFIG), "kind": "pin", "action": "update", "content": updated, "note": note})
     elif (root / LEGACY_CONFIG).is_file():
-        text = with_pin(read(root / LEGACY_CONFIG), version, commit).replace(
+        text = migrate_tier_config(with_pin(read(root / LEGACY_CONFIG), version, commit)).replace(
             '"' + LEGACY_KIT.as_posix() + '/"', '".splice/"'
         )
         note = f"moved from {LEGACY_CONFIG}; pins SPLICE {version} at {commit[:12]}"
@@ -845,6 +845,9 @@ def install(
         action["content"] = json.dumps(configuration, indent=2) + "\n"
     if apply and unresolved:
         raise InstallError(f"resolve record keys before --apply: {', '.join(unresolved)}")
+    configuration_path = root / (CONFIG if (root / CONFIG).is_file() else LEGACY_CONFIG)
+    prior_configuration = json.loads(read(configuration_path)) if configuration_path.is_file() else {}
+    migrate_project_tiers(prior_configuration, apply=apply)
     if apply:
         apply_files(root, actions)
     report(
@@ -862,6 +865,38 @@ def install(
         },
     )
     return 0
+
+
+def migrate_tier_config(text: str) -> str:
+    from delivery.contract import canonical_profiles, canonical_tier
+
+    config = json.loads(text)
+    try:
+        profiles = canonical_profiles(config.get("executionProfiles"))
+    except ValueError as error:
+        raise InstallError(str(error)) from error
+    if profiles == config.get("executionProfiles"):
+        return text
+    entries = config["executionProfiles"]["tiers"]
+    print(
+        json.dumps(
+            {
+                "tierMigration": {name: canonical_tier(name) for name in entries if canonical_tier(name) != name},
+                "removeStoredEffort": [name for name, tier in entries.items() if "effort" in tier],
+            }
+        )
+    )
+    config["executionProfiles"] = profiles
+    return json.dumps(config, indent=2) + "\n"
+
+
+def migrate_project_tiers(config: dict[str, Any], *, apply: bool) -> None:
+    from delivery import github_setup
+
+    try:
+        github_setup.migrate_project_tiers(config, apply=apply)
+    except github_setup.SetupError as error:
+        raise InstallError(f"Project Tier migration: {error}") from error
 
 
 def templates_of(root: Path) -> tuple[Path, Any]:
@@ -971,6 +1006,7 @@ def setup(
     updated, unresolved = record_keys(
         root, json.loads(json.dumps(config)), status_prefix=status_prefix, issue_binding_key=issue_binding_key
     )
+    updated = json.loads(migrate_tier_config(json.dumps(updated)))
     if apply and unresolved:
         raise InstallError(f"resolve record keys before --apply: {', '.join(unresolved)}")
     templates, context = templates_of(root)
@@ -985,7 +1021,7 @@ def setup(
                     "kind": "config",
                     "action": "update",
                     "content": json.dumps(updated, indent=2) + "\n",
-                    "note": "approved record keys",
+                    "note": "approved record keys and canonical tiers without stored effort",
                 }
             )
         actions += [
@@ -999,6 +1035,7 @@ def setup(
         ]
     finally:
         context.__exit__(None, None, None)
+    migrate_project_tiers(config, apply=apply)
     if apply:
         apply_files(root, actions)
     report(
@@ -1314,13 +1351,25 @@ def doctor(target: Path) -> int:
             ", ".join(authors) if authors else "delivery.trustedAuthors is empty: add the gh logins that run the CLIs",
         )
     )
-    tiers = (config.get("executionProfiles") or {}).get("tiers") or {}
-    if not tiers:
-        checks.append(("tiers", True, "default tiers: low, medium, high"))
-    elif "high" in tiers:
+    from delivery.contract import tiers as configured_tiers
+
+    tier_error = None
+    try:
+        known = configured_tiers(config.get("executionProfiles"))
+    except ValueError as error:
+        tier_error = str(error)
+        known = {}
+    tiers = {name: {"model": tier.model} for name, tier in (known or {}).items()}
+    if tier_error:
+        checks.append(("tiers", False, tier_error))
+    elif not tiers:
+        checks.append(("tiers", True, "default tiers: routine 25-200, standard 150-800, critical 250-3500 AI credits"))
+    elif "critical" in tiers:
         checks.append(("tiers", True, ", ".join(tiers)))
     else:
-        checks.append(("tiers", False, "executionProfiles.tiers has no `high`: every hitl- contract is Tier high"))
+        checks.append(
+            ("tiers", False, "executionProfiles.tiers has no `critical`: every hitl- contract is Tier critical")
+        )
     print(
         json.dumps(
             {
@@ -1414,7 +1463,7 @@ def install_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--issue-binding-key", help="Approved branch-binding Git configuration key")
     parser.add_argument(
         "--execution-profiles",
-        metavar="low=MODEL,medium=MODEL,high=MODEL",
+        metavar="routine=MODEL,standard=MODEL,critical=MODEL",
         help="Recommended: each contract Tier runs on its own model (Tier and Budget apply either way)",
     )
     args = parser.parse_args(argv)
