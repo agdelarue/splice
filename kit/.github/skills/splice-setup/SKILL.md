@@ -58,13 +58,18 @@ not a default observation. Ask the human for each unresolved value; preview with
 `--issue-binding-key VALUE`, then apply only on approval. Both approved keys are explicitly written to the
 configuration; previews never write them.
 
-**Execution profiles (recommended).** Ask the human which model each tier should run on (`low` for wording and small
-changes, `medium` for features and fixes, `high` for key decisions and hard problems), then write
-them into `executionProfiles` in `config.json` (each tier's `model`, `effort` and `budget`), so Leads run on the
+**Execution profiles (recommended).** Ask the human which model each tier should run on (`routine` for low-complexity,
+low-risk wording, guidance and small changes, `standard` for usual features and fixes, `critical` for key decisions,
+hard problems, high stakes and every `hitl-` contract), then write
+them into `executionProfiles` in `config.json` (each tier's `model`, `budget` and `use`), so Leads run on the
 Tier's model. With or without it,
 every contract fills Tier and Budget (`<tier>, <AI credits>`), Leads pause when the Budget is reached, and they
-record usage at closure. The starting budget ranges (low 25–200, medium 150–800, high 250–3500 credits) can be tuned
+record usage at closure. The starting budget ranges (routine 25–200, standard 150–800, critical 250–3500 credits) can be tuned
 in `config.json`. Without profiles there is no model per tier; `doctor` keeps recommending them.
+
+SPLICE never sets or checks reasoning effort. Setup and upgrade preview legacy tier-key renames, stored effort
+removal and Project Tier option and selection migrations; apply only the approved preview. They preserve models,
+budget ranges, uses and unrelated data. Existing Project Effort fields are left untouched and unused.
 
 **Your CI jobs.** Keep the repository's jobs, moved into `pr-merge.yml` beside SPLICE's `scope`, `specs` and `gate`
 jobs. Each project job belongs to a suite in `config.json` `ci.suites`: it `needs: scope`, runs
@@ -130,8 +135,8 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--appl
   (`--new` forces a new one); it identifies the proposal by name, number and URL, is linked to the repository, sets
   its Status options to the six lanes, and records IDs in `config.json`. An existing Project with other Status
   options needs `--replace-status-options`; that clears statuses that used removed options, so confirm with the
-  human first. It also creates the missing usage fields `Tier` (single select of the configured tiers, else `low`,
-  `medium` and `high`), `Model`, `Effort` (text), `Budget`, `AI credits used`, `Agent-min`, `Elapsed min`
+  human first. It also creates the missing usage fields `Tier` (single select of the configured tiers, else `routine`,
+  `standard` and `critical`), `Model` (text), `Budget`, `AI credits used`, `Agent-min`, `Elapsed min`
   (number) and `Resource coverage` (single select); an existing field of another type or lacking options is only
   reported. It also previews a missing `Board` view with Status columns and creates it only with approved
   `--apply`, keeping any existing suitable board. Creation uses the REST views API with the numeric Status field
@@ -185,7 +190,7 @@ branches are removed without agent action. Checks to read:
 | `required-check` | The default branch (its rulesets and classic protection, read through `gh`) does not require exactly `ci.gateJob`: a missing requirement leaves merges unprotected, and another required check, such as an old gate name, blocks every PR. `github-setup ruleset` previews the fix. |
 | `release-tags` | Only in a repository holding SPLICE's source: no active tag ruleset refusing update and deletion of `v*` tags, or immutable releases off. |
 | `usage-fields` | The Project lacks a usage field, or one has another type or lacks options: usage records skip them. `github-setup project --apply` creates missing ones. |
-| `tiers` | `executionProfiles.tiers` is set without `high`, the Tier of every `hitl-` contract. |
+| `tiers` | `executionProfiles.tiers` is set without `critical` after resolving legacy aliases, the Tier of every `hitl-` contract. |
 | `specs`, `dependency-upkeep` | A seeded piece is missing or incompatible. |
 | `project`, `labels`, `trusted-authors`, `gh-auth`, `git-hook` | GitHub or this clone is not ready. |
 

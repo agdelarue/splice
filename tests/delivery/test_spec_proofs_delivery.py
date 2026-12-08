@@ -23,7 +23,7 @@ from test_specs import PRODUCT, spec
 pytest_plugins = ["delivery_fixtures"]
 
 HUMAN_CRITERIA = CRITERIA + "\n| AC-3 | The sample is approved | human: @alice | sample review |"
-USAGE_FIELDS = {"Tier", "Model", "Effort", "Budget", "AI credits used", "Agent-min", "Elapsed min", "Resource coverage"}
+USAGE_FIELDS = {"Tier", "Model", "Budget", "AI credits used", "Agent-min", "Elapsed min", "Resource coverage"}
 
 
 def refusal(outcome: dict[str, Any]) -> str:

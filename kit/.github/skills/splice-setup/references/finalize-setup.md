@@ -56,5 +56,5 @@ afk-deliver
 
 ## Tier and Budget
 
-medium, [credits]
+standard, [credits]
 ```

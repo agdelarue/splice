@@ -14,6 +14,7 @@ from test_install import LEGACY_BLOCK, run
 
 from conftest import ROOT, run_git
 from delivery import lifecycle
+from delivery.contract import canonical_tier
 from delivery.github import Comment
 
 FIXTURE = ROOT / "tests/fixtures/release-0.28.1"
@@ -32,7 +33,12 @@ def test_records_the_previous_minor_wrote_are_read_by_this_release() -> None:
     kinds = {record["kind"] for record in records}
     assert kinds >= {"approval", "dispatch", "acknowledgement", "pause", "answer", "proof", "queue", "learnings"}
     for index, record in enumerate(records, 1):
-        assert lifecycle.check_record(record, issue) == record, record["kind"]
+        expected = record
+        if record["kind"] == "usage":
+            usage = {key: value for key, value in record["usage"].items() if key != "effort"}
+            usage["tier"] = canonical_tier(usage["tier"])
+            expected = {**record, "usage": usage}
+        assert lifecycle.check_record(record, issue) == expected, record["kind"]
         comment = Comment(index, f"u{index}", lifecycle.format_record(record), "example-owner", "2026-12-08T00:00:00Z")
         parsed = lifecycle.parse_record(comment, issue, frozenset({"example-owner"}))
         assert parsed is not None and parsed.kind == record["kind"]

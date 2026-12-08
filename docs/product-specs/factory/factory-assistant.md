@@ -241,7 +241,7 @@ When the Assistant considers closing the parent,
 Then the instructions tell it that the cancelled sub-issue proves nothing and to ask the human whether to file a replacement or close the parent as not planned.
 
 ## Dispatch
-Status: approved
+Status: implemented
 
 ### ASSIST-DISPATCH-1: One visible Lead chat
 

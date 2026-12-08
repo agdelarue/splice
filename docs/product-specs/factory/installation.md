@@ -384,7 +384,7 @@ When doctor checks contract intake,
 Then the check fails explicitly as unreadable rather than reporting no missing contracts.
 
 ## Doctor
-Status: approved
+Status: implemented
 
 Doctor prints one JSON line per check and is the readiness report the Factory Assistant reads.
 
@@ -911,7 +911,7 @@ When an upgrade contract to 2.2.0 runs `splice.py upgrade 2.2.0 --apply`,
 Then the SPLICE-owned files, tags, pin and commit are 2.2.0's.
 
 ## Tier migrations
-Status: approved
+Status: implemented
 
 ### INSTALL-UPGRADE-6: Tier upgrade preview
 

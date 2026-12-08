@@ -65,7 +65,6 @@ HIGH = "high, 500"
 LEGACY_PROFILE = (("Tier", "medium"), ("Model", MODEL), ("Budget (AI credits)", "500"))
 SESSION = SessionUsage(
     model=MODEL,
-    effort="medium",
     models_used={MODEL: 120.5},
     credits_used=120.5,
     model_calls=40,
