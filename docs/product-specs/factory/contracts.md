@@ -280,6 +280,59 @@ Given an `afk-fix` naming `no-behavior-change` whose diff edits a spec-marked te
 When the Lead records proof,
 Then proof refuses with `fix-requirements-missing`.
 
+## Contract proposal review
+Status: approved
+
+Review concerns a durable issue, not a detached chat draft. The Assistant's presentation rules are in
+[Factory Assistant](factory-assistant.md#contracts-and-approval); filing is defined in
+[Delivery lifecycle](lifecycle.md#filing-contracts). Review does not change who may approve each Kind.
+
+### CONTRACT-REVIEW-1: Every proposal has an issue-linked card
+
+WHEN a contract of any Kind is presented for review, the system SHALL identify its already-filed Not ready issue by number and link on a one-screen summary card.
+
+#### Scenario: successful proposal
+
+Given a valid contract of any of the five Kinds has been filed in Not ready,
+When its review card is presented,
+Then the card names and links that issue, rather than an unfiled draft.
+
+### CONTRACT-REVIEW-2: Human replies retain their source
+
+WHEN the human approves, requests changes, holds, rejects or gives dispatch go for a proposal in chat, the Factory Assistant's instructions SHALL require recording that reply and its native chat source on the same issue through the applicable lifecycle checkpoint or issue decision comment.
+
+#### Scenario: sourced approval and go
+
+Given a filed proposal the human approves in a chat reply and separately says to dispatch,
+When the Assistant records those decisions,
+Then the issue records each reply with its chat source, approval names the exact validated revision and dispatch still requires explicit go for that issue in the current conversation.
+
+#### Scenario: approval without go
+
+Given a human chat reply approving a proposal without authorizing dispatch,
+When the Assistant records the approval under the applicable authority,
+Then the source is retained on that issue and no dispatch is authorized by approval alone.
+
+### CONTRACT-REVIEW-3: Hold keeps the proposal
+
+WHEN the human holds a newly filed proposal, the Factory Assistant's instructions SHALL require retaining that same issue in Not ready without approving or dispatching it.
+
+#### Scenario: held proposal
+
+Given a proposal in Not ready,
+When the human replies "hold this for later",
+Then the hold and its chat source are recorded on that issue, which remains in Not ready without approval or dispatch.
+
+### CONTRACT-REVIEW-4: Rejection is not delivery
+
+WHEN the human rejects a proposal, the Factory Assistant's instructions SHALL require closing that same issue as not planned with the rejection reason and removing its delivery Project item.
+
+#### Scenario: rejected proposal
+
+Given a filed proposal the human rejects with a reason,
+When the Assistant records the rejection and its chat source,
+Then the issue is closed as not planned with that reason, its Project item is removed and it is Closed, not delivered rather than Completed.
+
 ## Approval and amendment
 Status: approved
 
@@ -288,7 +341,7 @@ human never writes a contract; the Assistant writes every one.
 
 | Kind | Approved by |
 |---|---|
-| `afk-research`, `hitl-decide` | The human, on the contract review card (`--authority human`) |
+| `afk-research`, `hitl-decide` | The human, by a chat reply to the issue-linked contract review card (`--authority human`) |
 | `afk-spec`, `afk-deliver`, `afk-fix` | The Assistant itself, citing the acceptance it traces to (`--authority assistant`) |
 | Any Kind, under a scoped delegation | The Assistant (`--authority delegated-assistant --delegation LINK`) |
 | The full-run failure contract | Its reporter (`--authority full-failure-reporter`) |
@@ -305,13 +358,13 @@ Then `approve` refuses with `revision-mismatch`, naming the current revision.
 
 ### CONTRACT-APPROVE-2: The human approves research and decisions
 
-WHEN the Assistant drafts an `afk-research` or `hitl-decide` contract, the Factory Assistant skill SHALL instruct it to show the human a one-screen contract review card in chat, with one row each for Issue, Goal, Kind, Decided, In scope, Out of scope, Acceptance criteria, References and Tier and Budget, and to approve only on the human's go with `--authority human`.
+WHEN the Assistant would approve an `afk-research` or `hitl-decide` contract, the Factory Assistant skill SHALL require a human chat reply approving the exact validated revision shown on its issue-linked review card as the source for `--authority human`.
 
 #### Scenario: decide contract drafted
 
-Given a drafted `hitl-decide` contract,
+Given a filed `hitl-decide` contract whose CLI-generated review card has been shown in plain chat,
 When the Assistant would approve it,
-Then it has shown the review card in chat and records the human's go message as the approval source.
+Then it records the human's approving chat reply as the approval source without a review form, and approval alone grants no dispatch go.
 
 ### CONTRACT-APPROVE-3: Self-approval only for traced Kinds
 

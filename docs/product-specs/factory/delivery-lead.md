@@ -333,6 +333,38 @@ Given a Lead waiting for a boundary expansion,
 When the human accepts the expansion in its native form,
 Then the Lead records that answer with the Lead chat link so the Assistant can amend from it while the issue remains Needs input.
 
+### LEAD-EDGE-9: Forms ask about the contract impact
+
+WHEN a Lead opens a direct-human form, the system SHALL require it to state the problem with its contract and ask whether an update, a workaround inside the contract or a clarification applies, limited to real options consistent with the named-human and safety safeguards.
+
+#### Scenario: boundary blocks the available fix
+
+Given a Lead whose fix needs a boundary expansion,
+When it asks the human after pausing and notifying the Assistant,
+Then its form explains the contract problem and offers the applicable contract update, inside-contract workaround or clarification without silently expanding scope.
+
+#### Scenario: clarification resolves the apparent conflict
+
+Given the human's answer clarifies existing intent without changing the contract,
+When the Lead records the quoted answer,
+Then it can resume on the unchanged revision without an amendment or new delegated authority.
+
+#### Scenario: sign-off is still the named person's decision
+
+Given a `human:` criterion awaiting its named person's sign-off,
+When the Lead presents its form options,
+Then no workaround or clarification substitutes for that person's own sign-off on the exact candidate.
+
+### LEAD-EDGE-10: Send contract-changing decisions to the Assistant
+
+WHEN the human's recorded answer changes the contract, the system SHALL require the Lead to send that recorded decision to the originating Assistant for amendment before the same Lead resumes.
+
+#### Scenario: scope update selected
+
+Given the human selected a contract update in the waiting Lead's form,
+When the Lead has recorded the quote and its own chat source,
+Then it sends the recorded decision to the Assistant and remains in Needs input until the approved amendment permits resume.
+
 ## Working with the human (hitl-)
 Status: approved
 

@@ -13,7 +13,8 @@ Roles and their authority are summarized in [Principles](principles.md); the con
 ```mermaid
 flowchart LR
     H(["You"]) <--> A["Factory<br/>Assistant"]
-    A -->|"validate · approve"| I["Issue<br/>Ready"]
+    A -->|"file"| NR["Issue<br/>Not ready"]
+    NR -->|"chat review<br/>validate · approve"| I["Issue<br/>Ready"]
     A -->|"dispatch<br/>on your go"| L["Lead<br/>own chat + worktree"]
     L -->|"start · prove · queue"| Q["Queue step<br/>CI · premerge · merge"]
     L -->|"complete<br/>hitl-decide"| C["Closed<br/>Completed"]
@@ -80,10 +81,18 @@ counted as completion.
    never inferred. The parent is never dispatched; once every sub-issue is closed as completed, `close-parent`
    closes it as completed. A sub-issue closed as not planned or duplicate proves nothing
    ([Delivery lifecycle](product-specs/factory/lifecycle.md#planning-parents)).
-5. `approve` moves the issue to **Ready**. Research and decision contracts reach you as a one-screen review card and
-   are approved only on your go; the others trace to something you already accepted and the Assistant approves them
-   itself ([Contracts and kinds](product-specs/factory/contracts.md#approval-and-amendment)). Ready records approval,
-   not a dispatch; changed your mind before dispatch? `shelve` returns it to Not ready.
+5. Before presenting any proposed contract, it files the issue in **Not ready** with
+   `assistant file --title TITLE --body FILE`. The CLI generates and returns the one-screen review card, including
+   the issue number and link; the Assistant shows that summary as plain chat text, never a review form or an
+   unfiled proposal. You discuss it and give approval, changes, hold, rejection or dispatch go in your own words;
+   your replies and their chat sources are recorded on that same issue. Changes produce a validated revision and
+   updated card on the same issue; hold keeps a new proposal in Not ready; rejection closes it as not planned
+   with the reason and removes its Project item, never counting as delivery.
+6. `approve` moves the issue to **Ready**. Research and decision contracts require your approval; the others trace
+   to something you already accepted and the Assistant approves them itself
+   ([Contracts and kinds](product-specs/factory/contracts.md#approval-and-amendment)). Filing and showing a card
+   grant no approval or dispatch. Ready records approval, not a dispatch; changed your mind before dispatch?
+   `shelve` returns it to Not ready.
 
 The Assistant stays available to you throughout: it never waits on long tasks and turns bigger exploratory work or
 monitoring into an `afk-research` contract ([Factory Assistant](product-specs/factory/factory-assistant.md#staying-available)).

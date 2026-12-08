@@ -1,0 +1,106 @@
+{
+  "date": "2026-12-08",
+  "time_zone": "UTC",
+  "source": "Originating Factory Assistant's selected command results and bounded snapshots, supplied during #42 research. Not re-executed experiments.",
+  "sanitization": "Original host/login/PID/nonce values removed. A-E are stable process labels preserving equality only. No raw transcripts or tokens.",
+  "timing_limit": "Start times and shell elapsed observations are approximate. Checkpoint timestamps are independently read creation times, not end-to-end timers. UI background duration is uncorrelated.",
+  "commands": [
+    {
+      "process": "A",
+      "command": "#30 amendment",
+      "started_approximately": "16:36:20Z",
+      "action": "success, changed",
+      "checkpoint": "https://github.com/agdelarue/splice/issues/30#issuecomment-7523811326",
+      "queue": "state-unavailable, holder A; original process and unique holder matched this invocation"
+    },
+    {
+      "process": "B",
+      "command": "#39 amendment",
+      "started_approximately": "16:45:30Z",
+      "observed_elapsed_lower_bound_s": 30,
+      "action": "success, changed",
+      "checkpoint_created": "16:47:42Z",
+      "checkpoint": "https://github.com/agdelarue/splice/issues/39#issuecomment-7524047349",
+      "queue": "state-unavailable, holder A",
+      "limit": "A had returned earlier; its process liveness at this time was not checked."
+    },
+    {
+      "process": "C",
+      "command": "#39 approval",
+      "observed_elapsed_lower_bound_s": 30,
+      "action": "success, changed",
+      "checkpoint_created": "16:49:57Z",
+      "checkpoint": "https://github.com/agdelarue/splice/issues/39#issuecomment-7524110644",
+      "queue": "state-unavailable, holder A"
+    },
+    {
+      "process": "D",
+      "command": "#39 reservation",
+      "observed_elapsed_lower_bound_s": 75,
+      "action": "success, changed",
+      "checkpoint_created": "16:52:43Z",
+      "checkpoint": "https://github.com/agdelarue/splice/issues/39#issuecomment-7524187476",
+      "queue": "success, idle; released PR #40 for merge-conflict",
+      "limit": "A UI background indicator showed 5m43s around 16:51Z; its timer/command correlation was not established and it is not used as a command duration."
+    },
+    {
+      "process": "E",
+      "command": "#39 Lead registration",
+      "started_approximately": "16:53:05Z",
+      "observed_elapsed_lower_bound_s": 112,
+      "action": "success, changed",
+      "checkpoint_created": "16:55:13Z",
+      "checkpoint": "https://github.com/agdelarue/splice/issues/39#issuecomment-7524256613",
+      "queue": "state-unavailable, holder E; original process and unique holder matched this invocation",
+      "snapshots": [
+        {
+          "at": "16:54:15Z",
+          "observed_lease_commit_date": "16:53:37Z",
+          "observed_holder": "E",
+          "observed_expiry": "17:08:36.86Z",
+          "process_elapsed": "01:08",
+          "process_state": "Ss",
+          "process_wait_channel": "hrtimer_nanosleep",
+          "immediate_children": 0
+        },
+        {
+          "at": "16:54:59Z",
+          "process_elapsed": "01:52",
+          "process_wait_channel": "hrtimer_nanosleep",
+          "immediate_children": 0
+        }
+      ],
+      "after": [
+        {
+          "approximately": "17:06Z",
+          "command": "#42 approval",
+          "action": "success",
+          "checkpoint": "https://github.com/agdelarue/splice/issues/42#issuecomment-7524617655",
+          "queue": "state-unavailable, holder E"
+        },
+        {
+          "at": "17:08:16Z",
+          "observation": "E process absent; read-only ref snapshot still showed the same lease commit as during E."
+        },
+        {
+          "approximately": "17:07-17:08Z",
+          "command": "#42 reservation",
+          "action": "success",
+          "queue": "state-unavailable during cancellation/release work on PR #40; cancelled runs not yet terminal",
+          "limit": "Reported before the displayed expiry although a separate ref read still showed E. Ordering and actual ownership at the work boundary are not established."
+        },
+        {
+          "approximately": "17:09Z",
+          "command": "#42 Lead registration",
+          "queue": "success, CI holder PR #41 after displayed expiry"
+        }
+      ]
+    }
+  ],
+  "uncaptured": [
+    "Per-stage monotonic production timings",
+    "GraphQL updateRefs mutation responses paired with immediate and subsequent ref readbacks",
+    "The reason a holder ended or whether it attempted release",
+    "A causal explanation for the pre-displayed-expiry #42 reservation work"
+  ]
+}

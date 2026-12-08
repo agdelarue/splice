@@ -51,10 +51,10 @@ When either role runs `status`,
 Then the state is `Closed, not delivered`, it is never counted as completion and the only allowed command is `status`.
 
 ## Filing contracts
-Status: implemented
+Status: approved
 
 The engine adds contracts to the configured delivery Project and writes its Status field itself, without relying
-on GitHub Project auto-add workflows. Filing is not approval.
+on GitHub Project auto-add workflows. Filing precedes proposal review and is neither approval nor dispatch.
 
 ### LIFE-FILE-1: File onto the board
 
@@ -93,6 +93,28 @@ Then the issue uses the explicit title exactly and the body is unchanged.
 Given a valid body file but no `--title`,
 When the Assistant invokes `assistant file --body FILE`,
 Then argument validation fails before issue creation.
+
+### LIFE-FILE-3: Filing owns the review card
+
+WHEN `assistant file --title TITLE --body FILE` verifies the created issue in Not ready, the CLI SHALL generate and output that issue's linked contract review card.
+
+#### Scenario: filing returns the card
+
+Given a valid contract and a configured delivery Project,
+When filing succeeds,
+Then the result includes the generated card naming and linking the created Not ready issue, with no approval, reservation or dispatch granted.
+
+#### Scenario: creation fails
+
+Given issue creation fails,
+When filing returns,
+Then it reports the failure explicitly and supplies no successful proposal card or invented issue identity.
+
+#### Scenario: partial filing
+
+Given creation succeeded but the Project write or final readback failed,
+When filing returns,
+Then it reports the created issue and unfinished work explicitly, directs intake recovery on that same issue and supplies no successful review card before Not ready is verified.
 
 ### LIFE-INTAKE-1: Intake an externally filed contract
 
