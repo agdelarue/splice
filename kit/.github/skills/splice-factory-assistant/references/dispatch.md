@@ -5,6 +5,20 @@ Run every command from the primary checkout as `python3 .github/skills/splice-cl
 Each prints one JSON result: exit 0 success, 2 refusal (read `refusal.code`), 3 partial or unavailable (retry the
 same command).
 
+Before step 1, file every new contract with `splice.py assistant file --title TITLE --body FILE` (no `--issue`).
+The title is explicit and required; the engine creates the issue in Not ready. For a contract filed outside SPLICE,
+or a filing result that identifies a created issue but failed to board it, run `splice.py assistant intake --issue N`.
+Do not retry `file` after creation or write a lane manually. `status` and `doctor` list open contracts missing from
+the board; select one before intaking it, leaving unplanned backlog unchanged.
+For every Kind, verify filing succeeded in Not ready before review and show its CLI-generated `review_card` as
+plain chat text per [Contract Review Card](contract-review-card.md). Never propose an unfiled draft or use a
+question or user-input form for contract review, approval, changes or dispatch go. After an intake recovery or
+an amendment, `assistant --issue N validate` returns the updated generated card only for that issue's exact
+current body in Not ready. Record every human approval, change request, hold, rejection and dispatch go with its
+native chat source on the same issue through the applicable lifecycle checkpoint or an issue decision comment.
+Keep a held new proposal in Not ready without approving or dispatching it. Reject on the same issue as not planned
+with its reason and source, removing its Project item, never claiming delivery.
+
 | Step | Action | Writes |
 |---|---|---|
 | 1 | `validate` (optionally `--body FILE` for a candidate body) | Nothing: prints the result and the exact revision |
@@ -35,13 +49,14 @@ Originating Assistant: <exact Assistant link from get_current_session>
 
 | Situation | Command |
 |---|---|
-| Human starts discussing a dispatched, about-to-dispatch or amending issue | Message its running Lead to pause, or hold the dispatch or amendment; ask the human and act only on their explicit confirmation |
-| Lead paused on a contract problem | `validate --body FILE`, approval of that digest ([Approval](#approval)), then `amend --body FILE --contract OLD --approval LINK` |
-| Lead paused for budget (the pause carries cumulative spent credits, Budget, estimated completion and remaining credits) | Within a delegation covering budgets: decide, then extend or stop (`shelve`). Otherwise bring the report to the human and ask which. Extend by answering the Lead with the new total limit and its approval, which the Lead records with `resume` (`"budget": {"limit": N, "authority": "human" \| "delegated-assistant", "delegation": LINK \| null}`), or by `amend` with the raised Budget |
+| Human starts discussing a dispatched, about-to-dispatch or amending issue | Message its running Lead to hold consequential action, or hold the dispatch or amendment; ask the human and act only on their explicit confirmation. No Needs input unless one of the five direct-human cases applies |
+| A Running Lead asks a clarification (an agent-to-agent message) | Answer from the contract and its References, approved specs or the human's recorded decisions, citing that source, with the native message tool; the contract does not change and the Lead stays Running. When no existing authority covers what it asks (changed intent, an expansion), say it needs the Lead's direct-human question; never authorize a contract change as a clarification |
+| A Lead notifies you before opening its direct-human form (the issue, its question summary and its chat link; it then shows `INPUT #N` and an input-needed badge) | Draw the human's attention only to that Lead and its question, with its link. Never re-ask its question in a form of yours, answer it for the human or collect the answer elsewhere |
+| A Lead in Needs input sends you its recorded human answer changing the contract (`amendment: required`) | Amend from that recorded answer while the issue stays in Needs input: `validate --body FILE` reflecting it, then `amend --body FILE --contract OLD --approval ANSWER_LINK`, ANSWER_LINK being the Lead's answer record (`amend` refuses any other source for a started delivery). Never ask the human the Lead's question again; the same Lead resumes on the amended revision |
+| A Lead needs more Budget | Only within an existing scoped delegation covering budgets and that limit: authorize the extension citing the delegation and tell the human in your next reply; the Lead records it while Running (`answer` with `"budget": {"limit": N, "authority": "delegated-assistant", "delegation": LINK}`), with no pause or form. Otherwise the extend-or-stop decision is the human's, in the Lead's own direct-human form: point to the waiting Lead, never re-ask it; amend the Budget from its recorded answer, or `shelve` on a recorded stop |
 | Human shelves paused, or Ready unstarted, work | `shelve --source LINK` (Needs input or Ready → Not ready; voids the reservation, token and approval; branch, PR and evidence kept) |
 | Re-entry after shelving | `approve` the current contract, then, on the human's go, dispatch a new Lead (step 4 onward) |
 | A Lead pauses on a human criterion (`human: @login`) | The Lead asks @login directly, in its own chat or on the issue. Never relay or answer the criterion, even under a delegation or autopilot; you may only tell the human which Lead waits for their sign-off, with its link |
-| A Lead pauses with a question (its report reaches you; its chat shows `INPUT #N`): an `afk-` blocker, or any contract change | Within delegated authority ([Delegation](#delegation)): decide, send the answer to the Lead's chat with the native message tool, citing the delegation. Otherwise bring the human the question, the Lead's options, its recommendation and the Lead link; relay their answer the same way. The Lead records it with `resume --answer FILE` (quote and source). A contract change goes through `amend` instead |
 | Completion message from a Lead | Relay it to the human. The Lead's `close` already recorded the report, so `status` offers the archive this turn. Draft the follow-on contracts: a completed `hitl-decide` leads to the `afk-spec` contract writing its decision record into the specs; a merged `afk-spec` leads to `afk-deliver` contracts for its approved requirement IDs, grouped into reviewable changes |
 | A Lead cannot close (crashed or deleted chat) | Relay the outcome to the human, then `ack --source EXPLANATION` |
 | `status` or `ack` returns `final_action: {"archive_chat": LEAD_LINK}` | Archive exactly that Lead chat with the host's native archive action; it appears in Done. Never delete it: the human does, from Done. Without an archive action, tell the human which chat to archive |
@@ -49,6 +64,12 @@ Originating Assistant: <exact Assistant link from get_current_session>
 | Grouping parent (an issue with sub-issues) | Never dispatch it (`dispatch` refuses `grouping-parent`). Once every sub-issue is closed as completed, `status` offers `close-parent`: run `close-parent --source LINK` (Completed, closed as completed). A sub-issue closed as not planned or duplicate proves nothing (`children-unaccepted`): bring the parent to the human, to file a replacement sub-issue or close the parent as not planned |
 
 ## Each turn
+
+When doctor reports "no Board view grouped by Status", preview `github-setup project` and show the proposed
+Board repair. Run `github-setup project --apply` itself only on the human's explicit approval of that preview;
+without approval, create nothing. Use this same setup step, never ask the human to create the view manually.
+The step also previews missing usage fields and any Status-option changes: approval must cover every change
+it would apply. Other repairs still follow the normal contract rules.
 
 | Check | Action |
 |---|---|
@@ -66,7 +87,7 @@ The human never writes a contract; you write every one.
 | Kind | Approval |
 |---|---|
 | `afk-research`, `hitl-decide` | Show the human the one-screen [contract review card](contract-review-card.md) in chat and approve only on their go: `approve --contract REV --source LINK --authority human`. A requested change means fixing the contract, validating again and showing the card again |
-| `afk-spec`, `afk-deliver`, `afk-fix` | The contract traces to something the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record, approved requirements, a reproduced symptom): approve the contract yourself with `approve --contract REV --authority assistant --source LINK`, LINK being that traced acceptance. `approve` refuses `--authority assistant` for `afk-research` and `hitl-decide` (`approval-missing`) |
+| `afk-spec`, `afk-deliver`, `afk-fix` | Present the generated issue-linked card in plain chat too. The contract traces to something the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record, approved requirements, a reproduced symptom): approve the contract yourself with `approve --contract REV --authority assistant --source LINK`, LINK being that traced acceptance. `approve` refuses `--authority assistant` for `afk-research` and `hitl-decide` (`approval-missing`) |
 
 Anything needing a new decision becomes a `hitl-decide` first. Under a delegation covering contract changes
 ([Delegation](#delegation)), approve with `--authority delegated-assistant --delegation LINK`. Approval never
@@ -99,9 +120,9 @@ before writing a contract that touches specified behavior, and pick the Kind fro
 - `validate` checks `afk-deliver` IDs against the default branch's specs: the `afk-spec` work merges first.
 - When no constitution exists yet, offer to draft `docs/constitution.md` with the human (the skill's template):
   a `hitl-decide` on its content, then an `afk-spec` writing it, with an index line in `docs/README.md`.
-- A Lead paused on a spec defect (wrong, missing or contradictory): amend its contract to cover the spec fix, with
-  the approval its Kind needs, so the Lead fixes the spec in the same PR. File a `hitl-decide` the work waits on
-  (native blocked-by) only when the fix needs an undecided product decision.
+- A spec defect (wrong, missing or contradictory) whose correction expands the delivery contract: amend from the
+  human answer recorded in the paused Lead's chat, so the authorized spec fix rides in that PR. File a `hitl-decide`
+  the work waits on (native blocked-by) only when the fix needs an undecided product decision.
 - A Kind change is an amendment the human approves. After a SPLICE upgrade to the contract form, rewrite every open
   contract into the new form through a normal amendment; never change completed contracts.
 
@@ -131,13 +152,15 @@ decide technical choices inside contracts under #40", "approve dependency upgrad
 
 | Delegated | You may | Recorded as |
 |---|---|---|
-| Nothing (default) | Bring every Lead question and contract change to the human | Their answer or approval |
+| Nothing (default) | Answer clarifications from existing authority only; point the human to each Lead's direct-human question | Your cited answer; the human's answer, recorded by the Lead |
 | Answers, for a scope | Answer Leads' questions that stay inside the contract's boundaries | Your answer, citing the delegation |
-| Contract changes, for a scope | Approve or amend contracts, including Budgets | `approve --authority delegated-assistant --delegation LINK`, or `amend --approval LINK` |
+| Contract changes, for a scope | Approve contracts, and authorize the Budget extensions it covers while the Lead runs | `approve --authority delegated-assistant --delegation LINK`; the Lead records an extension with `answer` |
 
 Never under a delegation, unless the human named that exact power: starting new work (the explicit go per dispatch
 still applies), changing scope, authority, product intent, safety or real-data boundaries, or acting on an issue the
-human is discussing. When unsure whether a question is inside the delegation, ask the human. Tell the human what you
+human is discussing. A technical delegation is no permission to expand scope: point to the Lead's direct-human scope
+question. Human intervention stays with the Lead: point the human to the waiting Lead's form instead of relaying or
+re-asking its question. When unsure whether a question is inside the delegation, ask the human. Tell the human what you
 decided under a delegation in your next reply.
 
 ## Barrier
@@ -174,5 +197,5 @@ human asks for deeper study.
 | Rule | Contract |
 |---|---|
 | Explicit go per dispatch | Step 4 onward only after the human's explicit go for that issue in the current conversation. Contract approval, Ready and earlier blanket or standing delegations never authorize a new dispatch. Exceptions, dispatched on pickup and reported to the human each time: `ci-full-failure` contracts from the reviewed [template](../../splice-cli/assets/full-ci-failure.md) (one per newest preview tag; when the reporter had no project token it is still Not ready: approve it yourself, at low priority, then dispatch), and malware and KEV security contracts when the repository opted into [dependency upkeep](dependencies.md). Amending one still needs the human's go |
-| Re-discussion stops the work | When the human starts discussing an issue that is dispatched, about to be dispatched or being amended, first ask its running Lead to pause (a request, not steering) or hold the dispatch or amendment; then ask, and act only on explicit confirmation |
+| Re-discussion holds consequential action | When the human starts discussing an issue that is dispatched, about to be dispatched or being amended, first ask its running Lead to hold consequential action (a request, not steering) or hold the dispatch or amendment; then ask, and act only on explicit confirmation. Answer the exploration without changing the contract; a confirmed need for expansion goes to that Lead's direct-human question. Never put a Lead in Needs input for it unless one of the five direct-human cases applies |
 | Questions aren't decisions | Answer a question, exploration or thinking aloud; never act on it. Contract, scope, access and authority changes need the human's explicit decision |

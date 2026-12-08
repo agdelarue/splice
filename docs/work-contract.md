@@ -53,12 +53,20 @@ by what each Kind may change and how it completes. How each mode pauses is in
 
 ### Approval
 
-Research and decision contracts reach you as a one-screen **contract review card** in chat (Issue, Goal, Kind,
-Decided, In scope, Out of scope, Acceptance criteria, References, Tier and Budget); the Assistant approves only on
-your go, and a requested change means a fixed contract and a new card. Spec, deliver and fix contracts trace to
-something you already accepted (a decision record, approved requirements, a reproduced symptom), so the Assistant
-approves them itself, citing that acceptance. You can also delegate approval for a scoped set of work. Every dispatch
-still needs your explicit go. See [Contracts and kinds](product-specs/factory/contracts.md#approval-and-amendment).
+Every proposed contract is filed in **Not ready** before review. `assistant file --title TITLE --body FILE`
+generates and returns its one-screen **contract review card** (Issue, Goal, Kind, Decided, In scope, Out of scope,
+Acceptance criteria, References, Tier and Budget), naming and linking that GitHub issue. The Assistant shows the
+generated summary as plain chat text, never an unfiled draft or a review form. Discuss it conversationally and
+reply in your own words; approval, changes, hold, rejection and dispatch go are recorded with their chat sources
+on that same issue.
+
+A requested change means revising and validating the same issue and showing its updated card; holding a new
+proposal leaves it in Not ready; rejection closes it as not planned with the reason and removes its Project item,
+never counting as delivery. Research and decision contracts require your approval. Spec, deliver and fix contracts
+trace to something you already accepted (a decision record, approved requirements, a reproduced symptom), so the
+Assistant approves them itself, citing that acceptance. You can also delegate approval for a scoped set of work.
+Filing and displaying a card grant neither approval nor dispatch; every dispatch still needs your explicit go.
+See [Contracts and kinds](product-specs/factory/contracts.md#contract-proposal-review).
 
 ### From the work form
 
@@ -76,25 +84,36 @@ are never changed.
 
 ### Execution profile
 
-Every contract declares Tier and Budget: `<tier>, <AI credits>`, for example `medium, 600`. The Tier picks the kind of
-work, from `low` (wording, small changes) through `medium` (features and fixes) to `high` (key decisions, hard
-problems, and every `hitl-` contract); the Budget is the AI credits the Lead may spend, sized from comparable
-deliveries. Recommended: install with `/splice-init` and `--execution-profiles low=MODEL,medium=MODEL,high=MODEL`, which writes the block
+Every contract declares Tier and Budget: `<tier>, <AI credits>`, for example `standard, 600`. The Tier expresses
+complexity and criticality, from `routine` (low complexity and low risk: wording, guidance and small changes)
+through `standard` (usual features and fixes) to `critical` (key decisions, hard problems, high stakes and every
+`hitl-` contract); the Budget is the AI credits the Lead may spend, sized from comparable deliveries.
+Recommended: install with `/splice-init` and `--execution-profiles routine=MODEL,standard=MODEL,critical=MODEL`, which writes the block
 below, so the Tier also sets each Lead's model:
 
 ```json
 "executionProfiles": {
   "tiers": {
-    "low":    {"model": "<fast model>",    "effort": null,   "budget": {"minimum": 25,  "maximum": 200},  "use": "Wording, guidance and small changes"},
-    "medium": {"model": "<default model>", "effort": null,   "budget": {"minimum": 150, "maximum": 800},  "use": "Features and fixes; the usual default"},
-    "high":   {"model": "<strong model>",  "effort": "high", "budget": {"minimum": 250, "maximum": 3500}, "use": "Key decisions and hard problems"}
+    "routine":  {"model": "<fast model>",    "budget": {"minimum": 25,  "maximum": 200},  "use": "Low complexity and low risk: wording, guidance and small changes"},
+    "standard": {"model": "<default model>", "budget": {"minimum": 150, "maximum": 800},  "use": "Usual features and fixes"},
+    "critical": {"model": "<strong model>",  "budget": {"minimum": 250, "maximum": 3500}, "use": "Key decisions, hard problems, high stakes and every hitl- contract"}
   }
 }
 ```
 
+Tier names must not resemble reasoning-effort values (`low`, `medium`, `high`, `xhigh`, `max`) or version terms
+(`minor`, `major`, `patch`). Reasoning effort is not an execution setting: dispatch states only the tier's model
+in plain words, and start checks only that model. New contracts and records use canonical names; existing
+contracts, records and configurations read low, medium and high as routine, standard and critical, ignoring any
+stored effort. Upgrade previews and applies the configuration and Project Tier migrations; Project setup also
+previews its Tier option and selection migration before apply. Models, budget ranges and uses stay unchanged.
+
 The Finalize SPLICE setup Lead runs `splice.py github-setup project --apply`, which creates the Project's usage fields. When spend
-reaches the Budget, the Lead pauses and you decide whether to extend it or stop; every closure records its usage on
-the Project, so costs can be compared across deliveries. See
+needs an extension, an existing scoped budget delegation can authorize it while Running; otherwise the Lead
+pauses for the human's extend-or-stop decision. Every closure records its usage on
+the Project without writing an Effort field, so costs can be compared across deliveries. Renaming tiers changes
+neither spend accounting nor approved budget extensions, and a model mapping never replaces the human's explicit
+go to dispatch an issue. See
 [Contracts and kinds](product-specs/factory/contracts.md#tier-and-budget) and
 [Budget and usage](product-specs/factory/budget-and-usage.md).
 
@@ -173,7 +192,7 @@ afk-deliver
 
 ### Tier and Budget
 
-medium, 600
+standard, 600
 ```
 
 Hard criteria prove the specified behavior, an agentic criterion judges clarity, and a human criterion owns the

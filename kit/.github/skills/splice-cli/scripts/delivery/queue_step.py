@@ -689,7 +689,8 @@ def github_lease(
     """The repository's queue lease (K3): taken when absent or expired, by compare-and-swap on GitHub, renewed the
     same way every `renew_every` seconds while the step runs (so a slow step is never overlapped), and released when
     it ends. A holder that dies stops renewing, so its lease expires after LEASE_SECONDS; a step that cannot take it
-    within LEASE_WAIT_SECONDS is unavailable and retried by the next command."""
+    within LEASE_WAIT_SECONDS is unavailable and retried by the next command. An uncertain swap gets one confirming
+    read: this invocation's unique holder proves acquisition even when the immediate swap readback was stale."""
     deadline = now() + LEASE_WAIT_SECONDS
     while True:
         current = gh.lease()
@@ -698,6 +699,9 @@ def github_lease(
             if taken is not None:
                 break
             current = gh.lease()
+        if current is not None and current.holder == holder and current.expires > now():
+            taken = current.sha
+            break
         if now() >= deadline:
             who = current.holder if current is not None else "another queue step"
             raise UnavailableError(f"the queue lease is held by {who}; the next command retries the queue step")
@@ -711,14 +715,18 @@ def github_lease(
                 return  # lost to a takeover: stop renewing; the step's own writes stay reconcilable
             held[0] = renewed
 
-    thread = threading.Thread(target=heartbeat, name="splice-queue-lease", daemon=True)
-    thread.start()
+    thread: threading.Thread | None = None
     try:
+        thread = threading.Thread(target=heartbeat, name="splice-queue-lease", daemon=True)
+        thread.start()
         yield
     finally:
         stop.set()
-        thread.join()
-        gh.swap_lease(held[0], None)
+        try:
+            if thread is not None and thread.ident is not None:
+                thread.join()
+        finally:
+            gh.swap_lease(held[0], None)
 
 
 def queue_context(repo: Repo, gh: GitHub) -> None:

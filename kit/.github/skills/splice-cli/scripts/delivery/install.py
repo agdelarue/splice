@@ -40,6 +40,10 @@ CONFIG = splice_common.CONFIG_PATH
 PIN = splice_common.PIN_KEY
 COMMIT = splice_common.COMMIT_KEY
 HOOK_MARKER = "splice-clean-hook"
+ADOPTION_GUIDANCE = (
+    "Ask the human to replace this asset with SPLICE's equivalent, or keep it alongside SPLICE with explicitly "
+    "separated responsibilities; nothing is removed automatically"
+)
 WORKFLOWS = Path(".github/workflows")
 CONTRACT_FORM = Path(".github/ISSUE_TEMPLATE/splice-contract.yml")
 INSTRUCTIONS_FILE = Path(".github/instructions/splice.instructions.md")
@@ -229,6 +233,139 @@ def workflow_files(root: Path) -> list[Path]:
 
 def read(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+
+
+def cleanup_hook(root: Path) -> Path | None:
+    """Inspect the hook and repository-local helpers without executing them."""
+    hooks = Path(git(root, "rev-parse", "--path-format=absolute", "--git-path", "hooks"))
+    hook = hooks / "post-checkout"
+    if HOOK_MARKER in read(hook):
+        return None
+    pending, seen = [hook], set()
+    while pending:
+        path = pending.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        text = re.sub(r"(?m)^\s*#.*$", "", read(path))
+        if re.search(
+            r"(?:^|[;&|]|\b(?:exec|then|do|if))\s*git\s+(?:-[^\n;|]+\s+)?worktree\s+(?:prune|remove)\b"
+            r"""|["']worktree["']\s*,\s*["'](?:prune|remove)["']""",
+            text,
+            re.M,
+        ):
+            return hook
+        # A deletion must consume worktree paths, not just coexist with worktree inspection in the same file.
+        for statement in re.split(r"[;\n]|&&|\|\|", text.replace("\\\n", " ").replace("|\n", "| ")):
+            deletion = re.search(
+                r"\brm\s+(?:-[a-z]+\s+)*-(?:[a-z]*r|-recursive)\S*\s*(.*)|\b(?:rmtree|rmdir)\s*\((.*)",
+                statement,
+            )
+            if deletion and (
+                any("worktree" in (target or "").lower() for target in deletion.groups())
+                or ("worktree" in statement.lower() and "|" in statement[: deletion.start()])
+            ):
+                return hook
+        for reference in re.findall(r"[\w./-]+", text):
+            for base in (root, path.parent):
+                helper = (base / reference).resolve()
+                if helper.is_relative_to(root) or helper.is_relative_to(hooks):
+                    if helper.is_file() and not helper.is_symlink():
+                        pending.append(helper)
+    return None
+
+
+def cleanup_hook_choice(hook: Path) -> str:
+    return (
+        f"{hook} already sweeps worktrees; ask the human to choose: replace it with SPLICE's hook, or keep it "
+        "by explicitly chaining it. Leave post-checkout and post-checkout.legacy unchanged pending that choice; "
+        "after approval, arrange the chosen hook chain by hand, then rerun doctor"
+    )
+
+
+def competing_assets(root: Path) -> list[dict[str, str]]:
+    """Inventory delivery responsibilities in project assets, not merely similarly named project files."""
+    assets = []
+    configs: dict[str, str] = {}
+    referenced_configs: set[str] = set()
+    paths = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
+    own_source = splice_common.splice_source(root)
+    for name in sorted(set(paths) - {""}):
+        path = Path(name)
+        if (
+            path.parts[0] in {"tests", "docs", "research", ".splice"}
+            or (own_source and path.parts[0] == "kit")
+            or splice_common.owned(name)
+        ):
+            continue
+        skill = name.startswith(".github/skills/") and path.name == "SKILL.md"
+        agent = name.startswith(".github/agents/") and path.suffix == ".md"
+        form = name.startswith(".github/ISSUE_TEMPLATE/") and path.suffix in {".md", ".yml", ".yaml"}
+        instructions = (name.startswith(".github/instructions/") and path.suffix == ".md") or name in {
+            ".github/copilot-instructions.md",
+            "AGENTS.md",
+            "CLAUDE.md",
+        }
+        config = path.suffix in {".json", ".toml", ".yml", ".yaml"} and len(path.parts) > 1
+        cli = path.suffix in {"", ".py", ".sh", ".js", ".mjs", ".ts"} and not name.startswith(".github/workflows/")
+        if not any((skill, agent, form, instructions, config, cli)) or (root / path).is_symlink():
+            continue
+        content = read(root / path)
+        text = content.lower()
+        delivery = re.search(
+            r"\b(?:delivery|contract|issue)[ -](?:lifecycle|process|workflow)\b"
+            r"|\b(?:delivery|factory)[ -](?:lead|assistant)\b",
+            text,
+        ) or ("contract" in text and re.search(r"\b(?:dispatch|proof|queue)\b", text))
+        responsibility = ""
+        if (skill or agent) and delivery:
+            responsibility = "delivery process skills and agents"
+        elif form and (delivery or "contract" in path.stem.lower() or "acceptance criteria" in text):
+            responsibility = "issue contract authoring"
+        elif instructions and delivery:
+            responsibility = f"delivery instructions overlapping {INSTRUCTIONS_FILE}"
+        elif config and not name.startswith(".github/workflows/"):
+            configs[name] = text
+        elif cli and delivery:
+            responsibility = "delivery lifecycle CLI"
+            for reference in re.findall(r"[\w./-]+\.(?:json|toml|yml|yaml)\b", content):
+                referenced = (root / reference).resolve()
+                if referenced.is_relative_to(root):
+                    referenced_configs.add(referenced.relative_to(root).as_posix())
+        if responsibility:
+            asset = {
+                "path": name,
+                "responsibility": responsibility,
+                "guidance": ADOPTION_GUIDANCE,
+            }
+            if asset not in assets:
+                assets.append(asset)
+    for name, text in configs.items():
+        keys = set(re.findall(r"""["']?([\w-]+)["']?\s*[:=]""", text))
+        delivery_config = (
+            name in referenced_configs
+            or re.search(r"\b(?:delivery|contract|issue)[ -](?:lifecycle|process|workflow)\b", text)
+            or ("contract" in text and re.search(r"\b(?:dispatch|proof|queue)\b", text))
+            or ("delivery" in keys and keys & {"lanes", "contracts", "queue", "labels", "statusfield", "branchprefix"})
+        )
+        if delivery_config:
+            asset = {
+                "path": str(Path(name).parent) + "/",
+                "responsibility": "delivery configuration",
+                "guidance": ADOPTION_GUIDANCE,
+            }
+            if asset not in assets:
+                assets.append(asset)
+    hook = cleanup_hook(root)
+    if hook is not None:
+        assets.append(
+            {
+                "path": str(hook),
+                "responsibility": "post-checkout worktree cleanup",
+                "guidance": cleanup_hook_choice(hook),
+            }
+        )
+    return assets
 
 
 def research_root(target: Path) -> str | None:
@@ -680,6 +817,8 @@ def install(
     branch: str | None = None,
     test_command: str | None = None,
     profiles_spec: str | None = None,
+    status_prefix: str | None = None,
+    issue_binding_key: str | None = None,
 ) -> int:
     """Install this release (run from its fetched source tree) into the checkout `target`."""
     root = check_target(target)
@@ -692,6 +831,20 @@ def install(
     values = config_values(root, branch=branch, test_command=test_command, profiles=execution_profiles(profiles_spec))
     values.update(SPLICE_VERSION=splice_common.splice_version(), SPLICE_COMMIT=commit)
     actions = install_actions(root, kit, values)
+    configuration = None
+    unresolved: list[str] = []
+    if fresh:
+        action = next(action for action in actions if action["path"] == str(CONFIG))
+        configuration, unresolved = record_keys(
+            root,
+            json.loads(action["content"]),
+            status_prefix=status_prefix,
+            issue_binding_key=issue_binding_key,
+            infer=True,
+        )
+        action["content"] = json.dumps(configuration, indent=2) + "\n"
+    if apply and unresolved:
+        raise InstallError(f"resolve record keys before --apply: {', '.join(unresolved)}")
     if apply:
         apply_files(root, actions)
     report(
@@ -701,6 +854,7 @@ def install(
             "spliceVersion": values["SPLICE_VERSION"],
             "spliceCommit": commit,
             "defaultBranch": values["DEFAULT_BRANCH"],
+            **({"configuration": configuration} if configuration is not None else {}),
             "next": "merge these files in one PR; the first SPLICE Factory Assistant chat then files the Finalize "
             "SPLICE setup contract"
             if fresh
@@ -728,17 +882,121 @@ def templates_of(root: Path) -> tuple[Path, Any]:
     return source / "kit/templates", context
 
 
-def setup(target: Path, *, apply: bool, test_command: str | None = None) -> int:
+def record_keys(
+    root: Path,
+    config: dict[str, Any],
+    *,
+    status_prefix: str | None,
+    issue_binding_key: str | None,
+    infer: bool = False,
+) -> tuple[dict[str, Any], list[str]]:
+    """Resolve keys from explicit choices or observed records, never from merged configuration defaults."""
+    from delivery.github_setup import SetupError, gh
+
+    delivery = dict(config.get("delivery") or {})
+    prefix = status_prefix if status_prefix is not None else None if infer else delivery.get("statusPrefix")
+    binding = issue_binding_key if issue_binding_key is not None else None if infer else config.get("issueBindingKey")
+    candidates: dict[str, set[str]] = {"delivery.statusPrefix": set(), "issueBindingKey": set()}
+    if prefix is None:
+        try:
+            pulls = gh("pr", "list", "--state", "all", "--limit", "100", "--json", "headRefOid", cwd=root)
+            for sha in dict.fromkeys(pull["headRefOid"] for pull in pulls):
+                repo = splice_common.repository(root)
+                for page in gh("api", f"repos/{repo}/commits/{sha}/statuses?per_page=100", "--paginate", "--slurp"):
+                    for status in page:
+                        if match := re.fullmatch(r"(.+)/(queue|slot|premerge)", status["context"]):
+                            candidates["delivery.statusPrefix"].add(match[1])
+        except SetupError as error:
+            raise InstallError(f"cannot inspect existing status prefixes: {error}") from error
+        if len(candidates["delivery.statusPrefix"]) == 1:
+            prefix = next(iter(candidates["delivery.statusPrefix"]))
+    if binding is None:
+        for line in git(root, "config", "--get-regexp", r"^branch\..*\.", check=False).splitlines():
+            key, _, value = line.partition(" ")
+            if re.fullmatch(r"[1-9]\d*", value):
+                candidates["issueBindingKey"].add(key.rsplit(".", 1)[-1])
+        if len(candidates["issueBindingKey"]) == 1:
+            binding = next(iter(candidates["issueBindingKey"]))
+    if prefix is not None and (not isinstance(prefix, str) or not prefix.strip("/") or prefix != prefix.strip()):
+        raise InstallError("--status-prefix must be a nonempty commit status prefix")
+    if binding is not None and (not isinstance(binding, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*", binding)):
+        raise InstallError("--issue-binding-key must be a Git configuration variable name")
+    unresolved = []
+    for key, value, option in (
+        ("delivery.statusPrefix", prefix.rstrip("/") if prefix is not None else None, "--status-prefix"),
+        ("issueBindingKey", binding, "--issue-binding-key"),
+    ):
+        print(
+            json.dumps(
+                {
+                    "recordKey": key,
+                    "proposed": value,
+                    "candidates": sorted(candidates[key]),
+                    "applied": False,
+                    **(
+                        {"question": f"Which {key} should be retained? Rerun with {option} VALUE."}
+                        if value is None
+                        else {}
+                    ),
+                }
+            )
+        )
+        if value is None:
+            unresolved.append(key)
+        if key == "delivery.statusPrefix":
+            delivery.pop("statusPrefix", None)
+            if value is not None:
+                delivery["statusPrefix"] = value
+        else:
+            config.pop("issueBindingKey", None)
+            if value is not None:
+                config["issueBindingKey"] = value
+    config["delivery"] = delivery
+    return config, unresolved
+
+
+def setup(
+    target: Path,
+    *,
+    apply: bool,
+    test_command: str | None = None,
+    status_prefix: str | None = None,
+    issue_binding_key: str | None = None,
+) -> int:
     """Seed the project-owned files from the pinned release's templates (the Finalize SPLICE setup contract)."""
     root = check_target(target)
     config = existing_config(root)
     if not config.get(PIN):
         raise InstallError("SPLICE is not installed here: run /splice-init first")
+    updated, unresolved = record_keys(
+        root, json.loads(json.dumps(config)), status_prefix=status_prefix, issue_binding_key=issue_binding_key
+    )
+    if apply and unresolved:
+        raise InstallError(f"resolve record keys before --apply: {', '.join(unresolved)}")
     templates, context = templates_of(root)
     try:
         values = config_values(root, branch=None, test_command=test_command, profiles=None)
         values.update(SPLICE_VERSION=str(config[PIN]), SPLICE_COMMIT=str(config.get(COMMIT) or ""))
         actions = setup_actions(root, templates, values)
+        if updated != config:
+            actions.append(
+                {
+                    "path": str(CONFIG),
+                    "kind": "config",
+                    "action": "update",
+                    "content": json.dumps(updated, indent=2) + "\n",
+                    "note": "approved record keys",
+                }
+            )
+        actions += [
+            {
+                "path": asset["path"],
+                "kind": "adoption",
+                "action": "keep",
+                "note": f"{asset['responsibility']}: {asset['guidance']}",
+            }
+            for asset in competing_assets(root)
+        ]
     finally:
         context.__exit__(None, None, None)
     if apply:
@@ -888,6 +1146,12 @@ def pin_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
             f"{CONFIG} pins SPLICE {pin} without its release commit (spliceCommit): run splice.py upgrade {pin}",
         )
     default, branch = splice_common.default_pin(root, config)
+    if default and splice_common.version_key(pin) > splice_common.version_key(default):
+        return (
+            False,
+            f"this worktree pins SPLICE {pin} but {branch} pins {default}: the newer worktree is expected until "
+            "the upgrade merges",
+        )
     problem = splice_common.pin_skew(pin, splice_common.splice_version(), default=default, branch=branch)
     if problem:
         return False, problem
@@ -919,6 +1183,9 @@ def git_hook(root: Path) -> tuple[bool, str]:
     if current == wanted:
         return True, "current"
     if hook.exists() and HOOK_MARKER not in current:
+        competing = cleanup_hook(root)
+        if competing is not None:
+            return False, cleanup_hook_choice(competing)
         if legacy.exists():
             return False, f"{hook} and {legacy} both exist; chain them by hand, then rerun doctor"
         shutil.move(hook, legacy)
@@ -955,6 +1222,15 @@ def doctor(target: Path) -> int:
     """Readiness report for a SPLICE repository; it writes only this clone's (uncommitted) post-checkout hook."""
     root = check_target(target)
     checks: list[tuple[str, bool, str]] = []
+    assets = competing_assets(root)
+    if assets:
+        checks.append(
+            (
+                "competing-delivery-assets",
+                True,
+                "; ".join(f"{asset['path']}: {asset['responsibility']}; {asset['guidance']}" for asset in assets),
+            )
+        )
     if not (root / CONFIG).is_file():
         auth = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True, timeout=30, check=False)
         checks.append(("installed", False, f"SPLICE is not installed: no {CONFIG}; run /splice-init"))
@@ -1071,7 +1347,6 @@ def doctor(target: Path) -> int:
     checks.append(("specs", not gaps, "indexes and Spec check present" if not gaps else f"missing {', '.join(gaps)}"))
     project = config.get("project")
     has_project = isinstance(project, dict) and bool(project.get("id")) and "statusField" in project
-    checks.append(("project", has_project, "configured" if has_project else "not configured (lanes unavailable)"))
     checks.append(("git-hook", *git_hook(root)))
     auth = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True, timeout=30, check=False)
     checks.append(("gh-auth", auth.returncode == 0, "authenticated" if auth.returncode == 0 else "run gh auth login"))
@@ -1090,9 +1365,12 @@ def doctor(target: Path) -> int:
         absent = sorted(wanted - present)
         checks.append(("labels", not absent, "present" if not absent else f"missing: {', '.join(absent)}"))
         checks.append(("required-check", *required_check_status(root, config)))
-        from delivery.github_setup import usage_field_status
+        from delivery.github_setup import project_status, usage_field_status
 
+        checks.append(("project", *project_status(config)))
         checks.append(("usage-fields", *usage_field_status(config)))
+        if has_project:
+            checks.append(("contract-intake", *contract_intake_status(root, config)))
         if splice_common.splice_source(root):
             from delivery.github_setup import SetupError, release_tag_status, repo_of
 
@@ -1100,11 +1378,27 @@ def doctor(target: Path) -> int:
                 checks.append(("release-tags", *release_tag_status(root, repo_of(root))))
             except SetupError as error:
                 checks.append(("release-tags", False, f"unreadable: {error}"))
+    else:
+        checks.append(("project", False, "GitHub authentication required to verify the Project and Status board"))
     for name, passed, detail in checks:
         print(json.dumps({"check": name, "ok": passed, "detail": detail}))
     unfinished = [name for name, passed, _ in checks if not passed and name in FINALIZE_CHECKS]
     print(json.dumps({"finalize-setup": unfinished}))
     return 0 if all(passed for _, passed, _ in checks) else 1
+
+
+def contract_intake_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
+    from delivery.github import GhClient, Settings, UnavailableError
+    from delivery.lifecycle import unboarded_contracts
+
+    try:
+        client = GhClient(Settings.from_config(config, splice_common.repository(root)))
+        missing = unboarded_contracts(client)
+    except (UnavailableError, splice_common.BlockedError) as error:
+        return False, f"unreadable: {error}"
+    if missing:
+        return False, "; ".join(f"#{item['number']}: run {item['command']}" for item in missing)
+    return True, "every open contract has a delivery Project item"
 
 
 def install_main(argv: list[str] | None = None) -> int:
@@ -1116,6 +1410,8 @@ def install_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--apply", action="store_true", help="Write the changes (default: preview)")
     parser.add_argument("--default-branch")
     parser.add_argument("--test-command")
+    parser.add_argument("--status-prefix", help="Approved delivery.statusPrefix")
+    parser.add_argument("--issue-binding-key", help="Approved branch-binding Git configuration key")
     parser.add_argument(
         "--execution-profiles",
         metavar="low=MODEL,medium=MODEL,high=MODEL",
@@ -1130,6 +1426,8 @@ def install_main(argv: list[str] | None = None) -> int:
             branch=args.default_branch,
             test_command=args.test_command,
             profiles_spec=args.execution_profiles,
+            status_prefix=args.status_prefix,
+            issue_binding_key=args.issue_binding_key,
         )
     except (InstallError, OSError, ValueError) as error:
         print(json.dumps({"error": str(error)}))
@@ -1143,9 +1441,17 @@ def setup_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--target", type=Path, default=Path.cwd())
     parser.add_argument("--apply", action="store_true", help="Write the changes (default: preview)")
     parser.add_argument("--test-command")
+    parser.add_argument("--status-prefix", help="Approved delivery.statusPrefix")
+    parser.add_argument("--issue-binding-key", help="Approved branch-binding Git configuration key")
     args = parser.parse_args(argv)
     try:
-        return setup(args.target, apply=args.apply, test_command=args.test_command)
+        return setup(
+            args.target,
+            apply=args.apply,
+            test_command=args.test_command,
+            status_prefix=args.status_prefix,
+            issue_binding_key=args.issue_binding_key,
+        )
     except (InstallError, splice_common.BlockedError, OSError, ValueError) as error:
         print(json.dumps({"error": str(error)}))
         return 2

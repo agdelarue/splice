@@ -479,7 +479,7 @@ def test_pause_while_queued_or_in_ci_releases_then_applies_the_pause(world: Worl
     other = second if target is first else first
     assert in_ci(world) == {other.pr}
     status = target.run("status")
-    assert status["consistent"] and status["allowed_commands"] == ["status", "resume", "report"]
+    assert status["consistent"] and status["allowed_commands"] == ["status", "answer", "resume", "report"]
 
 
 @pytest.mark.spec("QUEUE-MERGE-1")
@@ -596,10 +596,12 @@ def test_a_run_from_before_the_reservation_is_not_the_holders_run(world: World) 
 def test_contract_amended_while_needs_input_after_release_requires_new_queue_entry(world: World) -> None:
     (lead,) = queued(world, 1)
     world.step()
-    lead.run("pause", "contract gap", ASSISTANT_LINK)
+    lead.run("pause", "contract gap", ASSISTANT_LINK, None, None, "boundary-expansion", "Widen the scope?")
     world.step()
     old = lifecycle.revision(world.gh.issues[lead.issue].body)
-    assert world.assistant("amend", lead.issue, contract_body("Amended."), old, "agent-host-session://h")["ok"]
+    assert lead.notify()["ok"]
+    response = lead.respond("Widen it.", "required")["evidence"][0]
+    assert world.assistant("amend", lead.issue, contract_body("Amended."), old, response)["ok"]
     assert lead.run("resume", lifecycle.revision(contract_body("Amended.")), None)["ok"]
     assert lead.run("queue")["refusal"]["code"] == "proof-stale"
 
