@@ -24,6 +24,8 @@ SPLICE-owned files are that release's ([One SPLICE per repository](pinned-execut
 | `splice-preview-tag.yml` (job `Tag preview`) | `tag-preview` in Preview Release | `runs-on`, `candidate`, `validated`; secret `release_token` | none | contents write, actions read |
 | `splice-full-failure.yml` (job `Report`) | `report` in Preview Release Check | `runs-on`, `head`, `run`, `attempt`; secret `project_token` | none | contents read, actions read, issues write, pull-requests read |
 | `splice-bless.yml` (jobs `Verify`, `Bless`) | `bless` in Preview Release Bless | `runs-on`, `preview`, `bump`; secret `release_token` | none | contents write, actions read |
+| `splice-release-ready.yml` (job `Release ready`) | `notify` in Preview Release Check | `runs-on`, `run` | none | contents read, actions read, issues write |
+| `splice-promote.yml` (job `Comment bless`) | `bless` in Preview Release Comment | `runs-on`; secret `release_token` | none | contents write, actions read, issues write |
 | `splice-learnings.yml` (job `Learnings Digest`) | `digest` in Learnings Digest | `runs-on`, `dry_run` | none | contents read, issues write |
 | `splice-dependency-dashboard.yml` (job `Dependency Dashboard`) | `dashboard` in Dependency Dashboard | `runs-on` | none | contents read, issues write, pull-requests read |
 
@@ -215,7 +217,7 @@ Then no branch or pull request is created.
 ## Seeded caller workflows
 Status: implemented
 
-Setup seeds `pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-bless.yml`,
+Setup seeds `pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-bless.yml`, `preview-release-promote.yml`,
 `learnings-digest.yml` and `dependency-dashboard.yml` under `.github/workflows/`. They are the repository's own files
 after setup; only installing or upgrading SPLICE moves their SPLICE tags, with the pin.
 
@@ -308,7 +310,7 @@ When the workflow runs,
 Then the bless job is skipped and nothing is tagged.
 
 ## Release-ready notification and comment handling
-Status: approved
+Status: implemented
 
 This path extends [CI and releases](../../product-specs/factory/ci-and-releases.md#comment-driven-releases) in
 every repository using SPLICE's preview and bless workflows. It uses the repository's existing
@@ -327,35 +329,35 @@ Then only that issue exists for `1.4.0` and it still identifies `v1.4.0-preview.
 
 ### WF-READY-2: Comment entry point and authority
 
-WHEN an `issue_comment` creation event contains `/bless` as its entire trimmed body on an open SPLICE release-ready issue rather than a pull request or ordinary issue, the seeded caller SHALL handle it using the default branch's pinned SPLICE code and configuration, authorizing the comment's own author by `delivery.trustedAuthors` with the existing repository-owner default when that list is empty.
+WHEN an `issue_comment` creation event contains exactly `/promote` as its whole body without trimming, on an open SPLICE release-ready issue rather than a pull request or ordinary issue, the seeded caller SHALL handle it using the default branch's pinned SPLICE code and configuration, authorizing the comment's own author by `delivery.trustedAuthors` with the existing repository-owner default when that list is empty.
 
 #### Scenario: no explicit trusted authors
 
 Given repository `acme/shop` with `delivery.trustedAuthors` empty and an open release-ready issue,
-When `acme` comments `/bless`,
+When `acme` comments `/promote`,
 Then the handler authorizes `acme` using the default branch's configuration, not the event actor or issue author's identity.
 
 #### Scenario: configured trusted author
 
 Given `delivery.trustedAuthors` naming `maintainer` and an open release-ready issue,
-When `maintainer` comments `/bless`,
+When `maintainer` comments `/promote`,
 Then the handler authorizes that comment author to request blessing of the issue's named preview.
 
 #### Scenario: untrusted commenter is refused
 
 Given an open release-ready issue and a comment author not trusted by the default branch's configuration,
-When that author comments `/bless`,
+When that author comments `/promote`,
 Then the handler creates no release tag or GitHub Release and comments the refusal reason on the still-open issue.
 
 #### Scenario: unrelated comment is not a request
 
-Given a comment on a pull request or ordinary issue, or a release-ready issue comment merely mentioning `/bless` in prose,
+Given a comment on a pull request or ordinary issue, or a release-ready issue comment containing `/bless`, `/promote` in prose, or `/promote` with surrounding whitespace,
 When the comment event arrives,
 Then it does not request blessing.
 
 ### WF-READY-3: Bind the request to one candidate
 
-WHEN handling an authorized `/bless`, the system SHALL bind the request to the issue's named preview tag, commit and run, refusing without release writes if that identity changes or no longer matches the newest qualifying preview for the issue's version before release creation.
+WHEN handling an authorized `/promote`, the system SHALL bind the request to the issue's named preview tag, commit and run, refusing without release writes if that identity changes or no longer matches the newest qualifying preview for the issue's version before release creation.
 
 #### Scenario: newer preview while blessing
 
@@ -366,7 +368,7 @@ Then the handler refuses the stale request, comments the reason, leaves the issu
 #### Scenario: preview identity disagrees
 
 Given a release-ready issue whose named commit or run does not match the preview tag's recorded identity,
-When a trusted author comments `/bless`,
+When a trusted author comments `/promote`,
 Then the handler refuses with the mismatch and creates no release tag or GitHub Release.
 
 ### WF-READY-4: Reuse the bless checks and publication
@@ -393,7 +395,7 @@ WHEN comment-driven publication has produced both the release tag and GitHub Rel
 
 Given a successful comment-driven bless of `v1.4.0-preview.2`,
 When the notification is settled,
-Then the success comment identifies the requesting author, links their `/bless` comment, names the preview and links `v1.4.0` and its GitHub Release before the issue closes as completed.
+Then the success comment identifies the requesting author, links their `/promote` comment, names the preview and links `v1.4.0` and its GitHub Release before the issue closes as completed.
 
 ### WF-READY-6: Notification permissions do not start a delivery
 
@@ -403,7 +405,7 @@ The release-ready workflow path SHALL use issue-write access for notification cr
 
 Given another repository whose setup seeds SPLICE's preview and bless callers,
 When its full run produces a qualifying preview,
-Then it can publish a release-ready notification and handle a trusted `/bless` without a Project transition, contract approval or Delivery Lead.
+Then it can publish a release-ready notification and handle a trusted `/promote` without a Project transition, contract approval or Delivery Lead.
 
 ## Canary calls
 Status: implemented
