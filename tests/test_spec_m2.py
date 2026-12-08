@@ -60,7 +60,22 @@ def test_a_blocked_ci_action_prints_the_reason_and_annotates_the_run(
 
 def doctor_lines(repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> tuple[int, list]:
     """Doctor on an installed repository with `gh` unavailable, as its JSON lines."""
-    assert install.install_main(["--target", str(repo), "--commit", "c" * 40, "--apply"]) == 0
+    assert (
+        install.install_main(
+            [
+                "--target",
+                str(repo),
+                "--commit",
+                "c" * 40,
+                "--apply",
+                "--status-prefix",
+                "splice/delivery",
+                "--issue-binding-key",
+                "splice-issue",
+            ]
+        )
+        == 0
+    )
     assert install.setup_main(["--target", str(repo), "--apply"]) == 0
     capsys.readouterr()
     real = subprocess.run

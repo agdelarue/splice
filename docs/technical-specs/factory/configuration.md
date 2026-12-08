@@ -124,7 +124,7 @@ When a Lead runs `pause`,
 Then the command reports `state-unavailable`, naming the missing lane and `github-setup project`.
 
 ## Existing record key adoption
-Status: approved
+Status: implemented
 
 The defaults of `delivery.statusPrefix` and `issueBindingKey` apply when loading omitted configuration values;
 they are not evidence of the keys an existing process uses.
