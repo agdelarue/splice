@@ -358,6 +358,31 @@ Given a missing Board view and an unapproved repair preview,
 When the Assistant reports the proposed fix,
 Then no view is created.
 
+## Contract intake readiness
+Status: implemented
+
+### INSTALL-INTAKE-1: Unboarded contracts
+
+WHEN doctor can read the configured Project and open issues, doctor SHALL report a failing `contract-intake` check listing every open valid contract without a delivery Project item and its `assistant intake --issue N` recovery command.
+
+#### Scenario: contract outside the board
+
+Given a configured Project and an open valid contract without an item,
+When doctor checks contract intake,
+Then its check fails, names that issue and its intake command, and changes no issue or lane.
+
+#### Scenario: every contract on the board
+
+Given no open valid contract is missing a Project item,
+When doctor checks contract intake,
+Then its `contract-intake` check passes.
+
+#### Scenario: unreadable issues
+
+Given open issues cannot be read,
+When doctor checks contract intake,
+Then the check fails explicitly as unreadable rather than reporting no missing contracts.
+
 ## Doctor
 Status: approved
 

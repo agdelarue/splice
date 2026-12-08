@@ -189,8 +189,10 @@ def gh_online(
         return real(argv, *args, **kwargs)  # type: ignore[call-overload,no-any-return]
 
     monkeypatch.setattr(install.subprocess, "run", fake)
+    monkeypatch.setattr(install.splice_common, "repository", lambda _root: REPOSITORY)
     monkeypatch.setattr(install, "required_check_status", lambda _root, _config: required)
     monkeypatch.setattr(github_setup, "usage_field_status", lambda _config: (True, "every usage field is present"))
+    monkeypatch.setattr("delivery.github.GhClient.open_issue_bodies", lambda _self: [])
 
 
 def online_doctor(repo: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, dict[str, dict[str, Any]]]:
@@ -199,7 +201,7 @@ def online_doctor(repo: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, 
     return code, {record["check"]: record for record in records if "check" in record}
 
 
-@pytest.mark.spec("INSTALL-DOCTOR-1", "INSTALL-DOCTOR-14")
+@pytest.mark.spec("INSTALL-DOCTOR-1", "INSTALL-DOCTOR-14", "INSTALL-INTAKE-1")
 def test_doctor_reports_one_line_per_check_and_exits_1_on_a_missing_label(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -217,7 +219,21 @@ def test_doctor_reports_one_line_per_check_and_exits_1_on_a_missing_label(
     all_labels = [config["labels"].get(key, name) for key, name in install.DEFAULT_LABELS.items()]
     gh_online(monkeypatch, all_labels)
     code, checks = online_doctor(repo, capsys)
-    assert code == 0 and all(check["ok"] for check in checks.values()), checks
+    assert code == 0 and all(check["ok"] for check in checks.values()), {
+        name: check for name, check in checks.items() if not check["ok"]
+    }
+    with monkeypatch.context() as intake_patch:
+        intake_patch.setattr(
+            install, "contract_intake_status", lambda _root, _config: (False, "#7: run assistant intake --issue 7")
+        )
+        code, checks = online_doctor(repo, capsys)
+        assert code == 1
+        assert checks["contract-intake"] == {
+            "check": "contract-intake",
+            "ok": False,
+            "detail": "#7: run assistant intake --issue 7",
+        }
+        assert [name for name, check in checks.items() if not check["ok"]] == ["contract-intake"]
     gh_online(monkeypatch, [name for name in all_labels if name != "agent-ready"])
     code, checks = online_doctor(repo, capsys)
     assert code == 1 and checks["labels"] == {"check": "labels", "ok": False, "detail": "missing: agent-ready"}

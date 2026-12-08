@@ -59,6 +59,8 @@ def test_lead_argument_help_states_value_kind(
 @pytest.mark.parametrize(
     ("command", "expected"),
     [
+        ("file", ["Literal issue title", "File path"]),
+        ("intake", ["--issue"]),
         ("validate", ["File path"]),
         ("approve", ["revision identifier sha256:<digest>", "not a file path", "Literal"]),
         ("amend", ["File path", "revision identifier sha256:<digest>"]),

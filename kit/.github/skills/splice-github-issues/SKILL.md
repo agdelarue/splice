@@ -32,6 +32,14 @@ Leave unplanned backlog unchanged until it is selected.
 Only the Factory Assistant writes contracts; the human never writes one. The full-CI failure reporter's template is
 the sole automated exception: one `ci-full-failure` contract at a time.
 
+File every contract from the primary checkout with
+`python3 .github/skills/splice-cli/scripts/splice.py assistant file --title TITLE --body FILE`.
+The explicit title is required and used exactly; the body keeps its six sections, without a title field.
+Filing validates before creation and places the new issue in the configured Project's Not ready lane; it is not
+approval. If creation succeeds but boarding fails, use the returned issue number with
+`splice.py assistant intake --issue N`, not another `file`. Use intake for contracts filed another way, too.
+Never write a lane by hand or rely on GitHub Project auto-add workflows.
+
 1. Search for the same goal first; reconcile work already fixed or obsolete instead of filing a duplicate. Rework
    stays on its issue. Split only independently deliverable goals;
    follow-ups stand alone with the problem, user consequence, proposed goal and source trace.
@@ -47,7 +55,7 @@ the sole automated exception: one `ci-full-failure` contract at a time.
    | References | Inputs (decision records, research folders, specs), related issues and blockers (technical prerequisite or deliberate sequencing, and why; also set native blocked-by), or "none" |
    | Tier and Budget | `<tier>, <AI credits>` (for example `medium, 600`), required on every contract; `hitl-` Kinds are Tier `high`. Tiers are `low`, `medium` and `high` unless config `executionProfiles` configures them, and then the model follows the Tier |
 
-   Validate the exact body with `splice.py assistant --issue N validate` (or `--body FILE` before creating or amending); it
+   Validate the exact body with `splice.py assistant --issue N validate` (or `--body FILE` for a candidate amendment); it
    writes nothing. Validation proves structure, never approval. `validate`, `approve` and `amend` refuse the old work
    form (`work.yml`), naming the contract form; contracts already approved in it keep moving.
 3. **State what, never how.** A contract states the goal and why, its boundaries, criteria, references and
