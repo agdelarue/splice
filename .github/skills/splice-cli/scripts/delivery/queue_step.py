@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import re
 import socket
+import threading
 import time
 import uuid
 from contextlib import contextmanager
@@ -80,6 +81,8 @@ if TYPE_CHECKING:
 LEASE_SECONDS = 900
 LEASE_WAIT_SECONDS = 120
 LEASE_POLL_SECONDS = 5
+# A held lease is renewed at a third of its life, so two renewals can fail before it expires.
+LEASE_RENEW_SECONDS = LEASE_SECONDS / 3
 OUTAGE_MARKER = "<!-- splice-delivery:runner-outage -->"
 # `watch` polls the holder's run every 30 s (at most 120 reads an hour, 2.4% of the 5,000/hour REST budget) and runs
 # the next step after at most 300 s even if the run is unchanged, bounding how long a pause request or main movement
@@ -670,11 +673,12 @@ def github_lease(
     *,
     now: Callable[[], float] = time.time,
     sleep: Callable[[float], None] = time.sleep,
+    renew_every: float = LEASE_RENEW_SECONDS,
 ) -> Iterator[None]:
-    """The repository's queue lease (K3): taken when absent or expired, by compare-and-swap on GitHub, and released
-    the same way, so one queue step runs at a time across every machine. A holder that dies leaves a lease that
-    expires after LEASE_SECONDS; a step that cannot take it within LEASE_WAIT_SECONDS is unavailable and retried by
-    the next command."""
+    """The repository's queue lease (K3): taken when absent or expired, by compare-and-swap on GitHub, renewed the
+    same way every `renew_every` seconds while the step runs (so a slow step is never overlapped), and released when
+    it ends. A holder that dies stops renewing, so its lease expires after LEASE_SECONDS; a step that cannot take it
+    within LEASE_WAIT_SECONDS is unavailable and retried by the next command."""
     deadline = now() + LEASE_WAIT_SECONDS
     while True:
         current = gh.lease()
@@ -687,10 +691,23 @@ def github_lease(
             who = current.holder if current is not None else "another queue step"
             raise UnavailableError(f"the queue lease is held by {who}; the next command retries the queue step")
         sleep(LEASE_POLL_SECONDS)
+    held, stop = [taken], threading.Event()
+
+    def heartbeat() -> None:
+        while not stop.wait(renew_every):
+            renewed = gh.swap_lease(held[0], holder, now() + LEASE_SECONDS)
+            if renewed is None:
+                return  # lost to a takeover: stop renewing; the step's own writes stay reconcilable
+            held[0] = renewed
+
+    thread = threading.Thread(target=heartbeat, name="splice-queue-lease", daemon=True)
+    thread.start()
     try:
         yield
     finally:
-        gh.swap_lease(taken, None)
+        stop.set()
+        thread.join()
+        gh.swap_lease(held[0], None)
 
 
 def queue_context(repo: Repo, gh: GitHub) -> None:
@@ -707,7 +724,8 @@ def queue_context(repo: Repo, gh: GitHub) -> None:
     trusted = gh.settings.trusted_authors
     if login not in trusted:
         raise RefusalError(
-            "wrong-context", f"the queue step needs gh authenticated as a trusted author {sorted(trusted)}, not {login}"
+            "untrusted-author",
+            f"the queue step needs gh authenticated as a trusted author {sorted(trusted)}, not {login}",
         )
 
 

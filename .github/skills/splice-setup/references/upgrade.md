@@ -5,7 +5,7 @@ Dependency Dashboard lists a newer SPLICE release (its pin in `.splice/config.js
 asks to upgrade or roll back SPLICE, the Factory Assistant shows the release notes between the pinned and the target
 release (every breaking change to the project layer included) and, on the human's go, files this contract with the
 label `splice-upgrade`, adapting only the bracketed parts. The upgrade runs alone: `dispatch` refuses it while any
-other issue is Running, Needs input or Merging (`upgrade-not-idle`), and refuses every other dispatch while it is
+other issue is reserved, Running, Needs input or Merging (`upgrade-not-idle`), and refuses every other dispatch while it is
 active (`upgrade-active`).
 
 ```markdown

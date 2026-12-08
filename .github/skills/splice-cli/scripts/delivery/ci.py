@@ -1460,23 +1460,21 @@ def kit_commit(kit: Path) -> str:
 
 
 def kit_check(root: Path, kit: Path, commit: str | None, config: dict[str, Any]) -> dict[str, Any]:
-    """The scope job's check that the repository runs the release its workflows call: the SPLICE-owned files equal
-    that release's kit byte for byte, and the pin records that release's commit. So a pin moved without its files, a
-    hand edit of SPLICE's files or a tag moved under the pin fails CI. The gate itself always runs the reusable
+    """The scope job's hard gate: the repository's SPLICE is exactly the release its workflows call, which equals its
+    pin (version and commit). Its SPLICE-owned files equal that release's kit byte for byte, `spliceCommit` is that
+    release's commit and every SPLICE workflow call is at its tag. So an edit of a SPLICE file, an upgrade plus a
+    tweak and a pin bump without `upgrade` all fail, while an upgrade passes. The gate always runs the reusable
     workflows' SPLICE, never the repository's copy."""
-    from delivery.common import COMMIT_KEY
-    from delivery.kit import differences, kit_files
+    from delivery.kit import core_problems, kit_files
+    from delivery.release import repository
 
-    problems = differences(root, kit)
-    commit = commit or kit_commit(kit)
-    pinned = config.get(COMMIT_KEY)
-    if pinned != commit:
-        problems.insert(0, f"the pin records commit {pinned or 'none'}, but the workflows run SPLICE at {commit}")
+    problems = core_problems(root, kit, commit or kit_commit(kit), config, repository())
     if problems:
         shown = "; ".join(problems[:10]) + (f"; and {len(problems) - 10} more" if len(problems) > 10 else "")
         raise BlockedError(
-            f"This repository's SPLICE is not the release its workflows call: {shown}. Move SPLICE only with "
-            "`splice.py upgrade <version> --apply`, which writes the release's files, tags and pin together"
+            f"This repository's SPLICE is not the release its pin names: {shown}. SPLICE's files always equal the "
+            "pinned release: move SPLICE only with `splice.py upgrade <version> --apply`, and contribute any other "
+            "change to SPLICE itself (fix_owner: splice)"
         )
     return {"state": "passed", "files": len(kit_files(kit))}
 

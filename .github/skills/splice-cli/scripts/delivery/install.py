@@ -272,10 +272,16 @@ def check_target(target: Path) -> Path:
 
 
 def default_branch(target: Path) -> str:
+    """The repository's default branch: origin/HEAD, else the remote's HEAD; refused rather than guessed."""
     head = git(target, "symbolic-ref", "--short", "refs/remotes/origin/HEAD", check=False)
     if head.startswith("origin/"):
         return head.removeprefix("origin/")
-    return git(target, "branch", "--show-current", check=False) or "main"
+    match = re.search(
+        r"(?m)^ref: refs/heads/(\S+)\s+HEAD$", git(target, "ls-remote", "--symref", "origin", "HEAD", check=False)
+    )
+    if match:
+        return match[1]
+    raise InstallError("cannot read the repository's default branch from origin: pass --default-branch NAME")
 
 
 def trusted_author() -> str:
@@ -650,11 +656,13 @@ def apply_files(target: Path, actions: list[dict[str, Any]]) -> None:
             path.chmod(action.get("mode", 0o644))
         else:
             path.write_text(action["content"], encoding="utf-8")
-    for folder in (target / ".github/skills", target / LEGACY_KIT.parent / "copilot"):
+    for folder in (target / ".github/skills", target / LEGACY_SETTINGS.parent):
         if folder.is_dir():
             for empty in sorted((d for d in folder.rglob("*") if d.is_dir()), reverse=True):
                 if not any(empty.iterdir()):
                     empty.rmdir()
+    if (target / LEGACY_SETTINGS.parent).is_dir() and not any((target / LEGACY_SETTINGS.parent).iterdir()):
+        (target / LEGACY_SETTINGS.parent).rmdir()
 
 
 def report(actions: list[dict[str, Any]], apply: bool, summary: dict[str, Any]) -> None:
