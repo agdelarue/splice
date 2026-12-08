@@ -55,11 +55,10 @@ def parser() -> argparse.ArgumentParser:
     )
     pause.add_argument(
         "--case",
-        required=True,
-        choices=lifecycle.INTERVENTION_CASES,
-        help="Literal direct-human case; a question another agent can answer is a clarification, not a pause",
+        help=f"Literal direct-human case, one of {', '.join(lifecycle.INTERVENTION_CASES)}; a question another agent "
+        "can answer is a clarification while Running, not a pause",
     )
-    pause.add_argument("--question", required=True, help="Literal summary of the question the native form asks")
+    pause.add_argument("--question", help="Literal summary of the question the native form asks")
     pause.add_argument("--budget", action="store_true", help="Flag, no value: spend reached the contract Budget")
     pause.add_argument(
         "--review", help="Literal criterion id of the human: @login criterion this pause waits for, e.g. AC-3"

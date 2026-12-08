@@ -3,10 +3,13 @@ amendment they may require, and agent clarifications that never leave Running.""
 
 from __future__ import annotations
 
+import importlib.util
+import json
 from typing import Any
 
 import pytest
 
+from conftest import cli_module
 from delivery import lifecycle
 from delivery_world import ASSISTANT_LINK, CRITERIA, NOTIFICATION, World, contract_body
 
@@ -44,6 +47,25 @@ def test_an_agent_question_is_not_a_pause(world: World) -> None:
     # A clarification records no answer either: in Running, answer records only a delegated Budget extension.
     clarified = lead.run("answer", {"quote": "Use AC-1.", "source": ASSISTANT_LINK})
     assert refusal(clarified) == "invalid-budget" and len(world.gh.log) == mark
+
+
+@pytest.mark.parametrize("case", [None, "clarification"])
+@pytest.mark.spec("LIFE-PAUSE-1", "CLI-INPUT-1")
+def test_the_lead_cli_refuses_a_pause_without_a_direct_human_case(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], case: str | None
+) -> None:
+    spec = importlib.util.spec_from_file_location("lead_pause_cli", cli_module("lead"))
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    lead = world.lead()
+    monkeypatch.setattr(module.lifecycle, "cli_context", lambda *_args: lead.ctx)
+    argv = ["--issue", str(lead.issue), "pause", "--reason", "Which applies?", "--next-actor", ASSISTANT_LINK]
+    argv += ["--question", "Which requirement applies?"] + (["--case", case] if case else [])
+    assert module.main(argv) == 2
+    value = json.loads(capsys.readouterr().out)
+    assert value["refusal"]["code"] == "reason-missing" and value["command"] == "pause"
+    assert lifecycle.observe(world.gh, lead.issue).issue.lane == "Running"
 
 
 @pytest.mark.spec("LIFE-PAUSE-1", "CLI-INPUT-1", "REC-FORMAT-5")
