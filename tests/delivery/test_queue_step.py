@@ -125,6 +125,7 @@ def test_q2_failed_and_paused_first_pr_never_blocks_the_second(world: World) -> 
     world.gh.finish(second.pr)
     world.step()
     assert lane(world, second) == "Completed" and lane(world, first) == "Running"
+    assert not world.gh.in_step  # one step at a time: each released before the next
 
 
 # Q3. Progress -------------------------------------------------------------------------------------------------------
@@ -301,7 +302,7 @@ def test_q5_oldest_first_and_rework_keeps_age_but_leaves_the_line(world: World) 
     assert in_ci(world) == {first.pr}  # requeued with its original first-opened age, ahead of the third
     world.gh.finish(first.pr)
     world.step()
-    assert in_ci(world) == {third.pr}
+    assert in_ci(world) == {third.pr} and not world.gh.in_step
 
 
 @pytest.mark.spec("CI-LANE-6", "QUEUE-FREEZE-2")

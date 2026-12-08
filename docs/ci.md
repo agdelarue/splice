@@ -2,13 +2,16 @@
 
 SPLICE uses ordinary GitHub Actions with no custom actions or external services. The repository's workflows are
 thin: their SPLICE jobs call SPLICE's reusable workflows (`agdelarue/splice/.github/workflows/splice-*.yml`) at the
-tag the repository pins (`v<spliceVersion>`), so CI runs exactly the SPLICE release the repository pins. Your own jobs
-sit beside SPLICE's in the same files. GitHub names a called job `<caller job> / <called job>`, so the gate check is
+tag the repository pins (`v<spliceVersion>`), so CI runs exactly the SPLICE release the repository pins, from
+SPLICE's own checkout at that tag, never the repository's copy. The scope job also checks that the repository's
+SPLICE-owned files (`.github/skills/splice-*`, the agent, the instructions and the contract form) are that release's,
+byte for byte, and that `spliceCommit` is the release's commit, so a pin bumped without its files, or a hand edit,
+fails. Your own jobs sit beside SPLICE's in the same files. GitHub names a called job `<caller job> / <called job>`, so the gate check is
 `gate / CI gate`. This guide shows how to work with it; the rules are in
 [CI and releases](product-specs/factory/ci-and-releases.md) and [Test plan](product-specs/factory/test-plan.md).
 
 **Runners.** A called job runs where the reusable workflow says, not where the caller runs. Set `ci.runsOn` in
-`.github/splice/config.json` to a runner label (default `ubuntu-latest`) or a list of labels for self-hosted runners,
+`.splice/config.json` to a runner label (default `ubuntu-latest`) or a list of labels for self-hosted runners,
 such as `["self-hosted", "linux"]`: setup renders it into every SPLICE call and the seeded project job, and `doctor`
 checks every SPLICE call passes it ([CI and releases](product-specs/factory/ci-and-releases.md#runners)). Your own
 jobs choose their own `runs-on`.
@@ -93,7 +96,7 @@ jobs come and go with scope, the gate's name stays stable, and no label, comment
 
 ## Test plan
 
-The test plan is `ci.suites` in `.github/splice/config.json`. Each suite says how a Lead runs it locally, which CI
+The test plan is `ci.suites` in `.splice/config.json`. Each suite says how a Lead runs it locally, which CI
 jobs run it, and at which stages it must pass: `local` (the Lead's worktree, before `proof`), `pr` (the PR fast gate)
 and `full` (every full run of the default branch). Path rules pick the suites a diff needs. SPLICE enforces all three
 stages from the same plan ([Test plan](product-specs/factory/test-plan.md#suites-and-stages)).
@@ -119,7 +122,7 @@ stages from the same plan ([Test plan](product-specs/factory/test-plan.md#suites
   "fullRunIntervalHours": 4,
   "areas": {"specs": ["specs"], "docs": [], "web": ["lint", "unit", "browser", "specs"], "full": ["*"]},
   "areaRules": [
-    {"area": "full", "paths": [".github/workflows/", ".github/splice/"]},
+    {"area": "full", "paths": [".github/", ".splice/"]},
     {"area": "web", "paths": ["web/"]},
     {"area": "specs", "paths": ["docs/"]},
     {"area": "docs", "paths": ["research/", "*.md"]},
@@ -182,7 +185,7 @@ running again. Only committed changes are in the plan
 
 ### Adopting on an existing repository
 
-The Assistant walks the [adoption procedure](installation.md#adopting-a-repository-with-existing-ci) with you. Two
+The Finalize SPLICE setup Lead follows the [adoption procedure](installation.md#adopting-a-repository-with-existing-ci). Two
 views help you review it: `splice.py plan --propose` drafts a plan from your existing workflows, and
 `splice.py plan --explain [PATH ...]` shows, for sample paths, the area and the suites, PR jobs, full jobs and local
 commands each selects ([Test plan](product-specs/factory/test-plan.md#seeing-the-plan)). `doctor` checks the plan and

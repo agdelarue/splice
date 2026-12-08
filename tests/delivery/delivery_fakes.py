@@ -10,11 +10,13 @@ can crash after any write and check invariants after every side effect.
 from __future__ import annotations
 
 import copy
+import fcntl
 import hashlib
 import re
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from delivery import common as splice_common
@@ -728,3 +730,18 @@ def primary_checkout(objects: Objects, trees: list[Worktree] | None = None) -> F
         trees=trees or [Worktree("/repo", DEFAULT_BRANCH)],
         current_branch=DEFAULT_BRANCH,
     )
+
+
+# A host-wide file lock serializing simulated role processes in these tests (the engine's own guard is the queue lease
+# on GitHub, which the world replaces with this lock).
+LOCK_NAME = "test-queue.lock"
+
+
+@contextmanager
+def file_lock(directory: str) -> Iterator[None]:
+    with (Path(directory) / LOCK_NAME).open("a", encoding="utf-8") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)

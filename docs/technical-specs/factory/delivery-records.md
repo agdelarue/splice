@@ -60,12 +60,12 @@ Its JSON object is compact with sorted keys. Every record carries exactly these 
 
 ### REC-FORMAT-1: Exact record comment
 
-WHEN the system reads an issue comment starting with `<!-- splice-delivery:v1 -->`, it SHALL accept it as a record
-only when the rest is one fenced `json` block holding one JSON object, written by a trusted author.
+WHEN the system reads an issue comment from a trusted author starting with `<!-- splice-delivery:v1 -->`, it SHALL
+accept it as a record only when the rest is one fenced `json` block holding one JSON object.
 
-#### Scenario: marker in a person's comment
+#### Scenario: two JSON blocks
 
-Given a comment starting with the record marker written by a login outside `delivery.trustedAuthors`,
+Given a comment by a trusted author starting with the record marker and holding two fenced `json` blocks,
 When `status` reads the issue,
 Then the comment is not a record and is listed as malformed.
 
@@ -137,6 +137,32 @@ WHEN a `learnings`, `usage`, `report` or `ack` record is checked, the system SHA
 Given a trusted `usage` record whose `actor` is `assistant`,
 When the issue is read,
 Then the record is malformed.
+
+## Trusted authors
+Status: implemented
+
+Only accounts listed in `delivery.trustedAuthors` (the repository owner when empty) write delivery records. Anyone
+may comment on an issue, so a marked comment from anyone else is noise, never state and never an error.
+
+### REC-TRUST-1: Untrusted marked comments are ignored
+
+IF a comment starting with the record marker was written by a login outside the trusted authors, THEN the system SHALL ignore it, neither reading it as a record nor listing it as malformed.
+
+#### Scenario: marker in an outside comment
+
+Given a comment starting with the record marker written by a login outside `delivery.trustedAuthors`,
+When `status` reads the issue,
+Then the issue's state and malformed list are what they would be without that comment.
+
+### REC-TRUST-2: Untrusted accounts write nothing
+
+IF `gh` is authenticated as a login outside the trusted authors, THEN every lifecycle command that writes delivery records SHALL refuse with `untrusted-author` before writing anything.
+
+#### Scenario: teammate not yet trusted
+
+Given `gh` authenticated as `carol` and `delivery.trustedAuthors` `["alice"]`,
+When `carol`'s Assistant runs `splice.py assistant --issue 5 approve`,
+Then the command refuses with `untrusted-author`, naming the trusted authors, and no comment is written.
 
 ## Revisions and proof identity
 Status: implemented

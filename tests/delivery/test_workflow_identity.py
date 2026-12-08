@@ -40,6 +40,9 @@ def listed(*paths: str) -> list[dict[str, Any]]:
 def test_pr_ci_runs_are_listed_repository_wide_under_every_recognized_file(
     monkeypatch: pytest.MonkeyPatch, stage: str
 ) -> None:
+    from delivery.common import DEFAULTS
+
+    assert DEFAULTS["ci"]["areaRules"][0] == {"area": "full", "paths": [".github/", ".splice/"]}
     requests: list[str] = []
     items = listed(OLD, NEW, UNRELATED, ".github/workflows/preview-release.yml", "dynamic/dependabot/update-graph")
 

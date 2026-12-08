@@ -45,7 +45,7 @@ describe("[spec:RPT-EXAMPLE-2] outcomes", () => {
 @pytest.fixture
 def reporter(repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     """The sample repository with an installed config as the working directory, as the Report job checks it out."""
-    directory = repo / ".github/splice"
+    directory = repo / ".splice"
     directory.mkdir(parents=True)
     (directory / "config.json").write_text(json.dumps({"schemaVersion": 1, "spliceVersion": VERSION}))
     run_git(repo, "add", ".")

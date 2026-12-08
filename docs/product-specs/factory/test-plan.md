@@ -8,7 +8,7 @@ depends_on: ["docs/product-specs/factory/ci-and-releases.md", "docs/product-spec
 
 # Test plan
 
-The test plan is `ci.suites` in `.github/splice/config.json`, with the area rules that pick suites for a diff. Each
+The test plan is `ci.suites` in `.splice/config.json`, with the area rules that pick suites for a diff. Each
 suite says how a Lead runs it locally, which CI jobs run it and at which stages it must pass; SPLICE enforces the
 `local` stage in the Lead's proof, the `pr` stage in the PR fast gate and the `full` stage in full runs
 ([CI and releases](ci-and-releases.md)). Project commands in the plan are any shell command; SPLICE assumes no build

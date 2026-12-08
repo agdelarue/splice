@@ -285,7 +285,7 @@ def test_an_oversized_digest_refuses_before_writing(monkeypatch: pytest.MonkeyPa
 def test_cli_reads_configured_labels_and_trusted_authors(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    kit = repo / ".github/splice"
+    kit = repo / ".splice"
     kit.mkdir(parents=True)
     config = {
         "schemaVersion": 1,
@@ -321,7 +321,7 @@ def test_cli_reads_configured_labels_and_trusted_authors(
 def test_template_workflow_runs_the_digest_with_issue_write_only() -> None:
     text = (TEMPLATE / ".github/workflows/learnings-digest.yml").read_text()
     data = yaml.safe_load(
-        text.replace("{{PLUGIN_REPOSITORY}}", "octo/splice")
+        text.replace("{{SPLICE_REPOSITORY}}", "octo/splice")
         .replace("{{SPLICE_VERSION}}", "1.2.3")
         .replace("{{RUNS_ON}}", "x")
     )
@@ -333,5 +333,5 @@ def test_template_workflow_runs_the_digest_with_issue_write_only() -> None:
     assert job["with"] == {"runs-on": "x", "dry_run": "${{ inputs.dry_run == true }}"}
     called = yaml.safe_load((ROOT / ".github/workflows/splice-learnings.yml").read_text())
     step = called["jobs"]["digest"]["steps"][-1]
-    assert step["run"].startswith("python3 ../splice/skills/splice-cli/scripts/splice.py learnings")
+    assert step["run"].startswith("python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py learnings")
     assert step["env"]["DRY_RUN"] == "${{ inputs.dry_run && '--dry-run' || '' }}"

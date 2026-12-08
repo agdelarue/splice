@@ -1,6 +1,6 @@
 # Work Contract
 
-Every delivered issue is a contract created from `.github/ISSUE_TEMPLATE/contract.yml`. The Factory Assistant
+Every delivered issue is a contract created from `.github/ISSUE_TEMPLATE/splice-contract.yml`. The Factory Assistant
 writes every contract (you never write one) and validates the exact body before approval; validation writes nothing
 and grants no approval. This guide shows what a contract looks like and how to read one; the rules are in
 [Contracts and kinds](product-specs/factory/contracts.md) and [Human gates](product-specs/factory/human-gates.md).
@@ -79,7 +79,7 @@ are never changed.
 Every contract declares Tier and Budget: `<tier>, <AI credits>`, for example `medium, 600`. The Tier picks the kind of
 work, from `low` (wording, small changes) through `medium` (features and fixes) to `high` (key decisions, hard
 problems, and every `hitl-` contract); the Budget is the AI credits the Lead may spend, sized from comparable
-deliveries. Recommended: install with `--execution-profiles low=MODEL,medium=MODEL,high=MODEL`, which writes the block
+deliveries. Recommended: install with `/splice-init` and `--execution-profiles low=MODEL,medium=MODEL,high=MODEL`, which writes the block
 below, so the Tier also sets each Lead's model:
 
 ```json
@@ -92,7 +92,7 @@ below, so the Tier also sets each Lead's model:
 }
 ```
 
-The Assistant then runs `splice.py github-setup project --apply` to create the Project's usage fields. When spend
+The Finalize SPLICE setup Lead runs `splice.py github-setup project --apply`, which creates the Project's usage fields. When spend
 reaches the Budget, the Lead pauses and you decide whether to extend it or stop; every closure records its usage on
 the Project, so costs can be compared across deliveries. See
 [Contracts and kinds](product-specs/factory/contracts.md#tier-and-budget) and

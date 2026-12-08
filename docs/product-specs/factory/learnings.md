@@ -192,7 +192,7 @@ Then the command refuses with `invalid-learnings`, asking for `fix_owner` exactl
 
 #### Scenario: the project's SPLICE configuration
 
-Given an entry whose `fix_owner` is `.github/splice/config.json`, the project's own configuration,
+Given an entry whose `fix_owner` is `.splice/config.json`, the project's own configuration,
 When the Lead runs `close`,
 Then the learnings are recorded.
 

@@ -105,13 +105,19 @@ longer blocks):
 
    ```text
    Deliver <issue URL> (contract revision <revision>)
-   Load the `splice-delivery-lead` skill first and follow it.
-   Start with `python3 <plugin root>/skills/splice-cli/scripts/splice.py lead --issue <N> start --token <token>`.
+   Read `.github/instructions/splice.instructions.md`, then load the `splice-delivery-lead` skill and follow it.
+   Start, from your worktree's root, with `python3 .github/skills/splice-cli/scripts/splice.py lead --issue <N> start --token <token>`.
    Reload the `splice-delivery-lead` skill after any context summary or after loading another skill, before further delivery actions.
    Never start another Delivery Lead.
    Originating Assistant: <exact Assistant link>
    ```
 3. `dispatch --lead LEAD_LINK` records the Lead chat, which is the one archived at the end.
+
+A SPLICE upgrade (label `splice-upgrade`) changes the SPLICE every Lead runs, so it dispatches only when no other issue
+is Running, Needs input or Merging (`upgrade-not-idle`), and nothing else dispatches until it completes
+(`upgrade-active`). Every command that writes delivery records refuses `untrusted-author` unless `gh` runs as a login
+in `delivery.trustedAuthors`, and a checkout behind the default branch's SPLICE refuses `version-skew` until pulled
+([Delivery lifecycle](product-specs/factory/lifecycle.md#splice-upgrades-run-alone)).
 
 The Lead's `start` binds its own worktree's branch to the issue, so several Leads can be dispatched back to back
 without confusing their worktrees. Independent issues run in parallel, one Lead and worktree each; dependent issues
@@ -180,14 +186,18 @@ chats. See [Delivery lifecycle](product-specs/factory/lifecycle.md#complete-and-
 Every closure records learnings, even an explicit "none". A daily **Learnings Digest** workflow gathers new entries
 into one `learnings-digest` issue; the Assistant reads it on its next turn and proposes groupings, fixes worth making
 and an order. Only the fixes you choose become contracts. Fixes only SPLICE itself can make (`fix_owner: splice`)
-have their own digest section and stay listed in later digests until you report them to SPLICE or reject them. Fixes land in the project layer; SPLICE core is never
-changed in the repository, and SPLICE releases arrive as a dependency through the
+have their own digest section and stay listed in later digests until you report them to SPLICE or reject them. Fixes land in the project layer; SPLICE's own
+files in the repository change only with an upgrade, and SPLICE releases arrive as a dependency through the
 [dependency dashboard](dependencies.md#splice-is-a-dependency-too). See [Learnings](product-specs/factory/learnings.md).
 
 ## 4. The Queue Step
 
 Everything inside Merging is code. Every mutating CLI command, from any role, first runs exactly one queue step;
 `watch` repeats them. A step settles the PR in CI (merge or release) and promotes the next one if the slot is free.
+One step runs at a time per repository, under a lease on GitHub (`refs/splice/queue-lease`) that a step takes and
+releases by compare and swap and that expires if its holder dies, so Leads on different machines never interleave.
+Only a Lead's own branch PR in this repository is queued: a fix that arrives from an outside contributor is adopted on
+the Lead's branch.
 
 ```mermaid
 flowchart LR
@@ -212,8 +222,8 @@ their issue is done. Agents never clean up.
 
 ### When it runs
 
-`splice.py doctor` writes a local `post-checkout` hook in the primary checkout's clone (never committed). Git runs it
-whenever a linked worktree is created, which happens at every dispatch; the hook starts the sweep in the background
+`splice.py doctor` writes a local `post-checkout` hook in the primary checkout's clone (never committed); it runs the
+primary checkout's own `.github/skills/splice-cli/scripts/splice.py`. Git runs it whenever a linked worktree is created, which happens at every dispatch; the hook starts the sweep in the background
 and returns immediately, so dispatch is never delayed or failed by it.
 
 ```mermaid
@@ -242,9 +252,9 @@ Removal is therefore one dispatch behind delivery. To clean up immediately, or t
 Factory Assistant: it runs the sweep from the primary checkout, previewing first:
 
 ```bash
-python3 <plugin>/skills/splice-cli/scripts/splice.py clean               # preview: JSON line per target, changes nothing
-python3 <plugin>/skills/splice-cli/scripts/splice.py clean --apply       # remove eligible targets
-python3 <plugin>/skills/splice-cli/scripts/splice.py clean --issue 41    # limit to one issue
+python3 .github/skills/splice-cli/scripts/splice.py clean               # preview: JSON line per target, changes nothing
+python3 .github/skills/splice-cli/scripts/splice.py clean --apply       # remove eligible targets
+python3 .github/skills/splice-cli/scripts/splice.py clean --issue 41    # limit to one issue
 ```
 
 ### What it removes

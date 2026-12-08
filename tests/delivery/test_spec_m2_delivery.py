@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from delivery import lifecycle, usage_cli
-from delivery.github import LANES, UnavailableError
+from delivery.github import LANES, Comment, UnavailableError
 from delivery_fakes import DEFAULT_BRANCH, QUEUE_LABEL, REPOSITORY, sample_config, sample_settings
 from delivery_world import (
     ANSWER,
@@ -200,7 +200,7 @@ def test_dispatch_refuses_a_tier_without_a_model_before_reserving(profiled: Worl
     world.gh.settings = sample_settings(sample_config(executionProfiles=without_medium))
     mark = len(world.gh.log)
     refused = world.assistant("dispatch", issue)
-    assert refused["refusal"]["code"] == "model-mismatch"
+    assert refused["refusal"]["code"] == "model-mismatch" and "no configured model" in refused["refusal"]["reason"]
     assert writes(world, mark) == [] and lifecycle.observe(world.gh, issue).reservation is None
 
 
@@ -208,6 +208,9 @@ def test_dispatch_refuses_a_tier_without_a_model_before_reserving(profiled: Worl
 def test_usage_writes_the_csv_to_a_file_and_reports_its_rows(
     world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
+    from splice import COMMANDS
+
+    assert {"usage", "setup", "upgrade", "install"} <= set(COMMANDS)
     first, second = completed(world), completed(world)
     assert first.close()["ok"] and second.close()["ok"]
     reads: list[str | None] = []
@@ -276,6 +279,8 @@ def test_pause_extensions_are_checked(world: World) -> None:
     assert malformed({**pause, "budget": {**pause["budget"], "extra": 1}}, lead.issue)
     assert not malformed({**pause, "review": {"criterion": "AC-1", "login": "octo"}}, lead.issue)
     assert malformed({**pause, "review": {"criterion": "AC-1", "login": "octo", "at": "now"}}, lead.issue)
+    copy = Comment(10**9, "u", lifecycle.format_record(pause), "mallory", "")
+    assert lifecycle.parse_record(copy, lead.issue, world.gh.settings.trusted_authors) is None
 
 
 @pytest.mark.spec("REC-FORMAT-6")
@@ -292,6 +297,8 @@ def test_answer_extensions_are_checked(world: World) -> None:
     assert not malformed({**answer, "answer": {**body, "budget": extension}}, lead.issue)
     for wrong in ({"limit": 0}, {"limit": 9.5}, {"authority": "assistant"}, {"authority": "delegated-assistant"}):
         assert malformed({**answer, "answer": {**body, "budget": {**extension, **wrong}}}, lead.issue), wrong
+    copy = Comment(10**9, "u", lifecycle.format_record(answer), "mallory", "")
+    assert lifecycle.parse_record(copy, lead.issue, world.gh.settings.trusted_authors) is None
 
 
 @pytest.mark.spec("REC-FORMAT-7")

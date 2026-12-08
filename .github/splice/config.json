@@ -136,7 +136,8 @@
         "paths": [
           ".github/workflows/",
           ".github/splice/",
-          "skills/splice-cli/"
+          ".splice/",
+          "kit/.github/skills/splice-cli/"
         ]
       },
       {
@@ -154,8 +155,16 @@
     ],
     "versionFiles": [
       {
-        "path": "plugin.json",
+        "path": "kit/.github/skills/splice-cli/version.json",
         "key": "version"
+      },
+      {
+        "path": "installer/plugin.json",
+        "key": "version"
+      },
+      {
+        "path": ".github/plugin/marketplace.json",
+        "key": "metadata.version"
       },
       {
         "path": ".github/plugin/marketplace.json",

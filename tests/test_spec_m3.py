@@ -66,7 +66,7 @@ def test_a_narrow_command_printing_nothing_requires_no_local_command(tmp_path: P
 def load(path: Path) -> dict[str, Any]:
     text = path.read_text()
     for key, value in {
-        "{{PLUGIN_REPOSITORY}}": "agdelarue/splice",
+        "{{SPLICE_REPOSITORY}}": "agdelarue/splice",
         "{{SPLICE_VERSION}}": VERSION,
         "{{DEFAULT_BRANCH}}": "main",
         "{{RUNS_ON}}": '"ubuntu-latest"',

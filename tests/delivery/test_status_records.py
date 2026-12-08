@@ -300,13 +300,12 @@ def test_malformed_records_are_rejected(world: World, change: dict[str, Any], er
         lifecycle.check_record(record, lead.issue)
 
 
-@pytest.mark.spec("REC-FORMAT-1", "REC-STATE-1")
-def test_untrusted_or_inexact_marked_comments_are_discrepancies_not_records(world: World) -> None:
+@pytest.mark.spec("REC-FORMAT-1", "REC-STATE-1", "REC-TRUST-1")
+def test_untrusted_marked_comments_are_ignored_and_inexact_ones_are_discrepancies(world: World) -> None:
     lead = world.lead()
     good = world.gh.comments_by_issue[lead.issue][-1]
     forged = Comment(1, "u", good.body, "someone-else", good.created_at)
-    with pytest.raises(ValueError, match="trusted"):
-        lifecycle.parse_record(forged, lead.issue, TRUSTED)
+    assert lifecycle.parse_record(forged, lead.issue, TRUSTED) is None
     with pytest.raises(ValueError):
         lifecycle.parse_record(Comment(2, "u", good.body + "trailing", good.author, ""), lead.issue, TRUSTED)
     assert lifecycle.parse_record(Comment(3, "u", "ordinary comment", good.author, ""), lead.issue, TRUSTED) is None

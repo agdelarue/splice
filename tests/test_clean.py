@@ -236,7 +236,7 @@ def test_sweep_from_subdirectory_uses_repository_config_and_fails_closed_without
     (repo / "sub").mkdir()
     with pytest.raises(BlockedError, match="config.json is missing"):
         Sweep(repo / "sub", FakeGitHub(), repository=REPO)
-    kit = repo / ".github/splice"
+    kit = repo / ".splice"
     kit.mkdir(parents=True)
     (kit / "config.json").write_text(
         json.dumps({"schemaVersion": 1, "spliceVersion": VERSION, "project": {"id": "PVT_x"}}) + "\n"

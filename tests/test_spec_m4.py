@@ -15,17 +15,18 @@ from delivery import digest as learnings_digest
 from delivery.ci import CiConfig, select_suites
 from test_specs import INDEX, PRODUCT, index, index_doc, kind_errors, python_test, spec
 
-AGENT = "com.github.copilot/agents/splice-factory-assistant.agent.md"
-ASSISTANT = "skills/splice-factory-assistant/SKILL.md"
-DISPATCH = "skills/splice-factory-assistant/references/dispatch.md"
-CARD = "skills/splice-factory-assistant/references/contract-review-card.md"
-DEPENDENCIES = "skills/splice-factory-assistant/references/dependencies.md"
-ISSUES = "skills/splice-github-issues/SKILL.md"
-LEAD = "skills/splice-delivery-lead/SKILL.md"
-LEAD_SPECS = "skills/splice-delivery-lead/references/specs.md"
-RUNTIME = "skills/splice-delivery-lead/references/runtime.md"
-LIFECYCLE = "skills/splice-delivery-workflow/references/lifecycle.md"
-BLOCK = "skills/splice-cli/template/copilot-instructions.block.md"
+AGENT = "kit/.github/agents/splice-factory-assistant.agent.md"
+ASSISTANT = "kit/.github/skills/splice-factory-assistant/SKILL.md"
+DISPATCH = "kit/.github/skills/splice-factory-assistant/references/dispatch.md"
+CARD = "kit/.github/skills/splice-factory-assistant/references/contract-review-card.md"
+DEPENDENCIES = "kit/.github/skills/splice-factory-assistant/references/dependencies.md"
+ISSUES = "kit/.github/skills/splice-github-issues/SKILL.md"
+LEAD = "kit/.github/skills/splice-delivery-lead/SKILL.md"
+LEAD_SPECS = "kit/.github/skills/splice-delivery-lead/references/specs.md"
+RUNTIME = "kit/.github/skills/splice-delivery-lead/references/runtime.md"
+UPGRADE = "kit/.github/skills/splice-setup/references/upgrade.md"
+LIFECYCLE = "kit/.github/skills/splice-delivery-workflow/references/lifecycle.md"
+BLOCK = "kit/.github/instructions/splice.instructions.md"
 
 
 def says(paths: tuple[str, ...], *phrases: str) -> None:
@@ -150,7 +151,8 @@ def test_the_research_root_is_configurable_and_off_refuses_research_contracts() 
 
 
 def installed(repo: Path, capsys: pytest.CaptureFixture[str]) -> Path:
-    assert install.install_main(["--target", str(repo), "--apply"]) == 0
+    assert install.install_main(["--target", str(repo), "--commit", "c" * 40, "--apply"]) == 0
+    assert install.setup_main(["--target", str(repo), "--apply"]) == 0
     capsys.readouterr()
     return repo
 
@@ -178,7 +180,7 @@ def test_the_seeded_test_plan_runs_the_spec_check_for_docs_and_unmapped_paths(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     target = installed(repo, capsys)
-    ci = CiConfig(json.loads((target / ".github/splice/config.json").read_text()))
+    ci = CiConfig(json.loads((target / ".splice/config.json").read_text()))
     assert "specs" in select_suites(["docs/product-specs/reports/export.md"], ci)["suites"]
     assert "specs" in select_suites(["src/unmapped.py"], ci)["suites"]
     assert select_suites(["research/2026-01-01-cache-speed/report.md"], ci)["selected"] == []
@@ -214,7 +216,7 @@ def renovate() -> dict[str, object]:
 def test_the_dashboard_runs_daily_and_on_demand_and_cannot_open_pull_requests() -> None:
     text = (TEMPLATE / ".github/workflows/dependency-dashboard.yml").read_text()
     caller = yaml.safe_load(
-        text.replace("{{PLUGIN_REPOSITORY}}", "octo/splice")
+        text.replace("{{SPLICE_REPOSITORY}}", "octo/splice")
         .replace("{{SPLICE_VERSION}}", "1.2.3")
         .replace("{{RUNS_ON}}", "x")
     )
@@ -241,9 +243,9 @@ def test_the_dashboard_tracks_the_splice_pin_as_one_grouped_update() -> None:
     config = renovate()
     (manager,) = config["customManagers"]
     assert manager["datasourceTemplate"] == "github-releases"
-    assert manager["depNameTemplate"] == "{{PLUGIN_REPOSITORY}}"
+    assert manager["depNameTemplate"] == "{{SPLICE_REPOSITORY}}"
     (rule,) = config["packageRules"]
-    assert rule == {**rule, "matchPackageNames": ["{{PLUGIN_REPOSITORY}}"], "groupName": "SPLICE"}
+    assert rule == {**rule, "matchPackageNames": ["{{SPLICE_REPOSITORY}}"], "groupName": "SPLICE"}
 
 
 # The learnings digest ----------------------------------------------------------------------------------------------
@@ -290,7 +292,7 @@ def test_the_digest_is_a_mechanical_notification_with_no_lane() -> None:
     assert labels == ["learnings-digest", "learnings-collected"]
     steps = yaml.safe_load((ROOT / ".github/workflows/splice-learnings.yml").read_text())["jobs"]["digest"]["steps"]
     assert [step.get("uses", "").split("@")[0] for step in steps[:-1]] == ["actions/checkout", "actions/checkout"]
-    assert steps[-1]["run"] == "python3 ../splice/skills/splice-cli/scripts/splice.py learnings $DRY_RUN"
+    assert steps[-1]["run"] == "python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py learnings $DRY_RUN"
 
 
 # Instructions: specs -----------------------------------------------------------------------------------------------
@@ -337,10 +339,13 @@ def test_the_assistant_never_steers_a_delivery() -> None:
 def test_the_assistant_runs_doctor_silently_and_walks_failures_one_step_at_a_time() -> None:
     says(
         (AGENT,),
-        "At the start of every chat, silently run `python3 <plugin>/skills/splice-cli/scripts/splice.py doctor`",
+        "At the start of every chat, silently run `python3 .github/skills/splice-cli/scripts/splice.py doctor` from "
+        "the primary checkout",
         "if all checks pass, say nothing about it",
-        "if any fails, load splice-setup, say what is missing in plain words and walk the setup or fix with the human, "
-        "one previewed and approved step at a time",
+        "if its `finalize-setup` line lists checks and no open contract finalizes setup, file the Finalize SPLICE "
+        "setup contract from splice-setup's template",
+        "when a check fails, load splice-setup and say what is missing in plain words; every fix is a contract a Lead "
+        "delivers",
     )
 
 
@@ -469,10 +474,9 @@ def test_the_assistant_files_no_local_contract_for_splice_core() -> None:
 def test_the_assistant_upgrades_splice_on_the_humans_go_and_migrates_open_contracts() -> None:
     says(
         (DEPENDENCIES, DISPATCH),
-        "show the release notes between the pinned and the latest release",
-        "On the human's go, the upgrade is one whole-release contract",
-        "first ask the human to update their SPLICE plugin to that release",
-        "then file and dispatch one `afk-deliver` contract",
+        "show the release notes between the pinned and the target release",
+        "On the human's go, file one whole-release contract (no partial adoption) from the",
+        "labelled `splice-upgrade`",
         "After a SPLICE upgrade to the contract form, rewrite every open contract into the new form through a normal "
         "amendment; never change completed contracts.",
     )
@@ -495,7 +499,7 @@ def test_the_lead_owns_one_issue_and_answers_no_permission_prompts() -> None:
 @pytest.mark.spec("LEAD-PERSIST-1", "LEAD-PERSIST-2", "LEAD-PERSIST-3", "LEAD-PERSIST-4", "LEAD-PERSIST-5")
 def test_the_lead_persists_per_cause() -> None:
     says(
-        (BLOCK, "skills/splice-delivery-lead/references/working.md"),
+        (BLOCK, "kit/.github/skills/splice-delivery-lead/references/working.md"),
         "A pending question is not a failed attempt",
         "count failed attempts per cause; a fixed failure followed by a different one is progress.",
         "After three failed attempts at the same cause, reframe and try a materially different approach",
@@ -652,9 +656,10 @@ def test_security_handling_times_approval_and_malware() -> None:
 @pytest.mark.spec("DEP-SPLICE-1", "DEP-SPLICE-2")
 def test_a_splice_upgrade_is_one_whole_release_contract() -> None:
     says(
-        (DEPENDENCIES,),
-        "Its Lead runs `splice.py install --apply` in its worktree, which moves the pin and every SPLICE workflow tag "
-        "together",
-        "it adapts the project layer to any breaking change the notes list.",
-        "Criteria: the splice-setup doctor passes and the project's tests pass before merge.",
+        (DEPENDENCIES, UPGRADE),
+        "`splice.py upgrade [target] --apply` in the Lead's worktree writes SPLICE's files, the pin, its commit "
+        "and the workflow tags",
+        "adapting the project layer to the breaking changes the release notes list.",
+        "`splice.py doctor` reports every check ok on the upgraded worktree",
+        "The project's tests pass on the upgraded worktree",
     )

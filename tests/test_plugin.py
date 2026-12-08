@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ROOT, VERSION
+from conftest import ENTRY, ROOT, VERSION
 
 NAME = re.compile(r"^[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$")
 
@@ -26,7 +26,7 @@ def frontmatter(path: Path) -> dict[str, str]:
 
 
 def test_manifest_follows_agent_plugins_1_0() -> None:
-    manifest = json.loads((ROOT / "plugin.json").read_text())
+    manifest = json.loads((ROOT / "installer/plugin.json").read_text())
     assert manifest["$schema"] == "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
     allowed = {
         "$schema",
@@ -48,8 +48,25 @@ def test_manifest_follows_agent_plugins_1_0() -> None:
     assert entry["version"] == manifest["version"] == marketplace["metadata"]["version"]
 
 
+@pytest.mark.spec("INSTALL-INIT-5")
+def test_the_installer_plugin_holds_only_its_manifest_and_the_init_skill() -> None:
+    files = sorted(
+        path.relative_to(ROOT / "installer").as_posix()
+        for path in (ROOT / "installer").rglob("*")
+        if path.is_file() and "__pycache__" not in path.parts
+    )
+    assert files == ["plugin.json", "skills/splice-init/SKILL.md", "skills/splice-init/scripts/splice_init.py"]
+    marketplace = json.loads((ROOT / ".github/plugin/marketplace.json").read_text())
+    assert marketplace["plugins"][0]["source"] == "./installer"
+
+
 def test_skills_are_discoverable() -> None:
-    skills = sorted(path for path in (ROOT / "skills").iterdir() if path.is_dir())
+    skills = sorted(
+        path
+        for folder in (ROOT / "kit/.github/skills", ROOT / "installer/skills")
+        for path in folder.iterdir()
+        if path.is_dir()
+    )
     assert skills
     for skill in skills:
         meta = frontmatter(skill / "SKILL.md")
@@ -58,17 +75,17 @@ def test_skills_are_discoverable() -> None:
 
 
 def test_agents_reference_existing_agents_and_skills() -> None:
-    agents = {path: frontmatter(path) for path in (ROOT / "com.github.copilot/agents").glob("*.agent.md")}
+    agents = {path: frontmatter(path) for path in (ROOT / "kit/.github/agents").glob("*.agent.md")}
     names = {meta["name"] for meta in agents.values()}
     assert names == {"SPLICE Factory Assistant"}
-    skills = {path.name for path in (ROOT / "skills").iterdir()}
+    skills = {path.name for path in (ROOT / "kit/.github/skills").iterdir()}
     for path, meta in agents.items():
         listed = [item.strip() for item in meta.get("agents", "[]").strip("[]").split(",") if item.strip()]
         assert set(listed) <= names
         assert "Delivery Lead" not in listed, "Delivery Lead is a skill-defined role, not an agent"
         for skill in re.findall(r"`([a-z][a-z-]+)` skill", path.read_text()):
             assert skill in skills, f"{path.name} references unknown skill {skill}"
-    for skill_file in (ROOT / "skills").glob("*/SKILL.md"):
+    for skill_file in (ROOT / "kit/.github/skills").glob("*/SKILL.md"):
         for skill in re.findall(r"`([a-z][a-z-]+)` skill", skill_file.read_text()):
             assert skill in skills, f"{skill_file} references unknown skill {skill}"
 
@@ -146,7 +163,7 @@ def test_text_files_end_with_one_newline() -> None:
 def test_project_setup_reuses_recorded_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from delivery import github_setup
 
-    kit = tmp_path / ".github/splice"
+    kit = tmp_path / ".splice"
     kit.mkdir(parents=True)
     (kit / "config.json").write_text(
         json.dumps({"schemaVersion": 1, "spliceVersion": VERSION, "project": {"number": 4, "url": "u"}})
@@ -202,34 +219,35 @@ def test_no_task_agent_role_or_supporting_tasks() -> None:
 
 @pytest.mark.spec("ASSIST-AVAIL-1")
 def test_assistant_uses_no_sub_agents() -> None:
-    agent = ROOT / "com.github.copilot/agents/splice-factory-assistant.agent.md"
+    agent = ROOT / "kit/.github/agents/splice-factory-assistant.agent.md"
     meta = frontmatter(agent)
     assert meta["agents"] == "[]"
     assert "agent," not in meta["tools"].replace(" ", "") + ","
-    assert "Load splice-factory-assistant first." in agent.read_text()
-    assert "use no sub-agents" in (ROOT / "skills/splice-factory-assistant/SKILL.md").read_text()
+    assert (
+        "Read `.github/instructions/splice.instructions.md`, then load splice-factory-assistant." in agent.read_text()
+    )
+    assert "use no sub-agents" in (ROOT / "kit/.github/skills/splice-factory-assistant/SKILL.md").read_text()
 
 
 def test_role_definitions_stay_thin() -> None:
     for path, limit in (
-        (ROOT / "com.github.copilot/agents/splice-factory-assistant.agent.md", 2),
-        (ROOT / "skills/splice-delivery-lead/SKILL.md", 12),
-        (ROOT / "skills/splice-factory-assistant/SKILL.md", 12),
-        (ROOT / "skills/splice-delivery-workflow/SKILL.md", 6),
+        (ROOT / "kit/.github/agents/splice-factory-assistant.agent.md", 2),
+        (ROOT / "kit/.github/skills/splice-delivery-lead/SKILL.md", 12),
+        (ROOT / "kit/.github/skills/splice-factory-assistant/SKILL.md", 12),
+        (ROOT / "kit/.github/skills/splice-delivery-workflow/SKILL.md", 6),
     ):
         body = path.read_text().split("---\n", 2)[2]
         assert len([line for line in body.splitlines() if line.strip()]) <= limit, path
 
 
 def test_every_splice_command_named_in_skills_and_docs_exists() -> None:
-    from delivery.install import ENTRY
-
     sys.path.insert(0, str(ENTRY.parent))
     from splice import COMMANDS
 
-    texts = [path.read_text() for path in (*ROOT.glob("skills/*/SKILL.md"), *ROOT.glob("skills/*/references/*.md"))]
+    skills = ROOT / "kit/.github/skills"
+    texts = [path.read_text() for path in (*skills.glob("*/SKILL.md"), *skills.glob("*/references/*.md"))]
     texts += [path.read_text() for path in (*ROOT.glob("docs/*.md"), ROOT / "README.md", ROOT / "DECK.md")]
-    texts += [(ROOT / "skills/splice-cli/template/copilot-instructions.block.md").read_text()]
+    texts += [(ROOT / "kit/.github/instructions/splice.instructions.md").read_text()]
     named = {match for text in texts for match in re.findall(r"splice\.py ([a-z][a-z-]*)", text)}
     assert named and named <= set(COMMANDS), named - set(COMMANDS)
     stale = re.compile(r"\.github/splice/scripts/\w|\b(?:lead|assistant|status|splice_ci|splice_specs|install)\.py\b")

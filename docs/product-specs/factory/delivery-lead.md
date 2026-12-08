@@ -10,7 +10,8 @@ depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/fact
 
 A Delivery Lead owns one assigned issue, in its own chat and worktree, from start to closure. It decides everything
 its contract already decides and stops only at the contract's edge. These rules reach every Lead through the
-`splice-delivery-lead` skill and the managed block of the repository's Copilot instructions; the commands it runs
+`splice-delivery-lead` skill and SPLICE's always-on instructions, `.github/instructions/splice.instructions.md`,
+which it reads first, both installed in the repository; the commands it runs
 are in [Delivery lifecycle](lifecycle.md).
 
 ## Role

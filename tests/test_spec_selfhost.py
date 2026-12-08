@@ -38,7 +38,7 @@ def versioned(version: str) -> dict[str, Any]:
 
 
 def own_config() -> CiConfig:
-    return CiConfig(merged_config(json.loads((ROOT / ".github/splice/config.json").read_text())))
+    return CiConfig(merged_config(json.loads((ROOT / ".splice/config.json").read_text())))
 
 
 @pytest.mark.spec("CI-VERSION-1")
@@ -99,13 +99,20 @@ def test_splice_own_pr_workflow_is_wired_with_its_canary() -> None:
 @pytest.mark.spec("CI-SELF-2")
 def test_splice_own_plan_runs_check_everywhere_and_the_canary_for_engine_paths() -> None:
     ci = own_config()
-    samples = ["skills/splice-cli/scripts/splice.py", ".github/workflows/x.yml", "research/x/README.md", "tests/a.py"]
+    samples = [
+        "kit/.github/skills/splice-cli/scripts/splice.py",
+        ".github/workflows/x.yml",
+        "research/x/README.md",
+        "tests/a.py",
+    ]
     shown = {
         s["path"]: s["pr"]["suites"]
         for s in plan.explain(ci, [{"path": p, "sample": "given"} for p in samples])["samples"]
     }
     assert (
-        shown["skills/splice-cli/scripts/splice.py"] == shown[".github/workflows/x.yml"] == ["check", "specs", "canary"]
+        shown["kit/.github/skills/splice-cli/scripts/splice.py"]
+        == shown[".github/workflows/x.yml"]
+        == ["check", "specs", "canary"]
     )
     assert shown["research/x/README.md"] == ["check"] and shown["tests/a.py"] == ["check", "specs"]
     assert ci.plan["check"].local == "make check" and "local" in ci.plan["check"].stages
@@ -124,7 +131,7 @@ def splice_calls() -> list[tuple[str, str]]:
 
 @pytest.mark.spec("CI-SELF-1")
 def test_splice_factory_calls_only_its_pinned_release() -> None:
-    pin = json.loads((ROOT / ".github/splice/config.json").read_text())["spliceVersion"]
+    pin = json.loads((ROOT / ".splice/config.json").read_text())["spliceVersion"]
     calls = splice_calls()
     assert calls and {ref for _, ref in calls} == {f"v{pin}"}
     for path in WORKFLOWS.glob("*.yml"):
@@ -143,13 +150,19 @@ def test_splice_releases_only_through_bless() -> None:
     assert not (WORKFLOWS / "tag-release.yml").exists()
     bless = (WORKFLOWS / "preview-release-bless.yml").read_text()
     assert "workflow_dispatch" in bless and "splice-bless.yml@" in bless
-    assert own_config().version_files == tuple((item["path"], item["key"]) for item in VERSION_FILES)
+    assert own_config().version_files == (
+        ("kit/.github/skills/splice-cli/version.json", "version"),
+        ("installer/plugin.json", "version"),
+        (".github/plugin/marketplace.json", "metadata.version"),
+        (".github/plugin/marketplace.json", "plugins.0.version"),
+    )
 
 
 @pytest.mark.spec("CI-SELF-4")
 def test_an_upgrade_moves_splice_own_pin_and_every_tag_together_and_keeps_the_canary_local() -> None:
-    config_text = (ROOT / ".github/splice/config.json").read_text()
-    assert json.loads(install.with_pin(config_text, "9.9.9"))["spliceVersion"] == "9.9.9"
+    config_text = (ROOT / ".splice/config.json").read_text()
+    moved_pin = json.loads(install.with_pin(config_text, "9.9.9", "e" * 40))
+    assert (moved_pin["spliceVersion"], moved_pin["spliceCommit"]) == ("9.9.9", "e" * 40)
     for path in WORKFLOWS.glob("*.yml"):
         if path.name.startswith("splice-"):
             continue
@@ -158,12 +171,14 @@ def test_an_upgrade_moves_splice_own_pin_and_every_tag_together_and_keeps_the_ca
         assert re.findall(r"uses:\s*\./\.github/workflows/\S+", moved) == re.findall(
             r"uses:\s*\./\.github/workflows/\S+", path.read_text()
         )
-    note = (ROOT / ".github/copilot-instructions.md").read_text().split("<!-- splice:end -->", 1)[1]
-    assert "ordinary\n  upgrade contract" in note and "rolling back reverts the pin" in note
+    note = (ROOT / ".github/copilot-instructions.md").read_text().split("<!-- splice:end -->", 1)[-1]
+    note = " ".join(note.split())
+    assert "an ordinary upgrade contract (`splice.py upgrade`)" in note
+    assert "rolling back is an upgrade to the older release" in note
 
 
 def test_splice_own_execution_profiles_map_each_tier() -> None:
-    tiers = json.loads((ROOT / ".github/splice/config.json").read_text())["executionProfiles"]["tiers"]
+    tiers = json.loads((ROOT / ".splice/config.json").read_text())["executionProfiles"]["tiers"]
     assert {name: (tier["model"], tier["effort"]) for name, tier in tiers.items()} == {
         "low": ("gpt-6-luna", None),
         "medium": ("gpt-6.1-sol", None),
@@ -176,22 +191,22 @@ def test_splice_own_execution_profiles_map_each_tier() -> None:
 def test_splice_own_source_is_exempt_from_the_pin_and_no_other_checkout_is(tmp_path: Path) -> None:
     from delivery import common
 
-    running = common.plugin_version()
+    running = common.splice_version()
     old = {"schemaVersion": 1, "spliceVersion": "0.0.1"}
     project = tmp_path / "project"
-    (project / ".github/splice").mkdir(parents=True)
-    (project / ".github/splice/config.json").write_text(json.dumps(old))
+    (project / ".splice").mkdir(parents=True)
+    (project / ".splice/config.json").write_text(json.dumps(old))
     with pytest.raises(common.VersionSkewError):
         common.load_config(project, required=True)
     source = tmp_path / "source"
-    (source / ".github/splice").mkdir(parents=True)
-    (source / "skills/splice-cli/scripts").mkdir(parents=True)
-    (source / ".github/splice/config.json").write_text(json.dumps(old))
-    (source / "skills/splice-cli/scripts/splice.py").write_text("")
-    (source / "plugin.json").write_text(json.dumps({"version": "0.0.2"}))
+    (source / ".splice").mkdir(parents=True)
+    (source / ".splice/config.json").write_text(json.dumps(old))
+    manifest = source / "kit/.github/skills/splice-cli/version.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(json.dumps({"name": "splice", "version": "0.0.2"}))
     with pytest.raises(common.VersionSkewError):
         common.load_config(source, required=True)
-    (source / "plugin.json").write_text(json.dumps({"version": running}))
+    manifest.write_text(json.dumps({"name": "splice", "version": running}))
     assert common.load_config(source, required=True)["spliceVersion"] == "0.0.1"
 
 
@@ -270,9 +285,9 @@ def test_the_dashboard_runs_renovate_with_the_callers_app_token_or_the_job_token
     assert "secrets.renovate_app_id != ''" in job["env"]["MINT_APP_TOKEN"]
     run = next(step for step in job["steps"] if "renovate@" in str(step.get("run")))
     assert run["env"]["RENOVATE_TOKEN"] == "${{ steps.app.outputs.token || secrets.renovate_token || github.token }}"
-    template = (ROOT / "skills/splice-cli/template/.github/workflows/dependency-dashboard.yml").read_text()
+    template = (ROOT / "kit/templates/.github/workflows/dependency-dashboard.yml").read_text()
     caller = yaml.safe_load(
-        template.replace("{{PLUGIN_REPOSITORY}}", "o/s").replace("{{SPLICE_VERSION}}", "1").replace("{{RUNS_ON}}", "x")
+        template.replace("{{SPLICE_REPOSITORY}}", "o/s").replace("{{SPLICE_VERSION}}", "1").replace("{{RUNS_ON}}", "x")
     )
     assert caller["jobs"]["dashboard"]["secrets"] == {
         "renovate_app_id": "${{ secrets.SPLICE_RENOVATE_APP_ID }}",

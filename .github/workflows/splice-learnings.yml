@@ -46,4 +46,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
-        run: python3 ../splice/skills/splice-cli/scripts/splice.py learnings $DRY_RUN
+        run: python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py learnings $DRY_RUN

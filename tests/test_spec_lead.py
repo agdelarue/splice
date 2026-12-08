@@ -7,9 +7,9 @@ import pytest
 
 from conftest import ROOT
 
-LEAD = "skills/splice-delivery-lead/SKILL.md"
-WORKING = "skills/splice-delivery-lead/references/working.md"
-LIFECYCLE = "skills/splice-delivery-workflow/references/lifecycle.md"
+LEAD = "kit/.github/skills/splice-delivery-lead/SKILL.md"
+WORKING = "kit/.github/skills/splice-delivery-lead/references/working.md"
+LIFECYCLE = "kit/.github/skills/splice-delivery-workflow/references/lifecycle.md"
 
 
 def says(paths: tuple[str, ...], *phrases: str) -> None:

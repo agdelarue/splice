@@ -81,7 +81,7 @@ jobs:
 
   # Suite "canary" (SPLICE's own repository only): the PR's own reusable workflows and splice.py, called locally,
   # since the jobs above call the pinned release and a changed workflow would otherwise first run after its release.
-  # Selected when .github/workflows/, .github/splice/ or skills/splice-cli/ change.
+  # Selected when .github/workflows/, .splice/ or kit/.github/skills/splice-cli/ change.
   canary-scope:
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.suites), 'canary')
@@ -90,6 +90,9 @@ jobs:
       runs-on: "ubuntu-latest"
       ref: ${{ inputs.ref }}
       suites: ${{ inputs.suites }}
+      # The PR's own kit is not a release yet: the identity of SPLICE's installed files is checked by the scope job
+      # above, against the pinned release.
+      check-kit: false
 
   canary-specs:
     needs: [scope, canary-scope]

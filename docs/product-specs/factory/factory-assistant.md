@@ -39,15 +39,21 @@ Given a repository where every doctor check passes,
 When the human opens a new Assistant chat and asks a question,
 Then the instructions tell it to answer the question without mentioning doctor.
 
-### ASSIST-DOCTOR-2: One previewed step at a time
+### ASSIST-DOCTOR-2: Every fix is a contract
 
-The plugin SHALL instruct the Factory Assistant, when a doctor check fails, to say in plain words what is missing and walk the setup or fix with the human one previewed and approved step at a time.
+The plugin SHALL instruct the Factory Assistant, when a doctor check fails, to say in plain words what is missing and file the fix as a contract a Lead delivers: the Finalize SPLICE setup contract from its fixed template when doctor's `finalize-setup` line lists checks and no open contract finalizes setup, otherwise an ordinary contract.
 
-#### Scenario: missing ruleset
+#### Scenario: setup pull request just merged
 
-Given a repository whose default branch does not require `gate / CI gate`,
+Given a repository whose setup pull request merged and whose doctor lists `pr-workflow` and `required-check` under `finalize-setup`,
 When the Assistant chat starts,
-Then the instructions tell it to show the ruleset preview and apply it only after the human approves that step.
+Then the instructions tell it to say what is missing and file the Finalize SPLICE setup contract, dispatched only on the human's go.
+
+#### Scenario: checkout behind the default branch
+
+Given doctor's `version-pin` failing because this checkout's SPLICE is older than the default branch's pin,
+When the Assistant chat starts,
+Then the instructions tell it to ask the human to pull the default branch and start a new chat, filing nothing.
 
 ## Intake
 Status: implemented
@@ -251,13 +257,13 @@ Then the instructions tell it to file no contract changing SPLICE's code in the 
 
 ### ASSIST-UPGRADE-1: Upgrade on the human's go
 
-The plugin SHALL instruct the Factory Assistant, when a newer SPLICE release is available or the human asks to upgrade, to show the release notes between the pinned and the latest release, ask the human to update their plugin, and on the human's go file and dispatch one whole-release `afk-deliver` upgrade contract.
+The plugin SHALL instruct the Factory Assistant, when a newer SPLICE release is available or the human asks to upgrade, to show the release notes between the pinned and the target release, file one whole-release `afk-deliver` upgrade contract from its fixed template, labelled `splice-upgrade`, and dispatch it on the human's go once no other issue is Running, Needs input or Merging.
 
 #### Scenario: dashboard shows a SPLICE release
 
 Given the dependency dashboard lists a newer SPLICE release,
 When the Assistant plans releases with the human,
-Then the instructions tell it to show the breaking changes since the pinned version and file the upgrade contract only after the human's go.
+Then the instructions tell it to show the breaking changes since the pinned version, file the upgrade contract, and dispatch it only after the human's go and while nothing else is in progress.
 
 ### ASSIST-UPGRADE-2: Open contracts follow a new contract form
 

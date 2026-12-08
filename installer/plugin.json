@@ -1,0 +1,19 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "splice",
+  "version": "0.28.0",
+  "description": "The SPLICE installer: /splice-init installs SPLICE (a supervised software factory on GitHub Copilot and GitHub) into a repository, through a setup PR. SPLICE then lives in the repository, pinned to one release.",
+  "author": {
+    "name": "agdelarue"
+  },
+  "repository": "https://github.com/agdelarue/splice",
+  "license": "MIT",
+  "keywords": [
+    "software-factory",
+    "sdlc",
+    "delivery",
+    "github-issues",
+    "agents",
+    "ci"
+  ]
+}

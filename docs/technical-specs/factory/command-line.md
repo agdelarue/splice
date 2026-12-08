@@ -2,30 +2,34 @@
 type: technical-spec
 domain: factory
 summary: "The splice.py command line: its commands, JSON results, exit codes, refusal codes, retries and previews."
-implements: ["LIFE-LANE-2", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PAUSE-2", "LIFE-STATUS-1", "LIFE-STATUS-2", "CI-LANE-8", "INSTALL-START-1", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6"]
+implements: ["LIFE-LANE-2", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PAUSE-2", "LIFE-STATUS-1", "LIFE-STATUS-2", "CI-LANE-8", "INSTALL-START-1", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "INSTALL-SETUP-1", "INSTALL-UPGRADE-2", "LIFE-UPGRADE-1", "LIFE-UPGRADE-2", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6"]
 depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/configuration.md"]
 ---
 
 # Command line
 
-`splice.py` is SPLICE's one command line. The Factory Assistant, Delivery Leads, the per-clone Git hook and
-SPLICE's reusable workflows run it as `python3 <plugin>/skills/splice-cli/scripts/splice.py <command> [arguments]`;
-no person runs it by hand. It needs Python 3.11 or newer, `git` and an authenticated `gh`.
+`splice.py` is SPLICE's one command line, committed in each repository. The Factory Assistant, Delivery Leads and
+the per-clone Git hook run it as `python3 .github/skills/splice-cli/scripts/splice.py <command> [arguments]`, and
+SPLICE's reusable workflows run their own checkout of SPLICE at the workflow's commit; no person runs it by hand. It
+needs Linux, macOS or WSL2, Python 3.11 or newer, `git` and an authenticated `gh`. Outside GitHub Actions it runs the
+repository's one SPLICE, the release the default branch pins ([One SPLICE per repository](pinned-execution.md)).
 
 | Command | Run by | Use |
 |---|---|---|
 | `lead --issue N <command>` | Delivery Lead | `status`, `start`, `proof`, `queue`, `pause`, `report`, `resume`, `complete`, `watch`, `close` |
 | `assistant --issue N <command>` | Factory Assistant | `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`, `close-parent`, `learning-outcome` |
 | `status --issue N --role lead\|assistant` | Either role | Read-only lifecycle state and the role's allowed commands |
-| `ci <action>` | Reusable workflows | `scope`, `aggregate`, `full-candidate`, `preview-tag`, `bless-candidate`, `bless`, `full-failure`, `failure-ready` |
+| `ci <action>` | Reusable workflows | `scope`, `aggregate`, `full-candidate`, `preview-tag`, `bless-candidate`, `bless`, `full-failure`, `failure-ready`, `kit-check` |
 | `clean [--apply] [--issue N]` | Hook, Factory Assistant | The [Cleanup sweep](cleanup-sweep.md) |
 | `learnings [--dry-run]` | Reusable workflow | The learnings digest |
 | `usage [--since DATE] [--output FILE]` | Factory Assistant | Every recorded usage record as CSV |
 | `specs [--base REV] [--contract FILE]` | Lead, reusable workflow | The [Spec check](spec-check.md) |
 | `plan [--base REV] [--issue N]`, `plan --propose`, `plan --explain [PATH ...]` | Lead, Factory Assistant | The test plan for a diff, a drafted test plan, a dry run of path selection |
-| `doctor [--target DIR]` | Factory Assistant | Readiness checks; keeps this clone's hook current |
-| `install [--target DIR] [--apply] ...` | Factory Assistant, Lead | Setup or upgrade to this plugin's version |
-| `github-setup labels\|project\|ruleset\|alerts [--apply]` | Factory Assistant | Labels, the delivery Project, the default-branch ruleset, Dependabot alerts |
+| `doctor [--target DIR]` | Factory Assistant, Lead | Readiness checks and the `finalize-setup` line; keeps this clone's hook current |
+| `setup [--target DIR] [--apply] [--test-command CMD]` | Lead | Seed the project-owned files from the pinned release's templates |
+| `upgrade VERSION [--target DIR] [--apply]` | Lead | Move the checkout to another SPLICE release: run that release's `install` |
+| `install --commit SHA [--target DIR] [--apply] ...` | `/splice-init`, `upgrade` | Run as a fetched release: write its SPLICE-owned files, pin and workflow tags |
+| `github-setup labels\|project\|ruleset\|alerts [--apply]` | Lead | Labels, the delivery Project, the default-branch ruleset, Dependabot alerts |
 
 ## Entry point
 Status: implemented
@@ -41,16 +45,16 @@ Given a configured checkout,
 When `splice.py leed --issue 4 status` runs,
 Then the usage is printed to standard error and the exit code is 2.
 
-### CLI-ENTRY-2: Pinned release unavailable
+### CLI-ENTRY-2: Default branch's SPLICE unavailable
 
-IF `splice.py` must hand a command to the checkout's pinned release and cannot fetch or start it, THEN it SHALL print
+IF `splice.py` must hand a command to the default branch's SPLICE and cannot extract or start it, THEN it SHALL print
 one JSON object `{"error", "command"}` and exit 3 without running the command.
 
-#### Scenario: tag not reachable
+#### Scenario: default branch not fetched
 
-Given a checkout pinning SPLICE 1.2.0, a newer installed plugin and no network access,
+Given an upgrade Lead's worktree holding SPLICE 1.3.0 whose clone has no `origin/main` SPLICE files,
 When `splice.py lead --issue 4 status` runs,
-Then it prints `{"command": "lead", "error": "Cannot fetch SPLICE 1.2.0 (tag v1.2.0): ..."}` and exits 3.
+Then it prints `{"command": "lead", "error": "origin/main holds no SPLICE (.github/skills/splice-cli): pull main and retry"}` and exits 3.
 
 ## Lifecycle results
 Status: implemented
@@ -213,14 +217,14 @@ Then it refuses `wrong-context`.
 
 ### CLI-CONTEXT-4: Version skew
 
-IF the running SPLICE cannot run the checkout's pinned release, THEN a lifecycle command SHALL refuse `version-skew`,
-naming who must update.
+IF the checkout's SPLICE is older than the pin on the default branch, THEN a lifecycle command SHALL refuse
+`version-skew`, telling the human to pull the default branch and start a new chat.
 
-#### Scenario: plugin older than the pin
+#### Scenario: checkout behind main
 
-Given a checkout pinning SPLICE 1.4.0 and an installed plugin 1.3.0,
+Given `origin/main` pinning SPLICE 1.4.0 and a checkout holding SPLICE 1.3.0,
 When `splice.py assistant --issue 4 status` runs,
-Then it refuses `version-skew`: update your SPLICE plugin to 1.4.0.
+Then it refuses `version-skew`: this checkout has SPLICE 1.3.0 but main pins 1.4.0, pull main and start a new chat.
 
 ## Refusal codes
 Status: implemented
@@ -231,7 +235,8 @@ A lifecycle refusal carries one of these codes:
 |---|---|
 | `illegal-transition` | The command is not legal from the observed lane |
 | `wrong-context` | Wrong checkout, worktree, branch binding or start token; `start` outside a fresh linked worktree |
-| `version-skew` | The installed plugin or running release cannot run the checkout's pinned release |
+| `version-skew` | The checkout's SPLICE is older than the default branch's pin: pull it and start a new chat |
+| `untrusted-author` | `gh` is authenticated as a login outside `delivery.trustedAuthors`, so the command writes no record |
 | `model-mismatch` | With execution profiles: the session model or effort differs from the Tier's, is unreadable, or the Tier has no model |
 | `owner-conflict` | Another owner, reservation, binding or approval exists |
 | `state-unavailable` | A read or write failed or is ambiguous; nothing is assumed |
@@ -243,6 +248,8 @@ A lifecycle refusal carries one of these codes:
 | `post-merge-evidence` | A criterion is provable only after merge |
 | `blocked-dependency` | An open blocker blocks the issue |
 | `grouping-parent` | `dispatch` or `start` on an issue with sub-issues |
+| `upgrade-not-idle` | `dispatch` of a SPLICE upgrade while another issue is Running, Needs input or Merging |
+| `upgrade-active` | `dispatch` of another issue while a SPLICE upgrade is Running, Needs input or Merging |
 | `children-unaccepted` | `close-parent` on an issue with no sub-issue, or with one open or closed as not planned or duplicate |
 | `invalid-plan` | Proof results are malformed or name criteria or subjects outside the contract |
 | `fix-requirements-missing` | An `afk-fix` proof names no valid restored requirements or a broken `no-behavior-change` |
@@ -290,8 +297,8 @@ Then it prints `{"blocked": ...}`, annotates `Preview cannot be blessed` and exi
 
 ### CLI-TOOL-2: Doctor lines
 
-WHEN `doctor` runs, it SHALL print one JSON line `{"check", "ok", "detail"}` per readiness check, plus one
-`recommendation` line, and exit 1 when any check fails, else 0.
+WHEN `doctor` runs in an installed repository, it SHALL print one JSON line `{"check", "ok", "detail"}` per readiness
+check, one `recommendation` line and a last `{"finalize-setup": [...]}` line, and exit 1 when any check fails, else 0.
 
 #### Scenario: missing labels
 
@@ -301,13 +308,13 @@ Then the `labels` line has `ok` false naming `queued-for-ci` and the exit code i
 
 ### CLI-TOOL-3: Previews until apply
 
-WHEN `install`, `github-setup` or `clean` runs without `--apply`, it SHALL report every change it would make and
-write nothing.
+WHEN `install`, `setup`, `upgrade`, `github-setup` or `clean` runs without `--apply`, it SHALL report every change it
+would make and write nothing.
 
 #### Scenario: install preview
 
 Given a repository without SPLICE,
-When `splice.py install` runs without `--apply`,
+When `/splice-init` runs the fetched release's `splice.py install --commit SHA` without `--apply`,
 Then it prints one line per file with its planned action and `applied` false, then a summary
 `preview (rerun with --apply)`, and the working tree is unchanged.
 

@@ -42,8 +42,8 @@ def test_a_blocked_ci_action_prints_the_reason_and_annotates_the_run(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     config = {"schemaVersion": 1, "spliceVersion": VERSION, "ci": {"suites": {"checks": ["test"]}}}
-    (repo / ".github/splice").mkdir(parents=True)
-    (repo / ".github/splice/config.json").write_text(json.dumps(config))
+    (repo / ".splice").mkdir(parents=True)
+    (repo / ".splice/config.json").write_text(json.dumps(config))
     monkeypatch.chdir(repo)
     for name in ("GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"):
         monkeypatch.delenv(name, raising=False)
@@ -60,7 +60,8 @@ def test_a_blocked_ci_action_prints_the_reason_and_annotates_the_run(
 
 def doctor_lines(repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> tuple[int, list]:
     """Doctor on an installed repository with `gh` unavailable, as its JSON lines."""
-    assert install.install_main(["--target", str(repo), "--apply"]) == 0
+    assert install.install_main(["--target", str(repo), "--commit", "c" * 40, "--apply"]) == 0
+    assert install.setup_main(["--target", str(repo), "--apply"]) == 0
     capsys.readouterr()
     real = subprocess.run
 
@@ -74,13 +75,18 @@ def doctor_lines(repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Cap
     return code, [json.loads(line) for line in capsys.readouterr().out.splitlines()]
 
 
-@pytest.mark.spec("CLI-TOOL-2")
-def test_doctor_prints_one_line_per_check_and_one_recommendation_and_fails_on_a_failed_check(
+@pytest.mark.spec("CLI-TOOL-2", "INSTALL-DOCTOR-18")
+def test_doctor_prints_one_line_per_check_one_recommendation_and_the_unfinished_setup_and_fails_on_a_failed_check(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     code, lines = doctor_lines(repo, monkeypatch, capsys)
     checks = [line for line in lines if "check" in line]
-    assert [line for line in lines if "check" not in line] == [next(line for line in lines if "recommendation" in line)]
+    recommendation = next(line for line in lines if "recommendation" in line)
+    assert [line for line in lines if "check" not in line] == [recommendation, lines[-1]]
+    failing = {line["check"] for line in checks if not line["ok"]}
+    assert set(lines[-1]) == {"finalize-setup"} and set(lines[-1]["finalize-setup"]) == failing & set(
+        install.FINALIZE_CHECKS
+    )
     assert all(set(line) == {"check", "ok", "detail"} for line in checks)
     assert any(line["check"] == "gh-auth" and line["ok"] is False for line in checks)
     assert code == 1
@@ -96,7 +102,7 @@ def test_doctor_recommends_execution_profiles_when_they_are_off(
     assert "Tier and Budget still apply" in recommendation["detail"]
 
 
-ASSISTANT_RULES = ROOT / "skills/splice-factory-assistant/references/dispatch.md"
+ASSISTANT_RULES = ROOT / "kit/.github/skills/splice-factory-assistant/references/dispatch.md"
 
 
 @pytest.mark.spec("BUDGET-PAUSE-3")

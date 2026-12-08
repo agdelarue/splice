@@ -13,8 +13,8 @@ from delivery_world import World
 
 pytest_plugins = ["delivery_fixtures"]
 
-ISSUES = "skills/splice-github-issues/SKILL.md"
-DISPATCH = "skills/splice-factory-assistant/references/dispatch.md"
+ISSUES = "kit/.github/skills/splice-github-issues/SKILL.md"
+DISPATCH = "kit/.github/skills/splice-factory-assistant/references/dispatch.md"
 SOURCE = "agent-host-session://assistant/chat#go"
 
 

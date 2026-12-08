@@ -22,7 +22,7 @@ test:
 # SPLICE's own spec check, run from this checkout's code (never handed over to a pinned release), so a change to the
 # check itself proves itself.
 specs:
-	PYTHONPATH=skills/splice-cli/scripts python3 -c 'import sys; from delivery import specs; sys.exit(specs.main(sys.argv[1:]))'
+	PYTHONPATH=kit/.github/skills/splice-cli/scripts python3 -c 'import sys; from delivery import specs; sys.exit(specs.main(sys.argv[1:]))'
 
 # Re-render deck diagrams (deck/diagrams/*.mmd -> .svg); needs Node.js for npx.
 deck-diagrams:

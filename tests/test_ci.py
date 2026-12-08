@@ -218,7 +218,7 @@ SKIPPED = {
     ("path", "area"),
     [
         (".github/workflows/pr-merge.yml", "full"),
-        (".github/splice/config.json", "full"),
+        (".splice/config.json", "full"),
         ("docs/guide.md", "docs"),
         ("README.md", "docs"),
         ("src/deep/notes.md", "docs"),
@@ -329,7 +329,7 @@ def test_gate_refuses_missing_scope_or_unwired_jobs() -> None:
 @pytest.fixture
 def kit(repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     """The sample repository with an installed config, as the working directory, outside GitHub Actions."""
-    directory = repo / ".github/splice"
+    directory = repo / ".splice"
     directory.mkdir(parents=True)
     (directory / "config.json").write_text(
         json.dumps(
@@ -389,7 +389,7 @@ def test_scope_exposes_the_projects_command_output_for_the_same_selection(
     script = tmp_path / "lanes.py"
     script.write_text('import json, sys\ns = json.load(sys.stdin)\nprint(json.dumps({"lanes": len(s["suites"])}))\n')
     command = f"tee {seen} | python3 {script}"
-    config = kit / ".github/splice/config.json"
+    config = kit / ".splice/config.json"
     data = json.loads(config.read_text())
     config.write_text(json.dumps({**data, "ci": {**data["ci"], "scopeCommand": command}}))
     assert splice_ci.main(["scope"]) == 0
@@ -1483,7 +1483,7 @@ def test_rendered_failure_template_passes_contract_validation(branch: str, profi
 def workflow(name: str) -> dict[str, Any]:
     text = (WORKFLOWS / name).read_text().replace("{{DEFAULT_BRANCH}}", "main")
     text = text.replace("{{TEST_SETUP}}\n", "").replace("{{TEST_COMMAND}}", "make test")
-    text = text.replace("{{PLUGIN_REPOSITORY}}", SPLICE_REPOSITORY).replace("{{SPLICE_VERSION}}", VERSION)
+    text = text.replace("{{SPLICE_REPOSITORY}}", SPLICE_REPOSITORY).replace("{{SPLICE_VERSION}}", VERSION)
     text = text.replace("{{RUNS_ON}}", '"ubuntu-latest"').replace("{{RUNS_ON_JOB}}", '"ubuntu-latest"')
     data = yaml.safe_load(text)
     data["on"] = data.pop(True)
@@ -1555,6 +1555,7 @@ def test_reusable_workflows_run_splice_from_their_own_commit() -> None:
             "bless",
             "full-failure",
             "failure-ready",
+            "kit-check",
         },
         "specs": set(),
         "learnings": set(),
@@ -1571,10 +1572,14 @@ def test_reusable_workflows_run_splice_from_their_own_commit() -> None:
             assert job["defaults"]["run"]["working-directory"] == "repo"
             for step in runs:
                 for command, action in re.findall(
-                    r"python3 \.\./splice/skills/splice-cli/scripts/splice\.py ([a-z-]+) ?([a-z-]*)", step["run"]
+                    r"python3 \.\./splice/kit/\.github/skills/splice-cli/scripts/splice\.py ([a-z-]+) ?([a-z-]*)",
+                    step["run"],
                 ):
                     assert command in commands and (not commands[command] or action in commands[command]), step
-                assert "python3" not in step["run"] or "../splice/skills/splice-cli/scripts/splice.py" in step["run"]
+                assert (
+                    "python3" not in step["run"]
+                    or "../splice/kit/.github/skills/splice-cli/scripts/splice.py" in step["run"]
+                )
 
 
 def test_template_delivery_workflows_have_their_files_and_display_names() -> None:
@@ -1595,7 +1600,7 @@ def test_template_delivery_workflows_have_their_files_and_display_names() -> Non
 def test_template_workflow_gate_depends_on_every_configured_job() -> None:
     text = (WORKFLOWS / "pr-merge.yml").read_text()
     data = json.loads(
-        (TEMPLATE / ".github/splice/config.json")
+        (TEMPLATE / ".splice/config.json")
         .read_text()
         .replace("{{DEFAULT_BRANCH}}", "main")
         .replace("{{TRUSTED_AUTHORS}}", "")

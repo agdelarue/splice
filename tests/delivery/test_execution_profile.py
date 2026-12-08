@@ -12,6 +12,7 @@ import pytest
 
 from conftest import cli_module
 from delivery import lifecycle, usage
+from delivery.github import Comment
 from delivery_world import (
     ANSWER,
     ASSISTANT_LINK,
@@ -108,6 +109,13 @@ def test_dispatch_names_the_tiers_model_and_start_checks_its_effort(profiled: Wo
     world.approve(issue)
     reserved = world.assistant("dispatch", issue)
     assert (reserved["model"], reserved["effort"]) == ("example-model-high", "high")
+    from delivery import install
+
+    rendered = install.execution_profiles("low=a,medium=b,high=example-model-high")
+    assert rendered is not None and (rendered["tiers"]["high"]["model"], rendered["tiers"]["high"]["effort"]) == (
+        reserved["model"],
+        reserved["effort"],
+    )
     lead = world.dispatch(issue)
     world.session = replace(SESSION, model="example-model-high", effort="low")
     refused = lead.run("start")
@@ -479,6 +487,8 @@ def test_a_tampered_usage_record_is_malformed(profiled: World) -> None:
     data["usage"]["coverage"] = "estimated"
     with pytest.raises(ValueError, match="malformed delivery record"):
         lifecycle.check_record(data, lead.issue)
+    copy = Comment(10**9, "u", lifecycle.format_record(data), "mallory", "")
+    assert lifecycle.parse_record(copy, lead.issue, world.gh.settings.trusted_authors) is None
 
 
 # CLI -------------------------------------------------------------------------------------------------
