@@ -319,6 +319,102 @@ def test_doctor_will_not_overwrite_an_unchained_hook(
     assert (hooks / "post-checkout").read_text() == "#!/bin/sh\necho mine\n"
 
 
+@pytest.mark.spec("INSTALL-ADOPT-10", "INSTALL-ADOPT-11")
+def test_doctor_and_setup_inventory_competing_delivery_assets_without_changing_them(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run(repo, capsys, "--apply")
+    files = {
+        "tools/other.py": "# Contract lifecycle CLI: dispatch, proof and queue\n"
+        "CONFIG = '.delivery/config.json'\nraise RuntimeError('never run')\n",
+        "bin/delivery": "#!/usr/bin/env python3\n# Contract lifecycle CLI\nraise RuntimeError('never run')\n",
+        "installer/delivery.py": "# Contract lifecycle CLI\nraise RuntimeError('never run')\n",
+        ".github/skills/other/SKILL.md": "# Delivery process\nDispatch contracts and collect proof.\n",
+        ".github/agents/other.agent.md": "# Delivery lead\nOwn contract proof.\n",
+        ".github/ISSUE_TEMPLATE/contract.yml": "name: Project contract\nbody: []\n",
+        ".delivery/config.json": '{"issueLabels": ["ready"], "lifecycleStates": ["Running"]}\n',
+        ".factory/config.yaml": "delivery:\n  lanes: [Running]\n",
+        ".github/instructions/delivery.instructions.md": "# Delivery process\nDispatch contract owners.\n",
+        ".git/hooks/post-checkout": "#!/bin/sh\n# Sweep finished worktrees\ngit worktree prune\nexit 97\n",
+    }
+    unrelated = {
+        "tools/build.py": "# Build application\n",
+        ".github/skills/build/SKILL.md": "# Build and test the application\n",
+        ".github/agents/build.agent.md": "# Compile the application\n",
+        ".github/ISSUE_TEMPLATE/bug.yml": "name: Bug report\nbody: []\n",
+        ".app/config.json": '{"theme": "dark"}\n',
+        ".app/state.json": '{"lifecycle": {"states": ["growing", "flowering"]}}\n',
+        ".github/instructions/style.instructions.md": "# Python formatting rules\n",
+    }
+    for name, content in {**files, **unrelated}.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    before = {name: (repo / name).read_bytes() for name in (*files, *unrelated)}
+    assets = install.competing_assets(repo)
+    expected = (set(files) - {".delivery/config.json", ".factory/config.yaml", ".git/hooks/post-checkout"}) | {
+        ".delivery/",
+        ".factory/",
+        str(repo / ".git/hooks/post-checkout"),
+    }
+    assert {asset["path"] for asset in assets} == expected
+    for asset in assets:
+        assert asset["responsibility"]
+        assert "replace" in asset["guidance"] and "keep" in asset["guidance"]
+    detail = str(doctor_checks(repo, capsys, monkeypatch)["competing-delivery-assets"]["detail"])
+    for location in expected:
+        assert location in detail
+    for apply in (False, True):
+        assert install.setup_main(["--target", str(repo), *(["--apply"] if apply else [])]) == 0
+        records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+        inventory = [record for record in records if record.get("kind") == "adoption"]
+        assert {record["path"] for record in inventory} == expected
+        assert all(record["action"] == "keep" and not record["applied"] for record in inventory)
+    assert {name: (repo / name).read_bytes() for name in before} == before
+    assert not (repo / ".git/hooks/post-checkout.legacy").exists()
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("sweep_kind", ["direct", "python-helper", "extensionless-helper", "directory-removal"])
+@pytest.mark.spec("INSTALL-HOOK-4", "INSTALL-HOOK-5", "PIN-HOOK-4", "INSTALL-ADOPT-11")
+def test_sweeping_hook_awaits_human_choice_preserving_both_hook_files(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, legacy: bool, sweep_kind: str
+) -> None:
+    run(repo, capsys, "--apply")
+    # A configured hooks path is shared by this disposable clone's worktrees, just like .git/hooks.
+    hooks = repo / ".project-hooks"
+    hooks.mkdir()
+    run_git(repo, "config", "core.hooksPath", str(hooks))
+    sweep = "#!/bin/sh\ngit worktree prune\nexit 93\n"
+    if sweep_kind == "python-helper":
+        (repo / "tools").mkdir()
+        (repo / "tools/tidy.py").write_text("import subprocess\nsubprocess.run(['git', 'worktree', 'prune'])\n")
+        sweep = "#!/bin/sh\npython3 tools/tidy.py\n"
+    elif sweep_kind == "extensionless-helper":
+        (repo / "tools").mkdir()
+        (repo / "tools/tidy").write_text("#!/bin/sh\ngit worktree prune\n")
+        sweep = "#!/bin/sh\n./tools/tidy\n"
+    elif sweep_kind == "directory-removal":
+        sweep = "#!/bin/sh\ngit worktree list --porcelain | sed -n 's/^worktree //p' | tail -n +2 | xargs rm -rf\n"
+    hook, old = hooks / "post-checkout", hooks / "post-checkout.legacy"
+    hook.write_text(sweep)
+    hook.chmod(0o751)
+    if legacy:
+        old.write_bytes(b"#!/bin/sh\n# older project hook\nexit 4\n")
+        old.chmod(0o750)
+    before = {path: (path.read_bytes(), path.stat().st_mode) for path in (hook, old) if path.exists()}
+    for apply in (False, True):
+        assert install.setup_main(["--target", str(repo), *(["--apply"] if apply else [])]) == 0
+        records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+        note = next(record["note"] for record in records if record.get("path") == str(hook))
+        assert "replace" in note and "explicitly chaining" in note and "human" in note
+    check = doctor_checks(repo, capsys, monkeypatch)["git-hook"]
+    assert check["ok"] is False
+    assert "replace" in str(check["detail"]) and "explicitly chaining" in str(check["detail"])
+    assert {path: (path.read_bytes(), path.stat().st_mode) for path in before} == before
+    assert old.exists() is legacy
+
+
 def checkout(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", "checkout", *args], cwd=cwd, capture_output=True, text=True, check=False)
 

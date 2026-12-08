@@ -204,7 +204,7 @@ When `splice.py doctor` runs,
 Then `splice-files` fails, naming `stale .github/skills/splice-old/SKILL.md`.
 
 ## Per-clone hook
-Status: approved
+Status: implemented
 
 ### PIN-HOOK-1: Hook written by doctor
 
