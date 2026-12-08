@@ -671,7 +671,7 @@ def test_profile_fields_plan_creates_missing_fields_and_reports_mismatches() -> 
 @pytest.mark.parametrize("apply", [False, True])
 @pytest.mark.parametrize("profiles", [None, PROFILES])
 @pytest.mark.spec("INSTALL-START-1", "INSTALL-START-2")
-@pytest.mark.spec("BUDGET-USAGE-10", "CLI-TOOL-3")
+@pytest.mark.spec("BUDGET-USAGE-10", "BUDGET-USAGE-12", "CLI-TOOL-3")
 def test_project_creates_usage_fields_with_apply_with_or_without_profiles(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

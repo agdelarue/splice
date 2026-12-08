@@ -127,7 +127,7 @@ def test_dispatch_names_the_tiers_model_and_start_ignores_effort(
     assert lead.run("start")["ok"]
 
 
-@pytest.mark.spec("CONTRACT-TIER-1", "CONTRACT-TIER-2", "CONTRACT-TIER-3")
+@pytest.mark.spec("CONTRACT-TIER-1", "CONTRACT-TIER-2", "CONTRACT-TIER-3", "CONTRACT-TIER-8")
 @pytest.mark.spec("BUDGET-SPEND-1")
 def test_without_execution_profiles_every_contract_still_declares_tier_and_budget(world: World) -> None:
     """Tier and Budget is required on every contract, over the default tiers; hitl- Kinds are Tier critical. Without
@@ -142,13 +142,21 @@ def test_without_execution_profiles_every_contract_still_declares_tier_and_budge
         assert refused["refusal"]["code"] == "invalid-contract" and reason in refused["refusal"]["reason"]
     decide = validated(world, contract_body(kind="hitl-decide", profile="standard, 500"))
     assert "needs Tier critical, not standard" in decide["refusal"]["reason"]
-    outcome = validated(world, contract_body(profile="routine, 50"))
-    assert outcome["ok"] and outcome["validation"]["profile"] == {
-        "tier": "routine",
-        "model": None,
-        "budget": 50,
-        "budget_range": {"minimum": 25, "maximum": 200},
-    }
+    for old, canonical, budget, span in (
+        ("low", "routine", 120, (25, 200)),
+        ("medium", "standard", 600, (150, 800)),
+        ("high", "critical", 1000, (250, 3500)),
+    ):
+        for tier in (old, canonical):
+            body = contract_body(profile=f"{tier}, {budget}")
+            outcome = validated(world, body)
+            assert outcome["ok"] and outcome["validation"]["profile"] == {
+                "tier": canonical,
+                "model": None,
+                "budget": budget,
+                "budget_range": {"minimum": span[0], "maximum": span[1]},
+            }
+            assert world.gh.issues[outcome["issue"]].body == body
     lead = world.lead()
     budget = lead.run("status")["budget"]
     assert (budget["spent"], budget["budget"], budget["coverage"]) == (SESSION.credits_used, 500, "complete")
