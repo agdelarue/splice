@@ -177,7 +177,7 @@ When the human says go,
 Then the instructions tell it to create the Lead chat on the `high` tier's model that dispatch printed and record its link.
 
 ## Supervising Leads
-Status: implemented
+Status: approved
 
 ### ASSIST-SUPERVISE-1: Missing reports are chased
 
@@ -209,8 +209,60 @@ Given an open `ci-runner-failure` issue reporting an offline self-hosted runner,
 When the Assistant triages it,
 Then the instructions tell it to tell the human the runner host is down and file no contract.
 
+### ASSIST-SUPERVISE-4: Cited clarification, not a new decision
+
+WHEN a Running Lead asks an agent-to-agent clarification, the system SHALL instruct the Assistant to answer from the contract and its References, approved specs or the human's recorded decisions, citing its source without changing the contract.
+
+#### Scenario: approved requirement answers the question
+
+Given a Lead asks which behavior an approved requirement calls for,
+When the Assistant answers,
+Then it cites that requirement and the Lead remains Running without a human question form.
+
+#### Scenario: no source authorizes expansion
+
+Given a Lead asks whether it may change an excluded user-visible behavior,
+When the Assistant finds no existing authority for that expansion,
+Then it identifies the need for the Lead's direct-human boundary question rather than authorizing a contract change as clarification.
+
+### ASSIST-SUPERVISE-5: Point to the waiting Lead, never re-ask
+
+WHEN a Lead notifies the Assistant before opening its direct-human form, the system SHALL instruct the Assistant to draw attention only to that Lead and its question, never re-asking the question in an Assistant form.
+
+#### Scenario: human sees the Assistant first
+
+Given the Assistant received the issue, question summary and Lead chat link before the Lead opens its form,
+When it draws the human's attention to the wait,
+Then it points to that Lead chat without presenting another answer form or answering on the human's behalf.
+
+### ASSIST-SUPERVISE-6: Amend from the recorded Lead answer
+
+WHEN a paused Lead records a human answer authorizing a contract or Budget change, the system SHALL instruct the Assistant to amend from that recorded answer while the issue remains Needs input, leaving resume to the same Lead on the amended revision.
+
+#### Scenario: human expands the boundary
+
+Given the Lead recorded the quoted expansion approval with its own chat as source,
+When the Assistant amends,
+Then the amendment cites that recorded answer without asking the human to answer the Lead's question again.
+
+### ASSIST-SUPERVISE-7: Its forms are for its own human decisions
+
+The system SHALL instruct the Assistant to reserve its native question forms for its own decisions needing human intervention, including approvals, dispatch go and amendments, excluding questions relayed from Leads.
+
+#### Scenario: dispatch permission needed
+
+Given a proposed dispatch lacking the human's explicit go for that issue,
+When the Assistant needs that decision,
+Then it may ask in its own native form and no approval or clarification substitutes for the go.
+
+#### Scenario: Lead already obtained the amendment decision
+
+Given a Lead's recorded human answer authorizes an amendment,
+When the Assistant prepares that amendment,
+Then it uses the recorded answer rather than treating its own amendment form as a second place to answer the Lead.
+
 ## Staying available
-Status: implemented
+Status: approved
 
 ### ASSIST-AVAIL-1: No sub-agents
 
@@ -224,7 +276,7 @@ Then the agent offers it no sub-agent to start, and its instructions tell it to 
 
 ### ASSIST-AVAIL-2: Never wait
 
-The system SHALL instruct the Factory Assistant never to wait: no blocking waits, watch commands, sleeps, poll loops, long `timeout` commands or background shells, framing longer monitoring as an `afk-research` contract.
+The system SHALL instruct the Factory Assistant never to wait on delivery monitoring through blocking waits, watch commands, sleeps, poll loops, long `timeout` commands or background shells, reserving blocking native forms for its own decisions needing the human under ASSIST-SUPERVISE-7.
 
 #### Scenario: long CI run
 
