@@ -1448,7 +1448,18 @@ def _event() -> dict[str, Any]:
     return dict(json.loads(Path(path).read_text(encoding="utf-8"))) if path else {}
 
 
-def kit_check(root: Path, kit: Path, commit: str, config: dict[str, Any]) -> dict[str, Any]:
+def kit_commit(kit: Path) -> str:
+    """The commit of the SPLICE checkout holding `kit`: the release tag's commit (for an annotated tag, the workflow's
+    `job.workflow_sha` is the tag object instead)."""
+    result = subprocess.run(
+        ["git", "-C", str(kit), "rev-parse", "HEAD^{commit}"], capture_output=True, text=True, timeout=60, check=False
+    )
+    if result.returncode:
+        raise BlockedError(f"Cannot read the commit of SPLICE's checkout at {kit}")
+    return result.stdout.strip()
+
+
+def kit_check(root: Path, kit: Path, commit: str | None, config: dict[str, Any]) -> dict[str, Any]:
     """The scope job's check that the repository runs the release its workflows call: the SPLICE-owned files equal
     that release's kit byte for byte, and the pin records that release's commit. So a pin moved without its files, a
     hand edit of SPLICE's files or a tag moved under the pin fails CI. The gate itself always runs the reusable
@@ -1457,6 +1468,7 @@ def kit_check(root: Path, kit: Path, commit: str, config: dict[str, Any]) -> dic
     from delivery.kit import differences, kit_files
 
     problems = differences(root, kit)
+    commit = commit or kit_commit(kit)
     pinned = config.get(COMMIT_KEY)
     if pinned != commit:
         problems.insert(0, f"the pin records commit {pinned or 'none'}, but the workflows run SPLICE at {commit}")
@@ -1486,7 +1498,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument("--kit", type=Path, help="The kit of the SPLICE release the workflows run (kit-check)")
-    parser.add_argument("--commit", default="", help="That release's commit (kit-check)")
+    parser.add_argument("--commit", default="", help="That release's commit (kit-check; default: the kit's checkout)")
     parser.add_argument("--ref", default="", help="Exact commit: tested, candidate or failed head")
     parser.add_argument("--suites", default="", help="Comma-separated suite subset for a targeted exact run (scope)")
     parser.add_argument("--validated-ref", default="", help="Commit the CI gate validated (preview-tag)")

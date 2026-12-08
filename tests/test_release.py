@@ -211,4 +211,18 @@ def test_the_scope_jobs_kit_check_refuses_files_or_a_commit_other_than_the_calle
     with pytest.raises(BlockedError, match=f"differs {install.CONTRACT_FORM}.*splice.py upgrade"):
         ci.kit_check(repo, KIT, COMMIT, config)
     scope = (ROOT / ".github/workflows/splice-scope.yml").read_text()
-    assert "if: inputs.check-kit" in scope and "ci kit-check --kit ../splice/kit" in scope
+    assert "if: inputs.check-kit" in scope and "ci kit-check --kit ../splice/kit\n" in scope
+    assert "job.workflow_sha }}\n" not in scope.split("Check SPLICE's files", 1)[1].split("- name:", 1)[0]
+
+
+@pytest.mark.spec("PIN-CI-2")
+def test_the_kit_check_compares_the_pin_with_the_release_tags_commit_not_the_tag_object(
+    repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str]
+) -> None:
+    source, sha = release_source(tmp_path)  # tagged with an annotated tag, as bless tags releases
+    assert run_git(source, "rev-parse", f"v{VERSION}") != sha
+    installed(repo, sha, push=False)
+    config = json.loads((repo / CONFIG).read_text())
+    assert ci.kit_check(repo, source / "kit", None, config)["state"] == "passed"
+    with pytest.raises(BlockedError, match=f"but the workflows run SPLICE at {sha}"):
+        ci.kit_check(repo, source / "kit", None, {**config, "spliceCommit": "d" * 40})

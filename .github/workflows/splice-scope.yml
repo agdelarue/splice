@@ -83,11 +83,11 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: splice
           persist-credentials: false
+      # Compares spliceCommit with this SPLICE checkout's commit: for an annotated release tag, job.workflow_sha is
+      # the tag object, not the commit the pin records.
       - name: Check SPLICE's files are this release's
         if: inputs.check-kit
-        env:
-          WORKFLOW_SHA: ${{ job.workflow_sha }}
-        run: python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci kit-check --kit ../splice/kit --commit "$WORKFLOW_SHA"
+        run: python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci kit-check --kit ../splice/kit
       # A PR runs the fast gate: the PR suites its complete diff selects. An exact commit runs every suite.
       - name: Classify the complete PR diff or the exact commit
         id: scope

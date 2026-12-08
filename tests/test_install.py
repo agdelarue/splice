@@ -202,7 +202,7 @@ def commit_config(repo: Path, config: dict[str, object]) -> None:
     [
         (None, "0.0.1", False, "run it through splice.py, which runs the default branch's SPLICE"),
         ("99.0.0", VERSION, False, "pull main and start a new chat"),
-        (None, None, False, "pins no SPLICE version"),
+        (None, None, False, "pins no SPLICE version: install SPLICE with /splice-init"),
         (None, "0.0.1", True, "call SPLICE's workflows at the tag v0.0.1"),
     ],
 )
