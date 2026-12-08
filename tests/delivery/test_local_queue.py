@@ -532,7 +532,9 @@ def crash(github):
 
 gh.after_write = [crash]
 with file_lock(sys.argv[2]), gh.stepping():
-    QueueStep(gh, primary_checkout(objects), now=gh.tick).step()
+    repo = primary_checkout(objects)
+    repo.remote_branches = gh.branches
+    QueueStep(gh, repo, now=gh.tick).step()
 save()
 """
 
