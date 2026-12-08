@@ -191,7 +191,7 @@ WHEN `doctor` runs, its `version-pin` check SHALL fail when `spliceVersion` is n
 
 Given an upgrade Lead's worktree holding SPLICE 1.5.0 while `origin/main` pins 1.4.0,
 When the default branch's SPLICE runs `doctor` there,
-Then `version-pin` reports the worktree's pin against main's and passes only once the upgrade merged.
+Then `version-pin` fails with the worktree's target release against main's pin, explaining that the newer worktree is expected until the upgrade merges without telling the caller to run `splice.py`, and passes only once the upgrade merged.
 
 ### PIN-DOCTOR-3: SPLICE files byte for byte
 

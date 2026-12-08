@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from test_install import COMMIT, CONFIG, SPLICE, release_source
+from test_install import COMMIT, CONFIG, SPLICE, doctor_checks, release_source
 
 from conftest import CLI, ENTRY, KIT, ROOT, VERSION, run_git
 from delivery import ci, common, install, release
@@ -179,6 +179,24 @@ def test_upgrade_runs_the_target_releases_install_moving_files_pin_commit_and_ta
     assert (config["spliceVersion"], config["spliceCommit"]) == ("99.0.0", sha)
     workflows = "".join(path.read_text() for path in (repo / ".github/workflows").glob("*.yml"))
     assert f"{SPLICE}/.github/workflows/splice-scope.yml@v99.0.0" in workflows and f"@v{VERSION}" not in workflows
+
+
+@pytest.mark.spec("PIN-DOCTOR-2")
+def test_doctor_explains_the_newer_upgrade_worktree_after_handover(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installed(repo)
+    worktree = repo.parent / "upgrade"
+    run_git(repo, "worktree", "add", "-b", "upgrade", str(worktree))
+    config = worktree / CONFIG
+    config.write_text(config.read_text().replace(f'"spliceVersion": "{VERSION}"', '"spliceVersion": "99.0.0"'))
+    monkeypatch.setenv(common.DISPATCHED, "1")
+    pin = doctor_checks(worktree, capsys, monkeypatch)["version-pin"]
+    assert pin["ok"] is False
+    detail = str(pin["detail"])
+    assert "99.0.0" in detail and f"main pins {VERSION}" in detail
+    assert "expected until the upgrade merges" in detail
+    assert "splice.py" not in detail
 
 
 @pytest.mark.spec("INSTALL-PLATFORM-1", "INSTALL-DOCTOR-17")
