@@ -652,18 +652,20 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (LEAD, LEAD_SPECS),
         (
             "never edit a spec on your own authority",
-            "A spec defect (wrong, missing or contradictory) always pauses delivery toward the Assistant",
+            "A spec defect (wrong, missing or contradictory): ask the Assistant for a cited clarification while "
+            "Running; when the correction needs changed intent or expanded boundaries, run the direct-human sequence",
             "Never fix a spec on your own authority.",
         ),
     ),
     "CONTRACT-DEFECT-2": (
         (DISPATCH, LIFECYCLE),
         (
-            "A Lead paused on a spec defect (wrong, missing or contradictory): amend its contract to cover the spec "
-            "fix, with the approval its Kind needs, so the Lead fixes the spec in the same PR. File a `hitl-decide` "
-            "the work waits on (native blocked-by) only when the fix needs an undecided product decision.",
-            "the Assistant amends the contract to cover the spec fix (approved like any amendment), then fix the "
-            "spec in the same PR",
+            "A spec defect (wrong, missing or contradictory) whose correction expands the delivery contract: amend "
+            "from the human answer recorded in the paused Lead's chat, so the authorized spec fix rides in that PR. "
+            "File a `hitl-decide` the work waits on (native blocked-by) only when the fix needs an undecided product "
+            "decision.",
+            "The Assistant amends the contract from your recorded answer to cover the spec fix, then fix the spec in "
+            "the same PR.",
         ),
     ),
     "CONTRACT-BOUND-1": (
@@ -671,8 +673,9 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (
             "Boundaries are also the escalation rule: anything outside them, or a goal the Lead can't reach within "
             "them, pauses it",
-            "Pause toward the Assistant only for budget, a tooling or environment failure you could not work around, "
-            "a boundary conflict or a spec defect",
+            "In either mode, enter Needs input only for one of five direct-human cases",
+            "a boundary needing expansion (`boundary-expansion`), inability to converge on a solution after trials "
+            "(`cannot-converge`)",
         ),
     ),
     "CONTRACT-BOUND-2": (
@@ -700,9 +703,12 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "GATE-HUMAN-8": (
         (LIFECYCLE,),
         (
-            "If @login is the account your `gh` runs as, they are the human in your chat: ask them here",
+            "`pause --review AC-n --case human-signoff`",
+            "Run the direct-human sequence (the recorded Assistant link is not a request to relay it).",
+            "If @login is the account your `gh` runs as, they are the human in your chat: ask them in your native form",
             "then post their answer as a reply on the issue, quoting it and noting it came from this chat",
             "Otherwise post the question on the issue, mentioning @login",
+            "no proxy answer counts as their sign-off",
         ),
     ),
     "GATE-HUMAN-9": (
@@ -748,8 +754,11 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (DISPATCH,),
         (
             "When the human starts discussing an issue that is dispatched, about to be dispatched or being amended, "
-            "first ask its running Lead to pause (a request, not steering) or hold the dispatch or amendment; then "
-            "ask, and act only on explicit confirmation",
+            "first ask its running Lead to hold consequential action (a request, not steering) or hold the dispatch "
+            "or amendment; then ask, and act only on explicit confirmation",
+            "Answer the exploration without changing the contract; a confirmed need for expansion goes to that Lead's "
+            "direct-human question. Never put a Lead in Needs input for it unless one of the five direct-human cases "
+            "applies",
         ),
     ),
     "GATE-GO-5": (
@@ -766,8 +775,9 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "GATE-DELEG-2": (
         (DISPATCH,),
         (
-            "Otherwise bring the human the question, the Lead's options, its recommendation and the Lead link; relay "
-            "their answer the same way.",
+            "Human intervention stays with the Lead: point the human to the waiting Lead's form instead of relaying "
+            "or re-asking its question.",
+            "Amend from that recorded answer while the issue stays in Needs input",
         ),
     ),
     "GATE-DELEG-3": (
@@ -776,6 +786,7 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "Never under a delegation, unless the human named that exact power: starting new work (the explicit go "
             "per dispatch still applies), changing scope, authority, product intent, safety or real-data boundaries, "
             "or acting on an issue the human is discussing.",
+            "A technical delegation is no permission to expand scope: point to the Lead's direct-human scope question.",
         ),
     ),
     "GATE-DELEG-4": ((DISPATCH,), ("Tell the human what you decided under a delegation in your next reply.",)),

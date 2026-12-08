@@ -13,7 +13,7 @@ SPLICE tracks a delivery's spend from the Lead's own Copilot session log, holds 
 each delivery used so costs can be compared. Execution profiles add one thing: the model each Tier runs on.
 
 ## Spend tracking
-Status: approved
+Status: implemented
 
 ### BUDGET-SPEND-1: Tracked with or without execution profiles
 
@@ -101,7 +101,7 @@ When the issue's earlier spend is counted,
 Then it is 420 AI credits, not 720.
 
 ## Budget pauses and extensions
-Status: approved
+Status: implemented
 
 ### BUDGET-PAUSE-1: The budget pause report
 

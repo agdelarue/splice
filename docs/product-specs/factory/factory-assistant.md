@@ -254,7 +254,7 @@ When the human says go,
 Then the instructions tell it to create the Lead chat on the `critical` tier's model that dispatch printed and record its link, without setting reasoning effort.
 
 ## Supervising Leads
-Status: approved
+Status: implemented
 
 ### ASSIST-SUPERVISE-1: Missing reports are chased
 
@@ -339,7 +339,7 @@ When the Assistant prepares that amendment,
 Then it uses the recorded answer rather than asking the Lead's question again or presenting amendment review in a form.
 
 ## Staying available
-Status: approved
+Status: implemented
 
 ### ASSIST-AVAIL-1: No sub-agents
 

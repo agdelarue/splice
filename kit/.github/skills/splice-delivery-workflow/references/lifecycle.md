@@ -23,9 +23,11 @@ The six lanes of the GitHub Project Status field are the lifecycle. PR existence
 | Not ready or Ready → Completed (grouping parent, every sub-issue closed as completed) | `close-parent --source TEXT` (closes it as completed; no acceptance checkpoint) | Assistant |
 
 No-transition commands: Assistant `validate` (writes nothing), `dispatch --assistant LINK` / `--lead LINK`, `amend`,
-`ack --source EXPLANATION`, `learning-outcome --entry K --result reported|rejected --source SPLICE-ISSUE-LINK-OR-REASON`; Lead `proof --results FILE`, `report --body FILE`, `close --learnings FILE --report
-FILE` and `watch`; both `status`; queue step `promote`. `pause` in Merging records a request: the next queue step
-releases the PR to Running, then applies Needs input. Contracts change only in Not ready or Needs input.
+`ack --source EXPLANATION`, `learning-outcome --entry K --result reported|rejected --source SPLICE-ISSUE-LINK-OR-REASON`; Lead `proof --results FILE`, `report --body FILE --notification REF`,
+`answer --answer FILE`, `close --learnings FILE --report FILE` and `watch`; both `status`; queue step `promote`.
+`pause` in Merging records a request: the next queue step releases the PR to Running, then applies Needs input.
+Contracts change only in Not ready or Needs input; a started delivery's contract changes only from the human answer
+its Lead recorded in Needs input (`amend --approval` that answer record's link).
 
 An issue closed as duplicate or not planned with no item in the delivery Project is `Closed, not delivered`: a
 terminal state that allows only `status` and is never completion. Closed that way but still carrying a card outside
@@ -33,12 +35,13 @@ Completed, it is inconsistent with `undelivered-card`; the repair is removing th
 
 ## Reporting, Chat Names And Closure
 
-Dispatch records the originating Assistant's chat (`dispatch --assistant LINK`); Leads report to it. Reports record
-their content (`report --body FILE`, `resume --answer FILE`); sending the native message is the agent's job.
+Dispatch records the originating Assistant's chat (`dispatch --assistant LINK`); Leads notify and report to it.
+Records hold content (`report --body FILE --notification REF`, `answer --answer FILE`); sending the native message
+and opening the native form are the agent's job, recorded only once done.
 
 | Flag | Raised by | Cleared by |
 |---|---|---|
-| `pause-unreported` | A pause naming the recorded Assistant chat as next actor, including a pause request in Merging | Lead `report`, or a `resume --answer` |
+| `pause-unreported` | Every direct-human pause, including a pause request in Merging (a legacy pause only when it named the recorded Assistant chat) | Lead `report --notification REF` attesting the notification already sent to the Assistant; never an answer |
 | `completion-unreported` | Acceptance by merge or by a `hitl-decide` `complete` | Lead `close`, or Assistant `ack --source` when the Lead cannot close |
 
 Flags are reporting obligations, not lanes or errors; they never expire, change the queue or clear silently. The
@@ -49,7 +52,7 @@ cleanup sweep keeps a completed issue's worktree until its `close` or `ack` is r
 | Result | `final_action` |
 |---|---|
 | `start`, `resume` | `{"rename_chat": "Lead #N <title>"}` |
-| `report` of a pause | `{"rename_chat": "INPUT #N <title>"}` |
+| `report` of a pause, or `status`, in Needs input before the human's answer is recorded | `{"rename_chat": "INPUT #N <title>", "open_form": {chat, case, question, record}}`: rename, then open the native question form in your own chat; it is not open yet |
 | Completed, not closed | `close`: the command, a learnings template with its `categories`, and the report shape |
 | `close` | `{"rename_chat": "DONE #N"}`, then `send_message` to the Assistant, last |
 | Assistant `status`/`ack` after `close` or `ack` | `{"archive_chat": "<Lead chat recorded by dispatch --lead>"}` |
@@ -113,8 +116,8 @@ allows only `status` and the identified retry.
 | `model-mismatch` | `start` runs on a session model other than the contract Tier's model, or cannot read it (execution profiles only) |
 | `owner-conflict` | Another owner, reservation or binding exists |
 | `state-unavailable` | A read or write failed or is ambiguous; nothing is assumed |
-| `revision-mismatch` | The exact contract digest differs from the acknowledged or named revision |
-| `approval-missing` | No recorded approval source for this digest or decision, `--authority assistant` on an `afk-research` or `hitl-decide` contract, or `--authority full-failure-reporter` on anything but the `afk-fix` failure contract the reporter filed |
+| `revision-mismatch` | The exact contract digest differs from the acknowledged or named revision, or `resume` while the recorded answer's required amendment is missing |
+| `approval-missing` | No recorded approval source for this digest or decision, `--authority assistant` on an `afk-research` or `hitl-decide` contract, `--authority full-failure-reporter` on anything but the `afk-fix` failure contract the reporter filed, `amend` of a started delivery not citing its Lead's recorded human answer, or `resume` on an amendment not citing it |
 | `invalid-contract` | The body fails contract validation (its sections, its Kind's required criterion, `afk-deliver` requirement IDs not approved or implemented on the default branch, or the old work form), or a criterion is workflow-owned |
 | `kind-change` | `approve` refuses a Kind that differs from the previously approved revision without an approved amendment |
 | `no-pr-kind` | `queue` refuses a `hitl-decide` contract; it completes with its decision record instead |
@@ -133,16 +136,16 @@ allows only `status` and the identified retry.
 | `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue (a missing `Closes #N` is named) |
 | `proof-missing` | No current passing proof for every criterion, or no passing result of a required local proof command |
 | `proof-stale` | Proof predates the contract revision, the PR's own diff changed, or a human sign-off is older than the latest review pause (`pause --review`) for its criterion on the current revision |
-| `reason-missing` | `pause` needs a reason and the accountable next actor |
-| `answer-missing` | `resume` needs `--answer FILE` with the quoted answer and its source |
+| `reason-missing` | `pause` needs a reason, the originating Assistant as next actor, the question summary and one of the five direct-human cases (`--case`), with `--review` exactly for `human-signoff` and `--budget` exactly for `budget-beyond-delegation` |
+| `answer-missing` | `answer` or `resume` without the human's quoted answer, its source (this Lead chat), its `amendment` need or, for a sign-off, @login's own issue comment; `resume` before the answer is recorded with `answer` |
 | `not-evidence-only` | `complete` on a contract that is not `hitl-decide`, or a PR or own diff exists; every `afk-` kind merges a PR through the queue |
 | `unresolved-wait` | An unsettled pause blocks the command |
 | `queue-active` | A queue entry, slot or PR run is still active |
-| `invalid-report` | The report body is empty, unreadable or malformed, or no Assistant destination was recorded |
+| `invalid-report` | The report body is empty, unreadable or malformed; a pause report without `--notification` (the notification already sent); no Assistant destination recorded; or `answer` or `resume` before the pause's notification report |
 | `report-missing` | No report is owed in the current state |
 | `invalid-learnings` | The learnings body is malformed, names SPLICE core other than as `fix_owner: splice`, or differs from learnings already recorded; or a `learning-outcome` names no SPLICE entry, an unknown result, a `reported` source other than an issue link on SPLICE's repository or an entry already settled otherwise |
-| `budget-reached` | Spend reached the Budget: `pause --budget` instead |
-| `budget-unavailable`, `invalid-budget` | The budget pause lacks readable spend or valid estimates; a budget extension is malformed, not above the spend, or answers no budget pause; or a Budget outside its Tier's range has no `--budget-reason` |
+| `budget-reached` | Spend reached the Budget: record an extension an existing delegation covers while Running, otherwise `pause --budget`; `resume` of a budget pause without an approved amended Budget above the spend |
+| `budget-unavailable`, `invalid-budget` | The budget pause or extension lacks readable spend or valid estimates; a delegated extension is malformed, not above the spend, lacks its delegation or is recorded outside Running; or a Budget outside its Tier's range has no `--budget-reason` |
 
 Queue step release codes: `ci-not-passed`, `proof-stale`, `revision-mismatch`, `premerge-refused`,
 `pause-requested`, `stamp-invalid`, `merge-conflict`, `wrong-head-branch`.
@@ -197,8 +200,8 @@ in your own chat; `afk-` (away from keyboard) works alone. A Kind change is an a
 
 | Mode | How you work |
 |---|---|
-| `hitl-` | In plain chat: a conversation, one topic at a time, each with your view and reason. Every decision comes from the human, never from your own answer or a sub-agent review; never reopen a Decided boundary unless the human does. Use question or user-input forms only for a very simple choice. Decisions land in the decision record, not in issue comments. Pause toward the Assistant only for a contract change (scope, boundaries or Budget); otherwise contact it only with your completion report |
-| `afk-` | Alone. Pause toward the Assistant only for budget, a tooling or environment failure you could not work around, a boundary conflict or a spec defect |
+| `hitl-` | In plain chat: a conversation, one topic at a time, each with your view and reason. Every decision comes from the human, never from your own answer or a sub-agent review; never reopen a Decided boundary unless the human does. Use native question forms only for the five direct-human cases in Needs input, whatever the choice's complexity. Decisions land in the decision record, not in issue comments. Clarifications, notifications and your completion report reach the Assistant as for `afk-` |
+| `afk-` | Alone. Ask the Assistant clarifications while Running; enter Needs input only for the five direct-human cases ([Pausing](#pausing-and-escalation)) |
 
 Both modes ask the person a `human:` criterion names directly (below) and report completion to the Assistant.
 `complete` is for `hitl-decide` only; every `afk-` kind merges a PR through the queue.
@@ -216,38 +219,68 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
 
 ## Pausing And Escalation
 
+- **Clarification, while Running.** A question another agent can answer from existing authority (the contract and
+  its References, approved specs, the human's recorded decisions) is a clarification: ask your originating
+  Assistant by agent-to-agent message and keep working Running, with no pause and no question form. Its cited
+  answer never amends the contract; work inside the contract with it.
+- **Needs input, only for the human.** In either mode, enter Needs input only for one of five direct-human cases:
+  a clear need to change intent (`intent-change`), a boundary needing expansion (`boundary-expansion`), inability to
+  converge on a solution after trials (`cannot-converge`), Budget beyond any existing delegation
+  (`budget-beyond-delegation`) or a `human:` sign-off (`human-signoff`). Repeated failures with another defensible
+  approach inside the contract are no case: keep diagnosing under the persistence rules.
 - Every pause report and every question for the human states the decision in the user's terms (what they would
   notice, not the mechanism), the real options, each with your view and a reason, and your recommendation, with no
   internal jargon. If one option is indefensible there is no decision: it is a defect to fix within the contract.
-- Toward the Assistant (what your mode allows): `pause --reason TEXT --next-actor ASSISTANT_LINK`, send the
-  Assistant your question with context, options, your recommendation and your chat link, record it with
-  `report --body FILE`, follow the `INPUT #N` rename and end your turn. Never block your chat on a question: the
-  Assistant answers within authority the human delegated, or asks the human. Resume with
-  `resume --contract REV --answer FILE` (the quoted answer and its source) once answered, or on the amended revision.
+- **The direct-human sequence**, in this order, never claiming a step not yet done:
+  1. `pause --case CASE --question SUMMARY --reason TEXT --next-actor ASSISTANT_LINK` (adding `--review AC-n` for
+     `human-signoff`, `--budget ...` for `budget-beyond-delegation`). Its `report_action` is the notification due.
+  2. Notify your originating Assistant with the native message tool: the issue, the question summary and your chat
+     link. Then record it: `report --body FILE --notification REF`, REF being the sent message's reference. If the
+     message could not be sent, say so and stop there: never open the form or claim the Assistant was notified.
+  3. When `report` or `status` offers `final_action.open_form` (Needs input observed; a pause requested in Merging
+     waits for the queue to release and apply it), rename to `INPUT #N <title>`, then open the blocking native
+     question form in your own chat; its input-needed badge marks this waiting delivery.
+  4. The form states the problem with your contract and asks whether a contract update, a workaround inside the
+     contract or a clarification applies, offering only real options consistent with named-human sign-off and
+     safety.
+  5. Record the human's answer: `answer --answer FILE` with `{"quote": "<their answer>", "source": "<this Lead
+     chat>", "amendment": "required" | "none"}`, before any amendment or resume. `required` when the answer changes
+     the contract or Budget: send the recorded answer's link to the Assistant for amendment and stay in Needs input.
+     `none` for a clarification or a workaround inside the contract.
+  6. `resume --contract REV` on the recorded answer and, when it is `required`, on the approved amendment citing
+     it. `resume` refuses `invalid-report` without step 2, `answer-missing` without step 5 and
+     `revision-mismatch` while a required amendment is missing.
 - A human criterion (`human: @login`), in either mode: asked last, once every other criterion passes. Then `proof`
   and `status` return `human_review`: the criterion, @login, the exact commit, PR and evidence to review, and the
-  review pause to run, `pause --review AC-n`, so you wait in Needs input. `pause` and `report` as above (the recorded Assistant link is not a
-  request to relay it), then ask directly. If @login is the
-  account your `gh` runs as, they are the human in your chat: ask them here with the criterion, the exact commit,
-  PR, artifact or decision record and the judgment needed, then post their answer as a reply on the issue, quoting
-  it and noting it came from this chat. Otherwise post the question on the issue, mentioning @login, and end your
-  turn; the Assistant tells you when their comment arrives. Resume with the answer and cite the link to @login's own
-  comment as that criterion's evidence: `proof` refuses anything else, including a sign-off with no review pause
-  for that criterion on the current contract revision or older than the latest one, and `queue` and `complete`
-  refuse such a sign-off until it is proven again. Never post an answer for anyone else. The
-  Assistant never relays or answers a human criterion, even with delegated authority. A rejection means rework and
-  a new review.
-- A spec defect (wrong, missing or contradictory), in any Kind: pause; the Assistant amends the contract to cover
-  the spec fix (approved like any amendment), then fix the spec in the same PR. A `hitl-decide` comes first only
-  when the fix needs an undecided product decision.
-- Budget reached: `pause --budget --completion PCT --remaining-credits N --reason TEXT
-  --next-actor ASSISTANT_LINK` with your best estimates, then report it. Resume only on an amended Budget, or with
-  the answer carrying the approved extension: `"budget": {"limit": N, "authority": "human" | "delegated-assistant",
-  "delegation": LINK | null}` in the answer file, where N is the new total limit in AI credits (above the spend) and
-  the delegation, for `delegated-assistant`, is the human's scoped delegation covering budgets. That limit is the
-  effective Budget for this contract revision; `resume` refuses a budget pause with neither. Unreadable usage stays
+  review pause to run, `pause --review AC-n --case human-signoff`, so you wait in Needs input. Run the direct-human
+  sequence (the recorded Assistant link is not a request to relay it). If @login is the account your `gh` runs as,
+  they are the human in your chat: ask them in your native form with the criterion, the exact commit, PR, artifact or
+  decision record and the judgment needed, then post their answer as a reply on the issue, quoting it and noting it
+  came from this chat. Otherwise post the question on the issue, mentioning @login, and end your turn; the
+  Assistant tells you when their comment arrives. Record the answer with the link to @login's own comment in
+  `evidence` (`answer` refuses any other account's comment, and no proxy answer counts as their sign-off), resume,
+  and cite that link as the criterion's evidence: `proof` refuses anything else, including a sign-off with no review
+  pause for that criterion on the current contract revision or older than the latest one, and `queue` and
+  `complete` refuse such a sign-off until it is proven again. Never post an answer for anyone else. The Assistant
+  never relays or answers a human criterion, even with delegated authority. A rejection means rework and a new
+  review.
+- A spec defect (wrong, missing or contradictory), in any Kind: never fix it on your own authority. Ask the
+  Assistant for a cited clarification while Running; when the correction needs changed intent or expanded
+  boundaries, run the direct-human sequence. The Assistant amends the contract from your recorded answer to cover
+  the spec fix, then fix the spec in the same PR. A `hitl-decide` comes first only when the fix needs an undecided
+  product decision.
+- Budget reached: when an existing scoped budget delegation covers the extension, ask the Assistant, which
+  authorizes it citing that delegation; record it while Running with `answer --answer FILE`: `{"quote", "source",
+  "event": "<your Budget request>", "budget": {"limit": N, "authority": "delegated-assistant", "delegation":
+  LINK}}`, N the new total limit in AI credits above the spend. No pause, no form; that limit is the effective
+  Budget for this contract revision. Otherwise `pause --budget --completion PCT --remaining-credits N --case
+  budget-beyond-delegation --question SUMMARY --reason TEXT --next-actor ASSISTANT_LINK` with your best estimates,
+  then the direct-human sequence; resume only on an approved amended Budget above the spend. Unreadable usage stays
   null; never estimate spend.
-- A human pause or stop: `pause`, stop your owned local commands and end the turn. Source and remote CI are kept.
+- A hold request (the human re-discussing your issue, relayed by the Assistant): hold the consequential actions it
+  names (such as `queue` or pushes), stop your owned watch commands, keep Running and end the turn; resume them only
+  on the human's relayed decision. Enter Needs input only when one of the five cases applies (stopping or changing
+  the work is an intent change). Source and remote CI are kept.
 - An ended turn never resets owned work to Ready.
 
 ## Execution Profile
@@ -259,7 +292,7 @@ contract's Boundaries allow a separate model and effort. With or without executi
 extension's limit). `spent` is cumulative: `session_spent`, from your session log with sub-agents, plus
 `earlier_spent`, what earlier Lead sessions on the issue recorded in their budget pauses and usage records, so a
 re-dispatch never restarts at zero. Once spend reaches the Budget, `proof`, `queue` and `complete` refuse
-`budget-reached` until the budget pause, and again at an extension's limit. `start` also refuses (`model-mismatch`)
+`budget-reached` until a delegated extension or the budget pause, and again at an extension's limit. `start` also refuses (`model-mismatch`)
 a session whose reasoning effort differs from the Tier's configured `effort`. `close` records a `usage` checkpoint
 (credits, model calls, active and elapsed minutes, rework cycles, budget pauses) and mirrors it to the Project's
 usage fields; before it, `status` lists the fields it cannot be mirrored to in `close.usage_fields`.

@@ -15,7 +15,7 @@ which it reads first, both installed in the repository; the commands it runs
 are in [Delivery lifecycle](lifecycle.md).
 
 ## Role
-Status: approved
+Status: implemented
 
 ### LEAD-ROLE-1: One issue, no contract edits
 
@@ -233,7 +233,7 @@ When the watch reports,
 Then the instructions tell the Lead to stay paused until it can run `resume` with the answer.
 
 ## At the contract's edge
-Status: approved
+Status: implemented
 
 ### LEAD-EDGE-1: Five direct-human cases
 
@@ -366,7 +366,7 @@ When the Lead has recorded the quote and its own chat source,
 Then it sends the recorded decision to the Assistant and remains in Needs input until the approved amendment permits resume.
 
 ## Working with the human (hitl-)
-Status: approved
+Status: implemented
 
 ### LEAD-HITL-1: A conversation in plain chat
 

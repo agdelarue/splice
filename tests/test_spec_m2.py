@@ -121,11 +121,13 @@ ASSISTANT_RULES = ROOT / "kit/.github/skills/splice-factory-assistant/references
 
 
 @pytest.mark.spec("BUDGET-PAUSE-3")
-def test_the_assistant_extends_budgets_only_under_a_delegation_and_otherwise_asks_the_human() -> None:
+def test_the_assistant_extends_budgets_only_under_a_delegation_and_otherwise_points_to_the_lead() -> None:
     text = flat(ASSISTANT_RULES.read_text(encoding="utf-8"))
-    row = next(line for line in text.split("| Lead paused for budget")[1:])
-    assert "Within a delegation covering budgets: decide, then extend or stop" in row
-    assert "Otherwise bring the report to the human and ask which." in row
+    row = next(line for line in text.split("| A Lead needs more Budget")[1:])
+    assert "Only within an existing scoped delegation covering budgets and that limit: authorize the extension" in row
+    assert "tell the human in your next reply" in row and "with no pause or form" in row
+    assert "Otherwise the extend-or-stop decision is the human's, in the Lead's own direct-human form" in row
+    assert "point to the waiting Lead, never re-ask it" in row
 
 
 @pytest.mark.spec("BUDGET-PROFILE-5")

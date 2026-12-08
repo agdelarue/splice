@@ -174,7 +174,7 @@ def test_status_offers_close_again_while_a_marked_closure_lacks_its_usage(world:
     comments = world.gh.comments_by_issue[lead.issue]
     (usage,) = [c for c in comments if '"kind":"usage"' in c.body]
     comments.remove(usage)
-    (report,) = [c for c in comments if '"kind":"report"' in c.body]
+    (report,) = [c for c in comments if '"flag":"completion-unreported"' in c.body]
     comments[comments.index(report)] = replace(report, body=report.body.replace(',"usage_recorded":true', ""))
     assert lead.cli("status")["final_action"]["rename_chat"] == f"DONE #{lead.issue}"
 
@@ -314,14 +314,40 @@ def test_pause_extensions_are_checked(world: World) -> None:
     lead = world.lead()
     lead.run("pause", "Budget", ASSISTANT_LINK, {"completion_pct": 50, "remaining_credits": 10})
     pause = latest(world, lead.issue, "pause")
+    intervention = pause["intervention"]
+    assert intervention == {
+        "case": "budget-beyond-delegation",
+        "lead_chat": lead.owner,
+        "question": "Budget",
+        "notification_required": True,
+    }
     assert not malformed(pause, lead.issue)
     assert malformed({**pause, "next_actor": ""}, lead.issue)
     assert malformed({**pause, "reason": " "}, lead.issue)
     assert malformed({**pause, "budget": {**pause["budget"], "completion_pct": 120}}, lead.issue)
     assert malformed({**pause, "budget": {**pause["budget"], "remaining_credits": -1}}, lead.issue)
     assert malformed({**pause, "budget": {**pause["budget"], "extra": 1}}, lead.issue)
-    assert not malformed({**pause, "review": {"criterion": "AC-1", "login": "octo"}}, lead.issue)
-    assert malformed({**pause, "review": {"criterion": "AC-1", "login": "octo", "at": "now"}}, lead.issue)
+    for wrong in (
+        {"case": "clarification"},
+        {"notification_required": False},
+        {"question": " "},
+        {"lead_chat": "the Lead chat"},
+    ):
+        assert malformed({**pause, "intervention": {**intervention, **wrong}}, lead.issue), wrong
+    missing = {key: value for key, value in intervention.items() if key != "notification_required"}
+    assert malformed({**pause, "intervention": missing}, lead.issue)
+    # Review and budget extensions go exactly with their cases.
+    assert malformed({**pause, "review": {"criterion": "AC-1", "login": "octo"}}, lead.issue)
+    signoff = {**intervention, "case": "human-signoff"}
+    no_budget = {key: value for key, value in pause.items() if key != "budget"}
+    review = {"criterion": "AC-1", "login": "octo"}
+    assert not malformed({**no_budget, "intervention": signoff, "review": review}, lead.issue)
+    assert malformed({**no_budget, "intervention": signoff, "review": {**review, "at": "now"}}, lead.issue)
+    assert malformed({**no_budget, "intervention": signoff}, lead.issue)
+    # A legacy pause, written before intervention records, stays well-formed.
+    legacy = {key: value for key, value in pause.items() if key != "intervention"}
+    assert not malformed(legacy, lead.issue)
+    assert not malformed({**legacy, "review": review}, lead.issue)
     copy = Comment(10**9, "u", lifecycle.format_record(pause), "mallory", "")
     assert lifecycle.parse_record(copy, lead.issue, world.gh.settings.trusted_authors) is None
 
@@ -331,16 +357,36 @@ def test_answer_extensions_are_checked(world: World) -> None:
     lead = world.lead()
     lead.run("pause", "question", ASSISTANT_LINK)
     lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body), ANSWER)
-    answer = latest(world, lead.issue, "answer")
-    body = answer["answer"]
-    assert not malformed(answer, lead.issue)
-    assert not malformed({**answer, "answer": {**body, "source": None, "quote": None}}, lead.issue)
-    assert malformed({**answer, "answer": {**body, "source": None}}, lead.issue)
-    extension = {"limit": 900, "authority": "human", "delegation": None}
-    assert not malformed({**answer, "answer": {**body, "budget": extension}}, lead.issue)
-    for wrong in ({"limit": 0}, {"limit": 9.5}, {"authority": "assistant"}, {"authority": "delegated-assistant"}):
-        assert malformed({**answer, "answer": {**body, "budget": {**extension, **wrong}}}, lead.issue), wrong
-    copy = Comment(10**9, "u", lifecycle.format_record(answer), "mallory", "")
+    response, resumed = [record for record in world.gh.records(lead.issue) if record["kind"] == "answer"]
+    for answer in (response, resumed):
+        body = answer["answer"]
+        assert not malformed(answer, lead.issue)
+        assert malformed({**answer, "answer": {**body, "source": None, "quote": None}}, lead.issue)
+        assert malformed({**answer, "answer": {**body, "source": None}}, lead.issue)
+        assert malformed({**answer, "answer": {**body, "event": " "}}, lead.issue)
+    assert response["answer"]["amendment"] == "none" and "response" not in response["answer"]
+    assert resumed["answer"]["response"] and "amendment" not in resumed["answer"]
+    body = response["answer"]
+    assert malformed({**response, "answer": {k: v for k, v in body.items() if k != "amendment"}}, lead.issue)
+    assert malformed({**response, "answer": {**body, "amendment": "maybe"}}, lead.issue)
+    assert not malformed({**response, "answer": {**body, "amendment": "required"}}, lead.issue)
+    assert malformed({**resumed, "answer": {k: v for k, v in resumed["answer"].items() if k != "response"}}, lead.issue)
+    # A delegated extension is recorded Running to Running.
+    running = {**response, "from": "Running", "to": "Running"}
+    plain = {k: v for k, v in body.items() if k != "amendment"}
+    extension = {"limit": 900, "authority": "delegated-assistant", "delegation": ASSISTANT_LINK + "/budgets"}
+    assert not malformed({**running, "answer": {**plain, "budget": extension}}, lead.issue)
+    assert malformed({**running, "answer": plain}, lead.issue)
+    for wrong in ({"limit": 0}, {"limit": 9.5}, {"authority": "human"}, {"delegation": None}):
+        assert malformed({**running, "answer": {**plain, "budget": {**extension, **wrong}}}, lead.issue), wrong
+    assert malformed({**response, "answer": {**body, "budget": extension}}, lead.issue)
+    # A legacy answer (no event) keeps the earlier shape: an amendment alone, or a human-approved extension.
+    legacy = {k: v for k, v in plain.items() if k != "event"}
+    assert not malformed({**resumed, "answer": {**legacy, "source": None, "quote": None}}, lead.issue)
+    human = {"limit": 900, "authority": "human", "delegation": None}
+    assert not malformed({**resumed, "answer": {**legacy, "budget": human}}, lead.issue)
+    assert malformed({**resumed, "answer": {**legacy, "source": None}}, lead.issue)
+    copy = Comment(10**9, "u", lifecycle.format_record(response), "mallory", "")
     assert lifecycle.parse_record(copy, lead.issue, world.gh.settings.trusted_authors) is None
 
 

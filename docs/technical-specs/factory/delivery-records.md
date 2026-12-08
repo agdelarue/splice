@@ -13,7 +13,7 @@ an issue comment written through the human's `gh`. Together with the issue's Pro
 statuses below and the PR's CI runs, the records are everything `status` and the commands read.
 
 ## Record format
-Status: approved
+Status: implemented
 
 A record comment is exactly:
 
@@ -48,7 +48,7 @@ Its JSON object is compact with sorted keys. Every record carries exactly these 
 | `amendment` | `previous_contract`, `approval: {new, previous, budget_reason?}`, `affected` (criterion ids) |
 | `proof` | `criteria`, `commands`, `proof: {base, tip, diff}`, `requirements?` |
 | `pause` | `reason`, `next_actor`, `intervention: {case, lead_chat, question, notification_required: true}`, `review?: {criterion, login}`, `budget?: {spent, session_spent, budget, completion_pct, remaining_credits}`, `pending?` |
-| `answer` | `answer: {revision, source, quote, event, response?, budget?: {limit, authority, delegation}}`, `affected`; `response` links the earlier human answer on resume; an intervention answer records the human response without resuming, or resolves an already-recorded response on resume; a delegated extension preserves Running |
+| `answer` | `answer: {revision, source, quote, event, response?, amendment?, budget?: {limit, authority, delegation}}`, `affected`; `response` links the earlier human answer on resume; an intervention answer records the human response without resuming, stating `amendment: required` or `none`, or resolves an already-recorded response on resume; a delegated extension preserves Running |
 | `shelve` | `shelve: {source, ...}` |
 | `queue` | `pr`, `queued_at`, `proof` |
 | `release` | `pr`, `refusal: {code, reason}` |
@@ -105,7 +105,7 @@ Then it holds `sha256:` of `T` and not `T`.
 ### REC-FORMAT-5: Pause extensions
 
 WHEN a `pause` record is checked, the system SHALL require a nonempty `reason` and `next_actor`, an `intervention` of
-exactly `case`, `lead_chat`, `question` and `notification_required: true`, a `review` of
+exactly `case`, `lead_chat`, `question` and `notification_required: true` unless it is a legacy pause, a `review` of
 exactly `{criterion, login}` when present, and a `budget` of exactly `spent`, `budget`, `completion_pct` (0 to 100),
 `remaining_credits` and optionally `session_spent`, all non-negative numbers, when present.
 
@@ -128,10 +128,31 @@ Given a pause with `case: clarification` or a missing `notification_required`,
 When its record is checked,
 Then it is malformed rather than a valid direct-human wait.
 
+Pause, answer and report records written before direct-human intervention records existed stay well-formed as
+legacy records: a pause without `intervention`, an answer without `event` and a pause report without `notification`.
+They are settled by the earlier rules: a legacy pause is resolved by any later answer or shelving, and its
+`pause-unreported` obligation, raised only when its `next_actor` is the dispatch-recorded Assistant chat, clears with
+its owner's report or an answer whose source is that chat; a legacy answer may hold null `source` and `quote`
+together and a `budget` extension of `human` or `delegated-assistant` authority. Every new write uses and requires
+the new shapes.
+
+#### Scenario: pause written by an earlier release
+
+Given a trusted pause without `intervention` followed by an answer without `event`, both written before the upgrade,
+When `status` reads the issue,
+Then both are well-formed legacy records, the pause is resolved by that answer and the issue stays consistent.
+
+#### Scenario: new pause in the old shape
+
+Given a Running Lead on the current release,
+When it pauses,
+Then the written record carries an `intervention`, and a pause without one is never written.
+
 ### REC-FORMAT-6: Answer extensions
 
-WHEN an `answer` record is checked, the system SHALL require nonempty `source` and `quote`, `revision`, an `event`
-link to the answered pause or delegated Budget request, a `response` link to the earlier human answer on resume, and a `budget` extension, when present, of exactly a
+WHEN an `answer` record other than a legacy answer is checked, the system SHALL require nonempty `source` and `quote`, `revision`, an `event`
+link to the answered pause or delegated Budget request, a `response` link to the earlier human answer on resume, an
+`amendment` of exactly `required` or `none` on a human response, and a `budget` extension, when present, of exactly a
 positive whole `limit`, `authority: delegated-assistant` and the existing scoped human `delegation` link.
 
 #### Scenario: quote without source
@@ -149,6 +170,22 @@ that comment. Human Budget changes use the recorded answer and an approved amend
 Given an answer with null `source` and `quote`,
 When its record is checked,
 Then it is malformed even if an approved amendment exists.
+
+A human response's `amendment` records whether the human's answer changes the contract: `required` means resume
+waits for an approved amendment whose source cites that response; `none` means the answer is a clarification or a
+workaround inside the contract, and resume continues on the unchanged revision.
+
+#### Scenario: human response without its amendment need
+
+Given a human response recorded Needs input to Needs input without `amendment`,
+When its record is checked,
+Then it is malformed.
+
+#### Scenario: clarifying answer
+
+Given a human response stating `amendment: none`,
+When the same Lead resumes on the unchanged revision,
+Then resume succeeds without an amendment.
 
 ### REC-FORMAT-7: Closure records
 
@@ -196,7 +233,7 @@ When its Lead closes,
 Then the new usage record names tier standard without effort, preserving the acknowledged contract revision and effective Budget.
 
 ## Human intervention ordering
-Status: approved
+Status: implemented
 
 ### REC-INPUT-1: Notification evidence precedes the form
 
@@ -226,7 +263,7 @@ Then it can cite that answer for amendment while the pause remains unresolved an
 
 ### REC-INPUT-3: Resume resolves the answered pause
 
-WHEN resume records an answer from Needs input to Running, the system SHALL require the prior verified notification report, the already-recorded human response to that pause and any needed approved amendment whose source cites that response.
+WHEN resume records an answer from Needs input to Running, the system SHALL require the prior verified notification report, the already-recorded human response to that pause and, when that response states `amendment: required`, an approved amendment whose source cites that response.
 
 #### Scenario: human authorizes Budget increase
 
@@ -374,7 +411,7 @@ When the next queue step releases the same PR at the same head,
 Then no second release record is written.
 
 ## State derivation
-Status: approved
+Status: implemented
 
 `status` joins the issue's lane, open or closed state, records, the associated open default-branch PR (one closing
 the issue), its draft bit and queue label, the commit statuses of its head and its CI runs. The lane is the declared

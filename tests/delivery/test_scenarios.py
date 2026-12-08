@@ -64,7 +64,7 @@ def test_ci_failure(world: World) -> None:
     assert world.gh.authorized_ci() == {second.pr}
     release = world.gh.records(first.issue)[-1]
     assert release["kind"] == "release" and release["refusal"]["code"] == "ci-not-passed"
-    assert first.run("status")["allowed_commands"] == ["status", "proof", "queue", "pause", "complete"]
+    assert first.run("status")["allowed_commands"] == ["status", "proof", "queue", "pause", "answer", "complete"]
     first.commit(src__first_py="1, repaired\n")
     first.push()
     first.prove()
@@ -82,11 +82,14 @@ def test_escalation_approved_amendment_and_resume(world: World) -> None:
     lead.commit(src__work_py="work\n")
     lead.push()
     lead.prove()
-    assert lead.run("pause", "AC-1 contradicts the spec", ASSISTANT_LINK)["state"] == "Needs input"
+    paused = lead.run("pause", "AC-1 contradicts the spec", ASSISTANT_LINK, None, None, "intent-change", "Which holds?")
+    assert paused["state"] == "Needs input"
     old = lifecycle.revision(world.gh.issues[lead.issue].body)
     amended = contract_body("Synthetic delivery, clarified.")
     assert world.assistant("validate", lead.issue, amended)["ok"]
-    assert world.assistant("amend", lead.issue, amended, old, "agent-host-session://assistant/delegated")["ok"]
+    assert lead.notify()["ok"]
+    response = lead.respond("The spec holds; clarify the goal.", "required")["evidence"][0]
+    assert world.assistant("amend", lead.issue, amended, old, response)["ok"]
     new = lifecycle.revision(amended)
     assert lead.run("resume", old, None)["refusal"]["code"] == "revision-mismatch"
     resumed = lead.run("resume", new, None)

@@ -59,7 +59,7 @@ When `splice.py lead --issue 4 status` runs,
 Then it prints `{"command": "lead", "error": "origin/main holds no SPLICE (.github/skills/splice-cli): pull main and retry"}` and exits 3.
 
 ## Lifecycle results
-Status: approved
+Status: implemented
 
 `lead`, `assistant` and `status` print one JSON object with sorted keys. Every result carries `schema` (1), `ok`,
 `command`, `issue`, `operation` (the recorded operation id or null), `state` (the lane, `Closed, not delivered`, or
@@ -144,7 +144,7 @@ When its Lead runs `pause --reason TEXT --next-actor LINK`,
 Then the result has state `Merging` and `pending` `release-then-pause`, and exit code 0.
 
 ## Human input operations
-Status: approved
+Status: implemented
 
 The pause, notification and answer payloads are defined in
 [Delivery records](delivery-records.md#human-intervention-ordering). Native messaging and question forms remain host
@@ -200,11 +200,11 @@ Then the issue stays Running without a human form or changed contract revision.
 
 ### CLI-INPUT-4: Resume verifies the response and revision
 
-WHEN the same Lead resumes a human pause, the CLI SHALL require the verified prior notification report and a resolving answer referencing the previously recorded human response and any needed amendment on the approved revision.
+WHEN the same Lead resumes a human pause, the CLI SHALL require the verified prior notification report and a resolving answer referencing the previously recorded human response and, when that response states `amendment: required`, an approved amendment on the current revision whose source cites it.
 
 #### Scenario: intent changed without amendment
 
-Given a recorded human answer changing intent but no approved amendment,
+Given a recorded human answer changing intent, stating `amendment: required`, but no approved amendment,
 When the Lead attempts resume,
 Then it refuses with `revision-mismatch`, preserving Needs input and the same owner.
 
@@ -360,7 +360,7 @@ When `splice.py assistant --issue 4 status` runs,
 Then it refuses `version-skew`: this checkout has SPLICE 1.3.0 but main pins 1.4.0, pull main and start a new chat.
 
 ## Refusal codes
-Status: approved
+Status: implemented
 
 A lifecycle refusal carries one of these codes:
 

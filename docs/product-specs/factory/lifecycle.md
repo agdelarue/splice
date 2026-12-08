@@ -394,7 +394,7 @@ When the Lead runs `queue`,
 Then the command succeeds without a refusal.
 
 ## Pause, report and resume
-Status: approved
+Status: implemented
 
 Needs input is a rare, direct-human wait, paired with the waiting Lead chat's native input-needed badge. Agent
 clarifications remain Running; they are neither pauses nor human questions. The applicable cases and question
@@ -455,17 +455,17 @@ Then report refuses with `invalid-report` and `pause-unreported` remains raised.
 
 ### LIFE-PAUSE-5: Resume needs the answer
 
-WHEN the same Lead runs `resume` on a Needs input issue, the Lead CLI SHALL require the verified prior Assistant-notification report, recorded quoted human answer and its source plus any required approved contract or Budget amendment before moving the issue to Running and returning `Lead #<issue> <title>`, refusing with `answer-missing` for a missing answer.
+WHEN the same Lead runs `resume` on a Needs input issue, the Lead CLI SHALL require the verified prior Assistant-notification report, recorded quoted human answer and its source plus the approved contract or Budget amendment that answer requires (`amendment: required`, or a budget pause) before moving the issue to Running and returning `Lead #<issue> <title>`, refusing with `answer-missing` for a missing answer.
 
 #### Scenario: resumed after input
 
-Given issue 900 in Needs input with its human answer recorded from the waiting Lead's own chat and no amendment needed,
+Given issue 900 in Needs input with its human answer recorded from the waiting Lead's own chat with `amendment: none`,
 When its Lead runs `resume` with the answer file,
 Then the checkpoint carries the quote and its source, the issue is Running and the result renames the chat `Lead #900 Fix quotes`.
 
 #### Scenario: expansion answered but not amended
 
-Given a human answer authorizes boundary expansion but the Assistant has not amended the contract,
+Given a human answer authorizing boundary expansion recorded with `amendment: required` but the Assistant has not amended the contract,
 When the same Lead attempts to resume,
 Then resume refuses with `revision-mismatch` and preserves Needs input, the branch, evidence and ownership.
 

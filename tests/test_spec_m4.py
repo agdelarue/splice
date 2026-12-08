@@ -360,7 +360,8 @@ def test_the_lead_reads_named_research_only_and_checks_unproven_features_and_dri
         (LEAD_SPECS,),
         "Read a research folder only when your contract names it.",
         "Before changing an implemented feature with unproven requirements, verify it against code and tests. If they "
-        "disagree, pause and ask the Assistant which side is desired.",
+        "disagree, ask the Assistant for existing authority while Running; use the direct-human sequence when "
+        "resolving it needs changed intent or expanded boundaries.",
         "Resolve or explicitly record drift in the area you touch; unaddressed drift blocks completion.",
     )
 
@@ -540,6 +541,26 @@ def test_the_assistant_never_waits() -> None:
         "never wait, only short bounded checks (no `gh run watch`, sleep, poll loops, long `timeout` commands or "
         "background shells); frame longer monitoring as an `afk-research` contract",
         "Never wait on long tasks: frame monitoring as an `afk-research` contract or check again next turn.",
+        "Blocking native forms are only for your own decisions needing the human.",
+    )
+
+
+@pytest.mark.spec("ASSIST-SUPERVISE-4", "ASSIST-SUPERVISE-5", "ASSIST-SUPERVISE-6", "ASSIST-SUPERVISE-7")
+def test_the_assistant_answers_clarifications_and_points_to_waiting_leads() -> None:
+    says(
+        (ASSISTANT, DISPATCH),
+        "Running Leads ask you clarifications: answer from the contract and its References, approved specs or the "
+        "human's recorded decisions, citing the source, never changing the contract.",
+        "say it needs the Lead's direct-human question; never authorize a contract change as a clarification",
+        "A Lead needing the human notifies you before opening its own native form: point the human to that Lead and "
+        "its question, never re-ask it",
+        "Draw the human's attention only to that Lead and its question, with its link. Never re-ask its question in a "
+        "form of yours, answer it for the human or collect the answer elsewhere",
+        "amend only from the answer it recorded, leaving resume to it.",
+        "Amend from that recorded answer while the issue stays in Needs input",
+        "Never ask the human the Lead's question again; the same Lead resumes on the amended revision",
+        "They are your own decisions, never a question relayed from a Lead.",
+        "Never use question or user-input forms for contract review, approval, requested changes or dispatch go.",
     )
 
 
@@ -590,8 +611,9 @@ def test_the_lead_owns_one_issue_and_answers_no_permission_prompts() -> None:
     says(
         (LEAD, BLOCK),
         "Own one assigned issue; never edit contracts or start Leads.",
-        "A Lead never edits contracts, creates issues or starts Leads; on a contract problem it pauses and notifies "
-        "the Assistant.",
+        "A Lead never edits contracts, creates issues or starts Leads; on a contract question it asks the Assistant "
+        "for a cited clarification while Running, or asks the human through Needs input when the contract must "
+        "change.",
         "Never answer permission prompts.",
     )
 
@@ -656,18 +678,41 @@ def test_the_lead_knows_its_runtime_limits() -> None:
     )
 
 
-@pytest.mark.spec("LEAD-EDGE-1", "LEAD-EDGE-2", "LEAD-EDGE-3", "LEAD-EDGE-4")
+@pytest.mark.spec("LEAD-EDGE-1", "LEAD-EDGE-2", "LEAD-EDGE-3", "LEAD-EDGE-4", "LIFE-PAUSE-7")
 def test_the_lead_pauses_only_at_its_contracts_edge_and_reports_in_the_users_terms() -> None:
     says(
         (LIFECYCLE, LEAD),
-        "Pause toward the Assistant only for budget, a tooling or environment failure you could not work around, a "
-        "boundary conflict or a spec defect",
-        "Pause toward the Assistant only for a contract change (scope, boundaries or Budget)",
+        "In either mode, enter Needs input only for one of five direct-human cases: a clear need to change intent "
+        "(`intent-change`), a boundary needing expansion (`boundary-expansion`), inability to converge on a solution "
+        "after trials (`cannot-converge`), Budget beyond any existing delegation (`budget-beyond-delegation`) or a "
+        "`human:` sign-off (`human-signoff`).",
+        "Repeated failures with another defensible approach inside the contract are no case: keep diagnosing under "
+        "the persistence rules.",
         "states the decision in the user's terms (what they would notice, not the mechanism), the real options, each "
         "with your view and a reason, and your recommendation, with no internal jargon.",
         "If one option is indefensible there is no decision: it is a defect to fix within the contract.",
-        "record it with `report --body FILE`, follow the `INPUT #N` rename and end your turn.",
-        "never block this chat on a question",
+        "pause, notify your originating Assistant (the issue, question summary and your chat link) and record it, "
+        "then open the blocking native question form in this chat.",
+        "If the message could not be sent, say so and stop there: never open the form or claim the Assistant was "
+        "notified.",
+        "When `report` or `status` offers `final_action.open_form` (Needs input observed; a pause requested in "
+        "Merging waits for the queue to release and apply it), rename to `INPUT #N <title>`, then open the blocking "
+        "native question form in your own chat",
+    )
+
+
+@pytest.mark.spec("LEAD-EDGE-7", "LEAD-EDGE-8", "LEAD-EDGE-9", "LEAD-EDGE-10")
+def test_the_lead_clarifies_while_running_and_asks_the_human_about_the_contract_impact() -> None:
+    says(
+        (LEAD, LIFECYCLE),
+        "Ask your Assistant for cited clarifications by agent-to-agent message while Running, with no pause or form",
+        "Its cited answer never amends the contract; work inside the contract with it.",
+        "record the human's quoted answer with this chat as source before any amendment or resume",
+        "The form states the problem with your contract and asks whether a contract update, a workaround inside the "
+        "contract or a clarification applies",
+        "offering only real options consistent with named-human sign-off and safety.",
+        "send a contract-changing one to the Assistant for amendment.",
+        "send the recorded answer's link to the Assistant for amendment and stay in Needs input.",
     )
 
 
