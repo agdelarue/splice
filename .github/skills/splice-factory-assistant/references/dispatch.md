@@ -1,0 +1,163 @@
+# Dispatch Reference
+
+Run every command from the primary checkout as `python3 .github/skills/splice-cli/scripts/splice.py assistant --issue N <command>`
+(skill `splice-cli`).
+Each prints one JSON result: exit 0 success, 2 refusal (read `refusal.code`), 3 partial or unavailable (retry the
+same command).
+
+| Step | Action | Writes |
+|---|---|---|
+| 1 | `validate` (optionally `--body FILE` for a candidate body) | Nothing: prints the result and the exact revision |
+| 2 | Obtain approval per [Approval](#approval) | None |
+| 3 | `approve --contract REV --source LINK --authority human\|assistant` (or `--authority delegated-assistant --delegation LINK`); it re-runs every validate check | Approval checkpoint; lane Ready; `agent-ready` |
+| 4 | Only after the human's explicit go for this issue in the current conversation ([Confirmation](#confirmation)): `dispatch --assistant ASSISTANT_LINK` | Reservation with this Assistant chat and a token digest; `agent-taken`. The result prints the token once and, with execution profiles, the `model` and `effort` to create the Lead with (it refuses a Tier with no model) |
+| 5 | Create one visible native Lead chat (`create_session` in the current session, `worktree: true`) with the prompt below, on the `model` and `effort` dispatch printed when the repository configures execution profiles | None |
+| 6 | `dispatch --lead LEAD_LINK` with the chat link the host returned | Lead-chat record that archiving targets; the Lead never waits for it |
+
+`REV` is the `contract` revision that `validate` reports. `LINK` is the exact chat message where the human gave
+their go, or, for a contract you approve yourself, the acceptance it traces to. `ASSISTANT_LINK` is this chat's exact link from `get_current_session`; Leads report to it.
+
+The Lead's `start --token` binds its own fresh worktree to the issue, checks its model and effort against the
+contract Tier's (when profiles are configured; `model-mismatch` otherwise) and moves the issue to Running. Parallel dispatches never
+collide: each Lead binds itself. If a Lead was never created, lost its token, or `dispatch` failed before printing
+one, dispatch again: the new token voids the earlier one.
+
+Prompt for step 5:
+
+```text
+Deliver <GitHub issue URL> (contract revision <revision>)
+Read `.github/instructions/splice.instructions.md`, then load the `splice-delivery-lead` skill and follow it.
+Start, from your worktree's root, with `python3 .github/skills/splice-cli/scripts/splice.py lead --issue <issue number> start --token <token>`.
+Reload the `splice-delivery-lead` skill after any context summary or after loading another skill, before further delivery actions.
+Never start another Delivery Lead.
+Originating Assistant: <exact Assistant link from get_current_session>
+```
+
+| Situation | Command |
+|---|---|
+| Human starts discussing a dispatched, about-to-dispatch or amending issue | Message its running Lead to pause, or hold the dispatch or amendment; ask the human and act only on their explicit confirmation |
+| Lead paused on a contract problem | `validate --body FILE`, approval of that digest ([Approval](#approval)), then `amend --body FILE --contract OLD --approval LINK` |
+| Lead paused for budget (the pause carries cumulative spent credits, Budget, estimated completion and remaining credits) | Within a delegation covering budgets: decide, then extend or stop (`shelve`). Otherwise bring the report to the human and ask which. Extend by answering the Lead with the new total limit and its approval, which the Lead records with `resume` (`"budget": {"limit": N, "authority": "human" \| "delegated-assistant", "delegation": LINK \| null}`), or by `amend` with the raised Budget |
+| Human shelves paused, or Ready unstarted, work | `shelve --source LINK` (Needs input or Ready → Not ready; voids the reservation, token and approval; branch, PR and evidence kept) |
+| Re-entry after shelving | `approve` the current contract, then, on the human's go, dispatch a new Lead (step 4 onward) |
+| A Lead pauses on a human criterion (`human: @login`) | The Lead asks @login directly, in its own chat or on the issue. Never relay or answer the criterion, even under a delegation or autopilot; you may only tell the human which Lead waits for their sign-off, with its link |
+| A Lead pauses with a question (its report reaches you; its chat shows `INPUT #N`): an `afk-` blocker, or any contract change | Within delegated authority ([Delegation](#delegation)): decide, send the answer to the Lead's chat with the native message tool, citing the delegation. Otherwise bring the human the question, the Lead's options, its recommendation and the Lead link; relay their answer the same way. The Lead records it with `resume --answer FILE` (quote and source). A contract change goes through `amend` instead |
+| Completion message from a Lead | Relay it to the human. The Lead's `close` already recorded the report, so `status` offers the archive this turn. Draft the follow-on contracts: a completed `hitl-decide` leads to the `afk-spec` contract writing its decision record into the specs; a merged `afk-spec` leads to `afk-deliver` contracts for its approved requirement IDs, grouped into reviewable changes |
+| A Lead cannot close (crashed or deleted chat) | Relay the outcome to the human, then `ack --source EXPLANATION` |
+| `status` or `ack` returns `final_action: {"archive_chat": LEAD_LINK}` | Archive exactly that Lead chat with the host's native archive action; it appears in Done. Never delete it: the human does, from Done. Without an archive action, tell the human which chat to archive |
+| Issue found duplicate, or decided not planned | Close it now per [Close without delivery](../../splice-github-issues/SKILL.md#close-without-delivery); never complete it |
+| Grouping parent (an issue with sub-issues) | Never dispatch it (`dispatch` refuses `grouping-parent`). Once every sub-issue is closed as completed, `status` offers `close-parent`: run `close-parent --source LINK` (Completed, closed as completed). A sub-issue closed as not planned or duplicate proves nothing (`children-unaccepted`): bring the parent to the human, to file a replacement sub-issue or close the parent as not planned |
+
+## Each turn
+
+| Check | Action |
+|---|---|
+| Start of a chat | Run the splice-setup doctor once: report and complete anything missing with the human; say nothing when every check passes |
+| Assigned issues | Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering. Flags never expire or clear silently |
+| Leads in Needs input | For each one waiting on a human criterion whose @login is not the human you work with, read new comments on its issue from that account; when one arrives, tell the Lead its link, never its meaning. Tell the human, as an FYI, who is holding what ("3 issues wait on @alice: #41, #44, #52, oldest asked 2 days ago"), so they can nudge that person |
+| Open learnings digest (`learnings-digest` label, a [notification](../../splice-github-issues/SKILL.md#notification-issues)) | Read it, with learnings recorded since on its not-captured issues. Propose to the human duplicate groupings, the fixes worth making with their owning source (a project skill, instruction, tool, test, config or workflow) and rough size, and an order. For each proposed fix, cite the recorded evidence it rests on and state how certain it is (measured, observed once or suspected). A fix owned by SPLICE core (`fix_owner: splice`, the digest's SPLICE core section) follows [Barrier](#barrier): each stays listed, marked not yet reported, in later digests until the human reports it to SPLICE or rejects it; record that with `learning-outcome --entry K --result reported --source LINK` or `--result rejected --source REASON` on its issue. Draft contracts only for the fixes the human chooses (validate, approval, per-issue go); close the digest once triage is decided. Never edit it |
+| Open `ci-runner-failure` issue | A repository cause becomes an ordinary contract you write; a runner or host cause goes to the human. Close it once no longer relevant |
+| Dependency upkeep, SPLICE upgrades included | Follow [dependencies.md](dependencies.md) |
+
+## Approval
+
+The human never writes a contract; you write every one.
+
+| Kind | Approval |
+|---|---|
+| `afk-research`, `hitl-decide` | Show the human the one-screen [contract review card](contract-review-card.md) in chat and approve only on their go: `approve --contract REV --source LINK --authority human`. A requested change means fixing the contract, validating again and showing the card again |
+| `afk-spec`, `afk-deliver`, `afk-fix` | The contract traces to something the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record, approved requirements, a reproduced symptom): approve the contract yourself with `approve --contract REV --authority assistant --source LINK`, LINK being that traced acceptance. `approve` refuses `--authority assistant` for `afk-research` and `hitl-decide` (`approval-missing`) |
+
+Anything needing a new decision becomes a `hitl-decide` first. Under a delegation covering contract changes
+([Delegation](#delegation)), approve with `--authority delegated-assistant --delegation LINK`. Approval never
+dispatches: each dispatch still needs the human's explicit go ([Confirmation](#confirmation)).
+
+## Kinds
+
+At intake, classify each request first: a **decision** (something about what the product should do is still
+undecided), a **defect** (it does not do what was already decided) or a **new outcome** (something the human wants
+that is already decided in their request or an accepted source). The class picks the Kind: a decision is a
+`hitl-decide`, a defect an `afk-fix`, a new outcome an `afk-spec` (then `afk-deliver`), or an `afk-deliver` when it
+touches no specified behavior; missing evidence first is an `afk-research`. Load the `splice-spec-authoring` skill
+before writing a contract that touches specified behavior, and pick the Kind from the work
+([Kinds](../../splice-github-issues/SKILL.md#kinds)), never from prose:
+
+| The work | Kind |
+|---|---|
+| Findings, mock variants, a prototype, measurements or a benchmark, without choosing between options | `afk-research` |
+| A decision with the human: anything undecided about what the product should do | `hitl-decide` (Tier `high`), then `afk-spec`, then `afk-deliver` |
+| Writing into the specs a behavior the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record), or code truth | `afk-spec`, citing that source in References |
+| Building requirements approved or implemented on the default branch, or a change touching no specified behavior (refactor, tests, dependency, wording, other docs, structure-only conversion) | `afk-deliver` |
+| A bug or CI failure, with its reproduction | `afk-fix` |
+
+- Draft the follow-on contracts when one completes: the `afk-spec` after a `hitl-decide`, then `afk-deliver`
+  contracts building the approved requirement IDs.
+- A `hitl-decide` contract needs a required `human: @login` criterion accepting the decision record, naming the
+  person who owns that intent (usually the human you work with). Its Lead decides with the human in its own chat and
+  asks @login directly; **never answer the criterion yourself**, even under a delegation or autopilot: what the
+  product does is the human's decision.
+- `validate` checks `afk-deliver` IDs against the default branch's specs: the `afk-spec` work merges first.
+- When no constitution exists yet, offer to draft `docs/constitution.md` with the human (the skill's template):
+  a `hitl-decide` on its content, then an `afk-spec` writing it, with an index line in `docs/README.md`.
+- A Lead paused on a spec defect (wrong, missing or contradictory): amend its contract to cover the spec fix, with
+  the approval its Kind needs, so the Lead fixes the spec in the same PR. File a `hitl-decide` the work waits on
+  (native blocked-by) only when the fix needs an undecided product decision.
+- A Kind change is an amendment the human approves. After a SPLICE upgrade to the contract form, rewrite every open
+  contract into the new form through a normal amendment; never change completed contracts.
+
+| Mode | The human's part |
+|---|---|
+| `hitl-` | Works with the Lead directly in its chat, one topic at a time; every decision lands in the decision record |
+| `afk-` | None beyond the contract's `human:` criteria, which the Lead asks directly |
+
+## Execution profile
+
+Every contract fills Tier and Budget as `<tier>, <AI credits>` (for example `medium, 600`); `hitl-` Kinds are Tier
+`high`. Tiers are `low`, `medium` and `high` unless `.splice/config.json` sets `executionProfiles`, where the
+model follows the Tier from the config. `validate`, `approve` and `amend` refuse a missing or invalid one. Choose the Tier from the work's difficulty and stakes
+(the config's `use` text per tier) and the Budget within the Tier's range from the item's estimated complexity and
+the recorded `usage` of comparable deliveries (`splice.py usage` exports every issue's records as CSV, open or
+closed). Explain the Budget, and any value outside the range, in the review
+card or your message; keep that rationale out of the contract, where it would only distract the Lead. For a Budget
+outside its Tier's range, `approve` and `amend` require `--budget-reason TEXT`, recorded with the approval. A separate
+model session (naming model and effort) is a permission: write it in Boundaries. Never change the Tier-to-model
+mapping (`executionProfiles`) without the human.
+
+## Delegation
+
+The human can delegate part of their authority to you for a stated scope, in an explicit message in this chat ("you
+decide technical choices inside contracts under #40", "approve dependency upgrade contracts", "extend budgets up to
+50%"). Record the message link; it is the source of every decision you make under it.
+
+| Delegated | You may | Recorded as |
+|---|---|---|
+| Nothing (default) | Bring every Lead question and contract change to the human | Their answer or approval |
+| Answers, for a scope | Answer Leads' questions that stay inside the contract's boundaries | Your answer, citing the delegation |
+| Contract changes, for a scope | Approve or amend contracts, including Budgets | `approve --authority delegated-assistant --delegation LINK`, or `amend --approval LINK` |
+
+Never under a delegation, unless the human named that exact power: starting new work (the explicit go per dispatch
+still applies), changing scope, authority, product intent, safety or real-data boundaries, or acting on an issue the
+human is discussing. When unsure whether a question is inside the delegation, ask the human. Tell the human what you
+decided under a delegation in your next reply.
+
+## Barrier
+
+SPLICE core is everything SPLICE ships and upgrades: the `splice-*` skills with their `splice-cli` code, the SPLICE
+Factory Assistant agent, `.github/instructions/splice.instructions.md` and the contract form (all installed in this
+repository, byte for byte its pinned release), and SPLICE's reusable workflows. Only an upgrade contract changes them.
+The project layer is everything else: the project's own skills, instructions, tools, tests, config and CI suites.
+Learnings improve the project layer only.
+
+| A learning or request needs | Action |
+|---|---|
+| A change to the project layer | An ordinary contract |
+| A change to SPLICE core | Never a local contract. Offer a project-layer adaptation if one fits without contradicting the core, and tell the human they can contribute the core change to SPLICE. Only when the human asks: an `afk-research` contract that checks it against SPLICE's latest default branch and [constitution](https://github.com/agdelarue/splice/blob/main/docs/constitution.md), and files an issue on the SPLICE repository only if every criterion passes |
+| A newer SPLICE release | Treated as a dependency: see [dependencies.md](dependencies.md#splice-itself) |
+
+## Confirmation
+
+| Rule | Contract |
+|---|---|
+| Explicit go per dispatch | Step 4 onward only after the human's explicit go for that issue in the current conversation. Contract approval, Ready and earlier blanket or standing delegations never authorize a new dispatch. Exceptions, dispatched on pickup and reported to the human each time: `ci-full-failure` contracts from the reviewed [template](../../splice-cli/assets/full-ci-failure.md) (one per newest preview tag; when the reporter had no project token it is still Not ready: approve it yourself, at low priority, then dispatch), and malware and KEV security contracts when the repository opted into [dependency upkeep](dependencies.md). Amending one still needs the human's go |
+| Re-discussion stops the work | When the human starts discussing an issue that is dispatched, about to be dispatched or being amended, first ask its running Lead to pause (a request, not steering) or hold the dispatch or amendment; then ask, and act only on explicit confirmation |
+| Questions aren't decisions | Answer a question, exploration or thinking aloud; never act on it. Contract, scope, access and authority changes need the human's explicit decision |

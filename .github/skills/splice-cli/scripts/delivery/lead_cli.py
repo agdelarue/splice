@@ -1,0 +1,135 @@
+"""Delivery Lead CLI: `splice.py lead --issue N <command>`; prints one JSON result (exit 0 success, 2 refusal,
+3 partial).
+
+Every mutating command first runs one local queue step with your `gh`; `watch` runs steps until the PR merges or is
+released; `status` is read-only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from delivery import lifecycle, queue_step
+from delivery import usage as session_usage
+from delivery.github import UnavailableError
+
+REVISION_HELP = "Exact revision identifier sha256:<digest>, not a file path"
+
+
+def parser() -> argparse.ArgumentParser:
+    root = argparse.ArgumentParser(prog="splice.py lead", description=__doc__)
+    root.add_argument("--issue", type=int, required=True, help="Literal positive assigned issue number")
+    root.add_argument(
+        "--session-log",
+        type=Path,
+        help="File path to this Lead's native events.jsonl; defaults to the running session's log",
+    )
+    commands = root.add_subparsers(dest="command", required=True)
+    commands.add_parser(
+        "status", help="Read-only state, local-proof commands, results template, budget and PR head branch"
+    )
+    start = commands.add_parser(
+        "start", help="Ready to Running: bind this fresh worktree, check the model and acknowledge the revision"
+    )
+    start.add_argument("--token", required=True, help="Literal dispatch token from your prompt")
+    proof = commands.add_parser("proof", help="Record the criterion and local-proof command results for the own diff")
+    proof.add_argument(
+        "--results",
+        type=Path,
+        required=True,
+        help=(
+            "File path to JSON results; copy status's proof_template. Each subject must equal the Gates "
+            "Subject/inputs text verbatim; evidence is a list of readable strings. "
+            "Record each local-proof command you ran with passed, failed and duration_seconds."
+        ),
+    )
+    commands.add_parser("queue", help="Running to Merging: submit the proven, pushed head")
+    pause = commands.add_parser("pause", help="Running to Needs input, or a durable pause request in Merging")
+    pause.add_argument("--reason", required=True, help="Literal explanation of why delivery must pause")
+    pause.add_argument("--next-actor", required=True, help="Literal next actor, e.g. the originating Assistant link")
+    pause.add_argument("--budget", action="store_true", help="Flag, no value: spend reached the contract Budget")
+    pause.add_argument(
+        "--review", help="Literal criterion id of the human: @login criterion this pause waits for, e.g. AC-3"
+    )
+    pause.add_argument("--completion", type=float, help="Literal estimated percent complete, with --budget")
+    pause.add_argument(
+        "--remaining-credits", type=float, help="Literal estimated AI credits still needed, with --budget"
+    )
+    resume = commands.add_parser("resume", help="Needs input to Running with the exact current revision")
+    resume.add_argument("--contract", required=True, help=REVISION_HELP)
+    resume.add_argument(
+        "--answer", type=Path, help='File path to JSON: {"quote": "<the answer>", "source": "<who answered, where>"}'
+    )
+    report = commands.add_parser("report", help="Record the pause report sent to the dispatch Assistant")
+    report.add_argument("--body", type=Path, required=True, help="File path to UTF-8 text with the report content")
+    close = commands.add_parser("close", help="Completed: record learnings, usage and the completion report")
+    close.add_argument(
+        "--learnings",
+        type=Path,
+        required=True,
+        help='File path to JSON: {"entries":[{category,what,evidence,cost,fix,fix_owner}]}; empty means no learnings',
+    )
+    close.add_argument(
+        "--report", type=Path, required=True, help='File path to JSON: {"summary": "<completion report>"}'
+    )
+    complete = commands.add_parser("complete", help="hitl-decide (no PR): Running to Completed")
+    complete.add_argument("--contract", required=True, help=REVISION_HELP)
+    complete.add_argument(
+        "--decision-record",
+        help="Literal URL of the decision record comment the human accepted; required for a hitl-decide contract",
+    )
+    commands.add_parser("watch", help="In Merging: run queue steps until the PR is merged or released")
+    return root
+
+
+def read_json(path: Path, code: str) -> object:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError) as error:
+        raise lifecycle.RefusalError(code, f"{path} is not readable JSON: {error}") from error
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    try:
+        ctx = lifecycle.cli_context(str(Path.cwd()), args.issue, "lead")
+    except (lifecycle.RefusalError, UnavailableError) as error:
+        return lifecycle.emit(lifecycle.cli_failure(args.command, args.issue, error))
+    if args.session_log is not None:
+        log = args.session_log
+        ctx.usage = lambda: session_usage.read_session(log)
+
+    def run() -> dict[str, object]:
+        if args.command == "status":
+            return lifecycle.status(ctx)
+        if args.command == "start":
+            return lifecycle.start(ctx, args.token)
+        if args.command == "proof":
+            return lifecycle.proof(ctx, read_json(args.results, "invalid-plan"))
+        if args.command == "queue":
+            return lifecycle.queue(ctx)
+        if args.command == "pause":
+            estimate = {"completion_pct": args.completion, "remaining_credits": args.remaining_credits}
+            return lifecycle.pause(ctx, args.reason, args.next_actor, estimate if args.budget else None, args.review)
+        if args.command == "resume":
+            answer = None
+            if args.answer is not None:
+                answer = lifecycle.answer_body(read_json(args.answer, "answer-missing"))
+            return lifecycle.resume(ctx, args.contract, answer)
+        if args.command == "report":
+            try:
+                text = args.body.read_text(encoding="utf-8")
+            except (OSError, UnicodeError) as error:
+                raise lifecycle.RefusalError("invalid-report", f"{args.body} is unreadable: {error}") from error
+            return lifecycle.report(ctx, text)
+        if args.command == "close":
+            return lifecycle.close(
+                ctx, read_json(args.learnings, "invalid-learnings"), read_json(args.report, "invalid-report")
+            )
+        if args.command == "watch":
+            return queue_step.watch(ctx)
+        return lifecycle.complete(ctx, args.contract, args.decision_record)
+
+    return lifecycle.emit(queue_step.run_command(ctx, args.command, run))

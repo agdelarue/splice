@@ -650,11 +650,13 @@ def apply_files(target: Path, actions: list[dict[str, Any]]) -> None:
             path.chmod(action.get("mode", 0o644))
         else:
             path.write_text(action["content"], encoding="utf-8")
-    for folder in (target / ".github/skills", target / LEGACY_KIT.parent / "copilot"):
+    for folder in (target / ".github/skills", target / LEGACY_SETTINGS.parent):
         if folder.is_dir():
             for empty in sorted((d for d in folder.rglob("*") if d.is_dir()), reverse=True):
                 if not any(empty.iterdir()):
                     empty.rmdir()
+    if (target / LEGACY_SETTINGS.parent).is_dir() and not any((target / LEGACY_SETTINGS.parent).iterdir()):
+        (target / LEGACY_SETTINGS.parent).rmdir()
 
 
 def report(actions: list[dict[str, Any]], apply: bool, summary: dict[str, Any]) -> None:

@@ -1,0 +1,54 @@
+---
+name: splice-cli
+description: "SPLICE's one command line, splice.py, and all SPLICE code: the lifecycle engine, CI scope and gate, the spec check, the worktree sweep, the learnings digest, setup, doctor and GitHub setup. Use to run any SPLICE command; the role skills say which commands their role runs."
+---
+
+# SPLICE command line
+
+All SPLICE code lives in this skill, installed in the repository with the rest of SPLICE. Run it from the checkout's
+root (the primary checkout, or a Lead's worktree) as:
+
+```sh
+python3 .github/skills/splice-cli/scripts/splice.py <command> [arguments]
+```
+
+SPLICE's reusable workflows run the same file from the SPLICE repository at the tag the repository pins, never the
+repository's copy, and `splice.py doctor` writes this clone's `.git/hooks/post-checkout`, which runs the primary
+checkout's copy. Requires Linux, macOS or WSL2, Python 3.11+, `git` and an authenticated `gh`.
+
+| Command | Use |
+|---|---|
+| `lead --issue N <command>` | Delivery Lead, in its own worktree: `status`, `start`, `proof`, `queue`, `pause`, `report`, `resume`, `complete`, `watch`, `close`. |
+| `assistant --issue N <command>` | SPLICE Factory Assistant, in the primary checkout: `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`. |
+| `status --issue N --role lead\|assistant` | Read-only state, consistency and the commands that role may run now. |
+| `ci <action>` | Run by SPLICE's reusable workflows: `scope`, `aggregate`, `full-candidate`, `preview-tag`, `bless-candidate`, `bless`, `full-failure`, `failure-ready`, `kit-check`. |
+| `clean [--apply] [--issue N]` | Preview (default) or remove done deliveries' worktrees and branches, first running the project's optional cleanup command (`cleanup.command`) for each done issue; a failing command keeps that target. |
+| `usage [--since DATE] [--output FILE]` | Every recorded delivery usage record (tier, budget, model, credits, minutes, rework) of closed issues as CSV. Read-only. |
+| `learnings [--dry-run]` | Adds the closure learnings of issues closed as completed and not yet labelled `learnings-collected` to the one open `learnings-digest` issue, then labels them collected. |
+| `plan [--base REV] [--issue N]` / `plan --propose` | The test plan for your diff: the local commands to run before `proof` (each recorded for the exact head and base), the PR suites and jobs CI will run, the full suites. `--propose` drafts a test plan from an existing repository's workflows for the human to review. Read-only. |
+| `specs [--base REV] [--contract FILE]` | The spec check: schema, requirements and scenarios, links, index coverage and requirement/test conformance against the base (default `origin/<defaultBranch>`); with `--contract`, the change against that issue body's Kind. One JSON report; exit 1 on errors. |
+| `doctor [--target DIR]` | One JSON line per readiness check, exit 1 when any fails. Writes only this clone's post-checkout hook. |
+| `setup [--target DIR] [--apply]` | Seeds the project-owned files (thin workflows, spec and research indexes, PR template, dependency upkeep) from the pinned release's templates; existing files are kept, with notes. The Finalize SPLICE setup contract's Lead runs it. Previews unless `--apply`. |
+| `upgrade <version> [--target DIR] [--apply]` | Moves this checkout to another SPLICE release (an upgrade Lead's worktree): fetches it, verifies its tag and commit and runs its `install`, which writes its SPLICE files (deleting stale ones), the workflow tags, the pin and its commit, and migrates an earlier layout. The one command that runs another release. Previews unless `--apply`. |
+| `install --commit SHA [--target DIR] [--apply] ...` | Run only by `/splice-init` and `upgrade`, as the fetched release itself. |
+| `github-setup labels\|project\|ruleset\|alerts [--apply]` | Agent labels, the delivery Project and its lanes, the default-branch ruleset requiring `gate / CI gate`, Dependabot alerts. |
+
+Lifecycle commands print one JSON result: exit 0 success, 2 refusal, 3 partial or unavailable.
+
+## One SPLICE per repository
+
+The repository pins one SPLICE release in `.splice/config.json` (`spliceVersion`, and `spliceCommit`, its exact
+commit), the same version as the `@vX.Y.Z` tag its workflows call SPLICE's reusable workflows at, and holds that
+release's files byte for byte (`doctor` and CI check them). The pin on the default branch is the one version the
+repository runs:
+
+- A checkout whose SPLICE equals that pin runs.
+- A checkout whose SPLICE is older refuses (`version-skew` for the lifecycle commands): pull the default branch and
+  start a new chat, so the instructions and the code are the pinned release's. Never work around a skew.
+- A checkout whose SPLICE is newer (only an upgrade Lead's worktree, after `upgrade`) runs the default branch's copy,
+  extracted locally with git, so shared state is always acted on by one engine.
+- In CI, SPLICE runs at the workflow tag, which must equal the pin; the scope job also checks the SPLICE files and
+  `spliceCommit` are that release's.
+
+The engine sits in `scripts/delivery/`, the release manifest in `version.json` and the full CI failure contract in
+`assets/full-ci-failure.md`.
