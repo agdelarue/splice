@@ -137,7 +137,7 @@ When the Lead runs `splice.py plan` or `proof`,
 Then the plan is unavailable, naming the suite and the command's last output line.
 
 ## Seeing the plan
-Status: implemented
+Status: approved
 
 ### PLAN-SHOW-1: The plan for a diff
 
@@ -158,9 +158,6 @@ WHEN `splice.py plan --explain [PATH ...]` runs, the system SHALL print, for eac
 Given a draft test plan with three area rules,
 When `splice.py plan --explain` runs without paths,
 Then the output has a sample for each rule, a docs file and an unmapped path, and a `full_run` entry listing every full suite.
-
-## Drafting from existing workflows
-Status: approved
 
 ### PLAN-SHOW-3: Test suites, not control jobs
 
