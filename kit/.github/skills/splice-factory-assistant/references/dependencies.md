@@ -56,7 +56,7 @@ Dashboard lists newer SPLICE releases like any other update. When it does, or wh
 back SPLICE, show the release notes between the pinned and the target release, including every breaking change to
 the project layer. On the human's go, file one whole-release contract (no partial adoption) from the
 [upgrade template](../../splice-setup/references/upgrade.md), labelled `splice-upgrade`. It dispatches only when no
-other issue is Running, Needs input or Merging (`upgrade-not-idle`), and no other issue dispatches while it is active
+other issue is reserved, Running, Needs input or Merging (`upgrade-not-idle`), and no other issue dispatches while it is active
 (`upgrade-active`): tell the human which issues it waits for. After it merges, tell everyone working here to pull the
 default branch and start a new chat (an older checkout is refused), and rewrite every open contract into the
 release's contract form through a normal amendment, when the release changes it.

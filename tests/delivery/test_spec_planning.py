@@ -38,6 +38,7 @@ def parent(world: World, *children: tuple[str, str | None]) -> tuple[int, list[i
 
 
 def says(*phrases: str) -> None:
+    assert ISSUES.startswith("kit/.github/") and DISPATCH.startswith("kit/.github/")  # SPLICE-owned, from the kit
     text = " ".join(" ".join((ROOT / path).read_text(encoding="utf-8").split()) for path in (ISSUES, DISPATCH))
     assert [phrase for phrase in phrases if " ".join(phrase.split()) not in text] == []
 

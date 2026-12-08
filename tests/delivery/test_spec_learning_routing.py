@@ -110,6 +110,7 @@ DISPATCH = "kit/.github/skills/splice-factory-assistant/references/dispatch.md"
 
 
 def says(path: str, *rules: str) -> None:
+    assert path.startswith("kit/.github/")  # SPLICE's instructions are SPLICE-owned files, installed from the kit
     text = " ".join((ROOT / path).read_text().split())
     assert [rule for rule in rules if rule not in text] == []
 

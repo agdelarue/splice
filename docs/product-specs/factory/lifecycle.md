@@ -108,7 +108,7 @@ starting until it completes ([Installation and doctor](installation.md)).
 
 ### LIFE-UPGRADE-1: An upgrade dispatches only when idle
 
-IF an issue carrying the upgrade label is dispatched while another issue is Running, Needs input or Merging, THEN `dispatch` SHALL refuse with `upgrade-not-idle`, naming those issues, without recording a reservation.
+IF an issue carrying the upgrade label is dispatched while another issue is reserved (Ready with a dispatch reservation), Running, Needs input or Merging, THEN `dispatch` SHALL refuse with `upgrade-not-idle`, naming those issues, without recording a reservation.
 
 #### Scenario: delivery in progress
 
@@ -116,15 +116,32 @@ Given an approved SPLICE upgrade issue and another issue in Merging,
 When the Assistant runs `dispatch --assistant` on the upgrade,
 Then the command refuses with `upgrade-not-idle`, naming the issue in Merging.
 
+#### Scenario: a Lead about to start
+
+Given an approved SPLICE upgrade issue and another issue dispatched whose Lead has not started yet,
+When the Assistant runs `dispatch --assistant` on the upgrade,
+Then the command refuses with `upgrade-not-idle`, naming the reserved issue.
+
 ### LIFE-UPGRADE-2: Nothing else dispatches during an upgrade
 
-IF another issue is dispatched while an issue carrying the upgrade label is Running, Needs input or Merging, THEN `dispatch` SHALL refuse with `upgrade-active`, naming the upgrade issue.
+IF another issue is dispatched while an issue carrying the upgrade label is reserved, Running, Needs input or Merging, THEN `dispatch` SHALL refuse with `upgrade-active`, naming the upgrade issue.
 
 #### Scenario: upgrade running
 
 Given a SPLICE upgrade issue in Running,
 When the Assistant runs `dispatch --assistant` on another approved Ready issue,
 Then the command refuses with `upgrade-active` until the upgrade is Completed.
+
+### LIFE-UPGRADE-3: Start re-checks the window
+
+WHEN a Lead runs `start` on an issue, the system SHALL apply the same upgrade window as `dispatch`, refusing with
+`upgrade-not-idle` or `upgrade-active` before recording the start checkpoint.
+
+#### Scenario: work began after the upgrade was dispatched
+
+Given a dispatched SPLICE upgrade issue and another issue that reached Running before the upgrade's Lead started,
+When the upgrade's Lead runs `start`,
+Then the command refuses with `upgrade-not-idle`, naming that issue, and records nothing.
 
 ## Start
 Status: implemented

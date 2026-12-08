@@ -13,7 +13,9 @@ LIFECYCLE = "kit/.github/skills/splice-delivery-workflow/references/lifecycle.md
 
 
 def says(paths: tuple[str, ...], *phrases: str) -> None:
-    """Every phrase appears in the shipped instruction files, whatever their line wrapping."""
+    """Every phrase appears in the shipped instruction files, whatever their line wrapping. SPLICE's instructions are
+    SPLICE-owned files, installed in every repository from the kit (`kit/.github/`)."""
+    assert all(path.startswith("kit/.github/") for path in paths), paths
     text = " ".join(" ".join((ROOT / path).read_text(encoding="utf-8").split()) for path in paths)
     assert [phrase for phrase in phrases if " ".join(phrase.split()) not in text] == []
 

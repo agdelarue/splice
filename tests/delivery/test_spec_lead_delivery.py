@@ -37,6 +37,7 @@ def test_only_the_named_humans_own_comment_accepts_a_decision_record(world: Worl
     for evidence in ((record,), (record, own), (record, "agent-host-session://review/sub-agent")):
         refused = prove(*evidence)
         assert not refused["ok"] and f"@{OWNER_LOGIN}" in refused["refusal"]["reason"], evidence
+    assert "proof" not in [record["kind"] for record in world.gh.records(lead.issue)]  # no refused acceptance counts
     assert lead.run("complete", revision, record)["refusal"]["code"] == "proof-missing"
 
     accepted = world.gh.comment(lead.issue, "I accept this decision record.").url

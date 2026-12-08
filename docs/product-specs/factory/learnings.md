@@ -158,7 +158,7 @@ Status: implemented
 
 ### LEARN-TRIAGE-1: Proposed fixes cite evidence and uncertainty
 
-The plugin SHALL instruct the Factory Assistant, proposing a fix from the learnings digest, to cite the recorded evidence it rests on and state how certain it is (measured, observed once or suspected), so that the human decides on the evidence before any contract is drafted.
+The system SHALL instruct the Factory Assistant, proposing a fix from the learnings digest, to cite the recorded evidence it rests on and state how certain it is (measured, observed once or suspected), so that the human decides on the evidence before any contract is drafted.
 
 #### Scenario: shipped instructions
 
@@ -250,7 +250,7 @@ repository, on the human's explicit go.
 
 ### LEARN-CONTRIB-1: No in-place edit of SPLICE's files
 
-The plugin SHALL instruct the Delivery Lead and the Factory Assistant, in the always-on instructions, the closure
+The system SHALL instruct the Delivery Lead and the Factory Assistant, in the always-on instructions, the closure
 learnings rules and the Barrier, never to propose or make an in-place edit of SPLICE-owned files or of the logic of
 SPLICE's jobs, naming such a fix `fix_owner: splice` instead.
 
@@ -262,7 +262,7 @@ Then the instructions tell it to describe the change SPLICE needs under `fix_own
 
 ### LEARN-CONTRIB-2: A SPLICE issue is proposed only when it fits SPLICE
 
-The plugin SHALL instruct the Factory Assistant, for a learning whose fix belongs to SPLICE, to propose filing an issue
+The system SHALL instruct the Factory Assistant, for a learning whose fix belongs to SPLICE, to propose filing an issue
 on SPLICE's repository only when the improvement is sound, generic and consistent with SPLICE's constitution, after
 checking SPLICE's latest default branch, its open issues for a duplicate and its constitution itself, with an
 `afk-research` contract only when the human asks for deeper study, and a project-layer adaptation offered meanwhile
@@ -277,7 +277,7 @@ listed.
 
 ### LEARN-CONTRIB-3: The draft and the human's go
 
-The plugin SHALL instruct the Factory Assistant to draft the SPLICE issue with the problem, its evidence, the proposed
+The system SHALL instruct the Factory Assistant to draft the SPLICE issue with the problem, its evidence, the proposed
 change and the constitution principles it serves, free of project-specific names, data or private details, and to
 file it only on the human's explicit go.
 

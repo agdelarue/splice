@@ -43,13 +43,19 @@ Then the preview lists the SPLICE-owned files and the `.splice/config.json` that
 
 ### INSTALL-INIT-2: The setup pull request holds only the minimum
 
-WHEN the person approves the preview, the installer SHALL write only the release's SPLICE-owned files and a `.splice/config.json` pinning the release's version and commit on a new branch `splice/setup`, push it and open the setup pull request, merged through the repository's existing checks.
+WHEN the person approves the preview, the installer SHALL create or adopt the agent labels and the delivery Project through the release's `github-setup`, then write only the release's SPLICE-owned files and a `.splice/config.json` pinning the release's version and commit and recording the Project, on a new branch `splice/setup`, push it and open the setup pull request, merged through the repository's existing checks.
 
 #### Scenario: approved install
 
 Given an approved preview of SPLICE 2.3.0 at commit `c0ffee…`,
 When `/splice-init` applies,
-Then branch `splice/setup` holds exactly the SPLICE-owned files and `.splice/config.json` with `spliceVersion` 2.3.0 and `spliceCommit` `c0ffee…`, and a pull request named "Install SPLICE 2.3.0" is open.
+Then branch `splice/setup` holds exactly the SPLICE-owned files and `.splice/config.json` with `spliceVersion` 2.3.0, `spliceCommit` `c0ffee…` and the delivery Project, and a pull request named "Install SPLICE 2.3.0" is open.
+
+#### Scenario: the Finalize contract can run
+
+Given the setup pull request merged,
+When the Factory Assistant validates, approves and dispatches the Finalize SPLICE setup contract,
+Then each command reads the issue's lane from the recorded Project.
 
 ### INSTALL-INIT-3: An installed repository is left alone
 
@@ -80,6 +86,39 @@ The SPLICE plugin SHALL hold only its `plugin.json` and the `splice-init` skill,
 Given the SPLICE plugin installed from its marketplace,
 When a person lists its files,
 Then they are `plugin.json` and `skills/splice-init/` (its `SKILL.md` and `scripts/splice_init.py`), and the installer's version never matters to a repository after `/splice-init`.
+
+## Installer safeguards
+Status: implemented
+
+### INSTALL-INIT-6: Earlier releases are refused
+
+IF `/splice-init` is asked for a SPLICE version before 0.28.0, THEN the installer SHALL refuse, naming the version and that only 0.28.0 and later install this way, and change nothing.
+
+#### Scenario: an old version named
+
+Given a person running `/splice-init 0.27.0`,
+When the installer runs,
+Then it prints "SPLICE versions before 0.28.0 can't be installed with /splice-init, not 0.27.0" and the checkout is unchanged.
+
+### INSTALL-INIT-7: A failed install leaves the checkout as it was
+
+IF a step of `/splice-init --apply` fails, THEN the installer SHALL drop what it wrote, return the checkout to its original branch and delete the `splice/setup` branch it created.
+
+#### Scenario: no project scope
+
+Given `gh` without the `project` scope,
+When `/splice-init --apply` reaches the Project step and it fails,
+Then the checkout is back on its branch with a clean working tree and no `splice/setup` branch.
+
+### INSTALL-INIT-8: The default branch is read, never guessed
+
+WHEN `/splice-init` needs the repository's default branch, the installer SHALL read it from `origin/HEAD`, else the remote's `HEAD`, else GitHub, and otherwise refuse, asking for `--default-branch`.
+
+#### Scenario: a clone without origin/HEAD
+
+Given a clone with no `origin/HEAD` whose remote's default branch is `main`, checked out on `feature`,
+When `/splice-init` runs,
+Then the configuration's `defaultBranch` is `main`.
 
 ## What SPLICE writes
 Status: implemented
@@ -656,9 +695,11 @@ When an upgrade contract to 2.2.0 runs `splice.py upgrade 2.2.0 --apply`,
 Then the SPLICE-owned files, tags, pin and commit are 2.2.0's.
 
 ## Release compatibility
-Status: approved
+Status: implemented
 
-These are rules for SPLICE's own releases, applied when a release is prepared and blessed; no check proves them.
+These are rules for SPLICE's own releases, applied when a release is prepared and blessed. Each release keeps a
+fixture of the previous minor (its delivery records and its seeded workflow calls) that the tests read with the new
+code; a major release would add its migration and its tests.
 
 ### INSTALL-UPGRADE-4: Minor and patch releases stay compatible
 

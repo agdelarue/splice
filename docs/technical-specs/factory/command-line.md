@@ -248,8 +248,8 @@ A lifecycle refusal carries one of these codes:
 | `post-merge-evidence` | A criterion is provable only after merge |
 | `blocked-dependency` | An open blocker blocks the issue |
 | `grouping-parent` | `dispatch` or `start` on an issue with sub-issues |
-| `upgrade-not-idle` | `dispatch` of a SPLICE upgrade while another issue is Running, Needs input or Merging |
-| `upgrade-active` | `dispatch` of another issue while a SPLICE upgrade is Running, Needs input or Merging |
+| `upgrade-not-idle` | `dispatch` or `start` of a SPLICE upgrade while another issue is reserved, Running, Needs input or Merging |
+| `upgrade-active` | `dispatch` or `start` of another issue while a SPLICE upgrade is reserved, Running, Needs input or Merging |
 | `children-unaccepted` | `close-parent` on an issue with no sub-issue, or with one open or closed as not planned or duplicate |
 | `invalid-plan` | Proof results are malformed or name criteria or subjects outside the contract |
 | `fix-requirements-missing` | An `afk-fix` proof names no valid restored requirements or a broken `no-behavior-change` |

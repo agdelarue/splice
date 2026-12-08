@@ -300,6 +300,15 @@ def test_watch_advances_its_pr_until_merged(world: World) -> None:
     assert world.gh.pulls[lead.pr].state == "merged" and world.gh.issues[lead.issue].state == "closed"
 
 
+@pytest.mark.spec("REC-TRUST-2")
+def test_watch_under_an_untrusted_login_refuses_untrusted_author(world: World) -> None:
+    (lead,) = queued(world, 1)
+    world.gh.login = "drive-by"
+    refused = lead.cli("watch")
+    assert not refused["ok"] and refused["refusal"]["code"] == "untrusted-author"
+    assert "drive-by" in refused["refusal"]["reason"] and world.gh.issues[lead.issue].lane == "Merging"
+
+
 def test_watch_returns_when_its_pr_is_released(world: World) -> None:
     world.on_poll = lambda gh: gh.finish_active("failure")
     (lead,) = queued(world, 1)
@@ -362,7 +371,7 @@ def test_watch_stops_at_once_when_the_step_is_refused(world: World) -> None:
     (lead,) = queued(world, 1)
     world.gh.login = "someone-else"
     done = lead.cli("watch")
-    assert done["refusal"]["code"] == "wrong-context" and done["queue_steps"] == 1
+    assert done["refusal"]["code"] == "untrusted-author" and done["queue_steps"] == 1
 
 
 @pytest.mark.spec("QUEUE-WATCH-1", "QUEUE-FREEZE-2")
@@ -467,6 +476,24 @@ def test_a_dead_holders_lease_expires_and_a_live_one_makes_the_step_unavailable(
                 pass
         assert clock[0] - started >= queue_step.LEASE_WAIT_SECONDS
     assert ref.current is None
+
+
+@pytest.mark.spec("QUEUE-LEASE-3")
+def test_a_held_lease_is_renewed_while_the_step_runs_and_a_lost_one_is_not_retaken() -> None:
+    ref, clock = LeaseRef(), [1000.0]
+    with queue_step.github_lease(ref, "slow@host", now=lambda: clock[0], renew_every=0.01):  # type: ignore[arg-type]
+        first = ref.current
+        assert first is not None
+        clock[0] += queue_step.LEASE_SECONDS - 1  # the step outlives most of a lease
+        deadline = time.monotonic() + 5
+        while ref.current is first and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert ref.current is not None and ref.current.expires == clock[0] + queue_step.LEASE_SECONDS
+        assert ref.commits > 1 and ref.current.holder == "slow@host"
+        ref.current = Lease("f" * 40, "taker@other", clock[0] + 99)  # taken over meanwhile
+        time.sleep(0.05)
+        assert ref.current.holder == "taker@other"  # the heartbeat stopped renewing
+    assert ref.current is not None and ref.current.holder == "taker@other"  # release never frees another lease
 
 
 @pytest.mark.spec("QUEUE-STEP-1", "QUEUE-LEASE-2")

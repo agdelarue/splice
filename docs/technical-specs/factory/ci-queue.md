@@ -28,7 +28,8 @@ Status: implemented
 
 The lease is the ref `refs/splice/queue-lease`, pointing to a commit whose message is the JSON
 `{"holder": "<login>@<host>:<pid>:<id>", "expires": <epoch seconds>}`. A step takes the lease when the ref is absent or
-expired, and deletes it when done. A lease expires 900 seconds after it is taken, so a holder that died never blocks
+expired, renews it every 300 seconds while the step runs, and deletes it when done. A lease expires 900 seconds after it is
+taken or last renewed, so a holder that died never blocks
 the queue; a step that cannot take the lease within 120 seconds, polling every 5 seconds, is `state-unavailable` and
 the next command retries it. Both are design bounds, not measured step durations: the expiry only has to outlast a
 step, and the wait only bounds how long a command blocks before reporting. GitHub's REST ref update is not a
@@ -77,6 +78,17 @@ Then exactly one holds the lease and the other waits.
 Given a step whose lease expired and was taken over by another step,
 When the first step releases its lease,
 Then the release fails to move the ref and the other step still holds the lease.
+
+### QUEUE-LEASE-3: A held lease is renewed
+
+WHILE a queue step holds the lease, it SHALL renew it by the same compare and swap every third of the lease's life,
+moving its expiry a full lease ahead, and stop renewing once another step holds the ref.
+
+#### Scenario: slow step
+
+Given a queue step still running 14 minutes after taking a 15-minute lease,
+When another Lead runs `queue`,
+Then the lease has been renewed, so the second step waits instead of taking it over.
 
 ### QUEUE-STEP-2: Step context
 

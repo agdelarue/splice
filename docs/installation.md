@@ -55,10 +55,13 @@ In the repository's main folder, run `/splice-init` (or `/splice-init 0.28.0` fo
 the latest release). It:
 
 1. Fetches that release by its tag, checks that the tag points to the commit it cloned and that the release's
-   `version.json` holds that version, and runs **that release's** `splice.py install` as a preview. Nothing is
-   written.
-2. On your approval, writes only SPLICE's files and `.splice/config.json` (pin and commit) on the branch
-   `splice/setup`, pushes it and opens the setup pull request.
+   `version.json` holds that version, and runs **that release's** `splice.py install` as a preview, with the two
+   GitHub steps every issue read needs: the agent labels and the delivery Project (`--project-number N` adopts an
+   existing Project). Nothing is written. Releases before 0.28.0 are refused; the default branch is read from the
+   remote, never guessed.
+2. On your approval, creates or adopts the labels and the Project, then writes only SPLICE's files and
+   `.splice/config.json` (pin, commit and the Project) on the branch `splice/setup`, pushes it and opens the setup
+   pull request. If a step fails, nothing is written and your checkout returns to its branch.
 
 Review and merge the setup pull request through your repository's existing checks. If the repository already has
 `.splice/`, `/splice-init` says SPLICE is installed and changes nothing: use the Factory Assistant.
@@ -74,7 +77,7 @@ SPLICE setup** contract from its fixed template. On your go, a Lead delivers it:
 |---|---|
 | `splice.py setup` | The thin workflows, `renovate.json`, PR template, spec and research indexes, from the pinned release's templates; an existing file is kept, with notes on what it lacks |
 | Test plan and configuration | `ci.suites`, `ci.runsOn`, trusted authors, execution profiles (recommended: a model per tier, see [execution profile](work-contract.md#execution-profile)) |
-| Labels, Project, alerts | `github-setup labels`, `project`, `alerts`: the process labels, a Project with the six lanes and usage fields, Dependabot alerts on with automatic fix PRs off |
+| Alerts and usage fields | `github-setup alerts`: Dependabot alerts on with automatic fix PRs off; `github-setup project` again only to add missing usage fields (the labels and Project came with `/splice-init`, so this contract can be read, approved and dispatched) |
 | Ruleset | `github-setup ruleset`: the default branch requires exactly `gate / CI gate`. It refuses until the default branch holds the PR workflow calling SPLICE's gate, so the Lead merges the workflows first |
 
 Every step previews before it applies. `doctor` also writes this clone's cleanup hook (`.git/hooks/post-checkout`,

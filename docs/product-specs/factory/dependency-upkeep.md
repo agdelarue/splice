@@ -28,7 +28,7 @@ Then Dependabot alerts are enabled and automatic security fix pull requests are 
 
 ### DEP-DETECT-2: Alerts read each turn
 
-The plugin SHALL instruct the Factory Assistant to read the open Dependabot alerts with one read-only call each turn and file or amend security issues for alerts that no open security issue names.
+The system SHALL instruct the Factory Assistant to read the open Dependabot alerts with one read-only call each turn and file or amend security issues for alerts that no open security issue names.
 
 #### Scenario: new high alert
 
@@ -61,7 +61,7 @@ Then that release is not offered as an update yet.
 
 ### DEP-DASH-3: The dashboard is a notification
 
-The plugin SHALL instruct the Factory Assistant to treat the dashboard issue as a notification: no lane, contract or agent label, never approved or dispatched.
+The system SHALL instruct the Factory Assistant to treat the dashboard issue as a notification: no lane, contract or agent label, never approved or dispatched.
 
 #### Scenario: dashboard on the board
 
@@ -71,7 +71,7 @@ Then the instructions tell it to file upgrade contracts from it, giving the dash
 
 ### DEP-DASH-4: Stale dashboard reported
 
-The plugin SHALL instruct the Factory Assistant, when the dashboard was last updated more than 2 days before release planning, to tell the human before filing upgrade issues.
+The system SHALL instruct the Factory Assistant, when the dashboard was last updated more than 2 days before release planning, to tell the human before filing upgrade issues.
 
 #### Scenario: failed dashboard runs
 
@@ -94,7 +94,7 @@ Status: implemented
 
 ### DEP-CONTRACT-1: Every change is an ordinary contract
 
-The plugin SHALL instruct the Factory Assistant to file every dependency change as an `afk-deliver` contract whose required criterion states that no specified behavior changes, labelled `dependencies` and, for security work, also `security`, never editing dependencies itself.
+The system SHALL instruct the Factory Assistant to file every dependency change as an `afk-deliver` contract whose required criterion states that no specified behavior changes, labelled `dependencies` and, for security work, also `security`, never editing dependencies itself.
 
 #### Scenario: upgrade filed
 
@@ -104,7 +104,7 @@ Then the instructions make the issue an `afk-deliver` contract labelled `depende
 
 ### DEP-CONTRACT-2: Security units
 
-The plugin SHALL instruct the Factory Assistant, triaging open alerts, to file malware and KEV alerts as one issue per triage, other fixable critical, high and medium alerts as one issue per triage, a fix needing a major update or a replacement as its own issue, and add low alerts to their ecosystem's next upgrade issue.
+The system SHALL instruct the Factory Assistant, triaging open alerts, to file malware and KEV alerts as one issue per triage, other fixable critical, high and medium alerts as one issue per triage, a fix needing a major update or a replacement as its own issue, and add low alerts to their ecosystem's next upgrade issue.
 
 #### Scenario: mixed alerts
 
@@ -114,7 +114,7 @@ Then the instructions tell it to file one KEV issue and one issue for both high 
 
 ### DEP-CONTRACT-3: Upgrade units
 
-The plugin SHALL instruct the Factory Assistant, planning upgrades, to file one upgrade issue per ecosystem with pending updates, carrying every pending patch, minor, digest and major update of that ecosystem and its held items.
+The system SHALL instruct the Factory Assistant, planning upgrades, to file one upgrade issue per ecosystem with pending updates, carrying every pending patch, minor, digest and major update of that ecosystem and its held items.
 
 #### Scenario: two ecosystems
 
@@ -124,7 +124,7 @@ Then the instructions tell it to file two upgrade issues, one per ecosystem.
 
 ### DEP-CONTRACT-4: Security proof before merge
 
-The plugin SHALL instruct the Factory Assistant to require, as a security contract's proof before merge, that the advisory no longer applies to the pull request head's lock files, or a recorded waiver the human approved.
+The system SHALL instruct the Factory Assistant to require, as a security contract's proof before merge, that the advisory no longer applies to the pull request head's lock files, or a recorded waiver the human approved.
 
 #### Scenario: fixed advisory
 
@@ -134,7 +134,7 @@ Then the instructions require evidence that the repository's audit or scanner no
 
 ### DEP-CONTRACT-5: Upgrade proof before merge
 
-The plugin SHALL instruct the Factory Assistant to require, as an upgrade contract's proof before merge, the ecosystem's tests passing on the updated lock, each major update's upgrade-guide items addressed in the pull request and every held item recorded in it.
+The system SHALL instruct the Factory Assistant to require, as an upgrade contract's proof before merge, the ecosystem's tests passing on the updated lock, each major update's upgrade-guide items addressed in the pull request and every held item recorded in it.
 
 #### Scenario: major update
 
@@ -157,7 +157,7 @@ Status: implemented
 
 ### DEP-SEC-1: Handling times
 
-The plugin SHALL instruct the Factory Assistant to plan each security fix, or its approved waiver, to reach the default branch within its handling time from the alert's creation or its KEV listing: malware within 1 day, KEV within 7 days, critical within 14, high or unscored within 30, medium within 90 and low within 180.
+The system SHALL instruct the Factory Assistant to plan each security fix, or its approved waiver, to reach the default branch within its handling time from the alert's creation or its KEV listing: malware within 1 day, KEV within 7 days, critical within 14, high or unscored within 30, medium within 90 and low within 180.
 
 #### Scenario: critical alert
 
@@ -167,7 +167,7 @@ Then the instructions make the contract due on the default branch by the 15th.
 
 ### DEP-SEC-2: Who approves security work
 
-The plugin SHALL instruct the Factory Assistant to approve a malware or KEV security contract itself with authority `assistant` citing the alert, while every other security contract, replacement and waiver needs the human's approval.
+The system SHALL instruct the Factory Assistant to approve a malware or KEV security contract itself with authority `assistant` citing the alert, while every other security contract, replacement and waiver needs the human's approval.
 
 #### Scenario: high alert
 
@@ -177,7 +177,7 @@ Then the instructions tell it to show the contract to the human and approve it o
 
 ### DEP-SEC-3: Malware reaches the human at once
 
-The plugin SHALL instruct the Factory Assistant, when an alert is classified as malware, to notify the human at once so that they identify every machine and image that installed the package and rotate the credentials it could read, and to record their containment on the issue.
+The system SHALL instruct the Factory Assistant, when an alert is classified as malware, to notify the human at once so that they identify every machine and image that installed the package and rotate the credentials it could read, and to record their containment on the issue.
 
 #### Scenario: malicious package
 
@@ -190,7 +190,7 @@ Status: implemented
 
 ### DEP-SPLICE-1: One whole-release upgrade contract
 
-The plugin SHALL instruct the Factory Assistant to make a SPLICE upgrade one `afk-deliver` contract from its fixed upgrade template, labelled `splice-upgrade` and dispatched on the human's go, whose Lead runs `splice.py upgrade <version> --apply` in its worktree, moving the SPLICE-owned files, the pin and every SPLICE workflow tag together in one pull request and adapting the project layer to the release's breaking changes.
+The system SHALL instruct the Factory Assistant to make a SPLICE upgrade one `afk-deliver` contract from its fixed upgrade template, labelled `splice-upgrade` and dispatched on the human's go, whose Lead runs `splice.py upgrade <version> --apply` in its worktree, moving the SPLICE-owned files, the pin and every SPLICE workflow tag together in one pull request and adapting the project layer to the release's breaking changes.
 
 #### Scenario: upgrade pull request
 
@@ -200,7 +200,7 @@ Then the SPLICE-owned files, `spliceVersion`, `spliceCommit` and every SPLICE wo
 
 ### DEP-SPLICE-2: Upgrade proof
 
-The plugin SHALL instruct the Factory Assistant to give a SPLICE upgrade contract the criteria that doctor and the project's tests pass before merge.
+The system SHALL instruct the Factory Assistant to give a SPLICE upgrade contract the criteria that doctor and the project's tests pass before merge.
 
 #### Scenario: doctor fails after the upgrade
 

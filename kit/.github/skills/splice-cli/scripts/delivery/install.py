@@ -272,10 +272,16 @@ def check_target(target: Path) -> Path:
 
 
 def default_branch(target: Path) -> str:
+    """The repository's default branch: origin/HEAD, else the remote's HEAD; refused rather than guessed."""
     head = git(target, "symbolic-ref", "--short", "refs/remotes/origin/HEAD", check=False)
     if head.startswith("origin/"):
         return head.removeprefix("origin/")
-    return git(target, "branch", "--show-current", check=False) or "main"
+    match = re.search(
+        r"(?m)^ref: refs/heads/(\S+)\s+HEAD$", git(target, "ls-remote", "--symref", "origin", "HEAD", check=False)
+    )
+    if match:
+        return match[1]
+    raise InstallError("cannot read the repository's default branch from origin: pass --default-branch NAME")
 
 
 def trusted_author() -> str:

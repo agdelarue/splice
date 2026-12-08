@@ -18,7 +18,7 @@ Status: implemented
 
 ### ASSIST-ROLE-1: Never steering a delivery
 
-The plugin SHALL instruct the Factory Assistant never to steer a running delivery or change its code, branches, pull requests, CI or queue.
+The system SHALL instruct the Factory Assistant never to steer a running delivery or change its code, branches, pull requests, CI or queue.
 
 #### Scenario: failing CI on a Lead's pull request
 
@@ -31,7 +31,7 @@ Status: implemented
 
 ### ASSIST-DOCTOR-1: Silent when ready
 
-The plugin SHALL instruct the Factory Assistant to run `splice.py doctor` on the repository silently at the start of every chat and to say nothing about it when every check passes.
+The system SHALL instruct the Factory Assistant to run `splice.py doctor` on the repository silently at the start of every chat and to say nothing about it when every check passes.
 
 #### Scenario: ready repository
 
@@ -41,7 +41,7 @@ Then the instructions tell it to answer the question without mentioning doctor.
 
 ### ASSIST-DOCTOR-2: Every fix is a contract
 
-The plugin SHALL instruct the Factory Assistant, when a doctor check fails, to say in plain words what is missing and file the fix as a contract a Lead delivers: the Finalize SPLICE setup contract from its fixed template when doctor's `finalize-setup` line lists checks and no open contract finalizes setup, otherwise an ordinary contract.
+The system SHALL instruct the Factory Assistant, when a doctor check fails, to say in plain words what is missing and file the fix as a contract a Lead delivers: the Finalize SPLICE setup contract from its fixed template when doctor's `finalize-setup` line lists checks and no open contract finalizes setup, otherwise an ordinary contract.
 
 #### Scenario: setup pull request just merged
 
@@ -60,7 +60,7 @@ Status: implemented
 
 ### ASSIST-INTAKE-1: The class picks the Kind
 
-The plugin SHALL instruct the Factory Assistant to classify each request for work as a decision (still undecided), a defect (the product does not do what was decided) or a new outcome (already decided), and pick `hitl-decide`, `afk-fix`, or `afk-spec` then `afk-deliver` accordingly, `afk-deliver` alone when no specified behavior changes and `afk-research` when evidence is missing first.
+The system SHALL instruct the Factory Assistant to classify each request for work as a decision (still undecided), a defect (the product does not do what was decided) or a new outcome (already decided), and pick `hitl-decide`, `afk-fix`, or `afk-spec` then `afk-deliver` accordingly, `afk-deliver` alone when no specified behavior changes and `afk-research` when evidence is missing first.
 
 #### Scenario: reported defect
 
@@ -76,7 +76,7 @@ Then the instructions make its Kind `afk-research`.
 
 ### ASSIST-INTAKE-2: No duplicate issues
 
-The plugin SHALL instruct the Factory Assistant, taking in a request, to search for an existing issue with the same outcome and reconcile work already fixed or obsolete instead of filing a duplicate, keeping rework on its issue.
+The system SHALL instruct the Factory Assistant, taking in a request, to search for an existing issue with the same outcome and reconcile work already fixed or obsolete instead of filing a duplicate, keeping rework on its issue.
 
 #### Scenario: rework of a merged change
 
@@ -86,7 +86,7 @@ Then the instructions tell it to keep the rework on that issue instead of filing
 
 ### ASSIST-INTAKE-3: Unplanned backlog left alone
 
-The plugin SHALL instruct the Factory Assistant to leave unplanned issues unchanged until the human selects them.
+The system SHALL instruct the Factory Assistant to leave unplanned issues unchanged until the human selects them.
 
 #### Scenario: reviewing the backlog
 
@@ -96,7 +96,7 @@ Then the instructions tell it to list them, changing no issue's body, milestone,
 
 ### ASSIST-INTAKE-4: Closing without delivery
 
-The plugin SHALL instruct the Factory Assistant to close an issue found to be a duplicate or decided not planned in one pass, a duplicate taking the original's milestone, and remove its item from the delivery Project.
+The system SHALL instruct the Factory Assistant to close an issue found to be a duplicate or decided not planned in one pass, a duplicate taking the original's milestone, and remove its item from the delivery Project.
 
 #### Scenario: duplicate found
 
@@ -109,7 +109,7 @@ Status: implemented
 
 ### ASSIST-CONTRACT-1: The Assistant writes every contract
 
-The plugin SHALL instruct the Factory Assistant to write every contract itself, check each claim it makes about existing code against the code, and validate the exact body with `validate` before proposing or approving it.
+The system SHALL instruct the Factory Assistant to write every contract itself, check each claim it makes about existing code against the code, and validate the exact body with `validate` before proposing or approving it.
 
 #### Scenario: human describes a change
 
@@ -119,7 +119,7 @@ Then the instructions tell it to draft the body and run `validate` on it, the hu
 
 ### ASSIST-CONTRACT-2: Requested changes restart the card
 
-The plugin SHALL instruct the Factory Assistant, when the human asks for a change to a contract shown on a review card, to fix the contract, validate it again and show the card again before approving.
+The system SHALL instruct the Factory Assistant, when the human asks for a change to a contract shown on a review card, to fix the contract, validate it again and show the card again before approving.
 
 #### Scenario: narrower scope requested
 
@@ -135,7 +135,7 @@ parents are in [Delivery lifecycle](lifecycle.md#planning-parents).
 
 ### ASSIST-PLAN-1: Parents, sub-issues and blocking edges
 
-The plugin SHALL instruct the Factory Assistant to decompose work only when its outcomes need separate ownership or acceptance, into a parent issue with native sub-issues and native blocked-by edges whose reasons are stated, filing every known step at once and showing the human the map.
+The system SHALL instruct the Factory Assistant to decompose work only when its outcomes need separate ownership or acceptance, into a parent issue with native sub-issues and native blocked-by edges whose reasons are stated, filing every known step at once and showing the human the map.
 
 #### Scenario: a feature needing a decision first
 
@@ -145,7 +145,7 @@ Then the instructions tell it to file a parent with a `hitl-decide` sub-issue an
 
 ### ASSIST-PLAN-2: Milestones assigned explicitly
 
-The plugin SHALL instruct the Factory Assistant to assign each issue's milestone explicitly and never infer one from its parent, its sub-issues, its blockers or its text.
+The system SHALL instruct the Factory Assistant to assign each issue's milestone explicitly and never infer one from its parent, its sub-issues, its blockers or its text.
 
 #### Scenario: sub-issue of a milestoned parent
 
@@ -155,7 +155,7 @@ Then the instructions tell it to set that sub-issue's milestone itself rather th
 
 ### ASSIST-PLAN-3: Parents close on accepted children only
 
-The plugin SHALL instruct the Factory Assistant never to dispatch a grouping parent, to close it with `close-parent` only once every sub-issue is closed as completed, and to bring a parent with a sub-issue closed as not planned or duplicate to the human.
+The system SHALL instruct the Factory Assistant never to dispatch a grouping parent, to close it with `close-parent` only once every sub-issue is closed as completed, and to bring a parent with a sub-issue closed as not planned or duplicate to the human.
 
 #### Scenario: a cancelled child
 
@@ -168,7 +168,7 @@ Status: implemented
 
 ### ASSIST-DISPATCH-1: One visible Lead chat
 
-The plugin SHALL instruct the Factory Assistant, dispatching an issue, to create one visible native Lead chat in its own worktree with the dispatch prompt naming the issue, contract revision, start token and originating Assistant link, on the model and effort dispatch printed when execution profiles are configured, and record that chat with `dispatch --lead`.
+The system SHALL instruct the Factory Assistant, dispatching an issue, to create one visible native Lead chat in its own worktree with the dispatch prompt naming the issue, contract revision, start token and originating Assistant link, on the model and effort dispatch printed when execution profiles are configured, and record that chat with `dispatch --lead`.
 
 #### Scenario: dispatching a high-tier contract
 
@@ -181,7 +181,7 @@ Status: implemented
 
 ### ASSIST-SUPERVISE-1: Missing reports are chased
 
-The plugin SHALL instruct the Factory Assistant to read, each turn, the `status` of the issues it dispatched and ask the Lead of an issue showing `pause-unreported` or `completion-unreported` for the missing report without steering the delivery.
+The system SHALL instruct the Factory Assistant to read, each turn, the `status` of the issues it dispatched and ask the Lead of an issue showing `pause-unreported` or `completion-unreported` for the missing report without steering the delivery.
 
 #### Scenario: silent Lead
 
@@ -191,7 +191,7 @@ Then the instructions tell it to ask the Lead for the report and give it no othe
 
 ### ASSIST-SUPERVISE-2: Completions relayed, chats archived
 
-The plugin SHALL instruct the Factory Assistant to relay a Lead's completion to the human and, when `status` or `ack` offers `archive_chat` for that Lead chat, archive exactly that chat with the host's native archive action, never deleting a chat, or tell the human which chat to archive when no archive action exists.
+The system SHALL instruct the Factory Assistant to relay a Lead's completion to the human and, when `status` or `ack` offers `archive_chat` for that Lead chat, archive exactly that chat with the host's native archive action, never deleting a chat, or tell the human which chat to archive when no archive action exists.
 
 #### Scenario: Lead reported completion
 
@@ -201,7 +201,7 @@ Then `status` offers `archive_chat` for that Lead chat, and the instructions tel
 
 ### ASSIST-SUPERVISE-3: Runner failures triaged
 
-The plugin SHALL instruct the Factory Assistant, for an open `ci-runner-failure` notification issue, to write an ordinary contract for a repository cause, bring a runner or host cause to the human, and close the issue once it is no longer relevant.
+The system SHALL instruct the Factory Assistant, for an open `ci-runner-failure` notification issue, to write an ordinary contract for a repository cause, bring a runner or host cause to the human, and close the issue once it is no longer relevant.
 
 #### Scenario: runner host offline
 
@@ -224,7 +224,7 @@ Then the agent offers it no sub-agent to start, and its instructions tell it to 
 
 ### ASSIST-AVAIL-2: Never wait
 
-The plugin SHALL instruct the Factory Assistant never to wait: no blocking waits, watch commands, sleeps, poll loops, long `timeout` commands or background shells, framing longer monitoring as an `afk-research` contract.
+The system SHALL instruct the Factory Assistant never to wait: no blocking waits, watch commands, sleeps, poll loops, long `timeout` commands or background shells, framing longer monitoring as an `afk-research` contract.
 
 #### Scenario: long CI run
 
@@ -237,7 +237,7 @@ Status: implemented
 
 ### ASSIST-TRIAGE-1: The learnings digest is a notification
 
-The plugin SHALL instruct the Factory Assistant to read an open learnings digest and propose duplicate groupings, the fixes worth making with their owning source and rough size, and an order, drafting contracts only for the fixes the human chooses and never approving, dispatching or editing the digest itself.
+The system SHALL instruct the Factory Assistant to read an open learnings digest and propose duplicate groupings, the fixes worth making with their owning source and rough size, and an order, drafting contracts only for the fixes the human chooses and never approving, dispatching or editing the digest itself.
 
 #### Scenario: digest triage
 
@@ -247,7 +247,7 @@ Then the instructions tell it to propose groupings and fixes to the human, givin
 
 ### ASSIST-TRIAGE-2: SPLICE core stays out of the repository
 
-The plugin SHALL instruct the Factory Assistant, when a learning or request needs a change to SPLICE core, to file no local contract for it and never to propose or make an in-place edit of SPLICE's files, offering a project-layer adaptation where one fits and contributing the change to SPLICE as an issue on SPLICE's repository ([Learnings](learnings.md#contributing-to-splice)).
+The system SHALL instruct the Factory Assistant, when a learning or request needs a change to SPLICE core, to file no local contract for it and never to propose or make an in-place edit of SPLICE's files, offering a project-layer adaptation where one fits and contributing the change to SPLICE as an issue on SPLICE's repository ([Learnings](learnings.md#contributing-to-splice)).
 
 #### Scenario: CLI defect
 
@@ -257,7 +257,7 @@ Then the instructions tell it to file no contract changing SPLICE's code in the 
 
 ### ASSIST-UPGRADE-1: Upgrade on the human's go
 
-The plugin SHALL instruct the Factory Assistant, when a newer SPLICE release is available or the human asks to upgrade, to show the release notes between the pinned and the target release, file one whole-release `afk-deliver` upgrade contract from its fixed template, labelled `splice-upgrade`, and dispatch it on the human's go once no other issue is Running, Needs input or Merging.
+The system SHALL instruct the Factory Assistant, when a newer SPLICE release is available or the human asks to upgrade, to show the release notes between the pinned and the target release, file one whole-release `afk-deliver` upgrade contract from its fixed template, labelled `splice-upgrade`, and dispatch it on the human's go once no other issue is Running, Needs input or Merging.
 
 #### Scenario: dashboard shows a SPLICE release
 
@@ -267,7 +267,7 @@ Then the instructions tell it to show the breaking changes since the pinned vers
 
 ### ASSIST-UPGRADE-2: Open contracts follow a new contract form
 
-The plugin SHALL instruct the Factory Assistant, once a merged SPLICE upgrade changes the contract form, to rewrite every open contract into the new form through a normal amendment and leave completed contracts unchanged.
+The system SHALL instruct the Factory Assistant, once a merged SPLICE upgrade changes the contract form, to rewrite every open contract into the new form through a normal amendment and leave completed contracts unchanged.
 
 #### Scenario: new form section
 

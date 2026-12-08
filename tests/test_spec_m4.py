@@ -30,7 +30,9 @@ BLOCK = "kit/.github/instructions/splice.instructions.md"
 
 
 def says(paths: tuple[str, ...], *phrases: str) -> None:
-    """Every phrase appears in the shipped instruction files, whatever their line wrapping."""
+    """Every phrase appears in the shipped instruction files, whatever their line wrapping. SPLICE's instructions are
+    SPLICE-owned files, installed in every repository from the kit (`kit/.github/`)."""
+    assert all(path.startswith("kit/.github/") for path in paths), paths
     text = " ".join(" ".join((ROOT / path).read_text(encoding="utf-8").split()) for path in paths)
     assert [phrase for phrase in phrases if " ".join(phrase.split()) not in text] == []
 
@@ -448,7 +450,7 @@ def test_the_assistant_never_waits() -> None:
     )
 
 
-@pytest.mark.spec("ASSIST-TRIAGE-1")
+@pytest.mark.spec("ASSIST-TRIAGE-1", "LEARN-TRIAGE-1")
 def test_the_assistant_triages_the_learnings_digest_as_a_notification() -> None:
     says(
         (DISPATCH, ISSUES),
@@ -456,6 +458,8 @@ def test_the_assistant_triages_the_learnings_digest_as_a_notification() -> None:
         "and rough size, and an order",
         "Draft contracts only for the fixes the human chooses",
         "until its SPLICE issue is filed or the human rejects it",
+        "For each proposed fix, cite the recorded evidence it rests on and state how certain it is (measured, "
+        "observed once or suspected).",
         "Never edit it",
         "the learnings digest and the dependency dashboard are notifications, not contracts: no lane, no contract, no "
         "`agent-*` label; never approved or dispatched",
