@@ -375,7 +375,7 @@ Then the `tiers` check fails: every `hitl-` contract is Tier critical.
 
 ### CONFIG-TIER-4: Tier names describe work
 
-WHEN validating configured tier names other than the legacy aliases accepted on reading, the system SHALL refuse names resembling reasoning-effort levels (`low`, `medium`, `high`, `xhigh`, `max`) or version terms (`minor`, `major`, `patch`).
+WHEN validating configured tier names other than the legacy aliases accepted on reading, the system SHALL refuse names resembling reasoning-effort values (`low`, `medium`, `high`, `xhigh`, `max`) or version terms (`minor`, `major`, `patch`).
 
 #### Scenario: effort-like name
 

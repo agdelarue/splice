@@ -93,7 +93,7 @@ below, so the Tier also sets each Lead's model:
 }
 ```
 
-Tier names must not resemble reasoning-effort levels (`low`, `medium`, `high`, `xhigh`, `max`) or version terms
+Tier names must not resemble reasoning-effort values (`low`, `medium`, `high`, `xhigh`, `max`) or version terms
 (`minor`, `major`, `patch`). Reasoning effort is not an execution setting: dispatch states only the tier's model
 in plain words, and start checks only that model. New contracts and records use canonical names; existing
 contracts, records and configurations read low, medium and high as routine, standard and critical, ignoring any

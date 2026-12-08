@@ -470,7 +470,7 @@ The contract form's help text and the contract-writing instructions SHALL descri
 
 Given a person reading the contract form and the Assistant's sizing guidance,
 When they choose a tier,
-Then both sources explain routine, standard and critical with those meanings rather than reasoning-effort levels.
+Then both sources explain routine, standard and critical with those meanings rather than reasoning-effort values.
 
 ### CONTRACT-TIER-7: New contracts use canonical names
 
