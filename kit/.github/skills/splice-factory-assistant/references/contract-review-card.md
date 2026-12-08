@@ -61,6 +61,6 @@ proposal. Filing is neither approval nor dispatch; approval authority still foll
 | Out of scope | Implementation and storage choices; other formats; spec or code changes (follow-on contracts) |
 | Acceptance criteria | AC-1: you accept the decision record (human: @alice) |
 | References | `research/2026-11-20-export-benchmarks/` (export times by report size); `docs/product-specs/reports/export.md#csv-export` |
-| Tier and Budget | high (<strong model>), 400 credits: one focused discussion; comparable decisions used 250–380 |
+| Tier and Budget | critical (<strong model>), 400 credits: one focused discussion; comparable decisions used 250–380 |
 
 Approve, change, hold or reject? Approval is separate from the explicit go to dispatch.

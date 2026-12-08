@@ -51,7 +51,6 @@ LABELS = {
 PROFILE_FIELDS = (
     ("Tier", "SINGLE_SELECT"),
     ("Model", "TEXT"),
-    ("Effort", "TEXT"),
     ("Budget", "NUMBER"),
     ("AI credits used", "NUMBER"),
     ("Agent-min", "NUMBER"),
@@ -190,19 +189,126 @@ def alerts(target: Path, *, apply: bool) -> int:
 
 OWNER = """query($login:String!){repositoryOwner(login:$login){__typename id}}"""
 FIELDS = """id number url title field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}
-fields(first:100){nodes{... on ProjectV2FieldCommon{id name dataType} ... on ProjectV2SingleSelectField{options{name}}}
+fields(first:100){nodes{... on ProjectV2FieldCommon{id name dataType} ... on ProjectV2SingleSelectField{
+options{id name color description}}}
 pageInfo{hasNextPage}}"""
+
+
+def migrate_tier_field(project_id: str, field: dict[str, Any], *, apply: bool) -> dict[str, Any]:
+    """Rename options in place so their IDs and item selections survive; coalesce an existing canonical option."""
+    from delivery.contract import TIER_ALIASES, canonical_tier
+
+    if field.get("name") != "Tier" or field.get("dataType") != "SINGLE_SELECT":
+        return field
+    options = field["options"]
+    aliases = [option for option in options if option["name"] in TIER_ALIASES]
+    if not aliases:
+        return field
+    by_name = {option["name"]: option for option in options}
+    targets = {option["id"]: by_name.get(canonical_tier(option["name"]), option)["id"] for option in aliases}
+    proposed = [
+        {**option, "name": canonical_tier(option["name"])}
+        for option in options
+        if targets.get(option["id"], option["id"]) == option["id"]
+    ]
+    selections = []
+    cursor = None
+    while True:
+        node = graphql(
+            """query($project:ID!,$cursor:String){node(id:$project){... on ProjectV2{
+            items(first:100,after:$cursor){nodes{id fieldValueByName(name:"Tier"){
+            ... on ProjectV2ItemFieldSingleSelectValue{optionId name}}}
+            pageInfo{hasNextPage endCursor}}}}}""",
+            project=project_id,
+            cursor=cursor,
+        )["node"]
+        if node is None:
+            raise SetupError("Project Tier selections are unreadable")
+        page = node["items"]
+        for item in page["nodes"]:
+            value = item.get("fieldValueByName")
+            if value and value["optionId"] in targets:
+                selections.append(
+                    {
+                        "item": item["id"],
+                        "from": value["name"],
+                        "to": canonical_tier(value["name"]),
+                        "option": targets[value["optionId"]],
+                        "previous_option": value["optionId"],
+                    }
+                )
+        if not page["pageInfo"]["hasNextPage"]:
+            break
+        cursor = page["pageInfo"]["endCursor"]
+        if not cursor:
+            raise SetupError("Project Tier item pagination returned no cursor")
+    print(
+        json.dumps(
+            {"field": "Tier", "action": "migrate", "options": proposed, "selections": selections, "applied": False}
+        )
+    )
+    if not apply:
+        return {**field, "options": proposed}
+    for selection in selections:
+        if selection["option"] != selection["previous_option"]:
+            saved = graphql(
+                """mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){
+                updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,
+                value:{singleSelectOptionId:$option}}){projectV2Item{id fieldValueByName(name:"Tier"){
+                ... on ProjectV2ItemFieldSingleSelectValue{optionId}}}}}""",
+                project=project_id,
+                item=selection["item"],
+                field=field["id"],
+                option=selection["option"],
+            )
+            item = saved["updateProjectV2ItemFieldValue"]["projectV2Item"]
+            if not item or (item.get("fieldValueByName") or {}).get("optionId") != selection["option"]:
+                raise SetupError(f"Project Tier selection readback mismatch for {selection['item']}")
+    graphql(
+        """mutation($field:ID!,$options:[ProjectV2SingleSelectFieldOptionInput!]){
+        updateProjectV2Field(input:{fieldId:$field,singleSelectOptions:$options}){
+        projectV2Field{... on ProjectV2SingleSelectField{id}}}}""",
+        field=field["id"],
+        options=[{key: option[key] for key in ("id", "name", "color", "description")} for option in proposed],
+    )
+    saved = graphql(
+        """query($field:ID!){node(id:$field){... on ProjectV2SingleSelectField{
+        options{id name color description}}}}""",
+        field=field["id"],
+    )["node"]
+    if not saved or saved["options"] != proposed:
+        raise SetupError("Project Tier options readback mismatch")
+    print(json.dumps({"field": "Tier", "action": "migrated", "applied": True}))
+    return {**field, "options": proposed}
+
+
+def migrate_project_tiers(config: dict[str, Any], *, apply: bool) -> None:
+    project = config.get("project")
+    if not isinstance(project, dict) or not project.get("id"):
+        return
+    node = graphql(
+        """query($project:ID!){node(id:$project){... on ProjectV2{
+        field(name:"Tier"){... on ProjectV2SingleSelectField{id name dataType options{id name color description}}}
+        }}}""",
+        project=project["id"],
+    )["node"]
+    if node is None:
+        raise SetupError("configured Project is unavailable for Tier migration")
+    if node.get("field"):
+        migrate_tier_field(project["id"], node["field"], apply=apply)
 
 
 def profile_fields(config: dict[str, Any]) -> list[dict[str, Any]]:
     """The Project fields the usage record mirrors, with single-select options: the configured tiers, else the
-    default tiers low, medium and high."""
-    from delivery.contract import DEFAULT_TIERS
+    default tiers routine, standard and critical."""
+    from delivery.contract import DEFAULT_TIERS, canonical_profiles
 
     profiles = config.get("executionProfiles")
-    tiers = DEFAULT_TIERS if profiles is None else profiles.get("tiers") if isinstance(profiles, dict) else None
-    if not isinstance(tiers, dict) or not tiers:
-        raise SetupError('executionProfiles must be null or {"tiers": {name: {"model": ...}}}')
+    try:
+        canonical = canonical_profiles(profiles)
+        tiers = canonical["tiers"] if canonical is not None else DEFAULT_TIERS
+    except ValueError as error:
+        raise SetupError(str(error)) from error
     options = {"Tier": [str(name) for name in tiers], "Resource coverage": list(COVERAGE_OPTIONS)}
     return [
         {"name": name, "dataType": kind, **({"options": options[name]} if name in options else {})}
@@ -494,11 +600,14 @@ def project(
             }
         )
     )
+    usage_fields = [
+        migrate_tier_field(current["id"], usage_field, apply=apply) for usage_field in existing_fields(current)
+    ]
     if not apply:
         print(
             json.dumps({"statusOptions": wanted, "action": "set" if names != wanted else "unchanged", "applied": False})
         )
-        ensure_fields(current["id"], plan_fields(wanted_fields, existing_fields(current)), apply=False)
+        ensure_fields(current["id"], plan_fields(wanted_fields, usage_fields), apply=False)
         ensure_board(current, login, owner["__typename"], apply=False)
         return 0
     if not created:
@@ -521,7 +630,7 @@ def project(
     }
     (target / CONFIG).write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"config": str(CONFIG), "action": "project recorded", "applied": True}))
-    ensure_fields(current["id"], plan_fields(wanted_fields, existing_fields(current)), apply=True)
+    ensure_fields(current["id"], plan_fields(wanted_fields, usage_fields), apply=True)
     ensure_board(current, login, owner["__typename"], apply=True)
     return 0
 

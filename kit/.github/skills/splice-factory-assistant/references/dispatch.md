@@ -24,14 +24,14 @@ with its reason and source, removing its Project item, never claiming delivery.
 | 1 | `validate` (optionally `--body FILE` for a candidate body) | Nothing: prints the result and the exact revision |
 | 2 | Obtain approval per [Approval](#approval) | None |
 | 3 | `approve --contract REV --source LINK --authority human\|assistant` (or `--authority delegated-assistant --delegation LINK`); it re-runs every validate check | Approval checkpoint; lane Ready; `agent-ready` |
-| 4 | Only after the human's explicit go for this issue in the current conversation ([Confirmation](#confirmation)): `dispatch --assistant ASSISTANT_LINK` | Reservation with this Assistant chat and a token digest; `agent-taken`. The result prints the token once and, with execution profiles, the `model` and `effort` to create the Lead with (it refuses a Tier with no model) |
-| 5 | Create one visible native Lead chat (`create_session` in the current session, `worktree: true`) with the prompt below, on the `model` and `effort` dispatch printed when the repository configures execution profiles | None |
+| 4 | Only after the human's explicit go for this issue in the current conversation ([Confirmation](#confirmation)): `dispatch --assistant ASSISTANT_LINK` | Reservation with this Assistant chat and a token digest; `agent-taken`. The result prints the token once and, with execution profiles, the canonical tier and `model` to create the Lead with (it refuses a Tier with no model) |
+| 5 | Create one visible native Lead chat (`create_session` in the current session, `worktree: true`) with the prompt below, on the `model` dispatch printed when the repository configures execution profiles | None |
 | 6 | `dispatch --lead LEAD_LINK` with the chat link the host returned | Lead-chat record that archiving targets; the Lead never waits for it |
 
 `REV` is the `contract` revision that `validate` reports. `LINK` is the exact chat message where the human gave
 their go, or, for a contract you approve yourself, the acceptance it traces to. `ASSISTANT_LINK` is this chat's exact link from `get_current_session`; Leads report to it.
 
-The Lead's `start --token` binds its own fresh worktree to the issue, checks its model and effort against the
+The Lead's `start --token` binds its own fresh worktree to the issue, checks only its model against the
 contract Tier's (when profiles are configured; `model-mismatch` otherwise) and moves the issue to Running. Parallel dispatches never
 collide: each Lead binds itself. If a Lead was never created, lost its token, or `dispatch` failed before printing
 one, dispatch again: the new token voids the earlier one.
@@ -106,7 +106,7 @@ before writing a contract that touches specified behavior, and pick the Kind fro
 | The work | Kind |
 |---|---|
 | Findings, mock variants, a prototype, measurements or a benchmark, without choosing between options | `afk-research` |
-| A decision with the human: anything undecided about what the product should do | `hitl-decide` (Tier `high`), then `afk-spec`, then `afk-deliver` |
+| A decision with the human: anything undecided about what the product should do | `hitl-decide` (Tier `critical`), then `afk-spec`, then `afk-deliver` |
 | Writing into the specs a behavior the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record), or code truth | `afk-spec`, citing that source in References |
 | Building requirements approved or implemented on the default branch, or a change touching no specified behavior (refactor, tests, dependency, wording, other docs, structure-only conversion) | `afk-deliver` |
 | A bug or CI failure, with its reproduction | `afk-fix` |
@@ -133,16 +133,21 @@ before writing a contract that touches specified behavior, and pick the Kind fro
 
 ## Execution profile
 
-Every contract fills Tier and Budget as `<tier>, <AI credits>` (for example `medium, 600`); `hitl-` Kinds are Tier
-`high`. Tiers are `low`, `medium` and `high` unless `.splice/config.json` sets `executionProfiles`, where the
+Every new or amended contract fills Tier and Budget with its canonical name as `<tier>, <AI credits>` (for example
+`standard, 600`); `hitl-` Kinds are Tier `critical`. `routine` means low-complexity, low-risk wording, guidance and
+small changes; `standard` means usual features and fixes; `critical` means key decisions, hard problems and high
+stakes. Tiers describe complexity and criticality, never reasoning effort. With `.splice/config.json` `executionProfiles`, the
 model follows the Tier from the config. `validate`, `approve` and `amend` refuse a missing or invalid one. Choose the Tier from the work's difficulty and stakes
 (the config's `use` text per tier) and the Budget within the Tier's range from the item's estimated complexity and
 the recorded `usage` of comparable deliveries (`splice.py usage` exports every issue's records as CSV, open or
 closed). Explain the Budget, and any value outside the range, in the review
 card or your message; keep that rationale out of the contract, where it would only distract the Lead. For a Budget
 outside its Tier's range, `approve` and `amend` require `--budget-reason TEXT`, recorded with the approval. A separate
-model session (naming model and effort) is a permission: write it in Boundaries. Never change the Tier-to-model
+model session (naming its model) is a permission: write it in Boundaries. Never change the Tier-to-model
 mapping (`executionProfiles`) without the human.
+
+Existing low, medium and high tiers read as routine, standard and critical without rewriting their contract
+revisions. Use only canonical names when writing an amendment; never set or check reasoning effort.
 
 ## Delegation
 

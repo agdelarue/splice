@@ -95,7 +95,7 @@ def test_close_records_learnings_and_the_report_content_in_order_without_a_messa
     acceptance = lifecycle.observe(world.gh, lead.issue).latest("acceptance")
     assert learnings["learnings"] == {"event": acceptance.url, "entries": [LEARNING]}
     record = usage["usage"]
-    assert record["tier"] == "high" and record["budget_credits"] == 500
+    assert record["tier"] == "critical" and record["budget_credits"] == 500
     assert record["credits_used"] == SESSION.credits_used
     assert set(report["report"]) == {"event", "flag", "assistant", "content"} and "message" not in report["report"]
     assert report["report"]["flag"] == "completion-unreported" and report["report"]["assistant"] == ASSISTANT_LINK
@@ -121,12 +121,11 @@ def test_close_with_execution_profiles_records_and_mirrors_usage(profiled: World
     assert value["evidence"] == [r.url for r in lifecycle.observe(world.gh, lead.issue).records[-3:]]
     acceptance = lifecycle.observe(world.gh, lead.issue).latest("acceptance")
     record = usage["usage"]
-    assert record["event"] == acceptance.url and record["tier"] == "medium" and record["budget_credits"] == 500
+    assert record["event"] == acceptance.url and record["tier"] == "standard" and record["budget_credits"] == 500
     assert record["credits_used"] == SESSION.credits_used and record["coverage"] == "complete"
     assert world.gh.fields[lead.issue] == {
-        "Tier": "medium",
+        "Tier": "standard",
         "Model": SESSION.model,
-        "Effort": SESSION.effort,
         "Budget": 500.0,
         "AI credits used": SESSION.credits_used,
         "Agent-min": SESSION.active_min,
@@ -146,13 +145,12 @@ def test_close_skips_and_reports_project_fields_the_project_lacks(profiled: Worl
     assert value["ok"], value
     assert set(value["skipped_project_fields"]) == {
         "Model",
-        "Effort",
         "Budget",
         "Agent-min",
         "Elapsed min",
         "Resource coverage",
     }
-    assert world.gh.fields[lead.issue] == {"Tier": "medium", "AI credits used": SESSION.credits_used}
+    assert world.gh.fields[lead.issue] == {"Tier": "standard", "AI credits used": SESSION.credits_used}
     assert [r["kind"] for r in closure_records(world, lead.issue)] == ["learnings", "usage", "report"]
 
 

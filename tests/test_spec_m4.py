@@ -38,6 +38,23 @@ def says(paths: tuple[str, ...], *phrases: str) -> None:
     assert [phrase for phrase in phrases if " ".join(phrase.split()) not in text] == []
 
 
+@pytest.mark.spec("CONTRACT-TIER-6", "CONTRACT-TIER-7")
+def test_contract_form_and_writing_guidance_explain_complexity_and_write_canonical_tiers() -> None:
+    form = yaml.safe_load((ROOT / "kit/.github/ISSUE_TEMPLATE/splice-contract.yml").read_text())
+    help_text = next(item["attributes"]["description"] for item in form["body"] if item.get("id") == "tier_budget")
+    for path in (ISSUES, DISPATCH):
+        guidance = " ".join((ROOT / path).read_text().split())
+        for text in (help_text, guidance):
+            assert all(word in text for word in ("routine", "standard", "critical", "low-complexity", "low-risk"))
+            assert "usual features and fixes" in text
+            assert all(phrase in text for phrase in ("key decisions", "hard problems", "high stakes"))
+    says(
+        (DISPATCH,),
+        "Every new or amended contract fills Tier and Budget with its canonical name",
+        "Use only canonical names when writing an amendment; never set or check reasoning effort",
+    )
+
+
 def contract_body(kind: str, criterion: str, judge: str) -> str:
     return (
         f"### Goal\nDeliver it.\n\n### Kind\n{kind}\n\n### Boundaries\n**Decided:**\n- None\n\n**In scope:**\n- x\n\n"
@@ -496,7 +513,7 @@ def test_the_assistant_creates_one_visible_lead_chat_and_records_it() -> None:
     says(
         (DISPATCH,),
         "Create one visible native Lead chat (`create_session` in the current session, `worktree: true`) with the "
-        "prompt below, on the `model` and `effort` dispatch printed when the repository configures execution profiles",
+        "prompt below, on the `model` dispatch printed when the repository configures execution profiles",
         "`dispatch --lead LEAD_LINK` with the chat link the host returned",
         "Deliver <GitHub issue URL> (contract revision <revision>)",
         "start --token <token>",

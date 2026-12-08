@@ -257,8 +257,8 @@ def test_an_unknown_outcome_is_not_a_contract(outcome: str) -> None:
 
 PROFILES = {
     "tiers": {
-        "low": {"model": "model-low", "effort": None, "budget": {"minimum": 25, "maximum": 200}, "use": "wording"},
-        "high": {"model": "model-high", "effort": "high"},
+        "routine": {"model": "model-low", "effort": None, "budget": {"minimum": 25, "maximum": 200}, "use": "wording"},
+        "critical": {"model": "model-high", "effort": "critical"},
     }
 }
 
@@ -269,11 +269,11 @@ def profiled(tier: str | None, model: str | None, budget: str | None) -> str:
     return body() + "\n" + extra
 
 
-def test_configured_tiers_carry_model_effort_and_budget_range() -> None:
+def test_configured_tiers_carry_model_and_budget_range_without_effort() -> None:
     known = delivery.tiers(PROFILES)
     assert known is not None and delivery.tiers(None) is None
-    assert (known["low"].model, known["low"].effort, known["low"].budget_range) == ("model-low", None, (25, 200))
-    assert (known["high"].effort, known["high"].budget_range) == ("high", None)
+    assert (known["routine"].model, known["routine"].budget_range) == ("model-low", (25, 200))
+    assert known["critical"].budget_range is None and not hasattr(known["critical"], "effort")
 
 
 @pytest.mark.parametrize(
@@ -281,9 +281,9 @@ def test_configured_tiers_carry_model_effort_and_budget_range() -> None:
     [
         {},
         {"tiers": {}},
-        {"tiers": {"low": {"effort": None}}},
-        {"tiers": {"low": {"model": "m", "budget": {"minimum": 0, "maximum": 5}}}},
-        {"tiers": {"low": {"model": "m", "budget": {"minimum": 9, "maximum": 5}}}},
+        {"tiers": {"routine": {"effort": None}}},
+        {"tiers": {"routine": {"model": "m", "budget": {"minimum": 0, "maximum": 5}}}},
+        {"tiers": {"routine": {"model": "m", "budget": {"minimum": 9, "maximum": 5}}}},
     ],
 )
 @pytest.mark.spec("CONFIG-TIER-1")
@@ -295,12 +295,12 @@ def test_malformed_execution_profiles_are_refused(profiles: object) -> None:
 @pytest.mark.parametrize(
     ("declared", "reason"),
     [
-        (("low", "model-low", None), "missing: Budget (AI credits)"),
+        (("routine", "model-low", None), "missing: Budget (AI credits)"),
         ((None, None, None), "missing: Tier, Model, Budget (AI credits)"),
-        (("low", "model-high", "50"), "Tier low runs on model-low"),
+        (("routine", "model-high", "50"), "Tier routine runs on model-low"),
         (("extreme", "model-low", "50"), "Unknown Tier 'extreme'"),
-        (("low", "model-low", "0"), "positive whole number"),
-        (("low", "model-low", "lots"), "positive whole number"),
+        (("routine", "model-low", "0"), "positive whole number"),
+        (("routine", "model-low", "lots"), "positive whole number"),
     ],
 )
 def test_a_missing_or_mismatched_profile_is_refused(declared: tuple[str | None, ...], reason: str) -> None:
@@ -315,8 +315,8 @@ def test_a_missing_or_mismatched_profile_is_refused(declared: tuple[str | None, 
 def test_a_profile_outside_the_tier_budget_range_is_still_valid() -> None:
     known = delivery.tiers(PROFILES)
     assert known is not None
-    contract = delivery.parse_contract(profiled("low", "`model-low`", "2,000 AI credits"), BRANCH)
-    assert delivery.execution_profile(contract, known) == delivery.ExecutionProfile("low", "model-low", 2000)
+    contract = delivery.parse_contract(profiled("routine", "`model-low`", "2,000 AI credits"), BRANCH)
+    assert delivery.execution_profile(contract, known) == delivery.ExecutionProfile("routine", "model-low", 2000)
     assert delivery.declared_profile(contract, None) is None
 
 

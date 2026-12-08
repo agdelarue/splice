@@ -50,7 +50,7 @@ afk-deliver
 
 ## Tier and Budget
 
-medium, [credits]
+standard, [credits]
 ```
 
 After the upgrade merges, every other checkout refuses until pulled: tell everyone working here to pull the default

@@ -689,8 +689,8 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (LIFECYCLE, ISSUES),
         (
             "delegate only to sub-agents that inherit your model, unless the contract's Boundaries allow a separate "
-            "model and effort",
-            "A separate model session (a named model and effort) is a permission, so it goes in Boundaries",
+            "model",
+            "A separate model session (a named model) is a permission, so it goes in Boundaries",
         ),
     ),
     "GATE-JUDGE-4": (

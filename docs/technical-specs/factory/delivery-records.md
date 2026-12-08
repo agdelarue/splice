@@ -200,7 +200,7 @@ When the issue is read,
 Then the record is malformed.
 
 ## Tier compatibility
-Status: approved
+Status: implemented
 
 ### REC-TIER-1: Legacy record tier aliases
 

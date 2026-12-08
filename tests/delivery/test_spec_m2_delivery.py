@@ -133,10 +133,10 @@ def test_the_usage_record_names_the_observed_model_not_the_tiers(profiled: World
     lead = world.lead()
     assert lead.deliver()["ok"]
     assert lead.cli("watch")["state"] == "Completed"
-    world.session = replace(SESSION, model="observed-model", effort="low")
+    world.session = replace(SESSION, model="observed-model")
     assert lead.close()["ok"]
     usage = record_of(world, lead.issue, "usage")["usage"]
-    assert (usage["tier"], usage["model"], usage["effort"]) == ("medium", "observed-model", "low")
+    assert (usage["tier"], usage["model"]) == ("standard", "observed-model") and "effort" not in usage
 
 
 @pytest.mark.spec("BUDGET-USAGE-5")

@@ -19,10 +19,18 @@ public.
 A release is a blessed preview. Its version is declared before it is released, in the version files `ci.versionFiles`
 lists: `kit/.github/skills/splice-cli/version.json` (`version`), `installer/plugin.json` (`version`) and
 `.github/plugin/marketplace.json` (`metadata.version` and `plugins.0.version`). A PR bumps all four; the full run on
-the merged commit tags a preview; the human blesses it as `v<version>` (`preview-release-bless.yml`), which bless
-refuses unless every version file already holds that version
-([CI and releases](product-specs/factory/ci-and-releases.md#release-version)). Moving SPLICE's own factory to the new
-release is then an ordinary upgrade contract, as in any repository.
+the merged commit tags a qualifying preview; SPLICE opens or updates the release-ready notification issue for that
+version. The issue names and links the preview, commit and full run. A human trusted by `delivery.trustedAuthors`
+comments `/bless` to release the named preview as `v<version>`. Success records the author, request, preview, tag
+and GitHub Release on the issue and closes it as completed; a refusal comments its reason and leaves it open.
+Untrusted comments release nothing. A newer qualifying preview of the same version updates the same notification;
+a request superseded during processing releases nothing and needs a new comment.
+
+The manual `preview-release-bless.yml` workflow remains available with its existing inputs. Both paths use the
+same bless checks: the preview must qualify, every configured version file must already hold its version, and
+tags never move ([CI and releases](product-specs/factory/ci-and-releases.md)). The notification is not a contract:
+it has no delivery lane or agent labels. This release-ready path applies to every SPLICE repository that blesses
+previews. Moving SPLICE's own factory to the new release is then an ordinary upgrade contract, as in any repository.
 
 Repositories pin a release by version and commit and call its reusable workflows at its tag, so `v*` tags never move:
 the `splice release tags` ruleset refuses updating and deleting them, and immutable releases are turned on at publish

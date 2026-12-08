@@ -104,7 +104,6 @@ KINDS = frozenset(
 USAGE_PROJECT_FIELDS = (
     ("Tier", "tier"),
     ("Model", "model"),
-    ("Effort", "effort"),
     ("Budget", "budget_credits"),
     ("AI credits used", "credits_used"),
     ("Agent-min", "active_min"),
@@ -447,6 +446,13 @@ def check_record(data: object, issue: int) -> dict[str, Any]:
     """The record if it has the exact common fields and its kind's extension fields; ValueError otherwise."""
     if not isinstance(data, dict):
         raise ValueError("malformed delivery record: not an object")
+    if isinstance(data.get("usage"), dict):
+        from delivery.contract import canonical_tier
+
+        usage = {key: value for key, value in data["usage"].items() if key != "effort"}
+        if isinstance(usage.get("tier"), str):
+            usage["tier"] = canonical_tier(usage["tier"])
+        data = {**data, "usage": usage}
     try:
         _require(data.get("schema") == 1 and data.get("kind") in KINDS and data.get("issue") == issue)
         uuid.UUID(str(data.get("operation")))
@@ -1941,21 +1947,17 @@ def _require_model(ctx: Context, contract: WorkContract | None) -> None:
         raise RefusalError("model-mismatch", "The session model or the contract's Model is unreadable")
     if model != profile.model:
         raise RefusalError("model-mismatch", f"This session runs {model}; the contract's Model is {profile.model}")
-    effort = ctx.settings.tiers[profile.tier].effort
-    running = ctx.usage().effort if ctx.usage is not None else None
-    if effort is not None and running is not None and running != effort:
-        raise RefusalError("model-mismatch", f"This session runs at {running} effort; Tier {profile.tier} is {effort}")
 
 
 def dispatch_profile(ctx: Context, contract: WorkContract | None) -> dict[str, Any]:
-    """With execution profiles, the model and effort the Lead must be created with, from the contract's Tier; a
+    """With execution profiles, the model the Lead must be created with, from the contract's Tier; a
     contract whose Tier has no readable model is refused before any reservation."""
     if ctx.settings.tiers is None:
         return {}
     profile = _profile(ctx, contract)
     if profile is None or not profile.model:
         raise RefusalError("model-mismatch", "The contract's Tier has no configured model to create the Lead on")
-    return {"model": profile.model, "effort": ctx.settings.tiers[profile.tier].effort}
+    return {"tier": profile.tier, "model": profile.model, "message": f"Tier {profile.tier} → {profile.model}"}
 
 
 def start(ctx: Context, token: str | None) -> dict[str, Any]:
@@ -3089,7 +3091,6 @@ def usage_record(
         "tier": profile.tier if profile else None,
         "budget_credits": effective_budget(observed, profile.budget) if profile else None,
         "model": session.model,
-        "effort": session.effort,
         "models_used": session.models_used,
         "credits_used": session.credits_used,
         "model_calls": session.model_calls,
@@ -3272,10 +3273,10 @@ def complete(ctx: Context, contract: str | None, decision_record: str | None = N
 
 
 def _profile_validation(ctx: Context, contract: WorkContract, relation: str) -> dict[str, Any] | None:
-    """Every contract-form contract declares Tier and Budget (`hitl-` Kinds Tier high). With execution profiles: a
+    """Every contract-form contract declares Tier and Budget (`hitl-` Kinds Tier critical). With execution profiles: a
     configured Tier, whose Model the Lead runs on, and a positive Budget, the tier's budget range as guidance only.
-    Without them the tiers are low, medium and high with their starting ranges, and no model. A legacy contract
-    declares a profile only with execution profiles."""
+    Without them the tiers are routine, standard and critical with their starting ranges, and no model.
+    A legacy contract declares a profile only with execution profiles."""
     known = ctx.settings.tiers
     if known is None and contract.form == "contract":
         try:
