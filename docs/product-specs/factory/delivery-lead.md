@@ -233,7 +233,7 @@ When the watch reports,
 Then the instructions tell the Lead to stay paused until it can run `resume` with the answer.
 
 ## At the contract's edge
-Status: approved
+Status: implemented
 
 ### LEAD-EDGE-1: Five direct-human cases
 
@@ -259,12 +259,12 @@ Then it keeps diagnosing under the persistence rules rather than treating the fa
 
 ### LEAD-EDGE-2: Pause reports in the user's terms
 
-The system SHALL instruct the Delivery Lead to state, in every pause report and question, the decision in the user's terms with the real options, each with its view and a reason, and its recommendation, without internal jargon.
+The system SHALL instruct the Delivery Lead to state, in every pause decision record and question for the human, the decision in the user's terms with the real options, each with its view and a reason, and its recommendation, without internal jargon.
 
 #### Scenario: boundary conflict
 
 Given a fix that would change what users see outside the contract,
-When the Lead reports the pause,
+When the Lead records the pause decision and asks the human,
 Then the instructions tell it to describe what users would notice, list the options with a view and reason for each, and recommend one.
 
 ### LEAD-EDGE-3: An indefensible option is no decision
@@ -279,7 +279,7 @@ Then the instructions tell it to fix the bug and not ask.
 
 ### LEAD-EDGE-4: Block only for the human in this Lead's chat
 
-The system SHALL instruct a Lead needing direct human input to pause into Input needed, notify its originating Assistant with the issue, question summary and Lead chat link and record that completed notification, then open a blocking native question form in its own chat.
+The system SHALL instruct a Lead needing direct human input to pause into Input needed, notify its originating Assistant only that it needs the human's attention with the issue and Lead chat link but no question content, record that completed notification, then open a blocking native question form in its own chat.
 
 #### Scenario: question opened after notification
 
@@ -292,6 +292,12 @@ Then it opens the native form in that Lead chat, whose native input-needed badge
 Given a Lead whose pause succeeded but whose Assistant notification could not be sent,
 When it reaches the question step,
 Then it reports the notification failure without opening the form or claiming that the Assistant was notified.
+
+#### Scenario: host cannot leave the form open
+
+Given a Lead whose form is unavailable or host-auto-answered, including an Autopilot "user is not available" response,
+When it receives that result instead of a human answer,
+Then it shows the full question and real options visibly in its own chat, explains the limitation and the need for interactive mode with auto-reply disabled, and remains Input needed without choosing, recording an answer, resuming or claiming an open form or native badge.
 
 ### LEAD-EDGE-5: Unproven implemented features are checked first
 
@@ -315,13 +321,19 @@ Then the instructions require the drift to be fixed within the contract or recor
 
 ### LEAD-EDGE-7: Agent clarification stays Working
 
-WHEN a Lead's question is answerable by another agent from existing authority rather than one of the five direct-human cases, the system SHALL instruct it to ask the Factory Assistant by agent-to-agent message while remaining Working, without a user question form.
+WHEN a Lead's question is answerable by another agent from existing authority rather than a human-only decision, the system SHALL instruct it to ask the Factory Assistant by agent-to-agent message while remaining Working, without a user question form or first routing a choice between or a change of Decided points through clarification.
 
 #### Scenario: contract reference explains the choice
 
 Given a Lead unsure which approved requirement its contract references,
 When it asks the Assistant for clarification,
 Then the issue stays Working without a native human-input form and the cited answer does not amend the contract.
+
+#### Scenario: conflicting Decided points need the human
+
+Given a Lead facing a choice between or a change of Decided points,
+When no existing authority settles the choice,
+Then it goes straight to the direct-human sequence without sending the question to the Assistant for clarification first.
 
 ### LEAD-EDGE-8: Quote the human's answer
 
@@ -442,7 +454,7 @@ When it runs `queue`,
 Then the instructions forbid passing on the loosened assertion and `queue` refuses the earlier proof with `proof-stale`.
 
 ## Closure
-Status: approved
+Status: implemented
 
 ### LEAD-CLOSE-1: Close, rename, report last
 

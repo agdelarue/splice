@@ -654,7 +654,9 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (
             "never edit a spec on your own authority",
             "A spec defect (wrong, missing or contradictory): ask the Assistant for a cited clarification while "
-            "Working; when the correction needs changed intent or expanded boundaries, run the direct-human sequence",
+            "Working only when existing authority can settle it",
+            "when the correction needs changed intent, expanded boundaries or a choice between Decided points, "
+            "go straight to the direct-human sequence without asking the Assistant first",
             "Never fix a spec on your own authority.",
         ),
     ),

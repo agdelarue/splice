@@ -61,7 +61,7 @@ When `splice.py lead --issue 4 status` runs,
 Then it prints `{"command": "lead", "error": "origin/main holds no SPLICE (.github/skills/splice-cli): pull main and retry"}` and exits 3.
 
 ## Lifecycle results
-Status: approved
+Status: implemented
 
 `lead`, `assistant` and `status` print one JSON object with sorted keys. Every result carries `schema` (1), `ok`,
 `command`, `issue`, `operation` (the recorded operation id or null), `state` (the lane, `Closed, not delivered`, or
@@ -203,7 +203,7 @@ When the remote branch moves before the local fetch finishes,
 Then the comparison uses the exact commit it read and fetched.
 
 ## Human input operations
-Status: approved
+Status: implemented
 
 The pause, notification and answer payloads are defined in
 [Delivery records](delivery-records.md#human-intervention-ordering). Native messaging and question forms remain host

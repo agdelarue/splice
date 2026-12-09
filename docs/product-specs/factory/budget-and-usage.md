@@ -210,7 +210,7 @@ When the Assistant authorizes it with that delegation as source,
 Then an extension record preserves Working and the contract revision, with no pause or human form and no change to default Budget caps.
 
 ## Usage records
-Status: approved
+Status: implemented
 
 At closure each Lead records one usage record on its issue: schema, issue, contract revision, tier, effective
 budget, model, credits per model, total credits, model calls, input, cached-input and output tokens, active

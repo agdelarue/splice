@@ -60,7 +60,7 @@ def closed_final_action(lead: Lead, value: dict[str, Any], summary: str = "Deliv
     assert value["state"] == DONE and value["flags"] == [] and "close" not in value["allowed_commands"]
     action = value["final_action"]
     assert list(action) == ["rename_chat", "send_message", "then"]
-    assert action["rename_chat"] == f"DONE #{lead.issue} {lead.world.gh.issues[lead.issue].title}"
+    assert action["rename_chat"] == f"Done #{lead.issue} {lead.world.gh.issues[lead.issue].title}"
     assert action["send_message"]["session"] == ASSISTANT_LINK
     message = action["send_message"]["message"]
     assert message["issue"].endswith(f"/{lead.issue}") and message["summary"] == summary
@@ -173,7 +173,7 @@ def test_close_after_a_merge_reports_the_merged_pr_and_commit(world: World) -> N
     assert lead.cli("proof", RESULTS)["ok"]
     queued = lead.cli("queue")
     assert queued["state"] == "Merging"
-    assert queued["final_action"] == {"rename_chat": f"MERGING #{lead.issue} {world.gh.issues[lead.issue].title}"}
+    assert queued["final_action"] == {"rename_chat": f"Merging #{lead.issue} {world.gh.issues[lead.issue].title}"}
     asks_to_close(lead, lead.cli("watch"))
     message = closed_final_action(lead, lead.close())
     assert message["pr"] == world.gh.pull(lead.pr).url
@@ -369,12 +369,15 @@ def test_an_unreported_pause_is_reported_before_the_rename_and_the_completion_me
     assert value["flags"] == ["pause-unreported", "completion-unreported"] and "close" in value["final_action"]
     value = lead.close()
     assert value["flags"] == ["pause-unreported"]
-    assert value["final_action"]["send_message"]["message"]["flag"] == "pause-unreported"
+    assert value["final_action"]["send_message"]["message"] == {
+        "issue": lifecycle.observe(world.gh, lead.issue).issue.url,
+        "lead_chat": lead.owner,
+    }
     assert "rename_chat" not in value["final_action"]
     closed_final_action(lead, lead.cli("report", "Paused on a question."))
 
 
-@pytest.mark.spec("CLI-RESULT-7", "LIFE-PROOF-5", "LIFE-PROOF-6")
+@pytest.mark.spec("CLI-RESULT-7", "LIFE-PROOF-5", "LIFE-PROOF-6", "LIFE-PAUSE-6")
 def test_stage_renames_preserve_title_at_start_resume_queue_and_observed_release(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
@@ -383,11 +386,15 @@ def test_stage_renames_preserve_title_at_start_resume_queue_and_observed_release
     seen.append(lead.cli("start"))  # Working
     seen.append(lead.cli("watch"))  # refused outside Merging
     seen.append(lead.cli("pause", "question", ASSISTANT_LINK))  # Input needed
+    assert seen[-1]["report_action"]["send_message"]["message"] == {
+        "issue": lifecycle.observe(world.gh, issue).issue.url,
+        "lead_chat": lead.owner,
+    }
     seen.append(lead.cli("status"))
     seen.append(lead.cli("resume", lifecycle.revision(world.gh.issues[issue].body), ANSWER))
     queued = lead.deliver()
     assert queued["ok"]
-    assert queued["final_action"] == {"rename_chat": f"MERGING #{issue} {world.gh.issues[issue].title}"}
+    assert queued["final_action"] == {"rename_chat": f"Merging #{issue} {world.gh.issues[issue].title}"}
     seen.append(lead.cli("status"))  # Merging
     world.on_poll = lambda gh: gh.finish_active("failure")
     seen.append(lead.cli("watch"))  # released to Working
@@ -401,7 +408,7 @@ def test_stage_renames_preserve_title_at_start_resume_queue_and_observed_release
         "Merging",
         "Working",
     ]
-    name = f"WORKING #{issue} {world.gh.issues[issue].title}"
+    name = f"Working #{issue} {world.gh.issues[issue].title}"
     for index, value in enumerate(seen):
         if index in (1, 5, 7):
             assert value["final_action"] == {"rename_chat": name}
@@ -421,7 +428,7 @@ def test_release_applying_a_pause_offers_input_at_report_never_an_intermediate_w
     assert value["state"] == "Input needed" and "final_action" not in value
     reported = lead.cli("report", "Please clarify the boundary.", NOTIFICATION)
     assert reported["ok"], reported
-    assert reported["final_action"]["rename_chat"] == f"INPUT #{lead.issue} {world.gh.issues[lead.issue].title}"
+    assert reported["final_action"]["rename_chat"] == f"Input needed #{lead.issue} {world.gh.issues[lead.issue].title}"
 
 
 def assistant_cli(world: World, issue: int, command: str, *args: Any) -> dict[str, Any]:
@@ -512,12 +519,12 @@ def test_assistant_is_not_offered_the_archive_for_a_chat_other_than_the_completi
 
 @pytest.mark.parametrize("state", [*LANES, None])
 def test_the_result_builder_adds_final_action_only_from_closure_facts(state: str | None) -> None:
-    closed = {"rename_chat": "DONE #7", "send_message": {"session": ASSISTANT_LINK, "message": {"summary": "ok"}}}
+    closed = {"rename_chat": "Done #7", "send_message": {"session": ASSISTANT_LINK, "message": {"summary": "ok"}}}
     value = lifecycle.result("status", 7, state=state, closed_action=closed)
     lead = lifecycle.with_final_action(value, "lead")
     assert ("final_action" in lead) == (state == DONE)
     if state == DONE:
-        assert lead["final_action"]["rename_chat"] == "DONE #7"
+        assert lead["final_action"]["rename_chat"] == "Done #7"
     assert "final_action" not in lifecycle.with_final_action(value, "assistant")
     assert "final_action" not in lifecycle.with_final_action(lifecycle.result("status", 7, state=DONE), "lead")
 

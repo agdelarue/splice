@@ -7,3 +7,11 @@
   do the work yourself.
 - Credentials, real data and host capacity are not isolated between parallel Leads.
 - A watcher or observer finishing is not permission to resume a paused delivery; only the recorded answer is.
+
+## Unavailable question forms
+
+If the form is unavailable or auto-answered by the host (including "The user is not available" in Autopilot or
+auto-reply mode), that result is not a human answer: post the full question and its real options visibly in this
+Lead chat, explain the host limitation and ask the human to use interactive mode with auto-reply disabled to answer.
+Then stay in Input needed and end the turn without choosing, recording an answer or resuming.
+Never claim a blocking form or input-needed badge that the host did not leave open.

@@ -164,7 +164,7 @@ def test_status_offers_close_again_while_a_marked_closure_lacks_its_usage(world:
     assert lead.close()["ok"]
     assert (
         lead.cli("status")["final_action"]["rename_chat"]
-        == f"DONE #{lead.issue} {lead.world.gh.issues[lead.issue].title}"
+        == f"Done #{lead.issue} {lead.world.gh.issues[lead.issue].title}"
     )
     comments = world.gh.comments_by_issue[lead.issue]
     (usage,) = [c for c in comments if '"kind":"usage"' in c.body]
@@ -175,7 +175,7 @@ def test_status_offers_close_again_while_a_marked_closure_lacks_its_usage(world:
     assert [r["kind"] for r in world.gh.records(lead.issue)].count("usage") == 1
     assert (
         lead.cli("status")["final_action"]["rename_chat"]
-        == f"DONE #{lead.issue} {lead.world.gh.issues[lead.issue].title}"
+        == f"Done #{lead.issue} {lead.world.gh.issues[lead.issue].title}"
     )
     comments = world.gh.comments_by_issue[lead.issue]
     (usage,) = [c for c in comments if '"kind":"usage"' in c.body]
@@ -184,7 +184,7 @@ def test_status_offers_close_again_while_a_marked_closure_lacks_its_usage(world:
     comments[comments.index(report)] = replace(report, body=report.body.replace(',"usage_recorded":true', ""))
     assert (
         lead.cli("status")["final_action"]["rename_chat"]
-        == f"DONE #{lead.issue} {lead.world.gh.issues[lead.issue].title}"
+        == f"Done #{lead.issue} {lead.world.gh.issues[lead.issue].title}"
     )
 
 

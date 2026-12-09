@@ -264,7 +264,7 @@ When the human says go,
 Then the instructions tell it to create the Lead chat on the `critical` tier's model that dispatch printed and record its link, without setting reasoning effort.
 
 ## Supervising Leads
-Status: approved
+Status: implemented
 
 ### ASSIST-SUPERVISE-1: Missing reports are chased
 
@@ -318,9 +318,9 @@ WHEN a Lead notifies the Assistant before opening its direct-human form, the sys
 
 #### Scenario: human sees the Assistant first
 
-Given the Assistant received the issue, question summary and Lead chat link before the Lead opens its form,
+Given the Assistant received only an attention notification identifying the issue and Lead chat link, with no question content, before the Lead attempts to open its form,
 When it draws the human's attention to the wait,
-Then it points to that Lead chat without presenting another answer form or answering on the human's behalf.
+Then it points to that Lead chat without presenting another answer form, answering on the human's behalf or assuming the host left a blocking form or native badge open.
 
 ### ASSIST-SUPERVISE-6: Amend from the recorded Lead answer
 

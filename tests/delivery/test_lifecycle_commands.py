@@ -429,9 +429,10 @@ def test_resume_records_answer_then_running(world: World) -> None:
     input, then resume resolving that pause on the unchanged revision."""
     lead = world.lead()
     paused = lead.run("pause", "question", ASSISTANT_LINK)
+    assert set(paused["report_action"]["send_message"]["message"]) == {"issue", "lead_chat"}
     pause_url = paused["evidence"][0]
     reported = lead.cli("report", "Waiting for the human's answer in my chat.", NOTIFICATION)
-    assert reported["final_action"]["rename_chat"].startswith(f"INPUT #{lead.issue} ")
+    assert reported["final_action"]["rename_chat"].startswith(f"Input needed #{lead.issue} ")
     answered = lead.respond("Use the own diff.", "none")
     assert answered["ok"] and answered["state"] == "Input needed" and "final_action" not in answered
     status = lead.run("status")
@@ -440,7 +441,7 @@ def test_resume_records_answer_then_running(world: World) -> None:
     mark = len(world.gh.log)
     outcome = lead.cli("resume", revision)
     assert outcome["ok"] and outcome["state"] == "Working"
-    assert outcome["final_action"] == {"rename_chat": f"WORKING #{lead.issue} {world.gh.issues[lead.issue].title}"}
+    assert outcome["final_action"] == {"rename_chat": f"Working #{lead.issue} {world.gh.issues[lead.issue].title}"}
     assert writes(world, mark) == ["comment", "lane"]
     answer = world.gh.records(lead.issue)[-1]
     assert answer["answer"] == {

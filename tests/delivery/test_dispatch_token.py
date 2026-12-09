@@ -55,7 +55,7 @@ def test_dispatch_records_a_token_digest_and_prints_the_token_once(world: World)
     mark = len(world.gh.log)
     outcome = world.assistant("dispatch", issue)
     assert outcome["ok"] and outcome["state"] == "Approved"
-    assert outcome["lead_chat_name"] == f"WORKING #{issue} {world.gh.issues[issue].title}"
+    assert outcome["lead_chat_name"] == f"Working #{issue} {world.gh.issues[issue].title}"
     assert writes(world, mark) == ["comment", "add_label"]
     reservation = world.gh.records(issue)[-1]["dispatch"]
     token = outcome["token"]
@@ -87,7 +87,7 @@ def test_start_with_the_token_binds_and_acknowledges_in_one_checkpoint(world: Wo
     mark = len(world.gh.log)
     outcome = lead.run("start")
     assert outcome["ok"] and outcome["state"] == "Working"
-    name = f"WORKING #{issue} {world.gh.issues[issue].title}"
+    name = f"Working #{issue} {world.gh.issues[issue].title}"
     assert outcome["final_action"] == {"rename_chat": name}
     assert writes(world, mark) == ["comment", "lane"]
     assert binding(world, lead) == [str(issue)]
@@ -113,7 +113,7 @@ def test_a_partial_start_retry_finishes_only_the_remaining_writes(world: World) 
     assert lead.run("status")["allowed_commands"] == ["status", "start"]
     retried = lead.run("start")
     assert retried["ok"] and retried["state"] == "Working" and binding(world, lead) == [str(issue)]
-    assert retried["final_action"] == {"rename_chat": f"WORKING #{issue} {world.gh.issues[issue].title}"}
+    assert retried["final_action"] == {"rename_chat": f"Working #{issue} {world.gh.issues[issue].title}"}
     assert sum(1 for r in world.gh.records(issue) if r["kind"] == "acknowledgement") == 1
 
 
@@ -161,7 +161,7 @@ def test_start_refuses_a_fresh_worktree_behind_the_remote_default_branch(world: 
     lead.repo.head = world.gh.branches[DEFAULT_BRANCH]
     started = lead.cli("start")
     assert started["ok"] and started["queue_step"]["ok"]
-    assert started["final_action"] == {"rename_chat": f"WORKING #{issue} {world.gh.issues[issue].title}"}
+    assert started["final_action"] == {"rename_chat": f"Working #{issue} {world.gh.issues[issue].title}"}
 
 
 @pytest.mark.spec("LIFE-START-3")

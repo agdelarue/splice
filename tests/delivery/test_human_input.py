@@ -91,11 +91,13 @@ def test_a_boundary_pause_records_the_case_and_requires_the_notification_next(wo
     assert not records(world, lead.issue, "report")
 
 
-@pytest.mark.spec("LIFE-PAUSE-7", "CLI-INPUT-2")
+@pytest.mark.spec("LIFE-PAUSE-2", "LIFE-PAUSE-7", "CLI-INPUT-2")
 def test_a_pause_requested_during_ci_offers_the_form_only_once_needs_input_is_applied(world: World) -> None:
     lead = world.lead()
     assert lead.deliver()["ok"]
-    assert lead.run("pause", "Stop for the human", ASSISTANT_LINK)["pending"] == "release-then-pause"
+    paused = lead.run("pause", "Stop for the human", ASSISTANT_LINK)
+    assert paused["pending"] == "release-then-pause"
+    assert set(paused["report_action"]["send_message"]["message"]) == {"issue", "lead_chat"}
     reported = lead.run("report", "Notified the Assistant.", NOTIFICATION)
     assert reported["ok"] and reported["state"] == "Merging" and "final_action" not in reported
     assert "final_action" not in lead.run("status")
@@ -103,7 +105,7 @@ def test_a_pause_requested_during_ci_offers_the_form_only_once_needs_input_is_ap
     status = lead.run("status")
     assert status["state"] == "Input needed" and not status["flags"]
     form = status["final_action"]
-    assert form["rename_chat"].startswith(f"INPUT #{lead.issue} ") and form["open_form"]["chat"] == lead.owner
+    assert form["rename_chat"].startswith(f"Input needed #{lead.issue} ") and form["open_form"]["chat"] == lead.owner
     assert lead.respond()["ok"]
     assert "final_action" not in lead.run("status")  # answered: no form to open again
 
