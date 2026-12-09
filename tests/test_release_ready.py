@@ -13,10 +13,10 @@ from test_ci import (
     REPO,
     RUNS,
     FakeGh,
-    bless_gh,
     config,
     full_run,
     preview,
+    promote_gh,
     release,
     reusable,
     validated,
@@ -63,7 +63,7 @@ def event(author: str = "octo", text: str = "/promote") -> dict[str, Any]:
 
 
 def github() -> FakeGh:
-    gh = bless_gh([preview(PREVIEW, HEAD)])
+    gh = promote_gh([preview(PREVIEW, HEAD)])
     gh.routes.update({ISSUES + "?state=all": [], ISSUE: notification()})
     return gh
 
@@ -204,7 +204,7 @@ def test_untrusted_or_bot_comment_author_is_visibly_refused_even_when_sender_is_
 
 @pytest.mark.parametrize("failure", ["qualification", "version", "stale", "identity"])
 @pytest.mark.spec("CI-COMMENT-3", "CI-COMMENT-4", "WF-READY-3", "WF-READY-4")
-def test_existing_bless_refusals_and_identity_mismatches_are_visible_and_leave_issue_open(failure: str) -> None:
+def test_existing_promote_refusals_and_identity_mismatches_are_visible_and_leave_issue_open(failure: str) -> None:
     gh, request = github(), event()
     configuration = config()
     if failure == "qualification":
@@ -274,23 +274,23 @@ def test_release_only_token_never_authenticates_issue_writes(refused: bool) -> N
             ready.promote(issues, config(), settings(), event(), 11, publisher=publisher)
         assert issues.writes("/comments") and not issues.writes("/42")
     else:
-        assert ready.promote(issues, config(), settings(), event(), 11, publisher=publisher)["state"] == "blessed"
+        assert ready.promote(issues, config(), settings(), event(), 11, publisher=publisher)["state"] == "promoted"
         assert issues.writes("/comments") and issues.writes("/42")
     assert all("/issues" not in path for path, _ in publisher.posted)
     assert all("/issues" in path for path, _ in issues.posted)
 
 
 @pytest.mark.spec("CI-COMMENT-7", "WF-READY-2", "WF-READY-6", "WF-RUN-3")
-def test_seeded_callers_and_reusables_keep_manual_bless_and_minimum_permissions() -> None:
+def test_seeded_callers_and_reusables_keep_manual_promote_and_minimum_permissions() -> None:
     caller = workflow("preview-release-promote.yml")
     assert caller["on"] == {"issue_comment": {"types": ["created"]}}
-    job = caller["jobs"]["bless"]
+    job = caller["jobs"]["promote"]
     assert "github.event.comment.body == '/promote'" in job["if"]
     assert job["permissions"] == {"contents": "write", "actions": "read", "issues": "write"}
-    assert caller["concurrency"] == workflow("preview-release-bless.yml")["concurrency"]
-    manual = workflow("preview-release-bless.yml")
+    assert caller["concurrency"] == workflow("preview-release-manual-promote.yml")["concurrency"]
+    manual = workflow("preview-release-manual-promote.yml")
     assert set(manual["on"]["workflow_dispatch"]["inputs"]) == {"preview", "bump"}
-    assert "splice-bless.yml@" in manual["jobs"]["bless"]["uses"]
+    assert "splice-release-promote.yml@" in manual["jobs"]["promote"]["uses"]
     notify = workflow("preview-release-check.yml")["jobs"]["notify"]
     assert notify["permissions"] == {"contents": "read", "actions": "read", "issues": "write"}
     assert "conclusion == 'success'" in notify["if"]
@@ -321,7 +321,7 @@ def test_ci_entry_points_use_the_configured_engine_and_report_refusals(
     monkeypatch.setattr(ci, "Gh", lambda _: gh)
     monkeypatch.setattr(ci, "_event", lambda: event())
     assert ci.main([action, "--run", "5"]) == 0
-    assert json.loads(capsys.readouterr().out)["state"] in {"created", "blessed"}
+    assert json.loads(capsys.readouterr().out)["state"] in {"created", "promoted"}
 
 
 def test_ci_promote_uses_the_release_client_only_for_publication(
@@ -340,7 +340,7 @@ def test_ci_promote_uses_the_release_client_only_for_publication(
 
     monkeypatch.setattr(ci, "Gh", client)
     assert ci.main(["promote", "--run", "11"]) == 0
-    assert json.loads(capsys.readouterr().out)["state"] == "blessed"
+    assert json.loads(capsys.readouterr().out)["state"] == "promoted"
     assert clients == [{}, {"token": "synthetic-release-only"}]
     assert issues.writes("/comments") and not publisher.writes("/comments")
     assert publisher.writes("/releases") and not issues.writes("/releases")

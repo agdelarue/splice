@@ -205,8 +205,8 @@ Runs are recognized by file path, so a rename takes three steps, each merged thr
 A repository whose PR and full workflows still carry earlier SPLICE names (`ci.yml`, `full-ci.yml`,
 `full-ci-failure.yml`) keeps them configured in `config.json`; rename them with these steps when convenient.
 Release naming is separate: `upgrade` previews and migrates legacy release caller names and calls, preserving
-project jobs and settings. Existing `preview-release-bless.yml` callers and `splice-bless.yml` reusable calls
-remain accepted aliases, as do `ci bless-candidate` and `ci bless`; new files use only canonical names
+project jobs and settings together with the pin and workflow tags. Earlier names are migrated, not retained as
+aliases; new files use only canonical names
 ([Reusable workflows](technical-specs/factory/reusable-workflows.md#release-workflow-names-and-compatibility),
 [Installation and doctor](product-specs/factory/installation.md#release-workflow-naming-migration)).
 

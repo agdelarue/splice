@@ -19,8 +19,6 @@ from delivery import contract
 from delivery.ci import (
     CiConfig,
     aggregate,
-    bless,
-    bless_candidate,
     changed_paths,
     exact_suites,
     full_candidate,
@@ -28,6 +26,8 @@ from delivery.ci import (
     full_failure_freeze,
     path_area,
     preview_tag,
+    promote,
+    promote_candidate,
     select_suites,
     tag_readback,
 )
@@ -1012,10 +1012,10 @@ def test_tag_readback_reads_the_single_ref_and_its_tag_object(monkeypatch: pytes
     assert reader.calls == [ref, ref, tag, ref, tag]
 
 
-# Bless.
+# Promote.
 
 
-def bless_gh(
+def promote_gh(
     tags: list[dict[str, Any]],
     runs: dict[int, dict[str, Any]] | None = None,
     jobs: dict[int, Any] | None = None,
@@ -1033,10 +1033,10 @@ def bless_gh(
 
 @pytest.mark.parametrize("bump", ["minor", "major", "patch"])
 @pytest.mark.spec("CI-BLESS-2", "QUEUE-BLESS-1")
-def test_bless_tags_the_preview_commit_and_publishes_the_release(bump: str) -> None:
-    gh = bless_gh([preview("v0.1.0-preview.2", HEAD)])
-    result = bless(gh, config(), "v0.1.0-preview.2", bump, 11)
-    assert result["state"] == "blessed" and result["version"] == "v0.1.0" and result["commit"] == HEAD
+def test_promote_tags_the_preview_commit_and_publishes_the_release(bump: str) -> None:
+    gh = promote_gh([preview("v0.1.0-preview.2", HEAD)])
+    result = promote(gh, config(), "v0.1.0-preview.2", bump, 11)
+    assert result["state"] == "promoted" and result["version"] == "v0.1.0" and result["commit"] == HEAD
     (tag,) = gh.writes("/git/tags")
     assert tag["tag"] == "v0.1.0" and tag["object"] == HEAD
     assert f"Next version bump: {bump}\n" in tag["message"] and "Preview: v0.1.0-preview.2" in tag["message"]
@@ -1045,46 +1045,94 @@ def test_bless_tags_the_preview_commit_and_publishes_the_release(bump: str) -> N
     assert not any("/jobs" in path or "/rerun" in path for path, _ in gh.posted)
 
 
-def test_bless_qualifies_a_preview_tagged_before_splice_ran_from_reusable_workflows() -> None:
+def test_promote_qualifies_a_preview_tagged_before_splice_ran_from_reusable_workflows() -> None:
     earlier = {
         "jobs": [{**job, "name": job["name"].replace("gate / CI gate", "CI gate")} for job in validated()["jobs"]]
     }
-    gh = bless_gh([preview("v0.1.0-preview.2", HEAD)], jobs={5: earlier})
-    assert bless_candidate(gh, config(), "v0.1.0-preview.2") == {"candidate": HEAD, "version": "v0.1.0"}
+    gh = promote_gh([preview("v0.1.0-preview.2", HEAD)], jobs={5: earlier})
+    assert promote_candidate(gh, config(), "v0.1.0-preview.2") == {"candidate": HEAD, "version": "v0.1.0"}
 
 
-def test_bless_candidate_outputs_the_commit_and_version_without_writing() -> None:
-    gh = bless_gh([preview("v0.1.0-preview.2", HEAD)])
-    assert bless_candidate(gh, config(), "v0.1.0-preview.2") == {"candidate": HEAD, "version": "v0.1.0"}
+def test_promote_candidate_outputs_the_commit_and_version_without_writing() -> None:
+    gh = promote_gh([preview("v0.1.0-preview.2", HEAD)])
+    assert promote_candidate(gh, config(), "v0.1.0-preview.2") == {"candidate": HEAD, "version": "v0.1.0"}
     assert gh.posted == []
 
 
 @pytest.mark.spec("CI-BLESS-2")
-def test_bless_resumes_without_moving_an_existing_release_tag() -> None:
+@pytest.mark.spec("CLI-TOOL-7", "CI-PROMOTE-1", "WF-PROMOTE-2")
+def test_canonical_ci_actions_verify_and_publish_without_legacy_aliases(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    gh = promote_gh([preview("v0.1.0-preview.2", HEAD)])
+    monkeypatch.setattr(splice_ci, "load_config", lambda **_kwargs: DEFAULTS)
+    monkeypatch.setattr(splice_ci, "Gh", lambda _repo: gh)
+    monkeypatch.setattr(splice_ci, "repository", lambda: REPO)
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    for action in ("bless-candidate", "bless"):
+        with pytest.raises(SystemExit) as refused:
+            splice_ci.main([action, "--tag", "v0.1.0-preview.2", "--run", "11"])
+        assert refused.value.code == 2
+        assert "invalid choice" in capsys.readouterr().err
+    assert gh.posted == []
+    assert splice_ci.main(["promote-candidate", "--tag", "v0.1.0-preview.2"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"candidate": HEAD, "version": "v0.1.0"}
+    assert output.read_text() == f"candidate={HEAD}\nversion=v0.1.0\n"
+    assert gh.posted == []
+    assert splice_ci.main(["promote", "--tag", "v0.1.0-preview.2", "--bump", "patch", "--run", "11"]) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "state": "promoted",
+        "version": "v0.1.0",
+        "commit": HEAD,
+        "preview": "v0.1.0-preview.2",
+        "url": f"https://github.com/{REPO}/releases/tag/v0.1.0",
+    }
+    (tag,) = gh.writes("/git/tags")
+    assert "Next version bump: patch" in tag["message"] and "Promote run:" in tag["message"]
+    assert not any("/jobs" in path or "/rerun" in path for path, _data in gh.posted)
+
+
+@pytest.mark.spec("CLI-TOOL-1", "CLI-TOOL-7", "CI-PROMOTE-1", "WF-PROMOTE-2")
+def test_canonical_verification_refuses_with_promotion_wording(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gh = promote_gh([preview("v0.1.0-preview.2", HEAD)], {5: full_run(5, conclusion="failure")})
+    monkeypatch.setattr(splice_ci, "load_config", lambda **_kwargs: DEFAULTS)
+    monkeypatch.setattr(splice_ci, "Gh", lambda _repo: gh)
+    monkeypatch.setattr(splice_ci, "repository", lambda: REPO)
+    assert splice_ci.main(["promote-candidate", "--tag", "v0.1.0-preview.2"]) == 2
+    annotation, result = capsys.readouterr().out.splitlines()
+    assert annotation.startswith("::error title=Preview cannot be promoted::")
+    assert "cannot be promoted" in json.loads(result)["blocked"]
+    assert gh.posted == []
+
+
+def test_promote_resumes_without_moving_an_existing_release_tag() -> None:
     url = f"https://github.com/{REPO}/releases/tag/v0.1.0"
-    gh = bless_gh(
+    gh = promote_gh(
         [preview("v0.1.0-preview.2", HEAD), release("v0.1.0", HEAD)], releases=[{"tag_name": "v0.1.0", "html_url": url}]
     )
-    assert bless(gh, config(), "v0.1.0-preview.2", "minor", 11)["url"] == url
+    assert promote(gh, config(), "v0.1.0-preview.2", "minor", 11)["url"] == url
     assert gh.posted == []
-    moved = bless_gh([preview("v0.1.0-preview.2", HEAD), release("v0.1.0", OLD)])
+    moved = promote_gh([preview("v0.1.0-preview.2", HEAD), release("v0.1.0", OLD)])
     with pytest.raises(BlockedError, match="another commit"):
-        bless(moved, config(), "v0.1.0-preview.2", "minor", 11)
+        promote(moved, config(), "v0.1.0-preview.2", "minor", 11)
     assert moved.posted == []
 
 
 @pytest.mark.parametrize("name", ["v0.1.0", "latest", "v0.1.0-preview.0", "v0.1.0-rc.1"])
-def test_bless_refuses_a_non_preview_input_before_any_read(name: str) -> None:
-    gh = bless_gh([])
+def test_promote_refuses_a_non_preview_input_before_any_read(name: str) -> None:
+    gh = promote_gh([])
     with pytest.raises(BlockedError, match="preview tag named"):
-        bless(gh, config(), name, "minor", 11)
+        promote(gh, config(), name, "minor", 11)
     assert gh.calls == []
 
 
-def test_bless_rejects_an_unknown_bump_before_any_read() -> None:
-    gh = bless_gh([])
+def test_promote_rejects_an_unknown_bump_before_any_read() -> None:
+    gh = promote_gh([])
     with pytest.raises(BlockedError, match="bump"):
-        bless(gh, config(), "v0.1.0-preview.1", "huge", 11)
+        promote(gh, config(), "v0.1.0-preview.1", "huge", 11)
     assert gh.calls == []
 
 
@@ -1097,9 +1145,9 @@ def test_bless_rejects_an_unknown_bump_before_any_read() -> None:
         ([preview("v0.2.0-preview.1", HEAD)], "next version v0.1.0"),
     ],
 )
-def test_bless_refuses_missing_unrecorded_or_out_of_sequence_previews(tags: list[dict[str, Any]], match: str) -> None:
+def test_promote_refuses_missing_unrecorded_or_out_of_sequence_previews(tags: list[dict[str, Any]], match: str) -> None:
     with pytest.raises(BlockedError, match=match):
-        bless(bless_gh(tags), config(), tags[0]["name"] if tags else "v0.1.0-preview.1", "minor", 11)
+        promote(promote_gh(tags), config(), tags[0]["name"] if tags else "v0.1.0-preview.1", "minor", 11)
 
 
 @pytest.mark.parametrize(
@@ -1113,32 +1161,35 @@ def test_bless_refuses_missing_unrecorded_or_out_of_sequence_previews(tags: list
     ],
 )
 @pytest.mark.spec("CI-BLESS-1", "QUEUE-BLESS-1")
-def test_bless_refusal_names_the_newest_qualifying_preview(run: dict[str, Any], jobs: dict[str, Any]) -> None:
+def test_promote_refusal_names_the_newest_qualifying_preview(run: dict[str, Any], jobs: dict[str, Any]) -> None:
     tags = [
         preview("v0.1.0-preview.1", OLD, 3),
         preview("v0.1.0-preview.2", BASE, 4),
         preview("v0.1.0-preview.3", HEAD, 5),
     ]
     runs = {3: full_run(3, OLD), 4: full_run(4, BASE, conclusion="failure"), 5: {**run, "head_sha": HEAD}}
-    gh = bless_gh(tags, runs, {5: jobs})
+    gh = promote_gh(tags, runs, {5: jobs})
     with pytest.raises(
-        BlockedError, match=r"preview.3 cannot be blessed.*newest preview that qualifies is v0\.1\.0-preview\.1"
+        BlockedError, match=r"preview.3 cannot be promoted.*newest preview that qualifies is v0\.1\.0-preview\.1"
     ):
-        bless(gh, config(), "v0.1.0-preview.3", "minor", 11)
+        promote(gh, config(), "v0.1.0-preview.3", "minor", 11)
     assert gh.posted == []
-    lonely = bless_gh([tags[2]], {5: runs[5]}, {5: jobs})
+    lonely = promote_gh([tags[2]], {5: runs[5]}, {5: jobs})
     with pytest.raises(BlockedError, match="no preview qualifies yet"):
-        bless(lonely, config(), "v0.1.0-preview.3", "minor", 11)
+        promote(lonely, config(), "v0.1.0-preview.3", "minor", 11)
 
 
 @pytest.mark.parametrize(("path", "qualifies"), [(OLD_FULL, True), (NEW_FULL, True), (OTHER_WORKFLOW, False)])
-def test_bless_qualifies_a_preview_made_under_any_recognized_file(path: str, qualifies: bool) -> None:
-    gh = bless_gh([preview("v0.1.0-preview.2", HEAD)], {5: {**full_run(5), "path": path}})
+def test_promote_qualifies_a_preview_made_under_any_recognized_file(path: str, qualifies: bool) -> None:
+    gh = promote_gh([preview("v0.1.0-preview.2", HEAD)], {5: {**full_run(5), "path": path}})
     if qualifies:
-        assert bless_candidate(gh, config(**renamed()), "v0.1.0-preview.2") == {"candidate": HEAD, "version": "v0.1.0"}
+        assert promote_candidate(gh, config(**renamed()), "v0.1.0-preview.2") == {
+            "candidate": HEAD,
+            "version": "v0.1.0",
+        }
     else:
         with pytest.raises(BlockedError, match="no preview qualifies yet"):
-            bless_candidate(gh, config(**renamed()), "v0.1.0-preview.2")
+            promote_candidate(gh, config(**renamed()), "v0.1.0-preview.2")
 
 
 # Full-run failures.
@@ -1600,13 +1651,12 @@ def test_reusable_workflows_run_splice_from_their_own_commit() -> None:
             "aggregate",
             "full-candidate",
             "preview-tag",
-            "bless-candidate",
-            "bless",
+            "promote-candidate",
+            "promote",
             "full-failure",
             "failure-ready",
             "kit-check",
             "release-ready",
-            "promote",
         },
         "specs": set(),
         "learnings": set(),
@@ -1633,16 +1683,20 @@ def test_reusable_workflows_run_splice_from_their_own_commit() -> None:
                 )
 
 
+@pytest.mark.spec("CI-PROMOTE-1", "WF-PROMOTE-1", "WF-PROMOTE-3")
 def test_template_delivery_workflows_have_their_files_and_display_names() -> None:
     names = {
         "pr-merge.yml": "PR Merge",
         "preview-release.yml": "Preview Release",
         "preview-release-check.yml": "Preview Release Check",
-        "preview-release-bless.yml": "Preview Release Bless",
+        "preview-release-manual-promote.yml": "Preview Release Manual Promote",
+        "preview-release-promote.yml": "Preview Release Comment Promote",
     }
     assert {name: workflow(name)["name"] for name in names} == names
     retired = {"ci.yml", "full-ci.yml", "full-ci-failure.yml", "bless.yml"}
     assert not retired & {path.name for path in WORKFLOWS.glob("*.yml")}
+    assert not (WORKFLOWS / "preview-release-bless.yml").exists()
+    assert not (REUSABLE / "splice-bless.yml").exists()
     pr_merge, preview_release = splice_ci.workflows(DEFAULTS)
     assert (TEMPLATE / pr_merge.path).is_file() and (TEMPLATE / preview_release.path).is_file()
 
@@ -1736,14 +1790,14 @@ def test_template_full_ci_selects_validates_and_tags_only_untargeted_successes()
     # A run with nothing to test cancels itself; the job needs no more than that.
     assert jobs["select"]["permissions"] == {"contents": "read", "actions": "write"}
     assert data["permissions"] == {"contents": "read", "actions": "read"}
-    assert workflow("preview-release-bless.yml")["jobs"]["bless"]["if"] == "github.ref == 'refs/heads/main'"
+    assert workflow("preview-release-manual-promote.yml")["jobs"]["promote"]["if"] == "github.ref == 'refs/heads/main'"
 
 
 @pytest.mark.spec("WF-TAG-1")
 def test_template_tag_writing_steps_prefer_the_release_token() -> None:
     for name, job, target, inner in (
         ("preview-release.yml", "tag-preview", "splice-preview-tag.yml", "tag"),
-        ("preview-release-bless.yml", "bless", "splice-bless.yml", "bless"),
+        ("preview-release-manual-promote.yml", "promote", "splice-release-promote.yml", "promote"),
     ):
         assert workflow(name)["jobs"][job]["secrets"] == {"release_token": "${{ secrets.SPLICE_RELEASE_TOKEN }}"}
         step = reusable(target)["jobs"][inner]["steps"][-1]
@@ -1771,15 +1825,15 @@ def test_template_failure_reporter_follows_failed_automatic_full_runs() -> None:
 
 
 @pytest.mark.spec("WF-BLESS-1")
-def test_template_bless_selects_then_blesses_a_preview() -> None:
-    data = workflow("preview-release-bless.yml")
+def test_template_promote_selects_then_promotes_a_preview() -> None:
+    data = workflow("preview-release-manual-promote.yml")
     inputs = data["on"]["workflow_dispatch"]["inputs"]
     assert inputs["preview"]["required"] is True and inputs["bump"]["options"] == ["minor", "major", "patch"]
-    assert called(data["jobs"]["bless"]) == "splice-bless.yml"
-    jobs = reusable("splice-bless.yml")["jobs"]
-    assert "bless-candidate" in jobs["select"]["steps"][-1]["run"]
-    assert jobs["bless"]["needs"] == "select"
-    assert "splice.py ci bless --tag" in jobs["bless"]["steps"][-1]["run"]
+    assert called(data["jobs"]["promote"]) == "splice-release-promote.yml"
+    jobs = reusable("splice-release-promote.yml")["jobs"]
+    assert "promote-candidate" in jobs["select"]["steps"][-1]["run"]
+    assert jobs["promote"]["needs"] == "select"
+    assert "splice.py ci promote --tag" in jobs["promote"]["steps"][-1]["run"]
 
 
 def test_full_title_matches_the_full_workflow_run_name() -> None:

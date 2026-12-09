@@ -547,7 +547,7 @@ Each command prints **one JSON result**: exit 0 done, 2 **refused with a reason 
 <div class="steps"><div>CI scope<small>maps changed paths to suites</small></div><span>→</span><div>Selected fast suites<small>only what the diff touches</small></div><span>→</span><div class="gate">CI gate<small>the one required check</small></div><span>→</span><div class="ok">Merge<small>into <code>main</code></small></div></div></div>
 
 <div class="lane"><div class="lab"><b>Every few hours</b>full run of <code>main</code> (default 4 h)</div>
-<div class="steps"><div>Untested head<small>at most once per interval</small></div><span>→</span><div>Every suite<small>slow ones included</small></div><span>→</span><i>green</i><div class="ok">Preview tag<small><code>vX.Y.Z-preview.N</code></small></div><span>→</span><div class="ok">Release<small>bless, no rerun</small></div></div></div>
+<div class="steps"><div>Untested head<small>at most once per interval</small></div><span>→</span><div>Every suite<small>slow ones included</small></div><span>→</span><i>green</i><div class="ok">Preview tag<small><code>vX.Y.Z-preview.N</code></small></div><span>→</span><div class="ok">Release<small>promote, no rerun</small></div></div></div>
 
 <div class="lane"><div class="lab"></div>
 <div class="steps" style="margin-left: 372px"><i class="r">red</i><div class="ko">Failure contract<small>filed automatically</small></div><span>→</span><div class="ko">A Lead fixes it<small>dispatched on pickup; its PR goes first</small></div></div></div>

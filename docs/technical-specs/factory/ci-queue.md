@@ -344,7 +344,7 @@ When the Lead runs `queue`,
 Then the push completes, the remote branch holds the Lead's head, and a draft PR from it closes the issue.
 
 ## Full runs
-Status: approved
+Status: implemented
 
 ### QUEUE-FULL-1: Full-run selection
 

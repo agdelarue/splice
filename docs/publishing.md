@@ -34,8 +34,8 @@ tags never move ([CI and releases](product-specs/factory/ci-and-releases.md)). T
 it has no delivery lane or agent labels. This release-ready path applies to every SPLICE repository that promotes
 previews. Moving SPLICE's own factory to the new release is then an ordinary upgrade contract, as in any repository.
 
-Existing `bless` commands and `splice-bless.yml` calls remain accepted aliases. `upgrade` previews and migrates
-legacy thin release workflow names and calls while preserving project jobs and settings; new setup files use only
+`upgrade` previews and migrates earlier thin release workflow names and calls with the pin and workflow tags,
+preserving project jobs and settings without retaining aliases; new setup files use only
 canonical promotion names ([Installation and doctor](product-specs/factory/installation.md#release-workflow-naming-migration)).
 
 Repositories pin a release by version and commit and call its reusable workflows at its tag, so `v*` tags never move:

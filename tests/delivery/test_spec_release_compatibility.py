@@ -13,7 +13,7 @@ import yaml
 from test_install import LEGACY_BLOCK, run
 
 from conftest import ROOT, run_git
-from delivery import lifecycle
+from delivery import install, lifecycle
 from delivery.contract import canonical_tier
 from delivery.github import Comment
 
@@ -53,10 +53,11 @@ def inputs(workflow: Path) -> tuple[set[str], set[str], set[str]]:
 
 
 @pytest.mark.spec("INSTALL-UPGRADE-4")
-def test_every_call_the_previous_minor_seeded_is_accepted_by_this_releases_reusable_workflows() -> None:
+def test_every_call_the_previous_minor_seeded_is_migrated_to_this_releases_reusable_workflows() -> None:
     checked = 0
     for path in sorted((FIXTURE / "workflows").glob("*.yml")):
         text = re.sub(r"\{\{[A-Z_]+\}\}", "x", path.read_text().replace("{{TEST_SETUP}}\n", ""))
+        text, _renames = install.promotion_workflow(text, "x")
         for job in (yaml.safe_load(text).get("jobs") or {}).values():
             match = CALL.search(str(job.get("uses", "")))
             if match is None:

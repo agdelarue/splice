@@ -693,7 +693,7 @@ TAG_RULESET_NAME = "splice release tags"
 
 def tag_ruleset_body() -> dict[str, Any]:
     """Release and preview tags (`v*`) are created once and never moved or deleted; creating them stays allowed, so
-    preview tagging and bless keep working."""
+    preview tagging and promote keep working."""
     return {
         "name": TAG_RULESET_NAME,
         "target": "tag",

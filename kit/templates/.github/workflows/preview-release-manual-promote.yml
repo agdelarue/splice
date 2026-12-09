@@ -1,5 +1,5 @@
-name: Preview Release Bless
-run-name: "Bless ${{ inputs.preview }}"
+name: Preview Release Manual Promote
+run-name: "Promote ${{ inputs.preview }}"
 
 on:
   workflow_dispatch:
@@ -20,16 +20,16 @@ permissions:
   actions: read
 
 concurrency:
-  group: bless-release
+  group: promote-release
   cancel-in-progress: false
 
 jobs:
-  bless:
+  promote:
     if: github.ref == 'refs/heads/{{DEFAULT_BRANCH}}'
     permissions:
       contents: write
       actions: read
-    uses: {{SPLICE_REPOSITORY}}/.github/workflows/splice-bless.yml@v{{SPLICE_VERSION}}
+    uses: {{SPLICE_REPOSITORY}}/.github/workflows/splice-release-promote.yml@v{{SPLICE_VERSION}}
     with:
       runs-on: {{RUNS_ON}}
       preview: ${{ inputs.preview }}

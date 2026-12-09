@@ -153,7 +153,7 @@ When the Assistant runs `approve` on another issue,
 Then that pull request is merged in the same command's queue step.
 
 ## Full runs and previews
-Status: approved
+Status: implemented
 
 ### CI-FULL-1: One validation per head and interval
 
@@ -215,7 +215,7 @@ When it passes,
 Then the run is named `Targeted CI` and no preview tag is created.
 
 ## Releases
-Status: approved
+Status: implemented
 
 ### CI-BLESS-1: Only a qualifying preview is released
 
@@ -238,7 +238,7 @@ When the human runs promote with bump `minor`,
 Then the same commit is tagged `v1.4.0` and a GitHub Release `v1.4.0` exists.
 
 ## Comment-driven releases
-Status: approved
+Status: implemented
 
 Every SPLICE repository that promotes previews offers the same release-ready notification and comment-driven path.
 The existing qualification, version-file and immutable-tag rules apply unchanged to both comment-driven and manual
@@ -457,7 +457,7 @@ When setup renders the thin workflows,
 Then every SPLICE call passes that list and its jobs run on those runners.
 
 ## Release version
-Status: approved
+Status: implemented
 
 A release's version is set by a reviewed change, never by the release step: the bump lands through a PR before a
 preview of it is promoted.
@@ -481,7 +481,7 @@ When the human promotes it,
 Then `v0.24.0` is tagged on that commit and published.
 
 ## SPLICE's own repository
-Status: approved
+Status: implemented
 
 SPLICE is a SPLICE repository: its factory delivers SPLICE's own changes. Two SPLICEs coexist there: the pinned
 release runs the factory, and each PR's code is proven by SPLICE's own checks before any release carries it.
@@ -540,7 +540,7 @@ When the upgrade is delivered,
 Then the root `.github/` SPLICE files are `v0.28.0`'s `kit/.github/`, and `spliceVersion`, `spliceCommit` and every SPLICE workflow tag say `0.28.0` in the same change.
 
 ## Declared release version
-Status: approved
+Status: implemented
 
 Where version files are configured, the version they declare names the release: a preview becomes that version,
 which may skip versions (for example straight to 1.0.0) as long as it is newer than the newest release.
@@ -575,7 +575,7 @@ When the human promotes it,
 Then `v1.0.0` is tagged and published.
 
 ## Protected release tags
-Status: approved
+Status: implemented
 
 Repositories call SPLICE's reusable workflows at its `v*` tags, so in a repository holding SPLICE's source (SPLICE's
 own, or a fork publishing it) those tags are created once and never moved or deleted, and releases are immutable.
@@ -616,11 +616,11 @@ When a full run tags `v0.27.0-preview.1`,
 Then SPLICE creates the tag object and its ref and writes nothing to an existing tag.
 
 ## Release naming
-Status: approved
+Status: implemented
 
 ### CI-PROMOTE-1: One user-visible release name
 
-The system SHALL use "promote" for turning a qualifying preview into a release in workflow and file names, commands, outputs, refusal messages and guidance, except when identifying accepted legacy aliases and unchanged requirement IDs.
+The system SHALL use "promote" for turning a qualifying preview into a release in workflow and file names, commands, outputs, refusal messages and guidance, except when identifying names rewritten by the upgrade migration and unchanged requirement IDs.
 
 #### Scenario: inspect either release path
 
@@ -628,8 +628,8 @@ Given a repository offering comment-driven releases and the manual fallback,
 When the human reads their workflows, commands, results and guidance,
 Then both paths say "promote", the manual and comment workflow names are distinct, and requirement IDs such as CI-BLESS-1 remain unchanged.
 
-#### Scenario: a legacy call reports a refusal
+#### Scenario: a migrated call reports a refusal
 
-Given an existing workflow using an accepted legacy release name and a non-qualifying preview,
+Given an existing workflow migrated to canonical release names and a non-qualifying preview,
 When the call is refused,
 Then the refusal says the preview cannot be promoted, with the same qualification evidence as a canonical call.
