@@ -2215,8 +2215,8 @@ def _main_catalog(ctx: Context) -> Catalog:
 def _restored_requirements(
     ctx: Context, contract: WorkContract, results: dict[str, Any], base: str, tip: str
 ) -> list[str] | str | None:
-    """An `afk-fix` proof names restored or newly added requirements, each mapped to passing scenario runs.
-    Legacy `fixes` proofs name restored requirements and changed test markers. A fix of tests, CI or tooling may
+    """An `afk-fix` proof names restored or newly added requirements, each marked on a changed regression test.
+    Legacy `fixes` proofs name restored requirements only. A fix of tests, CI or tooling may
     instead record `no-behavior-change`, which its own diff must keep: no spec text beyond structure and no
     spec-marked test.
     Other contracts record none."""
@@ -2248,15 +2248,18 @@ def _restored_requirements(
     changed = tuple(ctx.repo.changed_paths(base, tip))
     try:
         markers = test_markers(ctx.repo.files(tip, changed) if changed else {})
-        candidate = catalog(ctx.repo.files(tip, (ctx.settings.specs.root,)), ctx.settings.specs) if fix else owned
-        before = catalog(ctx.repo.files(base, (ctx.settings.specs.root,)), ctx.settings.specs) if fix else owned
     except SpecError as error:
         raise RefusalError("fix-requirements-missing", str(error)) from error
     for rid in ids:
         definition = owned.requirements.get(rid)
-        added = fix and definition is None and rid not in before.requirements and rid in candidate.requirements
-        if added:
-            definition = candidate.requirements[rid]
+        if definition is None and fix:
+            try:
+                candidate = catalog(ctx.repo.files(tip, (ctx.settings.specs.root,)), ctx.settings.specs)
+                before = catalog(ctx.repo.files(base, (ctx.settings.specs.root,)), ctx.settings.specs)
+            except SpecError as error:
+                raise RefusalError("fix-requirements-missing", str(error)) from error
+            if rid not in before.requirements:
+                definition = candidate.requirements.get(rid)
         if definition is None or definition[0].legacy or definition[1].status not in {"approved", "implemented"}:
             raise RefusalError(
                 "fix-requirements-missing",
@@ -2265,45 +2268,7 @@ def _restored_requirements(
             )
         if not markers.get(rid):
             raise RefusalError("fix-requirements-missing", f"{rid} has no regression test marked in this fix")
-        if fix:
-            current = candidate.requirements.get(rid)
-            if current is None or current[0].legacy or current[1].status not in {"approved", "implemented"}:
-                raise RefusalError(
-                    "fix-requirements-missing", f"{rid} has no approved or implemented candidate requirement"
-                )
-            _require_fix_scenarios(results.get("commands", []), rid, current[2].text, markers[rid], base, tip)
     return list(ids)
-
-
-def _require_fix_scenarios(commands: list[Any], rid: str, text: str, tests: set[str], base: str, tip: str) -> None:
-    from delivery.plan import missing_results
-
-    covered: set[str] = set()
-    for run in commands:
-        if not isinstance(run, dict) or not _strings(run.get("command")):
-            continue
-        if missing_results([run["command"]], [run], base, tip):
-            continue
-        mappings = run.get("scenarios", [])
-        if not isinstance(mappings, list):
-            continue
-        for mapping in mappings:
-            if (
-                isinstance(mapping, dict)
-                and mapping.get("requirement") == rid
-                and isinstance(mapping.get("test"), str)
-                and mapping["test"] in tests
-                and _strings(mapping.get("scenario"))
-            ):
-                covered.add(mapping["scenario"])
-    scenarios = re.findall(r"^#### Scenario:\s*(.+)$", text, flags=re.MULTILINE)
-    if not scenarios or any(name not in covered for name in scenarios):
-        missing = [name for name in scenarios if name not in covered]
-        raise RefusalError(
-            "fix-requirements-missing",
-            f"{rid} needs a current passing spec-marked test run for every named scenario; missing: "
-            + ", ".join(missing or ["named scenarios"]),
-        )
 
 
 def _human_gate_problems(

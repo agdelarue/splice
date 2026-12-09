@@ -128,7 +128,7 @@ allows only `status` and the identified retry.
 | `grouping-parent` | `dispatch` or `start` on an issue with sub-issues; dispatch its sub-issues instead |
 | `children-unaccepted` | `close-parent` on an issue with no sub-issue, or with a sub-issue open or closed as not planned or duplicate (each named) |
 | `invalid-plan` | Proof results name a criterion outside the Acceptance criteria table, use a subject that differs from its Criterion text, or are malformed; or `complete --decision-record` on a contract that is not `hitl-decide` |
-| `fix-requirements-missing` | An `afk-fix` proof names neither restored requirement IDs (approved or implemented on the default branch) nor IDs added by its own PR, each mapped through every named scenario to a passing spec-marked test the fix adds or changes, nor `"no-behavior-change"`; or names `no-behavior-change` while its own diff changes spec text or a spec-marked test |
+| `fix-requirements-missing` | An `afk-fix` proof names neither eligible restored IDs nor approved or implemented candidate IDs added by its own PR, each marked on a test the fix adds or changes, nor `"no-behavior-change"`; or names `no-behavior-change` while its own diff changes spec text or a spec-marked test. Scenario-to-passing-test mappings are criterion evidence; failing required commands use the existing local-command refusal |
 | `decision-record-missing` | `complete` on a `hitl-decide` contract without a decision record: a comment on the issue cited as evidence by the passing `human:` criterion |
 | `dirty-worktree` | Uncommitted or unpushed changes |
 | `upgrade-not-idle` | `dispatch` or `start` of a SPLICE upgrade (`splice-upgrade` label) while another issue is reserved, Working, Input needed or Merging: wait for them |
@@ -185,10 +185,11 @@ scenario and a passing test marked with its ID. An `afk-fix` adds `requirements`
 it): restored or added IDs, each mapped through every named scenario to a passing spec-marked regression test in
 the fix, or `"no-behavior-change"` for a fix of tests, CI
 or tooling, whose own diff then changes no spec text or spec-marked test.
-For each named scenario, attach `{"requirement": "ID", "scenario": "exact scenario name", "test": "tests/test_fix.py"}`
-to the passing command result's `scenarios` list. The repository-relative test file must be added or changed by
-the fix and carry the requirement marker; that run needs the current `head` and `base`, positive `passed` and
-zero `failed`. These mappings are recorded with `commands`; markers alone are not passing proof.
+The requirement → named scenario → passing spec-marked test mapping is criterion `evidence`, citing the
+contract-aware spec check and test run, not a structured scenario field. For added IDs, proof checks candidate
+existence and approved or implemented status, addition by the fix's own PR and a marker on a changed test file;
+restored-ID checks stay unchanged. Failing required local commands are refused by the existing local-command
+check, under its existing code, before requirement checks apply.
 
 Proof binds to the acknowledged contract and the PR's own diff (proof base to own tip), not the default
 branch. Clean merges of the default branch keep it valid: the queue step merges and pushes, with no local re-test.

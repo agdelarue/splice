@@ -657,7 +657,8 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "`afk-fix`, including requirements added and proven in the same pull request when the correction lacks one",
             "A narrow fix or small behavior correction with no undecided product choice uses `afk-fix`",
             "IDs added by the fix's own PR",
-            "a passing spec-marked test the fix adds or changes",
+            "The requirement → named scenario → passing spec-marked test mapping is criterion `evidence`",
+            "restored-ID checks stay unchanged",
         ),
     ),
     "CONTRACT-DEFECT-1": (

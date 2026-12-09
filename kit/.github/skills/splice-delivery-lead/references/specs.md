@@ -15,11 +15,12 @@ Kind, Boundaries and References (the `splice-github-issues` skill, Kinds), and s
 - Run `python3 .github/skills/splice-cli/scripts/splice.py specs --contract FILE` (FILE: the exact issue body) before proof
   and cite its output: it checks the spec schema, links, conformance, the research rules and your change against
   the Kind.
-- For an `afk-fix`, each passing `commands` result carries `scenarios`, a list of
-  `{"requirement": "ID", "scenario": "exact scenario name", "test": "tests/test_fix.py"}` mappings. The test is a
-  repository-relative test file added or changed by the fix and marked with that ID. Map every named scenario of
-  every requirement in `requirements`; the command result must have the current `head` and `base`, at least one
-  `passed` and zero `failed`. A marker without a passing mapped run is refused.
+- For an `afk-fix`, `requirements` stays a list of restored or added IDs. Put each requirement → named scenario →
+  passing spec-marked test mapping in the criterion's `evidence`, citing the contract-aware spec check and test
+  run. No structured scenario field is added. Added IDs must exist in approved or implemented candidate features,
+  be absent from the fix's own base, and have a marker on a test file the fix adds or changes; restored-ID checks
+  stay unchanged. A failing required local command is refused by the existing local-command check before
+  requirement checks apply.
 - Mark real tests that exercise each named scenario: `@pytest.mark.spec("ID")`, or `[spec:ID]` in a JavaScript or
   TypeScript test title. Record the passing runs; a marker alone proves nothing. A changed implemented feature
   needs updated tests in the PR, or returns to `approved`.

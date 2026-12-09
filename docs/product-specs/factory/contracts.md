@@ -285,8 +285,8 @@ Then proof refuses with `fix-requirements-missing`.
 #### Scenario: added requirement with a failing marked test
 
 Given an `afk-fix` pull request adding REPORT-EXPORT-3 with a marked test whose run fails for its named scenario,
-When the Lead records proof naming REPORT-EXPORT-3,
-Then proof refuses with `fix-requirements-missing` rather than accepting the marker alone.
+When the Lead records proof naming REPORT-EXPORT-3 and the failed required local command result,
+Then the existing failed-local-command check refuses proof under its existing refusal code before requirement checks apply.
 
 ### CONTRACT-CHANGE-8: No-behavior-change fixes leave specs alone
 
