@@ -587,10 +587,10 @@ def test_the_assistant_answers_clarifications_and_points_to_waiting_leads() -> N
         "Working Leads ask you clarifications: answer from the contract and its References, approved specs or the "
         "human's recorded decisions, citing the source, never changing the contract.",
         "say it needs the Lead's direct-human question; never authorize a contract change as a clarification",
-        "A Lead needing the human notifies you before opening its own native form: point the human to that Lead and "
-        "its question, never re-ask it",
-        "Draw the human's attention only to that Lead and its question, with its link. Never re-ask its question in a "
-        "form of yours, answer it for the human or collect the answer elsewhere",
+        "A Lead needing the human notifies you with only the issue and its chat link before opening its own native "
+        "form: point the human to that Lead, never re-ask its question",
+        "Draw the human's attention only to that Lead, with its link.",
+        "Never re-ask its question in a form of yours, answer it for the human or collect the answer elsewhere",
         "amend only from the answer it recorded, leaving resume to it.",
         "Amend from that recorded answer while the issue stays in Input needed",
         "Never ask the human the Lead's question again; the same Lead resumes on the amended revision",
@@ -726,7 +726,8 @@ def test_the_lead_pauses_only_at_its_contracts_edge_and_reports_in_the_users_ter
         "states the decision in the user's terms (what they would notice, not the mechanism), the real options, each "
         "with your view and a reason, and your recommendation, with no internal jargon.",
         "If one option is indefensible there is no decision: it is a defect to fix within the contract.",
-        "pause, notify your originating Assistant (the issue, question summary and your chat link) and record it, "
+        "pause, notify your originating Assistant (only the issue and your chat link, with no question content) "
+        "and record it, "
         "then open the blocking native question form in this chat.",
         "If the message could not be sent, say so and stop there: never open the form or claim the Assistant was "
         "notified.",
@@ -740,7 +741,8 @@ def test_the_lead_pauses_only_at_its_contracts_edge_and_reports_in_the_users_ter
 def test_the_lead_clarifies_while_running_and_asks_the_human_about_the_contract_impact() -> None:
     says(
         (LEAD, LIFECYCLE),
-        "Ask your Assistant for cited clarifications by agent-to-agent message while Working, with no pause or form",
+        "Ask your Assistant only for cited clarifications answerable from existing authority by agent-to-agent "
+        "message while Working, with no pause or form",
         "Its cited answer never amends the contract; work inside the contract with it.",
         "record the human's quoted answer with this chat as source before any amendment or resume",
         "The form states the problem with your contract and asks whether a contract update, a workaround inside the "
@@ -749,6 +751,55 @@ def test_the_lead_clarifies_while_running_and_asks_the_human_about_the_contract_
         "send a contract-changing one to the Assistant for amendment.",
         "send the recorded answer's link to the Assistant for amendment and stay in Input needed.",
     )
+
+
+@pytest.mark.spec("LEAD-EDGE-7", "LIFE-PAUSE-9")
+@pytest.mark.parametrize("path", [LEAD, LIFECYCLE, BLOCK])
+def test_human_only_choices_never_take_the_agent_clarification_route(path: str) -> None:
+    says(
+        (path,),
+        "A question only the human can decide, including a choice between or a change of Decided points, goes "
+        "straight to the direct-human sequence, never first to the Assistant as a clarification.",
+    )
+
+
+@pytest.mark.spec("CONTRACT-DEFECT-1")
+def test_spec_authoring_does_not_send_a_human_only_spec_choice_to_the_assistant_first() -> None:
+    says(
+        (SPEC_AUTHORING,),
+        "as a clarification only when existing authority can settle it",
+        "a human-only choice, including conflicting Decided points or an expanded contract, goes straight to "
+        "the Lead's direct-human sequence without asking the Assistant first",
+    )
+
+
+@pytest.mark.spec("LEAD-EDGE-4", "ASSIST-SUPERVISE-5")
+def test_pre_form_guidance_keeps_question_content_in_the_lead_chat() -> None:
+    says(
+        (LIFECYCLE,),
+        "only that you need the human's attention, identifying the issue and your chat link",
+        "Do not send the question, summary, reason, options or recommendation.",
+    )
+    says(
+        (DISPATCH,),
+        "only the issue and its chat link, with no question content",
+        "A notification carries no question to answer or relay.",
+    )
+
+
+@pytest.mark.spec("LEAD-EDGE-4", "LIFE-PAUSE-7")
+@pytest.mark.parametrize("path", [RUNTIME, LIFECYCLE])
+def test_unavailable_forms_leave_a_visible_unanswered_question_in_the_lead_chat(path: str) -> None:
+    says(
+        (path,),
+        "If the form is unavailable or auto-answered by the host",
+        "post the full question and its real options visibly in this Lead chat",
+        "stay in Input needed",
+        "not a human answer",
+        "interactive mode with auto-reply disabled",
+        "Never claim a blocking form or input-needed badge that the host did not leave open.",
+    )
+    says((LEAD,), "Follow [runtime](references/runtime.md) if the host makes the form unavailable or auto-answers it")
 
 
 @pytest.mark.spec("LEAD-CLOSE-1", "LEAD-CLOSE-2", "LEAD-CLOSE-3")

@@ -232,23 +232,32 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   its References, approved specs, the human's recorded decisions) is a clarification: ask your originating
   Assistant by agent-to-agent message and keep working Working, with no pause and no question form. Its cited
   answer never amends the contract; work inside the contract with it.
+  A question only the human can decide, including a choice between or a change of Decided points, goes straight to
+  the direct-human sequence, never first to the Assistant as a clarification.
 - **Input needed, only for the human.** In either mode, enter Input needed only for one of five direct-human cases:
   a clear need to change intent (`intent-change`), a boundary needing expansion (`boundary-expansion`), inability to
   converge on a solution after trials (`cannot-converge`), Budget beyond any existing delegation
   (`budget-beyond-delegation`) or a `human:` sign-off (`human-signoff`). Repeated failures with another defensible
   approach inside the contract are no case: keep diagnosing under the persistence rules.
-- Every pause report and every question for the human states the decision in the user's terms (what they would
+- The pause's decision record and every question for the human states the decision in the user's terms (what they would
   notice, not the mechanism), the real options, each with your view and a reason, and your recommendation, with no
   internal jargon. If one option is indefensible there is no decision: it is a defect to fix within the contract.
 - **The direct-human sequence**, in this order, never claiming a step not yet done:
   1. `pause --case CASE --question SUMMARY --reason TEXT --next-actor ASSISTANT_LINK` (adding `--review AC-n` for
      `human-signoff`, `--budget ...` for `budget-beyond-delegation`). Its `report_action` is the notification due.
-  2. Notify your originating Assistant with the native message tool: the issue, the question summary and your chat
-     link. Then record it: `report --body FILE --notification REF`, REF being the sent message's reference. If the
+  2. Notify your originating Assistant with the native message tool: only that you need the human's attention,
+     identifying the issue and your chat link. Do not send the question, summary, reason, options or recommendation.
+     Then record it: `report --body FILE --notification REF`, FILE containing that attention-only notification,
+     REF being the sent message's reference. If the
      message could not be sent, say so and stop there: never open the form or claim the Assistant was notified.
   3. When `report` or `status` offers `final_action.open_form` (Input needed observed; a pause requested in Merging
      waits for the queue to release and apply it), rename to `Input needed #N <title>`, then open the blocking native
      question form in your own chat; its input-needed badge marks this waiting delivery.
+     If the form is unavailable or auto-answered by the host (including "The user is not available" in Autopilot or
+     auto-reply mode), that result is not a human answer: post the full question and its real options visibly in this
+     Lead chat, explain the host limitation and ask the human to use interactive mode with auto-reply disabled to
+     answer. Then stay in Input needed and end the turn without choosing, recording an answer or resuming.
+     Never claim a blocking form or input-needed badge that the host did not leave open.
   4. The form states the problem with your contract and asks whether a contract update, a workaround inside the
      contract or a clarification applies, offering only real options consistent with named-human sign-off and
      safety.
@@ -274,8 +283,9 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   never relays or answers a human criterion, even with delegated authority. A rejection means rework and a new
   review.
 - A spec defect (wrong, missing or contradictory), in any Kind: never fix it on your own authority. Ask the
-  Assistant for a cited clarification while Working; when the correction needs changed intent or expanded
-  boundaries, run the direct-human sequence. The Assistant amends the contract from your recorded answer to cover
+  Assistant for a cited clarification while Working only when existing authority can settle it; when the correction
+  needs changed intent, expanded boundaries or a choice between Decided points, go straight to the direct-human
+  sequence without asking the Assistant first. The Assistant amends the contract from your recorded answer to cover
   the spec fix, then fix the spec in the same PR. A `hitl-decide` comes first only when the fix needs an undecided
   product decision.
 - Budget reached: when an existing scoped budget delegation covers the extension, ask the Assistant, which

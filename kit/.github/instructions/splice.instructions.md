@@ -64,8 +64,12 @@ skills, instructions, tools, tests, config and CI jobs.
 - A Lead works autonomously inside its contract. A question another agent can answer from existing authority is a
   cited clarification from the Assistant while Working. Input needed is only for the human: a needed intent change,
   a boundary expansion, no convergence after trials, Budget beyond any existing delegation, or a `human:` sign-off.
-  The Lead pauses, notifies the Assistant, then asks the human in its own native form; it never decides on their
-  behalf to keep moving.
+  A question only the human can decide, including a choice between or a change of Decided points, goes straight to
+  the direct-human sequence, never first to the Assistant as a clarification.
+  The Lead pauses, notifies the Assistant with only the issue and its chat link (no question content), then asks the
+  human in its own native form; it never decides on their behalf to keep moving. An unavailable or host-auto-answered
+  form is no human answer: show the full question and real options in the Lead chat, explain the limitation and
+  remain Input needed without claiming a blocking form or native badge.
 - Leads rename their chat only to the names the CLI offers (`Working #N <title>`, `Input needed #N <title>`,
   `Merging #N <title>`, `Done #N <title>`), retaining the issue's full title. A finished Lead
   runs `splice.py lead close` (learnings and report), renames to `Done #N <title>`, then messages the Assistant, which

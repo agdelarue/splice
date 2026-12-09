@@ -594,13 +594,13 @@ own authority.
 
 ### CONTRACT-DEFECT-1: A spec defect needs authority, not a unilateral edit
 
-IF a Lead finds the spec governing its work wrong, missing or contradictory, THEN the Delivery Lead's instructions SHALL require it to seek a cited clarification while Working, using the direct-human Input needed sequence if a correction needs changed intent or expanded boundaries rather than editing on its own authority.
+IF a Lead finds the spec governing its work wrong, missing or contradictory, THEN the Delivery Lead's instructions SHALL require a cited clarification while Working only when existing authority can settle it, routing corrections needing changed intent, expanded boundaries or a choice between Decided points straight to the direct-human Input needed sequence without first asking the Assistant or editing on its own authority.
 
 #### Scenario: spec gap found in a fix
 
 Given an `afk-fix` investigation that finds no requirement covering the broken behavior,
 When the Lead classifies it,
-Then the Lead asks the Assistant for existing authority and leaves the spec unchanged, pausing for the human if adding the missing requirement needs a contract expansion.
+Then the Lead leaves the spec unchanged, asking the Assistant only if existing authority can settle it and going straight to the human pause sequence if adding the missing requirement needs a contract expansion.
 
 ### CONTRACT-DEFECT-2: The fix rides in the same pull request
 
