@@ -91,7 +91,11 @@ PERMISSIONS = {
         "report",
         {"contents": "read", "actions": "read", "issues": "write", "pull-requests": "read"},
     ),
-    "splice-bless.yml": ("preview-release-bless.yml", "bless", {"contents": "write", "actions": "read"}),
+    "splice-release-promote.yml": (
+        "preview-release-manual-promote.yml",
+        "promote",
+        {"contents": "write", "actions": "read"},
+    ),
     "splice-release-ready.yml": (
         "preview-release-check.yml",
         "notify",
@@ -99,7 +103,7 @@ PERMISSIONS = {
     ),
     "splice-promote.yml": (
         "preview-release-promote.yml",
-        "bless",
+        "promote",
         {"contents": "write", "actions": "read", "issues": "write"},
     ),
     "splice-learnings.yml": ("learnings-digest.yml", "digest", {"contents": "read", "issues": "write"}),
@@ -152,7 +156,7 @@ def test_the_gate_and_spec_check_jobs_run_their_commands_on_the_callers_inputs()
 
 
 @pytest.mark.spec("WF-FAIL-1", "WF-BLESS-1")
-def test_the_report_and_bless_jobs_read_what_they_need_before_writing() -> None:
+def test_the_report_and_promote_jobs_read_what_they_need_before_writing() -> None:
     report = load(REUSABLE / "splice-full-failure.yml")["jobs"]["report"]
     checkout = report["steps"][0]["with"]
     assert checkout["ref"] == "${{ github.event.repository.default_branch }}" and checkout["fetch-depth"] == 0
@@ -161,11 +165,11 @@ def test_the_report_and_bless_jobs_read_what_they_need_before_writing() -> None:
         filing["env"]["GH_TOKEN"] == "${{ github.token }}"
         and ready["env"]["GH_TOKEN"] == "${{ secrets.project_token }}"
     )
-    bless = load(REUSABLE / "splice-bless.yml")
-    assert bless["on"]["workflow_call"]["inputs"]["bump"]["default"] == "minor"
-    verify, publish = bless["jobs"]["select"], bless["jobs"]["bless"]
+    promote = load(REUSABLE / "splice-release-promote.yml")
+    assert promote["on"]["workflow_call"]["inputs"]["bump"]["default"] == "minor"
+    verify, publish = promote["jobs"]["select"], promote["jobs"]["promote"]
     assert verify["name"] == "Verify" and verify["permissions"] == {"contents": "read", "actions": "read"}
-    assert publish["name"] == "Bless" and publish["needs"] == "select"
+    assert publish["name"] == "Promote" and publish["needs"] == "select"
     assert publish["steps"][-1]["env"]["GH_TOKEN"] == "${{ secrets.release_token || github.token }}"
 
 
@@ -182,14 +186,17 @@ def test_report_only_workflows_cannot_write_branches_or_pull_requests() -> None:
 
 
 @pytest.mark.spec("WF-CALLER-6", "WF-CALLER-8")
-def test_full_runs_share_one_automatic_group_and_bless_runs_only_from_the_default_branch() -> None:
+def test_full_runs_share_one_automatic_group_and_promote_runs_only_from_the_default_branch() -> None:
     concurrency = load(CALLERS / "preview-release.yml")["concurrency"]
     assert concurrency == {
         "group": "${{ github.event_name == 'workflow_dispatch' && format('full-ci-dispatch-{0}', github.run_id)"
         " || 'full-ci-automatic' }}",
         "cancel-in-progress": False,
     }
-    assert load(CALLERS / "preview-release-bless.yml")["jobs"]["bless"]["if"] == "github.ref == 'refs/heads/main'"
+    assert (
+        load(CALLERS / "preview-release-manual-promote.yml")["jobs"]["promote"]["if"]
+        == "github.ref == 'refs/heads/main'"
+    )
 
 
 # Cleanup sweep.

@@ -1,7 +1,7 @@
-name: SPLICE bless
-# Reusable (called by a SPLICE repository's Preview Release Bless workflow, job `bless`, which grants
+name: SPLICE promote
+# Reusable (called by a SPLICE repository's Preview Release Promote workflow, job `promote`, which grants
 # `contents: write`): verifies the preview, its release version and its full run, then tags the release on the
-# preview's commit and publishes it. Bless runs no tests: it refuses a preview whose own full run did not pass every
+# preview's commit and publishes it. Promote runs no tests: it refuses a preview whose own full run did not pass every
 # suite, full-only included.
 
 on:
@@ -59,9 +59,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PREVIEW: ${{ inputs.preview }}
-        run: python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci bless-candidate --tag "$PREVIEW"
-  bless:
-    name: Bless
+        run: python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci promote-candidate --tag "$PREVIEW"
+  promote:
+    name: Promote
     needs: select
     runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
     timeout-minutes: 10
@@ -86,5 +86,5 @@ jobs:
           PREVIEW: ${{ inputs.preview }}
           BUMP: ${{ inputs.bump }}
         run: >-
-          python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci bless
+          python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci promote
           --tag "$PREVIEW" --bump "$BUMP" --run "$GITHUB_RUN_ID"

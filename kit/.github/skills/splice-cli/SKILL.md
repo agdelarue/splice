@@ -23,7 +23,7 @@ checkout's copy. Requires Linux, macOS or WSL2, Python 3.11+, `git` and an authe
 | `lead --issue N <command>` | Delivery Lead, in its own worktree: `status`, `start`, `proof`, `queue`, `pause`, `report`, `answer`, `resume`, `complete`, `watch`, `close`. |
 | `assistant --issue N <command>` | SPLICE Factory Assistant, in the primary checkout: `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`. |
 | `status --issue N --role lead\|assistant` | Read-only state, consistency and the commands that role may run now. |
-| `ci <action>` | Run by SPLICE's reusable workflows: `scope`, `aggregate`, `full-candidate`, `preview-tag`, `bless-candidate`, `bless`, `full-failure`, `failure-ready`, `kit-check`. |
+| `ci <action>` | Run by SPLICE's reusable workflows: `scope`, `aggregate`, `full-candidate`, `preview-tag`, `promote-candidate`, `promote`, `release-ready`, `full-failure`, `failure-ready`, `kit-check`. `promote --tag` publishes manually; without `--tag`, it handles the exact `/promote` comment event. Earlier names are migrated by `upgrade`, not accepted as aliases. |
 | `clean [--apply] [--issue N]` | Preview (default) or remove done deliveries' worktrees and branches, first running the project's optional cleanup command (`cleanup.command`) for each done issue; a failing command keeps that target. |
 | `usage [--since DATE] [--output FILE]` | Every recorded delivery usage record (tier, budget, model, credits, minutes, rework) of closed issues as CSV. Read-only. |
 | `learnings [--dry-run]` | Adds the closure learnings of issues closed as completed and not yet labelled `learnings-collected` to the one open `learnings-digest` issue, then labels them collected. |

@@ -178,13 +178,13 @@ can also just ask: *"Upgrade SPLICE."*
    the workflow tags, the pin and its commit, and any migration the release carries, all previewed. The Lead's other
    commands keep running the default branch's SPLICE.
    Release naming migrations also preview the thin workflow renames and canonical reusable calls, preserving
-   your jobs and settings. Legacy `bless` calls remain aliases until migrated; new setup files use only promotion
+   your jobs and settings. Earlier calls are migrated with the pin, not retained as aliases; new setup files use only promotion
    names ([Installation and doctor](product-specs/factory/installation.md#release-workflow-naming-migration)).
 3. The pull request's CI runs the target's reusable workflows, whose scope job checks that the SPLICE files are the
    target's. The queue merges it; afterwards every checkout that has not pulled refuses until it does.
 
 Rolling back is another upgrade contract, to the earlier release. Minor and patch releases keep records, statuses and
-reusable workflow inputs compatible and need no change to your files; a major release reads the open contracts'
+reusable workflow inputs compatible, with any required file renames previewed and applied by upgrade; a major release reads the open contracts'
 records or lists those to re-approve, and its migrations come through `upgrade` in the same pull request
 ([Installation and doctor](product-specs/factory/installation.md#release-compatibility)).
 

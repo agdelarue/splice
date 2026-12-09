@@ -119,13 +119,12 @@ RESEARCH_README = Path("research/README.md")
 PR_MERGE = WORKFLOWS / "pr-merge.yml"
 PREVIEW_RELEASE = WORKFLOWS / "preview-release.yml"
 UPKEEP = (WORKFLOWS / "dependency-dashboard.yml", Path(".github/renovate.json"))
-# Seeded files: setup writes them only when absent; they are then the repository's, and an upgrade only moves the
-# tags its workflows call SPLICE at.
+# Setup writes seeded files only when absent; upgrade moves their SPLICE tags and migrates release names.
 SEEDED = (
     PR_MERGE,
     PREVIEW_RELEASE,
     WORKFLOWS / "preview-release-check.yml",
-    WORKFLOWS / "preview-release-bless.yml",
+    WORKFLOWS / "preview-release-manual-promote.yml",
     WORKFLOWS / "preview-release-promote.yml",
     WORKFLOWS / "dependency-dashboard.yml",
     Path(".github/renovate.json"),
@@ -137,11 +136,11 @@ SEEDED = (
 # Seeded files earlier versions installed under another name; they are yours, so setup only points them out.
 SUPERSEDED = {
     WORKFLOWS / "nightly.yml": str(PREVIEW_RELEASE),
-    WORKFLOWS / "release.yml": str(WORKFLOWS / "preview-release-bless.yml"),
+    WORKFLOWS / "release.yml": str(WORKFLOWS / "preview-release-manual-promote.yml"),
     WORKFLOWS / "ci.yml": str(PR_MERGE),
     WORKFLOWS / "full-ci.yml": str(PREVIEW_RELEASE),
     WORKFLOWS / "full-ci-failure.yml": str(WORKFLOWS / "preview-release-check.yml"),
-    WORKFLOWS / "bless.yml": str(WORKFLOWS / "preview-release-bless.yml"),
+    WORKFLOWS / "bless.yml": str(WORKFLOWS / "preview-release-manual-promote.yml"),
 }
 # Starting budget ranges in AI credits per tier; the Assistant sizes each contract's Budget within its tier's range.
 TIER_USES = {
@@ -553,6 +552,229 @@ def with_tags(text: str, repository: str, version: str) -> str:
     return re.sub(pattern, lambda match: f"{match[1]}@v{version}", text)
 
 
+def promotion_workflow(text: str, repository: str) -> tuple[str, list[dict[str, str]]]:
+    """Migrate release calls and their job references without reserializing project YAML."""
+    from delivery.plan import _blocks
+
+    renames: list[dict[str, str]] = []
+
+    def renamed(old: str, new: str) -> str:
+        if old != new and {"from": old, "to": new} not in renames:
+            renames.append({"from": old, "to": new})
+        return new
+
+    jobs = _blocks(_blocks(text.splitlines(), 0).get("jobs", [])[1:], 2)
+    release_jobs = {
+        name
+        for name, body in jobs.items()
+        if any(
+            workflow in {"splice-bless.yml", "splice-release-promote.yml", "splice-promote.yml"}
+            for workflow, _ref in splice_calls("\n".join(body), repository)
+        )
+    }
+    if "bless" in release_jobs:
+        if "promote" in jobs:
+            raise InstallError("Release naming migration: jobs.bless conflicts with existing jobs.promote")
+        text = re.sub(
+            r"(?m)^(  )(['\"]?)bless\2(\s*:)",
+            lambda match: match[1] + match[2] + renamed("bless", "promote") + match[2] + match[3],
+            text,
+        )
+        text = re.sub(
+            r"\b(needs|jobs)\.bless(?![\w-])",
+            lambda match: renamed(match[0], match[1] + ".promote"),
+            text,
+        )
+        text = re.sub(
+            r"""\b(needs|jobs)\[(\s*['"])bless(['"]\s*)\]""",
+            lambda match: renamed(match[0], match[1] + "[" + match[2] + "promote" + match[3] + "]"),
+            text,
+        )
+        lines, needs_depth = [], None
+        for line in text.splitlines(keepends=True):
+            depth = len(line) - len(line.lstrip())
+            if line.strip() and not line.lstrip().startswith("#"):
+                if needs_depth is not None and (
+                    depth < needs_depth or (depth == needs_depth and not line.lstrip().startswith("- "))
+                ):
+                    needs_depth = None
+                if re.match(r"\s+needs\s*:", line):
+                    needs_depth = depth
+                if needs_depth is not None:
+                    line = re.sub(r"(?<![\w-])bless(?![\w-])", lambda _match: renamed("bless", "promote"), line)
+            lines.append(line)
+        text = "".join(lines)
+    if release_jobs:
+        # Only release metadata changes; project job bodies remain byte for byte.
+        lines, current_job = [], None
+        migrated_jobs = {"promote" if job == "bless" else job for job in release_jobs}
+        for line in text.splitlines(keepends=True):
+            job = re.match(r"""^  ['"]?([\w-]+)['"]?\s*:""", line)
+            if job:
+                current_job = job[1]
+            if re.match(r"^(?:name|run-name):", line) or (
+                current_job in migrated_jobs and re.match(r"^    name:", line)
+            ):
+                field = re.match(r"^(\s*(?:name|run-name):[ \t]*)(.*?)(\r?\n)?$", line)
+                assert field is not None
+                raw = field[2]
+                scalar = YAML_TOKEN.match(raw) if raw.startswith(("'", '"')) else None
+                value = scalar[0] if scalar else re.split(r"[ \t]+#", raw, maxsplit=1)[0].rstrip()
+                old_name = yaml_scalar(value)
+                new_name = re.sub(
+                    r"\b[Bb]less\b",
+                    lambda match: "Promote" if match[0][0].isupper() else "promote",
+                    old_name,
+                )
+                if line.startswith("name:"):
+                    new_name = {
+                        "Preview Release Promote": "Preview Release Manual Promote",
+                        "Preview Release Comment": "Preview Release Comment Promote",
+                    }.get(new_name, new_name)
+                if new_name != old_name:
+                    renamed(old_name, new_name)
+                    if value.startswith("'"):
+                        new_name = "'" + new_name.replace("'", "''") + "'"
+                    elif value.startswith('"'):
+                        new_name = json.dumps(new_name)
+                    line = field[1] + new_name + raw[len(value) :] + (field[3] or "")
+            lines.append(line)
+        text = "".join(lines)
+        if "group: bless-release" in text:
+            text = text.replace("group: bless-release", renamed("group: bless-release", "group: promote-release"))
+    text = re.sub(
+        r"(?<![\w.-])preview-release-bless\.yml(?![\w.-])",
+        lambda _match: renamed("preview-release-bless.yml", "preview-release-manual-promote.yml"),
+        text,
+    )
+    old, new = (
+        f"{repository}/.github/workflows/splice-bless.yml@",
+        f"{repository}/.github/workflows/splice-release-promote.yml@",
+    )
+    if old in text:
+        text = text.replace(old, renamed(old, new))
+    text = re.sub(
+        r"(\bsplice\.py\s+ci\s+)bless(-candidate)?\b",
+        lambda match: match[1] + renamed("bless" + (match[2] or ""), "promote" + (match[2] or "")),
+        text,
+    )
+    return text, renames
+
+
+YAML_TOKEN = re.compile(
+    r""""(?:\\[\s\S]|[^"\\])*"|'(?:''|[^'])*'|(?m:^[ \t]*-\s+)|[{}\[\]:,]|[^\s{}\[\]:,#][^{}\[\]:,#\n]*|\#[^\n]*"""
+)
+YAML_ESCAPES = {
+    "0": "\0",
+    "a": "\a",
+    "b": "\b",
+    "t": "\t",
+    "\t": "\t",
+    "n": "\n",
+    "v": "\v",
+    "f": "\f",
+    "r": "\r",
+    "e": "\x1b",
+    " ": " ",
+    '"': '"',
+    "/": "/",
+    "\\": "\\",
+    "N": "\x85",
+    "_": "\xa0",
+    "L": "\u2028",
+    "P": "\u2029",
+}
+
+
+def yaml_scalar(text: str) -> str:
+    text = text.strip()
+    quoted = text.startswith(("'", '"'))
+    value = text[1:-1] if quoted else text
+    if text.startswith('"'):
+        value = re.sub(r"(?<!\\)((?:\\\\)*)\\\r?\n[ \t]*", r"\1", value)
+    value = re.sub(
+        r"[ \t]*(?:\r?\n[ \t]*)+",
+        lambda match: " " if match[0].count("\n") == 1 else "\n" * (match[0].count("\n") - 1),
+        value,
+    )
+    if text.startswith("'"):
+        return value.replace("''", "'")
+    if not text.startswith('"'):
+        return value
+
+    def unescape(match: re.Match[str]) -> str:
+        escaped = match[1]
+        if escaped in YAML_ESCAPES:
+            return YAML_ESCAPES[escaped]
+        digits = {"x": 2, "u": 4, "U": 8}.get(escaped[0])
+        if digits is not None and len(escaped) == digits + 1:
+            return chr(int(escaped[1:], 16))
+        raise InstallError(f"Invalid YAML escape in workflow name: {match[0]}")
+
+    return re.sub(r"\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[\s\S])", unescape, value)
+
+
+def workflow_name(text: str) -> str | None:
+    match = re.search(r"(?m)^name:[ \t]*", text)
+    if match is None:
+        return None
+    if not text[match.end() :].startswith(("'", '"')):
+        return re.split(r"[ \t]+#", text[match.end() :].splitlines()[0], maxsplit=1)[0].strip()
+    value = YAML_TOKEN.match(text, match.end())
+    return yaml_scalar(value[0]) if value is not None else None
+
+
+def with_workflow_names(text: str, names: dict[str, str]) -> str:
+    """Follow changed display names only in workflow_run workflow selectors."""
+    events = re.search(r"""(?m)^['"]?on['"]?[ \t]*:""", text)
+    if events is None or not names:
+        return text
+    end = re.search(r"(?m)^[^\s#][^\n]*:", text[events.end() :])
+    stop = events.end() + end.start() if end else len(text)
+    tokens = [
+        match
+        for match in YAML_TOKEN.finditer(text, events.end(), stop)
+        if not match[0].startswith("#") and match[0].strip() != "-"
+    ]
+    changes = []
+    in_run, in_selectors = False, False
+    run_indent, selectors_indent = None, None
+    for index, token in enumerate(tokens):
+        raw = token[0].strip()
+        line_start = text.rfind("\n", 0, token.start()) + 1
+        prefix = text[line_start : token.start()]
+        indent = len(prefix) if not prefix.strip() else None
+        if raw == "}":
+            in_run, in_selectors = False, False
+        is_key = index + 1 < len(tokens) and tokens[index + 1][0] == ":"
+        if is_key:
+            if indent is not None:
+                if run_indent is not None and indent <= run_indent:
+                    in_run, in_selectors = False, False
+                if selectors_indent is not None and indent <= selectors_indent:
+                    in_selectors = False
+            key = yaml_scalar(raw)
+            if key == "workflow_run":
+                in_run, run_indent = True, indent
+            if in_run:
+                in_selectors = key == "workflows"
+                if in_selectors:
+                    selectors_indent = indent
+            continue
+        if in_selectors and raw not in {":", "[", "]", "{", "}", ","}:
+            old = yaml_scalar(raw)
+            if old in names:
+                new = names[old]
+                if raw.startswith("'"):
+                    new = "'" + new.replace("'", "''") + "'"
+                elif raw.startswith('"'):
+                    new = json.dumps(new)
+                changes.append((token.start(), token.end(), new))
+    for start, end, new in reversed(changes):
+        text = text[:start] + new + text[end:]
+    return text
+
+
 def kit_root() -> Path:
     """The kit of the release this code runs from; only a release's source tree (fetched by /splice-init or
     `splice.py upgrade`, or SPLICE's own source) has one."""
@@ -703,13 +925,44 @@ def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[
     else:
         content = render((TEMPLATES / CONFIG).read_text(encoding="utf-8"), values)
         actions.append({"path": str(CONFIG), "kind": "config", "action": "create", "content": content})
-    for path in workflow_files(root):
+    migrated = {path: promotion_workflow(read(path), repository) for path in workflow_files(root)}
+    names = {}
+    for path, (updated, _renames) in migrated.items():
+        old, new = workflow_name(read(path)), workflow_name(updated)
+        if old is not None and new is not None and old != new:
+            if old in names and names[old] != new:
+                raise InstallError(f"Release naming migration: conflicting destinations for workflow {old}")
+            names[old] = new
+    for path, (updated, renames) in migrated.items():
         text = read(path)
-        updated = with_tags(text, repository, version)
-        if updated != text:
-            relative = str(path.relative_to(root))
-            note = f"calls SPLICE's reusable workflows at v{version}"
-            actions.append({"path": relative, "kind": "pin", "action": "update", "content": updated, "note": note})
+        referenced = with_workflow_names(updated, names)
+        if referenced != updated:
+            renames.extend({"from": old, "to": new} for old, new in names.items() if old in updated)
+        updated = referenced
+        updated = with_tags(updated, repository, version)
+        relative = path.relative_to(root)
+        destination = relative
+        if relative == WORKFLOWS / "preview-release-bless.yml" and any(
+            workflow == "splice-release-promote.yml" for workflow, _ref in splice_calls(updated, repository)
+        ):
+            destination = WORKFLOWS / "preview-release-manual-promote.yml"
+            if (root / destination).exists():
+                raise InstallError(f"Release naming migration: {relative} conflicts with existing {destination}")
+            renames.append({"from": str(relative), "to": str(destination)})
+            actions.append(
+                {"path": str(relative), "kind": "migrate", "action": "remove", "note": f"moves to {destination}"}
+            )
+        if updated != text or destination != relative:
+            action: dict[str, Any] = {
+                "path": str(destination),
+                "kind": "migrate" if renames else "pin",
+                "action": "create" if destination != relative else "update",
+                "content": updated,
+                "note": f"calls SPLICE's reusable workflows at v{version}",
+            }
+            if renames:
+                action["renames"] = renames
+            actions.append(action)
     return actions + legacy_actions(root)
 
 

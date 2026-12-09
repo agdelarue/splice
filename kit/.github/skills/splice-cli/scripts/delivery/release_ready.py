@@ -63,7 +63,7 @@ def newest(github: Gh, config: ci.CiConfig, version: str) -> dict[str, Any]:
     for tag in previews:
         # A newer preview can have failed version or full-run checks; only qualifying previews supersede.
         try:
-            subject = ci.bless_subject(github, config, tag["name"], tags)
+            subject = ci.promote_subject(github, config, tag["name"], tags)
         except BlockedError:
             continue
         if ci.preview_qualifies(github, config, subject):
@@ -163,7 +163,7 @@ def promote(
         if verified != bound:
             raise BlockedError("Issue preview identity does not match the tag's commit and recorded full run")
         current()
-        result = ci.bless(publisher or github, config, bound["preview"], "minor", run_id, before_publish=current)
+        result = ci.promote(publisher or github, config, bound["preview"], "minor", run_id, before_publish=current)
     except BlockedError as error:
         github.api(path + "/comments", {"body": f"Release refused: {ci.issue_text(str(error))}"})
         raise

@@ -1,5 +1,5 @@
-"""SPLICE's own repository and its release path: bless needs the version already declared, version-file settings,
-the canary gate, and the self-hosting rules (pinned factory, own checks, releases only through bless)."""
+"""SPLICE's own repository and its release path: promote needs the version already declared, version-file settings,
+the canary gate, and the self-hosting rules (pinned factory, own checks, releases only through promote)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_ci import HEAD, OLD, REPO, bless_gh, config, preview
+from test_ci import HEAD, OLD, REPO, config, preview, promote_gh
 
 from conftest import ROOT
 from delivery import install, plan, wiring
@@ -29,7 +29,7 @@ def contents(data: Any) -> dict[str, str]:
 
 
 def versioned(version: str) -> dict[str, Any]:
-    gh = bless_gh([preview("v0.1.0-preview.2", HEAD)])
+    gh = promote_gh([preview("v0.1.0-preview.2", HEAD)])
     gh.routes[f"repos/{REPO}/contents/plugin.json?ref={HEAD}"] = contents({"version": version})
     gh.routes[f"repos/{REPO}/contents/.github/plugin/marketplace.json?ref={HEAD}"] = contents(
         {"plugins": [{"name": "splice", "version": version}]}
@@ -42,15 +42,15 @@ def own_config() -> CiConfig:
 
 
 @pytest.mark.spec("CI-VERSION-1")
-def test_bless_refuses_a_preview_whose_commit_does_not_hold_the_release_version() -> None:
-    from delivery.ci import bless
+def test_promote_refuses_a_preview_whose_commit_does_not_hold_the_release_version() -> None:
+    from delivery.ci import promote
 
     gh = versioned("0.0.9")["gh"]
     with pytest.raises(BlockedError, match=r"plugin.json version is '0.0.9', not '0.1.0'"):
-        bless(gh, config(versionFiles=VERSION_FILES), "v0.1.0-preview.2", "minor", 11)
+        promote(gh, config(versionFiles=VERSION_FILES), "v0.1.0-preview.2", "minor", 11)
     assert gh.posted == []
     gh = versioned("0.1.0")["gh"]
-    result = bless(gh, config(versionFiles=VERSION_FILES), "v0.1.0-preview.2", "minor", 11)
+    result = promote(gh, config(versionFiles=VERSION_FILES), "v0.1.0-preview.2", "minor", 11)
     assert result["version"] == "v0.1.0" and [tag["tag"] for tag in gh.writes("/git/tags")] == ["v0.1.0"]
 
 
@@ -143,13 +143,17 @@ def test_splice_factory_calls_only_its_pinned_release() -> None:
 
 
 @pytest.mark.spec("CI-SELF-3")
-def test_splice_releases_only_through_bless() -> None:
+def test_splice_releases_only_through_promote() -> None:
     for path in WORKFLOWS.glob("*.yml"):
         text = path.read_text()
         assert "gh release create" not in text and "releases" not in re.sub(r"(?m)^\s*#.*$", "", text), path.name
     assert not (WORKFLOWS / "tag-release.yml").exists()
-    bless = (WORKFLOWS / "preview-release-bless.yml").read_text()
-    assert "workflow_dispatch" in bless and "splice-bless.yml@" in bless
+    # This factory stays on its pinned callers until its own upgrade contract.
+    promote, renames = install.promotion_workflow(
+        (WORKFLOWS / "preview-release-bless.yml").read_text(), "agdelarue/splice"
+    )
+    assert renames
+    assert "workflow_dispatch" in promote and "splice-release-promote.yml@" in promote
     assert own_config().version_files == (
         ("kit/.github/skills/splice-cli/version.json", "version"),
         ("installer/plugin.json", "version"),
@@ -211,7 +215,7 @@ def test_splice_own_source_is_exempt_from_the_pin_and_no_other_checkout_is(tmp_p
 
 
 def declared(sha: str, version: str, tags: list[dict[str, Any]]) -> Any:
-    gh = bless_gh(tags)
+    gh = promote_gh(tags)
     gh.routes[f"repos/{REPO}/contents/plugin.json?ref={sha}"] = contents({"version": version})
     gh.routes[f"repos/{REPO}/contents/.github/plugin/marketplace.json?ref={sha}"] = contents(
         {"plugins": [{"version": version}]}
@@ -258,17 +262,17 @@ def test_a_green_full_run_without_a_version_bump_tags_nothing(monkeypatch: pytes
 
 
 @pytest.mark.spec("CI-VERSION-3")
-def test_bless_accepts_a_newer_declared_version_and_refuses_an_older_one() -> None:
+def test_promote_accepts_a_newer_declared_version_and_refuses_an_older_one() -> None:
     from test_ci import release
 
-    from delivery.ci import bless
+    from delivery.ci import promote
 
     tags = [release("v0.24.0", OLD), preview("v1.0.0-preview.1", HEAD)]
-    result = bless(declared(HEAD, "1.0.0", tags), config(versionFiles=VERSION_FILES), "v1.0.0-preview.1", "minor", 11)
+    result = promote(declared(HEAD, "1.0.0", tags), config(versionFiles=VERSION_FILES), "v1.0.0-preview.1", "minor", 11)
     assert result["version"] == "v1.0.0"
     tags = [release("v0.25.0", OLD), preview("v0.24.0-preview.2", HEAD)]
     with pytest.raises(BlockedError, match="not newer than the release v0.25.0"):
-        bless(declared(HEAD, "0.24.0", tags), config(versionFiles=VERSION_FILES), "v0.24.0-preview.2", "minor", 11)
+        promote(declared(HEAD, "0.24.0", tags), config(versionFiles=VERSION_FILES), "v0.24.0-preview.2", "minor", 11)
 
 
 @pytest.mark.spec("WF-DASH-1", "WF-DASH-2")

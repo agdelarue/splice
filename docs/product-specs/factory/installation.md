@@ -1073,11 +1073,11 @@ When the upgrade Lead applies it,
 Then configuration and Project Tier selections use routine, standard and critical, no configuration effort remains, the chosen models, ranges, uses and unrelated data are unchanged, and another preview shows no remaining tier alias migration.
 
 ## Release workflow naming migration
-Status: approved
+Status: implemented
 
 The canonical paths are defined in [Reusable workflows](../../technical-specs/factory/reusable-workflows.md#release-workflow-names-and-compatibility).
-Legacy release names remain accepted aliases; adopting canonical names is a previewed project-file migration,
-not a requirement to hand-edit existing workflows to keep them running.
+Legacy release names are rewritten by a previewed project-file migration, not retained as aliases.
+Each repository calls the workflows of its pinned release; upgrading migrates the calls with the pin.
 
 ### INSTALL-UPGRADE-8: Release naming migration previews first
 
@@ -1118,7 +1118,7 @@ When another upgrade preview inspects the same callers,
 Then it proposes no remaining legacy release-name migration.
 
 ## Release compatibility
-Status: approved
+Status: implemented
 
 These are rules for SPLICE's own releases, applied when a release is prepared and promoted. Each release keeps a
 fixture of the previous minor (its delivery records and its seeded workflow calls) that the tests read with the new
@@ -1126,23 +1126,23 @@ code; a major release would add its migration and its tests.
 
 ### INSTALL-UPGRADE-4: Minor and patch releases stay compatible
 
-WHEN SPLICE publishes a minor or patch release, the release SHALL keep the record and status formats, keep every reusable workflow input working, and need no edit to project-owned files to keep CI passing.
+WHEN SPLICE publishes a minor or patch release, the release SHALL keep the record and status formats and reusable workflow inputs working, applying any required project-file renames through the previewed `upgrade` migration together with the pin and workflow tags, without legacy aliases or hand edits.
 
 #### Scenario: patch upgrade
 
 Given a repository upgrading from 2.3.0 to 2.3.1,
 When the upgrade pull request runs CI,
-Then it passes with only SPLICE-owned files, workflow tags and the pin changed.
+Then it passes with SPLICE-owned files, workflow tags, the pin and any previewed project-file renames changed together, without aliases or hand edits.
 
 ### INSTALL-UPGRADE-5: Major releases carry their migration
 
-WHEN SPLICE publishes a major release, the release SHALL either read the earlier records of open contracts or have `upgrade` list the contracts to re-approve, and apply its migrations of project files through `upgrade`, previewed, in the same pull request.
+WHEN SPLICE publishes a major release, the release SHALL either read the earlier records of open contracts or have `upgrade` list the contracts to re-approve, and apply its migrations of project files through `upgrade`, previewed, in the same pull request as the pin and workflow tags, without legacy aliases.
 
 #### Scenario: major upgrade
 
 Given a repository upgrading from 2.3.0 to 3.0.0 with two contracts Ready,
 When the upgrade Lead previews `splice.py upgrade 3.0.0`,
-Then the preview shows every project file change and either the two contracts keep working or they are listed for re-approval.
+Then the preview shows every project file change together with the pin and workflow tags, either the two contracts keep working or they are listed for re-approval, and no legacy alias is needed.
 
 ## No human entry point and no build tool
 Status: implemented

@@ -471,7 +471,7 @@ Then its suites are exactly `check` and `specs` and its areas exactly `docs` and
 such as `labels`, keeps every default it does not override.
 
 ## Release version files
-Status: approved
+Status: implemented
 
 `ci.versionFiles` lists the JSON files whose value must already hold a release's version before promote releases it,
 as `{"path": "<file>", "key": "<dotted key>"}` (numbers index lists); absent or empty, promote checks no file.

@@ -198,6 +198,93 @@ def test_upgrade_runs_the_target_releases_install_moving_files_pin_commit_and_ta
     assert f"{SPLICE}/.github/workflows/splice-scope.yml@v99.0.0" in workflows and f"@v{VERSION}" not in workflows
 
 
+@pytest.mark.spec("INSTALL-UPGRADE-4", "INSTALL-UPGRADE-5", "INSTALL-UPGRADE-8", "INSTALL-UPGRADE-9", "WF-PROMOTE-2")
+def test_upgrade_previews_then_migrates_release_names_preserving_project_jobs_and_settings(
+    repo: Path, tmp_path: Path, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import yaml
+
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv(common.DISPATCHED, raising=False)
+    installed(repo)
+    workflows = repo / ".github/workflows"
+    workflows.mkdir(parents=True, exist_ok=True)
+    legacy = workflows / "preview-release-bless.yml"
+    text = (ROOT / "tests/fixtures/release-0.28.1/workflows/preview-release-bless.yml").read_text()
+    for old, new in {
+        "{{SPLICE_REPOSITORY}}": SPLICE,
+        "{{SPLICE_VERSION}}": VERSION,
+        "{{DEFAULT_BRANCH}}": "main",
+        "{{RUNS_ON}}": '\'["self-hosted", "linux"]\'',
+    }.items():
+        text = text.replace(old, new)
+    custom = (
+        "  announce:\n"
+        "    needs:\n      - bless\n"
+        "    if: needs.bless.result == 'success' && needs['bless'].result == 'success'\n"
+        "    runs-on: ubuntu-latest\n"
+        "    env:\n      PROJECT: unchanged\n"
+        "    steps:\n      - run: echo project announcement\n"
+        "  verify-command:\n"
+        "    runs-on: ubuntu-latest\n"
+        "    steps:\n"
+        "      - run: python3 .github/skills/splice-cli/scripts/splice.py ci bless-candidate --tag example\n"
+    )
+    legacy.write_text(text + custom)
+    comment = workflows / "preview-release-promote.yml"
+    comment.write_text(
+        "name: Preview Release Comment\npermissions:\n  contents: read\n"
+        "concurrency:\n  group: bless-release\n  cancel-in-progress: false\njobs:\n"
+        f"  bless:\n    uses: {SPLICE}/.github/workflows/splice-promote.yml@v{VERSION}\n"
+        "    permissions:\n      contents: write\n      actions: read\n      issues: write\n"
+        "    with:\n      runs-on: ubuntu-latest\n"
+    )
+    reference = workflows / "project.yml"
+    reference.write_text(
+        "on:\n  workflow_run:\n    workflows: [Preview Release Bless]\n"
+        "jobs:\n  project:\n    uses: ./.github/workflows/preview-release-bless.yml\n"
+    )
+    before = {path: path.read_bytes() for path in repo.rglob("*") if path.is_file() and ".git" not in path.parts}
+    source, sha = release_source(tmp_path, "99.0.0")
+    monkeypatch.setenv(release.SOURCE, str(source))
+    capfd.readouterr()
+    assert install.upgrade_main(["99.0.0", "--target", str(repo)]) == 0
+    preview = capfd.readouterr().out
+    assert all(path.read_bytes() == data for path, data in before.items())
+    assert not (workflows / "preview-release-manual-promote.yml").exists()
+    for old, new in (
+        ("ci bless-candidate", "ci promote-candidate"),
+        ("splice-bless.yml", "splice-release-promote.yml"),
+    ):
+        assert old.split()[-1] in preview and new.split()[-1] in preview
+    assert "Preview Release Manual Promote" in preview and "preview-release-manual-promote.yml" in preview
+    assert install.upgrade_main(["99.0.0", "--target", str(repo), "--apply"]) == 0
+    capfd.readouterr()
+    moved = (workflows / "preview-release-manual-promote.yml").read_text()
+    manual = yaml.safe_load(moved)
+    original = yaml.safe_load(text + custom)
+    expected_release = original["jobs"]["bless"]
+    expected_release["uses"] = f"{SPLICE}/.github/workflows/splice-release-promote.yml@v99.0.0"
+    assert manual["jobs"]["promote"] == expected_release
+    assert manual["jobs"]["announce"]["needs"] == ["promote"]
+    assert (
+        manual["jobs"]["announce"]["if"] == "needs.promote.result == 'success' && needs['promote'].result == 'success'"
+    )
+    assert manual["jobs"]["announce"]["steps"] == original["jobs"]["announce"]["steps"]
+    assert manual["jobs"]["announce"]["env"] == {"PROJECT": "unchanged"}
+    assert manual["permissions"] == original["permissions"]
+    assert manual[True] == original[True] and manual["concurrency"]["group"] == "promote-release"
+    assert "ci promote-candidate --tag example" in moved and not legacy.exists()
+    assert yaml.safe_load(comment.read_text())["name"] == "Preview Release Comment Promote"
+    assert "Preview Release Manual Promote" in reference.read_text()
+    assert "preview-release-manual-promote.yml" in reference.read_text()
+    config = json.loads((repo / CONFIG).read_text())
+    assert (config["spliceVersion"], config["spliceCommit"]) == ("99.0.0", sha)
+    assert owned_files(repo) == kit_files(source / "kit")
+    assert install.upgrade_main(["99.0.0", "--target", str(repo)]) == 0
+    assert '"renames"' not in capfd.readouterr().out
+
+
 @pytest.mark.spec("INSTALL-PLATFORM-1", "INSTALL-DOCTOR-17")
 def test_splice_runs_on_linux_macos_and_wsl2_only(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -236,7 +323,7 @@ def test_the_scope_jobs_kit_check_refuses_files_or_a_commit_other_than_the_calle
 def test_the_kit_check_compares_the_pin_with_the_release_tags_commit_not_the_tag_object(
     repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str]
 ) -> None:
-    source, sha = release_source(tmp_path)  # tagged with an annotated tag, as bless tags releases
+    source, sha = release_source(tmp_path)  # tagged with an annotated tag, as promote tags releases
     assert run_git(source, "rev-parse", f"v{VERSION}") != sha
     installed(repo, sha, push=False)
     config = json.loads((repo / CONFIG).read_text())

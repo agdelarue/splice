@@ -47,11 +47,11 @@ def test_a_blocked_ci_action_prints_the_reason_and_annotates_the_run(
     monkeypatch.chdir(repo)
     for name in ("GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"):
         monkeypatch.delenv(name, raising=False)
-    assert splice_ci.main(["bless", "--tag", "v1.2.0-preview.3"]) == 2
+    assert splice_ci.main(["promote", "--tag", "v1.2.0-preview.3"]) == 2
     out, err = capsys.readouterr()
     annotation, result = out.splitlines()
-    assert annotation == "::error title=Bless failed::bless requires --run"
-    assert json.loads(result) == {"blocked": "bless requires --run"} and "bless requires --run" in err
+    assert annotation == "::error title=Promote failed::promote requires --run"
+    assert json.loads(result) == {"blocked": "promote requires --run"} and "promote requires --run" in err
     assert splice_ci.main(["scope"]) == 2
     out, err = capsys.readouterr()
     reason = json.loads(out)["blocked"]
