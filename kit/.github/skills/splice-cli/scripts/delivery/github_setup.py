@@ -412,7 +412,8 @@ def has_status_board(project_id: str, status_id: str) -> bool:
     while True:
         node = graphql(
             """query($project:ID!,$cursor:String){node(id:$project){... on ProjectV2{
-            views(first:100,after:$cursor){nodes{id name layout verticalGroupByFields{nodes{id name}}}
+            views(first:100,after:$cursor){nodes{id name layout
+            verticalGroupByFields(first:100){nodes{... on ProjectV2FieldCommon{id name}}}}
             pageInfo{hasNextPage endCursor}}}}}""",
             project=project_id,
             cursor=cursor,
@@ -471,7 +472,7 @@ def ensure_board(current: dict[str, Any], login: str, kind: str, *, apply: bool)
     )
     saved = graphql(
         """query($view:ID!){node(id:$view){... on ProjectV2View{
-        id name layout verticalGroupByFields{nodes{id name}}}}}""",
+        id name layout verticalGroupByFields(first:100){nodes{... on ProjectV2FieldCommon{id name}}}}}}""",
         view=made["node_id"],
     )["node"]
     if not saved or saved["name"] != "Board" or not status_board(saved, current["field"]["id"]):
@@ -600,14 +601,19 @@ def project(
             }
         )
     )
-    usage_fields = [
-        migrate_tier_field(current["id"], usage_field, apply=apply) for usage_field in existing_fields(current)
+    current_fields = existing_fields(current)
+    usage_fields = [migrate_tier_field(current["id"], usage_field, apply=apply) for usage_field in current_fields]
+    migrated_fields = {before["name"] for before, after in zip(current_fields, usage_fields) if before != after}
+    field_plan = [
+        item
+        for item in plan_fields(wanted_fields, usage_fields)
+        if item["name"] not in migrated_fields or item["action"] != "unchanged"
     ]
     if not apply:
         print(
             json.dumps({"statusOptions": wanted, "action": "set" if names != wanted else "unchanged", "applied": False})
         )
-        ensure_fields(current["id"], plan_fields(wanted_fields, usage_fields), apply=False)
+        ensure_fields(current["id"], field_plan, apply=False)
         ensure_board(current, login, owner["__typename"], apply=False)
         return 0
     if not created:
@@ -630,7 +636,7 @@ def project(
     }
     (target / CONFIG).write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"config": str(CONFIG), "action": "project recorded", "applied": True}))
-    ensure_fields(current["id"], plan_fields(wanted_fields, usage_fields), apply=True)
+    ensure_fields(current["id"], field_plan, apply=True)
     ensure_board(current, login, owner["__typename"], apply=True)
     return 0
 

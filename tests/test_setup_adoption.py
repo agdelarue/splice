@@ -267,6 +267,7 @@ class ProjectAPI:
         }
 
     def view(self) -> dict[str, Any]:
+        # Recorded GitHub response shape (2026-12-09); IDs are synthetic.
         return {
             "id": "V_2",
             "name": "Board",
@@ -295,6 +296,24 @@ class ProjectAPI:
 
     def gh(self, *args: str, data: dict[str, Any] | None = None, **_kwargs: Any) -> Any:
         self.requests.append((args, data))
+        if args[:2] == ("api", "graphql"):
+            assert data is not None
+            query = data["query"]
+            if "verticalGroupByFields" in query and "... on ProjectV2FieldCommon" not in query:
+                # GitHub's 2026-12-09 response, with query-specific paths and locations omitted.
+                return {
+                    "errors": [
+                        {
+                            "extensions": {
+                                "code": "selectionMismatch",
+                                "nodeName": "ProjectV2FieldConfiguration",
+                            },
+                            "message": "Selections can't be made directly on unions "
+                            "(see selections on ProjectV2FieldConfiguration)",
+                        }
+                    ]
+                }
+            return {"data": self.graphql(query, **data["variables"])}
         if args[1] == "repos/octo/app":
             return {"node_id": "R_1"}
         if "/fields?" in args[1]:
@@ -312,8 +331,71 @@ class ProjectAPI:
 
     def bind(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(setup, "repo_of", lambda _root: "octo/app")
-        monkeypatch.setattr(setup, "graphql", self.graphql)
         monkeypatch.setattr(setup, "gh", self.gh)
+
+
+@pytest.mark.spec("INSTALL-START-5", "INSTALL-DOCTOR-14", "CLI-SETUP-1", "CLI-SETUP-2")
+def test_existing_status_board_preview_replays_github_union_response(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    api = ProjectAPI(board=True)
+    api.bind(monkeypatch)
+    result = setup.main(["project", "--target", str(tmp_path), "--proposed-config", '{"schemaVersion": 1}'])
+    preview = records(capsys)
+    assert not any("error" in line for line in preview), preview
+    assert result == 0
+    assert next(line for line in preview if line.get("view") == "Board")["action"] == "unchanged"
+    assert any(line.get("project") == api.current["url"] for line in preview)
+    assert setup.project_status({"project": {"id": "P_4", "statusField": {"id": "F"}}}) == (
+        True,
+        "Delivery (#4) https://example.test/4",
+    )
+    assert not (tmp_path / ".splice").exists()
+    assert not any("mutation" in query for query, _ in api.queries)
+    assert all("--method" not in args for args, _ in api.requests)
+
+
+@pytest.mark.spec("BUDGET-USAGE-13", "INSTALL-START-1")
+def test_tier_migration_preview_reports_each_field_once(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    api = ProjectAPI(board=True)
+    monkeypatch.setattr(setup, "has_status_board", lambda *_args: True)
+    tier = next(field for field in api.current["fields"]["nodes"] if field["name"] == "Tier")
+    tier["options"] = [
+        {"id": name, "name": name, "color": "GRAY", "description": ""} for name in ("low", "medium", "high")
+    ]
+    api.bind(monkeypatch)
+    original = api.graphql
+
+    def graphql(query: str, **variables: Any) -> dict[str, Any]:
+        if 'fieldValueByName(name:"Tier")' in query:
+            return {
+                "node": {
+                    "items": {
+                        "nodes": [{"id": "I_1", "fieldValueByName": {"optionId": "medium", "name": "medium"}}],
+                        "pageInfo": {"hasNextPage": False, "endCursor": "MQ"},
+                    }
+                }
+            }
+        return original(query, **variables)
+
+    monkeypatch.setattr(api, "graphql", graphql)
+    assert setup.project(tmp_path, apply=False, number=4, title="SPLICE", replace=False, config={}) == 0
+    preview = records(capsys)
+    fields = [line["field"] for line in preview if "field" in line]
+    assert len(fields) == len(set(fields)), preview
+    shown = next(line for line in preview if line.get("field") == "Tier")
+    assert shown["action"] == "migrate"
+    assert [option["name"] for option in shown["options"]] == ["routine", "standard", "critical"]
+    assert [(item["from"], item["to"]) for item in shown["selections"]] == [("medium", "standard")]
+    assert all(not line.get("applied", False) for line in preview)
+    assert not any("mutation" in query for query, _ in api.queries)
+    assert all("--method" not in args for args, _ in api.requests)
 
 
 @pytest.mark.spec("INSTALL-START-4", "CLI-SETUP-2")
@@ -439,7 +521,8 @@ def test_doctor_identifies_the_project_and_reports_missing_status_board(
     assert passed is board and "Delivery (#4) https://example.test/4" in detail
     if not board:
         assert "no Board view grouped by Status" in detail and "github-setup project" in detail
-    assert not any("mutation" in query for query, _ in api.queries) and not api.requests
+    assert not any("mutation" in query for query, _ in api.queries)
+    assert all(args[:2] == ("api", "graphql") for args, _ in api.requests)
 
 
 @pytest.mark.spec("INSTALL-DOCTOR-14", "INSTALL-DOCTOR-19")
