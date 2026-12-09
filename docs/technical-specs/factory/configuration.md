@@ -172,7 +172,7 @@ ordinary cleanup contract to remove through its own proven PR in the normal queu
 keys as aliases, either before or after that cleanup.
 
 ## Existing SPLICE record keys
-Status: approved
+Status: implemented
 
 The defaults of `delivery.statusPrefix` and `issueBindingKey` apply when loading omitted configuration values;
 they are not evidence of the keys a repository's own SPLICE history uses. Inference preserves that SPLICE history,

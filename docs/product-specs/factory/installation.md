@@ -29,7 +29,7 @@ SPLICE never modifies `.github/copilot-instructions.md`, which belongs to the pr
 lists the installing person's `gh` login in `delivery.trustedAuthors`.
 
 ## Installing SPLICE
-Status: approved
+Status: implemented
 
 ### INSTALL-INIT-1: /splice-init previews first
 
@@ -194,7 +194,7 @@ When the upgrade previews,
 Then it lists the configuration move, the block removal (the rest of the file kept), the old form's removal and the `.github/splice/` folder's removal.
 
 ## Finishing setup
-Status: approved
+Status: implemented
 
 After the setup pull request merges, the first SPLICE Factory Assistant chat runs doctor. The remaining setup (seeded
 workflows, test plan, configuration, adopting existing CI and GitHub settings) is the "Finalize SPLICE setup" contract,
@@ -391,7 +391,7 @@ When the Assistant reports the proposed fix,
 Then no view is created.
 
 ## Installation Project boundary
-Status: approved
+Status: implemented
 
 Migration from earlier boards or another process's records is outside SPLICE's scope. The user may drive an
 agent, even inside SPLICE as ordinary project work, to read previous boards and convert them. This does not
