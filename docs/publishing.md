@@ -1,7 +1,7 @@
 # Publishing SPLICE
 
-How SPLICE's repository is laid out, how a release is made, and the one-time checklist before the repository goes
-public.
+SPLICE is public, open-source software under the [MIT License](../LICENSE). This guide describes its repository
+layout, release process and release protections.
 
 ## Repository layout
 
@@ -38,54 +38,17 @@ previews. Moving SPLICE's own factory to the new release is then an ordinary upg
 preserving project jobs and settings without retaining aliases; new setup files use only
 canonical promotion names ([Installation and doctor](product-specs/factory/installation.md#release-workflow-naming-migration)).
 
-Repositories pin a release by version and commit and call its reusable workflows at its tag, so `v*` tags never move:
-the `splice release tags` ruleset refuses updating and deleting them, and immutable releases are turned on at publish
-time (step 9 below). A tag moved anyway is detected, since the pin records the commit.
+## Protections
 
-## Before going public
+SPLICE's repository has both rulesets and immutable releases enabled:
 
-A one-time checklist, run with the human just before SPLICE's repository goes public, after the remaining adoption
-fixes. Its single purpose: no trace of the source project anywhere in what becomes public, with every version
-unchanged. Tracked files are already clean (the trace guard in `tests/test_plugin.py` checks every tracked file);
-three early commit messages and one pull-request description still name the source project.
+- `splice default branch` requires pull requests and the `gate / CI gate` check, and blocks force pushes and deletion.
+- `splice release tags` refuses updating and deleting `v*` tags; creation stays allowed for previews and promotion.
+- GitHub immutable releases protect published releases.
 
-Every step that changes GitHub settings or rewrites history needs the human's explicit go for that step.
+Repositories pin a release by version and commit and call its reusable workflows at its tag, so `v*` tags never
+move. A tag moved despite these protections is detected because the pin records the commit.
 
-### Until then
-
-- Immutable releases stay **off**: a release published while they are on can never be re-created on a rewritten
-  commit. Doctor's `release-tags` check reports this, expectedly, until step 9.
-- The tag ruleset stays on: promotion and preview tagging only create tags, so they keep working.
-
-### Checklist
-
-1. **Find what names the source project.** Commit messages across every ref (`git log --all`), issue and pull-request
-   titles and bodies, issue and review comments, release names and notes, and tag messages, using the trace guard's
-   terms. Expect the three commits whose messages port two source-project contract changes and two source-project
-   dispatch changes, and pull request #3's description.
-2. **Record every tag.** For each `v*` tag: its name, message, and the commit it points at; for each GitHub Release:
-   its tag, title and notes. Keep this list outside the repository until step 11.
-3. **Rewrite the commit messages** in a fresh mirror clone with `git filter-repo --message-callback`, replacing each
-   source-project mention with "the source project" wording and nothing else. Keep a map of old to new commit IDs
-   (filter-repo writes `commit-map`).
-4. **Lift the rulesets**, on the human's go: disable `splice default branch` (it blocks force pushes) and
-   `splice release tags` (it blocks moving and deleting `v*` tags).
-5. **Force-push `main`** from the rewritten clone. Delete every other branch the rewrite left pointing at old commits.
-6. **Re-create every tag** on its rewritten commit (through the commit map): same name, same annotated message,
-   versions unchanged. Delete the old tag first.
-7. **Re-create every GitHub Release** on its re-created tag, with its recorded title and notes. Bump nothing.
-   The rewrite changes every commit ID, so `spliceCommit` in `.splice/config.json` no longer names the pinned tag's
-   commit: the first PR after the force push sets it to that tag's rewritten commit (through the commit map), so
-   `version-pin`, `splice-files` and the CI kit check pass again.
-8. **Edit the issue and pull-request text** found in step 1, replacing the mentions with source-project wording.
-9. **Re-enable the protections**: both rulesets, then immutable releases (`github-setup ruleset --apply` does both).
-10. **Verify**:
-    - `git log --all` (fresh clone), every issue, pull request, comment, release and tag message: no source-project
-      name;
-    - the trace guard passes (`make check`);
-    - `.splice/config.json`'s `spliceVersion` still resolves to its `v<version>` tag at `spliceCommit`, and every
-      SPLICE workflow call's `@v<version>` tag exists;
-    - doctor reports every check green, `release-tags` included.
-11. **Make the repository public**, then discard the recorded list and the old mirror.
-
-Clones made before the rewrite still hold the old commits: re-clone them, never push from them.
+For forks publishing SPLICE, `splice.py github-setup ruleset --apply` configures both rulesets and enables immutable
+releases. Doctor's `release-tags` check verifies tag protection and immutable releases
+([Protected release tags](product-specs/factory/ci-and-releases.md#protected-release-tags)).
