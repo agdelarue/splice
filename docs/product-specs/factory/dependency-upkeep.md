@@ -95,6 +95,28 @@ Given a repository pinning SPLICE `1.2.0` and a published SPLICE release `1.3.0`
 When the dashboard workflow runs,
 Then the dashboard lists a SPLICE update to `1.3.0`.
 
+## SPLICE preview release pins on the dashboard
+Status: approved
+
+A repository may pin a SPLICE preview release, `<version>-preview.<n>`, to try it before it is promoted
+([Installation and doctor](installation.md#upgrading-to-a-preview-release)).
+
+### DEP-DASH-6: Releases newer than a preview release pin
+
+WHILE `spliceVersion` pins a SPLICE preview release, the Dependency Dashboard SHALL list the SPLICE releases newer than that preview release, the release promoted from it included.
+
+#### Scenario: preview release promoted
+
+Given a repository pinning SPLICE `1.3.0-preview.2` and a published SPLICE release `1.3.0` older than 7 days,
+When the dashboard workflow runs,
+Then the dashboard lists a SPLICE update to `1.3.0`.
+
+#### Scenario: no newer release
+
+Given a repository pinning SPLICE `1.3.0-preview.2` and a newest published SPLICE release `1.2.0`,
+When the dashboard workflow runs,
+Then the dashboard lists no SPLICE update.
+
 ## Dependency contracts
 Status: implemented
 

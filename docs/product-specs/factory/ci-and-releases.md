@@ -531,7 +531,7 @@ Then no release is tagged until a full run tags a preview of that commit and the
 
 ### CI-SELF-4: Upgrading and rolling back the factory
 
-WHERE the repository is SPLICE's own, the system SHALL move its factory to another release, newer for an upgrade or
+WHERE the repository is SPLICE's own, the system SHALL move its factory to another release or preview release, newer for an upgrade or
 earlier for a rollback, through an ordinary upgrade contract whose `splice.py upgrade` changes the SPLICE-owned files,
 its reusable workflows included, the pin and its commit together.
 
@@ -540,6 +540,12 @@ its reusable workflows included, the pin and its commit together.
 Given SPLICE's repository pinning `0.33.0` and a promoted `v0.34.0`,
 When the upgrade is delivered,
 Then the root `.github/` SPLICE files, `.github/workflows/splice-*.yml` included, are `v0.34.0`'s `kit/.github/`, and `spliceVersion` and `spliceCommit` say `0.34.0` in the same change.
+
+#### Scenario: trying a preview release
+
+Given SPLICE's repository pinning `0.33.0` and a preview release `v0.34.0-preview.2`,
+When the upgrade to `0.34.0-preview.2` is delivered,
+Then the root `.github/` SPLICE files, `.github/workflows/splice-*.yml` included, are `v0.34.0-preview.2`'s `kit/.github/`, `spliceVersion` says `0.34.0-preview.2` and `spliceCommit` names that preview release's commit, in the same change.
 
 ## Declared release version
 Status: implemented

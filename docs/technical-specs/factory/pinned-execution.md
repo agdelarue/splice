@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "How a repository runs one SPLICE, the release its default branch pins: the SPLICE files in each checkout, the version check, install and upgrade, CI identity, doctor's pin checks, the per-clone hook and SPLICE installed in itself."
-implements: ["INSTALL-INIT-1", "INSTALL-INIT-2", "INSTALL-INIT-3", "INSTALL-INIT-4", "INSTALL-INIT-5", "INSTALL-FILES-1", "INSTALL-FILES-2", "INSTALL-FILES-3", "INSTALL-FILES-4", "INSTALL-FILES-5", "INSTALL-FILES-6", "INSTALL-FILES-7", "INSTALL-SETUP-1", "INSTALL-DOCTOR-3", "INSTALL-DOCTOR-4", "INSTALL-DOCTOR-6", "INSTALL-DOCTOR-12", "INSTALL-DOCTOR-17", "INSTALL-DOCTOR-18", "INSTALL-HOOK-1", "INSTALL-HOOK-2", "INSTALL-HOOK-3", "INSTALL-HOOK-5", "INSTALL-TEAM-1", "INSTALL-TEAM-3", "INSTALL-UPGRADE-2", "INSTALL-UPGRADE-3", "INSTALL-UPGRADE-10", "INSTALL-UPGRADE-11", "INSTALL-UPGRADE-12", "INSTALL-UPGRADE-13", "INSTALL-DOCTOR-20", "INSTALL-FILES-8", "INSTALL-FILES-9", "INSTALL-LOCAL-2", "INSTALL-LOCAL-3", "INSTALL-REMOVE-1", "INSTALL-PLATFORM-1", "LIFE-CLEAN-1"]
+implements: ["INSTALL-INIT-1", "INSTALL-INIT-2", "INSTALL-INIT-3", "INSTALL-INIT-4", "INSTALL-INIT-5", "INSTALL-FILES-1", "INSTALL-FILES-2", "INSTALL-FILES-3", "INSTALL-FILES-4", "INSTALL-FILES-5", "INSTALL-FILES-6", "INSTALL-FILES-7", "INSTALL-SETUP-1", "INSTALL-DOCTOR-3", "INSTALL-DOCTOR-4", "INSTALL-DOCTOR-6", "INSTALL-DOCTOR-12", "INSTALL-DOCTOR-17", "INSTALL-DOCTOR-18", "INSTALL-HOOK-1", "INSTALL-HOOK-2", "INSTALL-HOOK-3", "INSTALL-HOOK-5", "INSTALL-TEAM-1", "INSTALL-TEAM-3", "INSTALL-UPGRADE-2", "INSTALL-UPGRADE-3", "INSTALL-UPGRADE-10", "INSTALL-UPGRADE-11", "INSTALL-UPGRADE-12", "INSTALL-UPGRADE-13", "INSTALL-UPGRADE-14", "INSTALL-UPGRADE-15", "INSTALL-UPGRADE-16", "INSTALL-UPGRADE-17", "INSTALL-UPGRADE-18", "INSTALL-UPGRADE-19", "INSTALL-UPGRADE-20", "INSTALL-DOCTOR-20", "INSTALL-FILES-8", "INSTALL-FILES-9", "INSTALL-LOCAL-2", "INSTALL-LOCAL-3", "INSTALL-REMOVE-1", "INSTALL-PLATFORM-1", "LIFE-CLEAN-1"]
 depends_on: ["docs/product-specs/factory/installation.md", "docs/technical-specs/factory/configuration.md"]
 ---
 
@@ -15,7 +15,9 @@ and the contract form `.github/ISSUE_TEMPLATE/splice-contract.yml`. All SPLICE c
 `.github/skills/splice-cli/scripts/` (the entry `splice.py` and the engine `delivery/`), beside the release manifest
 `.github/skills/splice-cli/version.json` (`name`, `version`, `repository`) and the seed templates
 `.github/skills/splice-cli/templates/`. The configuration `.splice/config.json` pins the release: `spliceVersion`
-and `spliceCommit`, the release's exact commit. Project-owned seeded files, among them the thin workflows calling the
+and `spliceCommit`, the release's exact commit. The pinned release is a release, tagged `v<version>`, or a preview
+release, tagged `v<version>-preview.<n>`, whose `spliceVersion` is the tag without its `v` (`1.5.0-preview.2`) and
+whose `version.json` names the release version `<version>` (`1.5.0`) it was validated as. Project-owned seeded files, among them the thin workflows calling the
 installed reusable workflows locally (`uses: ./.github/workflows/splice-<name>.yml`), come from the installed
 templates.
 
@@ -31,9 +33,13 @@ verified, and never fetches.
 ## The repository's one version
 Status: approved
 
-Outside GitHub Actions, `splice.py` compares its own version (its `version.json`) with `spliceVersion` on
+Outside GitHub Actions, `splice.py` compares the checkout's SPLICE with `spliceVersion` on
 `origin/<defaultBranch>:.splice/config.json`, falling back to the checkout's own pin when that is unreadable (before
-the setup pull request merges).
+the setup pull request merges). The checkout's SPLICE is the checkout's own `spliceVersion` when its `version.json`
+names that pin's release version (the pin without a `-preview.<n>` suffix), and otherwise its `version.json`
+version. A pin's release version is what a `version.json` must name to hold that pin. Versions order as
+`<major>.<minor>.<patch>`, and a preview release `<version>-preview.<n>` comes after every earlier release and every
+preview release of `<version>` with a lower `<n>`, and before release `<version>`.
 
 ### PIN-RUN-1: A newer checkout runs the default branch's SPLICE
 
@@ -44,6 +50,12 @@ WHEN `splice.py` runs a command other than `install` outside GitHub Actions in a
 Given `origin/main` pinning 1.4.0 and a Lead worktree where `splice.py upgrade 1.5.0 --apply` installed SPLICE 1.5.0,
 When the Lead runs `splice.py lead --issue 9 status`,
 Then SPLICE 1.4.0 from `origin/main` answers the command.
+
+#### Scenario: upgrade Lead's worktree on a later preview release
+
+Given `origin/main` pinning `1.5.0-preview.2` and a Lead worktree where `splice.py upgrade 1.5.0-preview.3 --apply` installed that preview release, both `version.json` naming 1.5.0,
+When the Lead runs `splice.py lead --issue 9 status`,
+Then SPLICE `1.5.0-preview.2` from `origin/main` answers the command.
 
 ### PIN-RUN-2: Checkout of the command
 
@@ -57,7 +69,7 @@ Then the version check compares with the pin on that checkout's default branch.
 
 ### PIN-RUN-3: Extraction once per tree
 
-WHEN the default branch's SPLICE is needed, `splice.py` SHALL use `<git-common-dir>/splice/engines/<tree>/`, where `<tree>` is the Git tree of `origin/<defaultBranch>:.github/skills/splice-cli`, extracting it there with `git archive` only when absent, and refuse unless its `version.json` names the default branch's pin.
+WHEN the default branch's SPLICE is needed, `splice.py` SHALL use `<git-common-dir>/splice/engines/<tree>/`, where `<tree>` is the Git tree of `origin/<defaultBranch>:.github/skills/splice-cli`, extracting it there with `git archive` only when absent, and refuse unless its `version.json` names the default branch's pin's release version.
 
 #### Scenario: second command reuses the extraction
 
@@ -67,13 +79,19 @@ Then nothing is extracted again.
 
 ### PIN-RUN-4: A fetched release must be the release
 
-IF a fetched release tag does not point to the expected commit (the pinned `spliceCommit`, or the commit `ls-remote` reported for the tag), or the fetched tree's `kit/.github/skills/splice-cli/version.json` names another version, THEN `splice.py` SHALL refuse to use it and keep nothing of the fetch.
+IF a fetched release tag does not point to the expected commit (the pinned `spliceCommit`, or the commit `ls-remote` reported for the tag), or the fetched tree's `kit/.github/skills/splice-cli/version.json` names another version than the tag's release version (`<version>` for `v<version>` and `v<version>-preview.<n>`), THEN `splice.py` SHALL refuse to use it and keep nothing of the fetch.
 
 #### Scenario: moved tag
 
 Given an upgrade worktree pinning 1.5.0 at commit `a1…` and a tag `v1.5.0` now pointing to `b2…`,
 When the upgrade's verification fetches the pinned release,
 Then it fails, stating that tag `v1.5.0` points to `b2…`, not the pinned commit.
+
+#### Scenario: preview release declaring the previous release
+
+Given a tag `v1.5.0-preview.1` whose commit's `kit/.github/skills/splice-cli/version.json` says 1.4.0,
+When `splice.py upgrade 1.5.0-preview.1` fetches it,
+Then it refuses, stating that tag `v1.5.0-preview.1` does not hold version 1.5.0, and keeps nothing of the fetch.
 
 ### PIN-RUN-5: An older checkout refuses
 
@@ -82,6 +100,12 @@ IF the checkout's SPLICE is older than the default branch's pin, THEN every comm
 #### Scenario: teammate behind
 
 Given `origin/main` pinning 1.5.0 and a checkout holding SPLICE 1.4.0,
+When the Factory Assistant runs `splice.py assistant --issue 3 status`,
+Then the command refuses `version-skew`, asking to pull main and start a new chat.
+
+#### Scenario: teammate on the preview release main promoted
+
+Given `origin/main` pinning 1.5.0 and a checkout pinning `1.5.0-preview.2`, both `version.json` naming 1.5.0,
 When the Factory Assistant runs `splice.py assistant --issue 3 status`,
 Then the command refuses `version-skew`, asking to pull main and start a new chat.
 
@@ -107,13 +131,19 @@ Then `git status` still reports a clean working tree, with no `__pycache__` unde
 
 ### PIN-CI-1: Actions run the installed code
 
-WHILE `GITHUB_ACTIONS` is `true`, `splice.py` SHALL run the code it is, the SPLICE installed in the checked-out commit, without handing over or fetching, and refuse unless the checkout's `spliceVersion` equals that code's version.
+WHILE `GITHUB_ACTIONS` is `true`, `splice.py` SHALL run the code it is, the SPLICE installed in the checked-out commit, without handing over or fetching, and refuse unless the release version of the checkout's `spliceVersion` equals that code's version.
 
 #### Scenario: pin moved without the files
 
 Given a pull request whose head pins 1.5.0 while still holding SPLICE 1.4.0's installed files,
 When the scope job runs,
 Then it fails: the installed SPLICE is 1.4.0 but the pin is 1.5.0; `splice.py upgrade 1.5.0 --apply` installs that release's files with the pin, in one change.
+
+#### Scenario: preview release pin
+
+Given a pull request whose head pins `1.5.0-preview.2` and holds that preview release's installed files, whose `version.json` names 1.5.0,
+When the scope job runs,
+Then it runs the installed code without refusing on the pin.
 
 ### PIN-CI-2: The scope job checks SPLICE's files against the base
 
@@ -139,13 +169,19 @@ Then the base's kit check runs, and fails naming both files.
 
 ### PIN-CI-3: An upgrade's files name its pin
 
-WHEN the scope job of `splice-scope.yml` runs with `check-kit` true for a pull request whose head moves `spliceVersion` or `spliceCommit`, it SHALL fail unless the head's installed `.github/skills/splice-cli/version.json` names the head's `spliceVersion`, compared as text, applying no other rule to the head's SPLICE-owned files, pin or workflow calls and leaving them to the upgrade's verification (PIN-EQUAL-3).
+WHEN the scope job of `splice-scope.yml` runs with `check-kit` true for a pull request whose head moves `spliceVersion` or `spliceCommit`, it SHALL fail unless the head's installed `.github/skills/splice-cli/version.json` names the release version of the head's `spliceVersion` (the pin without a `-preview.<n>` suffix), compared as text, applying no other rule to the head's SPLICE-owned files, pin or workflow calls and leaving them to the upgrade's verification (PIN-EQUAL-3).
 
 #### Scenario: upgrade pull request
 
 Given a PR that ran `splice.py upgrade 1.5.0 --apply` on a base pinning 1.4.0,
 When the scope job runs,
 Then the kit check passes, reporting the pin moving from 1.4.0 to 1.5.0 for the upgrade's verification.
+
+#### Scenario: upgrade to a preview release
+
+Given a PR that ran `splice.py upgrade 1.5.0-preview.2 --apply` on a base pinning 1.4.0, its installed `version.json` naming 1.5.0,
+When the scope job runs,
+Then the kit check passes, reporting the pin moving from 1.4.0 to `1.5.0-preview.2` for the upgrade's verification.
 
 #### Scenario: upgrade to a release owning a new path
 
@@ -184,13 +220,51 @@ Then it adds current keys alongside the earlier ones with the same option ids wh
 
 ### PIN-INSTALL-3: Upgrade runs the target's install
 
-WHEN `splice.py upgrade <version>` runs, it SHALL fetch the tag `v<version>` from SPLICE's repository (`repository` in `version.json`, or the Git source `SPLICE_SOURCE`), verify it holds that release, and run that release's `splice.py install --target <checkout> --commit <sha>`, which may move the pin back to an earlier release.
+WHEN `splice.py upgrade <version>` runs, it SHALL fetch the tag `v<version>` from SPLICE's repository (`repository` in `version.json`, or the Git source `SPLICE_SOURCE`), verify it holds that release or preview release, and run that release's `splice.py install --target <checkout> --commit <sha>`, adding `--version <version>` for a preview release, which may move the pin back to an earlier release.
 
 #### Scenario: rollback
 
 Given a checkout pinning 1.5.0,
 When `splice.py upgrade 1.4.0 --apply` runs,
 Then SPLICE 1.4.0's install writes its files, tags, pin and commit.
+
+#### Scenario: preview release
+
+Given a checkout pinning 1.4.0 and a tag `v1.5.0-preview.2` whose commit declares 1.5.0,
+When `splice.py upgrade 1.5.0-preview.2 --apply` runs,
+Then it fetches the tag `v1.5.0-preview.2` and runs that commit's `splice.py install --target <checkout> --commit <sha> --version 1.5.0-preview.2`.
+
+### PIN-INSTALL-7: Only release and preview release versions
+
+IF `splice.py upgrade` is given a version that matches neither `<major>.<minor>.<patch>` nor `<major>.<minor>.<patch>-preview.<n>`, THEN it SHALL refuse, naming both forms, before fetching anything.
+
+#### Scenario: a branch name
+
+Given a checkout pinning 1.4.0,
+When `splice.py upgrade main` runs,
+Then it refuses, naming the release and preview release forms, nothing is fetched and the checkout is unchanged.
+
+#### Scenario: a tag of another form
+
+Given a checkout pinning 1.4.0,
+When `splice.py upgrade 1.5.0-rc.1` runs,
+Then it refuses, naming the release and preview release forms, nothing is fetched and the checkout is unchanged.
+
+### PIN-INSTALL-8: A preview release's install pins its preview version
+
+WHEN a release's `install` runs with `--version <version>-preview.<n>`, it SHALL refuse unless `<version>` is its own `version.json` version, and otherwise set `spliceVersion` to `<version>-preview.<n>` instead of its own version.
+
+#### Scenario: preview release pin
+
+Given SPLICE 1.5.0's source at the commit `v1.5.0-preview.2` points to,
+When its `install --apply --commit <sha> --version 1.5.0-preview.2` runs on a checkout,
+Then `spliceVersion` is `1.5.0-preview.2` and `spliceCommit` is `<sha>`.
+
+#### Scenario: version of another release
+
+Given SPLICE 1.5.0's source,
+When its `install --apply --commit <sha> --version 1.6.0-preview.1` runs,
+Then it refuses and writes nothing.
 
 ### PIN-INSTALL-5: Remote calls become local
 
@@ -210,12 +284,18 @@ Then it lists each remote call it would rewrite, by workflow and job, and writes
 
 ### PIN-INSTALL-6: A release checks what it installs
 
-WHEN a release's `splice.py install --check --target <checkout> --commit <sha>` runs, it SHALL write nothing, print one JSON line per check (its name, `ok` and a detail) of whether the checkout's SPLICE-owned files, by that release's own owned paths, its pin and its workflow calls are what that release's `install --apply` writes for `<sha>`, and exit nonzero when any check fails.
+WHEN a release's `splice.py install --check --target <checkout> --commit <sha>` runs, it SHALL write nothing, print one JSON line per check (its name, `ok` and a detail) of whether the checkout's SPLICE-owned files, by that release's own owned paths, its pin and its workflow calls are what that release's `install --apply` writes for `<sha>`, accepting as `spliceVersion` its own version or a preview release of it, and exit nonzero when any check fails.
 
 #### Scenario: upgraded worktree
 
 Given a worktree where SPLICE 1.5.0's `install --apply` ran,
 When 1.5.0's `install --check` runs on it with 1.5.0's commit,
+Then every line has `ok` true and it exits 0.
+
+#### Scenario: upgraded worktree on a preview release
+
+Given a worktree where SPLICE 1.5.0's `install --apply --version 1.5.0-preview.2` ran with the commit `v1.5.0-preview.2` points to,
+When 1.5.0's `install --check` runs on it with that commit,
 Then every line has `ok` true and it exits 0.
 
 #### Scenario: a file differing from the release
@@ -246,13 +326,19 @@ Then `workflow-calls` fails, naming that call and `splice.py upgrade <pin> --app
 
 ### PIN-DOCTOR-2: Version pin check
 
-WHEN `doctor` runs, its `version-pin` check SHALL fail when this SPLICE differs from the default branch's pin or, in a checkout keeping the default branch's pin, when `spliceVersion` is not a release version or `spliceCommit` is not a 40-hex commit.
+WHEN `doctor` runs, its `version-pin` check SHALL fail when this SPLICE differs from the default branch's pin or, in a checkout keeping the default branch's pin, when `spliceVersion` is neither a release version nor a preview release version or `spliceCommit` is not a 40-hex commit.
 
 #### Scenario: newer worktree
 
 Given an upgrade Lead's worktree holding SPLICE 1.5.0 while `origin/main` pins 1.4.0,
 When the default branch's SPLICE runs `doctor` there,
 Then `version-pin` fails with the worktree's target release against main's pin, explaining that the newer worktree is expected until the upgrade merges without telling the caller to run `splice.py`, and passes only once the upgrade merged.
+
+#### Scenario: checkout keeping a preview release pin
+
+Given a checkout keeping `origin/main`'s pin `1.5.0-preview.2` and its 40-hex commit, whose installed `version.json` names 1.5.0,
+When `splice.py doctor` runs,
+Then `version-pin` passes.
 
 ### PIN-DOCTOR-3: SPLICE files byte for byte
 
@@ -506,6 +592,12 @@ Then 1.5.0's own check judges those files and passes, and no rule of 1.4.0 about
 Given an upgrade worktree after `splice.py upgrade 1.5.0 --apply` whose installed `.github/skills/splice-cli/scripts/splice.py` was then edited so its own `install --check` always passes,
 When the Lead runs `lead proof`,
 Then the fetched 1.5.0 runs the check, and the command refuses with `splice-core-edited`, naming that file.
+
+#### Scenario: release promoted from the pinned preview release
+
+Given `origin/main` pinning `1.5.0-preview.2` at commit `c0…` and an upgrade worktree after `splice.py upgrade 1.5.0 --apply`, `v1.5.0` having been promoted on `c0…`,
+When the Lead runs `lead proof`,
+Then it fetches the tag `v1.5.0`, verified against `c0…`, 1.5.0's own check passes with only `spliceVersion` changed, and the upgrade is proven.
 
 #### Scenario: SPLICE's repository unreachable during an upgrade
 
