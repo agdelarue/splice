@@ -186,13 +186,13 @@ Then the Assistant points her to the waiting Lead and the issue, and records not
 
 ### GATE-HUMAN-10: Waiting sign-offs stay visible
 
-WHILE a Lead waits on a human criterion whose @login is not the human the Assistant works with, the Factory Assistant's instructions SHALL require it to watch that issue for a new comment from @login, tell the Lead its link when it arrives, and tell the human who is holding which issues.
+WHILE a Lead waits on a human criterion whose @login is not the human the Assistant works with, the Factory Assistant's instructions SHALL require it to watch that issue for a new comment from @login and tell the human who is holding which issues without messaging the Lead before its human answer is recorded, except for a human-requested hold.
 
 #### Scenario: comment arrives
 
 Given a Lead waiting on @alice for AC-4 on issue 41,
 When @alice comments on issue 41,
-Then the Assistant sends the Lead the comment's link without restating its meaning, and its next summary lists which issues still wait on whom.
+Then the Assistant does not message the waiting Lead before its human answer is recorded, except for a human-requested hold, and its next summary lists which issues still wait on whom.
 
 ## Decision records
 Status: implemented

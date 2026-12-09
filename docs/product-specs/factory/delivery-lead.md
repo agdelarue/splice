@@ -279,7 +279,7 @@ Then the instructions tell it to fix the bug and not ask.
 
 ### LEAD-EDGE-4: Block only for the human in this Lead's chat
 
-The system SHALL instruct a Lead needing direct human input to pause into Input needed, notify its originating Assistant only that it needs the human's attention with the issue and Lead chat link but no question content, record that completed notification, then open a blocking native question form in its own chat.
+The system SHALL instruct a Lead needing direct human input to pause into Input needed, notify its originating Assistant only that it needs the human's attention with the issue and Lead chat link but no question content, record that completed notification, then open a blocking native question form in its own chat, claiming a question is open or pending only while the host shows it waiting for the human's input and ending every turn awaiting the human, including agent-started turns, with the question addressed to the human in the second person rather than a report to the Assistant.
 
 #### Scenario: question opened after notification
 
@@ -298,6 +298,18 @@ Then it reports the notification failure without opening the form or claiming th
 Given a Lead whose form is unavailable or host-auto-answered, including an Autopilot "user is not available" response,
 When it receives that result instead of a human answer,
 Then it shows the full question and real options visibly in its own chat, explains the limitation and the need for interactive mode with auto-reply disabled, and remains Input needed without choosing, recording an answer, resuming or claiming an open form or native badge.
+
+#### Scenario: a successful tool call is not a pending question
+
+Given a native form call that succeeded but was auto-answered by the host rather than left waiting for human input,
+When the Lead describes its question to the human,
+Then it does not say the question is open or pending.
+
+#### Scenario: an agent message does not displace the human's question
+
+Given a Lead waiting on the human's answer,
+When it ends any turn, including one started by an agent message,
+Then it ends with the question addressed to the human as "you", never a report to the Assistant.
 
 ### LEAD-EDGE-5: Unproven implemented features are checked first
 

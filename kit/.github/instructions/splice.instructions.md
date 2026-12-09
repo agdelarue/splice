@@ -70,6 +70,9 @@ skills, instructions, tools, tests, config and CI jobs.
   human in its own native form; it never decides on their behalf to keep moving. An unavailable or host-auto-answered
   form is no human answer: show the full question and real options in the Lead chat, explain the limitation and
   remain Input needed without claiming a blocking form or native badge.
+  Never say a question is open or pending unless the host shows it waiting for the human's input.
+  While waiting on the human, end every turn, including agent-started turns, with the question addressed to the
+  human as "you", never a report to the Assistant.
 - Leads rename their chat only to the names the CLI offers (`Working #N <title>`, `Input needed #N <title>`,
   `Merging #N <title>`, `Done #N <title>`), retaining the issue's full title. A finished Lead
   runs `splice.py lead close` (learnings and report), renames to `Done #N <title>`, then messages the Assistant, which
@@ -83,7 +86,9 @@ skills, instructions, tools, tests, config and CI jobs.
 - Keep one owner and one writer per issue and workspace. Parallel edits need separate worktrees.
 - The Assistant answers clarifications from the contract, approved specs, recorded decisions or authority the human
   delegated for that scope, citing it; for a Lead waiting on the human it points the human to that Lead's form and
-  never re-asks its question. Never answer permission prompts on the human's behalf.
+  never re-asks its question. Send no message into a Lead chat waiting on the human, except a human-requested hold.
+  Answers the Lead needs from the Assistant come only after the human's answer is recorded.
+  Never answer permission prompts on the human's behalf.
 - A human gate names a GitHub account (`human: @login`). Its question is posted on the issue, mentioning that
   account, and only that account's own comment can pass the gate.
 - Persist without repeating: count failed attempts per cause; a fixed failure followed by a different one is

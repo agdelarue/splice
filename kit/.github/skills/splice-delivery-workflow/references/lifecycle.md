@@ -258,6 +258,7 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
      Lead chat, explain the host limitation and ask the human to use interactive mode with auto-reply disabled to
      answer. Then stay in Input needed and end the turn without choosing, recording an answer or resuming.
      Never claim a blocking form or input-needed badge that the host did not leave open.
+     Never say a question is open or pending unless the host shows it waiting for the human's input.
   4. The form states the problem with your contract and asks whether a contract update, a workaround inside the
      contract or a clarification applies, offering only real options consistent with named-human sign-off and
      safety.
@@ -274,14 +275,16 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   sequence (the recorded Assistant link is not a request to relay it). If @login is the account your `gh` runs as,
   they are the human in your chat: ask them in your native form with the criterion, the exact commit, PR, artifact or
   decision record and the judgment needed, then post their answer as a reply on the issue, quoting it and noting it
-  came from this chat. Otherwise post the question on the issue, mentioning @login, and end your turn; the
-  Assistant tells you when their comment arrives. Record the answer with the link to @login's own comment in
+  came from this chat. Otherwise post the question on the issue, mentioning @login, and end your turn with the
+  question addressed to the human. Record the answer with the link to @login's own comment in
   `evidence` (`answer` refuses any other account's comment, and no proxy answer counts as their sign-off), resume,
   and cite that link as the criterion's evidence: `proof` refuses anything else, including a sign-off with no review
   pause for that criterion on the current contract revision or older than the latest one, and `queue` and
   `complete` refuse such a sign-off until it is proven again. Never post an answer for anyone else. The Assistant
   never relays or answers a human criterion, even with delegated authority. A rejection means rework and a new
   review.
+- While waiting on the human, end every turn, including agent-started turns, with the question addressed to the
+  human as "you", never a report to the Assistant.
 - A spec defect (wrong, missing or contradictory), in any Kind: never fix it on your own authority. Ask the
   Assistant for a cited clarification while Working only when existing authority can settle it; when the correction
   needs changed intent, expanded boundaries or a choice between Decided points, go straight to the direct-human
