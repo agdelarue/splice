@@ -603,7 +603,9 @@ def project(
     )
     current_fields = existing_fields(current)
     usage_fields = [migrate_tier_field(current["id"], usage_field, apply=apply) for usage_field in current_fields]
-    migrated_fields = {before["name"] for before, after in zip(current_fields, usage_fields) if before != after}
+    migrated_fields = {
+        before["name"] for before, after in zip(current_fields, usage_fields, strict=True) if before != after
+    }
     field_plan = [
         item
         for item in plan_fields(wanted_fields, usage_fields)
