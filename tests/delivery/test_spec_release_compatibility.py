@@ -33,7 +33,7 @@ def test_records_the_previous_minor_wrote_are_read_after_explicit_lane_migration
     kinds = {record["kind"] for record in records}
     assert kinds >= {"approval", "dispatch", "acknowledgement", "pause", "answer", "proof", "queue", "learnings"}
     for index, record in enumerate(records, 1):
-        body, _sources = lane_migration.record_edit(lifecycle.format_record(record), lane_migration.UPGRADE_LANES)
+        body, _sources = lane_migration.record_edit(lifecycle.format_record(record))
         record = json.loads(body.split("```json\n", 1)[1].rsplit("\n```", 1)[0])
         expected = record
         if record["kind"] == "usage":
