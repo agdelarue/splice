@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import copy
 import io
 import json
@@ -465,6 +466,54 @@ def test_full_candidate_skips_within_the_interval_without_waiting() -> None:
     result = select(gh)
     assert result["candidate"] == "" and "within the interval" in result["reason"]
     assert select(gh, fullRunIntervalHours=3)["candidate"] == HEAD
+
+
+@pytest.mark.spec("CI-FULL-1", "QUEUE-FULL-1", "WF-CALLER-5")
+@pytest.mark.parametrize("event_name", ["push", "schedule"])
+@pytest.mark.parametrize(
+    ("version", "plugin", "selected"),
+    [
+        ("1.0.0", "1.0.0", True),
+        ("0.25.0", "0.25.0", False),
+        ("0.24.0", "0.24.0", False),
+        ("1.0.0", "0.26.0", False),
+        ("1.0", "1.0", False),
+    ],
+)
+def test_full_candidate_release_version_bypasses_only_the_interval(
+    event_name: str, version: str, plugin: str, selected: bool
+) -> None:
+    files = [{"path": "plugin.json", "key": "version"}, {"path": "marketplace.json", "key": "plugins.0.version"}]
+    gh = candidate_gh([full_run(3, OLD)], {3: validated("2026-01-01T11:00:00Z")})
+    gh.tags = [release("v0.25.0", OLD)]
+    for path, data in (
+        ("plugin.json", {"version": plugin}),
+        ("marketplace.json", {"plugins": [{"version": version}]}),
+    ):
+        gh.routes[f"repos/{REPO}/contents/{path}?ref={HEAD}"] = {
+            "content": base64.b64encode(json.dumps(data).encode()).decode()
+        }
+    result = select(gh, event_name, {} if event_name == "schedule" else None, versionFiles=files)
+    assert result["candidate"] == (HEAD if selected else "")
+    assert gh.posted == []
+    if not selected:
+        assert "within the interval" in result["reason"]
+        assert "not a release commit" in result["reason"]
+
+
+@pytest.mark.spec("CI-FULL-1", "QUEUE-FULL-1", "WF-CALLER-5")
+@pytest.mark.parametrize("state", ["tested", "superseded"])
+def test_full_candidate_release_version_does_not_repeat_or_validate_a_superseded_head(state: str) -> None:
+    gh = candidate_gh(
+        [full_run(3)],
+        {3: validated("2026-01-01T11:00:00Z")},
+        status="ahead" if state == "superseded" else "identical",
+    )
+    gh.tags = [release("v0.25.0", OLD)]
+    result = select(gh, versionFiles=[{"path": "plugin.json", "key": "version"}])
+    assert result["candidate"] == ""
+    assert ("already tested" if state == "tested" else "no longer") in result["reason"]
+    assert not any("/contents/" in path for path in gh.calls)
 
 
 @pytest.mark.parametrize("conclusion", ["success", "failure"])
@@ -1658,7 +1707,7 @@ def test_template_ci_is_a_draft_gated_pr_fast_gate_and_an_exact_commit_call() ->
     assert set(reusable("splice-scope.yml")["on"]["workflow_call"]["outputs"]) >= {"suites", "base", "candidate"}
 
 
-@pytest.mark.spec("CI-FULL-4", "WF-CALLER-5", "WF-CALLER-6")
+@pytest.mark.spec("CI-FULL-4", "WF-CALLER-1", "WF-CALLER-5", "WF-CALLER-6", "WF-CALLER-8")
 def test_template_full_ci_selects_validates_and_tags_only_untargeted_successes() -> None:
     data = workflow("preview-release.yml")
     assert data["name"] == "Preview Release"
@@ -1673,6 +1722,9 @@ def test_template_full_ci_selects_validates_and_tags_only_untargeted_successes()
     assert (
         called(jobs["select"]) == "splice-full-select.yml" and called(jobs["tag-preview"]) == "splice-preview-tag.yml"
     )
+    for job in ("select", "tag-preview"):
+        assert jobs[job]["uses"] == f"{SPLICE_REPOSITORY}/.github/workflows/{called(jobs[job])}@v{VERSION}"
+        assert jobs[job]["with"]["runs-on"] == "ubuntu-latest"
     assert "full-candidate" in reusable("splice-full-select.yml")["jobs"]["select"]["steps"][-1]["run"]
     assert "preview-tag" in reusable("splice-preview-tag.yml")["jobs"]["tag"]["steps"][-1]["run"]
     assert reusable("splice-full-select.yml")["jobs"]["select"]["timeout-minutes"] <= 10
@@ -1682,6 +1734,7 @@ def test_template_full_ci_selects_validates_and_tags_only_untargeted_successes()
     # A run with nothing to test cancels itself; the job needs no more than that.
     assert jobs["select"]["permissions"] == {"contents": "read", "actions": "write"}
     assert data["permissions"] == {"contents": "read", "actions": "read"}
+    assert workflow("preview-release-bless.yml")["jobs"]["bless"]["if"] == "github.ref == 'refs/heads/main'"
 
 
 @pytest.mark.spec("WF-TAG-1")
