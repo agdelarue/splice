@@ -1284,7 +1284,7 @@ When another upgrade preview inspects the same callers,
 Then it proposes no remaining legacy release-name migration.
 
 ## Release compatibility
-Status: implemented
+Status: approved
 
 These are rules for SPLICE's own releases, applied when a release is prepared and promoted. Each release keeps a
 fixture of the previous minor (its delivery records and its seeded workflow calls) that the tests read with the new
