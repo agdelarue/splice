@@ -51,7 +51,7 @@ When the Lead queues with that file,
 Then the CLI refuses with `invalid-pr` and does not push or create a pull request.
 
 ## Queue step
-Status: implemented
+Status: approved
 
 The lease is the ref `refs/splice/queue-lease`, pointing to a commit whose message is the JSON
 `{"holder": "<login>@<host>:<pid>:<id>", "expires": <epoch seconds>}`. A step takes the lease when the ref is absent or
@@ -321,10 +321,10 @@ Given a Lead paused while its PR held the slot,
 When the next queue step runs,
 Then the PR is released with `pause-requested`, the issue ends in Input needed, and the next PR is promoted.
 
-The lifecycle CLI offers `MERGING #N <title>` when the Lead's `queue` enters Merging and
-`WORKING #N <title>` when that Lead observes a release ending in Working, as defined in
+The lifecycle CLI offers `Merging #N <title>` when the Lead's `queue` enters Merging and
+`Working #N <title>` when that Lead observes a release ending in Working, as defined in
 [Delivery lifecycle](../../product-specs/factory/lifecycle.md#proof-and-queue).
-A release that applies a pending pause ends in Input needed and keeps the existing INPUT-at-report rule.
+A release that applies a pending pause ends in Input needed and keeps the existing Input-needed-at-report rule.
 These host actions do not alter the queue's lane transitions, ownership or promotion order.
 
 ## Runner outage
