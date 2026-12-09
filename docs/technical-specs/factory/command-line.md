@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The splice.py command line: its commands, JSON results, exit codes, refusal codes, retries and previews."
-implements: ["LIFE-LANE-2", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PAUSE-1", "LIFE-PAUSE-2", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-PAUSE-9", "LIFE-STATUS-1", "LIFE-STATUS-2", "BUDGET-PAUSE-7", "CI-LANE-8", "INSTALL-INIT-1", "INSTALL-START-1", "INSTALL-START-4", "INSTALL-START-5", "INSTALL-START-6", "INSTALL-START-7", "INSTALL-START-8", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "INSTALL-SETUP-1", "INSTALL-UPGRADE-2", "LIFE-UPGRADE-1", "LIFE-UPGRADE-2", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6", "LIFE-FILE-3", "CONTRACT-REVIEW-1", "CI-PROMOTE-1", "INSTALL-MAP-1", "INSTALL-MAP-2", "INSTALL-MAP-3", "INSTALL-MAP-4", "INSTALL-MAP-5", "INSTALL-MAP-6", "INSTALL-MAP-7", "INSTALL-MAP-8", "INSTALL-MAP-9"]
+implements: ["LIFE-LANE-2", "LIFE-LANE-4", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PROOF-5", "LIFE-PROOF-6", "LIFE-PAUSE-1", "LIFE-PAUSE-2", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-6", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-PAUSE-9", "LIFE-CLOSE-4", "LIFE-STATUS-1", "LIFE-STATUS-2", "BUDGET-PAUSE-7", "CI-LANE-8", "INSTALL-INIT-1", "INSTALL-START-1", "INSTALL-START-4", "INSTALL-START-5", "INSTALL-START-6", "INSTALL-START-7", "INSTALL-START-8", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "INSTALL-SETUP-1", "INSTALL-UPGRADE-2", "INSTALL-LANES-1", "INSTALL-LANES-2", "LIFE-UPGRADE-1", "LIFE-UPGRADE-2", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6", "LIFE-FILE-3", "CONTRACT-REVIEW-1", "CI-PROMOTE-1", "INSTALL-MAP-1", "INSTALL-MAP-2", "INSTALL-MAP-3", "INSTALL-MAP-4", "INSTALL-MAP-5", "INSTALL-MAP-6", "INSTALL-MAP-7", "INSTALL-MAP-8", "INSTALL-MAP-9"]
 depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/configuration.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/delivery-records.md"]
 ---
 
@@ -18,8 +18,8 @@ repository's one SPLICE, the release the default branch pins ([One SPLICE per re
 |---|---|---|
 | `lead --issue N <command>` | Delivery Lead | `status`, `start`, `proof`, `queue`, `pause`, `report`, `answer`, `resume`, `complete`, `watch`, `close` |
 | `assistant --issue N <command>` | Factory Assistant | `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`, `close-parent`, `learning-outcome` |
-| `assistant file --title TITLE --body FILE` | Factory Assistant | Create a contract in Not ready and output its generated issue-linked review card |
-| `assistant intake --issue N` | Factory Assistant | Recover filing or intake an externally filed contract into Not ready |
+| `assistant file --title TITLE --body FILE` | Factory Assistant | Create a contract in Draft and output its generated issue-linked review card |
+| `assistant intake --issue N` | Factory Assistant | Recover filing or intake an externally filed contract into Draft |
 | `status --issue N --role lead\|assistant` | Either role | Read-only lifecycle state and the role's allowed commands |
 | `ci <action>` | Reusable workflows | `scope`, `aggregate`, `full-candidate`, `preview-tag`, `promote-candidate`, `promote`, `full-failure`, `failure-ready`, `kit-check` |
 | `clean [--apply] [--issue N]` | Hook, Factory Assistant | The [Cleanup sweep](cleanup-sweep.md) |
@@ -59,7 +59,7 @@ When `splice.py lead --issue 4 status` runs,
 Then it prints `{"command": "lead", "error": "origin/main holds no SPLICE (.github/skills/splice-cli): pull main and retry"}` and exits 3.
 
 ## Lifecycle results
-Status: implemented
+Status: approved
 
 `lead`, `assistant` and `status` print one JSON object with sorted keys. Every result carries `schema` (1), `ok`,
 `command`, `issue`, `operation` (the recorded operation id or null), `state` (the lane, `Closed, not delivered`, or
@@ -69,6 +69,22 @@ null), `phase` (`none`, `queued`, `ci`, `premerge` or `finalizing`), `changed`, 
 `consistent`, `discrepancies`, `facts` and `waiting`, and for a Lead `budget`, `local_proof` and `proof_template`;
 `validate` adds `validated` and `validation`.
 
+Lane-valued result fields, discrepancy details and refusal reasons use only `Draft`, `Approved`, `Working`,
+`Input needed`, `Merging` and `Done`; invalid input is identified as invalid, never translated on read.
+
+`final_action.rename_chat` is one literal name with the issue's title retained:
+
+| Point | Offered name |
+|---|---|
+| Successful `start` or `resume` | `WORKING #N <title>` |
+| `report` of an applied pause into Input needed | `INPUT #N <title>` |
+| Successful `queue` into Merging | `MERGING #N <title>` |
+| The Lead observes its own queue release back to Working | `WORKING #N <title>` |
+| Successful `close`, only after its closure checkpoints | `DONE #N <title>` |
+
+These are actions for the owning Lead, never authority to rename another Lead's chat. A pending Merging pause
+does not offer INPUT before the existing report point; a queue release that applies the pause follows that rule.
+
 ### CLI-RESULT-1: Exit codes
 
 WHEN a lifecycle command finishes, it SHALL exit 0 for a verified success, 3 when its refusal code is
@@ -76,7 +92,7 @@ WHEN a lifecycle command finishes, it SHALL exit 0 for a verified success, 3 whe
 
 #### Scenario: refused queue
 
-Given a Running issue whose proof is missing,
+Given a Working issue whose proof is missing,
 When the Lead runs `queue`,
 Then the result has `ok` false and refusal code `proof-missing`, and the exit code is 2.
 
@@ -93,9 +109,9 @@ IF a lifecycle command refuses with a code other than `state-unavailable`, THEN 
 
 #### Scenario: wrong lane
 
-Given an issue in Needs input,
+Given an issue in Input needed,
 When its Lead runs `queue`,
-Then the refusal is `{"code": "illegal-transition", "reason": "queue requires Running; observed Needs input",
+Then the refusal is `{"code": "illegal-transition", "reason": "queue requires Working; observed Input needed",
 "retryable": false}`.
 
 ### CLI-RESULT-3: Partial writes reported
@@ -108,7 +124,7 @@ order.
 
 Given `start` recorded its checkpoint and the branch binding but the lane readback fails,
 When the command finishes,
-Then `changed` is true and `remaining` is `["lane Running"]`.
+Then `changed` is true and `remaining` is `["lane Working"]`.
 
 ### CLI-RESULT-4: One queue step per mutating command
 
@@ -135,7 +151,7 @@ Then the result reports the validation and no comment, label, lane or status cha
 ### CLI-RESULT-6: Merging pause request
 
 WHEN a Lead pauses while its issue is in Merging, the result SHALL report success with `changed` true, the observed
-lane and `pending: "release-then-pause"`, never claiming Needs input before that lane is observed.
+lane and `pending: "release-then-pause"`, never claiming Input needed before that lane is observed.
 
 #### Scenario: pause while in CI
 
@@ -143,8 +159,24 @@ Given an issue in Merging whose PR holds the CI slot,
 When its Lead runs `pause --reason TEXT --next-actor LINK`,
 Then the result has state `Merging` and `pending` `release-then-pause`, and exit code 0.
 
+### CLI-RESULT-7: Stage-specific chat action
+
+WHEN a Lead reaches a rename point in the table above, the CLI SHALL return exactly the corresponding `final_action.rename_chat` with that issue number and full issue title.
+
+#### Scenario: every offered stage keeps the title
+
+Given issue 900 titled "Fix quotes",
+When its Lead starts, reports an applied pause, resumes, queues, observes its release back to Working or closes,
+Then the offered names are respectively `WORKING #900 Fix quotes`, `INPUT #900 Fix quotes`, `WORKING #900 Fix quotes`, `MERGING #900 Fix quotes`, `WORKING #900 Fix quotes` and `DONE #900 Fix quotes`.
+
+#### Scenario: release happened in another caller's queue step
+
+Given another issue's command already released issue 900 titled "Fix quotes" to Working,
+When issue 900's Lead next runs `status`,
+Then the result offers `WORKING #900 Fix quotes` to its owning Lead without renaming the other caller's chat.
+
 ## Human input operations
-Status: implemented
+Status: approved
 
 The pause, notification and answer payloads are defined in
 [Delivery records](delivery-records.md#human-intervention-ordering). Native messaging and question forms remain host
@@ -156,7 +188,7 @@ WHEN `pause` accepts a direct-human case, the CLI SHALL record the required Assi
 
 #### Scenario: pause succeeds
 
-Given a Running Lead needing a boundary expansion,
+Given a Working Lead needing a boundary expansion,
 When it pauses with the case, reason, question summary and recorded Lead and Assistant chats,
 Then the result identifies the notification obligation and does not claim that a message was sent or a form is blocking.
 
@@ -164,15 +196,15 @@ Then the result identifies the notification obligation and does not claim that a
 
 Given a Lead asking a question another agent can answer from existing authority,
 When it submits that as a pause case,
-Then the CLI refuses with `reason-missing`, leaving Running and the contract unchanged.
+Then the CLI refuses with `reason-missing`, leaving Working and the contract unchanged.
 
 ### CLI-INPUT-2: Verified report permits the next form action
 
-WHEN `report` verifies evidence of the completed Assistant notification for an observed Needs input pause, the CLI SHALL offer the INPUT rename followed by opening the native form in the recorded Lead chat.
+WHEN `report` verifies evidence of the completed Assistant notification for an observed Input needed pause, the CLI SHALL offer the INPUT rename followed by opening the native form in the recorded Lead chat.
 
 #### Scenario: notification recorded
 
-Given Needs input and a valid sent-message reference,
+Given Input needed and a valid sent-message reference,
 When `report` records that notification,
 Then the result offers the native form as a future host action only after the rename, not a completed action.
 
@@ -180,23 +212,23 @@ Then the result offers the native form as a future host action only after the re
 
 Given a pending pause request whose observed lane is Merging,
 When reporting guidance is returned,
-Then it does not offer a blocking form until Needs input and the notification report are verified.
+Then it does not offer a blocking form until Input needed and the notification report are verified.
 
 ### CLI-INPUT-3: Record an answer separately from resume
 
-WHEN the same Lead runs `answer --answer FILE` with a valid quoted human answer in Needs input after the verified prior notification report, or an authorized delegated Budget extension in Running, the CLI SHALL write the corresponding answer record without a lane transition.
+WHEN the same Lead runs `answer --answer FILE` with a valid quoted human answer in Input needed after the verified prior notification report, or an authorized delegated Budget extension in Working, the CLI SHALL write the corresponding answer record without a lane transition.
 
 #### Scenario: human answer ready for amendment
 
-Given Needs input with the human response available from the Lead's native form,
+Given Input needed with the human response available from the Lead's native form,
 When `answer --answer FILE` records the quote, Lead chat source and pause event,
-Then the issue stays Needs input and its reportable answer is available to the Assistant before amendment.
+Then the issue stays Input needed and its reportable answer is available to the Assistant before amendment.
 
 #### Scenario: extension within existing delegation
 
-Given a Running Lead with an authorized extension within an existing scoped budget delegation,
+Given a Working Lead with an authorized extension within an existing scoped budget delegation,
 When it records that extension answer,
-Then the issue stays Running without a human form or changed contract revision.
+Then the issue stays Working without a human form or changed contract revision.
 
 ### CLI-INPUT-4: Resume verifies the response and revision
 
@@ -206,7 +238,7 @@ WHEN the same Lead resumes a human pause, the CLI SHALL require the verified pri
 
 Given a recorded human answer changing intent, stating `amendment: required`, but no approved amendment,
 When the Lead attempts resume,
-Then it refuses with `revision-mismatch`, preserving Needs input and the same owner.
+Then it refuses with `revision-mismatch`, preserving Input needed and the same owner.
 
 #### Scenario: cited agent clarification is no human response
 
@@ -218,17 +250,17 @@ Then it refuses with `answer-missing`.
 
 Given a paused Lead without a verified notification report for that pause,
 When it submits `answer` or `resume`,
-Then it refuses with `invalid-report`, preserving Needs input, ownership, the unresolved pause and reporting flag without writing an answer.
+Then it refuses with `invalid-report`, preserving Input needed, ownership, the unresolved pause and reporting flag without writing an answer.
 
 ## Filing review-card output
-Status: implemented
+Status: approved
 
 The filing command owns the generated card; the Assistant presents its summary as plain chat text under
 [Contracts and kinds](../../product-specs/factory/contracts.md#contract-proposal-review), not as a separate review UI.
 
 ### CLI-CARD-1: Successful filing includes the generated card
 
-WHEN filing verifies the issue's exact body and Not ready Project lane, its single JSON result SHALL include `review_card`, a Markdown string generated by the CLI for that issue and validated revision.
+WHEN filing verifies the issue's exact body and Draft Project lane, its single JSON result SHALL include `review_card`, a Markdown string generated by the CLI for that issue and validated revision.
 
 #### Scenario: generated filing output
 
@@ -254,7 +286,7 @@ Then the updated card retains the same issue number and link and describes the n
 
 ### CLI-CARD-3: Failed filing cannot emit a successful card
 
-IF filing cannot verify creation, the exact body or the Not ready Project lane, THEN its result SHALL omit `review_card` and report the refusal or partial failure using the existing lifecycle error contract.
+IF filing cannot verify creation, the exact body or the Draft Project lane, THEN its result SHALL omit `review_card` and report the refusal or partial failure using the existing lifecycle error contract.
 
 #### Scenario: validation refusal
 
@@ -275,7 +307,7 @@ When filing reports the failure,
 Then it reports the unavailability explicitly without a card or a fabricated number or URL.
 
 ## Retries
-Status: implemented
+Status: approved
 
 ### CLI-RETRY-1: Completed retry
 
@@ -296,9 +328,9 @@ record and perform only the remaining writes.
 
 #### Scenario: lane write retried
 
-Given a `resume` whose answer checkpoint landed but whose lane is still Needs input,
+Given a `resume` whose answer checkpoint landed but whose lane is still Input needed,
 When the Lead runs the same `resume` again,
-Then no second answer checkpoint is written and the lane becomes Running.
+Then no second answer checkpoint is written and the lane becomes Working.
 
 ### CLI-RETRY-3: Verified writes
 
@@ -312,7 +344,7 @@ When `queue` verifies the label,
 Then it succeeds without refusing.
 
 ## Context proof
-Status: implemented
+Status: approved
 
 ### CLI-CONTEXT-1: Lead worktree
 
@@ -327,7 +359,7 @@ Then it refuses `wrong-context`: lead runs only in a registered linked worktree.
 
 ### CLI-CONTEXT-2: Lead binding
 
-IF a `lead` command other than `start`, or `status` on a Ready issue, runs in a worktree whose branch is not bound
+IF a `lead` command other than `start`, or `status` on an Approved issue, runs in a worktree whose branch is not bound
 by exactly `branch.<branch>.<issueBindingKey> = N` to its issue, or whose start checkpoint binds another worktree or
 branch, THEN it SHALL refuse `wrong-context`.
 
@@ -360,7 +392,7 @@ When `splice.py assistant --issue 4 status` runs,
 Then it refuses `version-skew`: this checkout has SPLICE 1.3.0 but main pins 1.4.0, pull main and start a new chat.
 
 ## Refusal codes
-Status: implemented
+Status: approved
 
 A lifecycle refusal carries one of these codes:
 
@@ -381,8 +413,8 @@ A lifecycle refusal carries one of these codes:
 | `post-merge-evidence` | A criterion is provable only after merge |
 | `blocked-dependency` | An open blocker blocks the issue |
 | `grouping-parent` | `dispatch` or `start` on an issue with sub-issues |
-| `upgrade-not-idle` | `dispatch` or `start` of a SPLICE upgrade while another issue is reserved, Running, Needs input or Merging |
-| `upgrade-active` | `dispatch` or `start` of another issue while a SPLICE upgrade is reserved, Running, Needs input or Merging |
+| `upgrade-not-idle` | `dispatch` or `start` of a SPLICE upgrade, or its lane naming migration, while another issue is reserved, Working, Input needed or Merging |
+| `upgrade-active` | `dispatch` or `start` of another issue while a SPLICE upgrade is reserved, Working, Input needed or Merging |
 | `children-unaccepted` | `close-parent` on an issue with no sub-issue, or with one open or closed as not planned or duplicate |
 | `invalid-plan` | Proof results are malformed or name criteria or subjects outside the contract |
 | `fix-requirements-missing` | An `afk-fix` proof names no valid restored requirements or a broken `no-behavior-change` |
@@ -406,7 +438,7 @@ A lifecycle refusal carries one of these codes:
 ### CLI-REFUSE-1: Inconsistent state
 
 WHILE an issue's observed state is inconsistent or unavailable, the system SHALL offer only `status` plus the
-identified retry of an incomplete operation of the same role, or Ready approval repair, in `allowed_commands`.
+identified retry of an incomplete operation of the same role, or Approved approval repair, in `allowed_commands`.
 
 #### Scenario: incomplete queue operation
 
@@ -615,7 +647,7 @@ Then each affected card has its target Status before any obsolete source option 
 
 ### CLI-ADOPT-4: Adoption requires complete inactivity
 
-WHEN preparing its first adoption migration write, setup SHALL enforce the precondition that no repository issue has a live reservation or occupies Running, Needs input or Merging, reporting any blocking issue identities or an unreadable precondition before changing anything.
+WHEN preparing its first adoption migration write, setup SHALL enforce the precondition that no repository issue has a live reservation or occupies Working, Input needed or Merging, reporting any blocking issue identities or an unreadable precondition before changing anything.
 
 #### Scenario: reserved issue with no running Lead
 

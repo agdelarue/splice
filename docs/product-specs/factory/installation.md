@@ -244,11 +244,25 @@ Then the output describes the ruleset it would create and no ruleset exists afte
 
 WHEN the human approves the GitHub setup steps, the system SHALL create or update the process labels, use or create a Project linked to the repository whose Status options are the six lanes and record it in the configuration, and turn Dependabot alerts on with automatic fix pull requests off.
 
+The six options are exactly `Draft`, `Approved`, `Working`, `Input needed`, `Merging` and `Done`.
+
 #### Scenario: Project with other lanes
 
 Given an existing Project whose Status options differ from the six lanes,
 When setup proposes adopting that Project,
 Then it previews the lane mapping for human confirmation under Project lane adoption rather than offering destructive Status-option replacement.
+
+#### Scenario: new delivery board
+
+Given a repository without a delivery Project,
+When the human approves `github-setup project --apply`,
+Then the board and recorded configuration use exactly Draft, Approved, Working, Input needed, Merging and Done.
+
+#### Scenario: earlier SPLICE board
+
+Given a board still using earlier SPLICE lane names,
+When setup inspects it,
+Then those names do not satisfy the six-lane contract and the preserving rename is the explicit lane naming upgrade, not a read alias.
 
 #### Scenario: alerts
 
@@ -469,7 +483,7 @@ Then both lane-valued fields use their mapped targets in the same comment with t
 
 ### INSTALL-MAP-7: No adoption while an issue is active
 
-WHILE any issue is reserved, Running, Needs input or Merging, setup SHALL refuse applying Project lane adoption before changing any Status option, card lane, delivery-record comment or recorded Project mapping.
+WHILE any issue is reserved, Working, Input needed or Merging, setup SHALL refuse applying Project lane adoption before changing any Status option, card lane, delivery-record comment or recorded Project mapping.
 
 #### Scenario: activity blocks adoption
 
@@ -523,7 +537,7 @@ When doctor checks contract intake,
 Then the check fails explicitly as unreadable rather than reporting no missing contracts.
 
 ## Doctor
-Status: implemented
+Status: approved
 
 Doctor prints one JSON line per check and is the readiness report the Factory Assistant reads.
 
@@ -689,13 +703,19 @@ Then `specs` fails, naming the missing Spec check job.
 
 ### INSTALL-DOCTOR-14: project and labels
 
-WHEN doctor runs, doctor SHALL fail `project` when no Project with its Status field is recorded in the configuration or that Project has no board view grouped by Status, and `labels` when a process label is missing from the repository.
+WHEN doctor runs, doctor SHALL fail `project` when no Project with its Status field and exactly the six current lane options is recorded and observed or that Project has no board view grouped by Status, and `labels` when a process label is missing from the repository.
 
 #### Scenario: deleted label
 
 Given a repository whose `agent-ready` label was deleted,
 When doctor runs,
 Then `labels` fails, naming `agent-ready`.
+
+#### Scenario: earlier names on the board
+
+Given a configured Project whose Status options include an earlier lane name instead of its current name,
+When doctor inspects the Project,
+Then `project` fails naming the differing lane and the explicit upgrade migration, without treating it as an alias or changing the board.
 
 #### Scenario: board missing
 
@@ -1013,7 +1033,7 @@ When the Assistant reads it,
 Then it tells the human to pull main and start a new chat, so the instructions and the code are 2.3.0's, and runs no other lifecycle command meanwhile.
 
 ## Upgrades
-Status: implemented
+Status: approved
 
 An upgrade is a contract like any change. Renovate's Dependency Dashboard lists a new SPLICE release; the Assistant
 files the upgrade contract from its fixed template on the human's request, and the human's go dispatches it when
@@ -1021,7 +1041,7 @@ nothing else is in progress ([Delivery lifecycle](lifecycle.md)).
 
 ### INSTALL-UPGRADE-1: An upgrade is a contract
 
-WHEN the Dependency Dashboard lists a new SPLICE release and the human asks for it, the Factory Assistant's instructions SHALL require it to file an upgrade contract from its fixed template, labelled `splice-upgrade`, so its dispatch waits until no other issue is Running, Needs input or Merging.
+WHEN the Dependency Dashboard lists a new SPLICE release and the human asks for it, the Factory Assistant's instructions SHALL require it to file an upgrade contract from its fixed template, labelled `splice-upgrade`, so its dispatch waits until no other issue is Working, Input needed or Merging.
 
 #### Scenario: new release listed
 
@@ -1048,6 +1068,152 @@ WHEN the human wants an earlier SPLICE back, the system SHALL roll back through 
 Given a repository pinning 2.3.0,
 When an upgrade contract to 2.2.0 runs `splice.py upgrade 2.2.0 --apply`,
 Then the SPLICE-owned files, tags, pin and commit are 2.2.0's.
+
+## Lane naming upgrades
+Status: approved
+
+The lane names are defined in [Delivery lifecycle](lifecycle.md). The only accepted conversion is:
+
+| Earlier name | Lane name |
+|---|---|
+| Not ready | Draft |
+| Ready | Approved |
+| Running | Working |
+| Needs input | Input needed |
+| Merging | Merging |
+| Completed | Done |
+
+These are migration inputs, never reader aliases. The upgrade remains a Lead-delivered contract under
+INSTALL-UPGRADE-1 and INSTALL-UPGRADE-2. In its PR, `install` adds the current configuration keys alongside the
+earlier ones with the same option ids. The old default-branch engine continues to prove, queue and merge that PR
+using its own keys and unchanged board and records. After merge, the new release's `close` performs the shared
+board and record migration, including the upgrade's own records. It makes no file change.
+
+### INSTALL-LANES-1: Preview and human go
+
+WHEN the lane naming upgrade runs, the system SHALL preview its configuration-key additions in the upgrade PR and its deferred Status-option and record-comment migration at new-release `close`, applying each step only on the human's go.
+
+#### Scenario: preview changes nothing
+
+Given a repository with earlier lane names on its board, in its configuration and in delivery records,
+When the upgrade Lead previews `upgrade`,
+Then it lists the additive configuration change and deferred closure migration without writing files, changing the shared board or editing comments.
+
+#### Scenario: closure previews before shared edits
+
+Given the upgrade PR merged with both sets of configuration keys and unchanged board and records,
+When its Lead invokes the new release's `close` without the human's go for the migration,
+Then the board and comment edits are previewed but not applied, and no file changes.
+
+#### Scenario: no approval to change the shared board
+
+Given a preview naming the shared Status options and delivery-record comments to change,
+When the human has not given the go to apply it,
+Then none of those changes is applied.
+
+### INSTALL-LANES-2: No other active issue
+
+IF any issue other than the upgrade's own is reserved, Working, Input needed or Merging, THEN the lane naming migration SHALL refuse with `upgrade-not-idle`, naming those issues and leaving the board, configuration and records unchanged.
+
+#### Scenario: another Lead is working
+
+Given an upgrade issue and another issue in Working,
+When the upgrade's `close` attempts the lane naming migration,
+Then it refuses with `upgrade-not-idle` naming that other issue and migrates nothing.
+
+#### Scenario: another issue is reserved
+
+Given an upgrade issue and another Approved issue with an unused dispatch reservation,
+When the upgrade's `close` attempts the migration,
+Then it refuses with `upgrade-not-idle` naming the reserved issue and migrates nothing.
+
+#### Scenario: another Lead is paused or merging
+
+Given an upgrade issue and another issue in either Input needed or Merging,
+When the upgrade's `close` attempts the migration,
+Then it refuses with `upgrade-not-idle` naming the other issue and migrates nothing.
+
+#### Scenario: only the upgrade issue is active
+
+Given only the upgrade's own issue is active and the human approved the preview,
+When the upgrade's new-release `close` applies the migration,
+Then its own active issue does not block the migration.
+
+### INSTALL-LANES-3: Preserve every board item's lane
+
+WHEN the approved lane naming migration applies at the upgrade's new-release `close`, it SHALL rename the existing Project Status options in place according to the conversion table, preserving option ids and every item's lane membership.
+
+#### Scenario: items stay in their corresponding lanes
+
+Given board items in each earlier lane and a known Status option id for each,
+When the migration applies,
+Then those same options have the new names with unchanged ids, and every item retains its original option rather than being moved or dropped.
+
+### INSTALL-LANES-4: Migrate existing record comments
+
+WHEN the approved lane naming migration applies at the upgrade's new-release `close`, it SHALL edit every existing delivery-record comment in place to replace old lane names in all lane-valued fields while leaving every other field byte for byte.
+
+#### Scenario: existing comments retain their identity
+
+Given an earlier delivery's open or closed issue has delivery-record comments with old lane fields,
+When the migration applies,
+Then those comments have the new lane names with their original comment ids and URLs, with no deletion or re-creation.
+
+### INSTALL-LANES-5: Finish the upgrade issue's records at close
+
+WHEN the upgrade Lead applies the approved migration through `close` under the new release after its PR merges, `close` SHALL include its own issue's remaining old-name delivery records in the in-place migration before normal record validation and closure, leaving no old lane-valued field on that issue.
+
+#### Scenario: old engine records remain until merge
+
+Given the upgrade's issue continued writing old-name records under the default branch's release until its PR merged,
+When its Lead runs the new release's `close`,
+Then its remaining old-name records are migrated without changing comment identity or unrelated fields, normal validation and closure succeed using only the new lane names, and subsequent readers accept no old names.
+
+### INSTALL-LANES-6: Idempotent migration
+
+WHEN the upgrade's configuration step or its `close` repeats changes that already landed, it SHALL leave already-migrated configuration, Status options and record comments unchanged without creating duplicate options or comments.
+
+#### Scenario: upgrade applied twice
+
+Given the upgrade already added the new configuration keys with the original option ids,
+When the upgrade's configuration step applies again,
+Then both key sets and their option ids remain unchanged, and the board and records are untouched.
+
+#### Scenario: closure migration retried
+
+Given `close` already migrated its issue's remaining records,
+When that closure migration runs again,
+Then it makes no further record edits and creates no replacement comments.
+
+### INSTALL-LANES-7: No file changes at closure
+
+WHEN the upgrade Lead runs the new release's `close`, it SHALL leave tracked files unchanged, including the old configuration keys left alongside the new ones.
+
+#### Scenario: shared migration does not make a cleanup commit
+
+Given the merged upgrade's configuration contains both sets of lane keys,
+When the approved closure migration renames the board and edits records,
+Then no tracked file changes, no cleanup commit or PR is created by `close`, and both configuration key sets remain.
+
+### INSTALL-LANES-8: Report leftover keys
+
+WHEN doctor finds earlier lane keys remaining in `project.statusField.options`, it SHALL report them as ignored leftover configuration whose removal belongs to an ordinary cleanup contract through the normal delivery queue.
+
+#### Scenario: leftover keys after closure
+
+Given the board and records use only current lane names but the configuration still holds earlier lane keys,
+When doctor runs,
+Then it names those leftover keys and the ordinary cleanup contract, without using them as lanes or requiring an out-of-band file change.
+
+### INSTALL-LANES-9: Cleanup uses ordinary delivery
+
+WHEN an approved cleanup contract removes the ignored earlier configuration keys, it SHALL deliver that removal through the normal proof and queue path rather than through `close` or a direct default-branch write.
+
+#### Scenario: reviewed cleanup after upgrade
+
+Given the upgrade closed and an ordinary cleanup contract has approval and the human's go,
+When its Lead removes the ignored keys and delivers the change,
+Then the current option ids and lane behavior are unchanged and the cleanup merges only through its proven PR in the normal queue.
 
 ## Tier migrations
 Status: implemented
@@ -1118,7 +1284,7 @@ When another upgrade preview inspects the same callers,
 Then it proposes no remaining legacy release-name migration.
 
 ## Release compatibility
-Status: implemented
+Status: approved
 
 These are rules for SPLICE's own releases, applied when a release is prepared and promoted. Each release keeps a
 fixture of the previous minor (its delivery records and its seeded workflow calls) that the tests read with the new
@@ -1140,7 +1306,7 @@ WHEN SPLICE publishes a major release, the release SHALL either read the earlier
 
 #### Scenario: major upgrade
 
-Given a repository upgrading from 2.3.0 to 3.0.0 with two contracts Ready,
+Given a repository upgrading from 2.3.0 to 3.0.0 with two contracts Approved,
 When the upgrade Lead previews `splice.py upgrade 3.0.0`,
 Then the preview shows every project file change together with the pin and workflow tags, either the two contracts keep working or they are listed for re-approval, and no legacy alias is needed.
 

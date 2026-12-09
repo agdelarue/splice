@@ -2,8 +2,8 @@
 type: technical-spec
 domain: factory
 summary: "The schema of .splice/config.json: its keys, their defaults and the values SPLICE refuses."
-implements: ["PLAN-SUITE-2", "PLAN-SELECT-1", "PLAN-SELECT-2", "CI-RUN-1", "SPEC-CONFIG-1", "SPEC-CONFIG-2", "CONTRACT-TIER-3", "BUDGET-PROFILE-1", "LEARN-LABEL-2", "INSTALL-DOCTOR-9", "INSTALL-DOCTOR-11", "INSTALL-START-3"]
-depends_on: ["docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/installation.md"]
+implements: ["PLAN-SUITE-2", "PLAN-SELECT-1", "PLAN-SELECT-2", "CI-RUN-1", "SPEC-CONFIG-1", "SPEC-CONFIG-2", "CONTRACT-TIER-3", "BUDGET-PROFILE-1", "LEARN-LABEL-2", "INSTALL-DOCTOR-9", "INSTALL-DOCTOR-11", "INSTALL-START-3", "LIFE-LANE-4", "INSTALL-LANES-1", "INSTALL-LANES-6", "INSTALL-LANES-7", "INSTALL-LANES-8", "INSTALL-LANES-9"]
+depends_on: ["docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/installation.md", "docs/technical-specs/factory/pinned-execution.md"]
 ---
 
 # Configuration
@@ -83,7 +83,7 @@ When `splice.py clean` runs,
 Then it prints one failed result naming `/splice-init` and removes nothing.
 
 ## Delivery keys
-Status: implemented
+Status: approved
 
 `delivery` holds `trustedAuthors` (default `[]`) and `statusPrefix` (default `splice/delivery`). `project`, once
 `github-setup project` records it, is `{"owner", "number", "id", "url", "statusField": {"id", "options"}}`, where
@@ -113,15 +113,63 @@ Then the stamp's context is `acme/delivery/queue`.
 
 ### CONFIG-DELIVERY-3: Incomplete Project record
 
-IF `project` lacks its `id`, its Status field `id`, or an option id for any of the six lanes `Not ready`, `Ready`,
-`Running`, `Needs input`, `Merging` and `Completed`, THEN every lane read or write SHALL be unavailable rather than
+IF `project` lacks its `id`, its Status field `id`, or an option id for any of the six lanes `Draft`, `Approved`,
+`Working`, `Input needed`, `Merging` and `Done`, THEN every lane read or write SHALL be unavailable rather than
 guessed.
 
 #### Scenario: lane option missing
 
-Given a `project` record whose Status options lack `Needs input`,
+Given a `project` record whose Status options lack `Input needed`,
 When a Lead runs `pause`,
 Then the command reports `state-unavailable`, naming the missing lane and `github-setup project`.
+
+### CONFIG-DELIVERY-4: Old lane keys ignored
+
+WHEN the new engine reads `project.statusField.options`, it SHALL use only the six current lane keys, ignoring leftover earlier keys without reading their values or translating them into current lanes.
+
+#### Scenario: old key alongside all current keys
+
+Given a configuration with all six current lane option ids plus an earlier lane key,
+When any SPLICE command reads that configuration,
+Then the current keys alone supply the lane option ids, the earlier key is ignored rather than used as an alias, and doctor reports it as leftover configuration.
+
+#### Scenario: old key cannot supply a missing current key
+
+Given a configuration missing a current lane key but retaining its earlier counterpart,
+When a command needs that lane,
+Then CONFIG-DELIVERY-3 reports the missing current lane and does not read or translate the earlier key.
+
+#### Scenario: conflicting leftover value
+
+Given all current keys have valid option ids and an ignored earlier key has a different value,
+When the new engine reads lane options,
+Then only the current ids are used and the leftover value has no effect on lane behavior.
+
+## Lane configuration migration
+Status: approved
+
+The conversion table and human gate are in
+[Installation and doctor](../../product-specs/factory/installation.md#lane-naming-upgrades).
+
+### CONFIG-MIGRATE-1: Preserve option ids
+
+WHEN the approved lane naming upgrade runs `install`, it SHALL add the current keys to `project.statusField.options` alongside the earlier keys with each pair mapped to the same option id, preserving unrelated configuration under the scoped exception in [One SPLICE per repository](pinned-execution.md#install-and-upgrade).
+
+#### Scenario: configured board stays the same
+
+Given a configuration mapping each earlier lane name to its Project Status option id,
+When the upgrade's `install` applies in its PR,
+Then both key sets map to the original option ids, the old engine can still prove, queue and merge using its original keys, and the board and records remain unchanged until new-release `close`.
+
+#### Scenario: migrated configuration rerun
+
+Given `project.statusField.options` already contains both key sets with the same corresponding option ids,
+When the migration repeats,
+Then it leaves both key sets and unrelated configuration unchanged without duplicate additions.
+
+The new-release `close` makes no file change. It leaves earlier keys ignored for doctor to report and for an
+ordinary cleanup contract to remove through its own proven PR in the normal queue. No reader uses those earlier
+keys as aliases, either before or after that cleanup.
 
 ## Existing record key adoption
 Status: implemented

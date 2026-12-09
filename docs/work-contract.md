@@ -53,7 +53,7 @@ by what each Kind may change and how it completes. How each mode pauses is in
 
 ### Approval
 
-Every proposed contract is filed in **Not ready** before review. `assistant file --title TITLE --body FILE`
+Every proposed contract is filed in **Draft** before review. `assistant file --title TITLE --body FILE`
 generates and returns its one-screen **contract review card** (Issue, Goal, Kind, Decided, In scope, Out of scope,
 Acceptance criteria, References, Tier and Budget), naming and linking that GitHub issue. The Assistant shows the
 generated summary as plain chat text, never an unfiled draft or a review form. Discuss it conversationally and
@@ -61,7 +61,7 @@ reply in your own words; approval, changes, hold, rejection and dispatch go are 
 on that same issue.
 
 A requested change means revising and validating the same issue and showing its updated card; holding a new
-proposal leaves it in Not ready; rejection closes it as not planned with the reason and removes its Project item,
+proposal leaves it in Draft; rejection closes it as not planned with the reason and removes its Project item,
 never counting as delivery. Research and decision contracts require your approval. Spec, deliver and fix contracts
 trace to something you already accepted (a decision record, approved requirements, a reproduced symptom), so the
 Assistant approves them itself, citing that acceptance. You can also delegate approval for a scoped set of work.
@@ -109,7 +109,7 @@ stored effort. Upgrade previews and applies the configuration and Project Tier m
 previews its Tier option and selection migration before apply. Models, budget ranges and uses stay unchanged.
 
 The Finalize SPLICE setup Lead runs `splice.py github-setup project --apply`, which creates the Project's usage fields. When spend
-needs an extension, an existing scoped budget delegation can authorize it while Running; otherwise the Lead
+needs an extension, an existing scoped budget delegation can authorize it while Working; otherwise the Lead
 pauses for the human's extend-or-stop decision. Every closure records its usage on
 the Project without writing an Effort field, so costs can be compared across deliveries. Renaming tiers changes
 neither spend accounting nor approved budget extensions, and a model mapping never replaces the human's explicit
@@ -247,13 +247,13 @@ IDs in `requirements`.
 The Lead records a verdict for every criterion with `proof`, starting from the template `status` prints
 ([Delivery lifecycle](product-specs/factory/lifecycle.md#proof-and-queue)).
 
-## Revision and Ready
+## Revision and Approved
 
 Each contract revision is the digest of its exact body. Approval, the Lead's acknowledgement, proof and premerge all
 cite it, so an unapproved edit stops the lifecycle until it is amended
 ([Delivery records](technical-specs/factory/delivery-records.md#revisions-and-proof-identity)).
 
-Ready means defined, approved and selected, not started: each dispatch still needs your explicit go for that issue,
+Approved means defined, approved and selected, not started: each dispatch still needs your explicit go for that issue,
 blocked issues wait for their blockers to be accepted (current evidence for every criterion and, for an `afk-` Kind,
 a merged PR; an issue closed as duplicate or not planned satisfies nothing), and grouping parents never dispatch
 ([Delivery lifecycle](product-specs/factory/lifecycle.md#dispatch)).

@@ -74,17 +74,17 @@ When the Assistant reports the proposed repair,
 Then its instructions require a Lead-delivered contract rather than applying the repair itself.
 
 ## Filing
-Status: implemented
+Status: approved
 
 ### ASSIST-FILE-1: Every contract is filed through SPLICE
 
-The system SHALL instruct the Factory Assistant to file every new contract with `assistant file --title TITLE --body FILE` into Not ready before presenting it for review, using `assistant intake --issue N` for contracts filed another way rather than manually writing Project lanes.
+The system SHALL instruct the Factory Assistant to file every new contract with `assistant file --title TITLE --body FILE` into Draft before presenting it for review, using `assistant intake --issue N` for contracts filed another way rather than manually writing Project lanes.
 
 #### Scenario: new contract
 
 Given the Assistant has written a contract,
 When it follows the filing instructions,
-Then it uses the SPLICE filing command with an explicit title and body file and verifies Not ready before presenting the generated review card, with validation and approval still required.
+Then it uses the SPLICE filing command with an explicit title and body file and verifies Draft before presenting the generated review card, with validation and approval still required.
 
 ### ASSIST-FILE-2: No unfiled proposals
 
@@ -254,7 +254,7 @@ When the human says go,
 Then the instructions tell it to create the Lead chat on the `critical` tier's model that dispatch printed and record its link, without setting reasoning effort.
 
 ## Supervising Leads
-Status: implemented
+Status: approved
 
 ### ASSIST-SUPERVISE-1: Missing reports are chased
 
@@ -272,7 +272,7 @@ The system SHALL instruct the Factory Assistant to relay a Lead's completion to 
 
 #### Scenario: Lead reported completion
 
-Given a Lead that ran `close`, renamed its chat `DONE #41` and messaged the Assistant,
+Given a Lead that ran `close`, renamed its chat `DONE #41 <title>` and messaged the Assistant,
 When the Assistant's turn reads issue 41's `status`,
 Then `status` offers `archive_chat` for that Lead chat, and the instructions tell the Assistant to relay the outcome and archive exactly that chat, leaving its deletion to the human.
 
@@ -288,13 +288,13 @@ Then the instructions tell it to tell the human the runner host is down and file
 
 ### ASSIST-SUPERVISE-4: Cited clarification, not a new decision
 
-WHEN a Running Lead asks an agent-to-agent clarification, the system SHALL instruct the Assistant to answer from the contract and its References, approved specs or the human's recorded decisions, citing its source without changing the contract.
+WHEN a Working Lead asks an agent-to-agent clarification, the system SHALL instruct the Assistant to answer from the contract and its References, approved specs or the human's recorded decisions, citing its source without changing the contract.
 
 #### Scenario: approved requirement answers the question
 
 Given a Lead asks which behavior an approved requirement calls for,
 When the Assistant answers,
-Then it cites that requirement and the Lead remains Running without a human question form.
+Then it cites that requirement and the Lead remains Working without a human question form.
 
 #### Scenario: no source authorizes expansion
 
@@ -314,7 +314,7 @@ Then it points to that Lead chat without presenting another answer form or answe
 
 ### ASSIST-SUPERVISE-6: Amend from the recorded Lead answer
 
-WHEN a paused Lead records a human answer authorizing a contract or Budget change, the system SHALL instruct the Assistant to amend from that recorded answer while the issue remains Needs input, leaving resume to the same Lead on the amended revision.
+WHEN a paused Lead records a human answer authorizing a contract or Budget change, the system SHALL instruct the Assistant to amend from that recorded answer while the issue remains Input needed, leaving resume to the same Lead on the amended revision.
 
 #### Scenario: human expands the boundary
 
@@ -362,7 +362,7 @@ When the Assistant replies,
 Then the instructions tell it to report the current state without waiting on the run and check again next turn.
 
 ## Learnings, upkeep and upgrades
-Status: implemented
+Status: approved
 
 ### ASSIST-TRIAGE-1: The learnings digest is a notification
 
@@ -386,7 +386,7 @@ Then the instructions tell it to file no contract changing SPLICE's code in the 
 
 ### ASSIST-UPGRADE-1: Upgrade on the human's go
 
-The system SHALL instruct the Factory Assistant, when a newer SPLICE release is available or the human asks to upgrade, to show the release notes between the pinned and the target release, file one whole-release `afk-deliver` upgrade contract from its fixed template, labelled `splice-upgrade`, and dispatch it on the human's go once no other issue is Running, Needs input or Merging.
+The system SHALL instruct the Factory Assistant, when a newer SPLICE release is available or the human asks to upgrade, to show the release notes between the pinned and the target release, file one whole-release `afk-deliver` upgrade contract from its fixed template, labelled `splice-upgrade`, and dispatch it on the human's go once no other issue is Working, Input needed or Merging.
 
 #### Scenario: dashboard shows a SPLICE release
 

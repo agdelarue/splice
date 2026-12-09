@@ -127,18 +127,18 @@ When the sweep runs,
 Then it skips the branch: the local branch tip differs from the merged PR head.
 
 ## Done decision
-Status: implemented
+Status: approved
 
 ### CLEAN-DONE-1: Issue done
 
 The sweep SHALL treat a mapped issue as done only when it is closed and either closed as not planned, in the
-Completed lane, or not on the configured Project, reporting every other target `skipped` with the issue's state.
+Done lane, or not on the configured Project, reporting every other target `skipped` with the issue's state.
 
 #### Scenario: closed in another lane
 
-Given a closed issue whose Project lane is Running,
+Given a closed issue whose Project lane is Working,
 When the sweep runs,
-Then its target is skipped: closed but its Project lane is Running.
+Then its target is skipped: closed but its Project lane is Working.
 
 ### CLEAN-DONE-2: Closure pending
 

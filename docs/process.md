@@ -13,11 +13,11 @@ Roles and their authority are summarized in [Principles](principles.md); the con
 ```mermaid
 flowchart LR
     H(["You"]) <--> A["Factory<br/>Assistant"]
-    A -->|"file"| NR["Issue<br/>Not ready"]
-    NR -->|"chat review<br/>validate · approve"| I["Issue<br/>Ready"]
+    A -->|"file"| NR["Issue<br/>Draft"]
+    NR -->|"chat review<br/>validate · approve"| I["Issue<br/>Approved"]
     A -->|"dispatch<br/>on your go"| L["Lead<br/>own chat + worktree"]
     L -->|"start · prove · queue"| Q["Queue step<br/>CI · premerge · merge"]
-    L -->|"complete<br/>hitl-decide"| C["Closed<br/>Completed"]
+    L -->|"complete<br/>hitl-decide"| C["Closed<br/>Done"]
     Q --> C
     C -->|"close, DONE,<br/>report"| A
     L -.->|"pause: needs input"| H
@@ -36,14 +36,14 @@ The GitHub Project **Status** field is the lifecycle. PR existence is not a lane
 
 ```mermaid
 flowchart LR
-    NR["Not ready"] -->|"approve"| RD["Ready"]
-    RD -->|"start"| RU["Running"]
+    NR["Draft"] -->|"approve"| RD["Approved"]
+    RD -->|"start"| RU["Working"]
     RD -->|"shelve"| NR
     RU -->|"queue"| ME["Merging"]
-    ME -->|"merge"| CO["Completed"]
+    ME -->|"merge"| CO["Done"]
     ME -->|"release"| RU
     RU -->|"complete"| CO
-    RU -->|"pause"| NI["Needs input"]
+    RU -->|"pause"| NI["Input needed"]
     NI -->|"resume"| RU
     NI -->|"shelve"| NR
     classDef assistant fill:#fff4d6,stroke:#c99a1a
@@ -54,13 +54,13 @@ flowchart LR
     class ME,CO queue
 ```
 
-The Assistant owns Not ready and Ready, the Lead owns Running and Needs input, and the queue step owns Merging. Each
+The Assistant owns Draft and Approved, the Lead owns Working and Input needed, and the queue step owns Merging. Each
 transition is one command that checks the role, the exact contract revision and the observed state before writing;
 what each one requires and refuses is in [Delivery lifecycle](product-specs/factory/lifecycle.md#lanes). `status`
 shows each role the lane, any discrepancy and the commands it may run now
 ([Delivery lifecycle](product-specs/factory/lifecycle.md#status-guidance)). Results, exit codes and refusal codes are
 in [Command line](technical-specs/factory/command-line.md#lifecycle-results); the records the commands write are in
-[Delivery records](technical-specs/factory/delivery-records.md). Contracts change only in Not ready or Needs input,
+[Delivery records](technical-specs/factory/delivery-records.md). Contracts change only in Draft or Input needed,
 through `amend`.
 
 An issue closed as a duplicate or not planned is **Closed, not delivered**: off the Project, terminal, never
@@ -81,18 +81,18 @@ counted as completion.
    never inferred. The parent is never dispatched; once every sub-issue is closed as completed, `close-parent`
    closes it as completed. A sub-issue closed as not planned or duplicate proves nothing
    ([Delivery lifecycle](product-specs/factory/lifecycle.md#planning-parents)).
-5. Before presenting any proposed contract, it files the issue in **Not ready** with
+5. Before presenting any proposed contract, it files the issue in **Draft** with
    `assistant file --title TITLE --body FILE`. The CLI generates and returns the one-screen review card, including
    the issue number and link; the Assistant shows that summary as plain chat text, never a review form or an
    unfiled proposal. You discuss it and give approval, changes, hold, rejection or dispatch go in your own words;
    your replies and their chat sources are recorded on that same issue. Changes produce a validated revision and
-   updated card on the same issue; hold keeps a new proposal in Not ready; rejection closes it as not planned
+   updated card on the same issue; hold keeps a new proposal in Draft; rejection closes it as not planned
    with the reason and removes its Project item, never counting as delivery.
-6. `approve` moves the issue to **Ready**. Research and decision contracts require your approval; the others trace
+6. `approve` moves the issue to **Approved**. Research and decision contracts require your approval; the others trace
    to something you already accepted and the Assistant approves them itself
    ([Contracts and kinds](product-specs/factory/contracts.md#approval-and-amendment)). Filing and showing a card
-   grant no approval or dispatch. Ready records approval, not a dispatch; changed your mind before dispatch?
-   `shelve` returns it to Not ready.
+   grant no approval or dispatch. Approved records approval, not a dispatch; changed your mind before dispatch?
+   `shelve` returns it to Draft.
 
 The Assistant stays available to you throughout: it never waits on long tasks and turns bigger exploratory work or
 monitoring into an `afk-research` contract ([Factory Assistant](product-specs/factory/factory-assistant.md#staying-available)).
@@ -104,7 +104,7 @@ rules are in [Human gates](product-specs/factory/human-gates.md#explicit-go).
 
 ## 2. Dispatch (Factory Assistant)
 
-For each Ready issue with no open blocker, on your explicit go (a blocker closed as not planned or duplicate no
+For each Approved issue with no open blocker, on your explicit go (a blocker closed as not planned or duplicate no
 longer blocks):
 
 1. `dispatch --assistant ASSISTANT_LINK` reserves the issue, records the Assistant chat the Lead reports to, and
@@ -123,7 +123,7 @@ longer blocks):
 3. `dispatch --lead LEAD_LINK` records the Lead chat, which is the one archived at the end.
 
 A SPLICE upgrade (label `splice-upgrade`) changes the SPLICE every Lead runs, so it dispatches only when no other issue
-is Running, Needs input or Merging (`upgrade-not-idle`), and nothing else dispatches until it completes
+is Working, Input needed or Merging (`upgrade-not-idle`), and nothing else dispatches until it completes
 (`upgrade-active`). Every command that writes delivery records refuses `untrusted-author` unless `gh` runs as a login
 in `delivery.trustedAuthors`, and a checkout behind the default branch's SPLICE refuses `version-skew` until pulled
 ([Delivery lifecycle](product-specs/factory/lifecycle.md#splice-upgrades-run-alone)).
@@ -135,15 +135,15 @@ wait; grouping parents never dispatch. The dispatch and start rules are in
 
 ## 3. Delivery (Delivery Lead)
 
-1. `start --token T` binds the worktree and acknowledges the exact contract revision: **Running**. The chat is
-   renamed `Lead #N <title>`.
+1. `start --token T` binds the worktree and acknowledges the exact contract revision: **Working**. The chat is
+   renamed `WORKING #N <title>`.
 2. The Lead produces the Kind's output within the contract, runs the local commands the
    [test plan](ci.md#test-plan) selects, and records a verdict for every criterion with `proof`.
-3. `hitl-decide`: `complete` closes the issue as **Completed** with its decision record, and no PR.
+3. `hitl-decide`: `complete` closes the issue as **Done** with its decision record, and no PR.
 4. Every `afk-` Kind: `queue` pushes the head to the branch named after the issue, opens or reuses a draft PR
-   closing the issue and moves it to **Merging**.
-5. `watch` runs queue steps until the PR merges (**Completed**) or is released back to **Running** with the failure
-   evidence; the Lead repairs on the same branch and queues again.
+   closing the issue and moves it to **Merging**, offering the chat rename `MERGING #N <title>`.
+5. `watch` runs queue steps until the PR merges (**Done**) or is released back to **Working** with the failure
+   evidence and the offered chat rename `WORKING #N <title>`; the Lead repairs on the same branch and queues again.
 6. The Lead closes the loop (below).
 
 Proof and queue rules are in [Delivery lifecycle](product-specs/factory/lifecycle.md#proof-and-queue).
@@ -157,9 +157,9 @@ needs a decision that isn't its to make, and never decides on your behalf just t
 flowchart LR
     W["Lead working<br/>within contract"] --> E{"Needs a decision<br/>outside it?"}
     E -->|"no"| W
-    E -->|"yes"| P["pause + report<br/>chat: INPUT #N"]
+    E -->|"yes"| P["pause + report<br/>chat: INPUT #N &lt;title&gt;"]
     P --> H["Assistant answers within its<br/>delegation, or asks you"]
-    H --> R["resume<br/>chat: Lead #N"]
+    H --> R["resume<br/>chat: WORKING #N &lt;title&gt;"]
     R --> W
 ```
 
@@ -181,14 +181,27 @@ is recorded. A finished Lead closes in three steps, each offered by the CLI:
 
 ```mermaid
 flowchart LR
-    A["Completed"] --> C["1 · close<br/>learnings + report"]
-    C --> D["2 · rename chat<br/>DONE #N"]
+    A["Done"] --> C["1 · close<br/>learnings + report"]
+    C --> D["2 · rename chat<br/>DONE #N &lt;title&gt;"]
     D --> M["3 · message the<br/>Assistant, last"]
     M --> X["Assistant archives<br/>the Lead chat"]
 ```
 
 When a Lead cannot close (a crashed or deleted chat), the Assistant acknowledges the outcome itself. Only you delete
 chats. See [Delivery lifecycle](product-specs/factory/lifecycle.md#complete-and-close).
+
+Every offered name retains the issue title: `WORKING #N <title>`, `INPUT #N <title>`,
+`MERGING #N <title>` and, only after `close`, `DONE #N <title>`. Leads use only the CLI's offered name.
+
+The lane naming upgrade first adds current configuration keys alongside the earlier ones with the same option
+ids in its PR, so the old engine can still prove, queue and merge it. After merge its new-release `close` previews
+the in-place Status option renames and lane-valued edits to all existing delivery-record comments, including its
+own. Only your go applies that shared migration, with no other reserved or active issue. Items keep their Status
+option ids; comments keep their ids and URLs, with all non-lane fields byte for byte unchanged. Closure changes no
+files: the new engine ignores leftover old configuration keys, doctor reports them, and an ordinary cleanup
+contract removes them through the normal queue. Repeating either step is a no-op; readers accept only current lane
+and record values, never aliases. The rules are in
+[Installation and doctor](product-specs/factory/installation.md#lane-naming-upgrades).
 
 ### Learning loop
 
@@ -213,7 +226,7 @@ flowchart LR
     S["Queued: stamped<br/>draft PR"] -->|"slot free,<br/>oldest first"| P["Promote: merge default<br/>branch, mark ready"]
     P --> C{"CI gate"}
     C -->|"green"| M["Premerge,<br/>merge, close"]
-    C -->|"red / cancelled"| R["Release:<br/>draft, Running"]
+    C -->|"red / cancelled"| R["Release:<br/>draft, Working"]
     M --> N["Promote next"]
     R --> N
 ```
@@ -248,11 +261,11 @@ sequenceDiagram
     Hook-)Sweep: start in background, log to .git/splice-clean.log
     Sweep->>GH: issue 41 is open
     Note over Sweep: nothing to remove yet
-    Note over PA,GH: Lead 41 delivers: PR merged, issue closed, lane Completed
+    Note over PA,GH: Lead 41 delivers: PR merged, issue closed, lane Done
     PA->>Git: dispatch issue 42: create worktree agents/…42
     Git->>Hook: worktree created
     Hook-)Sweep: start in background
-    Sweep->>GH: issue 41 is closed and Completed
+    Sweep->>GH: issue 41 is closed and Done
     Sweep->>Git: remove remote branch, worktree, local branch, config of 41
     Sweep-->>PA: Lead chat for issue 41 can be retired
 ```
@@ -315,12 +328,12 @@ keeps the whole target for the next sweep, so make it safe to repeat
 
 ## Rework, steering and restarts
 
-- A red run or premerge refusal releases the PR to Running; the same Lead repairs the same branch and PR.
+- A red run or premerge refusal releases the PR to Working; the same Lead repairs the same branch and PR.
 - A higher-level review that finds the original criteria unmet reopens the same issue and resumes the original
   Lead. A new outcome is a new issue.
 - To steer an in-flight change: the Lead pauses, the Assistant amends the contract with your approval, and the Lead
   resumes on the new revision and re-proves the affected criteria.
-- Shelving returns paused work, or Ready work nobody started, to Not ready and releases its owner, keeping branch, PR
+- Shelving returns paused work, or Approved work nobody started, to Draft and releases its owner, keeping branch, PR
   and evidence. Re-entry needs a fresh approval and your go for a new dispatch
   ([Delivery lifecycle](product-specs/factory/lifecycle.md#shelve)).
 
@@ -328,4 +341,4 @@ keeps the whole target for the next sweep, so make it safe to repeat
 
 On a pause or stop request, the Lead pauses, stops its owned commands and ends its turn. Source and remote CI are
 preserved. A pause while queued or in CI is a recorded request the next queue step applies. Resuming requires an
-explicit answer; an ended turn never resets work to Ready.
+explicit answer; an ended turn never resets work to Approved.

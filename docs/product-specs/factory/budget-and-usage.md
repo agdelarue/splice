@@ -13,7 +13,7 @@ SPLICE tracks a delivery's spend from the Lead's own Copilot session log, holds 
 each delivery used so costs can be compared. Execution profiles add one thing: the model each Tier runs on.
 
 ## Spend tracking
-Status: implemented
+Status: approved
 
 ### BUDGET-SPEND-1: Tracked with or without execution profiles
 
@@ -69,7 +69,7 @@ Then proof refuses with `budget-reached` and names `pause --budget --completion 
 
 Given a Lead at its effective Budget with an existing scoped delegation covering the needed extension,
 When its next proof is refused,
-Then the guidance directs it to obtain and record the delegated extension while Running rather than creating a human wait.
+Then the guidance directs it to obtain and record the delegated extension while Working rather than creating a human wait.
 
 ### BUDGET-SPEND-6: The Budget is the only resource limit
 
@@ -101,17 +101,17 @@ When the issue's earlier spend is counted,
 Then it is 420 AI credits, not 720.
 
 ## Budget pauses and extensions
-Status: implemented
+Status: approved
 
 ### BUDGET-PAUSE-1: The budget pause report
 
-WHEN a Lead needs Budget beyond any existing delegation and runs `pause --budget --completion PCT --remaining-credits N`, the Lead CLI SHALL record the cumulative spend, this session's spend, effective Budget, estimated completion percentage and remaining credits in a direct-human budget pause into Needs input.
+WHEN a Lead needs Budget beyond any existing delegation and runs `pause --budget --completion PCT --remaining-credits N`, the Lead CLI SHALL record the cumulative spend, this session's spend, effective Budget, estimated completion percentage and remaining credits in a direct-human budget pause into Input needed.
 
 #### Scenario: budget pause
 
 Given a Lead at 610 of 600 AI credits that estimates 80% done and 150 credits remaining with no delegation covering the extension,
 When it runs `pause --budget --completion 80 --remaining-credits 150` with a reason and the Assistant as next actor,
-Then the pause record carries spent 610, budget 600, completion 80 and remaining 150, and the Lead notifies its Assistant before opening its own native form in Needs input.
+Then the pause record carries spent 610, budget 600, completion 80 and remaining 150, and the Lead notifies its Assistant before opening its own native form in Input needed.
 
 ### BUDGET-PAUSE-2: No budget pause on unknown spend
 
@@ -141,15 +141,15 @@ Then it points to the Lead's form containing spend, estimated completion and rem
 
 #### Scenario: delegated extension
 
-Given the human wrote "extend budgets up to 50%" and a Running Lead needs 30% more,
+Given the human wrote "extend budgets up to 50%" and a Working Lead needs 30% more,
 When the Assistant receives the report,
-Then it extends the effective Budget citing that existing delegation, tells the human in its next reply and leaves the Lead Running without a human question form.
+Then it extends the effective Budget citing that existing delegation, tells the human in its next reply and leaves the Lead Working without a human question form.
 
 #### Scenario: delegation does not cover the extension
 
 Given a scoped delegation permits 50% more but the Lead needs 70% more,
 When the Lead asks about Budget,
-Then the existing delegation grants no such extension and the Lead uses Needs input and its own native form for the human's decision.
+Then the existing delegation grants no such extension and the Lead uses Input needed and its own native form for the human's decision.
 
 ### BUDGET-PAUSE-4: Resume needs an extension
 
@@ -179,11 +179,11 @@ Then the lifecycle refuses with `invalid-budget`.
 
 ### BUDGET-PAUSE-6: The extension sets the effective Budget
 
-WHEN a valid delegated extension is recorded while Running or a direct-human budget pause resumes on an approved amended Budget, the Lead CLI SHALL use that limit as the effective Budget for that revision.
+WHEN a valid delegated extension is recorded while Working or a direct-human budget pause resumes on an approved amended Budget, the Lead CLI SHALL use that limit as the effective Budget for that revision.
 
 #### Scenario: extended then reached again
 
-Given a Running Lead at 610 credits with a recorded delegated extension to 900,
+Given a Working Lead at 610 credits with a recorded delegated extension to 900,
 When the Lead's spend reaches 900,
 Then its next `proof` refuses with `budget-reached` at 900.
 
@@ -195,22 +195,22 @@ Then the effective Budget is 1000.
 
 #### Scenario: a tier rename does not reset a budget extension
 
-Given a Running Lead on an existing medium contract with a recorded delegated extension to 900,
+Given a Working Lead on an existing medium contract with a recorded delegated extension to 900,
 When that contract is read as Tier standard,
 Then its effective Budget remains 900 and its next proof refuses once cumulative spend reaches 900.
 
 ### BUDGET-PAUSE-7: No human wait within an existing delegation
 
-WHEN an existing budget delegation covers the needed extension, the lifecycle SHALL record the authorized extension without moving the Lead to Needs input or granting a new delegation.
+WHEN an existing budget delegation covers the needed extension, the lifecycle SHALL record the authorized extension without moving the Lead to Input needed or granting a new delegation.
 
-#### Scenario: delegated request while Running
+#### Scenario: delegated request while Working
 
-Given a Running Lead whose needed extension fits an existing scoped delegation,
+Given a Working Lead whose needed extension fits an existing scoped delegation,
 When the Assistant authorizes it with that delegation as source,
-Then an extension record preserves Running and the contract revision, with no pause or human form and no change to default Budget caps.
+Then an extension record preserves Working and the contract revision, with no pause or human form and no change to default Budget caps.
 
 ## Usage records
-Status: implemented
+Status: approved
 
 At closure each Lead records one usage record on its issue: schema, issue, contract revision, tier, effective
 budget, model, credits per model, total credits, model calls, input, cached-input and output tokens, active
@@ -264,11 +264,11 @@ Then no credit value is derived from its tokens.
 
 ### BUDGET-USAGE-5: One record across rework
 
-WHEN a Lead closes a delivery that was released back to Running for rework, the usage record SHALL cover the first cut and every rework round of that Lead, counting the releases as `rework_cycles` and the budget pauses as `budget_pauses`.
+WHEN a Lead closes a delivery that was released back to Working for rework, the usage record SHALL cover the first cut and every rework round of that Lead, counting the releases as `rework_cycles` and the budget pauses as `budget_pauses`.
 
 #### Scenario: completion after one rework round
 
-Given a delivery released back to Running once before it merged,
+Given a delivery released back to Working once before it merged,
 When its Lead closes,
 Then the issue carries one usage record with `rework_cycles` 1 and the credits of both rounds.
 
@@ -416,7 +416,7 @@ When the Assistant exports usage,
 Then that comment is not a row.
 
 ## Execution profiles
-Status: implemented
+Status: approved
 
 Execution profiles map each Tier to a model, a budget range and its use, with no reasoning-effort setting. They
 change nothing about Tier and Budget.
@@ -449,7 +449,7 @@ Then the result says "Tier critical → claude-opus-5.5" without an effort setti
 
 #### Scenario: approval is not dispatch authority
 
-Given an approved Ready contract without the human's explicit go for that issue,
+Given an approved Approved contract without the human's explicit go for that issue,
 When the Assistant considers dispatch,
 Then the tier-to-model mapping supplies no authority to dispatch it.
 

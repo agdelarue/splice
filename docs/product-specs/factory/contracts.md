@@ -14,7 +14,7 @@ amends it when facts change. Who judges each criterion and how a human signs off
 [Human gates](human-gates.md); spend against the Budget is in [Budget and usage](budget-and-usage.md).
 
 ## Contract form
-Status: implemented
+Status: approved
 
 A contract has exactly six sections, in order: Goal, Kind, Boundaries, Acceptance criteria, References, and Tier and
 Budget. Validation proves structure and refuses criteria the lifecycle cannot honor; it grants nothing.
@@ -61,7 +61,7 @@ WHILE a contract approved in the old work form is open, the system SHALL let `st
 
 #### Scenario: in-flight old contract
 
-Given a Running contract approved in the old work form before an upgrade,
+Given a Working contract approved in the old work form before an upgrade,
 When its Lead records proof and queues,
 Then both commands accept it, and the Assistant rewrites it into the contract form only through a normal amendment.
 
@@ -111,7 +111,7 @@ WHEN the Assistant runs `validate` on an issue or a candidate body, the system S
 
 #### Scenario: candidate amendment
 
-Given a candidate body in a file for an issue in Needs input,
+Given a candidate body in a file for an issue in Input needed,
 When the Assistant validates it with `--body`,
 Then the result carries the candidate's revision and the issue, its labels and its lane are unchanged.
 
@@ -172,7 +172,7 @@ When the Assistant validates it,
 Then validation refuses it, naming that requirement ID.
 
 ## What each Kind may change
-Status: implemented
+Status: approved
 
 The Lead's spec check with `--contract` and the lifecycle commands hold each Kind to its output.
 
@@ -182,7 +182,7 @@ WHEN a Lead runs `queue` on a `hitl-decide` contract, the system SHALL refuse wi
 
 #### Scenario: decide contract queued
 
-Given a Running `hitl-decide` contract with recorded proof,
+Given a Working `hitl-decide` contract with recorded proof,
 When its Lead runs `queue`,
 Then the command refuses with `no-pr-kind`.
 
@@ -192,7 +192,7 @@ IF a Lead runs `complete` on a contract that is not `hitl-decide`, or while its 
 
 #### Scenario: deliver contract completed directly
 
-Given a Running `afk-deliver` contract,
+Given a Working `afk-deliver` contract,
 When its Lead runs `complete`,
 Then the command refuses with `not-evidence-only`, stating that the contract merges a pull request.
 
@@ -281,7 +281,7 @@ When the Lead records proof,
 Then proof refuses with `fix-requirements-missing`.
 
 ## Contract proposal review
-Status: implemented
+Status: approved
 
 Review concerns a durable issue, not a detached chat draft. The Assistant's presentation rules are in
 [Factory Assistant](factory-assistant.md#contracts-and-approval); filing is defined in
@@ -289,11 +289,11 @@ Review concerns a durable issue, not a detached chat draft. The Assistant's pres
 
 ### CONTRACT-REVIEW-1: Every proposal has an issue-linked card
 
-WHEN a contract of any Kind is presented for review, the system SHALL identify its already-filed Not ready issue by number and link on a one-screen summary card.
+WHEN a contract of any Kind is presented for review, the system SHALL identify its already-filed Draft issue by number and link on a one-screen summary card.
 
 #### Scenario: successful proposal
 
-Given a valid contract of any of the five Kinds has been filed in Not ready,
+Given a valid contract of any of the five Kinds has been filed in Draft,
 When its review card is presented,
 Then the card names and links that issue, rather than an unfiled draft.
 
@@ -315,13 +315,13 @@ Then the source is retained on that issue and no dispatch is authorized by appro
 
 ### CONTRACT-REVIEW-3: Hold keeps the proposal
 
-WHEN the human holds a newly filed proposal, the Factory Assistant's instructions SHALL require retaining that same issue in Not ready without approving or dispatching it.
+WHEN the human holds a newly filed proposal, the Factory Assistant's instructions SHALL require retaining that same issue in Draft without approving or dispatching it.
 
 #### Scenario: held proposal
 
-Given a proposal in Not ready,
+Given a proposal in Draft,
 When the human replies "hold this for later",
-Then the hold and its chat source are recorded on that issue, which remains in Not ready without approval or dispatch.
+Then the hold and its chat source are recorded on that issue, which remains in Draft without approval or dispatch.
 
 ### CONTRACT-REVIEW-4: Rejection is not delivery
 
@@ -331,10 +331,10 @@ WHEN the human rejects a proposal, the Factory Assistant's instructions SHALL re
 
 Given a filed proposal the human rejects with a reason,
 When the Assistant records the rejection and its chat source,
-Then the issue is closed as not planned with that reason, its Project item is removed and it is Closed, not delivered rather than Completed.
+Then the issue is closed as not planned with that reason, its Project item is removed and it is Closed, not delivered rather than Done.
 
 ## Approval and amendment
-Status: implemented
+Status: approved
 
 `approve` re-runs every validation check and records who approved the exact revision and on what source. The
 human never writes a contract; the Assistant writes every one.
@@ -380,7 +380,7 @@ Then it is refused with `approval-missing`, directing the Assistant to show the 
 
 Given an `afk-spec` contract whose References cite the human's accepted request,
 When the Assistant runs `approve --authority assistant --source LINK` with LINK that acceptance,
-Then the contract becomes Ready with the approval recorded.
+Then the contract becomes Approved with the approval recorded.
 
 ### CONTRACT-APPROVE-4: Delegated approval names its delegation
 
@@ -412,22 +412,22 @@ Given an approved `afk-fix` contract whose body is rewritten with Kind `hitl-dec
 When the Assistant re-approves it without amending,
 Then `approve` refuses with `kind-change`.
 
-### CONTRACT-APPROVE-7: Amendments in Not ready or Needs input
+### CONTRACT-APPROVE-7: Amendments in Draft or Input needed
 
-WHEN the Assistant amends a contract, the system SHALL accept the amendment only in Not ready or Needs input, with the current revision, a validated new body and its approval source, replace the body with exactly that digest, and record which criteria the change affects.
+WHEN the Assistant amends a contract, the system SHALL accept the amendment only in Draft or Input needed, with the current revision, a validated new body and its approval source, replace the body with exactly that digest, and record which criteria the change affects.
 
 For a started Lead's contract or Budget change, the approval source is the human's quoted answer recorded from
-that Lead's own native form while in Needs input; a cited clarification is not an amendment or approval.
+that Lead's own native form while in Input needed; a cited clarification is not an amendment or approval.
 
 #### Scenario: steering a paused delivery
 
-Given a Lead paused in Needs input with its quoted human answer and Lead chat source recorded and a validated new body reflecting that answer,
+Given a Lead paused in Input needed with its quoted human answer and Lead chat source recorded and a validated new body reflecting that answer,
 When the Assistant runs `amend --body FILE --contract OLD --approval LINK`,
 Then the issue body becomes the new revision and the amendment record lists the affected criteria the Lead must prove again.
 
 #### Scenario: amending a running delivery
 
-Given a contract whose Lead is Running,
+Given a contract whose Lead is Working,
 When the Assistant runs `amend`,
 Then the command refuses, and the Lead must pause first.
 
@@ -443,7 +443,7 @@ IF a contract body is edited other than through `amend`, THEN every later lifecy
 
 #### Scenario: hand edit
 
-Given a Running contract whose body someone edits on GitHub,
+Given a Working contract whose body someone edits on GitHub,
 When its Lead runs `proof`,
 Then proof refuses with `revision-mismatch`.
 
@@ -587,14 +587,14 @@ When the Assistant writes the contracts,
 Then it files a `hitl-decide` contract first and the `afk-spec` contract only after the decision record is accepted.
 
 ## Spec defects
-Status: implemented
+Status: approved
 
 A spec found wrong, missing or contradictory during delivery is fixed through the contract, never on the Lead's
 own authority.
 
 ### CONTRACT-DEFECT-1: A spec defect needs authority, not a unilateral edit
 
-IF a Lead finds the spec governing its work wrong, missing or contradictory, THEN the Delivery Lead's instructions SHALL require it to seek a cited clarification while Running, using the direct-human Needs input sequence if a correction needs changed intent or expanded boundaries rather than editing on its own authority.
+IF a Lead finds the spec governing its work wrong, missing or contradictory, THEN the Delivery Lead's instructions SHALL require it to seek a cited clarification while Working, using the direct-human Input needed sequence if a correction needs changed intent or expanded boundaries rather than editing on its own authority.
 
 #### Scenario: spec gap found in a fix
 
@@ -613,14 +613,14 @@ When the Assistant handles the pause,
 Then it amends only after the Lead's native form obtains and records human approval of that expansion, and the same Lead resumes and fixes the spec in its pull request.
 
 ## Boundaries
-Status: implemented
+Status: approved
 
 Boundaries carry every limit: Decided (the human's decisions with their sources), In scope and Out of scope. There
 is no separate escalation section.
 
 ### CONTRACT-BOUND-1: Outside the boundaries is a pause
 
-IF the Lead's work needs anything outside the contract's Boundaries, or the goal cannot be reached within them after trials, THEN the delivery instructions SHALL require the Lead's direct-human Needs input sequence instead of crossing those boundaries.
+IF the Lead's work needs anything outside the contract's Boundaries, or the goal cannot be reached within them after trials, THEN the delivery instructions SHALL require the Lead's direct-human Input needed sequence instead of crossing those boundaries.
 
 #### Scenario: fix crossing a boundary
 

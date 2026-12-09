@@ -15,7 +15,7 @@ which it reads first, both installed in the repository; the commands it runs
 are in [Delivery lifecycle](lifecycle.md).
 
 ## Role
-Status: implemented
+Status: approved
 
 ### LEAD-ROLE-1: One issue, no contract edits
 
@@ -25,7 +25,7 @@ The system SHALL instruct the Delivery Lead to work only on its assigned issue, 
 
 Given a Lead whose contract names a module that does not exist,
 When it finds the mismatch,
-Then the instructions tell it to ask the Assistant for a cited clarification while Running, or ask the human through Needs input if the contract needs changing, and leave the issue body unchanged.
+Then the instructions tell it to ask the Assistant for a cited clarification while Working, or ask the human through Input needed if the contract needs changing, and leave the issue body unchanged.
 
 ### LEAD-ROLE-2: Permission prompts are not its to answer
 
@@ -233,11 +233,11 @@ When the watch reports,
 Then the instructions tell the Lead to stay paused until it can run `resume` with the answer.
 
 ## At the contract's edge
-Status: implemented
+Status: approved
 
 ### LEAD-EDGE-1: Five direct-human cases
 
-The system SHALL instruct a Lead in either mode to enter Needs input only for a clear need to change intent, a boundary needing expansion, inability to converge on a solution after trials, Budget beyond any existing delegation, or a `human:` sign-off.
+The system SHALL instruct a Lead in either mode to enter Input needed only for a clear need to change intent, a boundary needing expansion, inability to converge on a solution after trials, Budget beyond any existing delegation, or a `human:` sign-off.
 
 #### Scenario: design choice in an afk contract
 
@@ -279,11 +279,11 @@ Then the instructions tell it to fix the bug and not ask.
 
 ### LEAD-EDGE-4: Block only for the human in this Lead's chat
 
-The system SHALL instruct a Lead needing direct human input to pause into Needs input, notify its originating Assistant with the issue, question summary and Lead chat link and record that completed notification, then open a blocking native question form in its own chat.
+The system SHALL instruct a Lead needing direct human input to pause into Input needed, notify its originating Assistant with the issue, question summary and Lead chat link and record that completed notification, then open a blocking native question form in its own chat.
 
 #### Scenario: question opened after notification
 
-Given a Lead paused in Needs input with the applicable direct-human case recorded,
+Given a Lead paused in Input needed with the applicable direct-human case recorded,
 When its Assistant notification is sent and recorded and the offered `INPUT #N <title>` rename performed,
 Then it opens the native form in that Lead chat, whose native input-needed badge identifies the same waiting delivery.
 
@@ -301,7 +301,7 @@ The system SHALL instruct the Delivery Lead, before changing an implemented feat
 
 Given an implemented feature whose code does not match its requirement and has no marked test,
 When the Lead is about to change it,
-Then the instructions tell it to ask the Assistant for existing authority while Running, using Needs input if resolving the disagreement needs changed intent or expanded boundaries.
+Then the instructions tell it to ask the Assistant for existing authority while Working, using Input needed if resolving the disagreement needs changed intent or expanded boundaries.
 
 ### LEAD-EDGE-6: Drift does not pass silently
 
@@ -313,15 +313,15 @@ Given a requirement next to the Lead's change that no longer matches the code,
 When the Lead completes,
 Then the instructions require the drift to be fixed within the contract or recorded before completion.
 
-### LEAD-EDGE-7: Agent clarification stays Running
+### LEAD-EDGE-7: Agent clarification stays Working
 
-WHEN a Lead's question is answerable by another agent from existing authority rather than one of the five direct-human cases, the system SHALL instruct it to ask the Factory Assistant by agent-to-agent message while remaining Running, without a user question form.
+WHEN a Lead's question is answerable by another agent from existing authority rather than one of the five direct-human cases, the system SHALL instruct it to ask the Factory Assistant by agent-to-agent message while remaining Working, without a user question form.
 
 #### Scenario: contract reference explains the choice
 
 Given a Lead unsure which approved requirement its contract references,
 When it asks the Assistant for clarification,
-Then the issue stays Running without a native human-input form and the cited answer does not amend the contract.
+Then the issue stays Working without a native human-input form and the cited answer does not amend the contract.
 
 ### LEAD-EDGE-8: Quote the human's answer
 
@@ -331,7 +331,7 @@ WHEN the human answers the waiting Lead's native form, the system SHALL require 
 
 Given a Lead waiting for a boundary expansion,
 When the human accepts the expansion in its native form,
-Then the Lead records that answer with the Lead chat link so the Assistant can amend from it while the issue remains Needs input.
+Then the Lead records that answer with the Lead chat link so the Assistant can amend from it while the issue remains Input needed.
 
 ### LEAD-EDGE-9: Forms ask about the contract impact
 
@@ -363,10 +363,10 @@ WHEN the human's recorded answer changes the contract, the system SHALL require 
 
 Given the human selected a contract update in the waiting Lead's form,
 When the Lead has recorded the quote and its own chat source,
-Then it sends the recorded decision to the Assistant and remains in Needs input until the approved amendment permits resume.
+Then it sends the recorded decision to the Assistant and remains in Input needed until the approved amendment permits resume.
 
 ## Working with the human (hitl-)
-Status: implemented
+Status: approved
 
 ### LEAD-HITL-1: A conversation in plain chat
 
@@ -376,11 +376,11 @@ The system SHALL instruct a `hitl-` Delivery Lead to discuss its topic with the 
 
 Given a `hitl-decide` Lead with two undecided topics,
 When it brings them to the human,
-Then the instructions tell it to discuss one topic at a time with its view and reason, using the Needs input sequence when a direct-human decision is required.
+Then the instructions tell it to discuss one topic at a time with its view and reason, using the Input needed sequence when a direct-human decision is required.
 
 ### LEAD-HITL-2: Forms follow the human-only rule
 
-The system SHALL instruct a `hitl-` Delivery Lead to use native question forms only for the five direct-human cases in Needs input, regardless of the choice's complexity.
+The system SHALL instruct a `hitl-` Delivery Lead to use native question forms only for the five direct-human cases in Input needed, regardless of the choice's complexity.
 
 #### Scenario: trade-off between designs
 
@@ -426,7 +426,7 @@ The system SHALL instruct a `hitl-` Delivery Lead to use the same agent clarific
 
 Given a `hitl-` Lead unsure which option the human prefers,
 When it needs the answer,
-Then the instructions tell it to seek a cited clarification if the preference is already recorded, or use its own Needs input form if deciding it requires changed intent, never asking the Assistant to invent the preference.
+Then the instructions tell it to seek a cited clarification if the preference is already recorded, or use its own Input needed form if deciding it requires changed intent, never asking the Assistant to invent the preference.
 
 ## Honest oracles
 Status: implemented
@@ -442,17 +442,17 @@ When it runs `queue`,
 Then the instructions forbid passing on the loosened assertion and `queue` refuses the earlier proof with `proof-stale`.
 
 ## Closure
-Status: implemented
+Status: approved
 
 ### LEAD-CLOSE-1: Close, rename, report last
 
-The system SHALL instruct the Delivery Lead, once its issue is Completed, to run `close` with its learnings and report, rename its chat `DONE #N`, then send its completion report to the originating Assistant as its last action and end its turn.
+The system SHALL instruct the Delivery Lead, once its issue is Done, to run `close` with its learnings and report, rename its chat `DONE #N <title>`, then send its completion report to the originating Assistant as its last action and end its turn.
 
 #### Scenario: merged delivery
 
 Given a Lead whose pull request merged,
 When it finishes,
-Then its issue carries the closure records, `status` offers the `DONE #N` rename followed by the report to the Assistant, and the instructions make that report its last action.
+Then its issue carries the closure records, `status` offers the `DONE #N <title>` rename followed by the report to the Assistant, and the instructions make that report its last action.
 
 ### LEAD-CLOSE-2: Only offered names
 
@@ -462,7 +462,7 @@ The system SHALL instruct the Delivery Lead to rename its chat only to the names
 
 Given the host suggests a descriptive chat title,
 When the Lead renames its chat,
-Then the instructions tell it to use only the `Lead #N <title>`, `INPUT #N <title>` or `DONE #N` name the CLI offers.
+Then the instructions tell it to use only the `WORKING #N <title>`, `INPUT #N <title>`, `MERGING #N <title>` or `DONE #N <title>` name the CLI offers.
 
 ### LEAD-CLOSE-3: Messaging unavailable
 

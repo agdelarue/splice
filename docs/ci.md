@@ -51,7 +51,7 @@ flowchart LR
     W -->|"slot free,<br/>oldest first"| P["Promote: merge default<br/>branch, mark ready"]
     P --> C{"CI gate"}
     C -->|"green"| M["Premerge, merge,<br/>close issue"]
-    C -->|"red / cancelled"| R["Release: draft,<br/>back to Running"]
+    C -->|"red / cancelled"| R["Release: draft,<br/>back to Working"]
 ```
 
 In short: only a PR its Lead queued with current proof enters; fixes for an open full-run failure go first, then the
@@ -266,7 +266,7 @@ Two settings shape it:
 - `ci.revertAfterMinutes` (for example `30`): how long a fix-forward may take before the Lead reverts the identified
   culprit.
 - The optional `SPLICE_PROJECT_TOKEN` secret (a token that can write issues and the delivery Project, whose account is
-  in `delivery.trustedAuthors`): the reporter then puts its contract on the Project and approves it to Ready itself.
+  in `delivery.trustedAuthors`): the reporter then puts its contract on the Project and approves it to Approved itself.
 
 The reporter is the only automated contract writer, and its contract passes the same validation as any other, with
 Tier `standard` (or the first configured tier) at that tier's budget maximum. A cause proven to be infrastructure or a

@@ -15,11 +15,11 @@ become contracts. Fixes land in the project layer; when only SPLICE itself could
 `splice`, and the digest lists it in its own section until the human reports it to SPLICE or rejects it.
 
 ## Closure learnings
-Status: implemented
+Status: approved
 
 ### LEARN-ENTRY-1: Every closure records learnings
 
-WHEN a Lead closes a Completed issue, `close` SHALL require a learnings body `{"entries": [...]}`, an empty list recording an explicit "no learnings".
+WHEN a Lead closes a Done issue, `close` SHALL require a learnings body `{"entries": [...]}`, an empty list recording an explicit "no learnings".
 
 #### Scenario: nothing to learn
 

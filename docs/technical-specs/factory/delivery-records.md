@@ -2,8 +2,8 @@
 type: technical-spec
 domain: factory
 summary: "The delivery records SPLICE writes as issue comments, the commit statuses it sets, and how state derives from them."
-implements: ["LIFE-LANE-1", "LIFE-LANE-3", "LIFE-DISPATCH-1", "LIFE-PROOF-1", "LIFE-PROOF-2", "LIFE-PAUSE-1", "LIFE-PAUSE-3", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-CLOSE-2", "LIFE-STATUS-2", "LEAD-EDGE-8", "ASSIST-SUPERVISE-6", "CI-LANE-2", "BUDGET-PAUSE-6", "BUDGET-PAUSE-7", "BUDGET-USAGE-9", "BUDGET-USAGE-11", "CONTRACT-TIER-8"]
-depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/budget-and-usage.md", "docs/technical-specs/factory/configuration.md", "docs/technical-specs/factory/command-line.md"]
+implements: ["LIFE-LANE-1", "LIFE-LANE-3", "LIFE-LANE-4", "LIFE-DISPATCH-1", "LIFE-PROOF-1", "LIFE-PROOF-2", "LIFE-PAUSE-1", "LIFE-PAUSE-3", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-CLOSE-2", "LIFE-STATUS-2", "LEAD-EDGE-8", "ASSIST-SUPERVISE-6", "CI-LANE-2", "BUDGET-PAUSE-6", "BUDGET-PAUSE-7", "BUDGET-USAGE-9", "BUDGET-USAGE-11", "CONTRACT-TIER-8", "INSTALL-LANES-4", "INSTALL-LANES-5", "INSTALL-LANES-6"]
+depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/budget-and-usage.md", "docs/technical-specs/factory/configuration.md", "docs/technical-specs/factory/command-line.md"]
 ---
 
 # Delivery records
@@ -13,14 +13,14 @@ an issue comment written through the human's `gh`. Together with the issue's Pro
 statuses below and the PR's CI runs, the records are everything `status` and the commands read.
 
 ## Record format
-Status: implemented
+Status: approved
 
 A record comment is exactly:
 
 ````text
 <!-- splice-delivery:v1 -->
 ```json
-{"actor":"lead","contract":"sha256:<64 hex>","evidence":["<url>"],"from":"Running","issue":41,"kind":"proof",...}
+{"actor":"lead","contract":"sha256:<64 hex>","evidence":["<url>"],"from":"Working","issue":41,"kind":"proof",...}
 ```
 ````
 
@@ -35,7 +35,7 @@ Its JSON object is compact with sorted keys. Every record carries exactly these 
 | `actor` | `lead`, `assistant` or `workflow` (the queue step) |
 | `owner` | The started Lead's identity `<worktree path>#<branch>`, or null |
 | `contract` | The contract revision `sha256:<64 lowercase hex>` the record was written under |
-| `from`, `to` | Lanes: the transition, or the same lane twice |
+| `from`, `to` | Exactly `Draft`, `Approved`, `Working`, `Input needed`, `Merging` or `Done`: the transition, or the same lane twice |
 | `subject` | Null, or `{"head": <40-hex or null>, "diff": <sha256 revision or null>, "proof": <proof record URL or null>}` |
 | `evidence` | A list of nonempty strings, usually URLs |
 | `reason` | Text or null |
@@ -48,7 +48,7 @@ Its JSON object is compact with sorted keys. Every record carries exactly these 
 | `amendment` | `previous_contract`, `approval: {new, previous, budget_reason?}`, `affected` (criterion ids) |
 | `proof` | `criteria`, `commands`, `proof: {base, tip, diff}`, `requirements?` |
 | `pause` | `reason`, `next_actor`, `intervention: {case, lead_chat, question, notification_required: true}`, `review?: {criterion, login}`, `budget?: {spent, session_spent, budget, completion_pct, remaining_credits}`, `pending?` |
-| `answer` | `answer: {revision, source, quote, event, response?, amendment?, budget?: {limit, authority, delegation}}`, `affected`; `response` links the earlier human answer on resume; an intervention answer records the human response without resuming, stating `amendment: required` or `none`, or resolves an already-recorded response on resume; a delegated extension preserves Running |
+| `answer` | `answer: {revision, source, quote, event, response?, amendment?, budget?: {limit, authority, delegation}}`, `affected`; `response` links the earlier human answer on resume; an intervention answer records the human response without resuming, stating `amendment: required` or `none`, or resolves an already-recorded response on resume; a delegated extension preserves Working |
 | `shelve` | `shelve: {source, ...}` |
 | `queue` | `pr`, `queued_at`, `proof` |
 | `release` | `pr`, `refusal: {code, reason}` |
@@ -144,7 +144,7 @@ Then both are well-formed legacy records, the pause is resolved by that answer a
 
 #### Scenario: new pause in the old shape
 
-Given a Running Lead on the current release,
+Given a Working Lead on the current release,
 When it pauses,
 Then the written record carries an `intervention`, and a pause without one is never written.
 
@@ -177,7 +177,7 @@ workaround inside the contract, and resume continues on the unchanged revision.
 
 #### Scenario: human response without its amendment need
 
-Given a human response recorded Needs input to Needs input without `amendment`,
+Given a human response recorded Input needed to Input needed without `amendment`,
 When its record is checked,
 Then it is malformed.
 
@@ -190,7 +190,7 @@ Then resume succeeds without an amendment.
 ### REC-FORMAT-7: Closure records
 
 WHEN a `learnings`, `usage`, `report` or `ack` record is checked, the system SHALL require the Lead as actor of
-`learnings`, `usage` and `report`, the Assistant as actor of `ack`, `Completed` as both lanes of `learnings` and
+`learnings`, `usage` and `report`, the Assistant as actor of `ack`, `Done` as both lanes of `learnings` and
 `usage`, `usage.coverage` of `complete` or `partial`, and `usage_recorded`, when present, to be `true`.
 
 #### Scenario: usage written by the Assistant
@@ -198,6 +198,71 @@ WHEN a `learnings`, `usage`, `report` or `ack` record is checked, the system SHA
 Given a trusted `usage` record whose `actor` is `assistant`,
 When the issue is read,
 Then the record is malformed.
+
+### REC-FORMAT-8: Only current lane names
+
+IF any lane-valued field of a delivery record uses a name outside the six current lane names, THEN every record reader SHALL reject it as malformed rather than translate it, except during the explicit migration below.
+
+#### Scenario: old from or to
+
+Given a trusted delivery record whose `from` or `to` still holds an earlier lane name after migration,
+When `status`, the queue step, the sweep, usage reporting or any other record reader reads it,
+Then the record is malformed through that reader's existing error path and is not accepted under an alias.
+
+## Lane field migration
+Status: approved
+
+The explicit lane naming migration in [Installation and doctor](../../product-specs/factory/installation.md#lane-naming-upgrades)
+is the sole exception to delivery records never being edited. The upgrade previews the deferred migration; after
+merge its new-release `close` previews and applies every record edit on the human's go, including its own issue's
+remaining records before normal record validation. Until merge, all records stay readable by the old default-branch
+engine. It is a write migration, never a fallback in a reader, and `close` makes no file change.
+
+### REC-MIGRATE-1: Replace lane values only
+
+WHEN the lane naming migration edits a delivery-record comment, it SHALL replace the old-name values in `from`, `to` and every other field defined as lane-valued by the record schema, including nested lane-valued fields, without changing any bytes outside those value spans.
+
+#### Scenario: several lane fields in one record
+
+Given a delivery-record comment with old names in `from`, `to` and another schema-defined lane-valued field,
+When the migration edits it,
+Then all those values use the conversion table's new names and every other byte of the comment is unchanged.
+
+#### Scenario: lane words in unrelated fields
+
+Given a delivery-record comment whose reason, evidence, title, source or quoted report contains old lane words,
+When its lane fields are migrated,
+Then those non-lane fields, contract and proof digests, operation, owner, timestamps, marker, fencing and JSON formatting are unchanged byte for byte.
+
+### REC-MIGRATE-2: Preserve comment identity
+
+WHEN the migration writes a changed delivery record, it SHALL edit the existing comment id without deleting, re-creating or reordering any comment.
+
+#### Scenario: record references remain valid
+
+Given a proof record references another delivery record's comment URL,
+When that referenced record's lane fields are migrated,
+Then its comment id, URL and position remain the same and the reference still resolves to that same comment.
+
+### REC-MIGRATE-3: Migration scope
+
+WHEN the upgrade's new-release `close` applies the approved record migration, it SHALL cover delivery records on open and closed issues, including its own issue's remaining old-name records.
+
+#### Scenario: earlier closed deliveries
+
+Given earlier open and closed deliveries with old-name records and an upgrade issue still writing under the old release,
+When the merged upgrade's new-release `close` applies the approved migration,
+Then all those delivery records, including the upgrade's own, are migrated in place without rewriting ordinary discussion comments or decision-record text.
+
+### REC-MIGRATE-4: No-op on current values
+
+WHEN a migration reads a delivery record whose lane-valued fields already use current names, it SHALL leave that comment's bytes and identity unchanged.
+
+#### Scenario: mixed already-migrated records
+
+Given some records already use current names and others still use earlier lane names,
+When the migration is applied or retried,
+Then only the old-name lane value spans change and already-migrated comments receive no further edit.
 
 ## Tier compatibility
 Status: implemented
@@ -233,7 +298,7 @@ When its Lead closes,
 Then the new usage record names tier standard without effort, preserving the acknowledged contract revision and effective Budget.
 
 ## Human intervention ordering
-Status: implemented
+Status: approved
 
 ### REC-INPUT-1: Notification evidence precedes the form
 
@@ -253,17 +318,17 @@ Then it is refused with `invalid-report` and the reporting obligation remains ou
 
 ### REC-INPUT-2: Human answers can precede amendments without resolving the pause
 
-WHEN a human response is first recorded with both lanes Needs input after the verified notification report for that pause, the system SHALL retain the unresolved pause until an explicit resume answer references that pause and the recorded response.
+WHEN a human response is first recorded with both lanes Input needed after the verified notification report for that pause, the system SHALL retain the unresolved pause until an explicit resume answer references that pause and the recorded response.
 
 #### Scenario: answer recorded before boundary amendment
 
-Given a quoted human answer recorded Needs input to Needs input,
+Given a quoted human answer recorded Input needed to Input needed,
 When the Assistant reads the issue,
 Then it can cite that answer for amendment while the pause remains unresolved and only the same Lead can resume.
 
 ### REC-INPUT-3: Resume resolves the answered pause
 
-WHEN resume records an answer from Needs input to Running, the system SHALL require the prior verified notification report, the already-recorded human response to that pause and, when that response states `amendment: required`, an approved amendment whose source cites that response.
+WHEN resume records an answer from Input needed to Working, the system SHALL require the prior verified notification report, the already-recorded human response to that pause and, when that response states `amendment: required`, an approved amendment whose source cites that response.
 
 #### Scenario: human authorizes Budget increase
 
@@ -273,13 +338,13 @@ Then the resolving answer cites the pause and response, preserves the human quot
 
 ### REC-INPUT-4: Delegated Budget extensions do not invent human waits
 
-WHEN an existing scoped budget delegation authorizes an extension while the Lead is Running, the system SHALL record an `answer` from Running to Running with the request as `event`, the quoted authorization and its source, and the valid delegated `budget` extension.
+WHEN an existing scoped budget delegation authorizes an extension while the Lead is Working, the system SHALL record an `answer` from Working to Working with the request as `event`, the quoted authorization and its source, and the valid delegated `budget` extension.
 
 #### Scenario: covered extension recorded
 
-Given a Running Lead's Budget request and an existing delegation covering its limit,
+Given a Working Lead's Budget request and an existing delegation covering its limit,
 When the extension answer is recorded,
-Then the contract revision and Running lane are preserved, no pause is resolved or created and the effective Budget uses the recorded limit.
+Then the contract revision and Working lane are preserved, no pause is resolved or created and the effective Budget uses the recorded limit.
 
 ### REC-INPUT-5: Missing notification cannot be bypassed
 
@@ -411,7 +476,7 @@ When the next queue step releases the same PR at the same head,
 Then no second release record is written.
 
 ## State derivation
-Status: implemented
+Status: approved
 
 `status` joins the issue's lane, open or closed state, records, the associated open default-branch PR (one closing
 the issue), its draft bit and queue label, the commit statuses of its head and its CI runs. The lane is the declared
@@ -424,7 +489,7 @@ marked comment as a discrepancy, which makes the state inconsistent.
 
 #### Scenario: one malformed comment
 
-Given an issue in Running with one malformed record comment,
+Given an issue in Working with one malformed record comment,
 When `status` runs,
 Then `consistent` is false and `discrepancies` names the comment.
 
@@ -446,7 +511,7 @@ recorded after the latest shelving.
 
 #### Scenario: approval before shelving
 
-Given an issue approved at revision `R`, then shelved, whose card is moved back to Ready by hand,
+Given an issue approved at revision `R`, then shelved, whose card is moved back to Approved by hand,
 When `status` runs,
 Then `discrepancies` include `approval-missing`.
 
@@ -458,13 +523,13 @@ active queue entry the latest `queue`, `release`, `answer`, `acknowledgement` or
 
 #### Scenario: answered pause
 
-Given a pause followed by an answer explicitly resolving it from Needs input to Running,
+Given a pause followed by an answer explicitly resolving it from Input needed to Working,
 When `status` runs,
 Then the issue has no unresolved pause.
 
 #### Scenario: human response awaiting amendment
 
-Given a pause followed by a human response recorded Needs input to Needs input,
+Given a pause followed by a human response recorded Input needed to Input needed,
 When `status` runs,
 Then that pause is still unresolved and its human response is available for amendment.
 
@@ -472,13 +537,13 @@ Then that pause is still unresolved and its human response is available for amen
 
 WHEN `status` derives state, it SHALL report the issue inconsistent with a named discrepancy whenever its
 observations contradict its lane: queue label, queue authorization, slot reservation, active run or non-draft PR
-outside Merging; no owner in Running, Needs input or Merging; an owner in Not ready; no approval of the current
-revision in Ready; no unresolved pause in Needs input; no acceptance in Completed; or a closed issue outside
-Completed.
+outside Merging; no owner in Working, Input needed or Merging; an owner in Draft; no approval of the current
+revision in Approved; no unresolved pause in Input needed; no acceptance in Done; or a closed issue outside
+Done.
 
 #### Scenario: run outside Merging
 
-Given an issue in Running whose PR has an unfinished CI run,
+Given an issue in Working whose PR has an unfinished CI run,
 When `status` runs,
 Then `discrepancies` includes `unauthorized-run` and `allowed_commands` holds only `status`.
 
@@ -507,12 +572,12 @@ Then `state` is `Closed, not delivered` and `allowed_commands` is `["status"]`.
 
 ### REC-STATE-8: Undelivered card
 
-IF an issue closed as duplicate or not planned still has a card in the configured Project outside Completed, THEN
+IF an issue closed as duplicate or not planned still has a card in the configured Project outside Done, THEN
 `status` SHALL report it inconsistent with the discrepancy `undelivered-card`, whose repair is removing the card.
 
 #### Scenario: duplicate still on the board
 
-Given an issue closed as not planned whose card is in Ready,
+Given an issue closed as not planned whose card is in Approved,
 When `status` runs,
 Then `discrepancies` includes `undelivered-card`.
 
