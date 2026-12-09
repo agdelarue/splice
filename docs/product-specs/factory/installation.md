@@ -29,7 +29,7 @@ SPLICE never modifies `.github/copilot-instructions.md`, which belongs to the pr
 lists the installing person's `gh` login in `delivery.trustedAuthors`.
 
 ## Installing SPLICE
-Status: implemented
+Status: approved
 
 ### INSTALL-INIT-1: /splice-init previews first
 
@@ -43,13 +43,13 @@ Then the preview lists the SPLICE-owned files, the `.splice/config.json` that SP
 
 ### INSTALL-INIT-2: The setup pull request holds only the minimum
 
-WHEN the person approves the preview, the installer SHALL create or adopt the agent labels and the delivery Project through the release's `github-setup`, then write only the release's SPLICE-owned files and a `.splice/config.json` pinning the release's version and commit and recording the Project, on a new branch `splice/setup`, push it and open the setup pull request, merged through the repository's existing checks.
+WHEN the person approves the preview, the installer SHALL set up the agent labels and a new SPLICE delivery Project through the release's `github-setup` (reusing an unchanged SPLICE-shaped Project only for an explicitly numbered reinstall), then write only the release's SPLICE-owned files and a `.splice/config.json` pinning the release's version and commit and recording the Project, on a new branch `splice/setup`, push it and open the setup pull request, merged through the repository's existing checks.
 
 #### Scenario: approved install
 
 Given an approved preview of SPLICE 2.3.0 at commit `c0ffee…`,
 When `/splice-init` applies,
-Then branch `splice/setup` holds exactly the SPLICE-owned files and `.splice/config.json` with `spliceVersion` 2.3.0, `spliceCommit` `c0ffee…` and the delivery Project, and a pull request named "Install SPLICE 2.3.0" is open.
+Then a new SPLICE delivery Project exists, branch `splice/setup` holds exactly the SPLICE-owned files and `.splice/config.json` with `spliceVersion` 2.3.0, `spliceCommit` `c0ffee…` and that Project, and a pull request named "Install SPLICE 2.3.0" is open.
 
 #### Scenario: the Finalize contract can run
 
@@ -194,7 +194,7 @@ When the upgrade previews,
 Then it lists the configuration move, the block removal (the rest of the file kept), the old form's removal and the `.github/splice/` folder's removal.
 
 ## Finishing setup
-Status: implemented
+Status: approved
 
 After the setup pull request merges, the first SPLICE Factory Assistant chat runs doctor. The remaining setup (seeded
 workflows, test plan, configuration, adopting existing CI and GitHub settings) is the "Finalize SPLICE setup" contract,
@@ -242,15 +242,15 @@ Then the output describes the ruleset it would create and no ruleset exists afte
 
 ### INSTALL-START-2: GitHub setup steps
 
-WHEN the human approves the GitHub setup steps, the system SHALL create or update the process labels, use or create a Project linked to the repository whose Status options are the six lanes and record it in the configuration, and turn Dependabot alerts on with automatic fix pull requests off.
+WHEN the human approves the GitHub setup steps, the system SHALL create or update the process labels, create a new SPLICE delivery Project linked to the repository unless maintaining the configured SPLICE Project or explicitly reinstalling onto a SPLICE-shaped Project, record that Project in the configuration, and turn Dependabot alerts on with automatic fix pull requests off.
 
 The six options are exactly `Draft`, `Approved`, `Working`, `Input needed`, `Merging` and `Done`.
 
 #### Scenario: Project with other lanes
 
-Given an existing Project whose Status options differ from the six lanes,
-When setup proposes adopting that Project,
-Then it previews the lane mapping for human confirmation under Project lane adoption rather than offering destructive Status-option replacement.
+Given an existing Project whose Status options differ from the six lanes and no configured SPLICE Project,
+When setup previews without a Project number,
+Then it proposes a new SPLICE Project and leaves the existing Project untouched, without a lane mapping.
 
 #### Scenario: new delivery board
 
@@ -272,49 +272,61 @@ Then alerts are on and automatic security fix pull requests are off, so fixes ar
 
 ### INSTALL-START-3: Preserve existing work's record keys
 
-WHEN setup adopts an existing delivery process, it SHALL propose the process's existing record keys for human approval rather than silently substitute SPLICE's defaults.
+WHEN setup finds a repository's own SPLICE history, it SHALL propose that history's existing record keys for human approval rather than silently substitute SPLICE's defaults.
 
 #### Scenario: existing work remains discoverable
 
-Given open work whose commit status contexts and branch bindings use keys different from SPLICE's defaults,
+Given the repository's own SPLICE work whose commit status contexts and branch bindings use keys different from SPLICE's defaults,
 When setup previews the inferred keys and the human approves applying them,
 Then the configuration uses those keys and the existing work remains discoverable.
 
 #### Scenario: keys need a decision
 
-Given an existing process whose record keys cannot be inferred unambiguously,
+Given the repository's own SPLICE history whose record keys cannot be inferred unambiguously,
 When setup prepares the configuration,
 Then it asks for the unresolved keys before applying them rather than silently choosing defaults.
 
-### INSTALL-START-4: Propose the one linked Project
+### INSTALL-START-4: Propose a new SPLICE Project
 
-WHEN exactly one Project is linked to the repository and no Project has been explicitly selected or recorded, setup SHALL propose adopting that Project by default without requiring its number.
+WHEN no Project has been explicitly selected for reinstall or recorded as the SPLICE Project, setup SHALL propose creating a new SPLICE delivery Project regardless of how many Projects are already linked to the repository.
 
 #### Scenario: linked Project without a number
 
 Given one linked Project and no selected or recorded Project,
 When `/splice-init` or `github-setup project` previews without a Project number,
-Then it proposes adopting that Project, identifying its name, number and URL, and changes nothing.
+Then it proposes creating a new SPLICE Project rather than selecting the linked Project, and changes nothing.
+
+#### Scenario: several linked Projects without a number
+
+Given several linked Projects and no selected or recorded SPLICE Project,
+When `/splice-init` or `github-setup project` previews without a Project number,
+Then it proposes a new SPLICE Project without asking which existing Project to adopt.
+
+#### Scenario: no linked Project
+
+Given no linked Project and no selected or recorded SPLICE Project,
+When setup previews,
+Then it proposes a new SPLICE Project with the six delivery lanes and required fields.
 
 #### Scenario: existing selection retained
 
-Given one linked Project and an explicitly selected or recorded Project,
+Given one linked Project and an explicitly selected SPLICE-shaped reinstall Project or a configured SPLICE Project,
 When `github-setup project` previews,
 Then the existing selection is retained rather than replaced by the linked Project.
 
 ### INSTALL-START-5: A board with delivery lanes
 
-WHEN the human approves `github-setup project` for a Project without a board view whose columns use Status, the system SHALL create a view named `Board` with board layout and columns grouped by that Project's Status field.
+WHEN the human approves `github-setup project` to create a new SPLICE Project or maintain the configured SPLICE Project without a board view whose columns use Status, the system SHALL create a view named `Board` with board layout and columns grouped by that Project's Status field.
 
 #### Scenario: installer previews the missing board
 
-Given a repository without SPLICE whose selected Project has only a table view,
+Given a repository without SPLICE and a proposal to create a new SPLICE Project,
 When `/splice-init` previews,
-Then it lists creation of `Board` with Status columns and creates no view.
+Then it lists creation of `Board` with Status columns on the new Project and creates no view.
 
 #### Scenario: setup applies the missing board
 
-Given approval of the previewed Board step during installation or setup,
+Given approval of the previewed Board step on a new Project during installation or on the configured SPLICE Project during setup,
 When `github-setup project --apply` runs,
 Then the Project has a `Board` view with board layout and columns using its six delivery Status options.
 
@@ -323,6 +335,12 @@ Then the Project has a `Board` view with board layout and columns using its six 
 Given a selected Project with a board view whose columns use Status,
 When `github-setup project --apply` runs,
 Then it keeps that view without creating a duplicate or changing existing views.
+
+#### Scenario: reinstall preserves a table-only Project
+
+Given a Project with exactly SPLICE's six lanes and required fields but only a table view,
+When an explicitly numbered reinstall previews and applies,
+Then it reuses that Project without creating a Board or changing any existing view; any later Board repair belongs to maintenance of the configured SPLICE Project.
 
 ### INSTALL-START-6: Label previews show actual differences
 
@@ -372,144 +390,55 @@ Given a missing Board view and an unapproved repair preview,
 When the Assistant reports the proposed fix,
 Then no view is created.
 
-## Project lane adoption
-Status: implemented
+## Installation Project boundary
+Status: approved
 
-Adoption keeps the selected Project and the existing process's record keys (INSTALL-START-3); it changes lane
-names, not the [Delivery lifecycle](lifecycle.md). The targets are the six lanes defined there, not a second
-set of adoption-specific lanes. Both `/splice-init` and `github-setup project` use this adoption path.
+Migration from earlier boards or another process's records is outside SPLICE's scope. The user may drive an
+agent, even inside SPLICE as ordinary project work, to read previous boards and convert them. This does not
+remove the lane naming upgrades below of SPLICE's own board and records or inference of the
+repository's own SPLICE record keys (INSTALL-START-3).
 
-### INSTALL-MAP-1: Doctor reports differing lanes
+### INSTALL-PROJECT-1: Existing Projects and records are untouched
 
-WHEN the selected delivery Project's Status options differ from the six SPLICE lanes, doctor SHALL report the differences in the failing `project` check and point to `github-setup project` for a mapping preview without changing the Project, configuration or delivery records.
+WHEN installing or reinstalling SPLICE, the installer and its GitHub setup steps SHALL leave every existing Project, its fields, views, cards and card statuses, and existing delivery-record comments unchanged.
 
-#### Scenario: existing board needs adoption
+#### Scenario: other boards keep their history
 
-Given a configured Project whose Status options are `Todo`, `In progress`, `Review` and `Done`,
-When doctor runs,
-Then `project` fails naming the differing options and `github-setup project`, and the board, configuration and comments are unchanged.
+Given linked Projects with custom lanes, cards and historical process records,
+When a new SPLICE installation is previewed and approved for apply,
+Then a separate SPLICE Project is created without adopting, mapping or changing those Projects or records.
 
-#### Scenario: delivery lanes already match
+#### Scenario: reinstall does not migrate
 
-Given a configured Project with exactly SPLICE's six Status options and a board grouped by Status,
-When doctor checks the Project,
-Then differing lanes do not cause a failure and doctor changes no Project or delivery record.
+Given a SPLICE-shaped Project selected for reinstall and existing delivery-record comments,
+When the approved reinstall applies,
+Then the configuration records that Project without changing any existing Project, card status or record comment.
 
-### INSTALL-MAP-2: Mapping preview with card counts
+### INSTALL-PROJECT-2: A Project number is for reinstall only
 
-WHEN setup previews adopting an existing Project, it SHALL show every source Status lane with its card count and proposed SPLICE target or an unresolved human question, permitting several source lanes to share a target.
+WHEN `--project-number` selects an existing Project for installation, the installer SHALL accept it only as a reinstall onto a Project that already has exactly SPLICE's six lanes and required fields.
 
-#### Scenario: direct match
+#### Scenario: explicit SPLICE-shaped reinstall
 
-Given a Project with a Status option already named for a SPLICE lane and three cards in that lane,
-When `/splice-init` or `github-setup project` previews adoption,
-Then the option maps to the same lane and its preview shows three cards without changing them.
+Given no installed `.splice/` and an explicitly numbered Project with exactly SPLICE's six lanes and required fields,
+When the person previews and approves `/splice-init --project-number N`,
+Then the installer reuses that Project unchanged and records it in the setup configuration instead of creating another Project.
 
-#### Scenario: two lanes merge
+### INSTALL-PROJECT-3: Refuse a non-SPLICE Project
 
-Given two source lanes with four and two cards and an evident shared SPLICE target,
-When setup previews adoption,
-Then both source lanes and their separate counts are shown against that target, whose combined count is six.
+IF an explicitly numbered reinstall Project lacks SPLICE's exact lanes or required fields, THEN the installer SHALL refuse without writes and explain that omitting the Project number creates a new SPLICE Project.
 
-#### Scenario: lane without an obvious match
+#### Scenario: custom lanes are not mapped
 
-Given a lane `Waiting for supplier` containing two cards and no obvious SPLICE target,
-When setup previews adoption,
-Then its count is shown with a question for the human and no target is guessed or applied.
+Given an explicitly numbered Project with `Todo`, `Doing` and `Done` lanes,
+When `/splice-init --project-number N` previews or applies,
+Then it refuses with guidance to omit the number for a new SPLICE Project and changes no checkout, Project or record.
 
-#### Scenario: board already uses SPLICE
+#### Scenario: matching lanes but missing fields
 
-Given a Project whose Status options are exactly the six SPLICE lanes,
-When setup previews adoption,
-Then every lane maps to itself with its count, including zero-card lanes, and no Status rename or merge is proposed.
-
-### INSTALL-MAP-3: Human walkthrough before applying
-
-WHEN setup proposes a lane mapping, the agent finishing setup SHALL walk the human through it lane by lane and obtain the human's go for the complete resolved preview before applying any lane or record migration.
-
-#### Scenario: human resolves the open question
-
-Given a preview containing a lane without a proposed target,
-When the agent walks through that lane,
-Then the human chooses its target and sees the resolved mapping and affected counts before giving the go to apply.
-
-#### Scenario: preview is not permission
-
-Given a complete mapping preview but no human go to apply it,
-When setup awaits the human's decision,
-Then no Status option, card lane, delivery-record comment or recorded Project mapping changes.
-
-### INSTALL-MAP-4: Keep every card on the existing board
-
-WHEN the human approves applying the resolved adoption mapping, setup SHALL rename and merge the selected Project's Status options in place while preserving every card's mapped lane without clearing any card's status.
-
-#### Scenario: rename on the same board
-
-Given an approved mapping from a source lane to a differently named SPLICE lane,
-When setup applies it,
-Then the same Project and cards remain, every card from that source is in its mapped target and no card loses its status.
-
-#### Scenario: merge populated lanes
-
-Given an approved mapping merging lanes with four and two cards,
-When setup applies it,
-Then all six cards remain in the shared target lane on the same Project and none has its status cleared.
-
-### INSTALL-MAP-5: Preview the affected records
-
-WHEN setup previews lane adoption, it SHALL preview the existing delivery-record comments affected by the same mapping with affected comment counts per source lane and an overall distinct-comment count before requesting the human's go.
-
-#### Scenario: card and record preview together
-
-Given a source lane with three cards and five existing delivery-record comments containing that lane,
-When setup previews adoption,
-Then the preview distinguishes three cards from five affected comments and shows their shared target without editing either.
-
-#### Scenario: one record counted across lanes
-
-Given one existing delivery-record comment with two lane-valued fields using different source lanes,
-When setup previews adoption,
-Then each source lane's affected-comment count includes that comment and the overall distinct-comment count includes it only once.
-
-### INSTALL-MAP-6: Edit existing records in place
-
-WHEN the human approves the adoption preview, setup SHALL migrate every existing delivery-record comment's lane-valued fields using the approved board mapping in place, without deleting or re-creating comments and with every other field byte for byte unchanged.
-
-#### Scenario: several lane fields in one comment
-
-Given an existing delivery record whose `from` and `to` use different source lanes and whose reason and evidence also mention those names as text,
-When the approved adoption mapping is applied,
-Then both lane-valued fields use their mapped targets in the same comment with the same identity and URL, while the reason, evidence and all other fields retain their exact bytes.
-
-### INSTALL-MAP-7: No adoption while an issue is active
-
-WHILE any issue is reserved, Working, Input needed or Merging, setup SHALL refuse applying Project lane adoption before changing any Status option, card lane, delivery-record comment or recorded Project mapping.
-
-#### Scenario: activity blocks adoption
-
-Given at least one issue reserved or in any active delivery lane,
-When setup is asked to apply an otherwise human-approved adoption mapping,
-Then it refuses naming the active issue and leaves the board, records and configuration unchanged.
-
-### INSTALL-MAP-8: Re-running adoption is harmless
-
-WHEN adoption is repeated after the approved mapping has been fully applied, setup SHALL report no remaining lane or record migration and leave the Project, cards and delivery-record comments unchanged.
-
-#### Scenario: repeat the same adoption
-
-Given the Project and every existing delivery-record comment already use the approved target lanes,
-When setup previews and applies the same adoption again with no active issue,
-Then it reports zero remaining affected comments and no lane migration, without replacing comments or changing card statuses.
-
-### INSTALL-MAP-9: Readers see the migrated names
-
-WHEN adoption has completed, every SPLICE reader SHALL read the migrated board and delivery records using only the six SPLICE lane names, without translating old lane names on read.
-
-#### Scenario: history and usage after adoption
-
-Given completed lane adoption including historical closure and usage records,
-When status, delivery history and usage export read those records,
-Then they read the same comment identities and preserved usage values with only the new lane names in lane-valued fields, without aliases for the old names.
+Given an explicitly numbered Project with SPLICE's six lanes but a missing or incompatible required field,
+When installation previews or applies,
+Then it refuses with the same new-Project guidance rather than adding or changing fields on that Project.
 
 ## Contract intake readiness
 Status: implemented
@@ -537,7 +466,7 @@ When doctor checks contract intake,
 Then the check fails explicitly as unreadable rather than reporting no missing contracts.
 
 ## Doctor
-Status: implemented
+Status: approved
 
 Doctor prints one JSON line per check and is the readiness report the Factory Assistant reads.
 
@@ -773,9 +702,9 @@ Then its last line is `{"finalize-setup": []}`.
 
 WHEN doctor reports on a configured delivery Project, it SHALL identify that Project by name, number and URL.
 
-#### Scenario: adopted Project identified
+#### Scenario: configured SPLICE Project identified
 
-Given the configuration records a Project adopted from the repository's linked Projects,
+Given the configuration records a newly created SPLICE Project or a SPLICE-shaped reinstall Project,
 When doctor runs,
 Then its `project` detail identifies the Project by name, number and URL.
 
