@@ -1,4 +1,4 @@
-name: Preview Release Comment
+name: Preview Release Comment Promote
 
 on:
   issue_comment:
@@ -8,11 +8,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: bless-release
+  group: promote-release
   cancel-in-progress: false
 
 jobs:
-  bless:
+  promote:
     if: github.event.comment.body == '/promote' && !github.event.issue.pull_request && github.event.issue.state == 'open'
     permissions:
       contents: write

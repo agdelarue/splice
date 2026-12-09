@@ -155,7 +155,7 @@ When the `specs` job runs,
 Then it checks schema, requirements, links and index coverage of that commit without conformance against a base.
 
 ## Full-run workflows
-Status: approved
+Status: implemented
 
 ### WF-SELECT-1: Selection job
 
@@ -215,7 +215,7 @@ When the dependency dashboard job runs with contents read and pull-requests read
 Then no branch or pull request is created.
 
 ## Seeded caller workflows
-Status: approved
+Status: implemented
 
 Setup seeds `pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-manual-promote.yml`, `preview-release-promote.yml`,
 `learnings-digest.yml` and `dependency-dashboard.yml` under `.github/workflows/`. They are the repository's own files
@@ -326,7 +326,7 @@ When the workflow runs,
 Then the promote job is skipped and nothing is tagged.
 
 ## Release-ready notification and comment handling
-Status: approved
+Status: implemented
 
 This path extends [CI and releases](../../product-specs/factory/ci-and-releases.md#comment-driven-releases) in
 every repository using SPLICE's preview and promotion workflows. It uses the repository's existing
@@ -367,7 +367,7 @@ Then the handler creates no release tag or GitHub Release and comments the refus
 
 #### Scenario: unrelated comment is not a request
 
-Given a comment on a pull request or ordinary issue, or a release-ready issue comment containing `/bless`, `/promote` in prose, or `/promote` with surrounding whitespace,
+Given a comment on a pull request or ordinary issue, or a release-ready issue comment containing `/release`, `/promote` in prose, or `/promote` with surrounding whitespace,
 When the comment event arrives,
 Then it does not request promotion.
 
@@ -424,7 +424,7 @@ When its full run produces a qualifying preview,
 Then it can publish a release-ready notification and handle a trusted `/promote` without a Project transition, contract approval or Delivery Lead.
 
 ## Release workflow names and compatibility
-Status: approved
+Status: implemented
 
 The canonical manual path is Preview Release Manual Promote in `preview-release-manual-promote.yml`, calling
 `splice-release-promote.yml` (Verify and Promote jobs). The comment path is Preview Release Comment Promote in
@@ -444,25 +444,25 @@ Given both release paths in one repository,
 When the human inspects or dispatches Preview Release Manual Promote or comments `/promote`,
 Then the manual path calls `splice-release-promote.yml` with `preview` and `bump`, and the comment path calls `splice-promote.yml` with its comment event, without a filename collision.
 
-### WF-PROMOTE-2: Earlier manual workflow calls keep working
+### WF-PROMOTE-2: Earlier manual workflow calls are migrated
 
-The system SHALL retain `splice-bless.yml` as an alias of the canonical manual reusable workflow, so existing `preview-release-bless.yml` callers and other callers using that reusable path continue to work with their existing inputs, secrets, permissions and release checks.
+The system SHALL rewrite earlier manual reusable workflow calls to `splice-release-promote.yml` through the previewed `upgrade` migration together with the pin and workflow tags, preserving inputs, secrets, permissions and release checks without retaining the earlier workflow as an alias.
 
 #### Scenario: existing thin workflow after a tag upgrade
 
 Given an existing `preview-release-bless.yml` calling `splice-bless.yml` with `runs-on`, `preview`, `bump` and `release_token`,
-When its SPLICE tag moves to a release using the canonical names and the workflow is dispatched on the default branch,
-Then the legacy call still verifies and promotes the preview with the same inputs and checks and promotion wording.
+When upgrade migrates its filename and reusable call with the SPLICE tag and the workflow is dispatched on the default branch,
+Then the canonical call verifies and promotes the preview with the same inputs and checks and promotion wording, with no earlier workflow alias.
 
-#### Scenario: legacy call cannot bypass verification
+#### Scenario: migrated call cannot bypass verification
 
-Given a non-qualifying preview passed to `splice-bless.yml`,
-When the alias runs,
-Then Verify refuses and Promote never starts, just as with `splice-release-promote.yml`.
+Given a non-qualifying preview passed to the migrated manual caller,
+When `splice-release-promote.yml` runs,
+Then Verify refuses and Promote never starts, and no earlier reusable workflow alias exists.
 
 ### WF-PROMOTE-3: New callers use only canonical names
 
-WHEN setup seeds release caller workflows, it SHALL use only the canonical names and calls above, without seeding a legacy alias file.
+WHEN setup seeds release caller workflows, it SHALL use only the canonical names and calls above, without seeding or retaining a legacy alias file.
 
 #### Scenario: fresh setup
 

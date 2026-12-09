@@ -447,7 +447,7 @@ When the Lead runs `status`,
 Then `consistent` is false and `allowed_commands` is `["status", "queue"]`.
 
 ## Tool commands
-Status: approved
+Status: implemented
 
 ### CLI-TOOL-1: CI actions
 
@@ -519,27 +519,28 @@ When `splice.py learnings --dry-run` runs,
 Then it prints state `dry-run` with the rendered digest body, and no issue changes.
 
 ## Release action names
-Status: approved
+Status: implemented
 
 These names implement [CI and releases](../../product-specs/factory/ci-and-releases.md#release-naming).
 Canonical actions are `ci promote-candidate` for read-only qualification and `ci promote` for publication;
-aliases change no release behavior, including the exact `/promote` comment syntax.
+`--tag` selects manual publication, while the comment caller supplies the exact `/promote` event.
+The previewed `upgrade` migration rewrites earlier action calls without retaining aliases or changing release checks.
 
-### CLI-TOOL-7: Legacy release actions are aliases
+### CLI-TOOL-7: Canonical release actions replace earlier names
 
-The `ci` command SHALL accept `bless-candidate` and `bless` as aliases of `promote-candidate` and `promote` respectively, preserving their arguments, JSON result shapes, exit codes and release checks while using canonical promotion wording in user-visible text.
+The `ci` command SHALL expose release qualification as `promote-candidate` and publication as `promote`, with earlier action calls rewritten by the previewed `upgrade` migration rather than accepted as aliases, preserving arguments, JSON result shapes, exit codes and release checks with canonical promotion wording.
 
-#### Scenario: legacy verification call
+#### Scenario: migrated verification call
 
-Given the same preview and arguments,
-When callers run `ci bless-candidate` and `ci promote-candidate`,
-Then both produce the same verification outcome and JSON shape, and any refusal uses promotion wording.
+Given an earlier qualification call migrated by upgrade,
+When the caller runs `ci promote-candidate` with the same preview and arguments,
+Then it produces the same verification outcome and JSON shape, any refusal uses promotion wording, and the earlier action name is not accepted.
 
-#### Scenario: legacy publication call
+#### Scenario: migrated publication call
 
-Given equivalent disposable repositories holding a qualifying preview,
-When one caller runs `ci bless` and the other runs `ci promote` with the same arguments,
-Then each publishes the same release version on the preview's exact commit without tests, version-file edits or tag moves.
+Given a disposable repository holding a qualifying preview and an earlier publication call migrated by upgrade,
+When the caller runs `ci promote` with the same arguments,
+Then it publishes the release version on the preview's exact commit without tests, version-file edits, tag moves or acceptance of the earlier action name.
 
 ## Installation setup previews
 Status: implemented

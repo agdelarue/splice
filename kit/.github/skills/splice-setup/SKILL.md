@@ -33,7 +33,7 @@ affect everyone on the repository.
 |---|---|---|
 | SPLICE | `.github/skills/splice-*/` (all SPLICE code is `splice-cli/scripts/`), `.github/agents/splice-factory-assistant.agent.md`, `.github/instructions/splice.instructions.md`, `.github/ISSUE_TEMPLATE/splice-contract.yml` | Byte for byte the pinned release's. Only `splice.py upgrade` changes them; `doctor` (`splice-files`) and every PR's CI scope job refuse any difference. Project rules go in the project's own instructions. |
 | config | `.splice/config.json`: the project's settings and the pin (`spliceVersion`, `spliceCommit`) | Yours, except the pin, which only `upgrade` moves. `.splice/` holds SPLICE configuration only. |
-| thin workflows | `workflows/pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-bless.yml`, `learnings-digest.yml`, `dependency-dashboard.yml` | Seeded by `setup`, then yours. Their SPLICE jobs call `agdelarue/splice/.github/workflows/splice-*.yml@v<pin>`; your jobs sit beside them. `upgrade` moves only the tags. |
+| thin workflows | `workflows/pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-manual-promote.yml`, `preview-release-promote.yml`, `learnings-digest.yml`, `dependency-dashboard.yml` | Seeded by `setup`, then yours. Their SPLICE jobs call `agdelarue/splice/.github/workflows/splice-*.yml@v<pin>`; your jobs sit beside them. `upgrade` moves their tags and previews required release-name migrations, preserving your jobs and settings. |
 | seeded | `renovate.json`, `pull_request_template.md`, the spec indexes `docs/README.md`, `docs/product-specs/README.md`, `docs/technical-specs/README.md`, and `research/README.md` | Created by `setup` only when absent; existing files are kept. |
 
 SPLICE never touches `.github/copilot-instructions.md`: it is the project's.
@@ -149,7 +149,7 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--appl
   are added and its other rules and bypass list are kept; the preview shows the checks it required. Organization
   rulesets and classic branch protection requiring other checks are reported for their owners to change. In a
   repository holding SPLICE's source (SPLICE's own, or a fork publishing it), it also creates the `splice release
-  tags` ruleset, refusing to update or delete `v*` tags (creating them stays allowed, for previews and bless), and
+  tags` ruleset, refusing to update or delete `v*` tags (creating them stays allowed, for previews and promote), and
   enables GitHub immutable releases. Private repositories need a plan that supports rulesets;
   report a 403 as a limitation rather than working around it.
 - `alerts`: reads both current settings and reports only actual changes for Dependabot alerts on and its automatic

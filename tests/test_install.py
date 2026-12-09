@@ -181,6 +181,158 @@ def test_upgrade_pins_an_unpinned_configuration_keeping_it_as_written(
     assert text == f'{{\n  {pin},\n  "schemaVersion": 1,\n  "branchPrefix": "work/"\n}}\n'
 
 
+@pytest.mark.spec("INSTALL-UPGRADE-8", "INSTALL-UPGRADE-9", "WF-PROMOTE-2")
+@pytest.mark.parametrize("filename", ["preview-release-bless.yml", "project-release.yaml"])
+def test_release_migration_preserves_custom_filenames_and_is_idempotent(
+    repo: Path, capsys: pytest.CaptureFixture[str], filename: str
+) -> None:
+    directory = repo / ".github/workflows"
+    directory.mkdir(parents=True)
+    original = directory / filename
+    original.write_text(
+        "name: Project Release\njobs:\n  publish:\n    name: Bless project release\n"
+        f"    uses: {SPLICE}/.github/workflows/splice-bless.yml@v0.28.1\n"
+        "    with:\n      preview: v1.0.0-preview.1\n      bump: patch\n"
+        "  project:\n    needs: publish\n    runs-on: ubuntu-latest\n"
+        "    steps:\n      - run: echo bless project data\n"
+    )
+    assert install.install_main(["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS]) == 0
+    capsys.readouterr()
+    assert "splice-bless.yml@" in original.read_text()
+    assert install.install_main(["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS, "--apply"]) == 0
+    capsys.readouterr()
+    destination = directory / (
+        "preview-release-manual-promote.yml" if filename == "preview-release-bless.yml" else filename
+    )
+    moved = destination.read_text()
+    assert f"splice-release-promote.yml@v{VERSION}" in moved
+    assert "name: Promote project release" in moved and "echo bless project data" in moved
+    assert "needs: publish" in moved and "  publish:" in moved
+    assert install.install_main(["--target", str(repo), "--commit", COMMIT]) == 0
+    assert '"renames"' not in capsys.readouterr().out
+    assert destination.read_text() == moved
+
+
+@pytest.mark.spec("INSTALL-UPGRADE-9")
+@pytest.mark.parametrize("collision", ["destination", "job"])
+@pytest.mark.parametrize("apply", [False, True])
+def test_release_migration_reports_collisions_without_writing_any_files(
+    repo: Path, capsys: pytest.CaptureFixture[str], collision: str, apply: bool
+) -> None:
+    directory = repo / ".github/workflows"
+    directory.mkdir(parents=True)
+    original = directory / "preview-release-bless.yml"
+    text = f"jobs:\n  bless:\n    uses: {SPLICE}/.github/workflows/splice-bless.yml@v0.28.1\n"
+    if collision == "destination":
+        (directory / "preview-release-manual-promote.yml").write_text("name: Project owned\n")
+    else:
+        text += "  promote:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo project\n"
+    original.write_text(text)
+    before = {path: path.read_bytes() for path in directory.iterdir()}
+    assert (
+        install.install_main(["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS, *(["--apply"] if apply else [])])
+        == 2
+    )
+    assert "conflicts with existing" in json.loads(capsys.readouterr().out)["error"]
+    assert {path: path.read_bytes() for path in directory.iterdir()} == before
+    assert not (repo / ".splice").exists()
+    assert not (repo / ".github/skills").exists()
+
+
+@pytest.mark.spec("INSTALL-UPGRADE-9")
+@pytest.mark.parametrize(
+    "needs", ["[bless, bless-check]", "\n      - bless\n      - bless-check", "\n    - bless\n    - bless-check"]
+)
+def test_release_job_references_match_whole_ids_without_changing_project_jobs(needs: str) -> None:
+    text = (
+        f"jobs:\n  bless:\n    uses: {SPLICE}/.github/workflows/splice-bless.yml@v0.28.1\n"
+        "  bless-check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo project\n"
+        f"  announce:\n    needs: {needs}\n"
+        "    if: needs.bless.result == needs.bless-check.result && needs['bless-check'].result == 'success'\n"
+        "    runs-on: ubuntu-latest\n    steps:\n      - run: echo project\n"
+    )
+    updated, _renames = install.promotion_workflow(text, SPLICE)
+    migrated = yaml.safe_load(updated)["jobs"]
+    original = yaml.safe_load(text)["jobs"]
+    assert migrated["announce"]["needs"] == ["promote", "bless-check"]
+    assert migrated["announce"]["if"] == (
+        "needs.promote.result == needs.bless-check.result && needs['bless-check'].result == 'success'"
+    )
+    assert migrated["bless-check"] == original["bless-check"]
+    assert "promote-check" not in migrated
+
+
+@pytest.mark.spec("INSTALL-UPGRADE-8", "INSTALL-UPGRADE-9")
+@pytest.mark.parametrize(
+    "name", ["Preview Release Comment", "Preview Release Bless", "Project Bless", "Project's Bless"]
+)
+@pytest.mark.parametrize("style", ["block", "flow-event", "flow-events"])
+def test_release_display_name_migrations_follow_downstream_selectors_without_changing_project_steps(
+    repo: Path, capsys: pytest.CaptureFixture[str], name: str, style: str
+) -> None:
+    workflows = repo / ".github/workflows"
+    workflows.mkdir(parents=True)
+    caller = workflows / "custom-release.yml"
+    quoted_name = name.replace("'", "''")
+    caller.write_text(
+        f"name: '{quoted_name}' # project comment\njobs:\n  release:\n"
+        f"    uses: {SPLICE}/.github/workflows/splice-promote.yml@v0.28.1\n"
+    )
+    follow = workflows / "downstream.yml"
+    selectors = json.dumps([name, name + " Extra"])
+    triggers = {
+        "block": f"on:\n  workflow_run:\n    workflows: {selectors}\n    types: [completed]\n",
+        "flow-event": f"on:\n  workflow_run: {{workflows: {selectors}, types: [completed]}}\n",
+        "flow-events": f"on: {{workflow_run: {{workflows: {selectors}, types: [completed]}}}}\n",
+    }
+    original_text = (
+        triggers[style] + "jobs:\n  project:\n    runs-on: ubuntu-latest\n"
+        f"    steps:\n      - run: echo {json.dumps(name)}\n"
+    )
+    follow.write_text(original_text)
+    block = workflows / "downstream-block.yml"
+    block.write_text(f"on:\n  workflow_run:\n    workflows:\n    - {json.dumps(name)}\n")
+    original = yaml.safe_load(follow.read_text())
+    assert install.install_main(["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS]) == 0
+    preview = capsys.readouterr().out
+    assert "downstream.yml" in preview and follow.read_text() == original_text
+    assert install.install_main(["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS, "--apply"]) == 0
+    capsys.readouterr()
+    updated = yaml.safe_load(follow.read_text())
+    new_name = yaml.safe_load(caller.read_text())["name"]
+    assert updated[True]["workflow_run"]["workflows"] == [new_name, name + " Extra"]
+    assert yaml.safe_load(block.read_text())[True]["workflow_run"]["workflows"] == [new_name]
+    assert updated["jobs"] == original["jobs"]
+
+
+@pytest.mark.spec("INSTALL-UPGRADE-8", "INSTALL-UPGRADE-9")
+@pytest.mark.parametrize(
+    "encoded",
+    [r"Project\x20Bless", r"Project\u0020Bless", r"Project\U00000020Bless", r"Project\_Bless", r"Project\/Bless"],
+)
+def test_release_selectors_decode_yaml_escapes_even_in_unrelated_workflow_names(
+    repo: Path, capsys: pytest.CaptureFixture[str], encoded: str
+) -> None:
+    directory = repo / ".github/workflows"
+    directory.mkdir(parents=True)
+    name = f'name: "{encoded}"\n'
+    value = yaml.safe_load(name)["name"]
+    assert install.workflow_name(name) == value
+    caller = directory / "release.yml"
+    caller.write_text(name + f"jobs:\n  release:\n    uses: {SPLICE}/.github/workflows/splice-promote.yml@v0.28.1\n")
+    unrelated = directory / "unrelated.yml"
+    unrelated.write_text('name: "Unrelated\\x20Workflow"\njobs: {}\n')
+    selectors = f"on: {{workflow_run: {{workflows: [{json.dumps(value)}], types: [completed]}}}}\n"
+    downstream = directory / "downstream.yml"
+    downstream.write_text(selectors)
+    assert install.install_main(["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS, "--apply"]) == 0
+    capsys.readouterr()
+    expected = yaml.safe_load(caller.read_text())["name"]
+    assert "Bless" not in expected and "Promote" in expected
+    assert yaml.safe_load(downstream.read_text())[True]["workflow_run"]["workflows"] == [expected]
+    assert unrelated.read_text() == 'name: "Unrelated\\x20Workflow"\njobs: {}\n'
+
+
 @pytest.mark.spec("INSTALL-UPGRADE-3", "PIN-INSTALL-1")
 def test_install_moves_the_pin_back_for_a_rollback_and_runs_only_from_a_release_kit(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -1031,10 +1183,14 @@ def test_doctor_requires_every_splice_workflow_tag_to_equal_the_pin(
     checks = doctor_checks(repo, capsys, monkeypatch)
     assert checks["version-pin"]["ok"] is True and checks["workflow-tags"]["ok"] is True
     assert checks["legacy-layout"]["ok"] is True
-    bless = repo / ".github/workflows/preview-release-bless.yml"
-    bless.write_text(bless.read_text().replace(f"splice-bless.yml@v{VERSION}", "splice-bless.yml@main"))
+    promote = repo / ".github/workflows/preview-release-manual-promote.yml"
+    promote.write_text(
+        promote.read_text().replace(f"splice-release-promote.yml@v{VERSION}", "splice-release-promote.yml@main")
+    )
     tags = doctor_checks(repo, capsys, monkeypatch)["workflow-tags"]
-    assert tags["ok"] is False and "preview-release-bless.yml calls splice-bless.yml@main" in str(tags["detail"])
+    assert tags["ok"] is False and "preview-release-manual-promote.yml calls splice-release-promote.yml@main" in str(
+        tags["detail"]
+    )
 
 
 @pytest.mark.spec("INSTALL-DOCTOR-6", "PIN-LAYOUT-4")
@@ -1242,10 +1398,12 @@ def test_a_configured_runner_reaches_every_splice_call_and_doctor_checks_it(
     assert pr_merge["jobs"]["scope"]["with"]["runs-on"] == json.dumps(labels)
     assert pr_merge["jobs"]["test"]["runs-on"] == labels
     assert doctor_checks(repo, capsys, monkeypatch)["workflow-runners"]["ok"] is True
-    bless = repo / ".github/workflows/preview-release-bless.yml"
-    bless.write_text(bless.read_text().replace(f"runs-on: '{json.dumps(labels)}'", "runs-on: ubuntu-latest"))
+    promote = repo / ".github/workflows/preview-release-manual-promote.yml"
+    promote.write_text(promote.read_text().replace(f"runs-on: '{json.dumps(labels)}'", "runs-on: ubuntu-latest"))
     check = doctor_checks(repo, capsys, monkeypatch)["workflow-runners"]
-    assert check["ok"] is False and "preview-release-bless.yml job bless runs on ubuntu-latest" in str(check["detail"])
+    assert check["ok"] is False and "preview-release-manual-promote.yml job promote runs on ubuntu-latest" in str(
+        check["detail"]
+    )
 
 
 @pytest.mark.spec("INSTALL-DOCTOR-16")

@@ -1,4 +1,4 @@
-name: SPLICE comment bless
+name: SPLICE comment promote
 
 on:
   workflow_call:
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   promote:
-    name: Comment bless
+    name: Comment promote
     if: github.event_name == 'issue_comment' && github.event.action == 'created' && github.event.comment.body == '/promote' && !github.event.issue.pull_request && github.event.issue.state == 'open'
     runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
     timeout-minutes: 10
@@ -37,7 +37,7 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: splice
           persist-credentials: false
-      - name: Verify the request and bless its exact preview
+      - name: Verify the request and promote its exact preview
         env:
           GH_TOKEN: ${{ github.token }}
           SPLICE_RELEASE_TOKEN: ${{ secrets.release_token }}
