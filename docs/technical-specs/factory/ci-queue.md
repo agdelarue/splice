@@ -235,7 +235,7 @@ When a queue step runs with the slot free,
 Then the PR stays a waiting draft and the step reports `frozen`.
 
 ## Promotion and settlement
-Status: approved
+Status: implemented
 
 ### QUEUE-PROMOTE-1: Promotion
 

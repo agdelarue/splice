@@ -73,7 +73,7 @@ def test_pause_report_is_visible_to_both_roles_and_idempotent(world: World) -> N
     report = lead.cli("report", REPORT, NOTIFICATION)
     assert report["ok"] and not report["flags"] and report["state"] == "Input needed"
     form = report["final_action"]
-    assert form["rename_chat"] == f"INPUT #{lead.issue} {world.gh.issues[lead.issue].title}"
+    assert form["rename_chat"] == f"Input needed #{lead.issue} {world.gh.issues[lead.issue].title}"
     assert form["open_form"]["chat"] == lead.owner and form["open_form"]["question"] == "contract question"
     assert "not open yet" in form["then"]
     record = world.gh.records(lead.issue)[-1]["report"]
@@ -246,7 +246,7 @@ def test_role_cli_wires_reporting_commands(
         assert lifecycle.observe(world.gh, issue).reservation.data["dispatch"]["assistant"] == ASSISTANT_LINK
     elif role == "lead":
         assert value["state"] == "Input needed"
-        assert value["final_action"]["rename_chat"] == f"INPUT #{issue} {world.gh.issues[issue].title}"
+        assert value["final_action"]["rename_chat"] == f"Input needed #{issue} {world.gh.issues[issue].title}"
     else:
         assert value["final_action"] == {"archive_chat": lead.owner}  # an ack needs no closure learnings
 
@@ -278,7 +278,7 @@ def test_partial_report_write_retries_without_duplicate_checkpoint(
         assert not failed["ok"] and "final_action" not in failed
     retried = lead.run("report", REPORT, NOTIFICATION)
     assert retried["ok"]
-    assert retried["final_action"]["rename_chat"] == f"INPUT #{lead.issue} {world.gh.issues[lead.issue].title}"
+    assert retried["final_action"]["rename_chat"] == f"Input needed #{lead.issue} {world.gh.issues[lead.issue].title}"
     assert len([record for record in world.gh.records(lead.issue) if record["kind"] == "report"]) == 1
 
 

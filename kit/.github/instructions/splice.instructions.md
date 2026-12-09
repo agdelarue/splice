@@ -66,9 +66,9 @@ skills, instructions, tools, tests, config and CI jobs.
   a boundary expansion, no convergence after trials, Budget beyond any existing delegation, or a `human:` sign-off.
   The Lead pauses, notifies the Assistant, then asks the human in its own native form; it never decides on their
   behalf to keep moving.
-- Leads rename their chat only to the names the CLI offers (`WORKING #N <title>`, `INPUT #N <title>`,
-  `MERGING #N <title>`, `DONE #N <title>`), retaining the issue's full title. A finished Lead
-  runs `splice.py lead close` (learnings and report), renames to `DONE #N <title>`, then messages the Assistant, which
+- Leads rename their chat only to the names the CLI offers (`Working #N <title>`, `Input needed #N <title>`,
+  `Merging #N <title>`, `Done #N <title>`), retaining the issue's full title. A finished Lead
+  runs `splice.py lead close` (learnings and report), renames to `Done #N <title>`, then messages the Assistant, which
   archives the chat. Only the human deletes chats.
 - If a skill, CLI or instruction does not work as stated, stop and report the evidence; never work around it.
 - Lanes change only through the lifecycle commands (`splice.py assistant`, `splice.py lead`) and the queue step
