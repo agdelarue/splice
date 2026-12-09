@@ -140,6 +140,29 @@ def test_start_refuses_a_context_that_is_not_a_fresh_linked_worktree(world: Worl
     assert world.gh.issues[issue].lane == "Approved"
 
 
+@pytest.mark.spec("LIFE-START-2", "CLI-RESULT-4", "CLI-RESULT-7")
+def test_start_refuses_a_fresh_worktree_behind_the_remote_default_branch(world: World) -> None:
+    issue, token = reserved(world)
+    lead = fresh_lead(world, issue, token)
+    stale = lead.repo.head
+    world.gh.branches[DEFAULT_BRANCH] = world.objects.commit(
+        (stale,), {**world.objects.files(stale), "new.py": "new = 1\n"}
+    )
+    mark = len(world.gh.log)
+
+    outcome = lead.cli("start")
+
+    assert refusal(outcome) == "wrong-context"
+    assert "behind" in outcome["refusal"]["reason"]
+    assert outcome["queue_step"]["ok"] and "final_action" not in outcome
+    assert writes(world, mark) == [] and binding(world, lead) == []
+    assert lead.repo.head == stale and world.gh.issues[issue].lane == "Approved"
+    lead.repo.head = world.gh.branches[DEFAULT_BRANCH]
+    started = lead.cli("start")
+    assert started["ok"] and started["queue_step"]["ok"]
+    assert started["final_action"] == {"rename_chat": f"WORKING #{issue} {world.gh.issues[issue].title}"}
+
+
 @pytest.mark.spec("LIFE-START-3")
 def test_a_used_or_wrong_token_refuses_without_binding(world: World) -> None:
     issue, token = reserved(world)
