@@ -22,6 +22,7 @@ DISPATCH = "kit/.github/skills/splice-factory-assistant/references/dispatch.md"
 CARD = "kit/.github/skills/splice-factory-assistant/references/contract-review-card.md"
 DEPENDENCIES = "kit/.github/skills/splice-factory-assistant/references/dependencies.md"
 ISSUES = "kit/.github/skills/splice-github-issues/SKILL.md"
+SPEC_AUTHORING = "kit/.github/skills/splice-spec-authoring/SKILL.md"
 LEAD = "kit/.github/skills/splice-delivery-lead/SKILL.md"
 LEAD_SPECS = "kit/.github/skills/splice-delivery-lead/references/specs.md"
 RUNTIME = "kit/.github/skills/splice-delivery-lead/references/runtime.md"
@@ -478,6 +479,17 @@ def test_forms_are_only_for_small_multiple_choice_decisions_outside_contract_rev
         "prefer plain chat otherwise",
         "form concerning an issue must name and link that issue",
     )
+
+
+@pytest.mark.spec("ASSIST-CONTRACT-6")
+def test_delivery_contract_guidance_keeps_status_change_in_scope_without_wording_changes() -> None:
+    guidance = (
+        "When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered "
+        "feature's approved-to-implemented status-line change in scope and keep requirement and scenario wording "
+        "changes outside the default scope."
+    )
+    for path in (DISPATCH, ISSUES, SPEC_AUTHORING):
+        says((path,), guidance)
 
 
 @pytest.mark.spec("CONTRACT-REVIEW-2", "CONTRACT-REVIEW-3", "CONTRACT-REVIEW-4", "ASSIST-CONTRACT-2")
