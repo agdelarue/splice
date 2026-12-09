@@ -240,7 +240,7 @@ Then its SPLICE jobs call `./.github/workflows/splice-scope.yml`, `splice-specs.
 
 ### INSTALL-LOCAL-2: Only installing and upgrading reach SPLICE's repository
 
-The system SHALL reach SPLICE's repository only from `/splice-init` and the upgrade Lead's `upgrade`, `lead proof` and `lead queue`, every other command, check and workflow using the files installed in the repository.
+The system SHALL reach SPLICE's repository only from `/splice-init` and the upgrade Lead's `upgrade`, `lead proof` and `lead queue`, every other command, check and workflow using the files installed in the repository, except that doctor in an upgraded worktree runs the target release those proof and queue commands already fetched and verified.
 
 #### Scenario: SPLICE's repository unreachable
 
@@ -269,6 +269,12 @@ Then the merge is refused, naming that file, using the default branch's SPLICE, 
 Given an upgrade pull request whose SPLICE-owned files and pin are release 2.4.0's, verified by its Lead's proof,
 When its CI and the queue's merge checks run,
 Then it merges.
+
+#### Scenario: a newer release's files without an upgrade
+
+Given a pull request keeping the pin at 2.2.0 that copies 2.3.0's SPLICE files in,
+When the queue's merge checks run,
+Then the merge is refused, naming each file that differs from the default branch's.
 
 ## Finishing setup
 Status: approved
@@ -569,7 +575,7 @@ Then it reports `installed` failing with `/splice-init` as the fix, and `gh-auth
 
 ### INSTALL-DOCTOR-3: version-pin
 
-WHEN doctor runs, doctor SHALL fail `version-pin` when the configuration lacks a release `spliceVersion` or a 40-hex `spliceCommit`, or this checkout's SPLICE differs from the pin on the default branch.
+WHEN doctor runs, doctor SHALL fail `version-pin` when this checkout's SPLICE differs from the pin on the default branch or, in a checkout keeping that pin, when the configuration lacks a release `spliceVersion` or a 40-hex `spliceCommit`.
 
 #### Scenario: checkout behind the default branch
 
@@ -585,7 +591,7 @@ Then `version-pin` fails, naming `splice.py upgrade 2.3.0` as the fix.
 
 ### INSTALL-DOCTOR-4: workflow-calls
 
-WHEN doctor runs, doctor SHALL fail `workflow-calls` when any call of SPLICE's reusable workflows names a repository or a tag instead of the installed `./.github/workflows/splice-<name>.yml`, or no workflow calls them.
+WHEN doctor runs in a checkout keeping the default branch's pin, doctor SHALL fail `workflow-calls` when any call of SPLICE's reusable workflows names a repository or a tag instead of the installed `./.github/workflows/splice-<name>.yml`, or no workflow calls them.
 
 #### Scenario: one remote call
 
@@ -696,6 +702,22 @@ WHEN doctor runs in a checkout keeping the default branch's pin, doctor SHALL fa
 Given a SPLICE skill with a line added by hand,
 When doctor runs,
 Then `splice-files` fails, naming that file as differing and `splice.py upgrade <pin> --apply` as the fix that restores it.
+
+### INSTALL-DOCTOR-20: upgrade-release
+
+WHEN doctor runs in a checkout whose pin differs from the default branch's, doctor SHALL decide its SPLICE-owned files, pin and workflow calls in one `upgrade-release` check with the target release's own checks, as fetched and verified by the upgrade Lead's `lead proof` or `lead queue`, failing it with `lead proof` as the fix when that release has not been verified yet, and without fetching anything.
+
+#### Scenario: a release that changes a doctor check
+
+Given an upgrade worktree from a default branch pinning 2.2.0, whose doctor has a check 2.3.0 replaces, after its Lead's `lead proof` verified 2.3.0,
+When doctor runs there,
+Then `upgrade-release` reports 2.3.0's own checks passing, 2.2.0's replaced check is not run, and only `version-pin` fails until the upgrade merges.
+
+#### Scenario: before the upgrade's proof
+
+Given an upgrade worktree after `splice.py upgrade 2.3.0 --apply` and before any `lead proof`,
+When doctor runs there,
+Then `upgrade-release` fails, naming `lead proof`, and doctor reaches nothing outside the repository.
 
 ### INSTALL-DOCTOR-13: Seeded pieces
 
@@ -1095,6 +1117,28 @@ Given an upgrade worktree that also edits a SPLICE skill by hand,
 When its Lead runs `lead proof`,
 Then it is refused, naming that skill as differing from the release, and nothing can be queued or merged.
 
+### INSTALL-UPGRADE-13: An upgrade is judged by its own release
+
+WHILE a change moving the pin is not merged, the system SHALL decide whether its SPLICE-owned files, pin and workflow calls are correct only with the target release's own checks, fetched by the upgrade Lead's `lead proof` and `lead queue` at the release's tag and verified against its commit, never with the rules built into the running release or the copy the change installs.
+
+#### Scenario: a release that owns a new path
+
+Given a repository pinning 2.2.0, which owns no `.github/workflows/splice-*.yml`, and an upgrade to 2.3.0, which installs them,
+When its Lead runs `lead proof`,
+Then 2.3.0's own checks judge those files and the upgrade is proven, without 2.2.0's owned paths refusing it.
+
+#### Scenario: a release that changes the pin format
+
+Given a repository pinning 2.2.0, whose own checks accept only `<major>.<minor>.<patch>`, and an upgrade to a release pinned as `2.3.0-preview.1`,
+When its Lead runs its lifecycle commands, `lead proof` included,
+Then none of them refuses on the pin's form, and that release's own checks decide whether the pin is correct.
+
+#### Scenario: the change edits the check it would be judged by
+
+Given an upgrade worktree to 2.3.0 whose installed SPLICE code was then edited so its check of SPLICE's files always passes,
+When its Lead runs `lead proof`,
+Then 2.3.0 as fetched and verified runs the check, and the upgrade is refused, naming the edited file.
+
 ### INSTALL-UPGRADE-12: Only the verified upgrade merges
 
 WHEN the queue's merge checks see a change moving the pin, the system SHALL merge only the exact head its Lead's proof verified, fetching nothing.
@@ -1104,6 +1148,12 @@ WHEN the queue's merge checks see a change moving the pin, the system SHALL merg
 Given an upgrade pull request whose head gained a commit editing a SPLICE skill after its Lead's proof,
 When the queue's merge checks run,
 Then it is refused as not covered by proof, and nothing merges.
+
+#### Scenario: a proven upgrade to a release that owns a new path
+
+Given a repository pinning 2.2.0 and an upgrade to 2.3.0, which installs `.github/workflows/splice-*.yml` that 2.2.0 does not own, whose proof covers its head,
+When the queue's merge checks run,
+Then 2.2.0's rules about its own files do not refuse it, and it merges once its other checks pass.
 
 ## Lane naming upgrades
 Status: implemented
