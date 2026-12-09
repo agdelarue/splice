@@ -481,7 +481,7 @@ def test_forms_are_only_for_small_multiple_choice_decisions_outside_contract_rev
     )
 
 
-@pytest.mark.spec("ASSIST-CONTRACT-6")
+@pytest.mark.spec("ASSIST-CONTRACT-6", "CONTRACT-CHANGE-5")
 def test_delivery_contract_guidance_keeps_status_change_in_scope_without_wording_changes() -> None:
     guidance = (
         "When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered "
