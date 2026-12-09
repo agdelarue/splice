@@ -216,6 +216,15 @@ normal queue. Re-runs change nothing already migrated. After closure every reade
 record lane names, with no aliases
 ([Installation and doctor](product-specs/factory/installation.md#lane-naming-upgrades)).
 
+**Trying a preview release.** Each commit a full run validates on SPLICE's default branch is tagged as a preview
+release, `v<version>-preview.<n>`, which the human may later promote into release `v<version>`. To try a preview's
+exact code before it is promoted, ask: *"Upgrade SPLICE to v2.3.0-preview.2."* It is the same upgrade contract and
+the same steps: the Lead runs `splice.py upgrade 2.3.0-preview.2`, which verifies the tag's commit and that it
+declares 2.3.0, and the pin reads `spliceVersion` `2.3.0-preview.2` with that commit. When that preview is promoted,
+the upgrade to `2.3.0` moves only `spliceVersion`: the commit and every SPLICE file stay the ones you tried. Only
+releases and preview releases install, never a branch, a commit or another tag
+([Installation and doctor](product-specs/factory/installation.md#upgrading-to-a-preview-release)).
+
 Rolling back is another upgrade contract, to the earlier release. Minor and patch releases keep records, statuses and
 reusable workflow inputs compatible, with any required file renames previewed and applied by upgrade; a major release reads the open contracts'
 records or lists those to re-approve, and its migrations come through `upgrade` in the same pull request

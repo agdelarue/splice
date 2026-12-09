@@ -461,3 +461,23 @@ The system SHALL instruct the Factory Assistant, once a merged SPLICE upgrade ch
 Given a merged upgrade whose contract form adds a section,
 When the Assistant next handles open contracts,
 Then the instructions tell it to amend each open contract into the new form with its usual approval.
+
+### ASSIST-UPGRADE-3: Upgrade to a preview release on request
+
+The system SHALL instruct the Factory Assistant, when the human asks to upgrade SPLICE to a preview release `v<version>-preview.<n>`, to file the same whole-release upgrade contract from its fixed template naming that preview release, dispatched like any SPLICE upgrade.
+
+#### Scenario: trying a preview release
+
+Given a repository pinning SPLICE 2.2.0 and a preview release `v2.3.0-preview.2`,
+When the human asks the Assistant to upgrade SPLICE to `v2.3.0-preview.2`,
+Then the instructions tell it to file the `splice-upgrade` contract whose Lead runs `splice.py upgrade 2.3.0-preview.2 --apply`, and dispatch it only after the human's go and while nothing else is in progress.
+
+### ASSIST-UPGRADE-4: Nothing else is installed
+
+The system SHALL instruct the Factory Assistant, when the human asks to install SPLICE from anything other than a release or a preview release, such as a branch, a commit or another tag, to say that only releases and preview releases can be installed and file no upgrade contract for it.
+
+#### Scenario: following SPLICE's main branch
+
+Given a repository with SPLICE installed,
+When the human asks the Assistant to upgrade SPLICE to the latest commit of SPLICE's default branch,
+Then the instructions tell it to say that only releases and preview releases can be installed, and it files no upgrade contract for that commit.
