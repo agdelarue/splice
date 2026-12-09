@@ -171,35 +171,36 @@ The new-release `close` makes no file change. It leaves earlier keys ignored for
 ordinary cleanup contract to remove through its own proven PR in the normal queue. No reader uses those earlier
 keys as aliases, either before or after that cleanup.
 
-## Existing record key adoption
-Status: implemented
+## Existing SPLICE record keys
+Status: approved
 
 The defaults of `delivery.statusPrefix` and `issueBindingKey` apply when loading omitted configuration values;
-they are not evidence of the keys an existing process uses.
+they are not evidence of the keys a repository's own SPLICE history uses. Inference preserves that SPLICE history,
+not another process's boards or records, and performs no lane or record migration.
 
-### CONFIG-ADOPT-1: Infer from existing process records
+### CONFIG-ADOPT-1: Infer from existing SPLICE records
 
-WHEN setup adopts an existing process, it SHALL infer candidate values for `delivery.statusPrefix` from commit status contexts on recent pull requests and for `issueBindingKey` from branch-binding Git configuration keys.
+WHEN setup inspects a repository's own SPLICE history, it SHALL infer candidate values for `delivery.statusPrefix` from commit status contexts on recent SPLICE pull requests and for `issueBindingKey` from SPLICE branch-binding Git configuration keys.
 
 #### Scenario: nondefault keys observed
 
-Given recent PRs with `acme/delivery/queue`, `acme/delivery/slot` and `acme/delivery/premerge` contexts and branch bindings `branch.agents/work.acme-issue = 7`,
-When setup inspects the existing process,
+Given recent SPLICE PRs with `acme/delivery/queue`, `acme/delivery/slot` and `acme/delivery/premerge` contexts and SPLICE branch bindings `branch.agents/work.acme-issue = 7`,
+When setup inspects the repository's own SPLICE history,
 Then its proposed keys are `delivery.statusPrefix = acme/delivery` and `issueBindingKey = acme-issue`.
 
 ### CONFIG-ADOPT-2: Ask when inference is unresolved
 
-IF the observed records do not determine an unambiguous value for either record key, THEN setup SHALL ask the human for each unresolved value before writing it.
+IF the repository's own observed SPLICE records do not determine an unambiguous value for either record key, THEN setup SHALL ask the human for each unresolved value before writing it.
 
 #### Scenario: competing status prefixes
 
-Given recent PRs whose delivery contexts use different prefixes and one unambiguous branch-binding key,
+Given recent SPLICE PRs whose delivery contexts use different prefixes and one unambiguous SPLICE branch-binding key,
 When setup previews the configuration,
 Then it asks which status prefix to retain and presents the inferred branch-binding key rather than silently selecting a prefix.
 
 #### Scenario: no observable branch bindings
 
-Given recent PRs with one delivery status prefix but no branch-binding Git configuration keys,
+Given recent SPLICE PRs with one delivery status prefix but no branch-binding Git configuration keys,
 When setup prepares the configuration,
 Then it asks for `issueBindingKey` rather than silently taking `splice-issue`.
 
@@ -209,7 +210,7 @@ WHEN the human approves applying setup's resolved record keys, setup SHALL write
 
 #### Scenario: approved existing keys
 
-Given approval of `acme/delivery` and `acme-issue` as the existing process's keys,
+Given approval of `acme/delivery` and `acme-issue` as the repository's existing SPLICE keys,
 When setup applies,
 Then `.splice/config.json` explicitly contains both values, preserving the identity of existing status contexts and branch bindings.
 
