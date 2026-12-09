@@ -933,13 +933,7 @@ def test_project_creates_usage_fields_with_apply_with_or_without_profiles(
     monkeypatch.setattr(github_setup, "gh", lambda *args, **_kw: {"node_id": "R_1"})
     monkeypatch.setattr(github_setup, "graphql", graphql)
     monkeypatch.setattr(github_setup, "has_status_board", lambda *_args: True)
-    from delivery import lane_migration
-
-    monkeypatch.setattr(lane_migration, "project_cards", lambda *_args: [])
-    monkeypatch.setattr(lane_migration, "repository_records", lambda *_args: [])
-    project = graphql("query")["user"]["projectV2"]
-    confirmation = lane_migration.preview(project, "octo/app", {}, {})["confirmation"]
-    assert github_setup.project(target, apply=apply, number=None, title="t", confirmation=confirmation) == 0
+    assert github_setup.project(target, apply=apply, number=None, title="t") == 0
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     planned = {line["field"]: line["action"] for line in lines if "field" in line}
     assert planned["Model"] == "unchanged" and len(planned) == len(github_setup.PROFILE_FIELDS)

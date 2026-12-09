@@ -115,20 +115,16 @@ def github_steps(
     apply: bool,
     project_number: int | None,
     configuration: dict[str, object] | None = None,
-    lane_map: Path | None = None,
-    confirmation: str | None = None,
 ) -> int:
     """The release's own GitHub setup steps the factory needs before any issue can be read: the agent labels and the
-    delivery Project, created or adopted and recorded in .splice/config.json (previews unless `apply`)."""
+    delivery Project, newly created or reused unchanged for a numbered reinstall (previews unless `apply`)."""
     environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     steps = [
-        ["labels"],
         [
             "project",
             *(["--number", str(project_number)] if project_number else []),
-            *(["--lane-map", str(lane_map.resolve())] if lane_map else []),
-            *(["--confirm", confirmation] if confirmation else []),
         ],
+        ["labels"],
     ]
     for step in steps:
         command = [sys.executable, str(entry), "github-setup", *step, "--target", str(root)]
@@ -157,11 +153,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--test-command")
     parser.add_argument("--execution-profiles")
     parser.add_argument("--default-branch", help="The repository's default branch (default: read from origin)")
-    parser.add_argument("--project-number", type=int, help="Adopt this existing GitHub Project as the delivery Project")
     parser.add_argument(
-        "--lane-map", type=Path, help="JSON file of source lane to current lane targets, walked through with the human"
+        "--project-number",
+        type=int,
+        help="Reinstall onto an unchanged Project with SPLICE's six lanes and required fields",
     )
-    parser.add_argument("--confirm", help="Exact adoption preview digest, only after the human's go")
     parser.add_argument("--status-prefix", help="Approved delivery.statusPrefix")
     parser.add_argument("--issue-binding-key", help="Approved branch-binding Git configuration key")
     args = parser.parse_args(argv)
@@ -195,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
         if pr:
             if run("git", "-C", str(root), "status", "--porcelain"):
                 raise InitError("the checkout has uncommitted changes: commit or stash them, then rerun")
-            run("git", "-C", str(root), "switch", "-c", SETUP_BRANCH)
+        branched = False
         scratch = Path(tempfile.mkdtemp(prefix=f"splice-{version}-"))
         result = subprocess.CompletedProcess([], 1)
         try:
@@ -220,6 +216,37 @@ def main(argv: list[str] | None = None) -> int:
                 if value is not None:
                     command += [option, value]
             environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+            if pr and args.project_number is not None:
+                preview = subprocess.run(
+                    [arg for arg in command if arg != "--apply"],
+                    env=environment,
+                    timeout=600,
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                if preview.returncode:
+                    print(preview.stdout, end="")
+                    print(preview.stderr, end="", file=sys.stderr)
+                    return preview.returncode
+                configuration = next(
+                    (
+                        json.loads(line)["configuration"]
+                        for line in preview.stdout.splitlines()
+                        if "configuration" in json.loads(line)
+                    ),
+                    None,
+                )
+                if configuration is None:
+                    raise InitError("the fetched release supplied no proposed installation configuration")
+                code = github_steps(
+                    clone / ENTRY, root, apply=False, project_number=args.project_number, configuration=configuration
+                )
+                if code:
+                    return code
+            if pr:
+                run("git", "-C", str(root), "switch", "-c", SETUP_BRANCH)
+                branched = True
             result = subprocess.run(command, env=environment, timeout=600, check=False, capture_output=True, text=True)
             print(result.stdout, end="")
             if result.stderr:
@@ -235,13 +262,11 @@ def main(argv: list[str] | None = None) -> int:
                     apply=args.apply,
                     project_number=args.project_number,
                     configuration=configuration,
-                    lane_map=args.lane_map,
-                    confirmation=args.confirm,
                 )
                 result = subprocess.CompletedProcess(command, code)
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
-            if pr and result.returncode:
+            if branched and result.returncode:
                 restore(root, original)
         if result.returncode or not pr:
             return result.returncode

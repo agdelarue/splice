@@ -130,21 +130,21 @@ class Board:
         monkeypatch.setattr(github_setup, "gh", self.gh)
         monkeypatch.setattr(github_setup, "graphql", self.graphql)
 
-    def plan(self, mapping: dict[str, str | None]) -> dict[str, Any]:
-        return migration.preview(self.project, "octo/app", {}, mapping)
+    def plan(self) -> dict[str, Any]:
+        return migration.preview(self.project, "octo/app", {})
 
 
-@pytest.mark.spec("REC-MIGRATE-1", "REC-MIGRATE-2", "REC-MIGRATE-4", "CLI-ADOPT-5", "INSTALL-MAP-6")
+@pytest.mark.spec("REC-MIGRATE-1", "REC-MIGRATE-2", "REC-MIGRATE-4")
 def test_record_migration_replaces_only_schema_lane_value_spans() -> None:
     body = record("Ready", "Completed")
     # Nested quoted content is not a schema-defined lane field and must survive unchanged.
     body = body.replace('"reason":', '"payload": {"from": "Running", "Ready": "Completed"},\n  "reason":')
     expected = body.replace('"from": "Ready"', '"from": "Approved"').replace('"to": "Completed"', '"to": "Done"')
-    updated, sources = migration.record_edit(body, migration.UPGRADE_LANES)
+    updated, sources = migration.record_edit(body)
     assert updated == expected and sources == {"Ready", "Completed"}
-    assert migration.record_edit(updated, migration.UPGRADE_LANES) == (expected, set())
+    assert migration.record_edit(updated) == (expected, set())
     escaped = body.replace('"Ready"', '"Rea\\u0064y"', 1)
-    assert migration.record_edit(escaped, migration.UPGRADE_LANES)[0] == expected
+    assert migration.record_edit(escaped)[0] == expected
 
 
 @pytest.mark.spec(
@@ -153,111 +153,57 @@ def test_record_migration_replaces_only_schema_lane_value_spans() -> None:
     "INSTALL-LANES-4",
     "INSTALL-LANES-6",
     "REC-MIGRATE-3",
-    "CLI-ADOPT-1",
-    "INSTALL-MAP-5",
 )
 def test_upgrade_preview_then_in_place_apply_preserves_all_ids_and_closed_history(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     board = Board(list(migration.UPGRADE_LANES))
+    board.cards[1]["isArchived"] = True
     board.bind(monkeypatch)
     board.comment(record("Ready", "Running"))
     board.comment(record("Completed", "Completed", issue=2), issue=2)
     before = copy.deepcopy((board.project, board.cards, board.comments))
-    plan = board.plan(migration.UPGRADE_LANES)
+    plan = board.plan()
     assert plan["affected_comments"] == 2 and board.writes == []
-    assert plan["lanes"][0]["cards"] == 1 and board.pages == [None, "next"]
+    assert next(lane for lane in plan["lanes"] if lane["source"] == "Not ready")["cards"] == 1
+    assert board.pages == [None, "next"]
     assert sum(lane["comments"] for lane in plan["lanes"]) == 3
     assert (board.project, board.cards, board.comments) == before
     migration.confirm(plan, plan["confirmation"])
     ids = migration.apply(plan, board.project)
     assert ids == dict(zip(common.LANES, (str(index) for index in range(6)), strict=True))
     assert [card["fieldValueByName"]["optionId"] for card in board.cards] == [str(index) for index in range(6)]
+    assert board.cards[1]["isArchived"] is True
     for previous, comment in zip(before[2], board.comments, strict=True):
-        assert comment == {**previous, "body": migration.record_edit(previous["body"], migration.UPGRADE_LANES)[0]}
+        assert comment == {**previous, "body": migration.record_edit(previous["body"])[0]}
         lifecycle.parse_record(
             Comment(comment["id"], comment["html_url"], comment["body"], "octo", ""),
             comment["issue"],
             frozenset({"octo"}),
         )
     board.writes.clear()
-    repeated = board.plan(migration.UPGRADE_LANES)
+    repeated = board.plan()
     assert repeated["affected_comments"] == 0
     migration.apply(repeated, board.project)
     assert board.writes == []
 
 
-@pytest.mark.spec(
-    "INSTALL-MAP-2", "INSTALL-MAP-3", "INSTALL-MAP-4", "INSTALL-MAP-8", "CLI-ADOPT-2", "CLI-ADOPT-3", "CLI-ADOPT-6"
-)
-def test_adoption_resolves_questions_binds_go_to_exact_counts_and_moves_before_removal(
+@pytest.mark.spec("INSTALL-LANES-1")
+def test_upgrade_confirmation_is_bound_to_the_complete_current_preview(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    board = Board(["Todo", "Waiting for supplier", "Done"])
-    board.cards += [{**copy.deepcopy(board.cards[0]), "id": "extra"}]
-    board.comment(record("Todo", "Waiting for supplier"))
+    board = Board(list(migration.UPGRADE_LANES))
     board.bind(monkeypatch)
-    unresolved = board.plan({})
-    assert [(lane["target"], lane["cards"]) for lane in unresolved["lanes"]] == [(None, 2), (None, 1), ("Done", 1)]
-    with pytest.raises(github_setup.SetupError, match="unresolved"):
-        migration.confirm(unresolved, unresolved["confirmation"])
-    mapping = {"Todo": "Draft", "Waiting for supplier": "Draft", "Done": "Done"}
-    plan = board.plan(mapping)
-    assert [lane["comments"] for lane in plan["lanes"]] == [1, 1, 0]
-    assert plan["affected_comments"] == 1
-    board.cards.append({**copy.deepcopy(board.cards[1]), "id": "changed-since-go"})
-    changed = board.plan(mapping)
+    original = board.plan()
+    board.cards.append({**copy.deepcopy(board.cards[0]), "id": "extra"})
+    changed = board.plan()
     with pytest.raises(github_setup.SetupError, match="human go required"):
-        migration.confirm(changed, plan["confirmation"])
+        migration.confirm(changed, original["confirmation"])
     assert board.writes == []
     migration.confirm(changed, changed["confirmation"])
-    migration.require_idle(changed, "octo/app")
-    options = migration.apply(changed, board.project)
-    assert options["Draft"] == "0" and options["Done"] == "2"
-    assert [action for action, _ in board.writes][:3] == ["selection", "selection", "options"]
-    assert all(card["fieldValueByName"] for card in board.cards)
-    assert sum(card["fieldValueByName"]["name"] == "Draft" for card in board.cards) == 4
-    board.writes.clear()
-    again = board.plan(mapping)
-    assert again["affected_comments"] == 0
-    migration.apply(again, board.project)
-    assert board.writes == []
 
 
-@pytest.mark.spec("INSTALL-MAP-2", "INSTALL-MAP-4", "CLI-ADOPT-1", "CLI-ADOPT-3")
-def test_archived_cards_are_counted_and_moved_before_their_source_option_is_removed(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    board = Board(["Todo", "Backlog", "Done"])
-    board.cards[1]["isArchived"] = True
-    board.bind(monkeypatch)
-    plan = board.plan({"Todo": "Draft", "Backlog": "Draft", "Done": "Done"})
-    assert [lane["cards"] for lane in plan["lanes"]] == [1, 1, 1]
-    migration.require_idle(plan, "octo/app")
-    migration.apply(plan, board.project)
-    assert board.cards[1]["fieldValueByName"]["name"] == "Draft"
-    assert board.cards[1]["isArchived"] is True
-    assert board.writes[0] == ("selection", "C1")
-
-
-@pytest.mark.spec("INSTALL-MAP-2", "INSTALL-MAP-8", "CLI-ADOPT-6")
-def test_current_lane_names_keep_their_meanings_instead_of_becoming_reapplied_source_aliases(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    board = Board(["Todo", "Draft"])
-    board.bind(monkeypatch)
-    with pytest.raises(github_setup.SetupError, match="current lane Draft maps to itself"):
-        board.plan({"Todo": "Draft", "Draft": "Approved"})
-    assert board.writes == []
-    mapping = {"Todo": "Draft", "Draft": "Draft"}
-    plan = board.plan(mapping)
-    migration.apply(plan, board.project)
-    board.writes.clear()
-    migration.apply(board.plan(mapping), board.project)
-    assert board.writes == []
-
-
-@pytest.mark.spec("INSTALL-LANES-2", "INSTALL-MAP-7", "CLI-ADOPT-4")
+@pytest.mark.spec("INSTALL-LANES-2")
 @pytest.mark.parametrize(
     "lane,reserved", [("Working", False), ("Input needed", False), ("Merging", False), ("Approved", True)]
 )
@@ -291,7 +237,7 @@ def test_migration_refuses_all_other_activity_and_only_upgrade_exempts_itself(
                 [[{"number": 10}]] if args[1].endswith("/issues?state=all&per_page=100") else original(*args, **kwargs)
             ),
         )
-    plan = board.plan({})
+    plan = board.plan()
     with pytest.raises(github_setup.SetupError, match="upgrade-not-idle: active issues #10"):
         migration.require_idle(plan, "octo/app")
     assert board.writes == []
@@ -322,7 +268,7 @@ def test_additive_upgrade_keys_keep_old_engine_ids_without_touching_unrelated_co
     }
 
 
-@pytest.mark.spec("CONFIG-DELIVERY-4", "REC-FORMAT-8", "INSTALL-MAP-9", "LIFE-LANE-4")
+@pytest.mark.spec("CONFIG-DELIVERY-4", "REC-FORMAT-8", "LIFE-LANE-4")
 def test_readers_reject_old_names_even_when_leftover_configuration_ids_match() -> None:
     config = copy.deepcopy(common.DEFAULTS)
     config["project"] = {
@@ -347,7 +293,7 @@ def test_readers_reject_old_names_even_when_leftover_configuration_ids_match() -
         _lane(node, "F", {"Working": "2"})
 
 
-@pytest.mark.spec("INSTALL-DOCTOR-14", "INSTALL-LANES-8", "INSTALL-MAP-1")
+@pytest.mark.spec("INSTALL-DOCTOR-14", "INSTALL-LANES-8")
 def test_doctor_names_differing_options_and_ignored_keys_without_migrating(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

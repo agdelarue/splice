@@ -130,18 +130,16 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--appl
 - `labels`: compares actual colors and descriptions, reports unchanged metadata, and creates or updates
   `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `ci-full-failure`,
   `ci-runner-failure`, `dependencies`, `security`, `learnings-digest`, `learnings-collected` and `splice-upgrade`.
-- `project` (required: the lifecycle reads and writes its Status lanes): reuses the Project recorded in
-  `config.json`, uses `--number`, proposes the sole linked Project when neither is selected, or creates one
-  (`--new` forces a new one); it identifies the proposal by name, number and URL, is linked to the repository, sets
-  its Status options to `Draft | Approved | Working | Input needed | Merging | Done`, and records IDs in
-  `config.json`. For an existing Project, the preview shows each source lane, its card count, proposed target or
-  unresolved question, affected record-comment counts and the distinct comment total. Walk the human through
-  every lane, recording their resolved choices in a JSON mapping file passed with `--lane-map FILE`. Re-preview
-  that complete mapping and obtain their go before `--apply --confirm <preview digest>`. A changed mapping or
-  affected set needs a fresh go. No issue may be reserved, Working, Input needed or Merging during adoption.
-  The shared migration preserves card selections, moves merged cards before removing source options, and edits
-  only schema-defined record lane values in the existing comments; no aliases or replacement comments.
-  It also creates the missing usage fields `Tier` (single select of the configured tiers, else `routine`,
+- `project` (required: the lifecycle reads and writes its Status lanes): maintains the SPLICE Project recorded in
+  `config.json`, or proposes a new SPLICE Project regardless of linked Projects (`--new` forces a new one).
+  New Projects are linked to the repository and have exactly
+  `Draft | Approved | Working | Input needed | Merging | Done`; their IDs are recorded in `config.json`.
+  `--number N` without that recorded SPLICE Project is for reinstall only: it accepts exactly those lanes and the
+  required fields, records their existing IDs and changes no Project field, view, card or delivery-record comment.
+  An incompatible numbered Project is refused; omit the number to create a new SPLICE Project. No earlier boards
+  or records are converted. SPLICE's own earlier lane names are handled only by the explicit lane naming upgrade.
+  For a new Project or maintenance of the configured SPLICE Project, it creates the missing usage fields
+  `Tier` (single select of the configured tiers, else `routine`,
   `standard` and `critical`), `Model` (text), `Budget`, `AI credits used`, `Agent-min`, `Elapsed min`
   (number) and `Resource coverage` (single select); an existing field of another type or lacking options is only
   reported. It also previews a missing `Board` view with Status columns and creates it only with approved

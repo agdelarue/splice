@@ -506,7 +506,8 @@ def project_status(config: dict[str, Any]) -> tuple[bool, str]:
             return (
                 False,
                 f"{identity}: differing Status options {names}; expected {wanted}; "
-                "preview github-setup project for adoption or the explicit upgrade migration",
+                "use the explicit upgrade migration for earlier SPLICE lanes; "
+                "use github-setup project --new without a number to create a new SPLICE Project",
             )
         leftovers = [name for name in configured if name not in wanted]
         leftover_note = (
@@ -530,8 +531,6 @@ def project(
     title: str,
     new: bool = False,
     config: dict[str, Any] | None = None,
-    lane_map: dict[str, str | None] | None = None,
-    confirmation: str | None = None,
 ) -> int:
     repo = repo_of(target)
     login = repo.split("/", 1)[0]
@@ -540,6 +539,12 @@ def project(
     created = False
     settings = load_config(target) if config is None else config
     recorded = settings.get("project")
+    maintaining = (
+        not new
+        and isinstance(recorded, dict)
+        and bool(recorded.get("number"))
+        and (number is None or number == int(recorded["number"]))
+    )
     wanted_fields = profile_fields(settings)
     if number is None and isinstance(recorded, dict) and recorded.get("number"):
         if new:
@@ -547,18 +552,6 @@ def project(
         else:
             number = int(recorded["number"])
             login = recorded.get("owner") or login
-            owner = graphql(OWNER, login=login)["repositoryOwner"]
-    if number is None and not new:
-        owner_name, repo_name = repo.split("/", 1)
-        linked = graphql(
-            """query($owner:String!,$name:String!){repository(owner:$owner,name:$name){
-            projectsV2(first:2){nodes{number owner{... on User{login} ... on Organization{login}}}}}}""",
-            owner=owner_name,
-            name=repo_name,
-        )["repository"]["projectsV2"]["nodes"]
-        if len(linked) == 1:
-            number = linked[0]["number"]
-            login = linked[0]["owner"]["login"]
             owner = graphql(OWNER, login=login)["repositoryOwner"]
     if number is None:
         if not apply:
@@ -582,10 +575,21 @@ def project(
         created = True
     current = _project(login, owner["__typename"], number)
     field = current.get("field")
-    if not field:
-        raise SetupError("The Project has no single-select Status field")
-    names = [option["name"] for option in field["options"]]
+    names = [option["name"] for option in (field or {}).get("options", [])]
     wanted = [lane for lane, _, _ in LANES]
+    reinstall = not created and not maintaining
+    if reinstall:
+        field_plan = plan_fields(wanted_fields, existing_fields(current))
+        if not field or names != wanted or any(item["action"] != "unchanged" for item in field_plan):
+            raise SetupError(
+                "The numbered Project must already have exactly SPLICE's six lanes and required fields; "
+                "omit the Project number to create a new SPLICE Project"
+            )
+    elif not field or (not created and names != wanted):
+        raise SetupError(
+            "The configured Project must have exactly SPLICE's six Status lanes; "
+            "use the explicit upgrade migration for earlier SPLICE lanes"
+        )
     if created:
         if names != wanted:
             graphql(
@@ -595,16 +599,6 @@ def project(
                 field=field["id"],
                 options=[{"name": lane, "color": color, "description": text} for lane, color, text in LANES],
             )
-            current = _project(login, owner["__typename"], number)
-    else:
-        from delivery import lane_migration
-
-        plan = lane_migration.preview(current, repo, settings, lane_map or {})
-        print(json.dumps({"laneAdoption": lane_migration.public_preview(plan), "applied": False}))
-        if apply:
-            lane_migration.confirm(plan, confirmation)
-            lane_migration.require_idle(plan, repo)
-            lane_migration.apply(plan, current)
             current = _project(login, owner["__typename"], number)
     print(
         json.dumps(
@@ -618,7 +612,11 @@ def project(
         )
     )
     current_fields = existing_fields(current)
-    usage_fields = [migrate_tier_field(current["id"], usage_field, apply=apply) for usage_field in current_fields]
+    usage_fields = (
+        current_fields
+        if reinstall
+        else [migrate_tier_field(current["id"], usage_field, apply=apply) for usage_field in current_fields]
+    )
     migrated_fields = {
         before["name"] for before, after in zip(current_fields, usage_fields, strict=True) if before != after
     }
@@ -632,9 +630,10 @@ def project(
             json.dumps({"statusOptions": wanted, "action": "set" if names != wanted else "unchanged", "applied": False})
         )
         ensure_fields(current["id"], field_plan, apply=False)
-        ensure_board(current, login, owner["__typename"], apply=False)
+        if not reinstall:
+            ensure_board(current, login, owner["__typename"], apply=False)
         return 0
-    if not created:
+    if maintaining:
         graphql(
             """mutation($project:ID!,$repo:ID!){linkProjectV2ToRepository(input:{projectId:$project,repositoryId:$repo})
             {repository{id}}}""",
@@ -655,7 +654,8 @@ def project(
     (target / CONFIG).write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"config": str(CONFIG), "action": "project recorded", "applied": True}))
     ensure_fields(current["id"], field_plan, apply=True)
-    ensure_board(current, login, owner["__typename"], apply=True)
+    if not reinstall:
+        ensure_board(current, login, owner["__typename"], apply=True)
     return 0
 
 
@@ -873,16 +873,8 @@ def main(argv: list[str] | None = None) -> int:
         if name in {"labels", "project"}:
             command.add_argument("--proposed-config", help="Installation configuration JSON, for previews only")
         if name == "project":
-            command.add_argument("--number", type=int, help="Use this existing Project instead of creating one")
+            command.add_argument("--number", type=int, help="Reinstall onto an unchanged SPLICE-shaped Project")
             command.add_argument("--title", default="SPLICE")
-            command.add_argument(
-                "--lane-map",
-                type=Path,
-                help="JSON file mapping source Status lanes to current lanes; walk through the preview with the human",
-            )
-            command.add_argument(
-                "--confirm", help="Exact preview digest, only after the human's go for all card and record changes"
-            )
             command.add_argument("--new", action="store_true", help="Create a new Project even if one is recorded")
     args = parser.parse_args(argv)
     try:
@@ -907,8 +899,6 @@ def main(argv: list[str] | None = None) -> int:
                 title=args.title,
                 new=args.new,
                 config=config,
-                lane_map=read_lane_map(args.lane_map),
-                confirmation=args.confirm,
             )
         if args.command == "alerts":
             return alerts(target, apply=args.apply)
@@ -916,15 +906,3 @@ def main(argv: list[str] | None = None) -> int:
     except (SetupError, splice_common.BlockedError, OSError, ValueError, KeyError) as error:
         print(json.dumps({"error": str(error)}))
         return 2
-
-
-def read_lane_map(path: Path | None) -> dict[str, str | None] | None:
-    if path is None:
-        return None
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or any(
-        not isinstance(source, str) or not source or target is not None and not isinstance(target, str)
-        for source, target in data.items()
-    ):
-        raise SetupError("--lane-map must be a JSON object of source names to target names or null")
-    return data

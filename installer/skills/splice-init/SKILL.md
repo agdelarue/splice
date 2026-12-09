@@ -18,20 +18,18 @@ python3 <skill>/scripts/splice_init.py [--version X.Y.Z]
 1. If it prints `"installed": true`, SPLICE is already installed: tell the human to use the SPLICE Factory Assistant
    agent (upgrades and every other change are contracts it files), and stop.
 2. Otherwise it previews, as JSON lines, what the release (the latest unless the human named a version) would write,
-   and the two GitHub steps every issue read needs: the agent labels and the delivery Project (a new one, or the
-   existing Project `--project-number N` names). Without a choice, the sole linked Project is proposed by name,
-   number and URL. A missing Board with Status columns is part of that preview. The release infers existing
+   and the two GitHub steps every issue read needs: the agent labels and the delivery Project (a new SPLICE Project,
+   regardless of existing linked Projects). A new Board with Status columns is part of that preview. `--project-number N` is
+   only for reinstalling onto an already SPLICE-shaped Project: exactly the six delivery lanes and required fields.
+   That Project is reused unchanged, including its views; any other shape is refused with guidance to omit the
+   number and create a new SPLICE Project. Existing boards, cards and delivery-record comments are never converted.
+   The release infers the repository's own SPLICE history's existing
    `delivery.statusPrefix` from recent PR commit statuses and `issueBindingKey` from Git branch bindings.
    Show the proposed keys and any unresolved-key questions to the human; ask for unresolved values and pass
    `--status-prefix VALUE` and `--issue-binding-key VALUE`. Defaults are possible human choices, not observations.
    Rerun the preview with those choices, then show the human the files, keys and GitHub changes and ask for approval.
-   The selected Project's lane preview shows every source lane, card count, target or unresolved question, and
-   affected historical record-comment counts. Walk through each lane with the human; never guess unresolved
-   targets. Write the resolved mapping as JSON and re-preview with `--lane-map FILE`. Obtain the human's go for
-   the complete preview, then retain that file and pass `--confirm <preview digest>` on apply. Changed cards,
-   comments or targets require a new preview and go. Adoption preserves the board, every card's mapped status
-   and comment identities and unrelated bytes; it refuses while any issue is reserved or active.
-3. On approval, rerun with `--apply` (and the same options): it creates or adopts the labels and the Project,
+3. On approval, rerun with `--apply` (and the same options): it sets up the labels and the new Project
+   (or records the unchanged numbered reinstall Project),
    records the Project in `.splice/config.json`, writes the files on the branch `splice/setup` and opens the setup
    PR. Give the human the PR link. It merges through the repository's existing checks and review. If a step fails,
    nothing is written and the checkout returns to its branch.

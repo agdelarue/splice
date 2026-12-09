@@ -37,8 +37,6 @@ def installer(steps: list[tuple[bool, int | None]] | None = None) -> ModuleType:
         apply: bool,
         project_number: int | None,
         configuration: dict[str, object] | None = None,
-        lane_map: Path | None = None,
-        confirmation: str | None = None,
     ) -> int:
         (steps if steps is not None else []).append((apply, project_number))
         if apply:
@@ -76,8 +74,13 @@ def test_init_previews_the_latest_releases_install_writing_nothing(
 
 
 @pytest.mark.spec("INSTALL-INIT-2")
+@pytest.mark.parametrize("project_number", [None, 4])
 def test_init_writes_only_splice_and_its_pin_on_the_setup_branch_and_opens_the_setup_pr(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    project_number: int | None,
 ) -> None:
     source, sha = release_source(tmp_path)
     monkeypatch.setenv(release.SOURCE, str(source))
@@ -93,10 +96,20 @@ def test_init_writes_only_splice_and_its_pin_on_the_setup_branch_and_opens_the_s
 
     monkeypatch.setattr(module, "run", run)
     assert (
-        module.main(["--target", str(repo), "--version", VERSION, "--apply", "--project-number", "4", *RECORD_KEYS])
+        module.main(
+            [
+                "--target",
+                str(repo),
+                "--version",
+                VERSION,
+                "--apply",
+                *(["--project-number", str(project_number)] if project_number is not None else []),
+                *RECORD_KEYS,
+            ]
+        )
         == 0
     )
-    assert steps == [(True, 4)]
+    assert steps == ([(False, 4), (True, 4)] if project_number is not None else [(True, None)])
     assert json.loads(capfd.readouterr().out.splitlines()[-1]) == {
         "pr": "https://github.com/octo/app/pull/1",
         "spliceVersion": VERSION,
@@ -113,6 +126,32 @@ def test_init_writes_only_splice_and_its_pin_on_the_setup_branch_and_opens_the_s
     )
     (create,) = opened
     assert create[:3] == ("gh", "pr", "create") and f"Install SPLICE {VERSION}" in create
+
+
+@pytest.mark.spec("INSTALL-PROJECT-3", "CLI-SETUP-7")
+def test_init_refuses_an_invalid_numbered_project_before_files_branch_labels_or_push(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    source, _sha = release_source(tmp_path)
+    monkeypatch.setenv(release.SOURCE, str(source))
+    module = installer()
+    checked = []
+
+    def refuse_project(_entry: Path, root: Path, **options: Any) -> int:
+        assert not options["apply"] and options["project_number"] == 4
+        assert options["configuration"]["schemaVersion"] == 1
+        assert not (root / ".splice").exists()
+        assert run_git(root, "branch", "--show-current") == "main"
+        checked.append(True)
+        print(json.dumps({"error": "omit the Project number to create a new SPLICE Project"}))
+        return 2
+
+    monkeypatch.setattr(module, "github_steps", refuse_project)
+    before = run_git(repo, "show-ref")
+    assert module.main(["--target", str(repo), "--apply", "--project-number", "4", *RECORD_KEYS]) == 2
+    assert checked == [True] and "omit the Project number" in capfd.readouterr().out
+    assert not (repo / ".splice").exists() and run_git(repo, "status", "--porcelain") == ""
+    assert run_git(repo, "show-ref") == before
 
 
 @pytest.mark.spec("INSTALL-INIT-4")

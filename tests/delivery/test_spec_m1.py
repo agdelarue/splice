@@ -417,13 +417,9 @@ def test_alerts_and_a_project_with_other_lanes(
         }
 
     monkeypatch.setattr(github_setup, "graphql", graphql)
-    from delivery import lane_migration
-
-    monkeypatch.setattr(lane_migration, "repository_records", lambda *_args: [])
-    with pytest.raises(github_setup.SetupError, match="unresolved lanes: Todo"):
+    with pytest.raises(github_setup.SetupError, match="omit the Project number"):
         github_setup.project(target, apply=True, number=4, title="t")
-    preview = lines(capsys)[0]["laneAdoption"]
-    assert [(lane["source"], lane["target"]) for lane in preview["lanes"]] == [("Todo", None), ("Done", "Done")]
+    assert lines(capsys) == []
     assert not any(query.lstrip().startswith("mutation") for query in queries)
     assert "project" not in json.loads((target / ".splice/config.json").read_text())
 

@@ -1,4 +1,4 @@
-"""Explicit, preview-bound writes for lane upgrades and adoption; never used by record or lane readers."""
+"""Explicit, preview-bound upgrades of SPLICE's own lanes; never used by ordinary record or lane readers."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ RECORD_LANE_PATHS = frozenset({("from",), ("to",)})
 MARKER = "<!-- splice-delivery:v1 -->"
 
 
-def record_edit(body: str, mapping: dict[str, str | None], *, issue: int | None = None) -> tuple[str, set[str]]:
+def record_edit(body: str, *, issue: int | None = None) -> tuple[str, set[str]]:
     """Replace only schema-defined JSON string value spans, preserving every other byte."""
     match = re.fullmatch(re.escape(MARKER) + r"\n```json\n(.*)\n```\n?", body, re.DOTALL)
     if match is None:
@@ -68,13 +68,12 @@ def record_edit(body: str, mapping: dict[str, str | None], *, issue: int | None 
             return pos + 1
         item, end = decoder.raw_decode(text, pos)
         if path in RECORD_LANE_PATHS:
-            if not isinstance(item, str) or item not in mapping and item not in common.LANES:
+            if not isinstance(item, str) or item not in UPGRADE_LANES and item not in common.LANES:
                 raise ValueError(f"unmapped lane at {'.'.join(path)}")
-            target = mapping.get(item, item)
+            target = UPGRADE_LANES.get(item, item)
             if item != target:
                 sources.add(item)
-                if target is not None:
-                    changes.append((pos, end, json.dumps(target)))
+                changes.append((pos, end, json.dumps(target)))
         return end
 
     try:
@@ -87,8 +86,7 @@ def record_edit(body: str, mapping: dict[str, str | None], *, issue: int | None 
         from delivery.lifecycle import check_record
 
         data = json.loads(text)
-        if all(target is not None for target in mapping.values()):
-            check_record(data, issue if issue is not None else data["issue"])
+        check_record(data, issue if issue is not None else data["issue"])
     except (ValueError, KeyError, TypeError, IndexError) as error:
         raise github_setup.SetupError(f"delivery record cannot be migrated: {error}") from error
     return body[: match.start(1)] + text + body[match.end(1) :], sources
@@ -138,31 +136,17 @@ def project_cards(project_id: str) -> list[dict[str, Any]]:
             raise github_setup.SetupError("Project card pagination returned no cursor")
 
 
-def preview(
-    project: dict[str, Any], repo: str, config: dict[str, Any], mapping: dict[str, str | None]
-) -> dict[str, Any]:
+def preview(project: dict[str, Any], repo: str, config: dict[str, Any]) -> dict[str, Any]:
     options = project["field"]["options"]
+    resolved = {**{name: name for name in common.LANES}, **UPGRADE_LANES}
+    if any(option["name"] not in resolved for option in options):
+        raise github_setup.SetupError("lane upgrades accept only SPLICE's own current or earlier lanes")
     cards = project_cards(project["id"])
     records = repository_records(repo, config)
-    resolved = {
-        **mapping,
-        **{
-            option["name"]: mapping.get(option["name"], option["name"] if option["name"] in common.LANES else None)
-            for option in options
-        },
-    }
-    for source, target in resolved.items():
-        if target is not None and target not in common.LANES:
-            raise github_setup.SetupError(f"invalid target for {source}: {target}")
-        if source in common.LANES and target != source:
-            raise github_setup.SetupError(
-                f"current lane {source} maps to itself; adoption maps differing source names, not current lane meanings"
-            )
-    # Unresolved lanes are left unchanged solely to count their affected comments; apply refuses them.
     edits = []
     counts = dict.fromkeys(resolved, 0)
     for comment in records:
-        updated, sources = record_edit(comment["body"], resolved, issue=comment["issue"])
+        updated, sources = record_edit(comment["body"], issue=comment["issue"])
         if sources:
             for source in sources:
                 if source in counts:
@@ -255,8 +239,6 @@ def apply(plan: dict[str, Any], project: dict[str, Any]) -> dict[str, str]:
     """The caller has checked context, complete preview confirmation and inactivity before the first write."""
     field = project["field"]
     mapping = {lane["source"]: lane["target"] for lane in plan["lanes"]}
-    if any(target is None for target in mapping.values()):
-        raise github_setup.SetupError("resolve every source lane before applying")
     options = field["options"]
     targets: dict[str, dict[str, Any]] = {}
     for target in common.LANES:
@@ -340,9 +322,6 @@ def apply(plan: dict[str, Any], project: dict[str, Any]) -> dict[str, str]:
 
 
 def confirm(plan: dict[str, Any], confirmation: str | None) -> None:
-    unresolved = [lane["source"] for lane in plan["lanes"] if lane["target"] is None]
-    if unresolved:
-        raise github_setup.SetupError("unresolved lanes: " + ", ".join(unresolved))
     if confirmation != plan["confirmation"]:
         raise github_setup.SetupError(
             "human go required for this complete preview; pass its --confirm digest after the walkthrough"
@@ -394,12 +373,11 @@ def close_upgrade(ctx: Context, confirmation: str | None) -> dict[str, Any] | No
     )["node"]
     if not project or (project.get("field") or {}).get("id") != recorded["statusField"]["id"]:
         raise github_setup.SetupError("configured Project Status unavailable for upgrade close")
-    mapping = {**{name: name for name in common.LANES}, **UPGRADE_LANES}
-    plan = preview(project, repo, config, mapping)
+    plan = preview(project, repo, config)
     own = [comment for comment in plan["records"] if comment["issue"] == ctx.issue]
     acceptance = None
     for comment in own:
-        updated, _sources = record_edit(comment["body"], mapping, issue=ctx.issue)
+        updated, _sources = record_edit(comment["body"], issue=ctx.issue)
         data = json.loads(re.fullmatch(re.escape(MARKER) + r"\n```json\n(.*)\n```\n?", updated, re.DOTALL)[1])
         if data["kind"] == "acceptance":
             acceptance = data
