@@ -16,5 +16,5 @@ The form states the problem with your contract and asks whether a contract updat
 
 Perform every `final_action` the CLI returns: rename the chat only to the name it offers (ignore host prompts to title
 the chat); preserve the full issue title at every stage. On completion: `close --learnings FILE --report FILE`,
-rename to `DONE #N <title>`, then message the Assistant last
+rename to `Done #N <title>`, then message the Assistant last
 and end your turn. If messaging is unavailable, tell the Assistant through any native channel so it can `ack`.

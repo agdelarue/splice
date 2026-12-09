@@ -233,7 +233,7 @@ When the watch reports,
 Then the instructions tell the Lead to stay paused until it can run `resume` with the answer.
 
 ## At the contract's edge
-Status: approved
+Status: implemented
 
 ### LEAD-EDGE-1: Five direct-human cases
 
@@ -442,7 +442,7 @@ When it runs `queue`,
 Then the instructions forbid passing on the loosened assertion and `queue` refuses the earlier proof with `proof-stale`.
 
 ## Closure
-Status: approved
+Status: implemented
 
 ### LEAD-CLOSE-1: Close, rename, report last
 

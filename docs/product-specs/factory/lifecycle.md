@@ -178,7 +178,7 @@ When the Assistant reads status,
 Then only the unboarded contract appears in `unboarded_contracts` and no writes occur.
 
 ## Dispatch
-Status: approved
+Status: implemented
 
 ### LIFE-DISPATCH-1: Reservation with a one-time start token
 
@@ -281,7 +281,7 @@ When the upgrade's Lead runs `start`,
 Then the command refuses with `upgrade-not-idle`, naming that issue, and records nothing.
 
 ## Start
-Status: approved
+Status: implemented
 
 With execution profiles, `start` also checks the Lead's model against the contract's Tier
 ([Budget and usage](budget-and-usage.md#execution-profiles)).
@@ -380,7 +380,7 @@ When the Assistant runs `status` for the parent,
 Then `allowed_commands` includes `close-parent`.
 
 ## Proof and queue
-Status: approved
+Status: implemented
 
 ### LIFE-PROOF-1: One proof record against the criteria
 
@@ -490,7 +490,7 @@ When the Lead queues it,
 Then the command refuses with `invalid-pr` and does not stamp or enqueue the pull request.
 
 ## Pause, report and resume
-Status: approved
+Status: implemented
 
 Input needed is a rare, direct-human wait, paired with the waiting Lead chat's native input-needed badge. Agent
 clarifications remain Working; they are neither pauses nor human questions. The applicable cases and question
@@ -641,7 +641,7 @@ When the Assistant runs `shelve`,
 Then the command refuses with `queue-active`.
 
 ## Complete and close
-Status: approved
+Status: implemented
 
 ### LIFE-CLOSE-1: Decide contracts complete without a pull request
 

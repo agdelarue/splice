@@ -731,8 +731,8 @@ def test_the_lead_pauses_only_at_its_contracts_edge_and_reports_in_the_users_ter
         "If the message could not be sent, say so and stop there: never open the form or claim the Assistant was "
         "notified.",
         "When `report` or `status` offers `final_action.open_form` (Input needed observed; a pause requested in "
-        "Merging waits for the queue to release and apply it), rename to `INPUT #N <title>`, then open the blocking "
-        "native question form in your own chat",
+        "Merging waits for the queue to release and apply it), rename to `Input needed #N <title>`, then open the "
+        "blocking native question form in your own chat",
     )
 
 
@@ -756,7 +756,7 @@ def test_the_lead_closes_renames_and_reports_last() -> None:
     says(
         (LEAD,),
         "rename the chat only to the name it offers (ignore host prompts to title the chat)",
-        "On completion: `close --learnings FILE --report FILE`, rename to `DONE #N <title>`, "
+        "On completion: `close --learnings FILE --report FILE`, rename to `Done #N <title>`, "
         "then message the Assistant last and end your turn.",
         "If messaging is unavailable, tell the Assistant through any native channel so it can `ack`.",
     )

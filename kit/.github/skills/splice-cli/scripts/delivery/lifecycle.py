@@ -1380,7 +1380,7 @@ def form_action(observed: Observed) -> dict[str, Any] | None:
         return None
     intervention = pause.data["intervention"]
     return {
-        "rename_chat": f"INPUT #{observed.issue.number} {observed.issue.title}",
+        "rename_chat": f"Input needed #{observed.issue.number} {observed.issue.title}",
         "open_form": {
             "chat": intervention["lead_chat"],
             "case": intervention["case"],
@@ -1437,7 +1437,7 @@ def reporting(observed: Observed, role: str) -> dict[str, Any]:
         else:
             message = report.data["report"]
             closing["closed_action"] = {
-                "rename_chat": f"DONE #{observed.issue.number} {observed.issue.title}",
+                "rename_chat": f"Done #{observed.issue.number} {observed.issue.title}",
                 "send_message": {"session": message["assistant"], "message": message["content"]},
             }
     return {
@@ -1684,7 +1684,7 @@ def finish(ctx: Context, command: str, operation: str | None, changed: bool, **e
     derived = derive(observed, ctx.role)
     actions = reporting(observed, ctx.role)
     if ctx.role == "lead" and derived["state"] != DONE and command in ("start", "resume"):
-        actions["final_action"] = {"rename_chat": f"WORKING #{ctx.issue} {observed.issue.title}"}
+        actions["final_action"] = {"rename_chat": f"Working #{ctx.issue} {observed.issue.title}"}
     if ctx.role == "lead" and (
         command == "queue"
         and derived["state"] == MERGING
@@ -1692,7 +1692,7 @@ def finish(ctx: Context, command: str, operation: str | None, changed: bool, **e
         and observed.latest("release") is not None
         and observed.latest("release", "queue", "answer", "acknowledgement").kind == "release"
     ):
-        prefix = "MERGING" if derived["state"] == MERGING else "WORKING"
+        prefix = "Merging" if derived["state"] == MERGING else "Working"
         actions["final_action"] = {"rename_chat": f"{prefix} #{ctx.issue} {observed.issue.title}"}
     return result(
         command,
@@ -2879,7 +2879,7 @@ def report(ctx: Context, body: str, notification: str | None = None) -> dict[str
     """Record the owed pause report with its content from the file, never a message link; an identical retry is
     idempotent. A direct-human pause's report attests the notification already sent to the dispatch Assistant
     (`notification`: the sent-message reference), never a future send or form; once Input needed is observed the
-    result offers the `INPUT #<issue> <title>` rename, then the native form in the Lead's own chat."""
+    result offers the `Input needed #<issue> <title>` rename, then the native form in the Lead's own chat."""
     observed, owner, _branch = lead_observe(ctx)
     _require_lane(observed, INPUT_NEEDED, MERGING, WORKING, DONE, command="report")
     summary = body.strip()
@@ -3733,7 +3733,7 @@ def dispatch(ctx: Context, assistant: str | None = None, lead: str | None = None
         changed,
         evidence=[holder[0].url],
         token=token,
-        lead_chat_name=f"WORKING #{ctx.issue} {observed.issue.title}",
+        lead_chat_name=f"Working #{ctx.issue} {observed.issue.title}",
         **create,
     )
 
@@ -3920,7 +3920,7 @@ def status(ctx: Context) -> dict[str, Any]:
     if lead:
         latest = observed.latest("release", "queue", "answer", "acknowledgement")
         if derived["state"] == WORKING and latest is not None and latest.kind == "release":
-            guidance["final_action"] = {"rename_chat": f"WORKING #{ctx.issue} {observed.issue.title}"}
+            guidance["final_action"] = {"rename_chat": f"Working #{ctx.issue} {observed.issue.title}"}
         if observed.pr is not None:
             # Once queued, the PR's head is the remote branch named after the issue, which the local branch tracks.
             derived["facts"]["pr"]["head_ref"] = observed.pr.head_ref

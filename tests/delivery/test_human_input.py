@@ -103,7 +103,7 @@ def test_a_pause_requested_during_ci_offers_the_form_only_once_needs_input_is_ap
     status = lead.run("status")
     assert status["state"] == "Input needed" and not status["flags"]
     form = status["final_action"]
-    assert form["rename_chat"].startswith(f"INPUT #{lead.issue} ") and form["open_form"]["chat"] == lead.owner
+    assert form["rename_chat"].startswith(f"Input needed #{lead.issue} ") and form["open_form"]["chat"] == lead.owner
     assert lead.respond()["ok"]
     assert "final_action" not in lead.run("status")  # answered: no form to open again
 

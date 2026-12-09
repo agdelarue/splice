@@ -51,11 +51,11 @@ cleanup sweep keeps a completed issue's worktree until its `close` or `ack` is r
 
 | Result | `final_action` |
 |---|---|
-| `start`, `resume`; observing your own queue release to Working | `{"rename_chat": "WORKING #N <title>"}` |
-| `queue` into Merging | `{"rename_chat": "MERGING #N <title>"}` |
-| `report` of a pause, or `status`, in Input needed before the human's answer is recorded | `{"rename_chat": "INPUT #N <title>", "open_form": {chat, case, question, record}}`: rename, then open the native question form in your own chat; it is not open yet |
+| `start`, `resume`; observing your own queue release to Working | `{"rename_chat": "Working #N <title>"}` |
+| `queue` into Merging | `{"rename_chat": "Merging #N <title>"}` |
+| `report` of a pause, or `status`, in Input needed before the human's answer is recorded | `{"rename_chat": "Input needed #N <title>", "open_form": {chat, case, question, record}}`: rename, then open the native question form in your own chat; it is not open yet |
 | Done, not closed | `close`: the command, a learnings template with its `categories`, and the report shape |
-| `close` | `{"rename_chat": "DONE #N <title>"}`, then `send_message` to the Assistant, last |
+| `close` | `{"rename_chat": "Done #N <title>"}`, then `send_message` to the Assistant, last |
 | Assistant `status`/`ack` after `close` or `ack` | `{"archive_chat": "<Lead chat recorded by dispatch --lead>"}` |
 
 **Closure learnings** (`close --learnings FILE`): `{"entries": [{category, what, evidence, cost, fix, fix_owner}]}`,
@@ -247,7 +247,7 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
      link. Then record it: `report --body FILE --notification REF`, REF being the sent message's reference. If the
      message could not be sent, say so and stop there: never open the form or claim the Assistant was notified.
   3. When `report` or `status` offers `final_action.open_form` (Input needed observed; a pause requested in Merging
-     waits for the queue to release and apply it), rename to `INPUT #N <title>`, then open the blocking native
+     waits for the queue to release and apply it), rename to `Input needed #N <title>`, then open the blocking native
      question form in your own chat; its input-needed badge marks this waiting delivery.
   4. The form states the problem with your contract and asks whether a contract update, a workaround inside the
      contract or a clarification applies, offering only real options consistent with named-human sign-off and

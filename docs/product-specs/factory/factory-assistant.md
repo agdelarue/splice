@@ -264,7 +264,7 @@ When the human says go,
 Then the instructions tell it to create the Lead chat on the `critical` tier's model that dispatch printed and record its link, without setting reasoning effort.
 
 ## Supervising Leads
-Status: approved
+Status: implemented
 
 ### ASSIST-SUPERVISE-1: Missing reports are chased
 
