@@ -198,6 +198,7 @@ def test_splice_own_source_is_exempt_from_the_pin_and_no_other_checkout_is(
     from delivery import common
 
     running = common.splice_version()
+    monkeypatch.setattr(common, "SKILL_ROOT", tmp_path / "source/.github/skills/splice-cli")
     old = {"schemaVersion": 1, "spliceVersion": "0.0.1"}
     project = tmp_path / "project"
     (project / ".splice").mkdir(parents=True)

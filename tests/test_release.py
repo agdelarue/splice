@@ -115,6 +115,9 @@ def test_an_installed_factory_engine_is_not_exempt_because_its_source_kit_has_th
     assert release.dispatch("lead", ["--target", str(repo), "--issue", "9", "status"]) is not None
     monkeypatch.setattr(common, "SKILL_ROOT", repo / "kit/.github/skills/splice-cli")
     assert release.dispatch("specs", ["--target", str(repo)]) is None
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setattr(common, "SKILL_ROOT", CLI)  # canary code in a sibling SPLICE source checkout
+    common.check_pin({"spliceVersion": VERSION}, repo)
 
 
 @pytest.mark.spec("PIN-RUN-5", "INSTALL-TEAM-3")

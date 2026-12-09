@@ -209,7 +209,7 @@ def own_source(root: Path) -> bool:
     """Whether the checkout is SPLICE's own source at this running version: SPLICE checking its own changes (its
     tests, spec check and canary CI), whose kit is newer than the release its factory pins."""
     source = root / KIT / ".github/skills/splice-cli"
-    return SKILL_ROOT == source.resolve() and manifest(source).get("version") == splice_version()
+    return SKILL_ROOT.parents[2].name == KIT.name and manifest(source).get("version") == splice_version()
 
 
 def check_pin(config: dict[str, Any], root: Path | None = None) -> None:
