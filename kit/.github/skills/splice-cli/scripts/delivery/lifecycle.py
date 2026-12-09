@@ -3726,7 +3726,16 @@ def dispatch(ctx: Context, assistant: str | None = None, lead: str | None = None
             label_step(gh, issue, ctx.settings.taken_label, True),
         ]
     )
-    return finish(ctx, "dispatch", data["operation"], changed, evidence=[holder[0].url], token=token, **create)
+    return finish(
+        ctx,
+        "dispatch",
+        data["operation"],
+        changed,
+        evidence=[holder[0].url],
+        token=token,
+        lead_chat_name=f"WORKING #{ctx.issue} {observed.issue.title}",
+        **create,
+    )
 
 
 def _binder(ctx: Context, key: str) -> Callable[[], bool]:

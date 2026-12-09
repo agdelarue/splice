@@ -48,13 +48,14 @@ def binding(world: World, lead: Lead) -> list[str]:
     return world.objects.config.get(f"branch.{lead.repo.current_branch}.{BINDING_KEY}", [])
 
 
-@pytest.mark.spec("LIFE-DISPATCH-1", "REC-FORMAT-4")
+@pytest.mark.spec("LIFE-DISPATCH-1", "LIFE-DISPATCH-5", "REC-FORMAT-4")
 def test_dispatch_records_a_token_digest_and_prints_the_token_once(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
     mark = len(world.gh.log)
     outcome = world.assistant("dispatch", issue)
     assert outcome["ok"] and outcome["state"] == "Approved"
+    assert outcome["lead_chat_name"] == f"WORKING #{issue} {world.gh.issues[issue].title}"
     assert writes(world, mark) == ["comment", "add_label"]
     reservation = world.gh.records(issue)[-1]["dispatch"]
     token = outcome["token"]
