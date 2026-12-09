@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "How a repository runs one SPLICE, the release its default branch pins: the SPLICE files in each checkout, the version check, install and upgrade, CI identity, doctor's pin checks, the per-clone hook and SPLICE installed in itself."
-implements: ["INSTALL-INIT-1", "INSTALL-INIT-2", "INSTALL-INIT-3", "INSTALL-INIT-4", "INSTALL-INIT-5", "INSTALL-FILES-1", "INSTALL-FILES-2", "INSTALL-FILES-3", "INSTALL-FILES-4", "INSTALL-FILES-5", "INSTALL-FILES-6", "INSTALL-FILES-7", "INSTALL-SETUP-1", "INSTALL-DOCTOR-3", "INSTALL-DOCTOR-4", "INSTALL-DOCTOR-6", "INSTALL-DOCTOR-12", "INSTALL-DOCTOR-17", "INSTALL-DOCTOR-18", "INSTALL-HOOK-1", "INSTALL-HOOK-2", "INSTALL-HOOK-3", "INSTALL-HOOK-5", "INSTALL-TEAM-1", "INSTALL-TEAM-3", "INSTALL-UPGRADE-2", "INSTALL-UPGRADE-3", "INSTALL-UPGRADE-10", "INSTALL-UPGRADE-11", "INSTALL-FILES-8", "INSTALL-FILES-9", "INSTALL-LOCAL-2", "INSTALL-LOCAL-3", "INSTALL-REMOVE-1", "INSTALL-PLATFORM-1", "LIFE-CLEAN-1"]
+implements: ["INSTALL-INIT-1", "INSTALL-INIT-2", "INSTALL-INIT-3", "INSTALL-INIT-4", "INSTALL-INIT-5", "INSTALL-FILES-1", "INSTALL-FILES-2", "INSTALL-FILES-3", "INSTALL-FILES-4", "INSTALL-FILES-5", "INSTALL-FILES-6", "INSTALL-FILES-7", "INSTALL-SETUP-1", "INSTALL-DOCTOR-3", "INSTALL-DOCTOR-4", "INSTALL-DOCTOR-6", "INSTALL-DOCTOR-12", "INSTALL-DOCTOR-17", "INSTALL-DOCTOR-18", "INSTALL-HOOK-1", "INSTALL-HOOK-2", "INSTALL-HOOK-3", "INSTALL-HOOK-5", "INSTALL-TEAM-1", "INSTALL-TEAM-3", "INSTALL-UPGRADE-2", "INSTALL-UPGRADE-3", "INSTALL-UPGRADE-10", "INSTALL-UPGRADE-11", "INSTALL-UPGRADE-12", "INSTALL-FILES-8", "INSTALL-FILES-9", "INSTALL-LOCAL-2", "INSTALL-LOCAL-3", "INSTALL-REMOVE-1", "INSTALL-PLATFORM-1", "LIFE-CLEAN-1"]
 depends_on: ["docs/product-specs/factory/installation.md", "docs/technical-specs/factory/configuration.md"]
 ---
 
@@ -186,7 +186,7 @@ Then SPLICE 1.4.0's install writes its files, tags, pin and commit.
 
 ### PIN-INSTALL-5: Remote calls become local
 
-WHEN `install` runs on a checkout whose workflows call SPLICE's reusable workflows remotely (`uses: <repository>/.github/workflows/splice-<name>.yml@<ref>`), it SHALL rewrite each such `uses:` to `./.github/workflows/splice-<name>.yml`, previewing every rewrite and changing nothing else in those workflows.
+WHEN `install` runs on a checkout whose workflows call SPLICE's reusable workflows remotely (`uses: <repository>/.github/workflows/splice-<name>.yml@<ref>`), it SHALL rewrite each such `uses:` to `./.github/workflows/splice-<name>.yml`, previewing every rewrite and changing nothing else in those workflows beyond the release's other specified, previewed migrations.
 
 #### Scenario: upgrade from a release with remote calls
 

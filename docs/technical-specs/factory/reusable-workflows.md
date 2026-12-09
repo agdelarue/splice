@@ -228,8 +228,10 @@ Status: approved
 Setup seeds `pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-manual-promote.yml`, `preview-release-promote.yml`,
 `learnings-digest.yml` and `dependency-dashboard.yml` under `.github/workflows/`, rendered from the installed
 templates. They are the repository's own files after setup; their SPLICE calls are local, so an upgrade changes the
-installed reusable workflows they call, not the callers, except for rewriting the remote calls of a release before
-local calls ([One SPLICE per repository](pinned-execution.md#install-and-upgrade)).
+installed reusable workflows they call, and changes the callers only through its specified, previewed migrations,
+such as rewriting the remote calls of a release before local calls
+([One SPLICE per repository](pinned-execution.md#install-and-upgrade)) and the release naming migration below,
+keeping the project's own jobs and settings.
 
 ### WF-CALLER-1: Local calls on the configured runner
 

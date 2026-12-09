@@ -489,8 +489,8 @@ release runs the factory, and each PR's code is proven by SPLICE's own checks be
 ### CI-SELF-1: The factory runs the pinned release
 
 WHERE the repository is SPLICE's own, the system SHALL run its factory on a pinned, released SPLICE version installed
-at the repository root, its reusable workflows included, and develop SPLICE's reusable workflows only in `kit/`, so a
-PR's changes never run the factory before they are released.
+at the repository root, its reusable workflows included, so a PR's changes, `kit/` included, never run the factory
+before they are released.
 
 #### Scenario: a PR changes the gate
 

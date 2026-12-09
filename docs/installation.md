@@ -184,7 +184,7 @@ SPLICE is a dependency of your repository. `spliceVersion` in `.splice/config.js
 Dependency Dashboard lists newer ones next to your other dependencies (a Renovate custom manager reads the pin). You
 can also just ask: *"Upgrade SPLICE."*
 
-1. The Assistant shows the release notes since your version and files the upgrade contract from its fixed template,
+1. The Assistant shows the release notes since your version when it can read them, and files the upgrade contract from its fixed template,
    labelled `splice-upgrade`. You approve it and say go; it dispatches once nothing else is in progress.
 2. The Lead, in a worktree from the default branch, runs `splice.py upgrade <version>` (a preview), then with
    `--apply`. It is the one command that runs another release: it fetches the target by its tag, verifies its commit

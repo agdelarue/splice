@@ -224,8 +224,9 @@ A repository with SPLICE installed functions without reaching SPLICE's repositor
 repository without access to SPLICE's, works the same. `/splice-init` and the Lead delivering an upgrade are the only
 ones that fetch a SPLICE release, to install or replace SPLICE's files and verify them. The Dependency Dashboard's listing of newer
 SPLICE releases is Renovate's own lookup, as for any dependency, which nothing needs to function
-([Dependency upkeep](dependency-upkeep.md)), and contributing a learning as an issue on SPLICE's repository is an
-optional contribution ([Learnings](learnings.md)).
+([Dependency upkeep](dependency-upkeep.md)); the release notes the Factory Assistant shows before an upgrade are
+shown only when readable ([SPLICE Factory Assistant](factory-assistant.md)); and contributing a learning as an issue
+on SPLICE's repository is an optional contribution ([Learnings](learnings.md)).
 
 ### INSTALL-LOCAL-1: Thin workflows call the installed workflows
 
@@ -1086,13 +1087,23 @@ Then the gate call reads `./.github/workflows/splice-gate.yml`, its own jobs, ru
 
 ### INSTALL-UPGRADE-11: An upgrade is verified against its release
 
-WHEN the upgrade Lead proves or queues a change moving the pin, the system SHALL verify its SPLICE-owned files against the release it pins, fetched from SPLICE's repository, refusing any difference, and merge only the head so verified.
+WHEN the upgrade Lead proves or queues a change moving the pin, the system SHALL verify its SPLICE-owned files against the release it pins, fetched from SPLICE's repository, refusing any difference.
 
 #### Scenario: upgrade with a hand edit
 
 Given an upgrade worktree that also edits a SPLICE skill by hand,
 When its Lead runs `lead proof`,
 Then it is refused, naming that skill as differing from the release, and nothing can be queued or merged.
+
+### INSTALL-UPGRADE-12: Only the verified upgrade merges
+
+WHEN the queue's merge checks see a change moving the pin, the system SHALL merge only the exact head its Lead's proof verified, fetching nothing.
+
+#### Scenario: edit pushed after the verification
+
+Given an upgrade pull request whose head gained a commit editing a SPLICE skill after its Lead's proof,
+When the queue's merge checks run,
+Then it is refused as not covered by proof, and nothing merges.
 
 ## Lane naming upgrades
 Status: implemented
