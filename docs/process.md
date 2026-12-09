@@ -19,7 +19,7 @@ flowchart LR
     L -->|"start · prove · queue"| Q["Queue step<br/>CI · premerge · merge"]
     L -->|"complete<br/>hitl-decide"| C["Closed<br/>Done"]
     Q --> C
-    C -->|"close, DONE,<br/>report"| A
+    C -->|"close, Done,<br/>report"| A
     L -.->|"pause: needs input"| H
 ```
 
@@ -136,14 +136,14 @@ wait; grouping parents never dispatch. The dispatch and start rules are in
 ## 3. Delivery (Delivery Lead)
 
 1. `start --token T` binds the worktree and acknowledges the exact contract revision: **Working**. The chat is
-   renamed `WORKING #N <title>`.
+   renamed `Working #N <title>`.
 2. The Lead produces the Kind's output within the contract, runs the local commands the
    [test plan](ci.md#test-plan) selects, and records a verdict for every criterion with `proof`.
 3. `hitl-decide`: `complete` closes the issue as **Done** with its decision record, and no PR.
 4. Every `afk-` Kind: `queue` pushes the head to the branch named after the issue, opens or reuses a draft PR
-   closing the issue and moves it to **Merging**, offering the chat rename `MERGING #N <title>`.
+   closing the issue and moves it to **Merging**, offering the chat rename `Merging #N <title>`.
 5. `watch` runs queue steps until the PR merges (**Done**) or is released back to **Working** with the failure
-   evidence and the offered chat rename `WORKING #N <title>`; the Lead repairs on the same branch and queues again.
+   evidence and the offered chat rename `Working #N <title>`; the Lead repairs on the same branch and queues again.
 6. The Lead closes the loop (below).
 
 Proof and queue rules are in [Delivery lifecycle](product-specs/factory/lifecycle.md#proof-and-queue).
@@ -157,9 +157,9 @@ needs a decision that isn't its to make, and never decides on your behalf just t
 flowchart LR
     W["Lead working<br/>within contract"] --> E{"Needs a decision<br/>outside it?"}
     E -->|"no"| W
-    E -->|"yes"| P["pause + report<br/>chat: INPUT #N &lt;title&gt;"]
+    E -->|"yes"| P["pause + report<br/>chat: Input needed #N &lt;title&gt;"]
     P --> H["Assistant answers within its<br/>delegation, or asks you"]
-    H --> R["resume<br/>chat: WORKING #N &lt;title&gt;"]
+    H --> R["resume<br/>chat: Working #N &lt;title&gt;"]
     R --> W
 ```
 
@@ -182,7 +182,7 @@ is recorded. A finished Lead closes in three steps, each offered by the CLI:
 ```mermaid
 flowchart LR
     A["Done"] --> C["1 · close<br/>learnings + report"]
-    C --> D["2 · rename chat<br/>DONE #N &lt;title&gt;"]
+    C --> D["2 · rename chat<br/>Done #N &lt;title&gt;"]
     D --> M["3 · message the<br/>Assistant, last"]
     M --> X["Assistant archives<br/>the Lead chat"]
 ```
@@ -190,8 +190,8 @@ flowchart LR
 When a Lead cannot close (a crashed or deleted chat), the Assistant acknowledges the outcome itself. Only you delete
 chats. See [Delivery lifecycle](product-specs/factory/lifecycle.md#complete-and-close).
 
-Every offered name retains the issue title: `WORKING #N <title>`, `INPUT #N <title>`,
-`MERGING #N <title>` and, only after `close`, `DONE #N <title>`. Leads use only the CLI's offered name.
+Every offered name retains the issue title: `Working #N <title>`, `Input needed #N <title>`,
+`Merging #N <title>` and, only after `close`, `Done #N <title>`. Leads use only the CLI's offered name.
 
 The lane naming upgrade first adds current configuration keys alongside the earlier ones with the same option
 ids in its PR, so the old engine can still prove, queue and merge it. After merge its new-release `close` previews

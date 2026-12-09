@@ -210,7 +210,7 @@ When the Assistant authorizes it with that delegation as source,
 Then an extension record preserves Working and the contract revision, with no pause or human form and no change to default Budget caps.
 
 ## Usage records
-Status: implemented
+Status: approved
 
 At closure each Lead records one usage record on its issue: schema, issue, contract revision, tier, effective
 budget, model, credits per model, total credits, model calls, input, cached-input and output tokens, active
@@ -336,7 +336,7 @@ Then `close.usage_fields` names Budget and its type.
 
 ### BUDGET-USAGE-9: A closure includes its usage
 
-IF a Lead's completion report marks its closure as recording usage but no usage record exists for that acceptance, THEN the Lead's `status` SHALL keep offering `close` instead of the `DONE` rename.
+IF a Lead's completion report marks its closure as recording usage but no usage record exists for that acceptance, THEN the Lead's `status` SHALL keep offering `close` instead of the `Done` rename.
 
 #### Scenario: usage record missing
 
@@ -348,7 +348,7 @@ Then it offers `close` again, which records the missing usage record and reuses 
 
 Given a completion report recorded before closures recorded usage, without the usage marker,
 When the Lead runs `status`,
-Then the closure counts as complete without a usage record and the `DONE` rename is offered.
+Then the closure counts as complete without a usage record and the `Done` rename is offered.
 
 ### BUDGET-USAGE-10: The Project gets its usage fields
 

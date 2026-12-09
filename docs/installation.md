@@ -121,8 +121,8 @@ Your jobs keep running; they move under SPLICE's scope and gate. The Finalize SP
    something you already accepted, and the Assistant approves them itself. Then give explicit dispatch go.
 3. A Delivery Lead opens in its own chat and worktree. It proves every criterion, and its PR goes through the
    single CI lane into `main`.
-4. Follow along on the Project board, or by chat name: `WORKING #N <title>` working, `INPUT #N <title>` waiting on a decision,
-   `MERGING #N <title>` in the queue, `DONE #N <title>` finished after closure.
+4. Follow along on the Project board, or by chat name: `Working #N <title>` working, `Input needed #N <title>` waiting on a decision,
+   `Merging #N <title>` in the queue, `Done #N <title>` finished after closure.
 
 From then on every repository change is a contract. Every new chat starts with the same silent `doctor`; when
 something broke (a deleted label, an unlinked Project, an edited SPLICE file) it tells you and files the fix. The

@@ -264,7 +264,7 @@ When the human says go,
 Then the instructions tell it to create the Lead chat on the `critical` tier's model that dispatch printed and record its link, without setting reasoning effort.
 
 ## Supervising Leads
-Status: implemented
+Status: approved
 
 ### ASSIST-SUPERVISE-1: Missing reports are chased
 
@@ -282,7 +282,7 @@ The system SHALL instruct the Factory Assistant to relay a Lead's completion to 
 
 #### Scenario: Lead reported completion
 
-Given a Lead that ran `close`, renamed its chat `DONE #41 <title>` and messaged the Assistant,
+Given a Lead that ran `close`, renamed its chat `Done #41 <title>` and messaged the Assistant,
 When the Assistant's turn reads issue 41's `status`,
 Then `status` offers `archive_chat` for that Lead chat, and the instructions tell the Assistant to relay the outcome and archive exactly that chat, leaving its deletion to the human.
 

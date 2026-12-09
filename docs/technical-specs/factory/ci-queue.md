@@ -235,7 +235,7 @@ When a queue step runs with the slot free,
 Then the PR stays a waiting draft and the step reports `frozen`.
 
 ## Promotion and settlement
-Status: implemented
+Status: approved
 
 ### QUEUE-PROMOTE-1: Promotion
 
@@ -321,10 +321,10 @@ Given a Lead paused while its PR held the slot,
 When the next queue step runs,
 Then the PR is released with `pause-requested`, the issue ends in Input needed, and the next PR is promoted.
 
-The lifecycle CLI offers `MERGING #N <title>` when the Lead's `queue` enters Merging and
-`WORKING #N <title>` when that Lead observes a release ending in Working, as defined in
+The lifecycle CLI offers `Merging #N <title>` when the Lead's `queue` enters Merging and
+`Working #N <title>` when that Lead observes a release ending in Working, as defined in
 [Delivery lifecycle](../../product-specs/factory/lifecycle.md#proof-and-queue).
-A release that applies a pending pause ends in Input needed and keeps the existing INPUT-at-report rule.
+A release that applies a pending pause ends in Input needed and keeps the existing Input-needed-at-report rule.
 These host actions do not alter the queue's lane transitions, ownership or promotion order.
 
 ## Runner outage

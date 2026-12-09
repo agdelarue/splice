@@ -33,7 +33,7 @@ repository's one SPLICE, the release the default branch pins ([One SPLICE per re
 | `install --commit SHA [--target DIR] [--apply] ...` | `/splice-init`, `upgrade` | Run as a fetched release: write its SPLICE-owned files, pin and workflow tags |
 | `github-setup labels\|project\|ruleset\|alerts [--apply]` | Lead; Factory Assistant for an approved missing-Board repair | Labels, the delivery Project and its Status board, the default-branch ruleset, Dependabot alerts |
 
-On a successful Assistant `dispatch --assistant`, `lead_chat_name` in the JSON result is `WORKING #N <full issue title>`.
+On a successful Assistant `dispatch --assistant`, `lead_chat_name` in the JSON result is `Working #N <full issue title>`.
 
 ## Entry point
 Status: implemented
@@ -61,7 +61,7 @@ When `splice.py lead --issue 4 status` runs,
 Then it prints `{"command": "lead", "error": "origin/main holds no SPLICE (.github/skills/splice-cli): pull main and retry"}` and exits 3.
 
 ## Lifecycle results
-Status: implemented
+Status: approved
 
 `lead`, `assistant` and `status` print one JSON object with sorted keys. Every result carries `schema` (1), `ok`,
 `command`, `issue`, `operation` (the recorded operation id or null), `state` (the lane, `Closed, not delivered`, or
@@ -78,14 +78,14 @@ Lane-valued result fields, discrepancy details and refusal reasons use only `Dra
 
 | Point | Offered name |
 |---|---|
-| Successful `start` or `resume` | `WORKING #N <title>` |
-| `report` of an applied pause into Input needed | `INPUT #N <title>` |
-| Successful `queue` into Merging | `MERGING #N <title>` |
-| The Lead observes its own queue release back to Working | `WORKING #N <title>` |
-| Successful `close`, only after its closure checkpoints | `DONE #N <title>` |
+| Successful `start` or `resume` | `Working #N <title>` |
+| `report` of an applied pause into Input needed | `Input needed #N <title>` |
+| Successful `queue` into Merging | `Merging #N <title>` |
+| The Lead observes its own queue release back to Working | `Working #N <title>` |
+| Successful `close`, only after its closure checkpoints | `Done #N <title>` |
 
 These are actions for the owning Lead, never authority to rename another Lead's chat. A pending Merging pause
-does not offer INPUT before the existing report point; a queue release that applies the pause follows that rule.
+does not offer the Input needed rename before the existing report point; a queue release that applies the pause follows that rule.
 
 ### CLI-RESULT-1: Exit codes
 
@@ -175,13 +175,13 @@ WHEN a Lead reaches a rename point in the table above, the CLI SHALL return exac
 
 Given issue 900 titled "Fix quotes",
 When its Lead starts, reports an applied pause, resumes, queues, observes its release back to Working or closes,
-Then the offered names are respectively `WORKING #900 Fix quotes`, `INPUT #900 Fix quotes`, `WORKING #900 Fix quotes`, `MERGING #900 Fix quotes`, `WORKING #900 Fix quotes` and `DONE #900 Fix quotes`.
+Then the offered names are respectively `Working #900 Fix quotes`, `Input needed #900 Fix quotes`, `Working #900 Fix quotes`, `Merging #900 Fix quotes`, `Working #900 Fix quotes` and `Done #900 Fix quotes`.
 
 #### Scenario: release happened in another caller's queue step
 
 Given another issue's command already released issue 900 titled "Fix quotes" to Working,
 When issue 900's Lead next runs `status`,
-Then the result offers `WORKING #900 Fix quotes` to its owning Lead without renaming the other caller's chat.
+Then the result offers `Working #900 Fix quotes` to its owning Lead without renaming the other caller's chat.
 
 ## Default-branch comparisons
 Status: implemented
@@ -203,7 +203,7 @@ When the remote branch moves before the local fetch finishes,
 Then the comparison uses the exact commit it read and fetched.
 
 ## Human input operations
-Status: implemented
+Status: approved
 
 The pause, notification and answer payloads are defined in
 [Delivery records](delivery-records.md#human-intervention-ordering). Native messaging and question forms remain host
@@ -227,7 +227,7 @@ Then the CLI refuses with `reason-missing`, leaving Working and the contract unc
 
 ### CLI-INPUT-2: Verified report permits the next form action
 
-WHEN `report` verifies evidence of the completed Assistant notification for an observed Input needed pause, the CLI SHALL offer the INPUT rename followed by opening the native form in the recorded Lead chat.
+WHEN `report` verifies evidence of the completed Assistant notification for an observed Input needed pause, the CLI SHALL offer the Input needed rename followed by opening the native form in the recorded Lead chat.
 
 #### Scenario: notification recorded
 

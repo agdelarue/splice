@@ -178,7 +178,7 @@ When the Assistant reads status,
 Then only the unboarded contract appears in `unboarded_contracts` and no writes occur.
 
 ## Dispatch
-Status: implemented
+Status: approved
 
 ### LIFE-DISPATCH-1: Reservation with a one-time start token
 
@@ -228,13 +228,13 @@ Then the issue stays Working and the recorded chat is the one later offered for 
 
 ### LIFE-DISPATCH-5: Dispatch names the Lead chat
 
-WHEN the Assistant runs `dispatch --assistant` on an Approved issue, the Assistant CLI SHALL return `lead_chat_name` as `WORKING #N <full issue title>`.
+WHEN the Assistant runs `dispatch --assistant` on an Approved issue, the Assistant CLI SHALL return `lead_chat_name` as `Working #N <full issue title>`.
 
 #### Scenario: dispatch returns the working chat name
 
 Given issue 900 is titled "Fix quotes" and is Approved,
 When the Assistant dispatches issue 900,
-Then the result includes `lead_chat_name` set to `WORKING #900 Fix quotes`.
+Then the result includes `lead_chat_name` set to `Working #900 Fix quotes`.
 
 ## SPLICE upgrades run alone
 Status: implemented
@@ -281,7 +281,7 @@ When the upgrade's Lead runs `start`,
 Then the command refuses with `upgrade-not-idle`, naming that issue, and records nothing.
 
 ## Start
-Status: implemented
+Status: approved
 
 With execution profiles, `start` also checks the Lead's model against the contract's Tier
 ([Budget and usage](budget-and-usage.md#execution-profiles)).
@@ -380,7 +380,7 @@ When the Assistant runs `status` for the parent,
 Then `allowed_commands` includes `close-parent`.
 
 ## Proof and queue
-Status: implemented
+Status: approved
 
 ### LIFE-PROOF-1: One proof record against the criteria
 
@@ -414,29 +414,29 @@ Then remote branch `41` holds the head, a draft pull request closes issue 41 and
 
 ### LIFE-PROOF-5: Chat named when queued
 
-WHEN `queue` moves an issue to Merging, the Lead CLI SHALL offer the chat rename `MERGING #<issue> <title>`.
+WHEN `queue` moves an issue to Merging, the Lead CLI SHALL offer the chat rename `Merging #<issue> <title>`.
 
 #### Scenario: queued chat keeps the issue title
 
 Given a proven Working issue 900 titled "Fix quotes",
 When its Lead successfully runs `queue`,
-Then the result's final action offers `MERGING #900 Fix quotes`.
+Then the result's final action offers `Merging #900 Fix quotes`.
 
 ### LIFE-PROOF-6: Chat named after release
 
-WHEN a queue release returns the Lead's issue to Working, the lifecycle CLI SHALL offer that Lead the chat rename `WORKING #<issue> <title>`.
+WHEN a queue release returns the Lead's issue to Working, the lifecycle CLI SHALL offer that Lead the chat rename `Working #<issue> <title>`.
 
 #### Scenario: failed run releases the issue
 
 Given issue 900 titled "Fix quotes" in Merging whose CI run failed,
 When its Lead's CLI observes the queue release to Working,
-Then it offers `WORKING #900 Fix quotes` to that Lead, never a rename of another Lead's chat.
+Then it offers `Working #900 Fix quotes` to that Lead, never a rename of another Lead's chat.
 
 #### Scenario: release applies a pending pause
 
 Given issue 900 titled "Fix quotes" in Merging with a pending pause request,
 When the queue releases it through Working into Input needed,
-Then the existing pause reporting rule offers `INPUT #900 Fix quotes` at report, not a Working rename for the final Input needed stage.
+Then the existing pause reporting rule offers `Input needed #900 Fix quotes` at report, not a Working rename for the final Input needed stage.
 
 ### LIFE-PROOF-4: Lagging readback
 
@@ -490,7 +490,7 @@ When the Lead queues it,
 Then the command refuses with `invalid-pr` and does not stamp or enqueue the pull request.
 
 ## Pause, report and resume
-Status: implemented
+Status: approved
 
 Input needed is a rare, direct-human wait, paired with the waiting Lead chat's native input-needed badge. Agent
 clarifications remain Working; they are neither pauses nor human questions. The applicable cases and question
@@ -535,13 +535,13 @@ Then the flags include `pause-unreported` and the Lead's allowed commands includ
 
 ### LIFE-PAUSE-4: Report records content and renames
 
-WHEN a Lead records its pause report with `report --body FILE`, the Lead CLI SHALL require evidence of the already-sent Assistant notification before storing its content, clearing `pause-unreported` and returning the chat rename `INPUT #<issue> <title>`.
+WHEN a Lead records its pause report with `report --body FILE`, the Lead CLI SHALL require evidence of the already-sent Assistant notification before storing its content, clearing `pause-unreported` and returning the chat rename `Input needed #<issue> <title>`.
 
 #### Scenario: pause reported
 
 Given issue 900 titled "Fix quotes" in Input needed whose Assistant notification was sent,
 When its Lead runs `report` with a body file,
-Then the checkpoint carries the report text and completed notification, the result offers `INPUT #900 Fix quotes`, and the form remains the next host action, not an already-completed action.
+Then the checkpoint carries the report text and completed notification, the result offers `Input needed #900 Fix quotes`, and the form remains the next host action, not an already-completed action.
 
 #### Scenario: notification merely planned
 
@@ -551,13 +551,13 @@ Then report refuses with `invalid-report` and `pause-unreported` remains raised.
 
 ### LIFE-PAUSE-5: Resume needs the answer
 
-WHEN the same Lead runs `resume` on an Input needed issue, the Lead CLI SHALL require the verified prior Assistant-notification report, recorded quoted human answer and its source plus the approved contract or Budget amendment that answer requires (`amendment: required`, or a budget pause) before moving the issue to Working and returning `WORKING #<issue> <title>`, refusing with `answer-missing` for a missing answer.
+WHEN the same Lead runs `resume` on an Input needed issue, the Lead CLI SHALL require the verified prior Assistant-notification report, recorded quoted human answer and its source plus the approved contract or Budget amendment that answer requires (`amendment: required`, or a budget pause) before moving the issue to Working and returning `Working #<issue> <title>`, refusing with `answer-missing` for a missing answer.
 
 #### Scenario: resumed after input
 
 Given issue 900 in Input needed with its human answer recorded from the waiting Lead's own chat with `amendment: none`,
 When its Lead runs `resume` with the answer file,
-Then the checkpoint carries the quote and its source, the issue is Working and the result renames the chat `WORKING #900 Fix quotes`.
+Then the checkpoint carries the quote and its source, the issue is Working and the result renames the chat `Working #900 Fix quotes`.
 
 #### Scenario: expansion answered but not amended
 
@@ -579,13 +579,13 @@ Then the command refuses with `invalid-report`, preserving Input needed, the unr
 
 ### LIFE-PAUSE-6: Lead chat named at start
 
-WHEN a Lead's `start` succeeds, the Lead CLI SHALL return the chat rename `WORKING #<issue> <title>`.
+WHEN a Lead's `start` succeeds, the Lead CLI SHALL return the chat rename `Working #<issue> <title>`.
 
 #### Scenario: Lead starts
 
 Given a reserved issue 900 titled "Fix quotes",
 When its Lead runs `start`,
-Then the result's final action renames the chat `WORKING #900 Fix quotes`.
+Then the result's final action renames the chat `Working #900 Fix quotes`.
 
 ### LIFE-PAUSE-7: Form follows notification
 
@@ -641,7 +641,7 @@ When the Assistant runs `shelve`,
 Then the command refuses with `queue-active`.
 
 ## Complete and close
-Status: implemented
+Status: approved
 
 ### LIFE-CLOSE-1: Decide contracts complete without a pull request
 
@@ -673,15 +673,15 @@ Given a Done issue with no closure records,
 When its Lead runs `close` with a learnings file and a report file,
 Then the issue carries learnings, usage and report checkpoints in that order and `completion-unreported` clears.
 
-### LIFE-CLOSE-4: DONE only after close, then the report last
+### LIFE-CLOSE-4: Done only after close, then the report last
 
-WHEN `close` has recorded its three checkpoints, and not before, the Lead CLI SHALL offer the final actions renaming the chat `DONE #<issue> <title>` and then sending the recorded report to the originating Assistant.
+WHEN `close` has recorded its three checkpoints, and not before, the Lead CLI SHALL offer the final actions renaming the chat `Done #<issue> <title>` and then sending the recorded report to the originating Assistant.
 
 #### Scenario: rename offered after close
 
 Given a Done issue 900 titled "Fix quotes" whose Lead ran `close`,
 When the Lead runs `status`,
-Then the closed action offers the `DONE #900 Fix quotes` rename followed by the message to the originating Assistant.
+Then the closed action offers the `Done #900 Fix quotes` rename followed by the message to the originating Assistant.
 
 ### LIFE-CLOSE-5: Archive offered to the Assistant
 
