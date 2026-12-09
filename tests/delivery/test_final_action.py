@@ -369,12 +369,15 @@ def test_an_unreported_pause_is_reported_before_the_rename_and_the_completion_me
     assert value["flags"] == ["pause-unreported", "completion-unreported"] and "close" in value["final_action"]
     value = lead.close()
     assert value["flags"] == ["pause-unreported"]
-    assert value["final_action"]["send_message"]["message"]["flag"] == "pause-unreported"
+    assert value["final_action"]["send_message"]["message"] == {
+        "issue": lifecycle.observe(world.gh, lead.issue).issue.url,
+        "lead_chat": lead.owner,
+    }
     assert "rename_chat" not in value["final_action"]
     closed_final_action(lead, lead.cli("report", "Paused on a question."))
 
 
-@pytest.mark.spec("CLI-RESULT-7", "LIFE-PROOF-5", "LIFE-PROOF-6")
+@pytest.mark.spec("CLI-RESULT-7", "LIFE-PROOF-5", "LIFE-PROOF-6", "LIFE-PAUSE-6")
 def test_stage_renames_preserve_title_at_start_resume_queue_and_observed_release(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
@@ -383,6 +386,10 @@ def test_stage_renames_preserve_title_at_start_resume_queue_and_observed_release
     seen.append(lead.cli("start"))  # Working
     seen.append(lead.cli("watch"))  # refused outside Merging
     seen.append(lead.cli("pause", "question", ASSISTANT_LINK))  # Input needed
+    assert seen[-1]["report_action"]["send_message"]["message"] == {
+        "issue": lifecycle.observe(world.gh, issue).issue.url,
+        "lead_chat": lead.owner,
+    }
     seen.append(lead.cli("status"))
     seen.append(lead.cli("resume", lifecycle.revision(world.gh.issues[issue].body), ANSWER))
     queued = lead.deliver()

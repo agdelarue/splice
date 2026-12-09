@@ -429,6 +429,7 @@ def test_resume_records_answer_then_running(world: World) -> None:
     input, then resume resolving that pause on the unchanged revision."""
     lead = world.lead()
     paused = lead.run("pause", "question", ASSISTANT_LINK)
+    assert set(paused["report_action"]["send_message"]["message"]) == {"issue", "lead_chat"}
     pause_url = paused["evidence"][0]
     reported = lead.cli("report", "Waiting for the human's answer in my chat.", NOTIFICATION)
     assert reported["final_action"]["rename_chat"].startswith(f"Input needed #{lead.issue} ")

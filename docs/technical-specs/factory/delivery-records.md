@@ -302,12 +302,12 @@ Status: implemented
 
 ### REC-INPUT-1: Notification evidence precedes the form
 
-WHEN a pause report is recorded, the system SHALL require its `report.notification` to contain a nonempty sent-message `source`, the recorded `lead_chat` and question summary matching the pause, with the issue identified in `report.content`.
+WHEN a pause report is recorded, the system SHALL require its `report.notification` to contain a nonempty sent-message `source`, the recorded `lead_chat` and question summary matching the pause as internal correlation metadata, with the offered Assistant notification limited to the issue and Lead chat link rather than the question content.
 
 #### Scenario: ordered pause and notification
 
 Given a pause requiring Assistant notification,
-When the Lead sends that Assistant the issue, summary and chat link and records the sent message reference,
+When the Lead sends that Assistant only the issue and chat link and records the sent message reference,
 Then the report attests only that completed notification and the native form remains the next host action.
 
 #### Scenario: report claims a future send

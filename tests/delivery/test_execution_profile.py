@@ -296,7 +296,10 @@ def test_reaching_the_budget_makes_the_next_checkpoint_a_budget_pause(profiled: 
         "completion_pct": 70,
         "remaining_credits": 180,
     }
-    assert paused["report_action"]["send_message"]["message"]["budget"] == record["budget"]
+    assert paused["report_action"]["send_message"]["message"] == {
+        "issue": lifecycle.observe(world.gh, lead.issue).issue.url,
+        "lead_chat": lead.owner,
+    }
 
 
 @pytest.mark.parametrize(
@@ -366,6 +369,7 @@ def test_a_delegated_budget_extension_is_recorded_while_running_until_the_new_li
     covered = {"limit": 900, "authority": "delegated-assistant", "delegation": delegation}
     extended = lead.run("answer", lifecycle.answer_body({**request, "budget": covered}))
     assert extended["ok"] and extended["state"] == "Working" and not extended["flags"]
+    assert extended["report_action"] is None and "final_action" not in extended
     record = world.gh.records(lead.issue)[-1]
     assert (record["from"], record["to"], record["contract"]) == ("Working", "Working", revision)
     assert record["answer"]["event"] == request["event"] and record["answer"]["budget"] == covered

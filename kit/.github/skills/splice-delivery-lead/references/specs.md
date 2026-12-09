@@ -23,8 +23,9 @@ Kind, Boundaries and References (the `splice-github-issues` skill, Kinds), and s
 - Before changing an implemented feature with unproven requirements, verify it against code and tests. If they
   disagree, ask the Assistant for existing authority while Working; use the direct-human sequence when resolving it
   needs changed intent or expanded boundaries.
-- A spec defect (wrong, missing or contradictory): ask the Assistant for a cited clarification while Working; when
-  the correction needs changed intent or expanded boundaries, run the direct-human sequence, and once the
+- A spec defect (wrong, missing or contradictory): ask the Assistant for a cited clarification while Working only
+  when existing authority can settle it; when the correction needs changed intent, expanded boundaries or a choice
+  between Decided points, go straight to the direct-human sequence without asking the Assistant first, and once the
   Assistant's amendment from your recorded answer covers the spec fix, fix the spec in the same PR. Never fix a spec
   on your own authority.
 - Resolve or explicitly record drift in the area you touch; unaddressed drift blocks completion.

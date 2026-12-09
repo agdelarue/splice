@@ -569,7 +569,7 @@ def with_final_action(value: dict[str, Any], role: str) -> dict[str, Any]:
         then = "Run close; the DONE rename is offered only after it records the closure"
         return {**value, "final_action": {**close_action, "then": then}}
     action = value.get("report_action")
-    if action is not None and action["send_message"]["message"]["flag"] == "pause-unreported":
+    if action is not None and "pause-unreported" in value.get("flags", []):
         return {**value, "final_action": {**action, "then": "Report the pause; the DONE rename follows"}}
     closed = value.get("closed_action")
     if closed is not None:
@@ -1343,7 +1343,9 @@ def archive_action(observed: Observed) -> dict[str, str] | None:
 
 
 def report_content(observed: Observed, event: Record) -> dict[str, Any]:
-    """The issue, Lead, flag, reason, PR, merge commit and criterion results of one pause or acceptance."""
+    """Attention-only pause notification, or the full completion report."""
+    if event.kind == "pause":
+        return {"issue": observed.issue.url, "lead_chat": observed.lead_chat}
     pr = observed.pr
     integration = event.data.get("integration")
     merged_pr = event.data.get("pr") if event.kind == "acceptance" else None
@@ -1358,15 +1360,6 @@ def report_content(observed: Observed, event: Record) -> dict[str, Any]:
         "merge_commit": integration.rsplit("/", 1)[-1] if integration else None,
         "criteria": event.data.get("criteria", []),
         **({"budget": event.data["budget"]} if "budget" in event.data else {}),
-        **(
-            {
-                "case": event.data["intervention"]["case"],
-                "question": event.data["intervention"]["question"],
-                "lead_chat": event.data["intervention"]["lead_chat"],
-            }
-            if "intervention" in event.data
-            else {}
-        ),
     }
 
 
@@ -1387,7 +1380,13 @@ def form_action(observed: Observed) -> dict[str, Any] | None:
             "question": intervention["question"],
             "record": f"splice.py lead --issue {observed.issue.number} answer --answer <FILE>",
         },
-        "then": "Rename, then open this native question form in your own chat; it is not open yet",
+        "then": (
+            "Rename, then open this native question form in your own chat; it is not open yet. "
+            "If unavailable or auto-answered, show the full question and options visibly in your own chat, "
+            "explain the host limitation and stay in Input needed; an automatic response is not a human answer. "
+            "Ask the human to use interactive mode with auto-reply disabled; do not choose or resume, "
+            "and never claim a blocking form or badge that is not open"
+        ),
     }
 
 
@@ -2921,7 +2920,7 @@ def report(ctx: Context, body: str, notification: str | None = None) -> dict[str
         if sent is None:
             raise RefusalError(
                 "invalid-report",
-                "Send the Assistant the issue, question summary and your chat link first, then record the sent "
+                "Send the Assistant only the issue and your chat link, with no question content, then record the sent "
                 "message's reference with --notification; a planned send or an opened form is no notification",
             )
         intervention = event.data["intervention"]

@@ -62,8 +62,7 @@ def test_pause_report_is_visible_to_both_roles_and_idempotent(world: World) -> N
     action = value["report_action"]
     assert action["send_message"]["session"] == ASSISTANT_LINK
     message = action["send_message"]["message"]
-    assert message["reason"] == "contract question" and message["question"] == "contract question"
-    assert message["issue"].endswith(f"/issues/{lead.issue}") and message["lead_chat"] == lead.owner
+    assert message == {"issue": lifecycle.observe(world.gh, lead.issue).issue.url, "lead_chat": lead.owner}
     assert action["record"].endswith("report --body <FILE> --notification <SENT_MESSAGE>")
     assert "report" in value["allowed_commands"]
     assert world.assistant("status", lead.issue)["flags"] == ["pause-unreported"]
@@ -80,7 +79,7 @@ def test_pause_report_is_visible_to_both_roles_and_idempotent(world: World) -> N
     assert set(record) == {"event", "flag", "assistant", "content", "notification"}
     assert record["content"]["summary"] == REPORT and record["content"]["issue"] == message["issue"]
     assert record["notification"] == {"source": NOTIFICATION, "lead_chat": lead.owner, "question": "contract question"}
-    assert record["content"]["reason"] == "contract question" and record["assistant"] == ASSISTANT_LINK
+    assert record["assistant"] == ASSISTANT_LINK
     count = len(world.gh.records(lead.issue))
     again = lead.cli("report", REPORT, NOTIFICATION)
     assert again["ok"] and not again["changed"] and again["operation"] == report["operation"]
@@ -88,6 +87,22 @@ def test_pause_report_is_visible_to_both_roles_and_idempotent(world: World) -> N
     assert len(world.gh.records(lead.issue)) == count
     assert not world.assistant("status", lead.issue)["flags"]
     assert "final_action" not in world.assistant("status", lead.issue)
+
+
+@pytest.mark.spec("LEAD-EDGE-4", "LIFE-PAUSE-7", "CLI-INPUT-2")
+def test_unavailable_form_instructions_preserve_the_human_wait(world: World) -> None:
+    lead = world.lead()
+    lead.run("pause", "Human decision", ASSISTANT_LINK, None, None, "intent-change", "Choose A or B?")
+    reported = lead.notify()
+    instruction = reported["final_action"]["then"]
+    assert "unavailable or auto-answered" in instruction
+    assert "full question and options visibly in your own chat" in instruction
+    assert "stay in Input needed" in instruction
+    assert "not a human answer" in instruction
+    status = lead.run("status")
+    assert status["state"] == "Input needed"
+    assert status["final_action"]["open_form"]["question"] == "Choose A or B?"
+    assert not [record for record in world.gh.records(lead.issue) if record["kind"] == "answer"]
 
 
 def test_merging_pause_returns_report_instruction_without_changing_queue_semantics(world: World) -> None:
