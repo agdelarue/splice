@@ -5,13 +5,13 @@
   },
   "metadata": {
     "description": "SPLICE: a supervised software factory on GitHub Copilot and GitHub",
-    "version": "0.30.0"
+    "version": "0.31.0"
   },
   "plugins": [
     {
       "name": "splice",
       "description": "The SPLICE installer: /splice-init installs SPLICE into a repository, pinned to one release, through a setup PR.",
-      "version": "0.30.0",
+      "version": "0.31.0",
       "source": "./installer"
     }
   ]
