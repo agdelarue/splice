@@ -101,3 +101,16 @@ def test_premerge_merges_only_the_upgrade_head_its_leads_proof_verified(
     view = engine.view(world.gh.pull(upgrade.pr))
     assert engine.premerge(view, world.gh.run_list[index], world.gh.main_sha()) == "proof-stale"
     assert world.gh.pulls[upgrade.pr].state == "open"
+
+
+@pytest.mark.spec("PIN-EQUAL-4", "INSTALL-LOCAL-3")
+def test_premerge_refuses_bytecode_committed_into_splices_files_even_by_an_upgrade(world: World) -> None:
+    upgrade = world.lead()
+    pyc = ".github/skills/splice-cli/scripts/delivery/__pycache__/common.cpython-312.pyc"
+    assert upgrade.deliver(**UPGRADE, **{pyc: "bytecode"})["ok"]
+    released = merged_or_released(world, upgrade)
+    # (The fake repository writes `__` as `/`: the `.pyc` suffix alone marks bytecode.)
+    reason = released["refusal"]["reason"]
+    assert released["refusal"]["code"] == "splice-core-edited" and "bytecode .github/skills/splice-cli/" in reason
+    assert "common.cpython-312.pyc" in reason
+    assert world.gh.pulls[upgrade.pr].state == "open"

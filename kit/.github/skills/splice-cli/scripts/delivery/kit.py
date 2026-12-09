@@ -125,6 +125,17 @@ def remote_calls(root: Path) -> list[str]:
     return found
 
 
+def bytecode(paths: object) -> list[str]:
+    """Committed Python bytecode under SPLICE's owned paths: Python may run it instead of SPLICE's code, and every
+    comparison of SPLICE's files ignores bytecode, so it is refused wherever it appears."""
+    return sorted(f"bytecode {path}" for path in paths if owned(str(path)) and _ignored(Path(str(path))))
+
+
+def tracked_bytecode(root: Path) -> list[str]:
+    listing = _git(root, "ls-files", "-z", "--", *OWNED_FOLDERS)
+    return bytecode(path for path in listing.stdout.decode().split("\0") if path)
+
+
 def remote_problems(root: Path) -> list[str]:
     return [f"remote call: {call}" for call in remote_calls(root)]
 
@@ -186,12 +197,15 @@ def local_problems(root: Path) -> list[str]:
         raise BlockedError(f"{CONFIG_PATH} is unreadable: {error}") from error
     pin, commit = pin_of(config)
     branch = str(config.get("defaultBranch") or "main")
+    committed = tracked_bytecode(root)
     if pin_of(tree_config(root, f"origin/{branch}")) == (pin, commit):
-        return compare(tree_owned_files(root, f"origin/{branch}"), owned_files(root)) + remote_problems(root)
+        return (
+            compare(tree_owned_files(root, f"origin/{branch}"), owned_files(root)) + committed + remote_problems(root)
+        )
     if not isinstance(pin, str) or not isinstance(commit, str):
         return [f"{CONFIG_PATH} pins no SPLICE release (spliceVersion and spliceCommit)"]
     with release.release_checkout(pin, commit) as (source, sha):
-        return core_problems(root, source / "kit", sha, config)
+        return core_problems(root, source / "kit", sha, config) + committed
 
 
 def base_check(root: Path, base: str) -> dict[str, object]:
@@ -217,6 +231,9 @@ def base_check(root: Path, base: str) -> dict[str, object]:
                 "itself (fix_owner: splice)"
             )
         return {"state": "passed", "files": len(owned_files(root))}
+    committed = tracked_bytecode(root)
+    if committed:
+        raise BlockedError(f"This pull request commits bytecode into SPLICE's files: {'; '.join(committed[:10])}")
     installed, pin = manifest(root / ".github/skills/splice-cli").get("version"), head.get(PIN_KEY)
     if installed != pin:
         raise BlockedError(

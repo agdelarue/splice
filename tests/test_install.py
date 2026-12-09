@@ -1458,6 +1458,10 @@ def test_doctor_checks_splices_files_equal_the_default_branchs_without_reaching_
     config.write_text(config.read_text().replace(sha, "d" * 40))
     moved = doctor_checks(repo, capsys, monkeypatch)["splice-files"]
     assert moved["ok"] is True and "the upgrade Lead's proof verifies" in str(moved["detail"])
+    # Without the default branch to compare with, the check fails instead of passing unchecked.
+    run_git(repo, "update-ref", "-d", "refs/remotes/origin/main")
+    unread = doctor_checks(repo, capsys, monkeypatch)["splice-files"]
+    assert unread["ok"] is False and "cannot read origin/main" in str(unread["detail"])
 
 
 def test_research_off_seeds_no_research_readme(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

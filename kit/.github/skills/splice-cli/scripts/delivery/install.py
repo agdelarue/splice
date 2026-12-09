@@ -1478,6 +1478,8 @@ def splice_files_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
         return False, "needs the pin first (see version-pin)"
     branch = str(config.get("defaultBranch") or splice_common.DEFAULTS["defaultBranch"])
     reference = f"origin/{branch}"
+    if not git(root, "rev-parse", "--verify", "--quiet", f"{reference}^{{commit}}", check=False):
+        return False, f"cannot read {reference}: fetch {branch} and rerun doctor"
     default = splice_kit.tree_config(root, reference)
     if default is None or not default.get(PIN):
         return (

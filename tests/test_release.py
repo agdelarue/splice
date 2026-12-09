@@ -483,3 +483,10 @@ def test_an_upgrade_lead_verifies_its_files_against_the_release_its_pin_names(
     assert "Cannot fetch SPLICE 99.0.0" in quiet.readouterr().out
     run_git(repo, "checkout", "-q", "--", ".")
     assert kit.local_problems(repo) == []  # a change keeping main's pin needs nothing from SPLICE's repository
+    # Committed bytecode under SPLICE's paths is refused: Python could run it instead of SPLICE's code.
+    pyc = repo / ".github/skills/splice-cli/scripts/delivery/__pycache__/common.cpython-312.pyc"
+    pyc.parent.mkdir()
+    pyc.write_bytes(b"bytecode")
+    assert kit.local_problems(repo) == []  # untracked, as running the tests leaves it
+    run_git(repo, "add", "-f", str(pyc))
+    assert kit.local_problems(repo) == [f"bytecode {pyc.relative_to(repo)}"]
