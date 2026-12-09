@@ -17,8 +17,8 @@ afk-fix
 **Decided:**
 - {revert_rule}
 - Never weaken, skip or quarantine a failing test without a recorded root cause.
-- The fix restores existing specified behavior or repairs tests, CI or tooling; a behavior change, or a spec found wrong or missing, pauses toward the Factory Assistant.
-- A proven infrastructure or flaky cause that needs no repository change pauses toward the Factory Assistant with the evidence; the Factory Assistant closes the issue.
+- The fix restores existing specified behavior or repairs tests, CI or tooling; a behavior change, or a spec found wrong or missing, goes to the Factory Assistant as a clarification while Working, and to the human through Input needed when the fix needs changed intent or an expanded boundary.
+- A proven infrastructure or flaky cause that needs no repository change leaves no goal reachable within this contract: send the Factory Assistant the evidence and ask the human through Input needed (`cannot-converge`); on their recorded answer the Factory Assistant closes the issue.
 - Follow-up, not a criterion of this issue: the Factory Assistant checks the next automatic full run on `{default_branch}` after this issue closes. A green run tags a preview; another failure is reported on the open `{label}` issue as usual.
 
 **In scope:**

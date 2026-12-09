@@ -24,15 +24,15 @@ from delivery.common import Workflow, workflows
 from delivery.contract import Tier, tiers
 from delivery.specs import Layout, git_files, layout_from
 
-NOT_READY, READY, RUNNING, NEEDS_INPUT, MERGING, COMPLETED = (
-    "Not ready",
-    "Ready",
-    "Running",
-    "Needs input",
+DRAFT, APPROVED, WORKING, INPUT_NEEDED, MERGING, DONE = (
+    "Draft",
+    "Approved",
+    "Working",
+    "Input needed",
     "Merging",
-    "Completed",
+    "Done",
 )
-LANES = (NOT_READY, READY, RUNNING, NEEDS_INPUT, MERGING, COMPLETED)
+LANES = (DRAFT, APPROVED, WORKING, INPUT_NEEDED, MERGING, DONE)
 # Bound for GitHub's asynchronous update-branch to show the merged head; a later queue event reconciles a slower
 # update (the new head is a main-only merge), so this bounds one invocation, not progress. Provisional.
 UPDATE_BRANCH_SECONDS = 60
@@ -184,6 +184,7 @@ class Issue:
     # Native sub-issues as (number, state, reason), lower-case like `state` and `reason`: an issue with any is a
     # grouping parent.
     sub_issues: tuple[tuple[int, str, str | None], ...] = ()
+    milestone: str | None = None
 
 
 # The queue lease (K3): a ref on GitHub, so one queue step runs at a time per repository across every machine.
@@ -290,6 +291,7 @@ class GitHub(Protocol):
 
     def viewer(self) -> str: ...
     def issue(self, number: int) -> Issue: ...
+    def open_issue_bodies(self) -> list[tuple[int, str]]: ...
     def comments(self, number: int) -> list[Comment]: ...
     def open_pulls(self) -> list[Pull]: ...
     def pull(self, number: int) -> Pull: ...
@@ -321,7 +323,7 @@ class GitHub(Protocol):
     def set_draft(self, number: int, draft: bool) -> None: ...
     def cancel_run(self, run_id: int) -> None: ...
     def rerun(self, run_id: int) -> None: ...
-    def create_issue(self, title: str, body: str, label: str) -> int: ...
+    def create_issue(self, title: str, body: str, label: str | None = None) -> int: ...
     def update_branch(self, number: int, expected_head: str) -> str: ...
     def merge(self, number: int, head: str) -> str: ...
     def close_issue(self, number: int) -> None: ...
@@ -428,7 +430,11 @@ def _lane(node: dict[str, Any], field_id: str, options: dict[str, str]) -> str |
     for value in values.get("nodes") or []:
         if (value.get("field") or {}).get("id") == field_id:
             lanes = [lane for lane, option in options.items() if option == value.get("optionId")]
-            return lanes[0] if lanes else value.get("name")
+            if not lanes or value.get("name") != lanes[0]:
+                raise UnavailableError(
+                    f"Invalid Status option {value.get('name')!r}; preview the explicit lane migration"
+                )
+            return lanes[0]
     return None
 
 
@@ -519,7 +525,7 @@ class GhClient:
         project, status, options = self.settings.lane_field()
         data = self.graphql(
             """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){
-              issue(number:$number){number url title body state stateReason
+              issue(number:$number){number url title body state stateReason milestone{title}
               labels(first:100){nodes{name} pageInfo{hasNextPage}}
               blockedBy(first:100){nodes{number state} pageInfo{hasNextPage}}
               subIssues(first:100){nodes{number state stateReason} pageInfo{hasNextPage}}
@@ -555,7 +561,15 @@ class GhClient:
                 (int(node["number"]), node["state"].lower(), (node.get("stateReason") or "").lower() or None)
                 for node in item["subIssues"]["nodes"]
             ),
+            milestone=item["milestone"]["title"] if item.get("milestone") else None,
         )
+
+    def open_issue_bodies(self) -> list[tuple[int, str]]:
+        return [
+            (int(item["number"]), item.get("body") or "")
+            for item in self._pages(f"repos/{self._repo}/issues?state=open")
+            if "pull_request" not in item
+        ]
 
     def comments(self, number: int) -> list[Comment]:
         return [
@@ -929,8 +943,10 @@ class GhClient:
         """`gh run rerun`: every job of the same run again, as its next attempt."""
         self.api(f"repos/{self._repo}/actions/runs/{run_id}/rerun", {})
 
-    def create_issue(self, title: str, body: str, label: str) -> int:
-        item = self.api(f"repos/{self._repo}/issues", {"title": title, "body": body, "labels": [label]})
+    def create_issue(self, title: str, body: str, label: str | None = None) -> int:
+        item = self.api(
+            f"repos/{self._repo}/issues", {"title": title, "body": body, "labels": [label] if label else []}
+        )
         return int(item["number"])
 
     def update_branch(self, number: int, expected_head: str) -> str:
@@ -1191,7 +1207,14 @@ class GitRepo:
 
     def merge_base(self, first: str, second: str) -> str | None:
         result = _run_git(self.cwd, "merge-base", first, second)
-        return str(result.stdout).strip() or None if not result.returncode else None
+        if result.returncode == 1:
+            return None
+        if result.returncode:
+            raise UnavailableError(
+                f"git merge-base {first} {second} failed: {str(result.stderr).strip()}. "
+                "If a commit is missing locally, run `git fetch origin` and retry."
+            )
+        return str(result.stdout).strip()
 
     def is_ancestor(self, ancestor: str, descendant: str) -> bool:
         result = _run_git(self.cwd, "merge-base", "--is-ancestor", ancestor, descendant)

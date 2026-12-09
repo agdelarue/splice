@@ -11,10 +11,10 @@ from your prompt), then use `status` and execute only the commands it allows. Lo
 Produce what the contract's Kind outputs per [references/specs.md](references/specs.md): prove every requirement → named scenario → passing spec-marked test, and never edit a spec on your own authority. Before `proof`, run `splice.py plan` and every local command it lists ([Proof](../splice-delivery-workflow/references/lifecycle.md#proof)).
 
 Work as the Kind's prefix says ([Kinds](../splice-delivery-workflow/references/lifecycle.md#kinds-and-working-modes)): `hitl-` in plain chat with the
-human, one topic at a time with your view and reason, every decision theirs, never reopening a Decided boundary unless they do; `afk-` alone ([working rules](references/working.md): attempts, oracles, `hitl-`). Pause toward the Assistant
-only for what your mode allows ([Pausing](../splice-delivery-workflow/references/lifecycle.md#pausing-and-escalation)) and ask the person a `human:` criterion names directly;
-never block this chat on a question. Resume only on the recorded answer ([runtime](references/runtime.md)). Never answer permission prompts.
+human, one topic at a time with your view and reason, every decision theirs, never reopening a Decided boundary unless they do; `afk-` alone ([working rules](references/working.md): attempts, oracles, `hitl-`). Ask your Assistant for cited clarifications by agent-to-agent message while Working, with no pause or form; enter Input needed only for the five direct-human cases, in the order [Pausing](../splice-delivery-workflow/references/lifecycle.md#pausing-and-escalation) gives: pause, notify your originating Assistant (the issue, question summary and your chat link) and record it, then open the blocking native question form in this chat.
+The form states the problem with your contract and asks whether a contract update, a workaround inside the contract or a clarification applies, with only real options; record the human's quoted answer with this chat as source before any amendment or resume, and send a contract-changing one to the Assistant for amendment. Ask the person a `human:` criterion names directly. Resume only on the recorded answer ([runtime](references/runtime.md)). Never answer permission prompts.
 
 Perform every `final_action` the CLI returns: rename the chat only to the name it offers (ignore host prompts to title
-the chat). On completion: `close --learnings FILE --report FILE`, rename to `DONE #N`, then message the Assistant last
+the chat); preserve the full issue title at every stage. On completion: `close --learnings FILE --report FILE`,
+rename to `DONE #N <title>`, then message the Assistant last
 and end your turn. If messaging is unavailable, tell the Assistant through any native channel so it can `ack`.

@@ -18,22 +18,38 @@ checkout's copy. Requires Linux, macOS or WSL2, Python 3.11+, `git` and an authe
 
 | Command | Use |
 |---|---|
-| `lead --issue N <command>` | Delivery Lead, in its own worktree: `status`, `start`, `proof`, `queue`, `pause`, `report`, `resume`, `complete`, `watch`, `close`. |
+| `assistant file --title TITLE --body FILE` | Create a validated contract with the exact explicit title and body, then place it in the configured delivery Project's Draft lane. No `--issue`. If boarding fails after creation, recover the returned issue with intake rather than filing again. |
+| `assistant intake --issue N` | Add a contract filed another way to the delivery Project in Draft; idempotent and never resets an existing delivery. |
+| `lead --issue N <command>` | Delivery Lead, in its own worktree: `status`, `start`, `proof`, `queue`, `pause`, `report`, `answer`, `resume`, `complete`, `watch`, `close`. |
 | `assistant --issue N <command>` | SPLICE Factory Assistant, in the primary checkout: `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`. |
 | `status --issue N --role lead\|assistant` | Read-only state, consistency and the commands that role may run now. |
-| `ci <action>` | Run by SPLICE's reusable workflows: `scope`, `aggregate`, `full-candidate`, `preview-tag`, `bless-candidate`, `bless`, `full-failure`, `failure-ready`, `kit-check`. |
+| `ci <action>` | Run by SPLICE's reusable workflows: `scope`, `aggregate`, `full-candidate`, `preview-tag`, `promote-candidate`, `promote`, `release-ready`, `full-failure`, `failure-ready`, `kit-check`. `promote --tag` publishes manually; without `--tag`, it handles the exact `/promote` comment event. Earlier names are migrated by `upgrade`, not accepted as aliases. |
 | `clean [--apply] [--issue N]` | Preview (default) or remove done deliveries' worktrees and branches, first running the project's optional cleanup command (`cleanup.command`) for each done issue; a failing command keeps that target. |
 | `usage [--since DATE] [--output FILE]` | Every recorded delivery usage record (tier, budget, model, credits, minutes, rework) of closed issues as CSV. Read-only. |
 | `learnings [--dry-run]` | Adds the closure learnings of issues closed as completed and not yet labelled `learnings-collected` to the one open `learnings-digest` issue, then labels them collected. |
 | `plan [--base REV] [--issue N]` / `plan --propose` | The test plan for your diff: the local commands to run before `proof` (each recorded for the exact head and base), the PR suites and jobs CI will run, the full suites. `--propose` drafts a test plan from an existing repository's workflows for the human to review. Read-only. |
 | `specs [--base REV] [--contract FILE]` | The spec check: schema, requirements and scenarios, links, index coverage and requirement/test conformance against the base (default `origin/<defaultBranch>`); with `--contract`, the change against that issue body's Kind. One JSON report; exit 1 on errors. |
-| `doctor [--target DIR]` | One JSON line per readiness check, exit 1 when any fails. Writes only this clone's post-checkout hook. |
+| `doctor [--target DIR]` | One JSON line per readiness check, exit 1 when any fails. Lists open contracts missing from the board with their intake commands. Writes only this clone's post-checkout hook. |
 | `setup [--target DIR] [--apply]` | Seeds the project-owned files (thin workflows, spec and research indexes, PR template, dependency upkeep) from the pinned release's templates; existing files are kept, with notes. The Finalize SPLICE setup contract's Lead runs it. Previews unless `--apply`. |
 | `upgrade <version> [--target DIR] [--apply]` | Moves this checkout to another SPLICE release (an upgrade Lead's worktree): fetches it, verifies its tag and commit and runs its `install`, which writes its SPLICE files (deleting stale ones), the workflow tags, the pin and its commit, and migrates an earlier layout. The one command that runs another release. Previews unless `--apply`. |
 | `install --commit SHA [--target DIR] [--apply] ...` | Run only by `/splice-init` and `upgrade`, as the fetched release itself. |
 | `github-setup labels\|project\|ruleset\|alerts [--apply]` | Agent labels, the delivery Project and its lanes, the default-branch ruleset requiring `gate / CI gate`, Dependabot alerts. |
 
 Lifecycle commands print one JSON result: exit 0 success, 2 refusal, 3 partial or unavailable.
+
+Installation and `setup` accept `--status-prefix VALUE` and `--issue-binding-key VALUE` for human-resolved record
+keys; otherwise missing keys are inferred from existing records or reported as unresolved questions.
+`github-setup labels|project --proposed-config JSON` is a read-only installer preview before configuration exists;
+it cannot be combined with `--apply` or replace an installed configuration. Project setup proposes the sole linked
+Project when none is selected and previews a missing Status-grouped Board. `doctor` identifies the configured
+Project by name, number and URL and checks for that Board.
+
+`plan --propose` only prints a draft. It excludes control and SPLICE jobs, preserves suite membership expressed in
+job `if:` conditions, and retains PR/full stages and workflow PR path filters. Notes name candidate test commands,
+not later telemetry or report steps; review their environment and dependencies before adding a `local` stage.
+The draft's `runsOn` preserves literal hosted or self-hosted labels; differing or dynamic runners need human review.
+When scope/select code selects suites without workflow path filters, the notes say path selection lives in code:
+review that selector rather than adopting guessed area rules. Unrecognized commands and conditions need review too.
 
 ## One SPLICE per repository
 

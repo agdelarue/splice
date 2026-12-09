@@ -8,7 +8,7 @@ Usage: splice.py <command> [arguments]   (splice.py <command> --help for each)
   assistant     Factory Assistant lifecycle, in the primary checkout: status, validate, approve, dispatch, amend,
                 shelve, ack
   status        Read-only lifecycle state and the commands a role may run now
-  ci            Used by SPLICE's reusable workflows: PR scope and gate, full-run selection, preview tags, bless and
+  ci            Used by SPLICE's reusable workflows: PR scope and gate, full-run selection, preview tags, promote and
                 failure reports
   clean         Preview (default) or remove done deliveries' worktrees and branches
   learnings     Aggregate closure learnings into the learnings digest issue

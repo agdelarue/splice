@@ -108,14 +108,17 @@ criterion (`splice-github-issues` skill, Kinds):
   changes: then no spec text or spec-marked test changes beyond structure-only conversion (headings, status lines,
   frontmatter). Never a waiver for a behavior change.
 - `afk-fix`: at proof the Lead names the restored requirement IDs, each marked on a regression test in the fix, or
-  `"no-behavior-change"` for a fix of tests, CI or tooling. A spec found wrong or missing pauses; the Assistant
-  amends the contract to cover the spec fix, made in the same PR (a `hitl-decide` first only when undecided).
+  `"no-behavior-change"` for a fix of tests, CI or tooling. A spec found wrong or missing goes to the Assistant
+  as a clarification, and to the human through the Lead's Input needed when its fix needs an expanded contract; the
+  Assistant amends the contract to cover the spec fix, made in the same PR (a `hitl-decide` first only when
+  undecided).
 - `afk-research`: one new folder under the research root; never a spec change, never a choice between options.
 - Proof maps **every requirement → named scenario → passing test**. Static markers are a floor, not proof: record
   the passing scenario runs. A changed implemented feature needs updated tests in the PR, or returns to `approved`.
 - Before changing an implemented feature whose requirements are unproven, verify it against code and tests; a
-  disagreement pauses delivery for the Assistant (product questions go to the human). A spec defect always pauses,
-  and is fixed in the same PR once the Assistant's amended contract covers it.
+  disagreement goes to the Assistant as a clarification (a needed intent change goes to the human through the Lead's
+  Input needed). A spec defect is never fixed on the Lead's own authority: it is fixed in the same PR once the
+  Assistant's amended contract covers it.
   Resolve or explicitly record drift in the touched area: unaddressed drift blocks completion.
 
 ## Research Folders

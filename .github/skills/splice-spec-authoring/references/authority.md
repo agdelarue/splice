@@ -21,7 +21,8 @@ The codebase is implementation evidence, not the source of desired behavior, and
   aliases or status exceptions the owning spec does not authorize.
   - Minor mismatch, behavior already specified: fix it in the current task with tests that prove the spec.
   - Major mismatch, a product change, an ownership boundary crossed, or a spec that looks wrong or incomplete:
-    stop and pause for the Factory Assistant with the decision in the user's terms and the real options; material intent changes go to
+    stop and ask the Factory Assistant (a clarification, or the human through Input needed when the contract must
+    change) with the decision in the user's terms and the real options; material intent changes go to
     the human through a `hitl-decide` contract. The owning spec changes, through `afk-spec`, before the
     implementation does.
 - Reviewers treat unaddressed code/spec drift as a finding, not a matter of taste.

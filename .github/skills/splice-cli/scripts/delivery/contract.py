@@ -11,7 +11,7 @@ import hashlib
 import re
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -58,10 +58,12 @@ CRITERIA_HEADER = ("ac", "criterion", "judged by", "evidence")
 JUDGE = re.compile(r"(hard|agentic|human):\s*\S")
 JUDGE_PREFIX = re.compile(r"^(?:hard|agentic|human):\s*")
 NO_BEHAVIOR_CHANGE = re.compile(r"\bno specified behaviou?r changes?\b", re.IGNORECASE)
-DECIDE_TIER = "high"
+DECIDE_TIER = "critical"
 # Tier names and starting Budget ranges in AI credits when the repository configures no execution profiles; the
-# Assistant sizes each contract's Budget within its tier's range. `hitl-` contracts are Tier high.
-DEFAULT_TIERS: dict[str, tuple[int, int]] = {"low": (25, 200), "medium": (150, 800), "high": (250, 3500)}
+# Assistant sizes each contract's Budget within its tier's range. `hitl-` contracts are Tier critical.
+DEFAULT_TIERS: dict[str, tuple[int, int]] = {"routine": (25, 200), "standard": (150, 800), "critical": (250, 3500)}
+TIER_ALIASES = {"low": "routine", "medium": "standard", "high": "critical"}
+RESERVED_TIERS = frozenset({"low", "medium", "high", "xhigh", "max", "minor", "major", "patch"})
 # The Spec relation's payload fields: parsed when present; `classification` requires exactly the relation's payload.
 PAYLOAD_FIELDS = (
     ("requirement_ids", "Requirement IDs"),
@@ -101,7 +103,7 @@ REQUIREMENT_ID = r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+"
 # The hard gate a `delivers` contract proves its requirements with: spec check plus passing spec-marked tests.
 SPEC_CONFORMANCE = re.compile(r"hard:\s*spec-conformance", re.IGNORECASE)
 # The execution tier a `specifies` contract needs when execution profiles configure it.
-SPECIFIES_TIER = "high"
+SPECIFIES_TIER = "critical"
 # A human gate names the GitHub account whose own comment on the issue decides it, never a role.
 HUMAN_GATE = re.compile(r"human:\s*@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?![A-Za-z0-9-])", re.IGNORECASE)
 GATE_HEADER = ("criterion", "consequence", "evaluator", "subject/inputs", "pass rule", "evidence")
@@ -570,7 +572,7 @@ def declared_relation(contract: WorkContract | None) -> str | None:
 def contract_mode(contract: WorkContract, relation: str | None, known: Mapping[str, Tier] | None = None) -> str:
     """The mode: a contract-form Kind's prefix (`hitl-` or `afk-`), or a legacy contract's required Mode, `HITL` or
     `AFK` with no default. Legacy `HITL` only defines work, Outcome `evidence` or Spec relation `specifies`, and needs
-    Tier high when execution profiles configure it."""
+    Tier critical when execution profiles configure it."""
     kind = declared_kind(contract)
     if kind is not None:
         return "HITL" if kind.startswith("hitl-") else "AFK"
@@ -582,7 +584,7 @@ def contract_mode(contract: WorkContract, relation: str | None, known: Mapping[s
     if mode == "HITL":
         if declared_outcome(contract) != "evidence" and relation != "specifies":
             raise ContractError("Mode HITL needs Outcome evidence or Spec relation specifies")
-        tier = _enum(_typed(contract, "tier"))
+        tier = canonical_tier(_enum(_typed(contract, "tier")) or "")
         if known is not None and SPECIFIES_TIER in known and tier != SPECIFIES_TIER:
             raise ContractError(f"Mode HITL needs Tier {SPECIFIES_TIER}, not {tier}")
     return mode
@@ -722,11 +724,10 @@ def classification(
 
 @dataclass(frozen=True)
 class Tier:
-    """One configured execution tier: the model a Lead runs on, its effort and a budget range (guidance only)."""
+    """One configured execution tier: the model a Lead runs on and a budget range (guidance only)."""
 
     name: str
     model: str
-    effort: str | None
     budget_range: tuple[int, int] | None
     use: str | None
 
@@ -744,30 +745,53 @@ def _positive(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
-def tiers(profiles: object) -> dict[str, Tier] | None:
-    """The configured tier-to-model mapping (config `executionProfiles`); None when execution profiles are off.
-    ValueError for a malformed configuration."""
+def canonical_tier(name: str) -> str:
+    return TIER_ALIASES.get(name, name)
+
+
+def canonical_profiles(profiles: object) -> dict[str, Any] | None:
+    """Resolve stored tier aliases and discard stored effort without changing model, budget or use."""
     if profiles is None:
         return None
     entries = profiles.get("tiers") if isinstance(profiles, dict) else None
     if not isinstance(entries, dict) or not entries:
         raise ValueError('executionProfiles must be null or {"tiers": {name: {"model": ...}}}')
+    result: dict[str, Any] = {}
+    for name, value in entries.items():
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("executionProfiles tier names must be nonempty text")
+        canonical = canonical_tier(name)
+        if canonical.casefold() in RESERVED_TIERS:
+            raise ValueError(f"executionProfiles tier {name!r} must describe complexity and criticality")
+        if canonical in result:
+            raise ValueError(f"executionProfiles has duplicate tier {canonical!r} after resolving aliases")
+        if not isinstance(value, dict):
+            raise ValueError(f"executionProfiles tier {name!r} needs a model")
+        result[canonical] = {key: item for key, item in value.items() if key != "effort"}
+    return {**profiles, "tiers": result}
+
+
+def tiers(profiles: object) -> dict[str, Tier] | None:
+    """The configured tier-to-model mapping (config `executionProfiles`); None when execution profiles are off.
+    ValueError for a malformed configuration."""
+    profiles = canonical_profiles(profiles)
+    if profiles is None:
+        return None
+    entries = profiles["tiers"]
     known: dict[str, Tier] = {}
     for name, value in entries.items():
         if not isinstance(value, dict) or not isinstance(value.get("model"), str) or not value["model"].strip():
             raise ValueError(f"executionProfiles tier {name!r} needs a model")
-        effort, use, budget = value.get("effort"), value.get("use"), value.get("budget")
-        if effort is not None and not isinstance(effort, str):
-            raise ValueError(f"executionProfiles tier {name!r} effort must be text or null")
+        use, budget = value.get("use"), value.get("budget")
         if use is not None and not isinstance(use, str):
             raise ValueError(f"executionProfiles tier {name!r} use must be text")
         span = None
         if budget is not None:
             low, high = (budget.get("minimum"), budget.get("maximum")) if isinstance(budget, dict) else (None, None)
-            if not (isinstance(low, int) and isinstance(high, int) and _positive(low) and low <= high):
+            if not (_positive(low) and _positive(high) and low <= high):
                 raise ValueError(f"executionProfiles tier {name!r} budget needs positive minimum <= maximum")
             span = (low, high)
-        known[str(name)] = Tier(str(name), value["model"].strip(), effort, span, use)
+        known[str(name)] = Tier(str(name), value["model"].strip(), span, use)
     return known
 
 
@@ -783,7 +807,7 @@ def execution_profile(
     contract: WorkContract, known: Mapping[str, Tier], relation: str | None = None
 ) -> ExecutionProfile:
     """A known Tier, exactly that Tier's model and a positive Budget; the tier's budget range is guidance only. A
-    `hitl-decide` (or legacy `specifies`) contract needs Tier high when that tier is configured. In the contract
+    `hitl-decide` (or legacy `specifies`) contract needs Tier critical when that tier is configured. In the contract
     form the model follows the Tier."""
     if contract.form == "contract":
         return _form_profile(contract, known)
@@ -791,7 +815,7 @@ def execution_profile(
     missing = [labels[key] for key, _label in PROFILE_FIELDS if _typed(contract, key) is None]
     if missing:
         raise ContractError(f"The contract needs an execution profile; missing: {', '.join(missing)}")
-    tier = _enum(_typed(contract, "tier")) or ""
+    tier = canonical_tier(_enum(_typed(contract, "tier")) or "")
     if tier not in known:
         raise ContractError(f"Unknown Tier {tier!r}; use one of {', '.join(known)}")
     model = _enum(_typed(contract, "model")) or ""
@@ -804,14 +828,14 @@ def execution_profile(
 
 def tier_budget(contract: WorkContract, names: Iterable[str]) -> tuple[str, int]:
     """A contract-form Tier and Budget, `<tier>, <AI credits>`: required on every contract, a known tier (configured,
-    else low, medium or high) and a positive Budget; `hitl-` Kinds are Tier high."""
+    else routine, standard or critical) and a positive Budget; `hitl-` Kinds are Tier critical."""
     value = contract.fields.get("tier_budget", "")
     if not _meaningful(value):
         raise ContractError("The contract needs Tier and Budget: `<tier>, <AI credits>`")
     match = re.fullmatch(r"`?([\w-]+)`?\s*[,;]\s*(.+)", value.strip())
     if match is None:
         raise ContractError(f"Tier and Budget must read `<tier>, <AI credits>`, not {value!r}")
-    tier, known = match.group(1), list(names)
+    tier, known = canonical_tier(match.group(1)), list(names)
     if tier not in known:
         raise ContractError(f"Unknown Tier {tier!r}; use one of {', '.join(known)}")
     kind = contract.fields["kind"]

@@ -26,8 +26,8 @@ from pathlib import Path
 from typing import Any
 
 from delivery import common as splice_common
+from delivery import github_setup, release
 from delivery import kit as splice_kit
-from delivery import release
 from delivery.contract import DEFAULT_TIERS
 
 SKILL = splice_common.SKILL_ROOT
@@ -40,6 +40,10 @@ CONFIG = splice_common.CONFIG_PATH
 PIN = splice_common.PIN_KEY
 COMMIT = splice_common.COMMIT_KEY
 HOOK_MARKER = "splice-clean-hook"
+ADOPTION_GUIDANCE = (
+    "Ask the human to replace this asset with SPLICE's equivalent, or keep it alongside SPLICE with explicitly "
+    "separated responsibilities; nothing is removed automatically"
+)
 WORKFLOWS = Path(".github/workflows")
 CONTRACT_FORM = Path(".github/ISSUE_TEMPLATE/splice-contract.yml")
 INSTRUCTIONS_FILE = Path(".github/instructions/splice.instructions.md")
@@ -115,13 +119,13 @@ RESEARCH_README = Path("research/README.md")
 PR_MERGE = WORKFLOWS / "pr-merge.yml"
 PREVIEW_RELEASE = WORKFLOWS / "preview-release.yml"
 UPKEEP = (WORKFLOWS / "dependency-dashboard.yml", Path(".github/renovate.json"))
-# Seeded files: setup writes them only when absent; they are then the repository's, and an upgrade only moves the
-# tags its workflows call SPLICE at.
+# Setup writes seeded files only when absent; upgrade moves their SPLICE tags and migrates release names.
 SEEDED = (
     PR_MERGE,
     PREVIEW_RELEASE,
     WORKFLOWS / "preview-release-check.yml",
-    WORKFLOWS / "preview-release-bless.yml",
+    WORKFLOWS / "preview-release-manual-promote.yml",
+    WORKFLOWS / "preview-release-promote.yml",
     WORKFLOWS / "dependency-dashboard.yml",
     Path(".github/renovate.json"),
     WORKFLOWS / "learnings-digest.yml",
@@ -132,19 +136,19 @@ SEEDED = (
 # Seeded files earlier versions installed under another name; they are yours, so setup only points them out.
 SUPERSEDED = {
     WORKFLOWS / "nightly.yml": str(PREVIEW_RELEASE),
-    WORKFLOWS / "release.yml": str(WORKFLOWS / "preview-release-bless.yml"),
+    WORKFLOWS / "release.yml": str(WORKFLOWS / "preview-release-manual-promote.yml"),
     WORKFLOWS / "ci.yml": str(PR_MERGE),
     WORKFLOWS / "full-ci.yml": str(PREVIEW_RELEASE),
     WORKFLOWS / "full-ci-failure.yml": str(WORKFLOWS / "preview-release-check.yml"),
-    WORKFLOWS / "bless.yml": str(WORKFLOWS / "preview-release-bless.yml"),
+    WORKFLOWS / "bless.yml": str(WORKFLOWS / "preview-release-manual-promote.yml"),
 }
 # Starting budget ranges in AI credits per tier; the Assistant sizes each contract's Budget within its tier's range.
 TIER_USES = {
-    "low": (None, "Wording, guidance and small changes"),
-    "medium": (None, "Features and fixes; the usual default"),
-    "high": ("high", "Key decisions, hard problems, every hitl- contract and anything you ask to be high"),
+    "routine": "Low-complexity, low-risk wording, guidance and small changes",
+    "standard": "Usual features and fixes",
+    "critical": "Key decisions, hard problems, high stakes and every hitl- contract",
 }
-TIER_DEFAULTS = {name: (effort, *DEFAULT_TIERS[name], use) for name, (effort, use) in TIER_USES.items()}
+TIER_DEFAULTS = {name: (*DEFAULT_TIERS[name], use) for name, use in TIER_USES.items()}
 DEFAULT_LABELS = {
     "intake": "agent-intake",
     "ready": "agent-ready",
@@ -229,6 +233,139 @@ def workflow_files(root: Path) -> list[Path]:
 
 def read(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+
+
+def cleanup_hook(root: Path) -> Path | None:
+    """Inspect the hook and repository-local helpers without executing them."""
+    hooks = Path(git(root, "rev-parse", "--path-format=absolute", "--git-path", "hooks"))
+    hook = hooks / "post-checkout"
+    if HOOK_MARKER in read(hook):
+        return None
+    pending, seen = [hook], set()
+    while pending:
+        path = pending.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        text = re.sub(r"(?m)^\s*#.*$", "", read(path))
+        if re.search(
+            r"(?:^|[;&|]|\b(?:exec|then|do|if))\s*git\s+(?:-[^\n;|]+\s+)?worktree\s+(?:prune|remove)\b"
+            r"""|["']worktree["']\s*,\s*["'](?:prune|remove)["']""",
+            text,
+            re.M,
+        ):
+            return hook
+        # A deletion must consume worktree paths, not just coexist with worktree inspection in the same file.
+        for statement in re.split(r"[;\n]|&&|\|\|", text.replace("\\\n", " ").replace("|\n", "| ")):
+            deletion = re.search(
+                r"\brm\s+(?:-[a-z]+\s+)*-(?:[a-z]*r|-recursive)\S*\s*(.*)|\b(?:rmtree|rmdir)\s*\((.*)",
+                statement,
+            )
+            if deletion and (
+                any("worktree" in (target or "").lower() for target in deletion.groups())
+                or ("worktree" in statement.lower() and "|" in statement[: deletion.start()])
+            ):
+                return hook
+        for reference in re.findall(r"[\w./-]+", text):
+            for base in (root, path.parent):
+                helper = (base / reference).resolve()
+                if helper.is_relative_to(root) or helper.is_relative_to(hooks):
+                    if helper.is_file() and not helper.is_symlink():
+                        pending.append(helper)
+    return None
+
+
+def cleanup_hook_choice(hook: Path) -> str:
+    return (
+        f"{hook} already sweeps worktrees; ask the human to choose: replace it with SPLICE's hook, or keep it "
+        "by explicitly chaining it. Leave post-checkout and post-checkout.legacy unchanged pending that choice; "
+        "after approval, arrange the chosen hook chain by hand, then rerun doctor"
+    )
+
+
+def competing_assets(root: Path) -> list[dict[str, str]]:
+    """Inventory delivery responsibilities in project assets, not merely similarly named project files."""
+    assets = []
+    configs: dict[str, str] = {}
+    referenced_configs: set[str] = set()
+    paths = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
+    own_source = splice_common.splice_source(root)
+    for name in sorted(set(paths) - {""}):
+        path = Path(name)
+        if (
+            path.parts[0] in {"tests", "docs", "research", ".splice"}
+            or (own_source and path.parts[0] == "kit")
+            or splice_common.owned(name)
+        ):
+            continue
+        skill = name.startswith(".github/skills/") and path.name == "SKILL.md"
+        agent = name.startswith(".github/agents/") and path.suffix == ".md"
+        form = name.startswith(".github/ISSUE_TEMPLATE/") and path.suffix in {".md", ".yml", ".yaml"}
+        instructions = (name.startswith(".github/instructions/") and path.suffix == ".md") or name in {
+            ".github/copilot-instructions.md",
+            "AGENTS.md",
+            "CLAUDE.md",
+        }
+        config = path.suffix in {".json", ".toml", ".yml", ".yaml"} and len(path.parts) > 1
+        cli = path.suffix in {"", ".py", ".sh", ".js", ".mjs", ".ts"} and not name.startswith(".github/workflows/")
+        if not any((skill, agent, form, instructions, config, cli)) or (root / path).is_symlink():
+            continue
+        content = read(root / path)
+        text = content.lower()
+        delivery = re.search(
+            r"\b(?:delivery|contract|issue)[ -](?:lifecycle|process|workflow)\b"
+            r"|\b(?:delivery|factory)[ -](?:lead|assistant)\b",
+            text,
+        ) or ("contract" in text and re.search(r"\b(?:dispatch|proof|queue)\b", text))
+        responsibility = ""
+        if (skill or agent) and delivery:
+            responsibility = "delivery process skills and agents"
+        elif form and (delivery or "contract" in path.stem.lower() or "acceptance criteria" in text):
+            responsibility = "issue contract authoring"
+        elif instructions and delivery:
+            responsibility = f"delivery instructions overlapping {INSTRUCTIONS_FILE}"
+        elif config and not name.startswith(".github/workflows/"):
+            configs[name] = text
+        elif cli and delivery:
+            responsibility = "delivery lifecycle CLI"
+            for reference in re.findall(r"[\w./-]+\.(?:json|toml|yml|yaml)\b", content):
+                referenced = (root / reference).resolve()
+                if referenced.is_relative_to(root):
+                    referenced_configs.add(referenced.relative_to(root).as_posix())
+        if responsibility:
+            asset = {
+                "path": name,
+                "responsibility": responsibility,
+                "guidance": ADOPTION_GUIDANCE,
+            }
+            if asset not in assets:
+                assets.append(asset)
+    for name, text in configs.items():
+        keys = set(re.findall(r"""["']?([\w-]+)["']?\s*[:=]""", text))
+        delivery_config = (
+            name in referenced_configs
+            or re.search(r"\b(?:delivery|contract|issue)[ -](?:lifecycle|process|workflow)\b", text)
+            or ("contract" in text and re.search(r"\b(?:dispatch|proof|queue)\b", text))
+            or ("delivery" in keys and keys & {"lanes", "contracts", "queue", "labels", "statusfield", "branchprefix"})
+        )
+        if delivery_config:
+            asset = {
+                "path": str(Path(name).parent) + "/",
+                "responsibility": "delivery configuration",
+                "guidance": ADOPTION_GUIDANCE,
+            }
+            if asset not in assets:
+                assets.append(asset)
+    hook = cleanup_hook(root)
+    if hook is not None:
+        assets.append(
+            {
+                "path": str(hook),
+                "responsibility": "post-checkout worktree cleanup",
+                "guidance": cleanup_hook_choice(hook),
+            }
+        )
+    return assets
 
 
 def research_root(target: Path) -> str | None:
@@ -372,7 +509,7 @@ def without_block(existing: str) -> str:
 
 
 def execution_profiles(spec: str | None) -> dict[str, Any] | None:
-    """`low=MODEL,medium=MODEL,high=MODEL` as the config's executionProfiles; None leaves profiles off."""
+    """`routine=MODEL,standard=MODEL,critical=MODEL` as executionProfiles; None leaves profiles off."""
     if not spec:
         return None
     models: dict[str, str] = {}
@@ -380,15 +517,15 @@ def execution_profiles(spec: str | None) -> dict[str, Any] | None:
         tier, _, model = part.partition("=")
         tier, model = tier.strip(), model.strip()
         if tier not in TIER_DEFAULTS or not model or tier in models:
-            raise InstallError(f"--execution-profiles takes low=MODEL,medium=MODEL,high=MODEL, not {spec!r}")
+            raise InstallError(f"--execution-profiles takes routine=MODEL,standard=MODEL,critical=MODEL, not {spec!r}")
         models[tier] = model
     missing = [tier for tier in TIER_DEFAULTS if tier not in models]
     if missing:
         raise InstallError(f"--execution-profiles needs a model for {', '.join(missing)}")
     return {
         "tiers": {
-            tier: {"model": models[tier], "effort": effort, "budget": {"minimum": low, "maximum": high}, "use": use}
-            for tier, (effort, low, high, use) in TIER_DEFAULTS.items()
+            tier: {"model": models[tier], "budget": {"minimum": low, "maximum": high}, "use": use}
+            for tier, (low, high, use) in TIER_DEFAULTS.items()
         }
     }
 
@@ -413,6 +550,229 @@ def with_tags(text: str, repository: str, version: str) -> str:
     """A workflow with every call of SPLICE's reusable workflows moved to the tag v`version`."""
     pattern = rf"({re.escape(repository)}/\.github/workflows/[\w.-]+)@[\w.-]+"
     return re.sub(pattern, lambda match: f"{match[1]}@v{version}", text)
+
+
+def promotion_workflow(text: str, repository: str) -> tuple[str, list[dict[str, str]]]:
+    """Migrate release calls and their job references without reserializing project YAML."""
+    from delivery.plan import _blocks
+
+    renames: list[dict[str, str]] = []
+
+    def renamed(old: str, new: str) -> str:
+        if old != new and {"from": old, "to": new} not in renames:
+            renames.append({"from": old, "to": new})
+        return new
+
+    jobs = _blocks(_blocks(text.splitlines(), 0).get("jobs", [])[1:], 2)
+    release_jobs = {
+        name
+        for name, body in jobs.items()
+        if any(
+            workflow in {"splice-bless.yml", "splice-release-promote.yml", "splice-promote.yml"}
+            for workflow, _ref in splice_calls("\n".join(body), repository)
+        )
+    }
+    if "bless" in release_jobs:
+        if "promote" in jobs:
+            raise InstallError("Release naming migration: jobs.bless conflicts with existing jobs.promote")
+        text = re.sub(
+            r"(?m)^(  )(['\"]?)bless\2(\s*:)",
+            lambda match: match[1] + match[2] + renamed("bless", "promote") + match[2] + match[3],
+            text,
+        )
+        text = re.sub(
+            r"\b(needs|jobs)\.bless(?![\w-])",
+            lambda match: renamed(match[0], match[1] + ".promote"),
+            text,
+        )
+        text = re.sub(
+            r"""\b(needs|jobs)\[(\s*['"])bless(['"]\s*)\]""",
+            lambda match: renamed(match[0], match[1] + "[" + match[2] + "promote" + match[3] + "]"),
+            text,
+        )
+        lines, needs_depth = [], None
+        for line in text.splitlines(keepends=True):
+            depth = len(line) - len(line.lstrip())
+            if line.strip() and not line.lstrip().startswith("#"):
+                if needs_depth is not None and (
+                    depth < needs_depth or (depth == needs_depth and not line.lstrip().startswith("- "))
+                ):
+                    needs_depth = None
+                if re.match(r"\s+needs\s*:", line):
+                    needs_depth = depth
+                if needs_depth is not None:
+                    line = re.sub(r"(?<![\w-])bless(?![\w-])", lambda _match: renamed("bless", "promote"), line)
+            lines.append(line)
+        text = "".join(lines)
+    if release_jobs:
+        # Only release metadata changes; project job bodies remain byte for byte.
+        lines, current_job = [], None
+        migrated_jobs = {"promote" if job == "bless" else job for job in release_jobs}
+        for line in text.splitlines(keepends=True):
+            job = re.match(r"""^  ['"]?([\w-]+)['"]?\s*:""", line)
+            if job:
+                current_job = job[1]
+            if re.match(r"^(?:name|run-name):", line) or (
+                current_job in migrated_jobs and re.match(r"^    name:", line)
+            ):
+                field = re.match(r"^(\s*(?:name|run-name):[ \t]*)(.*?)(\r?\n)?$", line)
+                assert field is not None
+                raw = field[2]
+                scalar = YAML_TOKEN.match(raw) if raw.startswith(("'", '"')) else None
+                value = scalar[0] if scalar else re.split(r"[ \t]+#", raw, maxsplit=1)[0].rstrip()
+                old_name = yaml_scalar(value)
+                new_name = re.sub(
+                    r"\b[Bb]less\b",
+                    lambda match: "Promote" if match[0][0].isupper() else "promote",
+                    old_name,
+                )
+                if line.startswith("name:"):
+                    new_name = {
+                        "Preview Release Promote": "Preview Release Manual Promote",
+                        "Preview Release Comment": "Preview Release Comment Promote",
+                    }.get(new_name, new_name)
+                if new_name != old_name:
+                    renamed(old_name, new_name)
+                    if value.startswith("'"):
+                        new_name = "'" + new_name.replace("'", "''") + "'"
+                    elif value.startswith('"'):
+                        new_name = json.dumps(new_name)
+                    line = field[1] + new_name + raw[len(value) :] + (field[3] or "")
+            lines.append(line)
+        text = "".join(lines)
+        if "group: bless-release" in text:
+            text = text.replace("group: bless-release", renamed("group: bless-release", "group: promote-release"))
+    text = re.sub(
+        r"(?<![\w.-])preview-release-bless\.yml(?![\w.-])",
+        lambda _match: renamed("preview-release-bless.yml", "preview-release-manual-promote.yml"),
+        text,
+    )
+    old, new = (
+        f"{repository}/.github/workflows/splice-bless.yml@",
+        f"{repository}/.github/workflows/splice-release-promote.yml@",
+    )
+    if old in text:
+        text = text.replace(old, renamed(old, new))
+    text = re.sub(
+        r"(\bsplice\.py\s+ci\s+)bless(-candidate)?\b",
+        lambda match: match[1] + renamed("bless" + (match[2] or ""), "promote" + (match[2] or "")),
+        text,
+    )
+    return text, renames
+
+
+YAML_TOKEN = re.compile(
+    r""""(?:\\[\s\S]|[^"\\])*"|'(?:''|[^'])*'|(?m:^[ \t]*-\s+)|[{}\[\]:,]|[^\s{}\[\]:,#][^{}\[\]:,#\n]*|\#[^\n]*"""
+)
+YAML_ESCAPES = {
+    "0": "\0",
+    "a": "\a",
+    "b": "\b",
+    "t": "\t",
+    "\t": "\t",
+    "n": "\n",
+    "v": "\v",
+    "f": "\f",
+    "r": "\r",
+    "e": "\x1b",
+    " ": " ",
+    '"': '"',
+    "/": "/",
+    "\\": "\\",
+    "N": "\x85",
+    "_": "\xa0",
+    "L": "\u2028",
+    "P": "\u2029",
+}
+
+
+def yaml_scalar(text: str) -> str:
+    text = text.strip()
+    quoted = text.startswith(("'", '"'))
+    value = text[1:-1] if quoted else text
+    if text.startswith('"'):
+        value = re.sub(r"(?<!\\)((?:\\\\)*)\\\r?\n[ \t]*", r"\1", value)
+    value = re.sub(
+        r"[ \t]*(?:\r?\n[ \t]*)+",
+        lambda match: " " if match[0].count("\n") == 1 else "\n" * (match[0].count("\n") - 1),
+        value,
+    )
+    if text.startswith("'"):
+        return value.replace("''", "'")
+    if not text.startswith('"'):
+        return value
+
+    def unescape(match: re.Match[str]) -> str:
+        escaped = match[1]
+        if escaped in YAML_ESCAPES:
+            return YAML_ESCAPES[escaped]
+        digits = {"x": 2, "u": 4, "U": 8}.get(escaped[0])
+        if digits is not None and len(escaped) == digits + 1:
+            return chr(int(escaped[1:], 16))
+        raise InstallError(f"Invalid YAML escape in workflow name: {match[0]}")
+
+    return re.sub(r"\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[\s\S])", unescape, value)
+
+
+def workflow_name(text: str) -> str | None:
+    match = re.search(r"(?m)^name:[ \t]*", text)
+    if match is None:
+        return None
+    if not text[match.end() :].startswith(("'", '"')):
+        return re.split(r"[ \t]+#", text[match.end() :].splitlines()[0], maxsplit=1)[0].strip()
+    value = YAML_TOKEN.match(text, match.end())
+    return yaml_scalar(value[0]) if value is not None else None
+
+
+def with_workflow_names(text: str, names: dict[str, str]) -> str:
+    """Follow changed display names only in workflow_run workflow selectors."""
+    events = re.search(r"""(?m)^['"]?on['"]?[ \t]*:""", text)
+    if events is None or not names:
+        return text
+    end = re.search(r"(?m)^[^\s#][^\n]*:", text[events.end() :])
+    stop = events.end() + end.start() if end else len(text)
+    tokens = [
+        match
+        for match in YAML_TOKEN.finditer(text, events.end(), stop)
+        if not match[0].startswith("#") and match[0].strip() != "-"
+    ]
+    changes = []
+    in_run, in_selectors = False, False
+    run_indent, selectors_indent = None, None
+    for index, token in enumerate(tokens):
+        raw = token[0].strip()
+        line_start = text.rfind("\n", 0, token.start()) + 1
+        prefix = text[line_start : token.start()]
+        indent = len(prefix) if not prefix.strip() else None
+        if raw == "}":
+            in_run, in_selectors = False, False
+        is_key = index + 1 < len(tokens) and tokens[index + 1][0] == ":"
+        if is_key:
+            if indent is not None:
+                if run_indent is not None and indent <= run_indent:
+                    in_run, in_selectors = False, False
+                if selectors_indent is not None and indent <= selectors_indent:
+                    in_selectors = False
+            key = yaml_scalar(raw)
+            if key == "workflow_run":
+                in_run, run_indent = True, indent
+            if in_run:
+                in_selectors = key == "workflows"
+                if in_selectors:
+                    selectors_indent = indent
+            continue
+        if in_selectors and raw not in {":", "[", "]", "{", "}", ","}:
+            old = yaml_scalar(raw)
+            if old in names:
+                new = names[old]
+                if raw.startswith("'"):
+                    new = "'" + new.replace("'", "''") + "'"
+                elif raw.startswith('"'):
+                    new = json.dumps(new)
+                changes.append((token.start(), token.end(), new))
+    for start, end, new in reversed(changes):
+        text = text[:start] + new + text[end:]
+    return text
 
 
 def kit_root() -> Path:
@@ -538,7 +898,8 @@ def legacy_actions(root: Path) -> list[dict[str, Any]]:
 
 def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[str, Any]]:
     """What installing the release at `kit` writes: its SPLICE-owned files (stale ones removed), the pin, the
-    workflows' SPLICE tags and the migration of an earlier layout. A fresh repository also gets its configuration."""
+    upgrade-only workflow tags and migrations. A fresh repository gets its configuration, leaving project files
+    alone."""
     version, commit, repository = values["SPLICE_VERSION"], values["SPLICE_COMMIT"], values["SPLICE_REPOSITORY"]
     actions: list[dict[str, Any]] = []
     wanted, present = splice_kit.kit_files(kit), splice_kit.owned_files(root)
@@ -552,12 +913,12 @@ def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[
         actions.append({"path": path, "kind": "splice", "action": "remove", "note": f"not part of SPLICE {version}"})
     if (root / CONFIG).is_file():
         text = read(root / CONFIG)
-        updated = with_pin(text, version, commit)
+        updated = migrate_lane_config(migrate_tier_config(with_pin(text, version, commit)))
         if updated != text:
             note = f"pins SPLICE {version} at {commit[:12]} (was {pinned(text) or 'unpinned'})"
             actions.append({"path": str(CONFIG), "kind": "pin", "action": "update", "content": updated, "note": note})
     elif (root / LEGACY_CONFIG).is_file():
-        text = with_pin(read(root / LEGACY_CONFIG), version, commit).replace(
+        text = migrate_lane_config(migrate_tier_config(with_pin(read(root / LEGACY_CONFIG), version, commit))).replace(
             '"' + LEGACY_KIT.as_posix() + '/"', '".splice/"'
         )
         note = f"moved from {LEGACY_CONFIG}; pins SPLICE {version} at {commit[:12]}"
@@ -565,13 +926,49 @@ def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[
     else:
         content = render((TEMPLATES / CONFIG).read_text(encoding="utf-8"), values)
         actions.append({"path": str(CONFIG), "kind": "config", "action": "create", "content": content})
-    for path in workflow_files(root):
+        return actions
+    migrated = {
+        path: promotion_workflow(text, repository) if splice_calls(text := read(path), repository) else (text, [])
+        for path in workflow_files(root)
+    }
+    names = {}
+    for path, (updated, _renames) in migrated.items():
+        old, new = workflow_name(read(path)), workflow_name(updated)
+        if old is not None and new is not None and old != new:
+            if old in names and names[old] != new:
+                raise InstallError(f"Release naming migration: conflicting destinations for workflow {old}")
+            names[old] = new
+    for path, (updated, renames) in migrated.items():
         text = read(path)
-        updated = with_tags(text, repository, version)
-        if updated != text:
-            relative = str(path.relative_to(root))
-            note = f"calls SPLICE's reusable workflows at v{version}"
-            actions.append({"path": relative, "kind": "pin", "action": "update", "content": updated, "note": note})
+        referenced = with_workflow_names(updated, names)
+        if referenced != updated:
+            renames.extend({"from": old, "to": new} for old, new in names.items() if old in updated)
+        updated = referenced
+        if splice_calls(text, repository):
+            updated = with_tags(updated, repository, version)
+        relative = path.relative_to(root)
+        destination = relative
+        if relative == WORKFLOWS / "preview-release-bless.yml" and any(
+            workflow == "splice-release-promote.yml" for workflow, _ref in splice_calls(updated, repository)
+        ):
+            destination = WORKFLOWS / "preview-release-manual-promote.yml"
+            if (root / destination).exists():
+                raise InstallError(f"Release naming migration: {relative} conflicts with existing {destination}")
+            renames.append({"from": str(relative), "to": str(destination)})
+            actions.append(
+                {"path": str(relative), "kind": "migrate", "action": "remove", "note": f"moves to {destination}"}
+            )
+        if updated != text or destination != relative:
+            action: dict[str, Any] = {
+                "path": str(destination),
+                "kind": "migrate" if renames else "pin",
+                "action": "create" if destination != relative else "update",
+                "content": updated,
+                "note": f"calls SPLICE's reusable workflows at v{version}",
+            }
+            if renames:
+                action["renames"] = renames
+            actions.append(action)
     return actions + legacy_actions(root)
 
 
@@ -680,6 +1077,8 @@ def install(
     branch: str | None = None,
     test_command: str | None = None,
     profiles_spec: str | None = None,
+    status_prefix: str | None = None,
+    issue_binding_key: str | None = None,
 ) -> int:
     """Install this release (run from its fetched source tree) into the checkout `target`."""
     root = check_target(target)
@@ -692,6 +1091,23 @@ def install(
     values = config_values(root, branch=branch, test_command=test_command, profiles=execution_profiles(profiles_spec))
     values.update(SPLICE_VERSION=splice_common.splice_version(), SPLICE_COMMIT=commit)
     actions = install_actions(root, kit, values)
+    configuration = None
+    unresolved: list[str] = []
+    if fresh:
+        action = next(action for action in actions if action["path"] == str(CONFIG))
+        configuration, unresolved = record_keys(
+            root,
+            json.loads(action["content"]),
+            status_prefix=status_prefix,
+            issue_binding_key=issue_binding_key,
+            infer=True,
+        )
+        action["content"] = json.dumps(configuration, indent=2) + "\n"
+    if apply and unresolved:
+        raise InstallError(f"resolve record keys before --apply: {', '.join(unresolved)}")
+    configuration_path = root / (CONFIG if (root / CONFIG).is_file() else LEGACY_CONFIG)
+    prior_configuration = json.loads(read(configuration_path)) if configuration_path.is_file() else {}
+    migrate_project_tiers(prior_configuration, apply=apply)
     if apply:
         apply_files(root, actions)
     report(
@@ -701,6 +1117,7 @@ def install(
             "spliceVersion": values["SPLICE_VERSION"],
             "spliceCommit": commit,
             "defaultBranch": values["DEFAULT_BRANCH"],
+            **({"configuration": configuration} if configuration is not None else {}),
             "next": "merge these files in one PR; the first SPLICE Factory Assistant chat then files the Finalize "
             "SPLICE setup contract"
             if fresh
@@ -708,6 +1125,60 @@ def install(
         },
     )
     return 0
+
+
+def migrate_lane_config(text: str) -> str:
+    from delivery import lane_migration
+
+    try:
+        updated = lane_migration.additive_config(text)
+    except github_setup.SetupError as error:
+        raise InstallError(str(error)) from error
+    options = ((json.loads(text).get("project") or {}).get("statusField") or {}).get("options") or {}
+    if any(name in options for name, target in lane_migration.UPGRADE_LANES.items() if name != target):
+        print(
+            json.dumps(
+                {
+                    "laneMigration": lane_migration.UPGRADE_LANES,
+                    "configuration": "add current keys alongside earlier keys, with identical option ids",
+                    "sharedMigration": "deferred: after merge, new-release close previews board and all records, "
+                    "including this upgrade; human go required",
+                }
+            )
+        )
+    return updated
+
+
+def migrate_tier_config(text: str) -> str:
+    from delivery.contract import canonical_profiles, canonical_tier
+
+    config = json.loads(text)
+    try:
+        profiles = canonical_profiles(config.get("executionProfiles"))
+    except ValueError as error:
+        raise InstallError(str(error)) from error
+    if profiles == config.get("executionProfiles"):
+        return text
+    entries = config["executionProfiles"]["tiers"]
+    print(
+        json.dumps(
+            {
+                "tierMigration": {name: canonical_tier(name) for name in entries if canonical_tier(name) != name},
+                "removeStoredEffort": [name for name, tier in entries.items() if "effort" in tier],
+            }
+        )
+    )
+    config["executionProfiles"] = profiles
+    return json.dumps(config, indent=2) + "\n"
+
+
+def migrate_project_tiers(config: dict[str, Any], *, apply: bool) -> None:
+    from delivery import github_setup
+
+    try:
+        github_setup.migrate_project_tiers(config, apply=apply)
+    except github_setup.SetupError as error:
+        raise InstallError(f"Project Tier migration: {error}") from error
 
 
 def templates_of(root: Path) -> tuple[Path, Any]:
@@ -728,19 +1199,125 @@ def templates_of(root: Path) -> tuple[Path, Any]:
     return source / "kit/templates", context
 
 
-def setup(target: Path, *, apply: bool, test_command: str | None = None) -> int:
+def record_keys(
+    root: Path,
+    config: dict[str, Any],
+    *,
+    status_prefix: str | None,
+    issue_binding_key: str | None,
+    infer: bool = False,
+) -> tuple[dict[str, Any], list[str]]:
+    """Resolve keys from explicit choices or observed records, never from merged configuration defaults."""
+    from delivery.github_setup import SetupError, gh
+
+    delivery = dict(config.get("delivery") or {})
+    prefix = status_prefix if status_prefix is not None else None if infer else delivery.get("statusPrefix")
+    binding = issue_binding_key if issue_binding_key is not None else None if infer else config.get("issueBindingKey")
+    candidates: dict[str, set[str]] = {"delivery.statusPrefix": set(), "issueBindingKey": set()}
+    if prefix is None:
+        try:
+            pulls = gh("pr", "list", "--state", "all", "--limit", "100", "--json", "headRefOid", cwd=root)
+            for sha in dict.fromkeys(pull["headRefOid"] for pull in pulls):
+                repo = splice_common.repository(root)
+                for page in gh("api", f"repos/{repo}/commits/{sha}/statuses?per_page=100", "--paginate", "--slurp"):
+                    for status in page:
+                        if match := re.fullmatch(r"(.+)/(queue|slot|premerge)", status["context"]):
+                            candidates["delivery.statusPrefix"].add(match[1])
+        except SetupError as error:
+            raise InstallError(f"cannot inspect existing status prefixes: {error}") from error
+        if len(candidates["delivery.statusPrefix"]) == 1:
+            prefix = next(iter(candidates["delivery.statusPrefix"]))
+    if binding is None:
+        for line in git(root, "config", "--get-regexp", r"^branch\..*\.", check=False).splitlines():
+            key, _, value = line.partition(" ")
+            if re.fullmatch(r"[1-9]\d*", value):
+                candidates["issueBindingKey"].add(key.rsplit(".", 1)[-1])
+        if len(candidates["issueBindingKey"]) == 1:
+            binding = next(iter(candidates["issueBindingKey"]))
+    if prefix is not None and (not isinstance(prefix, str) or not prefix.strip("/") or prefix != prefix.strip()):
+        raise InstallError("--status-prefix must be a nonempty commit status prefix")
+    if binding is not None and (not isinstance(binding, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*", binding)):
+        raise InstallError("--issue-binding-key must be a Git configuration variable name")
+    unresolved = []
+    for key, value, option in (
+        ("delivery.statusPrefix", prefix.rstrip("/") if prefix is not None else None, "--status-prefix"),
+        ("issueBindingKey", binding, "--issue-binding-key"),
+    ):
+        print(
+            json.dumps(
+                {
+                    "recordKey": key,
+                    "proposed": value,
+                    "candidates": sorted(candidates[key]),
+                    "applied": False,
+                    **(
+                        {"question": f"Which {key} should be retained? Rerun with {option} VALUE."}
+                        if value is None
+                        else {}
+                    ),
+                }
+            )
+        )
+        if value is None:
+            unresolved.append(key)
+        if key == "delivery.statusPrefix":
+            delivery.pop("statusPrefix", None)
+            if value is not None:
+                delivery["statusPrefix"] = value
+        else:
+            config.pop("issueBindingKey", None)
+            if value is not None:
+                config["issueBindingKey"] = value
+    config["delivery"] = delivery
+    return config, unresolved
+
+
+def setup(
+    target: Path,
+    *,
+    apply: bool,
+    test_command: str | None = None,
+    status_prefix: str | None = None,
+    issue_binding_key: str | None = None,
+) -> int:
     """Seed the project-owned files from the pinned release's templates (the Finalize SPLICE setup contract)."""
     root = check_target(target)
     config = existing_config(root)
     if not config.get(PIN):
         raise InstallError("SPLICE is not installed here: run /splice-init first")
+    updated, unresolved = record_keys(
+        root, json.loads(json.dumps(config)), status_prefix=status_prefix, issue_binding_key=issue_binding_key
+    )
+    updated = json.loads(migrate_tier_config(json.dumps(updated)))
+    if apply and unresolved:
+        raise InstallError(f"resolve record keys before --apply: {', '.join(unresolved)}")
     templates, context = templates_of(root)
     try:
         values = config_values(root, branch=None, test_command=test_command, profiles=None)
         values.update(SPLICE_VERSION=str(config[PIN]), SPLICE_COMMIT=str(config.get(COMMIT) or ""))
         actions = setup_actions(root, templates, values)
+        if updated != config:
+            actions.append(
+                {
+                    "path": str(CONFIG),
+                    "kind": "config",
+                    "action": "update",
+                    "content": json.dumps(updated, indent=2) + "\n",
+                    "note": "approved record keys and canonical tiers without stored effort",
+                }
+            )
+        actions += [
+            {
+                "path": asset["path"],
+                "kind": "adoption",
+                "action": "keep",
+                "note": f"{asset['responsibility']}: {asset['guidance']}",
+            }
+            for asset in competing_assets(root)
+        ]
     finally:
         context.__exit__(None, None, None)
+    migrate_project_tiers(config, apply=apply)
     if apply:
         apply_files(root, actions)
     report(
@@ -888,6 +1465,12 @@ def pin_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
             f"{CONFIG} pins SPLICE {pin} without its release commit (spliceCommit): run splice.py upgrade {pin}",
         )
     default, branch = splice_common.default_pin(root, config)
+    if default and splice_common.version_key(pin) > splice_common.version_key(default):
+        return (
+            False,
+            f"this worktree pins SPLICE {pin} but {branch} pins {default}: the newer worktree is expected until "
+            "the upgrade merges",
+        )
     problem = splice_common.pin_skew(pin, splice_common.splice_version(), default=default, branch=branch)
     if problem:
         return False, problem
@@ -919,6 +1502,9 @@ def git_hook(root: Path) -> tuple[bool, str]:
     if current == wanted:
         return True, "current"
     if hook.exists() and HOOK_MARKER not in current:
+        competing = cleanup_hook(root)
+        if competing is not None:
+            return False, cleanup_hook_choice(competing)
         if legacy.exists():
             return False, f"{hook} and {legacy} both exist; chain them by hand, then rerun doctor"
         shutil.move(hook, legacy)
@@ -955,6 +1541,15 @@ def doctor(target: Path) -> int:
     """Readiness report for a SPLICE repository; it writes only this clone's (uncommitted) post-checkout hook."""
     root = check_target(target)
     checks: list[tuple[str, bool, str]] = []
+    assets = competing_assets(root)
+    if assets:
+        checks.append(
+            (
+                "competing-delivery-assets",
+                True,
+                "; ".join(f"{asset['path']}: {asset['responsibility']}; {asset['guidance']}" for asset in assets),
+            )
+        )
     if not (root / CONFIG).is_file():
         auth = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True, timeout=30, check=False)
         checks.append(("installed", False, f"SPLICE is not installed: no {CONFIG}; run /splice-init"))
@@ -1038,13 +1633,25 @@ def doctor(target: Path) -> int:
             ", ".join(authors) if authors else "delivery.trustedAuthors is empty: add the gh logins that run the CLIs",
         )
     )
-    tiers = (config.get("executionProfiles") or {}).get("tiers") or {}
-    if not tiers:
-        checks.append(("tiers", True, "default tiers: low, medium, high"))
-    elif "high" in tiers:
+    from delivery.contract import tiers as configured_tiers
+
+    tier_error = None
+    try:
+        known = configured_tiers(config.get("executionProfiles"))
+    except ValueError as error:
+        tier_error = str(error)
+        known = {}
+    tiers = {name: {"model": tier.model} for name, tier in (known or {}).items()}
+    if tier_error:
+        checks.append(("tiers", False, tier_error))
+    elif not tiers:
+        checks.append(("tiers", True, "default tiers: routine 25-200, standard 150-800, critical 250-3500 AI credits"))
+    elif "critical" in tiers:
         checks.append(("tiers", True, ", ".join(tiers)))
     else:
-        checks.append(("tiers", False, "executionProfiles.tiers has no `high`: every hitl- contract is Tier high"))
+        checks.append(
+            ("tiers", False, "executionProfiles.tiers has no `critical`: every hitl- contract is Tier critical")
+        )
     print(
         json.dumps(
             {
@@ -1071,7 +1678,6 @@ def doctor(target: Path) -> int:
     checks.append(("specs", not gaps, "indexes and Spec check present" if not gaps else f"missing {', '.join(gaps)}"))
     project = config.get("project")
     has_project = isinstance(project, dict) and bool(project.get("id")) and "statusField" in project
-    checks.append(("project", has_project, "configured" if has_project else "not configured (lanes unavailable)"))
     checks.append(("git-hook", *git_hook(root)))
     auth = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True, timeout=30, check=False)
     checks.append(("gh-auth", auth.returncode == 0, "authenticated" if auth.returncode == 0 else "run gh auth login"))
@@ -1090,9 +1696,12 @@ def doctor(target: Path) -> int:
         absent = sorted(wanted - present)
         checks.append(("labels", not absent, "present" if not absent else f"missing: {', '.join(absent)}"))
         checks.append(("required-check", *required_check_status(root, config)))
-        from delivery.github_setup import usage_field_status
+        from delivery.github_setup import project_status, usage_field_status
 
+        checks.append(("project", *project_status(config)))
         checks.append(("usage-fields", *usage_field_status(config)))
+        if has_project:
+            checks.append(("contract-intake", *contract_intake_status(root, config)))
         if splice_common.splice_source(root):
             from delivery.github_setup import SetupError, release_tag_status, repo_of
 
@@ -1100,11 +1709,27 @@ def doctor(target: Path) -> int:
                 checks.append(("release-tags", *release_tag_status(root, repo_of(root))))
             except SetupError as error:
                 checks.append(("release-tags", False, f"unreadable: {error}"))
+    else:
+        checks.append(("project", False, "GitHub authentication required to verify the Project and Status board"))
     for name, passed, detail in checks:
         print(json.dumps({"check": name, "ok": passed, "detail": detail}))
     unfinished = [name for name, passed, _ in checks if not passed and name in FINALIZE_CHECKS]
     print(json.dumps({"finalize-setup": unfinished}))
     return 0 if all(passed for _, passed, _ in checks) else 1
+
+
+def contract_intake_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
+    from delivery.github import GhClient, Settings, UnavailableError
+    from delivery.lifecycle import unboarded_contracts
+
+    try:
+        client = GhClient(Settings.from_config(config, splice_common.repository(root)))
+        missing = unboarded_contracts(client)
+    except (UnavailableError, splice_common.BlockedError) as error:
+        return False, f"unreadable: {error}"
+    if missing:
+        return False, "; ".join(f"#{item['number']}: run {item['command']}" for item in missing)
+    return True, "every open contract has a delivery Project item"
 
 
 def install_main(argv: list[str] | None = None) -> int:
@@ -1116,9 +1741,11 @@ def install_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--apply", action="store_true", help="Write the changes (default: preview)")
     parser.add_argument("--default-branch")
     parser.add_argument("--test-command")
+    parser.add_argument("--status-prefix", help="Approved delivery.statusPrefix")
+    parser.add_argument("--issue-binding-key", help="Approved branch-binding Git configuration key")
     parser.add_argument(
         "--execution-profiles",
-        metavar="low=MODEL,medium=MODEL,high=MODEL",
+        metavar="routine=MODEL,standard=MODEL,critical=MODEL",
         help="Recommended: each contract Tier runs on its own model (Tier and Budget apply either way)",
     )
     args = parser.parse_args(argv)
@@ -1130,6 +1757,8 @@ def install_main(argv: list[str] | None = None) -> int:
             branch=args.default_branch,
             test_command=args.test_command,
             profiles_spec=args.execution_profiles,
+            status_prefix=args.status_prefix,
+            issue_binding_key=args.issue_binding_key,
         )
     except (InstallError, OSError, ValueError) as error:
         print(json.dumps({"error": str(error)}))
@@ -1143,9 +1772,17 @@ def setup_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--target", type=Path, default=Path.cwd())
     parser.add_argument("--apply", action="store_true", help="Write the changes (default: preview)")
     parser.add_argument("--test-command")
+    parser.add_argument("--status-prefix", help="Approved delivery.statusPrefix")
+    parser.add_argument("--issue-binding-key", help="Approved branch-binding Git configuration key")
     args = parser.parse_args(argv)
     try:
-        return setup(args.target, apply=args.apply, test_command=args.test_command)
+        return setup(
+            args.target,
+            apply=args.apply,
+            test_command=args.test_command,
+            status_prefix=args.status_prefix,
+            issue_binding_key=args.issue_binding_key,
+        )
     except (InstallError, splice_common.BlockedError, OSError, ValueError) as error:
         print(json.dumps({"error": str(error)}))
         return 2

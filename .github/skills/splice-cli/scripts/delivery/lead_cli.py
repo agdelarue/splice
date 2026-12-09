@@ -31,7 +31,7 @@ def parser() -> argparse.ArgumentParser:
         "status", help="Read-only state, local-proof commands, results template, budget and PR head branch"
     )
     start = commands.add_parser(
-        "start", help="Ready to Running: bind this fresh worktree, check the model and acknowledge the revision"
+        "start", help="Approved to Working: bind this fresh worktree, check the model and acknowledge the revision"
     )
     start.add_argument("--token", required=True, help="Literal dispatch token from your prompt")
     proof = commands.add_parser("proof", help="Record the criterion and local-proof command results for the own diff")
@@ -45,10 +45,20 @@ def parser() -> argparse.ArgumentParser:
             "Record each local-proof command you ran with passed, failed and duration_seconds."
         ),
     )
-    commands.add_parser("queue", help="Running to Merging: submit the proven, pushed head")
-    pause = commands.add_parser("pause", help="Running to Needs input, or a durable pause request in Merging")
+    commands.add_parser("queue", help="Working to Merging: submit the proven, pushed head")
+    pause = commands.add_parser(
+        "pause", help="Direct-human wait: Working to Input needed, or a durable pause request in Merging"
+    )
     pause.add_argument("--reason", required=True, help="Literal explanation of why delivery must pause")
-    pause.add_argument("--next-actor", required=True, help="Literal next actor, e.g. the originating Assistant link")
+    pause.add_argument(
+        "--next-actor", required=True, help="Literal originating Assistant link, notified before the native form"
+    )
+    pause.add_argument(
+        "--case",
+        help=f"Literal direct-human case, one of {', '.join(lifecycle.INTERVENTION_CASES)}; a question another agent "
+        "can answer is a clarification while Working, not a pause",
+    )
+    pause.add_argument("--question", help="Literal summary of the question the native form asks")
     pause.add_argument("--budget", action="store_true", help="Flag, no value: spend reached the contract Budget")
     pause.add_argument(
         "--review", help="Literal criterion id of the human: @login criterion this pause waits for, e.g. AC-3"
@@ -57,14 +67,32 @@ def parser() -> argparse.ArgumentParser:
     pause.add_argument(
         "--remaining-credits", type=float, help="Literal estimated AI credits still needed, with --budget"
     )
-    resume = commands.add_parser("resume", help="Needs input to Running with the exact current revision")
+    answer = commands.add_parser(
+        "answer", help="Record the human's answer in Input needed, or a delegated Budget extension in Working"
+    )
+    answer.add_argument(
+        "--answer",
+        type=Path,
+        required=True,
+        help='File path to JSON: {"quote": "<the human answer>", "source": "<this Lead chat>", "amendment": '
+        '"required" | "none"}; in Working {"quote", "source", "event", "budget": {"limit", "authority", "delegation"}}',
+    )
+    resume = commands.add_parser("resume", help="Input needed to Working on the recorded answer and exact revision")
     resume.add_argument("--contract", required=True, help=REVISION_HELP)
     resume.add_argument(
-        "--answer", type=Path, help='File path to JSON: {"quote": "<the answer>", "source": "<who answered, where>"}'
+        "--answer", type=Path, help="File path to JSON: the recorded human answer {quote, source}, to confirm it"
     )
     report = commands.add_parser("report", help="Record the pause report sent to the dispatch Assistant")
     report.add_argument("--body", type=Path, required=True, help="File path to UTF-8 text with the report content")
-    close = commands.add_parser("close", help="Completed: record learnings, usage and the completion report")
+    report.add_argument(
+        "--notification", help="Literal reference of the notification message already sent to the Assistant"
+    )
+    close = commands.add_parser("close", help="Done: record learnings, usage and the completion report")
+    close.add_argument(
+        "--confirm",
+        help="Exact shared lane-migration preview digest, only after the human's go; "
+        "without it an upgrade close previews before validation",
+    )
     close.add_argument(
         "--learnings",
         type=Path,
@@ -74,7 +102,7 @@ def parser() -> argparse.ArgumentParser:
     close.add_argument(
         "--report", type=Path, required=True, help='File path to JSON: {"summary": "<completion report>"}'
     )
-    complete = commands.add_parser("complete", help="hitl-decide (no PR): Running to Completed")
+    complete = commands.add_parser("complete", help="hitl-decide (no PR): Working to Done")
     complete.add_argument("--contract", required=True, help=REVISION_HELP)
     complete.add_argument(
         "--decision-record",
@@ -97,6 +125,12 @@ def main(argv: list[str] | None = None) -> int:
         ctx = lifecycle.cli_context(str(Path.cwd()), args.issue, "lead")
     except (lifecycle.RefusalError, UnavailableError) as error:
         return lifecycle.emit(lifecycle.cli_failure(args.command, args.issue, error))
+    except (KeyError, TypeError, ValueError) as error:
+        return lifecycle.emit(
+            lifecycle.cli_failure(
+                args.command, args.issue, UnavailableError(f"lane migration state unreadable: {error}")
+            )
+        )
     if args.session_log is not None:
         log = args.session_log
         ctx.usage = lambda: session_usage.read_session(log)
@@ -112,7 +146,17 @@ def main(argv: list[str] | None = None) -> int:
             return lifecycle.queue(ctx)
         if args.command == "pause":
             estimate = {"completion_pct": args.completion, "remaining_credits": args.remaining_credits}
-            return lifecycle.pause(ctx, args.reason, args.next_actor, estimate if args.budget else None, args.review)
+            return lifecycle.pause(
+                ctx,
+                args.reason,
+                args.next_actor,
+                estimate if args.budget else None,
+                args.review,
+                args.case,
+                args.question,
+            )
+        if args.command == "answer":
+            return lifecycle.answer(ctx, lifecycle.answer_body(read_json(args.answer, "answer-missing")))
         if args.command == "resume":
             answer = None
             if args.answer is not None:
@@ -123,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
                 text = args.body.read_text(encoding="utf-8")
             except (OSError, UnicodeError) as error:
                 raise lifecycle.RefusalError("invalid-report", f"{args.body} is unreadable: {error}") from error
-            return lifecycle.report(ctx, text)
+            return lifecycle.report(ctx, text, args.notification)
         if args.command == "close":
             return lifecycle.close(
                 ctx, read_json(args.learnings, "invalid-learnings"), read_json(args.report, "invalid-report")
@@ -132,4 +176,19 @@ def main(argv: list[str] | None = None) -> int:
             return queue_step.watch(ctx)
         return lifecycle.complete(ctx, args.contract, args.decision_record)
 
+    if args.command == "close":
+        from delivery import github_setup, lane_migration
+
+        try:
+            lifecycle.role_context(ctx, args.command)
+            preview = lane_migration.close_upgrade(ctx, args.confirm)
+            if preview is not None:
+                return lifecycle.emit(preview)
+        except github_setup.SetupError as error:
+            code = "upgrade-not-idle" if str(error).startswith("upgrade-not-idle:") else "state-unavailable"
+            return lifecycle.emit(
+                lifecycle.cli_failure(args.command, args.issue, lifecycle.RefusalError(code, str(error)))
+            )
+        except (lifecycle.RefusalError, UnavailableError) as error:
+            return lifecycle.emit(lifecycle.cli_failure(args.command, args.issue, error))
     return lifecycle.emit(queue_step.run_command(ctx, args.command, run))

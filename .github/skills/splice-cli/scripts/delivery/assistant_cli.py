@@ -1,5 +1,5 @@
-"""Factory Assistant CLI: `splice.py assistant --issue N <command>`; prints one JSON result (exit 0, 2 refusal,
-3 partial).
+"""Factory Assistant CLI: `splice.py assistant --issue N <command>` or
+`splice.py assistant file --title TITLE --body FILE`; prints one JSON result (exit 0, 2 refusal, 3 partial).
 
 Every mutating command first runs one local queue step with your `gh`; `status` and `validate` are read-only.
 """
@@ -15,13 +15,18 @@ from delivery.github import UnavailableError
 
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="splice.py assistant", description=__doc__)
-    root.add_argument("--issue", type=int, required=True)
+    root.add_argument("--issue", type=int)
     commands = root.add_subparsers(dest="command", required=True)
+    filing = commands.add_parser("file", help="Create a contract and place it in the delivery Project's Draft lane")
+    filing.add_argument("--title", required=True, help="Literal issue title, used exactly as supplied")
+    filing.add_argument("--body", type=Path, required=True, help="File path to the UTF-8 contract body")
+    intake = commands.add_parser("intake", help="Place an externally filed contract in Draft")
+    intake.add_argument("--issue", type=int, default=argparse.SUPPRESS)
     commands.add_parser("status", help="Read-only state and the commands allowed now")
     validate = commands.add_parser("validate", help="Validate the current or a candidate body; writes nothing")
     validate.add_argument("--body", type=Path, help="File path to a candidate UTF-8 body; defaults to the native body")
     approve = commands.add_parser(
-        "approve", help="Re-validate and approve the exact revision; repair Ready only with no prior approval"
+        "approve", help="Re-validate and approve the exact revision; repair Approved only with no prior approval"
     )
     approve.add_argument("--contract", required=True, help="Exact revision identifier sha256:<digest>, not a file path")
     approve.add_argument("--source", required=True, help="Literal exact native approval message link")
@@ -39,7 +44,7 @@ def parser() -> argparse.ArgumentParser:
     dispatch_mode = dispatch.add_mutually_exclusive_group(required=True)
     dispatch_mode.add_argument("--assistant", help="Literal link of this Assistant chat: reserve and print the token")
     dispatch_mode.add_argument("--lead", help="Literal exact native link of the created Lead chat")
-    amend = commands.add_parser("amend", help="Replace the body with an approved digest (Not ready, Needs input)")
+    amend = commands.add_parser("amend", help="Replace the body with an approved digest (Draft, Input needed)")
     amend.add_argument("--body", type=Path, required=True, help="File path to the new UTF-8 body")
     amend.add_argument(
         "--contract", required=True, help="The current (old) revision identifier sha256:<digest>, not a file path"
@@ -47,7 +52,7 @@ def parser() -> argparse.ArgumentParser:
     amend.add_argument("--approval", required=True, help="Literal exact native approval link of the new digest")
     amend.add_argument("--budget-reason", help="Why the new Budget is outside its Tier's range (required then)")
     shelve = commands.add_parser(
-        "shelve", help="Needs input, or Ready with no started Lead, to Not ready on a recorded human decision"
+        "shelve", help="Input needed, or Approved with no started Lead, to Draft on a recorded human decision"
     )
     shelve.add_argument("--source", required=True, help="Literal link or text of the human's decision")
     outcome = commands.add_parser(
@@ -66,9 +71,15 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = parser().parse_args(argv)
+    root = parser()
+    args = root.parse_args(argv)
+    if args.command == "file":
+        if args.issue is not None:
+            root.error("file creates a new issue; do not supply --issue")
+    elif args.issue is None or args.issue <= 0:
+        root.error("--issue must name a positive issue number")
     try:
-        ctx = lifecycle.cli_context(str(Path.cwd()), args.issue, "assistant")
+        ctx = lifecycle.cli_context(str(Path.cwd()), args.issue or 0, "assistant")
     except (lifecycle.RefusalError, UnavailableError) as error:
         return lifecycle.emit(lifecycle.cli_failure(args.command, args.issue, error))
 
@@ -79,6 +90,10 @@ def main(argv: list[str] | None = None) -> int:
             raise lifecycle.RefusalError("invalid-contract", f"{path} is unreadable: {error}") from error
 
     def run() -> dict[str, object]:
+        if args.command == "file":
+            return lifecycle.file_contract(ctx, args.title, body(args.body))
+        if args.command == "intake":
+            return lifecycle.intake(ctx)
         if args.command == "status":
             return lifecycle.status(ctx)
         if args.command == "validate":
