@@ -2217,7 +2217,8 @@ def _restored_requirements(
 ) -> list[str] | str | None:
     """An `afk-fix` proof names restored or newly added requirements, each mapped to passing scenario runs.
     Legacy `fixes` proofs name restored requirements and changed test markers. A fix of tests, CI or tooling may
-    instead record `no-behavior-change`, which its own diff must keep: no spec text beyond structure, no spec-marked test.
+    instead record `no-behavior-change`, which its own diff must keep: no spec text beyond structure and no
+    spec-marked test.
     Other contracts record none."""
     fix = declared_kind(contract) == "afk-fix"
     if declared_relation(contract) != "fixes" and not fix:
