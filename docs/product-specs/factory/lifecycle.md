@@ -288,13 +288,19 @@ Then the branch is bound to the issue, the issue is Working and one start checkp
 
 ### LIFE-START-2: Fresh worktree only
 
-IF `start` runs in the primary checkout, on the default branch, on a branch already bound to an issue, with uncommitted changes, or on a branch with commits not on the default branch, THEN the Lead CLI SHALL refuse with `wrong-context` without binding.
+IF `start` runs in the primary checkout, on the default branch, on a branch already bound to an issue, with uncommitted changes, or on a branch whose HEAD differs from the current remote default-branch commit, THEN the Lead CLI SHALL refuse with `wrong-context` without binding.
 
-#### Scenario: stale worktree
+#### Scenario: worktree with its own commits
 
 Given an unbound linked worktree whose branch carries a commit not on the default branch,
 When a Lead runs `start` there with a valid token,
 Then the command refuses with `wrong-context` and nothing is bound.
+
+#### Scenario: worktree behind the remote default branch
+
+Given a fresh unbound linked worktree based on an older default-branch commit,
+When a Lead runs `start` there with a valid token,
+Then the command refuses with `wrong-context`, leaves HEAD unchanged and keeps the token unused.
 
 ### LIFE-START-3: Token checked
 
@@ -431,6 +437,47 @@ IF GitHub does not yet show the queued pull request when `queue` reads it back, 
 Given GitHub shows a newly opened pull request only after 10 seconds,
 When the Lead runs `queue`,
 Then the command succeeds without a refusal.
+
+## Pull request descriptions
+Status: implemented
+
+### LIFE-PR-1: Authored pull request description
+
+WHEN `queue` creates a pull request in a repository with a pull request template, the Lead CLI SHALL use the Lead-authored body following that template rather than a closing-reference-only body.
+
+#### Scenario: template with authored change and validation
+
+Given a proven delivery and a repository pull request template asking for a summary and validation,
+When the Lead queues with an authored body filling those sections,
+Then the created pull request preserves that body, including its headings, comments, checklist items and ordering.
+
+#### Scenario: template without an authored body
+
+Given a proven delivery and a repository pull request template,
+When the Lead queues without an authored body,
+Then the command refuses with `invalid-pr` before pushing or creating a pull request and requests `--body-file`.
+
+### LIFE-PR-2: Sole closing reference
+
+WHEN `queue` creates or reuses a pull request, the Lead CLI SHALL require `Closes #N` for the assigned issue as its sole closing reference, refusing an invalid pull request with `invalid-pr`.
+
+#### Scenario: no template
+
+Given a proven delivery in a repository without a pull request template,
+When the Lead queues without an authored body,
+Then the created pull request has the valid body `Closes #N`.
+
+#### Scenario: authored body without a template
+
+Given a proven delivery in a repository without a pull request template,
+When the Lead queues with an authored body containing only the assigned issue's closing reference,
+Then the created pull request preserves the authored description and closes only the assigned issue.
+
+#### Scenario: another closing reference
+
+Given a pull request body closing an issue other than or in addition to the assigned issue,
+When the Lead queues it,
+Then the command refuses with `invalid-pr` and does not stamp or enqueue the pull request.
 
 ## Pause, report and resume
 Status: implemented
@@ -649,11 +696,12 @@ Then `completion-unreported` clears and the archive action is offered.
 ## Status guidance
 Status: implemented
 
-`status` is read-only: it tells each role what it may do now and what proof will require, before any refusal.
+`status` leaves delivery state and checked-out content unchanged: it tells each role what it may do now and what
+proof will require, fetching comparison commits locally when needed.
 
 ### LIFE-STATUS-1: Allowed commands
 
-WHEN either role runs `status --issue N --role lead|assistant`, the system SHALL report the lane, whether the observed state is consistent and the commands that role may run now, without writing anything.
+WHEN either role runs `status --issue N --role lead|assistant`, the system SHALL report the lane, whether the observed state is consistent and the commands that role may run now, without changing GitHub state, branch bindings or checked-out content.
 
 #### Scenario: Assistant reads an Approved issue
 
@@ -679,13 +727,31 @@ Then the discrepancy names `assistant intake --issue N` and the allowed commands
 
 ### LIFE-STATUS-3: Local proof shown before proof
 
-WHEN a Lead runs `status` in its bound worktree, the Lead CLI SHALL list the local commands the test plan selects for its current committed own diff, with that head and base.
+WHEN a Lead runs `status` in its bound worktree, the Lead CLI SHALL list the local commands the test plan selects for its current committed own diff against the current remote default branch, with that head and base.
 
 #### Scenario: diff selects a local suite
 
 Given a Working issue whose own diff selects a suite with a local command,
 When its Lead runs `status`,
 Then the result lists that command before any proof is recorded.
+
+#### Scenario: remote comparison commit absent locally
+
+Given a bound worktree whose local default branch lacks GitHub's current default-branch commit,
+When its Lead runs `status`,
+Then the comparison uses that remote commit and reports the correct own diff without moving HEAD or the local default branch.
+
+#### Scenario: unrelated histories
+
+Given a bound worktree whose HEAD shares no ancestor with the remote default branch,
+When its Lead runs `status`,
+Then the result reports that the histories are unrelated.
+
+#### Scenario: comparison commit cannot be fetched
+
+Given GitHub's current default-branch commit is absent locally and cannot be fetched,
+When its Lead runs `status`,
+Then the result reports the fetch failure rather than claiming that the histories are unrelated.
 
 ### LIFE-STATUS-4: Proof results template
 

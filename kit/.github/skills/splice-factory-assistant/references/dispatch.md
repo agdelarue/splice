@@ -32,7 +32,10 @@ with its reason and source, removing its Project item, never claiming delivery.
 their go, or, for a contract you approve yourself, the acceptance it traces to. `ASSISTANT_LINK` is this chat's exact link from `get_current_session`; Leads report to it.
 
 The Lead's `start --token` binds its own fresh worktree to the issue, checks only its model against the
-contract Tier's (when profiles are configured; `model-mismatch` otherwise) and moves the issue to Working. Parallel dispatches never
+contract Tier's (when profiles are configured; `model-mismatch` otherwise) and moves the issue to Working.
+The fresh worktree must start at the current remote default-branch commit, not a stale local copy. `start` refuses
+a worktree behind that commit without consuming its token; the Lead fast-forwards its fresh worktree and retries.
+Parallel dispatches never
 collide: each Lead binds itself. If a Lead was never created, lost its token, or `dispatch` failed before printing
 one, dispatch again: the new token voids the earlier one.
 
@@ -110,6 +113,8 @@ before writing a contract that touches specified behavior, and pick the Kind fro
 | Writing into the specs a behavior the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record), or code truth | `afk-spec`, citing that source in References |
 | Building requirements approved or implemented on the default branch, or a change touching no specified behavior (refactor, tests, dependency, wording, other docs, structure-only conversion) | `afk-deliver` |
 | A bug or CI failure, with its reproduction | `afk-fix` |
+
+When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered feature's approved-to-implemented status-line change in scope and keep requirement and scenario wording changes outside the default scope.
 
 - Draft the follow-on contracts when one completes: the `afk-spec` after a `hitl-decide`, then `afk-deliver`
   contracts building the approved requirement IDs.

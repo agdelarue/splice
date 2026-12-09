@@ -151,7 +151,7 @@ full list of checks is in [Installation and doctor](product-specs/factory/instal
 
 ## How the hosts load SPLICE
 
-SPLICE relies on documented Copilot behavior, checked on 2026-12-07:
+SPLICE relies on documented Copilot behavior:
 
 - VS Code (its Copilot and Local harnesses), the Copilot CLI and the Copilot cloud agent load the repository's
   `.github/instructions/*.instructions.md`. `applyTo: "**"` is documented to apply when the agent works with a matching
@@ -254,7 +254,7 @@ Run as `python3 .github/skills/splice-cli/scripts/splice.py <command>` by the As
 | Upgrade or rollback | `upgrade <version>` |
 | Labels | `github-setup labels` |
 | Project | `github-setup project` (`--number N` reuses a Project, `--new` forces one) |
-| Ruleset | `github-setup ruleset` (private repositories need a plan that supports rulesets) |
+| Ruleset | `github-setup ruleset` (non-public repositories need a plan that supports rulesets) |
 | Alerts | `github-setup alerts` |
 
 `install` is run only as a fetched release, by `/splice-init` and `upgrade`. Every option and refusal is in

@@ -522,6 +522,10 @@ def test_a_start_whose_lane_write_fails_reports_the_remaining_write(world: World
     assert not outcome["ok"] and outcome["changed"] is True
     assert outcome["refusal"]["code"] == "state-unavailable" and outcome["refusal"]["retryable"] is True
     assert outcome["remaining"] == ["lane Working"]
+    main = world.gh.branches[DEFAULT_BRANCH]
+    world.gh.branches[DEFAULT_BRANCH] = world.objects.commit((main,), {**world.objects.files(main), "later": "later\n"})
+    assert lead.run("start")["state"] == "Working"
+    assert sum(record["kind"] == "acknowledgement" for record in world.gh.records(issue)) == 1
 
 
 @pytest.mark.spec("CLI-RESULT-2")

@@ -154,7 +154,7 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--appl
   rulesets and classic branch protection requiring other checks are reported for their owners to change. In a
   repository holding SPLICE's source (SPLICE's own, or a fork publishing it), it also creates the `splice release
   tags` ruleset, refusing to update or delete `v*` tags (creating them stays allowed, for previews and promote), and
-  enables GitHub immutable releases. Private repositories need a plan that supports rulesets;
+  enables GitHub immutable releases. Non-public repositories need a plan that supports rulesets;
   report a 403 as a limitation rather than working around it.
 - `alerts`: reads both current settings and reports only actual changes for Dependabot alerts on and its automatic
   fix PRs off; fixes arrive as contracts. With the seeded dependency

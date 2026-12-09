@@ -1967,6 +1967,13 @@ def dispatch_profile(ctx: Context, contract: WorkContract | None) -> dict[str, A
     return {"tier": profile.tier, "model": profile.model, "message": f"Tier {profile.tier} → {profile.model}"}
 
 
+def current_main(ctx: Context) -> str:
+    """Fetch the exact remote default-branch commit used for this comparison, even if the branch moves meanwhile."""
+    main = ctx.gh.main_sha()
+    ctx.repo.fetch(main)
+    return main
+
+
 def start(ctx: Context, token: str | None) -> dict[str, Any]:
     """With the reserved token, bind this fresh worktree's branch to the issue, check the session model and
     acknowledge the revision, Approved to Working, in one checkpoint; a retry of the same start finishes its remaining
@@ -1990,11 +1997,18 @@ def start(ctx: Context, token: str | None) -> dict[str, Any]:
         raise RefusalError("wrong-context", f"{branch} is bound to issue {values}; start needs a fresh worktree")
     if ctx.repo.dirty():
         raise RefusalError("wrong-context", "start needs a fresh worktree without uncommitted changes")
-    ctx.repo.fetch(settings.default_branch)
-    if not ctx.repo.is_ancestor(ctx.repo.rev_parse("HEAD"), gh.main_sha()):
+    main = current_main(ctx)
+    head = ctx.repo.rev_parse("HEAD")
+    if not ctx.repo.is_ancestor(head, main):
         raise RefusalError(
             "wrong-context",
             f"{branch} has commits not on origin/{settings.default_branch}; start needs a fresh worktree",
+        )
+    if head != main:
+        raise RefusalError(
+            "wrong-context",
+            f"{branch} is behind origin/{settings.default_branch}; fast-forward this fresh worktree "
+            f"to {main} and retry start with the same token",
         )
     if not matches or started is not None:
         raise RefusalError("wrong-context", "The token is not this issue's current unused reservation token")
@@ -2189,8 +2203,7 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
 
 def _main_catalog(ctx: Context) -> Catalog:
     """The spec catalog of the current default branch head."""
-    ctx.repo.fetch(ctx.settings.default_branch)
-    main = ctx.gh.main_sha()
+    main = current_main(ctx)
     try:
         return catalog(ctx.repo.files(main, (ctx.settings.specs.root,)), ctx.settings.specs)
     except (SpecError, UnicodeError) as error:
@@ -2328,8 +2341,7 @@ def _verdict_problem(problem: str, contract: WorkContract) -> bool:
 
 def own_diff(ctx: Context) -> tuple[str, str, str]:
     """The proof base (latest default branch in HEAD), own tip and own-diff digest of the current worktree."""
-    ctx.repo.fetch(ctx.settings.default_branch)
-    main = ctx.gh.main_sha()
+    main = current_main(ctx)
     tip = ctx.repo.rev_parse("HEAD")
     base = ctx.repo.merge_base(main, tip)
     if base is None:
@@ -2350,7 +2362,7 @@ def current_proof(observed: Observed, contract: WorkContract) -> Record:
     return proof
 
 
-def queue(ctx: Context) -> dict[str, Any]:
+def queue(ctx: Context, body: str | None = None) -> dict[str, Any]:
     observed, owner, _branch = lead_observe(ctx)
     gh, issue, settings = ctx.gh, ctx.issue, ctx.settings
     branch = str(issue)
@@ -2383,12 +2395,34 @@ def queue(ctx: Context) -> dict[str, Any]:
         _require_splice_core(ctx)
         head = ctx.repo.rev_parse("HEAD")
         pr = _queue_pull(ctx, observed, branch)
+        if body is not None and not body.strip():
+            raise RefusalError("invalid-pr", "The pull request body must not be empty")
+        if body is not None and f"Closes #{issue}" not in body:
+            raise RefusalError("invalid-pr", f"The pull request body must include `Closes #{issue}`")
+        if pr is None and body is None:
+            files = ctx.repo.files(head)
+            templates = [
+                path
+                for path in files
+                if (
+                    PurePath(path).parent.as_posix() in {".", ".github", "docs"}
+                    and PurePath(path).name.lower() == "pull_request_template.md"
+                )
+                or (
+                    PurePath(path).parent.as_posix().lower()
+                    in {"pull_request_template", ".github/pull_request_template", "docs/pull_request_template"}
+                    and path.lower().endswith(".md")
+                )
+            ]
+            if templates:
+                raise RefusalError(
+                    "invalid-pr", "Fill the repository's pull request template and supply queue --body-file FILE"
+                )
         proof = current_proof(observed, contract)
         base, tip, diff = (proof.data["proof"][key] for key in ("base", "tip", "diff"))
         if not (base and tip and diff):
             raise RefusalError("proof-missing", "The proof records no own diff to queue")
-        ctx.repo.fetch(settings.default_branch)
-        main = gh.main_sha()
+        main = current_main(ctx)
         if ctx.repo.diff_digest(base, tip) != diff or not transported(ctx.repo, tip, head, main):
             raise RefusalError("proof-stale", "The PR's own diff changed since its proof; prove the affected criteria")
         problems = _command_problems(ctx, list(proof.data["commands"]), base, tip)
@@ -2404,7 +2438,7 @@ def queue(ctx: Context) -> dict[str, Any]:
         if not settle(lambda: gh.branch_head(branch) == head):
             raise UnavailableError(f"origin/{branch} does not have pushed HEAD {head}")
         if pr is None:
-            created = gh.create_pull(branch, observed.issue.title, f"Closes #{issue}\n")
+            created = gh.create_pull(branch, observed.issue.title, body if body is not None else f"Closes #{issue}\n")
             read = [created]
 
             def shown() -> bool:
@@ -2412,6 +2446,11 @@ def queue(ctx: Context) -> dict[str, Any]:
                 return read[0].closing_issues == (issue,) and read[0].draft
 
             if not (created.closing_issues == (issue,) and created.draft) and not settle(shown):
+                if read[0].closing_issues and read[0].closing_issues != (issue,):
+                    raise RefusalError(
+                        "invalid-pr",
+                        f"PR #{created.number} must include `Closes #{issue}` as its sole closing reference",
+                    )
                 raise UnavailableError(f"PR #{created.number} readback is not a draft closing only #{issue}")
             pr = read[0]
         data = _record(
@@ -3878,7 +3917,7 @@ def status(ctx: Context) -> dict[str, Any]:
             derived["facts"]["pr"]["head_ref"] = observed.pr.head_ref
         if not unbound:
             tip = ctx.repo.rev_parse("HEAD")
-            base = ctx.repo.merge_base(ctx.gh.main_sha(), tip)
+            base = ctx.repo.merge_base(current_main(ctx), tip)
             if base is None:
                 raise UnavailableError(f"HEAD shares no history with {ctx.settings.default_branch}")
             # Like `splice.py plan` and `proof`: the committed diff, since results bind to the exact head.

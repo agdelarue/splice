@@ -204,6 +204,16 @@ Given a decision outside contract review is not quick and small or does not fit 
 When the Assistant discusses it with the human,
 Then the guidance prefers plain chat instead of a question form.
 
+### ASSIST-CONTRACT-6: Delivery scope includes the required status transition
+
+WHEN the Factory Assistant writes or reviews an `afk-deliver` contract that names requirement IDs, the system SHALL keep each delivered feature's approved-to-implemented status-line change within scope and keep requirement and scenario wording changes outside the default scope.
+
+#### Scenario: approved requirement delivery
+
+Given an `afk-deliver` contract names a requirement in an `approved` feature,
+When the Assistant writes or reviews the contract boundaries,
+Then its scope includes changing that feature's status line to `implemented` and excludes changes to requirement or scenario wording.
+
 ## Decomposition
 Status: implemented
 
