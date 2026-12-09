@@ -181,6 +181,76 @@ def test_upgrade_pins_an_unpinned_configuration_keeping_it_as_written(
     assert text == f'{{\n  {pin},\n  "schemaVersion": 1,\n  "branchPrefix": "work/"\n}}\n'
 
 
+@pytest.mark.spec("INSTALL-UPGRADE-8", "INSTALL-UPGRADE-9")
+@pytest.mark.parametrize("splice_caller", [False, True])
+@pytest.mark.parametrize("apply", [False, True])
+def test_first_install_leaves_existing_project_workflows_untouched(
+    repo: Path, capsys: pytest.CaptureFixture[str], splice_caller: bool, apply: bool
+) -> None:
+    directory = repo / ".github/workflows"
+    directory.mkdir(parents=True)
+    workflow = directory / "preview-release.yml"
+    text = "# See preview-release-bless.yml\nname: Project Bless\njobs:\n"
+    text += (
+        f"  release:\n    uses: {SPLICE}/.github/workflows/splice-bless.yml@v0.28.1\n"
+        if splice_caller
+        else "  release:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo project\n"
+    )
+    workflow.write_text(text)
+    assert (
+        install.install_main(["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS, *(["--apply"] if apply else [])])
+        == 0
+    )
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert workflow.read_text() == text
+    assert not any(record.get("path") == ".github/workflows/preview-release.yml" for record in records)
+
+
+@pytest.mark.spec("INSTALL-UPGRADE-8", "INSTALL-UPGRADE-9", "PIN-INSTALL-2")
+def test_upgrade_only_changes_downstream_selectors_in_non_splice_workflows(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (repo / ".splice").mkdir()
+    (repo / CONFIG).write_text('{"spliceVersion": "0.28.1"}\n')
+    directory = repo / ".github/workflows"
+    directory.mkdir(parents=True)
+    caller = directory / "preview-release-bless.yml"
+    caller.write_text(
+        f"name: Preview Release Bless\njobs:\n  bless:\n    uses: {SPLICE}/.github/workflows/splice-bless.yml@v0.28.1\n"
+    )
+    downstream = directory / "project.yml"
+    original = (
+        "# See preview-release-bless.yml\n"
+        "on:\n  workflow_run:\n    workflows: ['Preview Release Bless'] # preview-release-bless.yml\n"
+        "    types: [completed]\n"
+        "jobs:\n  project:\n    runs-on: ubuntu-latest\n"
+        "    steps:\n      - run: echo preview-release-bless.yml\n"
+    )
+    downstream.write_text(original)
+    unrelated = directory / "unrelated.yaml"
+    unrelated.write_text("# See preview-release-bless.yml\nname: Preview Release Bless\njobs: {}\n")
+    for apply in [False, True]:
+        assert install.install_main(["--target", str(repo), "--commit", COMMIT, *(["--apply"] if apply else [])]) == 0
+        capsys.readouterr()
+        assert downstream.read_text() == (
+            original.replace("['Preview Release Bless']", "['Preview Release Manual Promote']") if apply else original
+        )
+        assert unrelated.read_text() == "# See preview-release-bless.yml\nname: Preview Release Bless\njobs: {}\n"
+        if not apply:
+            assert caller.exists()
+    migrated = directory / "preview-release-manual-promote.yml"
+    assert not caller.exists()
+    assert f"splice-release-promote.yml@v{VERSION}" in migrated.read_text()
+    assert json.loads((repo / CONFIG).read_text())["spliceVersion"] == VERSION
+
+
+@pytest.fixture
+def upgrade_configuration(repo: Path) -> None:
+    (repo / ".splice").mkdir()
+    (repo / CONFIG).write_text('{"spliceVersion": "0.28.1"}\n')
+
+
+@pytest.mark.usefixtures("upgrade_configuration")
 @pytest.mark.spec("INSTALL-UPGRADE-8", "INSTALL-UPGRADE-9", "WF-PROMOTE-2")
 @pytest.mark.parametrize("filename", ["preview-release-bless.yml", "project-release.yaml"])
 def test_release_migration_preserves_custom_filenames_and_is_idempotent(
@@ -213,6 +283,7 @@ def test_release_migration_preserves_custom_filenames_and_is_idempotent(
     assert destination.read_text() == moved
 
 
+@pytest.mark.usefixtures("upgrade_configuration")
 @pytest.mark.spec("INSTALL-UPGRADE-9")
 @pytest.mark.parametrize("collision", ["destination", "job"])
 @pytest.mark.parametrize("apply", [False, True])
@@ -235,7 +306,7 @@ def test_release_migration_reports_collisions_without_writing_any_files(
     )
     assert "conflicts with existing" in json.loads(capsys.readouterr().out)["error"]
     assert {path: path.read_bytes() for path in directory.iterdir()} == before
-    assert not (repo / ".splice").exists()
+    assert (repo / CONFIG).read_text() == '{"spliceVersion": "0.28.1"}\n'
     assert not (repo / ".github/skills").exists()
 
 
@@ -262,6 +333,7 @@ def test_release_job_references_match_whole_ids_without_changing_project_jobs(ne
     assert "promote-check" not in migrated
 
 
+@pytest.mark.usefixtures("upgrade_configuration")
 @pytest.mark.spec("INSTALL-UPGRADE-8", "INSTALL-UPGRADE-9")
 @pytest.mark.parametrize(
     "name", ["Preview Release Comment", "Preview Release Bless", "Project Bless", "Project's Bless"]
@@ -305,6 +377,7 @@ def test_release_display_name_migrations_follow_downstream_selectors_without_cha
     assert updated["jobs"] == original["jobs"]
 
 
+@pytest.mark.usefixtures("upgrade_configuration")
 @pytest.mark.spec("INSTALL-UPGRADE-8", "INSTALL-UPGRADE-9")
 @pytest.mark.parametrize(
     "encoded",
