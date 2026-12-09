@@ -505,8 +505,8 @@ def test_status_selects_only_committed_changes_without_writing(
     assert repo.rev_parse("HEAD") == head
 
 
-@pytest.mark.parametrize("history", ["unfetched", "fetched", "unrelated"])
-@pytest.mark.spec("LIFE-STATUS-1", "LIFE-STATUS-3", "CLI-RESULT-5")
+@pytest.mark.parametrize("history", ["unfetched", "fetched", "unrelated", "fetch-failed", "moved-during-fetch"])
+@pytest.mark.spec("LIFE-STATUS-1", "LIFE-STATUS-3", "CLI-RESULT-5", "CLI-COMPARE-1")
 def test_status_distinguishes_unfetched_commits_from_unrelated_history_without_writing(
     real: tuple[Path, GitRepo], world: World, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, history: str
 ) -> None:
@@ -515,6 +515,7 @@ def test_status_distinguishes_unfetched_commits_from_unrelated_history_without_w
     git(root, "clone", "-q", str(root), str(clone))
     repo = GitRepo(str(clone))
     base = repo.rev_parse("HEAD")
+    git(clone, "switch", "-qc", "agents/status")
     (clone / "own.py").write_text("value = 1\n")
     git(clone, "add", ".")
     git(clone, "commit", "-qm", "own change")
@@ -526,12 +527,22 @@ def test_status_distinguishes_unfetched_commits_from_unrelated_history_without_w
     else:
         git(root, "commit", "--allow-empty", "-qm", "main advanced")
     main = remote.rev_parse("HEAD")
-    if history != "unfetched":
+    if history in ("fetched", "unrelated"):
         git(clone, "fetch", "-q", "origin")
+    if history == "fetch-failed":
+        git(clone, "remote", "set-url", "origin", str(tmp_path / "missing"))
 
     lead = world.lead()
     world.gh.branches[DEFAULT_BRANCH] = main
     monkeypatch.setattr(lead.repo, "rev_parse", repo.rev_parse)
+
+    def fetch(*refs: str) -> None:
+        if history == "moved-during-fetch":
+            git(root, "commit", "--allow-empty", "-qm", "main moved again")
+            world.gh.branches[DEFAULT_BRANCH] = remote.rev_parse("HEAD")
+        repo.fetch(*refs)
+
+    monkeypatch.setattr(lead.repo, "fetch", fetch)
     monkeypatch.setattr(lead.repo, "merge_base", repo.merge_base)
     monkeypatch.setattr(lead.repo, "changed_paths", repo.changed_paths)
     selected: list[list[str]] = []
@@ -542,25 +553,26 @@ def test_status_distinguishes_unfetched_commits_from_unrelated_history_without_w
         return ["python3 -m pytest tests/unit"]
 
     ctx = dataclasses.replace(lead.ctx, local_proof=policy)
-    before = {str(path.relative_to(clone)): path.read_bytes() for path in clone.rglob("*") if path.is_file()}
+    before = git(clone, "status", "--porcelain")
     writes = len(world.gh.log)
-    fetched = list(lead.repo.fetched)
     outcome = lifecycle.execute(ctx, "status", lambda: lifecycle.status(ctx))
     assert len(world.gh.log) == writes
-    assert lead.repo.fetched == fetched
-    assert {str(path.relative_to(clone)): path.read_bytes() for path in clone.rglob("*") if path.is_file()} == before
-    if history == "fetched":
+    assert git(clone, "status", "--porcelain") == before
+    assert repo.rev_parse("HEAD") == tip
+    assert repo.rev_parse("main") == base
+    if history in ("unfetched", "fetched", "moved-during-fetch"):
         assert outcome["ok"] and outcome["state"] == "Working" and outcome["consistent"]
         assert "proof" in outcome["allowed_commands"]
         assert outcome["local_proof"]["base"] == base and outcome["local_proof"]["tip"] == tip
         assert outcome["local_proof"]["commands"] == ["python3 -m pytest tests/unit"]
         assert selected == [["own.py"]]
+        assert repo.rev_parse("FETCH_HEAD") == main
     else:
         assert not outcome["ok"] and outcome["refusal"]["code"] == "state-unavailable"
         reason = outcome["refusal"]["reason"]
-        if history == "unfetched":
+        if history == "fetch-failed":
             assert "shares no history" not in reason
-            assert main in reason and "git fetch origin" in reason
+            assert "fetch" in reason and "failed" in reason
         else:
             assert reason == f"HEAD shares no history with {DEFAULT_BRANCH}"
         assert selected == []

@@ -60,3 +60,8 @@ other issue is reserved, Working, Input needed or Merging (`upgrade-not-idle`), 
 (`upgrade-active`): tell the human which issues it waits for. After it merges, tell everyone working here to pull the
 default branch and start a new chat (an older checkout is refused), and rewrite every open contract into the
 release's contract form through a normal amendment, when the release changes it.
+
+Keep the template's scope for adapting project tests that read the installed SPLICE files while preserving the
+requirements they prove. Its pre-merge doctor criterion uses the default branch's engine, with each allowed
+old-engine migration diagnostic justified by the authorized configuration change and target-release evidence;
+target-release setup and doctor are not pre-merge gates.

@@ -22,6 +22,7 @@ DISPATCH = "kit/.github/skills/splice-factory-assistant/references/dispatch.md"
 CARD = "kit/.github/skills/splice-factory-assistant/references/contract-review-card.md"
 DEPENDENCIES = "kit/.github/skills/splice-factory-assistant/references/dependencies.md"
 ISSUES = "kit/.github/skills/splice-github-issues/SKILL.md"
+SPEC_AUTHORING = "kit/.github/skills/splice-spec-authoring/SKILL.md"
 LEAD = "kit/.github/skills/splice-delivery-lead/SKILL.md"
 LEAD_SPECS = "kit/.github/skills/splice-delivery-lead/references/specs.md"
 RUNTIME = "kit/.github/skills/splice-delivery-lead/references/runtime.md"
@@ -480,6 +481,17 @@ def test_forms_are_only_for_small_multiple_choice_decisions_outside_contract_rev
     )
 
 
+@pytest.mark.spec("ASSIST-CONTRACT-6", "CONTRACT-CHANGE-5")
+def test_delivery_contract_guidance_keeps_status_change_in_scope_without_wording_changes() -> None:
+    guidance = (
+        "When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered "
+        "feature's approved-to-implemented status-line change in scope and keep requirement and scenario wording "
+        "changes outside the default scope."
+    )
+    for path in (DISPATCH, ISSUES, SPEC_AUTHORING):
+        says((path,), guidance)
+
+
 @pytest.mark.spec("CONTRACT-REVIEW-2", "CONTRACT-REVIEW-3", "CONTRACT-REVIEW-4", "ASSIST-CONTRACT-2")
 def test_contract_replies_preserve_sources_issue_identity_and_separate_dispatch_go() -> None:
     says(
@@ -827,15 +839,39 @@ def test_a_splice_upgrade_is_one_whole_release_contract() -> None:
         (DEPENDENCIES, UPGRADE),
         "`splice.py upgrade [target] --apply` in the Lead's worktree writes SPLICE's files, the pin, its commit "
         "and the workflow tags",
-        "adapting the project layer to the breaking changes the release notes list.",
-        "`splice.py doctor` reports every check ok on the upgraded worktree except",
+        "adapting the project layer to the breaking changes the release notes list",
+        "adapting project tests that read the installed SPLICE files while preserving the requirements they prove",
+        "Before merge, `splice.py doctor` runs the default branch's engine",
         "`release-tags` while immutable releases are off by decision",
-        "`version-pin` before the upgrade merges, when it reports the worktree's target release against "
-        "the default branch's pin",
+        "`version-pin` for the worktree's target release against the default branch's pin",
+        "diagnostics caused by the upgrade's authorized configuration migrations that the old engine cannot "
+        "recognize; each such diagnostic is explained with its migration and target-release evidence",
+        "Every other check passes",
+        "target-release setup and doctor run only after merge and are not pre-merge criteria",
         "The project's tests pass on the upgraded worktree",
         "every local command of its test plan",
         "No specified behavior changes",
     )
+    template = (ROOT / UPGRADE).read_text().split("```markdown\n", 1)[1].split("```", 1)[0]
+    scope = " ".join(template.split("**In scope**", 1)[1].split("**Out of scope**", 1)[0].split())
+    assert "Adapting project tests that read the installed SPLICE files" in scope
+    assert "preserving the requirements they prove" in scope
+    assert "target-release setup and doctor run only after merge and are not pre-merge criteria" in scope
+    doctor = next(gate for gate in contract.validate_contract(template).gates if gate.criterion == "AC2")
+    assert "default branch's engine" in doctor.pass_rule
+    assert "authorized configuration migrations that the old engine cannot recognize" in doctor.pass_rule
+    assert "each such diagnostic is explained with its migration and target-release evidence" in doctor.pass_rule
+    assert "Every other check passes" in doctor.pass_rule
+
+
+def test_upgrade_template_opens_with_title_introduction_and_intact_lane_guidance() -> None:
+    opening = (ROOT / UPGRADE).read_text().split("```markdown\n", 1)[0]
+    paragraphs = opening.strip().split("\n\n")
+    assert paragraphs[0] == "# SPLICE upgrade: the contract template"
+    assert paragraphs[1].startswith("An upgrade moves the repository to another SPLICE release")
+    assert paragraphs[2].startswith("For the Draft-to-Done lane migration, preview")
+    assert paragraphs[2].endswith("They are never aliases or a reason for a direct default-branch edit.")
+    assert opening.count(": the contract template") == 1
 
 
 @pytest.mark.spec("INSTALL-UPGRADE-1", "DEP-SPLICE-1", "DEP-SPLICE-2")

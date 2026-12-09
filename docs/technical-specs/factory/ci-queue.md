@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The single CI lane run by the local queue step, and the full runs, preview tags and promotion on the default branch."
-implements: ["CI-LANE-1", "CI-LANE-2", "CI-LANE-3", "CI-LANE-4", "CI-LANE-5", "CI-LANE-6", "CI-LANE-7", "CI-LANE-8", "CI-FULL-1", "CI-FULL-3", "CI-FULL-4", "CI-BLESS-1", "CI-BLESS-2", "CI-FAIL-1", "LIFE-PROOF-3", "LIFE-PROOF-4", "LIFE-PROOF-5", "LIFE-PROOF-6", "LIFE-PAUSE-2"]
+implements: ["CI-LANE-1", "CI-LANE-2", "CI-LANE-3", "CI-LANE-4", "CI-LANE-5", "CI-LANE-6", "CI-LANE-7", "CI-LANE-8", "CI-FULL-1", "CI-FULL-3", "CI-FULL-4", "CI-BLESS-1", "CI-BLESS-2", "CI-FAIL-1", "LIFE-PROOF-3", "LIFE-PROOF-4", "LIFE-PROOF-5", "LIFE-PROOF-6", "LIFE-PR-1", "LIFE-PR-2", "LIFE-PAUSE-2"]
 depends_on: ["docs/product-specs/factory/ci-and-releases.md", "docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/delivery-records.md", "docs/technical-specs/factory/reusable-workflows.md"]
 ---
 
@@ -22,6 +22,33 @@ A step reports `{"schema": 1, "ok", "command": "queue-step", "state", "main", "a
 unavailable step reports `ok` false with its refusal.
 
 Full runs validate the default branch head separately, take no queue turn and never wait for PRs.
+
+## Pull request body
+Status: implemented
+
+### QUEUE-BODY-1: Lead-authored body input
+
+WHEN a Lead supplies `queue --body-file FILE`, the CLI SHALL read the UTF-8 body verbatim for a newly created pull request, refusing unreadable or empty input with `invalid-pr`.
+
+The Lead inspects the repository's pull request template and fills it from the diff and passing validation.
+Templates are Markdown files named `pull_request_template.md` (case-insensitive) in the repository root,
+`.github/` or `docs/`, or Markdown files in their `PULL_REQUEST_TEMPLATE/` directories.
+A template requires an authored body before the first push; without a template, an omitted body defaults to
+`Closes #N` followed by a newline. Existing pull requests retain their descriptions.
+GitHub readback verifies that the created draft closes only the assigned issue before any queue checkpoint or stamp;
+an invalid closing reference is `invalid-pr`.
+
+#### Scenario: authored body reaches creation
+
+Given a template and a UTF-8 body file containing its filled sections and `Closes #N`,
+When the Lead queues the proven delivery with that file,
+Then the created draft has that exact body and closes only issue N.
+
+#### Scenario: unreadable or empty body
+
+Given a proven delivery and a missing, invalid UTF-8 or whitespace-only body file,
+When the Lead queues with that file,
+Then the CLI refuses with `invalid-pr` and does not push or create a pull request.
 
 ## Queue step
 Status: implemented

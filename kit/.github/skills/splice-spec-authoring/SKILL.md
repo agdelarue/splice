@@ -107,6 +107,9 @@ criterion (`splice-github-issues` skill, Kinds):
   default branch; the delivered features end `implemented`. Or its criterion states that no specified behavior
   changes: then no spec text or spec-marked test changes beyond structure-only conversion (headings, status lines,
   frontmatter). Never a waiver for a behavior change.
+  When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered feature's
+  approved-to-implemented status-line change in scope and keep requirement and scenario wording changes outside the
+  default scope.
 - `afk-fix`: at proof the Lead names the restored requirement IDs, each marked on a regression test in the fix, or
   `"no-behavior-change"` for a fix of tests, CI or tooling. A spec found wrong or missing goes to the Assistant
   as a clarification, and to the human through the Lead's Input needed when its fix needs an expanded contract; the

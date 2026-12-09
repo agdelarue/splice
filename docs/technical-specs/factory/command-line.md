@@ -142,13 +142,19 @@ Then the approval is recorded and `queue_step` reports `state-unavailable`.
 
 ### CLI-RESULT-5: Read-only commands
 
-The system SHALL write nothing to GitHub or Git and run no queue step for `status` and `validate`.
+The system SHALL run no queue step and leave GitHub state, Git branch bindings and checked-out content unchanged for `status` and `validate`, permitting local fetches of remote default-branch comparison commits.
 
 #### Scenario: validating a draft body
 
 Given a candidate contract body in a file,
 When the Factory Assistant runs `validate --body FILE`,
 Then the result reports the validation and no comment, label, lane or status changes.
+
+#### Scenario: status needs an unfetched comparison commit
+
+Given a bound Lead worktree lacks GitHub's current default-branch commit,
+When the Lead runs `status`,
+Then the commit is fetched locally for comparison without changing HEAD, the local default branch, branch bindings or GitHub state.
 
 ### CLI-RESULT-6: Merging pause request
 
@@ -176,6 +182,25 @@ Then the offered names are respectively `WORKING #900 Fix quotes`, `INPUT #900 F
 Given another issue's command already released issue 900 titled "Fix quotes" to Working,
 When issue 900's Lead next runs `status`,
 Then the result offers `WORKING #900 Fix quotes` to its owning Lead without renaming the other caller's chat.
+
+## Default-branch comparisons
+Status: implemented
+
+### CLI-COMPARE-1: Current remote comparison commit
+
+WHEN a lifecycle command compares against the default branch, the system SHALL use its current commit read from GitHub with that exact commit available locally, reporting any fetch failure rather than treating a missing object as unrelated history.
+
+#### Scenario: comparison commit absent locally
+
+Given GitHub's current default-branch commit is absent from the local clone,
+When a lifecycle command computes its comparison,
+Then it fetches that commit and compares against it rather than the stale local default branch.
+
+#### Scenario: default branch moves during the fetch
+
+Given a lifecycle command has read GitHub's default-branch commit for its comparison,
+When the remote branch moves before the local fetch finishes,
+Then the comparison uses the exact commit it read and fetched.
 
 ## Human input operations
 Status: implemented

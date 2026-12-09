@@ -2,6 +2,8 @@
 
 **A software factory to build code you can trust**, on GitHub Copilot and GitHub. Review proofs, not code.
 
+SPLICE is public, open-source software under the [MIT License](LICENSE).
+
 SPLICE turns your backlog into proven changes. You talk to one **SPLICE Factory Assistant**. It writes each piece
 of work as a GitHub issue contract and, on your go, starts one **Delivery Lead** per issue, each in its own visible chat,
 Git worktree and branch. Leads work in parallel and on their own inside their contracts; a decision at a contract's
@@ -253,6 +255,11 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 
 ## Developing SPLICE
 
+Report bugs, request features or discuss a contribution in
+[GitHub issues](https://github.com/agdelarue/splice/issues). Contributions are welcome: use the layout and checks
+below, and follow the [delivery process](docs/process.md). Pull requests from outside contributors are adopted on
+a Delivery Lead's branch and proven through the same queue.
+
 SPLICE is delivered by SPLICE, installed in itself like any repository: the root `.github/skills/splice-*`, agent,
 instructions and contract form are `kit/.github/` at the release `.splice/config.json` pins, and run its factory.
 The product under development lives apart, and each PR's code is proven by the `check` suite and, for engine changes,
@@ -279,15 +286,16 @@ A Copilot session at the repository root loads the root SPLICE (the factory), ne
 skills and agents only in the root `.github/`. A release is a promoted preview: bump the version files
 (`kit/.github/skills/splice-cli/version.json`, `installer/plugin.json` and both versions in
 `.github/plugin/marketplace.json`) in a PR, let a full run tag a preview of the merged commit, then promote it
-(`preview-release-manual-promote.yml`); moving the factory to it is an upgrade contract ([Publishing SPLICE](docs/publishing.md)). Tests also guard manifest validity, skill references, link integrity and
-freedom from any source-application traces.
+(`preview-release-manual-promote.yml`); moving the factory to it is an upgrade contract
+([Publishing SPLICE](docs/publishing.md)). Tests also guard manifest validity, skill references, link integrity and
+the absence of forbidden identifiers.
 
-Repositories call SPLICE's reusable workflows at its `v*` tags, so those must never move. In SPLICE's repository, and
-in any fork you publish SPLICE from, `splice.py github-setup ruleset --apply` adds the `splice release tags` ruleset
-(no update or deletion of `v*` tags; creation stays allowed for previews and promote) and enables immutable releases,
-and doctor's `release-tags` check verifies both
+Repositories call SPLICE's reusable workflows at its `v*` tags, so those must never move. SPLICE's public repository
+has immutable releases and both rulesets enabled: `splice default branch` protects integration, and
+`splice release tags` prevents updates or deletion of `v*` tags while allowing creation for previews and promote.
+In a fork you publish SPLICE from, `splice.py github-setup ruleset --apply` sets up these protections;
+doctor's `release-tags` check verifies tag protection and immutable releases
 ([Protected release tags](docs/product-specs/factory/ci-and-releases.md#protected-release-tags)).
-Before SPLICE's repository goes public, follow [Publishing SPLICE](docs/publishing.md) once.
 
 ## License
 

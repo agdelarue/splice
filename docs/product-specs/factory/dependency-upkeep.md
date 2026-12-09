@@ -196,7 +196,7 @@ Status: implemented
 
 ### DEP-SPLICE-1: One whole-release upgrade contract
 
-The system SHALL instruct the Factory Assistant to make a SPLICE upgrade one `afk-deliver` contract from its fixed upgrade template, labelled `splice-upgrade` and dispatched on the human's go, whose Lead runs `splice.py upgrade <version> --apply` in its worktree, moving the SPLICE-owned files, the pin and every SPLICE workflow tag together in one pull request and adapting the project layer to the release's breaking changes.
+The system SHALL instruct the Factory Assistant to make a SPLICE upgrade one `afk-deliver` contract from its fixed upgrade template, labelled `splice-upgrade` and dispatched on the human's go, whose Lead runs `splice.py upgrade <version> --apply` in its worktree, moving the SPLICE-owned files, the pin and every SPLICE workflow tag together in one pull request and adapting the project layer to the release's breaking changes, including project tests that read installed SPLICE files while preserving the requirements they prove.
 
 #### Scenario: upgrade pull request
 
@@ -204,18 +204,33 @@ Given an approved SPLICE upgrade contract to `1.3.0`,
 When its Lead runs `splice.py upgrade 1.3.0 --apply` in its worktree,
 Then the SPLICE-owned files, `spliceVersion`, `spliceCommit` and every SPLICE workflow tag move to `1.3.0` together, so that the pull request's CI runs `1.3.0` and checks its files.
 
+#### Scenario: project tests read the installed release
+
+Given project tests that read installed SPLICE files whose shape changes in the target release,
+When the Assistant frames the upgrade contract,
+Then its scope includes adapting those tests while preserving the requirements they prove.
+
 ### DEP-SPLICE-2: Upgrade proof
 
-The system SHALL instruct the Factory Assistant to give a SPLICE upgrade contract the criteria that doctor and every local command of the project's test plan pass before merge, except doctor's `release-tags` while immutable releases are off by decision and `version-pin` before the upgrade merges.
+The system SHALL instruct the Factory Assistant to give a SPLICE upgrade contract pre-merge criteria requiring every local command of the project's test plan and the default branch engine's doctor checks to pass on the upgraded worktree, except `release-tags` while immutable releases are off by decision, `version-pin` for the target pin, and individually explained diagnostics caused by authorized configuration migrations the old engine cannot recognize, each backed by its migration and target-release evidence.
 
-#### Scenario: doctor fails after the upgrade
+Target-release setup and doctor run only after merge, not as pre-merge acceptance criteria, because
+[Installation and doctor](installation.md) keeps every command other than `upgrade` on the default branch's SPLICE.
 
-Given an upgrade whose new release adds a doctor check the repository fails,
-When the Lead runs doctor,
-Then the contract's criteria require doctor to pass before merge, so the Lead fixes the project layer until it does.
+#### Scenario: unrelated pre-merge doctor failure
+
+Given an upgraded worktree with a failing doctor check unrelated to the allowed exceptions,
+When the Lead runs the default branch engine's doctor before merge,
+Then the contract requires that check to pass before merge.
 
 #### Scenario: expected pre-merge doctor failures
 
 Given an upgraded worktree whose target release differs from the default branch's pin and a decision keeping immutable releases off,
 When the Lead proves the upgrade before merge,
-Then the criteria exclude only `version-pin` and `release-tags`, requiring every other doctor check and every local test-plan command to pass.
+Then the criteria allow `version-pin` and `release-tags`, requiring all other checks to pass unless individually justified by an authorized configuration migration, and every local test-plan command to pass.
+
+#### Scenario: old engine cannot recognize migrated configuration
+
+Given an authorized configuration migration that removes a tier name the default branch engine's doctor requires,
+When the Lead proves the upgrade before merge,
+Then the criteria allow that diagnostic only with evidence identifying the migration and the target release's supported configuration, without requiring target-release setup or doctor before merge.
