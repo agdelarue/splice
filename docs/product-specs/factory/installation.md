@@ -240,7 +240,7 @@ Then its SPLICE jobs call `./.github/workflows/splice-scope.yml`, `splice-specs.
 
 ### INSTALL-LOCAL-2: Only installing and upgrading reach SPLICE's repository
 
-The system SHALL reach SPLICE's repository only from `/splice-init` and the upgrade Lead's `upgrade`, `lead proof` and `lead queue`, every other command, check and workflow using the files installed in the repository.
+The system SHALL reach SPLICE's repository only from `/splice-init` and the upgrade Lead's `upgrade`, `lead proof` and `lead queue`, every other command, check and workflow using the files installed in the repository, except that doctor in an upgraded worktree runs the target release those proof and queue commands already fetched and verified.
 
 #### Scenario: SPLICE's repository unreachable
 

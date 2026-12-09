@@ -24,7 +24,9 @@ and no run-time fetch of SPLICE: only `/splice-init`, `splice.py upgrade` and th
 `lead queue` fetch a release from SPLICE's repository, by tag, verified against its commit, to install or replace
 SPLICE's files and to verify the upgrade they produce. Everything else an installed repository needs to function, locally or in CI (the lifecycle commands,
 doctor's `splice-files`, `setup`'s templates, CI's kit check and every reusable workflow), uses what is installed, so
-it keeps working when SPLICE's repository is private or unreachable.
+it keeps working when SPLICE's repository is private or unreachable. The one exception is doctor in an upgraded
+worktree, which runs the target release that the upgrade Lead's `lead proof` or `lead queue` already fetched and
+verified, and never fetches.
 
 ## The repository's one version
 Status: approved
