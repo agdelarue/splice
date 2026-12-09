@@ -2,8 +2,8 @@
 type: technical-spec
 domain: factory
 summary: "The splice.py command line: its commands, JSON results, exit codes, refusal codes, retries and previews."
-implements: ["LIFE-LANE-2", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PAUSE-1", "LIFE-PAUSE-2", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-PAUSE-9", "LIFE-STATUS-1", "LIFE-STATUS-2", "BUDGET-PAUSE-7", "CI-LANE-8", "INSTALL-INIT-1", "INSTALL-START-1", "INSTALL-START-4", "INSTALL-START-5", "INSTALL-START-6", "INSTALL-START-7", "INSTALL-START-8", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "INSTALL-SETUP-1", "INSTALL-UPGRADE-2", "LIFE-UPGRADE-1", "LIFE-UPGRADE-2", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6", "LIFE-FILE-3", "CONTRACT-REVIEW-1", "CI-PROMOTE-1"]
-depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/configuration.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/ci-and-releases.md"]
+implements: ["LIFE-LANE-2", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PAUSE-1", "LIFE-PAUSE-2", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-PAUSE-9", "LIFE-STATUS-1", "LIFE-STATUS-2", "BUDGET-PAUSE-7", "CI-LANE-8", "INSTALL-INIT-1", "INSTALL-START-1", "INSTALL-START-4", "INSTALL-START-5", "INSTALL-START-6", "INSTALL-START-7", "INSTALL-START-8", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "INSTALL-SETUP-1", "INSTALL-UPGRADE-2", "LIFE-UPGRADE-1", "LIFE-UPGRADE-2", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6", "LIFE-FILE-3", "CONTRACT-REVIEW-1", "CI-PROMOTE-1", "INSTALL-MAP-1", "INSTALL-MAP-2", "INSTALL-MAP-3", "INSTALL-MAP-4", "INSTALL-MAP-5", "INSTALL-MAP-6", "INSTALL-MAP-7", "INSTALL-MAP-8", "INSTALL-MAP-9"]
+depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/configuration.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/delivery-records.md"]
 ---
 
 # Command line
@@ -561,3 +561,101 @@ WHEN `github-setup alerts` builds its preview, it SHALL read the current alerts 
 Given alerts enabled and automated security fixes disabled,
 When the alerts preview is produced,
 Then it reports `unchanged` for each setting rather than unconditional enable and disable actions.
+
+## Project lane adoption
+Status: approved
+
+This is the adoption path for [Installation and doctor](../../product-specs/factory/installation.md#project-lane-adoption).
+It uses the same in-place Status-option and [Delivery records](delivery-records.md) lane migration as lane renaming
+during an upgrade, with the human-confirmed adoption mapping in place of a fixed rename map. Adoption has no
+upgrade-issue exception to its no-active-issue precondition. Existing process record keys remain unchanged.
+
+### CLI-ADOPT-1: One preview for cards and records
+
+WHEN `/splice-init` or `github-setup project` previews adopting an existing Project, it SHALL enumerate every source Status option and its cards and every existing repository delivery-record comment affected by the proposed mapping, showing source-to-target proposals or unresolved targets, card counts, per-source affected-comment counts and the distinct affected-comment total without writing.
+
+#### Scenario: empty lane and overlapping records
+
+Given an empty source lane and another source lane referenced alongside it in one historical delivery record,
+When setup previews adoption,
+Then both options appear with their card counts, each source counts that record once and the distinct affected-comment total counts it once.
+
+#### Scenario: pagination includes the last card and comment
+
+Given affected Project cards and repository delivery-record comments spanning multiple API pages,
+When setup builds the preview,
+Then its counts and affected sets include every page, including closed issues' historical records.
+
+### CLI-ADOPT-2: Only the confirmed complete mapping applies
+
+WHEN Project lane adoption is requested with `--apply`, setup SHALL require a complete human-confirmed mapping from every source Status option to one of the lifecycle's six lanes and the human's go for its previewed card and record changes before making any migration write.
+
+#### Scenario: an unresolved target blocks apply
+
+Given a mapping with one unresolved source lane,
+When `github-setup project --apply` is requested,
+Then setup reports the unresolved lane and makes no board, record or configuration migration write.
+
+#### Scenario: changed proposal needs confirmation
+
+Given a preview confirmed by the human and a subsequent change to its lane targets or affected cards or records,
+When setup prepares to apply,
+Then it presents the changed preview for the human's go rather than applying the earlier confirmation.
+
+### CLI-ADOPT-3: Shared in-place Status migration
+
+WHEN a confirmed adoption mapping is applied, setup SHALL use the upgrade lane migration's in-place rename and merge operation on the same Project and Status field, retaining each card's selection until its mapped target selection is set and recording the resulting canonical option IDs in `project.statusField.options`.
+
+#### Scenario: merge before removing the source option
+
+Given two populated source options mapped to one target,
+When the shared migration merges them,
+Then each affected card has its target Status before any obsolete source option is removed, no card is cleared and the configured target ID identifies the saved option on the same Status field.
+
+### CLI-ADOPT-4: Adoption requires complete inactivity
+
+WHEN preparing its first adoption migration write, setup SHALL enforce the precondition that no repository issue has a live reservation or occupies Running, Needs input or Merging, reporting any blocking issue identities or an unreadable precondition before changing anything.
+
+#### Scenario: reserved issue with no running Lead
+
+Given an issue with a live dispatch reservation but no start record,
+When a human-approved adoption is applied,
+Then it refuses naming that issue before any Status, card, comment or Project-configuration migration write.
+
+#### Scenario: active lane blocks the whole migration
+
+Given an issue in any active delivery lane even though its records need no translation,
+When adoption is applied,
+Then it refuses before board or record migration rather than exempting the setup issue.
+
+#### Scenario: activity is unreadable
+
+Given the activity check cannot read repository reservations or Project lanes,
+When adoption is applied,
+Then it reports the unavailable precondition and makes no migration write.
+
+### CLI-ADOPT-5: Shared in-place record migration
+
+WHEN the confirmed adoption mapping is applied, setup SHALL use the upgrade's record migration to replace all mapped lane-valued fields in every existing delivery-record comment in place, preserving comment IDs, URLs, order and the exact bytes of all other fields.
+
+#### Scenario: lane fields are not a text replacement
+
+Given a record with different source values in `from` and `to`, a nested lane-valued field where the record schema defines one, and the same words in reason, evidence, quoted content and a record key,
+When adoption migrates it,
+Then only the schema-defined lane-valued fields change to their respective targets, while all other fields retain their bytes and the comment is neither deleted nor re-created.
+
+#### Scenario: completed records remain readable
+
+Given historical acceptance, learnings and usage records with mapped source lanes,
+When adoption finishes,
+Then readers consume those same records with canonical lane names and unchanged contract revisions, record keys, proof subjects and usage data, without read-time lane aliases.
+
+### CLI-ADOPT-6: Idempotent identity mapping
+
+WHEN the shared migration encounters a Project option or delivery-record lane field already at its confirmed target, it SHALL leave it unchanged.
+
+#### Scenario: fully migrated re-run
+
+Given a fully adopted board and delivery-record history,
+When the same mapping is previewed and applied again,
+Then the preview reports no outstanding lane changes and zero affected comments, and no migration write occurs.
