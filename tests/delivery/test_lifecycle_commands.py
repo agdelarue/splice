@@ -119,7 +119,8 @@ def test_status_guidance_selects_own_diff_and_template_can_be_recorded(world: Wo
             }
         ],
     }
-    assert writes(world, mark) == [] and lead.repo.fetched == fetched
+    assert writes(world, mark) == []
+    assert lead.repo.fetched == [*fetched, (world.gh.main_sha(),)]
     assert "proof" not in kinds(world, lead.issue)
     template = outcome["proof_template"]
     template["criteria"][0].update(verdict="pass", evidence=["log://integration"])

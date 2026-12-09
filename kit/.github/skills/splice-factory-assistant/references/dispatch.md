@@ -32,7 +32,10 @@ with its reason and source, removing its Project item, never claiming delivery.
 their go, or, for a contract you approve yourself, the acceptance it traces to. `ASSISTANT_LINK` is this chat's exact link from `get_current_session`; Leads report to it.
 
 The Lead's `start --token` binds its own fresh worktree to the issue, checks only its model against the
-contract Tier's (when profiles are configured; `model-mismatch` otherwise) and moves the issue to Working. Parallel dispatches never
+contract Tier's (when profiles are configured; `model-mismatch` otherwise) and moves the issue to Working.
+The fresh worktree must start at the current remote default-branch commit, not a stale local copy. `start` refuses
+a worktree behind that commit without consuming its token; the Lead fast-forwards its fresh worktree and retries.
+Parallel dispatches never
 collide: each Lead binds itself. If a Lead was never created, lost its token, or `dispatch` failed before printing
 one, dispatch again: the new token voids the earlier one.
 
