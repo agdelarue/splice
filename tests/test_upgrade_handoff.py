@@ -11,6 +11,7 @@ import pickle
 import shutil
 import subprocess
 import sys
+import tarfile
 from dataclasses import fields, replace
 from pathlib import Path
 from typing import Any
@@ -31,8 +32,20 @@ def test_old_lane_upgrade_proves_queues_merges_then_migrates_only_at_close(
 
     from delivery_fakes import sample_config
 
-    old_cli = ROOT / ".github/skills/splice-cli"
+    # Freeze the real pre-lane-rename engine independently of the installed factory.
+    old_cli = tmp_path / "splice-0.29.0"
+    archive = tmp_path / "splice-0.29.0.tar"
+    run_git(
+        ROOT,
+        "archive",
+        "--format=tar",
+        f"--output={archive}",
+        "e3d63c66c27c51120589aed838b6bc1cefbf4059:kit/.github/skills/splice-cli",
+    )
+    with tarfile.open(archive) as source:
+        source.extractall(old_cli, filter="data")
     old_version = json.loads((old_cli / "version.json").read_text())["version"]
+    assert old_version == "0.29.0"
     shutil.copytree(old_cli, repo / ".github/skills/splice-cli")
     run_git(repo, "branch", "-m", "trunk")
     config = sample_config(spliceVersion=old_version, spliceCommit="c" * 40)

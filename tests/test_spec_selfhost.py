@@ -148,11 +148,10 @@ def test_splice_releases_only_through_promote() -> None:
         text = path.read_text()
         assert "gh release create" not in text and "releases" not in re.sub(r"(?m)^\s*#.*$", "", text), path.name
     assert not (WORKFLOWS / "tag-release.yml").exists()
-    # This factory stays on its pinned callers until its own upgrade contract.
-    promote, renames = install.promotion_workflow(
-        (WORKFLOWS / "preview-release-bless.yml").read_text(), "agdelarue/splice"
-    )
-    assert renames
+    promote = (WORKFLOWS / "preview-release-manual-promote.yml").read_text()
+    unchanged, renames = install.promotion_workflow(promote, "agdelarue/splice")
+    assert unchanged == promote and not renames
+    assert not (WORKFLOWS / "preview-release-bless.yml").exists()
     assert "workflow_dispatch" in promote and "splice-release-promote.yml@" in promote
     assert own_config().version_files == (
         ("kit/.github/skills/splice-cli/version.json", "version"),
@@ -183,11 +182,12 @@ def test_an_upgrade_moves_splice_own_pin_and_every_tag_together_and_keeps_the_ca
 
 def test_splice_own_execution_profiles_map_each_tier() -> None:
     tiers = json.loads((ROOT / ".splice/config.json").read_text())["executionProfiles"]["tiers"]
-    assert {name: (tier["model"], tier["effort"]) for name, tier in tiers.items()} == {
-        "low": ("gpt-6-luna", None),
-        "medium": ("gpt-6.1-sol", None),
-        "high": ("claude-opus-5.5", "high"),
+    assert {name: tier["model"] for name, tier in tiers.items()} == {
+        "routine": "gpt-6-luna",
+        "standard": "gpt-6.1-sol",
+        "critical": "claude-opus-5.5",
     }
+    assert all("effort" not in tier for tier in tiers.values())
     assert [tuple(tier["budget"].values()) for tier in tiers.values()] == [(25, 200), (150, 800), (250, 3500)]
 
 

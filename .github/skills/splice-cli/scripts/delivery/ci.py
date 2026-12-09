@@ -1,4 +1,4 @@
-"""CI scope and gate, scheduled full runs that tag previews, preview blessing and full-run failure contracts."""
+"""CI scope and gate, scheduled full runs that tag previews, preview promotion and full-run failure contracts."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -50,7 +51,7 @@ PREVIEW_TAG = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-preview\.([
 RELEASE_TAG = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 FIRST_VERSION = (0, 1, 0)
 BUMPS = ("minor", "major", "patch")
-# Recorded on a release tag by bless; the version later previews count toward. Absent means minor.
+# Recorded on a release tag by promote; the version later previews count toward. Absent means minor.
 NEXT_BUMP_LINE = re.compile(r"^Next version bump: (major|minor|patch)$", re.M)
 TAGS_QUERY = """query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name){
   refs(refPrefix:"refs/tags/",first:100,after:$cursor){nodes{name target{__typename oid
@@ -65,7 +66,7 @@ TAG_READBACK_POLL_SECONDS = 2
 CANDIDATE_LIMIT = 50
 # The execution tier a failure contract declares when the repository configures execution profiles and has it;
 # otherwise the first configured tier.
-FAILURE_TIER = "medium"
+FAILURE_TIER = "standard"
 # The failure contract's key: the newest preview tag (or `none`) its range starts from.
 FAILURE_KEY_PREFIX = "<!-- splice-full-failure preview="
 FAILURE_KEY = FAILURE_KEY_PREFIX + "{preview} -->"
@@ -218,7 +219,7 @@ class CiConfig:
         ):
             raise BlockedError('ci.versionFiles must be a list of {"path": "<JSON file>", "key": "<dotted key>"}')
         # JSON files whose value at the dotted key must already hold a release's version (without the `v`) at the
-        # preview commit bless releases: the version bump lands in a PR before the release.
+        # preview commit promote releases: the version bump lands in a PR before the release.
         self.version_files: tuple[tuple[str, str], ...] = tuple((item["path"], item["key"]) for item in files)
         hours = ci["fullRunIntervalHours"]
         if isinstance(hours, bool) or not isinstance(hours, int | float) or hours <= 0:
@@ -261,7 +262,7 @@ class CiConfig:
     @property
     def recorded_gates(self) -> frozenset[str]:
         """Gate names a past full run may carry: the current one, and the in-repository `CI gate` job SPLICE used
-        before it ran from reusable workflows, so previews tagged before that upgrade can still be blessed."""
+        before it ran from reusable workflows, so previews tagged before that upgrade can still be promoted."""
         return frozenset({self.validate_gate, VALIDATE_PREFIX + LEGACY_GATE_JOB})
 
 
@@ -621,7 +622,8 @@ def full_candidate(
     A dispatch validates its exact commit, with an optional targeted suite subset. An automatic run (a push to the
     default branch or the hourly tick) validates the default-branch head unless it is no longer the head, an
     untargeted full run already tested it (successfully or not), or the last started untargeted full run started
-    less than the interval ago; the next push or hourly tick then picks it up. It never waits for the mark.
+    less than the interval ago. A head declaring a newer agreeing release version bypasses only the interval.
+    Other heads rely on a later push or hourly tick, best effort. Selection never waits for the mark.
     """
     commit(sha)
     if run_id <= 0:
@@ -669,10 +671,19 @@ def full_candidate(
             continue
         select = next((job for job in jobs_of(run) if job["name"] == SELECT_JOB and job.get("completed_at")), None)
         if select is not None and _utc(select["completed_at"]) >= window:
+            reason = f"full run {run['id']} started at {select['completed_at']}, within the interval"
+            if ci.version_files:
+                tags = version_tags(github)
+                try:
+                    release_target(github, ci, sha, tags)
+                except BlockedError as error:
+                    reason += f"; not a release commit: {error}"
+                else:
+                    return {"candidate": sha, "suites": ""}
             return {
                 "candidate": "",
                 "suites": "",
-                "reason": f"full run {run['id']} started at {select['completed_at']}, within the interval",
+                "reason": reason,
             }
     return {"candidate": sha, "suites": ""}
 
@@ -796,7 +807,7 @@ def version_tags(github: Gh) -> list[dict[str, Any]]:
 
 
 def next_version(tags: list[dict[str, Any]]) -> tuple[int, int, int]:
-    """The version after the newest release, by the bump recorded when it was blessed (minor if none); 0.1.0 first."""
+    """The version after the newest release, by the bump recorded when it was promoted (minor if none); 0.1.0 first."""
     releases = [tag for tag in tags if tag["preview"] is None]
     if not releases:
         return FIRST_VERSION
@@ -934,7 +945,7 @@ def full_run_line(github: Gh) -> re.Pattern[str]:
     return re.compile(rf"^Full CI run: https://github\.com/{re.escape(github.repo)}/actions/runs/(\d+)$", re.M)
 
 
-def bless_subject(github: Gh, ci: CiConfig, preview: str, tags: list[dict[str, Any]]) -> dict[str, Any]:
+def promote_subject(github: Gh, ci: CiConfig, preview: str, tags: list[dict[str, Any]]) -> dict[str, Any]:
     """The preview's commit, its recorded full run and the release version it becomes."""
     found = [tag for tag in tags if tag["name"] == preview]
     if len(found) != 1 or not found[0]["annotated"] or found[0]["preview"] is None:
@@ -959,7 +970,7 @@ def bless_subject(github: Gh, ci: CiConfig, preview: str, tags: list[dict[str, A
     if problems:
         raise BlockedError(
             f"{preview} cannot become {version}: its commit does not hold that version ({'; '.join(problems)}); "
-            "land the version bump through a PR, then bless a preview of that commit"
+            "land the version bump through a PR, then promote a preview of that commit"
         )
     return {"preview": preview, "commit": sha, "version": version, "run": int(recorded[1]), "released": bool(released)}
 
@@ -1026,7 +1037,7 @@ def newest_qualifying_preview(github: Gh, ci: CiConfig, tags: list[dict[str, Any
     )
     for tag in previews:
         try:
-            subject = bless_subject(github, ci, tag["name"], tags)
+            subject = promote_subject(github, ci, tag["name"], tags)
         except BlockedError:
             continue
         if preview_qualifies(github, ci, subject):
@@ -1035,44 +1046,54 @@ def newest_qualifying_preview(github: Gh, ci: CiConfig, tags: list[dict[str, Any
 
 
 def qualified_subject(github: Gh, ci: CiConfig, preview: str) -> dict[str, Any]:
-    """A preview whose own full run passed every suite; blessing runs nothing and refuses any other preview."""
+    """A preview whose own full run passed every suite; promotion runs nothing and refuses any other preview."""
     if PREVIEW_TAG.fullmatch(preview) is None:
-        raise BlockedError("Bless requires a preview tag named vX.Y.Z-preview.N")
+        raise BlockedError("Promote requires a preview tag named vX.Y.Z-preview.N")
     tags = version_tags(github)
-    subject = bless_subject(github, ci, preview, tags)
+    subject = promote_subject(github, ci, preview, tags)
     if preview_qualifies(github, ci, subject):
         return subject
     newest = newest_qualifying_preview(github, ci, tags, preview)
     hint = f"the newest preview that qualifies is {newest}" if newest else "no preview qualifies yet"
     raise BlockedError(
-        f"Preview {preview} cannot be blessed: its full CI run did not pass every suite, full-only suites "
+        f"Preview {preview} cannot be promoted: its full CI run did not pass every suite, full-only suites "
         f"included; {hint}"
     )
 
 
-def bless_candidate(github: Gh, ci: CiConfig, preview: str) -> dict[str, str]:
+def promote_candidate(github: Gh, ci: CiConfig, preview: str) -> dict[str, str]:
     subject = qualified_subject(github, ci, preview)
     return {"candidate": subject["commit"], "version": subject["version"]}
 
 
-def bless(github: Gh, ci: CiConfig, preview: str, bump: str, run_id: int) -> dict[str, Any]:
+def promote(
+    github: Gh,
+    ci: CiConfig,
+    preview: str,
+    bump: str,
+    run_id: int,
+    *,
+    before_publish: Callable[[], None] | None = None,
+) -> dict[str, Any]:
     """Tag a qualified preview's exact commit as its release version and publish the GitHub Release."""
     bump_version(FIRST_VERSION, bump)
     if run_id <= 0:
-        raise BlockedError("A positive bless run id is required")
+        raise BlockedError("A positive promote run id is required")
     subject = qualified_subject(github, ci, preview)
     version, sha = subject["version"], subject["commit"]
+    existing = [
+        release for release in _pages(github, f"repos/{github.repo}/releases") if release["tag_name"] == version
+    ]
+    if before_publish is not None:
+        before_publish()
     if not subject["released"]:
         create_tag(
             github,
             version,
             sha,
             f"Release {version}\n\nCommit: {sha}\nPreview: {preview}\nNext version bump: {bump}\n"
-            f"Bless run: {run_url(github, run_id)}\n",
+            f"Promote run: {run_url(github, run_id)}\n",
         )
-    existing = [
-        release for release in _pages(github, f"repos/{github.repo}/releases") if release["tag_name"] == version
-    ]
     published = (
         existing[0]
         if existing
@@ -1080,7 +1101,7 @@ def bless(github: Gh, ci: CiConfig, preview: str, bump: str, run_id: int) -> dic
             f"repos/{github.repo}/releases", {"tag_name": version, "name": version, "generate_release_notes": True}
         )
     )
-    return {"state": "blessed", "version": version, "commit": sha, "preview": preview, "url": published["html_url"]}
+    return {"state": "promoted", "version": version, "commit": sha, "preview": preview, "url": published["html_url"]}
 
 
 # Full-run failure contracts.
@@ -1209,8 +1230,8 @@ def revert_rule(ci: CiConfig) -> str:
 def failure_profile(ci: CiConfig) -> str:
     """The failure contract's Tier and Budget section, which every contract declares.
 
-    The tier is `medium` when configured, else the first configured tier; the Budget is that tier's budget maximum.
-    Without execution profiles: `medium` and its starting maximum.
+    The tier is `standard` when configured, else the first configured tier; the Budget is that tier's budget maximum.
+    Without execution profiles: `standard` and its starting maximum.
     """
     try:
         known = tiers(ci.execution_profiles)
@@ -1384,11 +1405,11 @@ def full_failure(
 
 
 def failure_ready(issue: int, run_id: int) -> dict[str, Any]:
-    """Approve a just-filed failure contract as its reporter, Not ready → Ready, with a project-scoped token in
+    """Approve a just-filed failure contract as its reporter, Draft → Approved, with a project-scoped token in
     GH_TOKEN: it puts the issue on the delivery Project, then records the approval. Without such a token, or when its
     account is not a trusted author, nothing is written and the Factory Assistant approves the contract on pickup."""
     from delivery import lifecycle
-    from delivery.github import NOT_READY
+    from delivery.github import DRAFT
 
     ctx = lifecycle.cli_context(str(Path.cwd()), issue, "assistant")
     gh = ctx.gh
@@ -1401,7 +1422,7 @@ def failure_ready(issue: int, run_id: int) -> dict[str, Any]:
     if not observed.issue.has_item:
         gh.add_to_project(issue)
     if observed.issue.lane is None:
-        gh.set_lane(issue, NOT_READY)
+        gh.set_lane(issue, DRAFT)
     outcome = lifecycle.execute(
         ctx,
         "approve",
@@ -1420,10 +1441,10 @@ def failure_ready(issue: int, run_id: int) -> dict[str, Any]:
 ANNOTATED_ACTIONS = {
     "full-candidate": "Full CI selection failed; no validation started",
     "preview-tag": "Preview tagging failed",
-    "bless-candidate": "Preview cannot be blessed",
-    "bless": "Bless failed",
+    "promote-candidate": "Preview cannot be promoted",
+    "promote": "Promote failed",
     "full-failure": "Full CI run {run} failed and was not reported",
-    "failure-ready": "The failure contract of run {run} was filed but not set Ready",
+    "failure-ready": "The failure contract of run {run} was filed but not set Approved",
 }
 
 
@@ -1488,11 +1509,12 @@ def main(argv: list[str] | None = None) -> int:
             "aggregate",
             "full-candidate",
             "preview-tag",
-            "bless-candidate",
-            "bless",
+            "promote-candidate",
+            "promote",
             "full-failure",
             "failure-ready",
             "kit-check",
+            "release-ready",
         ),
     )
     parser.add_argument("--kit", type=Path, help="The kit of the SPLICE release the workflows run (kit-check)")
@@ -1502,8 +1524,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--validated-ref", default="", help="Commit the CI gate validated (preview-tag)")
     parser.add_argument("--run", type=int, help="Workflow run id")
     parser.add_argument("--attempt", type=int, default=1, help="Workflow run attempt")
-    parser.add_argument("--tag", default="", help="Preview tag vX.Y.Z-preview.N (bless-candidate, bless)")
-    parser.add_argument("--bump", default="minor", choices=BUMPS, help="Version later previews count toward (bless)")
+    parser.add_argument("--tag", help="Preview tag vX.Y.Z-preview.N (promote-candidate, manual promote)")
+    parser.add_argument("--bump", default="minor", choices=BUMPS, help="Version later previews count toward (promote)")
     parser.add_argument("--issue", type=int, help="The failure contract the reporter filed (failure-ready)")
     args = parser.parse_args(argv)
     try:
@@ -1528,9 +1550,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.run is None and args.action in {
             "full-candidate",
             "preview-tag",
-            "bless",
+            "promote",
             "full-failure",
             "failure-ready",
+            "release-ready",
         }:
             raise BlockedError(f"{args.action} requires --run")
         elif args.action == "full-candidate":
@@ -1550,11 +1573,31 @@ def main(argv: list[str] | None = None) -> int:
         elif args.action == "preview-tag":
             result = preview_tag(Gh(repository()), ci, args.ref, args.validated_ref, args.run, args.attempt)
             _output({"tag": result.get("tag", "")})
-        elif args.action == "bless-candidate":
-            result = bless_candidate(Gh(repository()), ci, args.tag)
+        elif args.action == "promote-candidate":
+            result = promote_candidate(Gh(repository()), ci, args.tag or "")
             _output(result)
-        elif args.action == "bless":
-            result = bless(Gh(repository()), ci, args.tag, args.bump, args.run)
+        elif args.action == "promote" and args.tag is not None:
+            result = promote(Gh(repository()), ci, args.tag, args.bump, args.run)
+        elif args.action in {"release-ready", "promote"}:
+            from delivery import release_ready
+            from delivery.github import Settings
+
+            github = Gh(repository())
+            settings = Settings.from_config(config, github.repo)
+            result = (
+                release_ready.notify(github, ci, args.run)
+                if args.action == "release-ready"
+                else release_ready.promote(
+                    github,
+                    ci,
+                    settings,
+                    _event(),
+                    args.run,
+                    publisher=Gh(github.repo, token=os.environ["SPLICE_RELEASE_TOKEN"])
+                    if os.environ.get("SPLICE_RELEASE_TOKEN")
+                    else None,
+                )
+            )
         elif args.action == "failure-ready":
             if args.issue is None:
                 raise BlockedError("failure-ready requires --issue")

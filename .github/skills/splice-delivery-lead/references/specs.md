@@ -21,10 +21,12 @@ Kind, Boundaries and References (the `splice-github-issues` skill, Kinds), and s
 - Research folders and decision records are dated inputs, never authority: only specs state desired behavior. Read
   a research folder only when your contract names it.
 - Before changing an implemented feature with unproven requirements, verify it against code and tests. If they
-  disagree, pause and ask the Assistant which side is desired.
-- A spec defect (wrong, missing or contradictory) always pauses delivery toward the Assistant, which amends the
-  contract to cover the spec fix; once that amendment is approved, fix the spec in the same PR. Never fix a spec on
-  your own authority.
+  disagree, ask the Assistant for existing authority while Working; use the direct-human sequence when resolving it
+  needs changed intent or expanded boundaries.
+- A spec defect (wrong, missing or contradictory): ask the Assistant for a cited clarification while Working; when
+  the correction needs changed intent or expanded boundaries, run the direct-human sequence, and once the
+  Assistant's amendment from your recorded answer covers the spec fix, fix the spec in the same PR. Never fix a spec
+  on your own authority.
 - Resolve or explicitly record drift in the area you touch; unaddressed drift blocks completion.
 - `hitl-decide` work: shape the decision with the human in your chat, one topic at a time, every decision theirs.
   Write it as a decision record ([Kinds](../../splice-delivery-workflow/references/lifecycle.md#kinds-and-working-modes)).

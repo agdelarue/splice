@@ -32,6 +32,14 @@ Leave unplanned backlog unchanged until it is selected.
 Only the Factory Assistant writes contracts; the human never writes one. The full-CI failure reporter's template is
 the sole automated exception: one `ci-full-failure` contract at a time.
 
+File every contract from the primary checkout with
+`python3 .github/skills/splice-cli/scripts/splice.py assistant file --title TITLE --body FILE`.
+The explicit title is required and used exactly; the body keeps its six sections, without a title field.
+Filing validates before creation and places the new issue in the configured Project's Draft lane; it is not
+approval. If creation succeeds but boarding fails, use the returned issue number with
+`splice.py assistant intake --issue N`, not another `file`. Use intake for contracts filed another way, too.
+Never write a lane by hand or rely on GitHub Project auto-add workflows.
+
 1. Search for the same goal first; reconcile work already fixed or obsolete instead of filing a duplicate. Rework
    stays on its issue. Split only independently deliverable goals;
    follow-ups stand alone with the problem, user consequence, proposed goal and source trace.
@@ -45,15 +53,15 @@ the sole automated exception: one `ci-full-failure` contract at a time.
    | Boundaries | **Decided** (the human's decisions, with their source; the Lead builds on them and never reopens them unless the human does), **In scope**, **Out of scope** |
    | Acceptance criteria | One table `\| AC \| Criterion \| Judged by \| Evidence \|` ([Acceptance criteria](#acceptance-criteria)) |
    | References | Inputs (decision records, research folders, specs), related issues and blockers (technical prerequisite or deliberate sequencing, and why; also set native blocked-by), or "none" |
-   | Tier and Budget | `<tier>, <AI credits>` (for example `medium, 600`), required on every contract; `hitl-` Kinds are Tier `high`. Tiers are `low`, `medium` and `high` unless config `executionProfiles` configures them, and then the model follows the Tier |
+   | Tier and Budget | `<tier>, <AI credits>` (for example `standard, 600`), required on every contract; `hitl-` Kinds are Tier `critical`. routine means low-complexity, low-risk wording, guidance and small changes; standard means usual features and fixes; critical means key decisions, hard problems and high stakes. With `executionProfiles`, the model follows the Tier; tiers never name reasoning effort |
 
-   Validate the exact body with `splice.py assistant --issue N validate` (or `--body FILE` before creating or amending); it
+   Validate the exact body with `splice.py assistant --issue N validate` (or `--body FILE` for a candidate amendment); it
    writes nothing. Validation proves structure, never approval. `validate`, `approve` and `amend` refuse the old work
    form (`work.yml`), naming the contract form; contracts already approved in it keep moving.
 3. **State what, never how.** A contract states the goal and why, its boundaries, criteria, references and
    execution profile. Boundaries are also the escalation rule: anything outside them, or a goal the Lead can't
    reach within them, pauses it, so name every exclusion there. It never tells the Lead how: no restated role rules,
-   tool choices or step-by-step procedure. A separate model session (a named model and effort) is a permission, so
+   tool choices or step-by-step procedure. A separate model session (a named model) is a permission, so
    it goes in Boundaries; the Lead's own model use is otherwise its default. How the contract was decided (budget
    sizing, alternatives) stays in your message or review card, not in the contract.
 4. **Verify existing-state claims before approval.** When a contract describes existing behavior, find each named
@@ -86,7 +94,7 @@ human in the Lead's own chat; `afk-` (away from keyboard) works alone.
 | Kind | Output | Required criterion |
 |---|---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` (report, mock variants, prototype, measurements, benchmark, deck) through a PR; it never chooses between options | One naming the folder |
-| `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `high` | One judged by `human: @login` accepting the decision record |
+| `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `critical` | One judged by `human: @login` accepting the decision record |
 | `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source (or from code truth), through a PR; nothing outside the specs root | One judged by `agentic:` that the spec matches its source (named in References) |
 | `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter) |
 | `afk-fix` | A bug or CI fix with its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof the Lead names the restored requirement IDs (results key `requirements`), or `"no-behavior-change"` for a fix of tests, CI or tooling |
@@ -94,9 +102,10 @@ human in the Lead's own chat; `afk-` (away from keyboard) works alone.
 - A behavior change goes `afk-spec` → `afk-deliver`, the `afk-spec` citing its accepted source in References (the
   human's request, an approved PRD, an accepted research recommendation); only something undecided goes
   `hitl-decide` first. `validate` checks `afk-deliver` IDs against the default branch's specs.
-- A Lead that finds the spec wrong, missing or contradictory pauses; the Assistant amends its contract to cover the
-  spec fix, so the Lead fixes the spec in the same PR, filing a `hitl-decide` the work waits on only when the fix
-  needs an undecided product decision.
+- A Lead that finds the spec wrong, missing or contradictory asks the Assistant for a cited clarification, and asks
+  the human through Input needed when the fix needs an expanded contract; the Assistant amends its contract from that
+  recorded answer to cover the spec fix, so the Lead fixes the spec in the same PR, filing a `hitl-decide` the work
+  waits on only when the fix needs an undecided product decision.
 - `queue` refuses a `hitl-decide` (`no-pr-kind`); `complete` is for `hitl-decide` only, with its decision record.
 - Only the person a `human:` criterion names passes it, by their own comment; the Lead asks them directly, and the
   Assistant never relays or answers it.
