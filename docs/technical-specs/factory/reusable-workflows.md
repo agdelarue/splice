@@ -269,7 +269,23 @@ Then every full-stage suite runs on `c0ffee...` and `validated_commit` is `c0ffe
 
 WHEN the default branch receives a push, the hourly schedule ticks at minute 41, or a dispatch names `ref` and
 `suites`, Preview Release SHALL run select, validate and, only for an untargeted run whose validation passed,
-tag-preview, naming the run `Full CI <sha>` or `Targeted CI <sha>`.
+tag-preview, naming the run `Full CI <sha>` or `Targeted CI <sha>`, selecting an untested current release head even
+within the interval when its configured version files agree on a version newer than the newest release.
+
+Other automatic heads retain the interval throttle and best-effort coverage by later pushes or scheduled ticks.
+Selection never waits for the interval; its existing permissions and job timeout are unchanged.
+
+#### Scenario: release commit within the interval
+
+Given a push of an untested current head whose version files agree on `1.0.0`, newer than the newest release `v0.25.0`,
+When the push run selects within the interval and no scheduled tick fires,
+Then validate runs on that head and successful untargeted validation proceeds to tag-preview.
+
+#### Scenario: non-release commit without a tick
+
+Given a push of a non-release head within the interval,
+When selection cancels the run and no later push or scheduled tick occurs,
+Then no validation or preview is guaranteed for that head.
 
 #### Scenario: targeted dispatch
 

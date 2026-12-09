@@ -1,8 +1,9 @@
 name: SPLICE full select
 # Reusable (called by a SPLICE repository's Preview Release workflow, job `select`, which grants `actions: write`):
 # skips (empty candidate) a head that is no longer the default-branch head or that a full run already tested, and any
-# head within the interval after the last started full validation, then cancels the caller's run, which selection,
-# the merge freeze and the failure reporter all ignore. It never waits.
+# non-release head within the interval after the last started full validation. A newer agreeing declared release
+# version bypasses only the interval. Skips cancel the caller's run, which selection, the merge freeze and the
+# failure reporter all ignore. It never waits.
 
 on:
   workflow_call:

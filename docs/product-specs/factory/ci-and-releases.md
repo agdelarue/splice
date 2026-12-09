@@ -157,13 +157,32 @@ Status: approved
 
 ### CI-FULL-1: One validation per head and interval
 
-WHEN a push to the default branch or the hourly tick starts a full run, the full-run selection SHALL validate the default-branch head unless it is no longer the head, a full run already tested it, or the last full run started less than `ci.fullRunIntervalHours` ago, in which case the run cancels itself with a warning naming the reason.
+WHEN a push to the default branch or the hourly tick starts a full run, the full-run selection SHALL validate the
+default-branch head unless it is no longer the head, a full run already tested it, or the last full run started less
+than `ci.fullRunIntervalHours` ago and the head does not declare one agreeing version in `ci.versionFiles` newer
+than the newest release, cancelling skipped runs with a warning naming the reason.
+
+A release commit bypasses only the interval, without waiting or depending on a scheduled tick. With no version
+files configured, the interval applies unchanged. Other commits have best-effort coverage by later pushes or
+scheduled ticks, not guaranteed eventual validation.
+
+#### Scenario: release commit within the interval
+
+Given a full run started one hour ago with a four-hour interval and the newest release is `v0.25.0`,
+When an untested default-branch head whose version files all declare `1.0.0` is pushed and no scheduled tick fires,
+Then its push run selects it immediately for validation despite the interval.
 
 #### Scenario: second push within the interval
 
-Given a full run that started one hour ago with a four-hour interval,
+Given a full run that started one hour ago with a four-hour interval and a head declaring no newer agreeing release version,
 When another push lands on the default branch,
-Then the new run cancels itself naming the earlier run, and a later push or tick picks the head up.
+Then the new run cancels itself naming the earlier run, and coverage by a later push or tick is best effort.
+
+#### Scenario: non-release commit without a tick
+
+Given an untested non-release head pushed within the interval,
+When no later push or scheduled tick occurs,
+Then no full validation of that head is guaranteed.
 
 ### CI-FULL-2: Every full suite
 

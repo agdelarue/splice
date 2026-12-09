@@ -622,7 +622,8 @@ def full_candidate(
     A dispatch validates its exact commit, with an optional targeted suite subset. An automatic run (a push to the
     default branch or the hourly tick) validates the default-branch head unless it is no longer the head, an
     untargeted full run already tested it (successfully or not), or the last started untargeted full run started
-    less than the interval ago; the next push or hourly tick then picks it up. It never waits for the mark.
+    less than the interval ago. A head declaring a newer agreeing release version bypasses only the interval.
+    Other heads rely on a later push or hourly tick, best effort. Selection never waits for the mark.
     """
     commit(sha)
     if run_id <= 0:
@@ -670,10 +671,19 @@ def full_candidate(
             continue
         select = next((job for job in jobs_of(run) if job["name"] == SELECT_JOB and job.get("completed_at")), None)
         if select is not None and _utc(select["completed_at"]) >= window:
+            reason = f"full run {run['id']} started at {select['completed_at']}, within the interval"
+            if ci.version_files:
+                tags = version_tags(github)
+                try:
+                    release_target(github, ci, sha, tags)
+                except BlockedError as error:
+                    reason += f"; not a release commit: {error}"
+                else:
+                    return {"candidate": sha, "suites": ""}
             return {
                 "candidate": "",
                 "suites": "",
-                "reason": f"full run {run['id']} started at {select['completed_at']}, within the interval",
+                "reason": reason,
             }
     return {"candidate": sha, "suites": ""}
 

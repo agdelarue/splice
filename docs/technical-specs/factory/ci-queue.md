@@ -350,13 +350,30 @@ Status: approved
 
 WHEN an automatic full run selects its candidate, it SHALL validate the pushed default branch head only if that is
 still the head, no full run of that exact commit started validation, and no full run started validation within the
-last `ci.fullRunIntervalHours`; a dispatch validates its named default-branch commit.
+last `ci.fullRunIntervalHours` unless its configured version files declare one agreeing version newer than the
+newest release; a dispatch validates its named default-branch commit.
+
+The release-version check uses the same declaration rules as [CI and releases](../../product-specs/factory/ci-and-releases.md).
+Release commits bypass only the interval, without runner waiting. Other commits, including those with no configured
+version files or disagreeing or non-newer declarations, retain the interval throttle and best-effort coverage.
+
+#### Scenario: release commit within the interval
+
+Given the last full validation started within the interval and the newest release is `v0.25.0`,
+When an untested current head declaring `1.0.0` in every configured version file is selected,
+Then it is validated without waiting for a later push or scheduled tick.
 
 #### Scenario: two quick merges
 
-Given two commits pushed to the default branch within the interval of the last validation,
+Given two non-release commits pushed to the default branch within the interval of the last validation,
 When their full runs select,
-Then neither validates, and the next push or hourly tick after the interval validates the head.
+Then neither validates, and a later push or hourly tick can validate the current head after the interval, best effort.
+
+#### Scenario: non-release commit without a tick
+
+Given a non-release head whose push run skipped validation within the interval,
+When no later push or hourly tick occurs,
+Then the head can remain unvalidated.
 
 ### QUEUE-FULL-2: Nothing to test is never green
 
