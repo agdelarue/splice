@@ -725,8 +725,9 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (DISPATCH,),
         (
             "For each one waiting on a human criterion whose @login is not the human you work with, read new comments "
-            "on its issue from that account; when one arrives, tell the Lead its link, never its meaning. Tell the "
+            "on its issue from that account; do not message the Lead before its human answer is recorded. Tell the "
             "human, as an FYI, who is holding what",
+            "Send no message into a Lead chat waiting on the human, except a human-requested hold.",
         ),
     ),
     "GATE-DECIDE-3": (

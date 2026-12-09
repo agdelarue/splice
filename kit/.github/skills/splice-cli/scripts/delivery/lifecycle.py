@@ -1385,7 +1385,10 @@ def form_action(observed: Observed) -> dict[str, Any] | None:
             "If unavailable or auto-answered, show the full question and options visibly in your own chat, "
             "explain the host limitation and stay in Input needed; an automatic response is not a human answer. "
             "Ask the human to use interactive mode with auto-reply disabled; do not choose or resume, "
-            "and never claim a blocking form or badge that is not open"
+            "and never claim a blocking form or badge that is not open. "
+            "Never say a question is open or pending unless the host shows it waiting for the human's input. "
+            "While waiting on the human, end every turn, including agent-started turns, with the question "
+            'addressed to the human as "you", never a report to the Assistant.'
         ),
     }
 

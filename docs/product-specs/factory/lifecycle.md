@@ -589,7 +589,7 @@ Then the result's final action renames the chat `Working #900 Fix quotes`.
 
 ### LIFE-PAUSE-7: Form follows notification
 
-WHEN a direct-human pause's attention-only Assistant notification report is verified and Input needed observed, the lifecycle instructions SHALL require the Lead to open the native question form in its own chat as the next question action, keeping the full question and real options visible there without treating an unavailable or host-auto-answered form as a human answer.
+WHEN a direct-human pause's attention-only Assistant notification report is verified and Input needed observed, the lifecycle instructions SHALL require the Lead to open the native question form in its own chat as the next question action, keeping the full question and real options visible there without treating an unavailable or host-auto-answered form as a human answer, claiming a question is open or pending only while the host shows it waiting for human input and ending every turn awaiting the human, including agent-started turns, with the question addressed to the human in the second person rather than a report to the Assistant.
 
 #### Scenario: pause requested during CI
 
@@ -602,6 +602,18 @@ Then the Lead does not open the blocking form or claim a native waiting badge ye
 Given Input needed after the Assistant received only the issue and Lead chat link,
 When the host reports the form unavailable or auto-answers it instead of waiting for the human,
 Then the Lead visibly posts the full question and real options in its own chat, explains the limitation and need for interactive mode with auto-reply disabled, and ends its turn still Input needed without choosing, recording an answer, resuming or claiming a blocking form or badge.
+
+#### Scenario: tool success does not establish human-input waiting
+
+Given a successful question-form call with an automatic host response and no pending human input,
+When the Lead describes the wait,
+Then it does not claim that a question is open or pending.
+
+#### Scenario: another agent starts a waiting turn
+
+Given a Lead awaiting the human's answer,
+When an agent message starts another turn,
+Then that turn ends with the question addressed to the human as "you", never a report to the Assistant.
 
 ### LIFE-PAUSE-8: Record an answer without resuming
 

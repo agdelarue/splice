@@ -1291,6 +1291,12 @@ def test_a_pending_human_criterion_asks_for_review_and_waits_for_a_fresh_sign_of
     assert refusal(unpaused) == "invalid-plan" and "no review pause recorded" in unpaused["refusal"]["reason"]
     assert refusal(lead.run("pause", "Review", ASSISTANT_LINK, None, "AC-1")) == "invalid-plan"
     assert lead.run("pause", "Human review of AC-3 by @alice", ASSISTANT_LINK, None, "AC-3")["ok"]
+    form = lead.notify()["final_action"]
+    assert (
+        "Never say a question is open or pending unless the host shows it waiting for the human's input."
+        in form["then"]
+    )
+    assert 'addressed to the human as "you", never a report to the Assistant.' in form["then"]
     with world.gh.acting("alice"):
         signed = world.gh.comment(lead.issue, "Approved.")
     assert lead.run("resume", revision, ANSWER)["ok"]

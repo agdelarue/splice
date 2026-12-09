@@ -99,6 +99,13 @@ def test_unavailable_form_instructions_preserve_the_human_wait(world: World) -> 
     assert "full question and options visibly in your own chat" in instruction
     assert "stay in Input needed" in instruction
     assert "not a human answer" in instruction
+    assert (
+        "Never say a question is open or pending unless the host shows it waiting for the human's input." in instruction
+    )
+    assert (
+        "While waiting on the human, end every turn, including agent-started turns, with the question addressed "
+        'to the human as "you", never a report to the Assistant.'
+    ) in instruction
     status = lead.run("status")
     assert status["state"] == "Input needed"
     assert status["final_action"]["open_form"]["question"] == "Choose A or B?"

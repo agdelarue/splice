@@ -268,13 +268,19 @@ Status: implemented
 
 ### ASSIST-SUPERVISE-1: Missing reports are chased
 
-The system SHALL instruct the Factory Assistant to read, each turn, the `status` of the issues it dispatched and ask the Lead of an issue showing `pause-unreported` or `completion-unreported` for the missing report without steering the delivery.
+The system SHALL instruct the Factory Assistant to read, each turn, the `status` of the issues it dispatched and ask the Lead of an issue showing `pause-unreported` or `completion-unreported` for the missing report without steering the delivery or messaging a Lead waiting on the human.
 
 #### Scenario: silent Lead
 
-Given a Lead that paused toward the Assistant without running `report`,
+Given a Lead showing `completion-unreported` that is not waiting on the human,
 When the Assistant's turn reads that issue's `status`,
 Then the instructions tell it to ask the Lead for the report and give it no other instruction.
+
+#### Scenario: a missing report does not authorize an interruption
+
+Given a Lead waiting on the human with `pause-unreported` still raised,
+When the Assistant's turn reads that issue's `status`,
+Then it does not message the waiting Lead for the report.
 
 ### ASSIST-SUPERVISE-2: Completions relayed, chats archived
 
@@ -314,13 +320,25 @@ Then it identifies the need for the Lead's direct-human boundary question rather
 
 ### ASSIST-SUPERVISE-5: Point to the waiting Lead, never re-ask
 
-WHEN a Lead notifies the Assistant before opening its direct-human form, the system SHALL instruct the Assistant to draw attention only to that Lead and its question, never re-asking the question in an Assistant form.
+WHEN a Lead notifies the Assistant before opening its direct-human form, the system SHALL instruct the Assistant to draw the human's attention only to that Lead and its question without re-asking it in an Assistant form or messaging the Lead until the human's answer is recorded, except for a human-requested hold.
 
 #### Scenario: human sees the Assistant first
 
 Given the Assistant received only an attention notification identifying the issue and Lead chat link, with no question content, before the Lead attempts to open its form,
 When it draws the human's attention to the wait,
 Then it points to that Lead chat without presenting another answer form, answering on the human's behalf or assuming the host left a blocking form or native badge open.
+
+#### Scenario: no agent turn interrupts the question
+
+Given a Lead waiting on the human and an Assistant with an answer or update for it,
+When the human's answer has not been recorded and no human-requested hold applies,
+Then the Assistant sends no message into the Lead chat and defers its answer until the human's answer is recorded.
+
+#### Scenario: the human requests a hold
+
+Given a Lead waiting on the human,
+When the human requests a hold on its consequential actions,
+Then the Assistant may send that hold into the waiting Lead chat, but no unrelated answer or update.
 
 ### ASSIST-SUPERVISE-6: Amend from the recorded Lead answer
 

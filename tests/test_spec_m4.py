@@ -543,7 +543,8 @@ def test_the_assistant_creates_one_visible_lead_chat_and_records_it() -> None:
 def test_the_assistant_chases_missing_reports_and_triages_runner_failures() -> None:
     says(
         (DISPATCH,),
-        "Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering.",
+        "Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering "
+        "or messaging a Lead waiting on the human.",
         "| Open `ci-runner-failure` issue | A repository cause becomes an ordinary contract you write; a runner or "
         "host cause goes to the human. Close it once no longer relevant |",
     )
@@ -811,6 +812,39 @@ def test_the_lead_closes_renames_and_reports_last() -> None:
         "then message the Assistant last and end your turn.",
         "If messaging is unavailable, tell the Assistant through any native channel so it can `ack`.",
     )
+
+
+@pytest.mark.spec("LEAD-EDGE-4", "LIFE-PAUSE-7")
+@pytest.mark.parametrize("path", [LEAD, RUNTIME, LIFECYCLE, BLOCK])
+def test_a_question_is_open_only_while_the_host_is_waiting_for_the_human(path: str) -> None:
+    says(
+        (path,),
+        "Never say a question is open or pending unless the host shows it waiting for the human's input.",
+    )
+
+
+@pytest.mark.spec("LEAD-EDGE-4", "LIFE-PAUSE-7")
+@pytest.mark.parametrize("path", [LEAD, RUNTIME, LIFECYCLE, BLOCK])
+def test_every_waiting_turn_ends_with_the_question_to_the_human_even_after_an_agent_message(path: str) -> None:
+    says(
+        (path,),
+        "While waiting on the human, end every turn, including agent-started turns, with the question addressed "
+        'to the human as "you", never a report to the Assistant.',
+    )
+
+
+@pytest.mark.spec("ASSIST-SUPERVISE-5", "GATE-HUMAN-10")
+@pytest.mark.parametrize("path", [ASSISTANT, DISPATCH, BLOCK])
+def test_the_assistant_does_not_interrupt_a_human_wait_except_for_a_human_requested_hold(path: str) -> None:
+    says(
+        (path,),
+        "Send no message into a Lead chat waiting on the human, except a human-requested hold.",
+        "Answers the Lead needs from the Assistant come only after the human's answer is recorded.",
+    )
+    dispatch = " ".join((ROOT / DISPATCH).read_text().split())
+    assert "when one arrives, tell the Lead its link" not in dispatch
+    lifecycle = " ".join((ROOT / LIFECYCLE).read_text().split())
+    assert "Assistant tells you when their comment arrives" not in lifecycle
 
 
 # Instructions: dependency upkeep -----------------------------------------------------------------------------------
