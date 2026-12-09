@@ -2215,9 +2215,9 @@ def _main_catalog(ctx: Context) -> Catalog:
 def _restored_requirements(
     ctx: Context, contract: WorkContract, results: dict[str, Any], base: str, tip: str
 ) -> list[str] | str | None:
-    """An `afk-fix` (or legacy `fixes`) proof names the approved or implemented requirements of the default branch
-    it restores, each marked by a test the fix adds or changes. An `afk-fix` of tests, CI or tooling may instead
-    record `no-behavior-change`, which its own diff must keep: no spec text beyond structure, no spec-marked test.
+    """An `afk-fix` proof names restored or newly added requirements, each mapped to passing scenario runs.
+    Legacy `fixes` proofs name restored requirements and changed test markers. A fix of tests, CI or tooling may
+    instead record `no-behavior-change`, which its own diff must keep: no spec text beyond structure, no spec-marked test.
     Other contracts record none."""
     fix = declared_kind(contract) == "afk-fix"
     if declared_relation(contract) != "fixes" and not fix:
@@ -2239,25 +2239,70 @@ def _restored_requirements(
     if fix and not isinstance(ids, list):
         raise RefusalError(
             "fix-requirements-missing",
-            f'An afk-fix proof needs "requirements": the restored requirement IDs, or "{NO_BEHAVIOR_CHANGE}"',
+            f'An afk-fix proof needs "requirements": restored or added requirement IDs, or "{NO_BEHAVIOR_CHANGE}"',
         )
     if not isinstance(ids, list) or not ids or not all(_strings(rid) for rid in ids) or len(set(ids)) != len(ids):
-        raise RefusalError("fix-requirements-missing", "A fixes proof needs distinct restored requirement IDs")
+        raise RefusalError("fix-requirements-missing", "A fixes proof needs distinct restored or added requirement IDs")
     owned = _main_catalog(ctx)
     changed = tuple(ctx.repo.changed_paths(base, tip))
     try:
         markers = test_markers(ctx.repo.files(tip, changed) if changed else {})
+        candidate = catalog(ctx.repo.files(tip, (ctx.settings.specs.root,)), ctx.settings.specs) if fix else owned
+        before = catalog(ctx.repo.files(base, (ctx.settings.specs.root,)), ctx.settings.specs) if fix else owned
     except SpecError as error:
         raise RefusalError("fix-requirements-missing", str(error)) from error
     for rid in ids:
         definition = owned.requirements.get(rid)
+        added = fix and definition is None and rid not in before.requirements and rid in candidate.requirements
+        if added:
+            definition = candidate.requirements[rid]
         if definition is None or definition[0].legacy or definition[1].status not in {"approved", "implemented"}:
             raise RefusalError(
-                "fix-requirements-missing", f"{rid} is not an approved or implemented requirement of the default branch"
+                "fix-requirements-missing",
+                f"{rid} is not an approved or implemented requirement of the default branch"
+                + (" or added by this fix" if fix else ""),
             )
         if not markers.get(rid):
             raise RefusalError("fix-requirements-missing", f"{rid} has no regression test marked in this fix")
+        if fix:
+            current = candidate.requirements.get(rid)
+            if current is None or current[0].legacy or current[1].status not in {"approved", "implemented"}:
+                raise RefusalError(
+                    "fix-requirements-missing", f"{rid} has no approved or implemented candidate requirement"
+                )
+            _require_fix_scenarios(results.get("commands", []), rid, current[2].text, markers[rid], base, tip)
     return list(ids)
+
+
+def _require_fix_scenarios(commands: list[Any], rid: str, text: str, tests: set[str], base: str, tip: str) -> None:
+    from delivery.plan import missing_results
+
+    covered: set[str] = set()
+    for run in commands:
+        if not isinstance(run, dict) or not _strings(run.get("command")):
+            continue
+        if missing_results([run["command"]], [run], base, tip):
+            continue
+        mappings = run.get("scenarios", [])
+        if not isinstance(mappings, list):
+            continue
+        for mapping in mappings:
+            if (
+                isinstance(mapping, dict)
+                and mapping.get("requirement") == rid
+                and isinstance(mapping.get("test"), str)
+                and mapping["test"] in tests
+                and _strings(mapping.get("scenario"))
+            ):
+                covered.add(mapping["scenario"])
+    scenarios = re.findall(r"^#### Scenario:\s*(.+)$", text, flags=re.MULTILINE)
+    if not scenarios or any(name not in covered for name in scenarios):
+        missing = [name for name in scenarios if name not in covered]
+        raise RefusalError(
+            "fix-requirements-missing",
+            f"{rid} needs a current passing spec-marked test run for every named scenario; missing: "
+            + ", ".join(missing or ["named scenarios"]),
+        )
 
 
 def _human_gate_problems(
@@ -3963,7 +4008,7 @@ def status(ctx: Context) -> dict[str, Any]:
                         {"command": command, "head": tip, "base": base, "passed": 0, "failed": 0, "duration_seconds": 0}
                         for command in commands
                     ],
-                    # A fix proof names the restored requirement IDs, each marked on a regression test (an afk-fix
+                    # A fix proof names restored or added requirement IDs, each marked on a regression test (an afk-fix
                     # of tests, CI or tooling: "no-behavior-change").
                     **(
                         {"requirements": []}

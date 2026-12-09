@@ -172,7 +172,7 @@ When the Assistant validates it,
 Then validation refuses it, naming that requirement ID.
 
 ## What each Kind may change
-Status: approved
+Status: implemented
 
 The Lead's spec check with `--contract` and the lifecycle commands hold each Kind to its output.
 
@@ -585,7 +585,7 @@ When the Assistant validates it,
 Then validation refuses the unknown resolved tier standard rather than using a default model or range.
 
 ## Behavior change route
-Status: approved
+Status: implemented
 
 The Assistant classifies each request by what is broken or newly wanted, not merely by whether a requirement
 already exists. Narrow fixes and small behavior corrections can add requirements in the same pull request;
