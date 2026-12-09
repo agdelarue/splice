@@ -2385,8 +2385,8 @@ def queue(ctx: Context, body: str | None = None) -> dict[str, Any]:
         pr = _queue_pull(ctx, observed, branch)
         if body is not None and not body.strip():
             raise RefusalError("invalid-pr", "The pull request body must not be empty")
-        if body is not None and f"Closes #{issue}" not in body.splitlines():
-            raise RefusalError("invalid-pr", f"The pull request body must include `Closes #{issue}` on its own line")
+        if body is not None and f"Closes #{issue}" not in body:
+            raise RefusalError("invalid-pr", f"The pull request body must include `Closes #{issue}`")
         if pr is None and body is None:
             files = ctx.repo.files(head)
             templates = [

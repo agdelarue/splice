@@ -303,7 +303,7 @@ def test_queue_creates_pr_with_lead_authored_body(world: World, template: bool) 
     lead.prove()
     body = (
         "## Summary\n\n<!-- Describe the change -->\n\nPreserve exported columns.\n\n"
-        f"## Validation\n\n- [x] `pytest`: passed.\n\nCloses #{lead.issue}\n"
+        f"## Validation\n\n- [x] `pytest`: passed.\n\nCloses #{lead.issue}<!-- assigned issue -->\n"
     )
 
     outcome = lead.run("queue", body)
