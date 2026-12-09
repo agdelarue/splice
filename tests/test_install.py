@@ -12,7 +12,7 @@ import yaml
 
 from conftest import KIT, ROOT, TEMPLATE, VERSION, run_git
 from delivery import common as splice_common
-from delivery import install, release
+from delivery import github_setup, install, release
 from delivery.kit import kit_files, owned_files
 
 SPLICE = install.splice_repository()
@@ -20,13 +20,14 @@ CALL = re.compile(rf"uses: {re.escape(SPLICE)}/\.github/workflows/(splice-[\w-]+
 COMMIT = "c" * 40
 CONFIG = ".splice/config.json"
 # install's options; setup takes only --apply and --test-command.
-INSTALL_ONLY = ("--execution-profiles", "--default-branch")
+INSTALL_ONLY = ("--execution-profiles", "--default-branch", "--status-prefix", "--issue-binding-key")
+RECORD_KEYS = ["--status-prefix", "splice/delivery", "--issue-binding-key", "splice-issue"]
 
 
 def run(repo: Path, capsys: pytest.CaptureFixture[str], *extra: str, commit: str = COMMIT) -> list[dict]:
     """SPLICE's whole setup from its kit: install (SPLICE's files and the pinned configuration), then, once SPLICE is
     installed, setup (the seeded project files). Both print their JSON lines; install's come first."""
-    assert install.install_main(["--target", str(repo), "--commit", commit, *extra]) == 0
+    assert install.install_main(["--target", str(repo), "--commit", commit, *RECORD_KEYS, *extra]) == 0
     options, skip = [], False
     for argument in extra:
         if skip:
@@ -36,6 +37,11 @@ def run(repo: Path, capsys: pytest.CaptureFixture[str], *extra: str, commit: str
         else:
             options.append(argument)
     if (repo / CONFIG).is_file():
+        config = json.loads((repo / CONFIG).read_text())
+        if not (config.get("delivery") or {}).get("statusPrefix"):
+            options += RECORD_KEYS[:2]
+        if not config.get("issueBindingKey"):
+            options += RECORD_KEYS[2:]
         assert install.setup_main(["--target", str(repo), *options]) == 0
     return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
 
@@ -169,7 +175,7 @@ def test_upgrade_pins_an_unpinned_configuration_keeping_it_as_written(
     kit = repo / ".splice"
     kit.mkdir(parents=True)
     (kit / "config.json").write_text('{\n  "schemaVersion": 1,\n  "branchPrefix": "work/"\n}\n')
-    run(repo, capsys, "--apply")
+    assert install.install_main(["--target", str(repo), "--commit", COMMIT, "--apply"]) == 0
     text = (kit / "config.json").read_text()
     pin = f'"spliceVersion": "{VERSION}",\n  "spliceCommit": "{COMMIT}"'
     assert text == f'{{\n  {pin},\n  "schemaVersion": 1,\n  "branchPrefix": "work/"\n}}\n'
@@ -317,6 +323,124 @@ def test_doctor_will_not_overwrite_an_unchained_hook(
     check = doctor_checks(repo, capsys, monkeypatch)["git-hook"]
     assert check["ok"] is False and "chain them by hand" in str(check["detail"])
     assert (hooks / "post-checkout").read_text() == "#!/bin/sh\necho mine\n"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "git worktree list --porcelain\ngit clean -fd -- build/\n",
+        "git worktree list --porcelain; rm -rf build/\n",
+        "# git worktree prune is not run here\necho 'git worktree remove is a cleanup command'\n",
+    ],
+)
+@pytest.mark.spec("INSTALL-HOOK-2", "PIN-HOOK-2")
+def test_worktree_inspection_and_unrelated_cleanup_are_not_a_sweep(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, content: str
+) -> None:
+    run(repo, capsys, "--apply")
+    hook = repo / ".git/hooks/post-checkout"
+    original = "#!/bin/sh\n" + content
+    hook.write_text(original)
+    assert str(hook) not in {asset["path"] for asset in install.competing_assets(repo)}
+    assert doctor_checks(repo, capsys, monkeypatch)["git-hook"]["ok"] is True
+    assert hook.read_text() == install.hook_wrapper()
+    assert hook.with_suffix(".legacy").read_text() == original
+
+
+@pytest.mark.spec("INSTALL-ADOPT-10", "INSTALL-ADOPT-11")
+def test_doctor_and_setup_inventory_competing_delivery_assets_without_changing_them(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run(repo, capsys, "--apply")
+    files = {
+        "tools/other.py": "# Contract lifecycle CLI: dispatch, proof and queue\n"
+        "CONFIG = '.delivery/config.json'\nraise RuntimeError('never run')\n",
+        "bin/delivery": "#!/usr/bin/env python3\n# Contract lifecycle CLI\nraise RuntimeError('never run')\n",
+        "installer/delivery.py": "# Contract lifecycle CLI\nraise RuntimeError('never run')\n",
+        ".github/skills/other/SKILL.md": "# Delivery process\nDispatch contracts and collect proof.\n",
+        ".github/agents/other.agent.md": "# Delivery lead\nOwn contract proof.\n",
+        ".github/ISSUE_TEMPLATE/contract.yml": "name: Project contract\nbody: []\n",
+        ".delivery/config.json": '{"issueLabels": ["ready"], "lifecycleStates": ["Running"]}\n',
+        ".factory/config.yaml": "delivery:\n  lanes: [Running]\n",
+        ".github/instructions/delivery.instructions.md": "# Delivery process\nDispatch contract owners.\n",
+        ".git/hooks/post-checkout": "#!/bin/sh\n# Sweep finished worktrees\ngit worktree prune\nexit 97\n",
+    }
+    unrelated = {
+        "tools/build.py": "# Build application\n",
+        ".github/skills/build/SKILL.md": "# Build and test the application\n",
+        ".github/agents/build.agent.md": "# Compile the application\n",
+        ".github/ISSUE_TEMPLATE/bug.yml": "name: Bug report\nbody: []\n",
+        ".app/config.json": '{"theme": "dark"}\n',
+        ".app/state.json": '{"lifecycle": {"states": ["growing", "flowering"]}}\n',
+        ".github/instructions/style.instructions.md": "# Python formatting rules\n",
+    }
+    for name, content in {**files, **unrelated}.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    before = {name: (repo / name).read_bytes() for name in (*files, *unrelated)}
+    assets = install.competing_assets(repo)
+    expected = (set(files) - {".delivery/config.json", ".factory/config.yaml", ".git/hooks/post-checkout"}) | {
+        ".delivery/",
+        ".factory/",
+        str(repo / ".git/hooks/post-checkout"),
+    }
+    assert {asset["path"] for asset in assets} == expected
+    for asset in assets:
+        assert asset["responsibility"]
+        assert "replace" in asset["guidance"] and "keep" in asset["guidance"]
+    detail = str(doctor_checks(repo, capsys, monkeypatch)["competing-delivery-assets"]["detail"])
+    for location in expected:
+        assert location in detail
+    for apply in (False, True):
+        assert install.setup_main(["--target", str(repo), *(["--apply"] if apply else [])]) == 0
+        records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+        inventory = [record for record in records if record.get("kind") == "adoption"]
+        assert {record["path"] for record in inventory} == expected
+        assert all(record["action"] == "keep" and not record["applied"] for record in inventory)
+    assert {name: (repo / name).read_bytes() for name in before} == before
+    assert not (repo / ".git/hooks/post-checkout.legacy").exists()
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("sweep_kind", ["direct", "python-helper", "extensionless-helper", "directory-removal"])
+@pytest.mark.spec("INSTALL-HOOK-4", "INSTALL-HOOK-5", "PIN-HOOK-4", "INSTALL-ADOPT-11")
+def test_sweeping_hook_awaits_human_choice_preserving_both_hook_files(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, legacy: bool, sweep_kind: str
+) -> None:
+    run(repo, capsys, "--apply")
+    # A configured hooks path is shared by this disposable clone's worktrees, just like .git/hooks.
+    hooks = repo / ".project-hooks"
+    hooks.mkdir()
+    run_git(repo, "config", "core.hooksPath", str(hooks))
+    sweep = "#!/bin/sh\ngit worktree prune\nexit 93\n"
+    if sweep_kind == "python-helper":
+        (repo / "tools").mkdir()
+        (repo / "tools/tidy.py").write_text("import subprocess\nsubprocess.run(['git', 'worktree', 'prune'])\n")
+        sweep = "#!/bin/sh\npython3 tools/tidy.py\n"
+    elif sweep_kind == "extensionless-helper":
+        (repo / "tools").mkdir()
+        (repo / "tools/tidy").write_text("#!/bin/sh\ngit worktree prune\n")
+        sweep = "#!/bin/sh\n./tools/tidy\n"
+    elif sweep_kind == "directory-removal":
+        sweep = "#!/bin/sh\ngit worktree list --porcelain | sed -n 's/^worktree //p' | tail -n +2 | xargs rm -rf\n"
+    hook, old = hooks / "post-checkout", hooks / "post-checkout.legacy"
+    hook.write_text(sweep)
+    hook.chmod(0o751)
+    if legacy:
+        old.write_bytes(b"#!/bin/sh\n# older project hook\nexit 4\n")
+        old.chmod(0o750)
+    before = {path: (path.read_bytes(), path.stat().st_mode) for path in (hook, old) if path.exists()}
+    for apply in (False, True):
+        assert install.setup_main(["--target", str(repo), *(["--apply"] if apply else [])]) == 0
+        records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+        note = next(record["note"] for record in records if record.get("path") == str(hook))
+        assert "replace" in note and "explicitly chaining" in note and "human" in note
+    check = doctor_checks(repo, capsys, monkeypatch)["git-hook"]
+    assert check["ok"] is False
+    assert "replace" in str(check["detail"]) and "explicitly chaining" in str(check["detail"])
+    assert {path: (path.read_bytes(), path.stat().st_mode) for path in before} == before
+    assert old.exists() is legacy
 
 
 def checkout(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -498,17 +622,17 @@ def test_labels_create_the_learnings_digest_labels_under_configured_names(
     def gh(*args: str, **_kwargs: object) -> object:
         if args[:2] == ("label", "create"):
             created.append(args[2])
-        return [{"name": "agent-intake"}] if args[:2] == ("label", "list") else {}
+        return [[{"name": "agent-intake", "color": "ededed", "description": "old"}]] if "--slurp" in args else {}
 
     monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
     monkeypatch.setattr(github_setup, "gh", gh)
     assert github_setup.labels(target, apply=True) == 0
     assert {"learnings-digest", "triaged"} <= set(created) and "learnings-collected" not in created
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    assert {"label": "learnings-digest", "action": "create", "applied": True} in lines
+    assert any(line["label"] == "learnings-digest" and line["action"] == "create" and line["applied"] for line in lines)
 
 
-PROFILES = {"tiers": {"low": {"model": "m-l"}, "medium": {"model": "m-m"}}}
+PROFILES = {"tiers": {"routine": {"model": "m-l"}, "standard": {"model": "m-m"}}}
 
 
 @pytest.mark.spec("BUDGET-USAGE-10")
@@ -516,22 +640,25 @@ def test_profile_fields_plan_creates_missing_fields_and_reports_mismatches() -> 
     from delivery import github_setup
 
     default = github_setup.profile_fields({"executionProfiles": None})
-    assert len(default) == len(github_setup.PROFILE_FIELDS) and default[0]["options"] == ["low", "medium", "high"]
+    assert len(default) == len(github_setup.PROFILE_FIELDS) and default[0]["options"] == [
+        "routine",
+        "standard",
+        "critical",
+    ]
     wanted = github_setup.profile_fields({"executionProfiles": PROFILES})
     assert [(field["name"], field["dataType"]) for field in wanted] == list(github_setup.PROFILE_FIELDS)
-    assert wanted[0]["options"] == ["low", "medium"] and wanted[-1]["options"] == ["Complete", "Partial"]
+    assert wanted[0]["options"] == ["routine", "standard"] and wanted[-1]["options"] == ["Complete", "Partial"]
     existing = [
         {"name": "Status", "dataType": "SINGLE_SELECT", "options": [{"name": "Ready"}]},
-        {"name": "Tier", "dataType": "SINGLE_SELECT", "options": [{"name": "low"}]},
+        {"name": "Tier", "dataType": "SINGLE_SELECT", "options": [{"name": "routine"}]},
         {"name": "Model", "dataType": "TEXT", "options": []},
         {"name": "Budget", "dataType": "TEXT", "options": []},
     ]
     plan = {item["name"]: item for item in github_setup.plan_fields(wanted, existing)}
-    assert plan["Tier"]["action"] == "mismatch" and "medium" in plan["Tier"]["note"]
+    assert plan["Tier"]["action"] == "mismatch" and "standard" in plan["Tier"]["note"]
     assert plan["Model"]["action"] == "unchanged"
     assert plan["Budget"]["action"] == "mismatch" and "TEXT" in plan["Budget"]["note"]
     assert {name for name, item in plan.items() if item["action"] == "create"} == {
-        "Effort",
         "AI credits used",
         "Agent-min",
         "Elapsed min",
@@ -544,7 +671,7 @@ def test_profile_fields_plan_creates_missing_fields_and_reports_mismatches() -> 
 @pytest.mark.parametrize("apply", [False, True])
 @pytest.mark.parametrize("profiles", [None, PROFILES])
 @pytest.mark.spec("INSTALL-START-1", "INSTALL-START-2")
-@pytest.mark.spec("BUDGET-USAGE-10", "CLI-TOOL-3")
+@pytest.mark.spec("BUDGET-USAGE-10", "BUDGET-USAGE-12", "CLI-TOOL-3")
 def test_project_creates_usage_fields_with_apply_with_or_without_profiles(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -571,6 +698,7 @@ def test_project_creates_usage_fields_with_apply_with_or_without_profiles(
             "id": "P_4",
             "number": 4,
             "url": "u",
+            "title": "Delivery",
             "field": {"id": "F", "options": lanes},
             "fields": {"nodes": fields, "pageInfo": {"hasNextPage": False}},
         }
@@ -579,6 +707,7 @@ def test_project_creates_usage_fields_with_apply_with_or_without_profiles(
     monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
     monkeypatch.setattr(github_setup, "gh", lambda *args, **_kw: {"node_id": "R_1"})
     monkeypatch.setattr(github_setup, "graphql", graphql)
+    monkeypatch.setattr(github_setup, "has_status_board", lambda *_args: True)
     assert github_setup.project(target, apply=apply, number=None, title="t", replace=False) == 0
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     planned = {line["field"]: line["action"] for line in lines if "field" in line}
@@ -587,7 +716,7 @@ def test_project_creates_usage_fields_with_apply_with_or_without_profiles(
     assert [variables["name"] for variables in created] == (expected if apply else [])
     if apply:
         tier = next(variables for variables in created if variables["name"] == "Tier")
-        tiers = ["low", "medium"] if profiles else ["low", "medium", "high"]
+        tiers = ["routine", "standard"] if profiles else ["routine", "standard", "critical"]
         assert tier["type"] == "SINGLE_SELECT" and [o["name"] for o in tier["options"]] == tiers
         budget = next(variables for variables in created if variables["name"] == "Budget")
         assert budget["type"] == "NUMBER" and budget["options"] is None
@@ -595,11 +724,12 @@ def test_project_creates_usage_fields_with_apply_with_or_without_profiles(
 
 @pytest.mark.spec("BUDGET-PROFILE-1")
 def test_execution_profiles_render_tiers_with_budget_ranges(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    run(repo, capsys, "--apply", "--execution-profiles", "low=fast-1,medium=main-2,high=deep-3")
+    run(repo, capsys, "--apply", "--execution-profiles", "routine=fast-1,standard=main-2,critical=deep-3")
     tiers = json.loads((repo / ".splice/config.json").read_text())["executionProfiles"]["tiers"]
     models = {name: tier["model"] for name, tier in tiers.items()}
-    assert models == {"low": "fast-1", "medium": "main-2", "high": "deep-3"}
-    assert tiers["high"]["effort"] == "high" and tiers["medium"]["budget"] == {"minimum": 150, "maximum": 800}
+    assert models == {"routine": "fast-1", "standard": "main-2", "critical": "deep-3"}
+    assert all("effort" not in tier for tier in tiers.values())
+    assert tiers["standard"]["budget"] == {"minimum": 150, "maximum": 800}
 
 
 @pytest.mark.spec("BUDGET-PROFILE-1")
@@ -608,9 +738,207 @@ def test_execution_profiles_default_off_and_reject_incomplete_specs(
 ) -> None:
     run(repo, capsys, "--apply")
     assert json.loads((repo / ".splice/config.json").read_text())["executionProfiles"] is None
-    spec = ["--execution-profiles", "low=a,medium=b"]
+    spec = ["--execution-profiles", "routine=a,standard=b"]
     assert install.install_main(["--target", str(repo), "--commit", COMMIT, *spec]) == 2
-    assert "needs a model for high" in capsys.readouterr().out
+    assert "needs a model for critical" in capsys.readouterr().out
+
+
+class TierProject:
+    def __init__(self) -> None:
+        self.field = {
+            "id": "TIER",
+            "name": "Tier",
+            "dataType": "SINGLE_SELECT",
+            "options": [
+                {"id": name, "name": name, "color": "BLUE", "description": f"keep {name}"}
+                for name in ("low", "medium", "high", "special")
+            ],
+        }
+        self.items = {f"item-{name}": name for name in ("low", "medium", "high", "special")}
+        self.effort = {"id": "EFFORT", "name": "Effort", "dataType": "TEXT", "value": "keep"}
+        self.writes: list[dict] = []
+        self.bad_readback = False
+
+    def graphql(self, query: str, **values: object) -> dict:
+        from copy import deepcopy
+
+        if "updateProjectV2ItemFieldValue" in query:
+            self.writes.append(values)
+            self.items[values["item"]] = values["option"]
+            return {
+                "updateProjectV2ItemFieldValue": {
+                    "projectV2Item": {"id": values["item"], "fieldValueByName": {"optionId": values["option"]}}
+                }
+            }
+        if "updateProjectV2Field(" in query:
+            assert values["field"] == "TIER"
+            self.writes.append(values)
+            self.field["options"] = deepcopy(values["options"])
+            remaining = {option["id"] for option in self.field["options"]}
+            self.items = {item: option if option in remaining else None for item, option in self.items.items()}
+            return {"updateProjectV2Field": {"projectV2Field": {"id": "TIER"}}}
+        if "items(first:100" in query:
+            options = {option["id"]: option["name"] for option in self.field["options"]}
+            # Two pages ensure previews and applies include every selected item.
+            entries = list(self.items.items())
+            page = entries[:2] if values["cursor"] is None else entries[2:]
+            return {
+                "node": {
+                    "items": {
+                        "nodes": [
+                            {
+                                "id": item,
+                                "fieldValueByName": {"optionId": option, "name": options[option]} if option else None,
+                            }
+                            for item, option in page
+                        ],
+                        "pageInfo": {"hasNextPage": values["cursor"] is None, "endCursor": "next"},
+                    }
+                }
+            }
+        if "query($field:ID!)" in query:
+            return {"node": {"options": [] if self.bad_readback else deepcopy(self.field["options"])}}
+        if 'field(name:"Tier")' in query:
+            return {"node": {"field": deepcopy(self.field)}}
+        raise AssertionError((query, values))
+
+
+@pytest.mark.spec("BUDGET-USAGE-13", "BUDGET-USAGE-14", "BUDGET-USAGE-12")
+@pytest.mark.parametrize("coalesce", [False, True])
+def test_project_tier_migration_previews_and_preserves_every_selection_and_unrelated_option(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], coalesce: bool
+) -> None:
+    from copy import deepcopy
+
+    project = TierProject()
+    if coalesce:
+        project.field["options"].append(
+            {"id": "canonical", "name": "standard", "color": "RED", "description": "existing"}
+        )
+    before = deepcopy(project.field)
+    items = dict(project.items)
+    monkeypatch.setattr(github_setup, "graphql", project.graphql)
+    config = {"project": {"id": "PROJECT"}}
+    github_setup.migrate_project_tiers(config, apply=False)
+    preview = json.loads(capsys.readouterr().out)
+    assert preview["action"] == "migrate" and preview["applied"] is False
+    assert [(item["from"], item["to"]) for item in preview["selections"]] == [
+        ("low", "routine"),
+        ("medium", "standard"),
+        ("high", "critical"),
+    ]
+    assert project.field == before and project.items == items and project.writes == []
+    github_setup.migrate_project_tiers(config, apply=True)
+    assert [option["name"] for option in project.field["options"]] == (
+        ["routine", "critical", "special", "standard"] if coalesce else ["routine", "standard", "critical", "special"]
+    )
+    assert project.items == {**items, **({"item-medium": "canonical"} if coalesce else {})}
+    assert project.field["options"][0] == {**before["options"][0], "name": "routine"}
+    assert next(option for option in project.field["options"] if option["name"] == "special") == before["options"][3]
+    assert project.effort == {"id": "EFFORT", "name": "Effort", "dataType": "TEXT", "value": "keep"}
+    capsys.readouterr()
+    github_setup.migrate_project_tiers(config, apply=False)
+    assert capsys.readouterr().out == ""
+
+
+def test_project_tier_migration_reports_a_failed_readback(monkeypatch: pytest.MonkeyPatch) -> None:
+    project = TierProject()
+    project.bad_readback = True
+    monkeypatch.setattr(github_setup, "graphql", project.graphql)
+    with pytest.raises(github_setup.SetupError, match="options readback mismatch"):
+        github_setup.migrate_project_tiers({"project": {"id": "PROJECT"}}, apply=True)
+
+
+@pytest.mark.spec("INSTALL-UPGRADE-6", "INSTALL-UPGRADE-7")
+@pytest.mark.parametrize("command", ["setup", "install", "upgrade", "legacy-upgrade"])
+def test_setup_and_upgrade_preview_then_apply_configuration_and_project_tier_migrations(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    from contextlib import nullcontext
+
+    run(repo, capsys, "--apply")
+    path = repo / CONFIG
+    config = json.loads(path.read_text())
+    profiles = {
+        "tiers": {
+            name: {
+                "model": f"chosen-{name}",
+                "budget": {"minimum": 7, "maximum": 900},
+                "use": f"chosen {name}",
+                "effort": {"ignored": True},
+            }
+            for name in ("low", "medium", "high")
+        }
+    }
+    config.update(executionProfiles=profiles, project={"id": "PROJECT"}, custom={"preserve": [1, 2]})
+    before = json.dumps(config, indent=2) + "\n"
+    path.write_text(before)
+    source_path = path
+    if command == "legacy-upgrade":
+        source_path = repo / install.LEGACY_CONFIG
+        source_path.parent.mkdir(parents=True, exist_ok=True)
+        path.rename(source_path)
+    project = TierProject()
+    monkeypatch.setattr(github_setup, "graphql", project.graphql)
+    monkeypatch.setattr(release, "release_checkout", lambda *_args: nullcontext((ROOT, COMMIT)))
+    real_run = subprocess.run
+
+    def target_install(args: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+        if len(args) > 2 and args[2] == "install":
+            result = install.install_main(args[3:])
+            return subprocess.CompletedProcess(args, result)
+        return real_run(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", target_install)
+
+    def execute(apply: bool) -> int:
+        if command == "setup":
+            return install.setup(repo, apply=apply)
+        if command == "install":
+            return install.install(repo, apply=apply, commit=COMMIT)
+        return install.upgrade(repo, VERSION, apply=apply)
+
+    assert execute(False) == 0
+    preview = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    migration = next(item for item in preview if "tierMigration" in item)
+    assert migration["tierMigration"] == {"low": "routine", "medium": "standard", "high": "critical"}
+    assert migration["removeStoredEffort"] == ["low", "medium", "high"]
+    assert next(item for item in preview if item.get("field") == "Tier")["selections"]
+    assert source_path.read_text() == before and project.writes == []
+    if command == "legacy-upgrade":
+        assert not path.exists()
+    assert execute(True) == 0
+    updated = json.loads(path.read_text())
+    assert updated["executionProfiles"] == {
+        "tiers": {
+            new: {key: value for key, value in profiles["tiers"][old].items() if key != "effort"}
+            for old, new in (("low", "routine"), ("medium", "standard"), ("high", "critical"))
+        }
+    }
+    assert updated["custom"] == config["custom"] and updated["project"] == config["project"]
+    assert [option["name"] for option in project.field["options"]] == ["routine", "standard", "critical", "special"]
+    assert project.items == {f"item-{name}": name for name in ("low", "medium", "high", "special")}
+    capsys.readouterr()
+    assert execute(False) == 0
+    assert not any(
+        "tierMigration" in item or item.get("action") == "migrate"
+        for item in (json.loads(line) for line in capsys.readouterr().out.splitlines())
+    )
+
+
+@pytest.mark.spec("INSTALL-DOCTOR-11", "CONFIG-TIER-3", "CONFIG-TIER-6")
+def test_doctor_resolves_legacy_high_and_ignores_stored_effort(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run(repo, capsys, "--apply")
+    path = repo / CONFIG
+    config = json.loads(path.read_text())
+    config["executionProfiles"] = {"tiers": {"high": {"model": "chosen", "effort": {"ignored": True}}}}
+    text = json.dumps(config)
+    path.write_text(text)
+    check = doctor_checks(repo, capsys, monkeypatch)["tiers"]
+    assert check["ok"] and check["detail"] == "critical"
+    assert path.read_text() == text
 
 
 def doctor_checks(
@@ -672,6 +1000,27 @@ def test_doctor_checks_the_pin_its_commit_and_that_this_splice_is_the_default_br
         assert checks["workflow-tags"]["ok"] is False and f"not at the pin v{pinned}" in str(
             checks["workflow-tags"]["detail"]
         )
+
+
+@pytest.mark.spec("PIN-DOCTOR-2")
+def test_doctor_explains_the_newer_upgrade_worktree_after_handover(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run(repo, capsys, "--apply")
+    run_git(repo, "add", ".")
+    run_git(repo, "commit", "-m", "install pinned SPLICE")
+    run_git(repo, "push", "origin", "main")
+    worktree = repo.parent / "upgrade"
+    run_git(repo, "worktree", "add", "-b", "upgrade", str(worktree))
+    config = worktree / CONFIG
+    config.write_text(config.read_text().replace(f'"spliceVersion": "{VERSION}"', '"spliceVersion": "99.0.0"'))
+    monkeypatch.setenv(splice_common.DISPATCHED, "1")
+    pin = doctor_checks(worktree, capsys, monkeypatch)["version-pin"]
+    assert pin["ok"] is False
+    detail = str(pin["detail"])
+    assert "99.0.0" in detail and f"main pins {VERSION}" in detail
+    assert "expected until the upgrade merges" in detail
+    assert "splice.py" not in detail
 
 
 @pytest.mark.spec("INSTALL-DOCTOR-4", "PIN-DOCTOR-1")
@@ -845,10 +1194,10 @@ def test_doctor_requires_a_high_tier_when_execution_profiles_set_tiers(
     assert doctor_checks(repo, capsys, monkeypatch)["tiers"]["ok"] is True
     config_path = repo / ".splice/config.json"
     config = json.loads(config_path.read_text())
-    config["executionProfiles"] = {"tiers": {"low": {"model": "m", "budget": [1, 2]}}}
+    config["executionProfiles"] = {"tiers": {"routine": {"model": "m", "budget": {"minimum": 1, "maximum": 2}}}}
     config_path.write_text(json.dumps(config))
     tiers = doctor_checks(repo, capsys, monkeypatch)["tiers"]
-    assert tiers["ok"] is False and "no `high`" in str(tiers["detail"])
+    assert tiers["ok"] is False and "no `critical`" in str(tiers["detail"])
 
 
 def test_a_detected_test_command_also_runs_locally(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -904,7 +1253,7 @@ def test_doctor_usage_fields_reports_missing_and_mistyped_project_fields(monkeyp
     from delivery import github_setup
 
     fields = [
-        {"name": "Tier", "dataType": "SINGLE_SELECT", "options": [{"name": "low"}, {"name": "medium"}]},
+        {"name": "Tier", "dataType": "SINGLE_SELECT", "options": [{"name": "routine"}, {"name": "standard"}]},
         {"name": "Budget", "dataType": "TEXT"},
     ]
     monkeypatch.setattr(
@@ -914,5 +1263,5 @@ def test_doctor_usage_fields_reports_missing_and_mistyped_project_fields(monkeyp
     )
     assert github_setup.usage_field_status({})[0] is False
     ok, detail = github_setup.usage_field_status({"project": {"id": "P_1"}, "executionProfiles": None})
-    assert not ok and "Tier lacks options high" in detail and "Budget is TEXT, not NUMBER" in detail
+    assert not ok and "Tier lacks options critical" in detail and "Budget is TEXT, not NUMBER" in detail
     assert "Model is missing" in detail

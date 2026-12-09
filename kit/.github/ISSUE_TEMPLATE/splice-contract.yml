@@ -24,7 +24,7 @@ body:
         The prefix is the mode: hitl- works with the human in plain chat in the Lead's own chat; afk- works alone.
         afk-research: one new research/<date>-<slug>/ folder through a PR (report, mock variants, prototype,
         measurements); it never chooses between options.
-        hitl-decide: a decision record agreed with the human, one comment on this issue; no PR; Tier high.
+        hitl-decide: a decision record agreed with the human, one comment on this issue; no PR; Tier critical.
         afk-spec: spec changes under the specs root from an accepted decision record or from code truth, through a PR.
         afk-deliver: code for approved requirements, or changes touching no specified behavior, through a PR.
         afk-fix: a bug or CI fix with its regression test, through a PR.
@@ -45,7 +45,7 @@ body:
         Decided: the human's decisions; the Lead builds on them and never reopens them unless the human does.
         In scope and Out of scope name allowed paths, operations and environments, and every exclusion.
         Anything outside them, or a goal the Lead cannot reach within them, pauses the Lead toward the Factory
-        Assistant. Authorize any separate model sessions here, naming their model and effort; otherwise the Lead
+        Assistant. Authorize any separate model sessions here, naming their model; otherwise the Lead
         delegates only to sub-agents that inherit its model.
       value: |
         **Decided:**
@@ -92,9 +92,10 @@ body:
     attributes:
       label: Tier and Budget
       description: |
-        Required on every contract: <tier>, <AI credits>. Tiers are low, medium and high unless the repository
-        configures execution profiles (executionProfiles in .splice/config.json), where the model follows the
-        Tier and the Lead pauses for a decision when its spend reaches the Budget. hitl- contracts are Tier high.
-      placeholder: medium, 600
+        Required on every contract: <tier>, <AI credits>. routine means low-complexity, low-risk wording,
+        guidance and small changes; standard means usual features and fixes; critical means key decisions,
+        hard problems, high stakes and every hitl- contract. With execution profiles (executionProfiles in
+        .splice/config.json), the model follows the Tier. The Budget limits AI-credit spend, not reasoning effort.
+      placeholder: standard, 600
     validations:
       required: true

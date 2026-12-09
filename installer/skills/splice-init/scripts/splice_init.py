@@ -2,7 +2,7 @@
 """Install SPLICE into this repository: fetch a SPLICE release, verify its commit, run that release's install.
 
 Usage: splice_init.py [--version X.Y.Z] [--target DIR] [--apply] [--no-pr] [--test-command CMD]
-                      [--execution-profiles low=MODEL,medium=MODEL,high=MODEL]
+                      [--execution-profiles routine=MODEL,standard=MODEL,critical=MODEL]
 
 Without --apply it previews what the release would write. With --apply it writes only what the factory needs (SPLICE's
 own files and .splice/config.json pinning the release) on a new branch and opens the setup PR, merged through the
@@ -108,13 +108,30 @@ def default_branch(root: Path) -> str:
     raise InitError("cannot read the repository's default branch: rerun with --default-branch NAME")
 
 
-def github_steps(entry: Path, root: Path, *, apply: bool, project_number: int | None) -> int:
+def github_steps(
+    entry: Path,
+    root: Path,
+    *,
+    apply: bool,
+    project_number: int | None,
+    configuration: dict[str, object] | None = None,
+    replace_status_options: bool = False,
+) -> int:
     """The release's own GitHub setup steps the factory needs before any issue can be read: the agent labels and the
     delivery Project, created or adopted and recorded in .splice/config.json (previews unless `apply`)."""
     environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-    steps = [["labels"], ["project", *(["--number", str(project_number)] if project_number else [])]]
+    steps = [
+        ["labels"],
+        [
+            "project",
+            *(["--number", str(project_number)] if project_number else []),
+            *(["--replace-status-options"] if replace_status_options else []),
+        ],
+    ]
     for step in steps:
         command = [sys.executable, str(entry), "github-setup", *step, "--target", str(root)]
+        if not apply and configuration is not None:
+            command += ["--proposed-config", json.dumps(configuration)]
         result = subprocess.run([*command, *(["--apply"] if apply else [])], env=environment, timeout=600, check=False)
         if result.returncode:
             return result.returncode
@@ -139,6 +156,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--execution-profiles")
     parser.add_argument("--default-branch", help="The repository's default branch (default: read from origin)")
     parser.add_argument("--project-number", type=int, help="Adopt this existing GitHub Project as the delivery Project")
+    parser.add_argument(
+        "--replace-status-options",
+        action="store_true",
+        help="Approve replacing the selected Project's Status options (removed option values are cleared)",
+    )
+    parser.add_argument("--status-prefix", help="Approved delivery.statusPrefix")
+    parser.add_argument("--issue-binding-key", help="Approved branch-binding Git configuration key")
     args = parser.parse_args(argv)
     try:
         problem = platform_problem()
@@ -188,10 +212,30 @@ def main(argv: list[str] | None = None) -> int:
                 command += ["--test-command", args.test_command]
             if args.execution_profiles:
                 command += ["--execution-profiles", args.execution_profiles]
+            for option, value in (
+                ("--status-prefix", args.status_prefix),
+                ("--issue-binding-key", args.issue_binding_key),
+            ):
+                if value is not None:
+                    command += [option, value]
             environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-            result = subprocess.run(command, env=environment, timeout=600, check=False)
+            result = subprocess.run(command, env=environment, timeout=600, check=False, capture_output=True, text=True)
+            print(result.stdout, end="")
+            if result.stderr:
+                print(result.stderr, end="", file=sys.stderr)
             if result.returncode == 0 and not args.no_pr:
-                code = github_steps(clone / ENTRY, root, apply=args.apply, project_number=args.project_number)
+                lines = [json.loads(line) for line in result.stdout.splitlines()]
+                configuration = next((line["configuration"] for line in lines if "configuration" in line), None)
+                if not args.apply and configuration is None:
+                    raise InitError("the fetched release supplied no proposed installation configuration")
+                code = github_steps(
+                    clone / ENTRY,
+                    root,
+                    apply=args.apply,
+                    project_number=args.project_number,
+                    configuration=configuration,
+                    replace_status_options=args.replace_status_options,
+                )
                 result = subprocess.CompletedProcess(command, code)
         finally:
             shutil.rmtree(scratch, ignore_errors=True)

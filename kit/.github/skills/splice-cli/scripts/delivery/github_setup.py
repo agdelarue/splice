@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -50,7 +51,6 @@ LABELS = {
 PROFILE_FIELDS = (
     ("Tier", "SINGLE_SELECT"),
     ("Model", "TEXT"),
-    ("Effort", "TEXT"),
     ("Budget", "NUMBER"),
     ("AI credits used", "NUMBER"),
     ("Agent-min", "NUMBER"),
@@ -102,44 +102,213 @@ def load_config(target: Path) -> dict[str, Any]:
     return config
 
 
-def labels(target: Path, *, apply: bool) -> int:
+def labels(target: Path, *, apply: bool, config: dict[str, Any] | None = None) -> int:
     repo = repo_of(target)
-    names = load_config(target).get("labels", {})
-    existing = {label["name"] for label in gh("label", "list", "--repo", repo, "--limit", "200", "--json", "name")}
+    names = (load_config(target) if config is None else config).get("labels", {})
+    existing = {
+        label["name"]: label
+        for page in gh("api", f"repos/{repo}/labels?per_page=100", "--paginate", "--slurp")
+        for label in page
+    }
     for key, (default, color, description) in LABELS.items():
         name = names.get(key, default)
-        action = "update" if name in existing else "create"
-        if apply:
+        found = existing.get(name)
+        desired = {"color": color, "description": description}
+        changes = {
+            key: {"current": found.get(key), "proposed": value}
+            for key, value in desired.items()
+            if found is not None and (found.get(key) or "").lower() != value.lower()
+        }
+        # Descriptions are case-sensitive; hexadecimal colors are not.
+        if found is not None and (found.get("description") or "") != description:
+            changes["description"] = {"current": found.get("description"), "proposed": description}
+        action = "create" if found is None else "update" if changes else "unchanged"
+        if apply and action != "unchanged":
             gh("label", "create", name, "--repo", repo, "--color", color, "--description", description, "--force")
-        print(json.dumps({"label": name, "action": action, "applied": apply}))
+        print(
+            json.dumps(
+                {
+                    "label": name,
+                    "action": action,
+                    "applied": apply and action != "unchanged",
+                    **({"changes": changes} if changes else {}),
+                    **({"proposed": desired} if found is None else {}),
+                }
+            )
+        )
     return 0
+
+
+def alerts_enabled(repo: str) -> bool:
+    result = subprocess.run(
+        ["gh", "api", f"repos/{repo}/vulnerability-alerts", "--include"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    statuses = re.findall(r"(?m)^HTTP/\S+\s+(\d+)", result.stdout)
+    status = int(statuses[-1]) if statuses else None
+    if status == 204 and result.returncode == 0:
+        return True
+    if status == 404:
+        return False
+    raise SetupError(f"cannot read Dependabot alerts: {(result.stderr or result.stdout).strip()}")
 
 
 def alerts(target: Path, *, apply: bool) -> int:
     """Dependency upkeep detection: Dependabot alerts on, its automatic fix PRs off (fixes arrive as contracts)."""
     repo = repo_of(target)
-    if apply:
+    enabled = alerts_enabled(repo)
+    fixes = gh("api", f"repos/{repo}/automated-security-fixes")["enabled"]
+    if not isinstance(fixes, bool):
+        raise SetupError("automated-security-fixes returned no boolean enabled setting")
+    if apply and not enabled:
         gh("api", f"repos/{repo}/vulnerability-alerts", "--method", "PUT")
+    if apply and fixes:
         gh("api", f"repos/{repo}/automated-security-fixes", "--method", "DELETE")
-    print(json.dumps({"dependabotAlerts": "enable", "automatedSecurityFixes": "disable", "applied": apply}))
+    print(
+        json.dumps(
+            {
+                "dependabotAlerts": {
+                    "current": enabled,
+                    "proposed": True,
+                    "action": "unchanged" if enabled else "enable",
+                },
+                "automatedSecurityFixes": {
+                    "current": fixes,
+                    "proposed": False,
+                    "action": "disable" if fixes else "unchanged",
+                },
+                "applied": apply and (not enabled or fixes),
+            }
+        )
+    )
     return 0
 
 
 OWNER = """query($login:String!){repositoryOwner(login:$login){__typename id}}"""
 FIELDS = """id number url title field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}
-fields(first:100){nodes{... on ProjectV2FieldCommon{id name dataType} ... on ProjectV2SingleSelectField{options{name}}}
+fields(first:100){nodes{... on ProjectV2FieldCommon{id name dataType} ... on ProjectV2SingleSelectField{
+options{id name color description}}}
 pageInfo{hasNextPage}}"""
+
+
+def migrate_tier_field(project_id: str, field: dict[str, Any], *, apply: bool) -> dict[str, Any]:
+    """Rename options in place so their IDs and item selections survive; coalesce an existing canonical option."""
+    from delivery.contract import TIER_ALIASES, canonical_tier
+
+    if field.get("name") != "Tier" or field.get("dataType") != "SINGLE_SELECT":
+        return field
+    options = field["options"]
+    aliases = [option for option in options if option["name"] in TIER_ALIASES]
+    if not aliases:
+        return field
+    by_name = {option["name"]: option for option in options}
+    targets = {option["id"]: by_name.get(canonical_tier(option["name"]), option)["id"] for option in aliases}
+    proposed = [
+        {**option, "name": canonical_tier(option["name"])}
+        for option in options
+        if targets.get(option["id"], option["id"]) == option["id"]
+    ]
+    selections = []
+    cursor = None
+    while True:
+        node = graphql(
+            """query($project:ID!,$cursor:String){node(id:$project){... on ProjectV2{
+            items(first:100,after:$cursor){nodes{id fieldValueByName(name:"Tier"){
+            ... on ProjectV2ItemFieldSingleSelectValue{optionId name}}}
+            pageInfo{hasNextPage endCursor}}}}}""",
+            project=project_id,
+            cursor=cursor,
+        )["node"]
+        if node is None:
+            raise SetupError("Project Tier selections are unreadable")
+        page = node["items"]
+        for item in page["nodes"]:
+            value = item.get("fieldValueByName")
+            if value and value["optionId"] in targets:
+                selections.append(
+                    {
+                        "item": item["id"],
+                        "from": value["name"],
+                        "to": canonical_tier(value["name"]),
+                        "option": targets[value["optionId"]],
+                        "previous_option": value["optionId"],
+                    }
+                )
+        if not page["pageInfo"]["hasNextPage"]:
+            break
+        cursor = page["pageInfo"]["endCursor"]
+        if not cursor:
+            raise SetupError("Project Tier item pagination returned no cursor")
+    print(
+        json.dumps(
+            {"field": "Tier", "action": "migrate", "options": proposed, "selections": selections, "applied": False}
+        )
+    )
+    if not apply:
+        return {**field, "options": proposed}
+    for selection in selections:
+        if selection["option"] != selection["previous_option"]:
+            saved = graphql(
+                """mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){
+                updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,
+                value:{singleSelectOptionId:$option}}){projectV2Item{id fieldValueByName(name:"Tier"){
+                ... on ProjectV2ItemFieldSingleSelectValue{optionId}}}}}""",
+                project=project_id,
+                item=selection["item"],
+                field=field["id"],
+                option=selection["option"],
+            )
+            item = saved["updateProjectV2ItemFieldValue"]["projectV2Item"]
+            if not item or (item.get("fieldValueByName") or {}).get("optionId") != selection["option"]:
+                raise SetupError(f"Project Tier selection readback mismatch for {selection['item']}")
+    graphql(
+        """mutation($field:ID!,$options:[ProjectV2SingleSelectFieldOptionInput!]){
+        updateProjectV2Field(input:{fieldId:$field,singleSelectOptions:$options}){
+        projectV2Field{... on ProjectV2SingleSelectField{id}}}}""",
+        field=field["id"],
+        options=[{key: option[key] for key in ("id", "name", "color", "description")} for option in proposed],
+    )
+    saved = graphql(
+        """query($field:ID!){node(id:$field){... on ProjectV2SingleSelectField{
+        options{id name color description}}}}""",
+        field=field["id"],
+    )["node"]
+    if not saved or saved["options"] != proposed:
+        raise SetupError("Project Tier options readback mismatch")
+    print(json.dumps({"field": "Tier", "action": "migrated", "applied": True}))
+    return {**field, "options": proposed}
+
+
+def migrate_project_tiers(config: dict[str, Any], *, apply: bool) -> None:
+    project = config.get("project")
+    if not isinstance(project, dict) or not project.get("id"):
+        return
+    node = graphql(
+        """query($project:ID!){node(id:$project){... on ProjectV2{
+        field(name:"Tier"){... on ProjectV2SingleSelectField{id name dataType options{id name color description}}}
+        }}}""",
+        project=project["id"],
+    )["node"]
+    if node is None:
+        raise SetupError("configured Project is unavailable for Tier migration")
+    if node.get("field"):
+        migrate_tier_field(project["id"], node["field"], apply=apply)
 
 
 def profile_fields(config: dict[str, Any]) -> list[dict[str, Any]]:
     """The Project fields the usage record mirrors, with single-select options: the configured tiers, else the
-    default tiers low, medium and high."""
-    from delivery.contract import DEFAULT_TIERS
+    default tiers routine, standard and critical."""
+    from delivery.contract import DEFAULT_TIERS, canonical_profiles
 
     profiles = config.get("executionProfiles")
-    tiers = DEFAULT_TIERS if profiles is None else profiles.get("tiers") if isinstance(profiles, dict) else None
-    if not isinstance(tiers, dict) or not tiers:
-        raise SetupError('executionProfiles must be null or {"tiers": {name: {"model": ...}}}')
+    try:
+        canonical = canonical_profiles(profiles)
+        tiers = canonical["tiers"] if canonical is not None else DEFAULT_TIERS
+    except ValueError as error:
+        raise SetupError(str(error)) from error
     options = {"Tier": [str(name) for name in tiers], "Resource coverage": list(COVERAGE_OPTIONS)}
     return [
         {"name": name, "dataType": kind, **({"options": options[name]} if name in options else {})}
@@ -232,13 +401,119 @@ def existing_fields(project: dict[str, Any]) -> list[dict[str, Any]]:
     return [{**node, "options": node.get("options") or []} for node in fields["nodes"] if node.get("name")]
 
 
-def project(target: Path, *, apply: bool, number: int | None, title: str, replace: bool, new: bool = False) -> int:
+def status_board(view: dict[str, Any], status_id: str) -> bool:
+    return view["layout"] == "BOARD_LAYOUT" and [field["id"] for field in view["verticalGroupByFields"]["nodes"]] == [
+        status_id
+    ]
+
+
+def has_status_board(project_id: str, status_id: str) -> bool:
+    cursor = None
+    while True:
+        node = graphql(
+            """query($project:ID!,$cursor:String){node(id:$project){... on ProjectV2{
+            views(first:100,after:$cursor){nodes{id name layout verticalGroupByFields{nodes{id name}}}
+            pageInfo{hasNextPage endCursor}}}}}""",
+            project=project_id,
+            cursor=cursor,
+        )["node"]
+        if node is None:
+            raise SetupError("the configured Project is unavailable")
+        views = node["views"]
+        if any(status_board(view, status_id) for view in views["nodes"]):
+            return True
+        if not views["pageInfo"]["hasNextPage"]:
+            return False
+        cursor = views["pageInfo"]["endCursor"]
+        if not cursor:
+            raise SetupError("Project views pagination returned no cursor")
+
+
+def ensure_board(current: dict[str, Any], login: str, kind: str, *, apply: bool) -> None:
+    found = has_status_board(current["id"], current["field"]["id"])
+    print(
+        json.dumps(
+            {
+                "view": "Board",
+                "layout": "board",
+                "columns": "Status",
+                "action": "unchanged" if found else "create",
+                "applied": False,
+            }
+        )
+    )
+    if found or not apply:
+        return
+    scope = "users" if kind == "User" else "orgs"
+    endpoint = f"{scope}/{login}/projectsV2/{current['number']}"
+    fields = [
+        field
+        for page in gh(
+            "api", f"{endpoint}/fields?per_page=100", "--paginate", "--slurp", "-H", "X-GitHub-Api-Version: 2026-03-10"
+        )
+        for field in page
+        if field["name"] == "Status"
+        and field["data_type"] == "single_select"
+        and field.get("node_id") == current["field"]["id"]
+    ]
+    if len(fields) != 1 or type(fields[0]["id"]) is not int:
+        raise SetupError("cannot identify the Project's numeric Status field ID")
+    made = gh(
+        "api",
+        f"{endpoint}/views",
+        "--method",
+        "POST",
+        "--input",
+        "-",
+        "-H",
+        "X-GitHub-Api-Version: 2026-03-10",
+        data={"name": "Board", "layout": "board", "vertical_group_by": [fields[0]["id"]]},
+    )
+    saved = graphql(
+        """query($view:ID!){node(id:$view){... on ProjectV2View{
+        id name layout verticalGroupByFields{nodes{id name}}}}}""",
+        view=made["node_id"],
+    )["node"]
+    if not saved or saved["name"] != "Board" or not status_board(saved, current["field"]["id"]):
+        raise SetupError("Board readback does not match board layout and Status columns")
+    print(json.dumps({"view": "Board", "action": "created", "applied": True}))
+
+
+def project_status(config: dict[str, Any]) -> tuple[bool, str]:
+    recorded = config.get("project")
+    if not isinstance(recorded, dict) or not recorded.get("id") or not (recorded.get("statusField") or {}).get("id"):
+        return False, "not configured (lanes unavailable); preview github-setup project"
+    try:
+        current = graphql(
+            """query($project:ID!){node(id:$project){... on ProjectV2{id title number url}}}""",
+            project=recorded["id"],
+        )["node"]
+        if not current:
+            raise SetupError("configured Project is unavailable")
+        identity = f"{current['title']} (#{current['number']}) {current['url']}"
+        if not has_status_board(recorded["id"], recorded["statusField"]["id"]):
+            return False, f"{identity}: no Board view grouped by Status; preview github-setup project"
+        return True, identity
+    except (SetupError, KeyError, TypeError) as error:
+        return False, f"Project unreadable: {error}; preview github-setup project"
+
+
+def project(
+    target: Path,
+    *,
+    apply: bool,
+    number: int | None,
+    title: str,
+    replace: bool,
+    new: bool = False,
+    config: dict[str, Any] | None = None,
+) -> int:
     repo = repo_of(target)
     login = repo.split("/", 1)[0]
     owner = graphql(OWNER, login=login)["repositoryOwner"]
     repository_id = gh("api", f"repos/{repo}")["node_id"]
     created = False
-    settings = load_config(target)
+    settings = load_config(target) if config is None else config
     recorded = settings.get("project")
     wanted_fields = profile_fields(settings)
     if number is None and isinstance(recorded, dict) and recorded.get("number"):
@@ -246,11 +521,30 @@ def project(target: Path, *, apply: bool, number: int | None, title: str, replac
             print(json.dumps({"project": recorded.get("url"), "action": "replace-recorded", "applied": apply}))
         else:
             number = int(recorded["number"])
+            login = recorded.get("owner") or login
+            owner = graphql(OWNER, login=login)["repositoryOwner"]
+    if number is None and not new:
+        owner_name, repo_name = repo.split("/", 1)
+        linked = graphql(
+            """query($owner:String!,$name:String!){repository(owner:$owner,name:$name){
+            projectsV2(first:2){nodes{number owner{... on User{login} ... on Organization{login}}}}}}""",
+            owner=owner_name,
+            name=repo_name,
+        )["repository"]["projectsV2"]["nodes"]
+        if len(linked) == 1:
+            number = linked[0]["number"]
+            login = linked[0]["owner"]["login"]
+            owner = graphql(OWNER, login=login)["repositoryOwner"]
     if number is None:
         if not apply:
             print(json.dumps({"project": title, "action": "create", "owner": login, "applied": False}))
             print(json.dumps({"statusOptions": [lane for lane, _, _ in LANES], "action": "set", "applied": False}))
             ensure_fields("", plan_fields(wanted_fields, []), apply=False)
+            print(
+                json.dumps(
+                    {"view": "Board", "layout": "board", "columns": "Status", "action": "create", "applied": False}
+                )
+            )
             return 0
         made = graphql(
             """mutation($owner:ID!,$title:String!,$repo:ID!){createProjectV2(input:{ownerId:$owner,title:$title,
@@ -273,13 +567,18 @@ def project(target: Path, *, apply: bool, number: int | None, title: str, replac
                 json.dumps(
                     {
                         "project": current["url"],
+                        "name": current["title"],
+                        "number": current["number"],
                         "statusOptions": names,
+                        "proposedStatusOptions": wanted,
                         "action": "blocked",
                         "reason": "Status options differ; rerun with --replace-status-options to replace them "
                         "(existing item statuses using removed options are cleared)",
                     }
                 )
             )
+            ensure_fields(current["id"], plan_fields(wanted_fields, existing_fields(current)), apply=False)
+            ensure_board(current, login, owner["__typename"], apply=False)
             return 1
         if apply:
             graphql(
@@ -290,12 +589,26 @@ def project(target: Path, *, apply: bool, number: int | None, title: str, replac
                 options=[{"name": lane, "color": color, "description": text} for lane, color, text in LANES],
             )
             current = _project(login, owner["__typename"], number)
-    print(json.dumps({"project": current["url"], "action": "created" if created else "use", "applied": apply}))
+    print(
+        json.dumps(
+            {
+                "project": current["url"],
+                "name": current["title"],
+                "number": current["number"],
+                "action": "created" if created else "use",
+                "applied": apply,
+            }
+        )
+    )
+    usage_fields = [
+        migrate_tier_field(current["id"], usage_field, apply=apply) for usage_field in existing_fields(current)
+    ]
     if not apply:
         print(
             json.dumps({"statusOptions": wanted, "action": "set" if names != wanted else "unchanged", "applied": False})
         )
-        ensure_fields(current["id"], plan_fields(wanted_fields, existing_fields(current)), apply=False)
+        ensure_fields(current["id"], plan_fields(wanted_fields, usage_fields), apply=False)
+        ensure_board(current, login, owner["__typename"], apply=False)
         return 0
     if not created:
         graphql(
@@ -317,7 +630,8 @@ def project(target: Path, *, apply: bool, number: int | None, title: str, replac
     }
     (target / CONFIG).write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"config": str(CONFIG), "action": "project recorded", "applied": True}))
-    ensure_fields(current["id"], plan_fields(wanted_fields, existing_fields(current)), apply=True)
+    ensure_fields(current["id"], plan_fields(wanted_fields, usage_fields), apply=True)
+    ensure_board(current, login, owner["__typename"], apply=True)
     return 0
 
 
@@ -532,6 +846,8 @@ def main(argv: list[str] | None = None) -> int:
         command = sub.add_parser(name)
         command.add_argument("--target", type=Path, default=Path.cwd())
         command.add_argument("--apply", action="store_true")
+        if name in {"labels", "project"}:
+            command.add_argument("--proposed-config", help="Installation configuration JSON, for previews only")
         if name == "project":
             command.add_argument("--number", type=int, help="Use this existing Project instead of creating one")
             command.add_argument("--title", default="SPLICE")
@@ -541,9 +857,17 @@ def main(argv: list[str] | None = None) -> int:
     try:
         target = args.target.resolve()
         # Refuses a missing configuration or a SPLICE version other than the repository's pin before any GitHub call.
-        load_config(target)
+        config = None
+        if proposed := getattr(args, "proposed_config", None):
+            if args.apply or (target / CONFIG).exists():
+                raise SetupError("--proposed-config is only for a preview before installation")
+            config = json.loads(proposed)
+            if not isinstance(config, dict) or config.get("schemaVersion") != 1:
+                raise SetupError("--proposed-config must be a schemaVersion 1 configuration object")
+        else:
+            load_config(target)
         if args.command == "labels":
-            return labels(target, apply=args.apply)
+            return labels(target, apply=args.apply, config=config)
         if args.command == "project":
             return project(
                 target,
@@ -552,6 +876,7 @@ def main(argv: list[str] | None = None) -> int:
                 title=args.title,
                 replace=args.replace_status_options,
                 new=args.new,
+                config=config,
             )
         if args.command == "alerts":
             return alerts(target, apply=args.apply)

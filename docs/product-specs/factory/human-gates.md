@@ -154,19 +154,25 @@ Then it refuses with `proof-stale` until AC-4 is proven again.
 
 ### GATE-HUMAN-8: The Lead asks the person directly
 
-WHEN a Lead reaches a `human: @login` criterion, the delivery workflow instructions SHALL require the Lead to ask that person directly: in its own chat when @login is the account its `gh` runs as, posting their answer as a reply on the issue, and otherwise on the issue, mentioning @login.
+WHEN a Lead reaches a `human: @login` criterion, the delivery workflow instructions SHALL require the direct-human pause, Assistant notification and native form sequence in the waiting Lead's own chat, with a question on the issue mentioning @login and sign-off only by that account's own issue comment.
 
 #### Scenario: someone else signs off
 
 Given a criterion judged by `human: @alice` while the Lead's `gh` runs as @bob,
 When the Lead pauses for her review,
-Then it posts the question on the issue mentioning @alice, so GitHub notifies her.
+Then it posts the question on the issue mentioning @alice and opens its own native form after notifying the Assistant, with no proxy answer counting as her sign-off.
 
 #### Scenario: the human in the chat
 
 Given a criterion judged by `human: @bob` while the Lead's `gh` runs as @bob,
 When the Lead pauses for his review,
-Then it asks him in its own chat with the commit and evidence, and posts his answer as a reply on the issue, noting it came from that chat.
+Then after pausing and notifying the Assistant it asks him in its own native form with the commit and evidence, records the quoted answer with that chat as source and posts it as his own issue reply, noting its origin.
+
+#### Scenario: form answer from the wrong person
+
+Given AC-4 judged by `human: @alice` and a form answer by @bob,
+When the Lead records its evidence,
+Then @bob's answer cannot pass AC-4 and the named-human review remains unresolved until @alice's own comment.
 
 ### GATE-HUMAN-9: The Assistant never answers a human criterion
 
@@ -272,15 +278,21 @@ Given a dispatched `ci-full-failure` contract whose Lead pauses for a scope chan
 When the Assistant prepares the amendment,
 Then it asks the human and amends only on their go.
 
-### GATE-GO-4: Re-discussion stops the work
+### GATE-GO-4: Re-discussion holds consequential action
 
-WHEN the human starts discussing an issue that is running, about to be dispatched or being amended, the Factory Assistant's instructions SHALL require it first to ask its running Lead to pause, or hold the dispatch or amendment, and to act only on the human's explicit confirmation.
+WHEN the human starts discussing an issue that is running, about to be dispatched or being amended, the Factory Assistant's instructions SHALL require it to hold consequential action by asking the running Lead to hold that action, or holding dispatch or amendment, without using Needs input unless one of the five direct-human cases applies.
 
 #### Scenario: second thoughts on a running issue
 
 Given a Lead Running on issue 41,
 When the human asks the Assistant whether issue 41 should export PDF too,
-Then the Assistant asks the Lead to pause before discussing it, and changes nothing until the human confirms.
+Then the Assistant asks the Lead to hold any consequential action, answers the exploration without changing the contract and directs a confirmed need for expansion to that Lead's direct-human sequence.
+
+#### Scenario: existing contract answers the exploration
+
+Given a human question about a Running issue whose contract already decides the behavior,
+When the Assistant cites the existing decision,
+Then the Lead remains Running without a native human form or changed intent, and no new action is authorized by the question.
 
 ### GATE-GO-5: Questions are not decisions
 
@@ -307,15 +319,21 @@ Given the human wrote "you decide technical choices inside contracts under #40",
 When a Lead on a sub-issue of #40 asks which library to use,
 Then the Assistant answers, citing the link to that message.
 
-### GATE-DELEG-2: Outside a delegation the human decides
+### GATE-DELEG-2: Human intervention stays with the Lead
 
-WHEN a Lead's question is outside every delegation, the Factory Assistant's instructions SHALL require it to bring the human the question, the Lead's options, its recommendation and the Lead link, and to relay the human's answer.
+WHEN a Lead needs one of the five direct-human decisions rather than a clarification from existing authority, the Factory Assistant's instructions SHALL require it to point the human to the waiting Lead's native form instead of relaying or re-asking that question.
 
 #### Scenario: no delegation
 
-Given no delegation covering a Lead's question about an excluded path,
-When the Lead pauses with options,
-Then the Assistant brings the human the options and its recommendation and sends the Lead only the human's answer.
+Given no delegation covering expansion to an excluded path,
+When the Lead pauses and notifies the Assistant before opening its native form with options,
+Then the Assistant points to that Lead and uses its recorded human answer for any amendment rather than collecting an answer elsewhere.
+
+#### Scenario: clarification needs no new delegation
+
+Given a Lead's question is answered by its contract's References,
+When the Assistant has no delegation to make a new decision,
+Then it can still cite that existing answer while the Lead stays Running, without treating clarification as delegated authority.
 
 ### GATE-DELEG-3: Powers never implied by a delegation
 
@@ -325,7 +343,7 @@ The Factory Assistant's instructions SHALL forbid it, under a delegation that do
 
 Given a delegation to answer technical questions under #40,
 When a Lead asks to widen its scope to a new service,
-Then the Assistant brings the scope change to the human.
+Then the Assistant points to the Lead's direct-human scope question rather than treating the technical delegation as permission to expand scope.
 
 ### GATE-DELEG-4: Delegated decisions are reported
 

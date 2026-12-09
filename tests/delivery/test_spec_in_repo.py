@@ -11,7 +11,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from test_install import release_source
+from test_install import RECORD_KEYS, release_source
 
 from conftest import KIT, ROOT, VERSION, run_git
 from delivery import github as delivery_github
@@ -30,7 +30,15 @@ def installer(steps: list[tuple[bool, int | None]] | None = None) -> ModuleType:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
-    def github_steps(_entry: Path, root: Path, *, apply: bool, project_number: int | None) -> int:
+    def github_steps(
+        _entry: Path,
+        root: Path,
+        *,
+        apply: bool,
+        project_number: int | None,
+        configuration: dict[str, object] | None = None,
+        replace_status_options: bool = False,
+    ) -> int:
         (steps if steps is not None else []).append((apply, project_number))
         if apply:
             config = root / ".splice/config.json"
@@ -58,7 +66,7 @@ def test_init_previews_the_latest_releases_install_writing_nothing(
     source, sha = release_source(tmp_path)
     monkeypatch.setenv(release.SOURCE, str(source))
     before, steps = run_git(repo, "status", "--porcelain"), []
-    assert installer(steps).main(["--target", str(repo)]) == 0
+    assert installer(steps).main(["--target", str(repo), *RECORD_KEYS]) == 0
     assert steps == [(False, None)]  # the labels and Project steps are previewed too
     lines = [json.loads(line) for line in capfd.readouterr().out.splitlines()]
     assert lines[-1]["summary"].startswith("preview") and lines[-1]["spliceCommit"] == sha
@@ -83,7 +91,10 @@ def test_init_writes_only_splice_and_its_pin_on_the_setup_branch_and_opens_the_s
         return str(real(*args, cwd=cwd, check=check))
 
     monkeypatch.setattr(module, "run", run)
-    assert module.main(["--target", str(repo), "--version", VERSION, "--apply", "--project-number", "4"]) == 0
+    assert (
+        module.main(["--target", str(repo), "--version", VERSION, "--apply", "--project-number", "4", *RECORD_KEYS])
+        == 0
+    )
     assert steps == [(True, 4)]
     assert json.loads(capfd.readouterr().out.splitlines()[-1]) == {
         "pr": "https://github.com/octo/app/pull/1",
@@ -261,7 +272,7 @@ def test_a_failed_apply_returns_to_the_original_branch_with_nothing_written(
     monkeypatch.setenv(release.SOURCE, str(source))
     module = installer()
     module.github_steps = lambda *_args, **_kwargs: 1  # the Project step fails (say, no `project` scope)
-    assert module.main(["--target", str(repo), "--apply"]) == 1
+    assert module.main(["--target", str(repo), "--apply", *RECORD_KEYS]) == 1
     assert run_git(repo, "branch", "--show-current") == "main" and run_git(repo, "status", "--porcelain") == ""
     assert "splice/setup" not in run_git(repo, "branch", "--list")
 

@@ -1,7 +1,7 @@
 ---
 type: product-spec
 domain: factory
-summary: "The PR fast gate, the single CI lane, full runs and previews, blessed releases, full-run failure contracts and the runners SPLICE's workflows use."
+summary: "The PR fast gate, the single CI lane, full runs and previews, release-ready notifications and comment-driven promotion, full-run failure contracts and the runners SPLICE's workflows use."
 implements: []
 depends_on: ["docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/lifecycle.md"]
 ---
@@ -153,7 +153,7 @@ When the Assistant runs `approve` on another issue,
 Then that pull request is merged in the same command's queue step.
 
 ## Full runs and previews
-Status: implemented
+Status: approved
 
 ### CI-FULL-1: One validation per head and interval
 
@@ -200,7 +200,7 @@ WHEN an untargeted full run's gate passes, the system SHALL tag the exact valida
 
 #### Scenario: green head
 
-Given the latest release `v1.3.0` blessed with the default bump, no `v1.4.0` preview yet and a green untargeted full run,
+Given the latest release `v1.3.0` promoted with the default bump, no `v1.4.0` preview yet and a green untargeted full run,
 When the run finishes,
 Then the commit is tagged `v1.4.0-preview.1`.
 
@@ -215,27 +215,170 @@ When it passes,
 Then the run is named `Targeted CI` and no preview tag is created.
 
 ## Releases
-Status: implemented
+Status: approved
 
 ### CI-BLESS-1: Only a qualifying preview is released
 
-IF the preview named to Preview Release Bless was not produced by an untargeted full run whose gate and every validation job succeeded, THEN bless SHALL refuse, naming the newest preview that qualifies.
+IF the preview named to Preview Release Manual Promote was not produced by an untargeted full run whose gate and every validation job succeeded, THEN promote SHALL refuse, naming the newest preview that qualifies.
 
 #### Scenario: preview from a partial run
 
 Given a preview whose full run did not pass every suite,
-When the human runs the bless workflow on it,
+When the human runs the promote workflow on it,
 Then it refuses and names the newest qualifying preview, or says none qualifies yet.
 
-### CI-BLESS-2: Bless runs no tests and moves no tag
+### CI-BLESS-2: Promote runs no tests and moves no tag
 
-WHEN bless releases a qualifying preview, it SHALL tag its exact commit `vX.Y.Z` and publish a GitHub Release with generated notes, without running tests and without moving an existing tag.
+WHEN promote releases a qualifying preview, it SHALL tag its exact commit `vX.Y.Z` and publish a GitHub Release with generated notes, without running tests and without moving an existing tag.
 
-#### Scenario: blessing a preview
+#### Scenario: promoting a preview
 
 Given a qualifying preview `v1.4.0-preview.3`,
-When the human runs bless with bump `minor`,
+When the human runs promote with bump `minor`,
 Then the same commit is tagged `v1.4.0` and a GitHub Release `v1.4.0` exists.
+
+## Comment-driven releases
+Status: approved
+
+Every SPLICE repository that promotes previews offers the same release-ready notification and comment-driven path.
+The existing qualification, version-file and immutable-tag rules apply unchanged to both comment-driven and manual
+promotion.
+
+### CI-READY-1: One notification per release version
+
+WHEN a full run tags a qualifying preview, the system SHALL open or update one release-ready notification issue for that release version to name its newest qualifying preview.
+
+#### Scenario: first qualifying preview
+
+Given a qualifying preview `v1.4.0-preview.1` and no release-ready issue for `1.4.0`,
+When its full run tags it,
+Then one release-ready issue for `1.4.0` names that preview.
+
+#### Scenario: newer preview supersedes the notification
+
+Given an open release-ready issue naming `v1.4.0-preview.1`,
+When a full run tags qualifying preview `v1.4.0-preview.2`,
+Then the same issue names `v1.4.0-preview.2` instead and no second issue for `1.4.0` is opened.
+
+#### Scenario: repeated or older notification
+
+Given a release-ready issue naming `v1.4.0-preview.2`,
+When notification processing repeats for that preview or an older preview of `1.4.0`,
+Then the same issue still names `v1.4.0-preview.2` and no duplicate is opened.
+
+#### Scenario: run does not qualify
+
+Given a targeted full run or a full run whose gate or validation jobs did not all succeed,
+When that run finishes,
+Then it opens no release-ready issue and supersedes no named preview.
+
+### CI-READY-2: Notification identifies what will be released
+
+The release-ready issue SHALL identify the release version, preview tag, exact commit and qualifying full run, with links to the preview, commit and run and instructions to comment exactly `/promote` to release that preview.
+
+#### Scenario: inspect the candidate
+
+Given a release-ready issue naming `v1.4.0-preview.2`,
+When the human reads it,
+Then they can follow its preview, commit and full-run links and see that exactly `/promote` releases the named preview.
+
+### CI-READY-3: Notifications are not delivery contracts
+
+The system SHALL keep release-ready issues outside the delivery lifecycle, with no delivery lane or agent labels.
+
+#### Scenario: notification needs no Lead
+
+Given a qualifying preview in a SPLICE repository,
+When its release-ready issue is opened,
+Then it is a notification, not an issue contract assigned a lane or an agent.
+
+### CI-COMMENT-1: A trusted comment promotes the named preview
+
+WHEN a trusted author from `delivery.trustedAuthors` comments exactly `/promote` as the whole text on an open release-ready issue, the system SHALL promote the preview that issue names through the existing promote rules.
+
+#### Scenario: trusted human releases a preview
+
+Given an open issue naming qualifying preview `v1.4.0-preview.2` whose version files agree and a trusted human author,
+When that author comments exactly `/promote`,
+Then the existing promote path releases that preview's exact commit as `v1.4.0` without a manual workflow dispatch or another test run.
+
+### CI-COMMENT-2: Untrusted comments release nothing
+
+IF a `/promote` commenter is not trusted, THEN the system SHALL refuse the request without creating a release tag or GitHub Release.
+
+#### Scenario: another commenter
+
+Given an open release-ready issue and a commenter outside the repository's trusted authors,
+When that commenter posts `/promote`,
+Then no release tag or GitHub Release is created.
+
+### CI-COMMENT-3: Invalid or superseded candidates release nothing
+
+IF the named preview fails the existing promote checks or is superseded while a comment is being processed, THEN the system SHALL refuse that request without releasing either the stale preview or a replacement.
+
+#### Scenario: named preview no longer qualifies
+
+Given a release-ready issue naming a preview whose recorded full run did not succeed in every validation job,
+When a trusted author comments `/promote`,
+Then promote refuses, names the newest qualifying preview or says none qualifies, and creates no release tag or GitHub Release.
+
+#### Scenario: version files disagree
+
+Given an issue naming `v1.4.0-preview.2` whose commit has a configured version file declaring `1.3.0`,
+When a trusted author comments `/promote`,
+Then promote refuses with the version-file mismatch and creates no release tag or GitHub Release.
+
+#### Scenario: preview changes during processing
+
+Given a trusted `/promote` being processed for an issue naming `v1.4.0-preview.1`,
+When qualifying preview `v1.4.0-preview.2` supersedes it before release creation,
+Then that request releases neither preview and a new comment is needed for the updated issue.
+
+#### Scenario: release version is stale
+
+Given an open issue naming a preview of a version no newer than the newest release,
+When a trusted author comments `/promote`,
+Then the existing version rule refuses it and no tag is moved or release created.
+
+### CI-COMMENT-4: Refusals stay visible
+
+WHEN a comment-driven promotion is refused, the system SHALL comment the reason on the release-ready issue and leave it open.
+
+#### Scenario: refused request remains actionable
+
+Given a `/promote` request refused for an untrusted author, a non-qualifying preview, a version mismatch or a superseded candidate,
+When the refusal is reported,
+Then the issue has a comment explaining that reason and remains open.
+
+### CI-COMMENT-5: Successful promotion records its author and result
+
+WHEN comment-driven promotion succeeds, the system SHALL comment on the issue identifying the promotion author and their `/promote` comment, the preview released, and links to the resulting release tag and GitHub Release.
+
+#### Scenario: trace a release to the human request
+
+Given a trusted author's `/promote` successfully releasing `v1.4.0-preview.2`,
+When success is reported,
+Then the issue links that author's request and the resulting `v1.4.0` tag and GitHub Release, naming the preview released.
+
+### CI-COMMENT-6: Close only after success
+
+WHEN comment-driven promotion succeeds and its result is recorded on the issue, the system SHALL close the release-ready issue as completed.
+
+#### Scenario: successful notification is settled
+
+Given the release tag and GitHub Release exist and the success comment links them,
+When notification settlement finishes,
+Then the release-ready issue is closed as completed.
+
+### CI-COMMENT-7: Manual promotion remains available
+
+The system SHALL preserve the manually dispatched Preview Release Manual Promote workflow with its existing inputs and release checks.
+
+#### Scenario: human chooses the manual path
+
+Given a qualifying preview whose version files agree,
+When the human dispatches Preview Release Manual Promote on the default branch with that preview and the existing bump input,
+Then the existing workflow can release it without a `/promote` comment.
 
 ## Full-run failures
 Status: implemented
@@ -314,31 +457,31 @@ When setup renders the thin workflows,
 Then every SPLICE call passes that list and its jobs run on those runners.
 
 ## Release version
-Status: implemented
+Status: approved
 
 A release's version is set by a reviewed change, never by the release step: the bump lands through a PR before a
-preview of it is blessed.
+preview of it is promoted.
 
-### CI-VERSION-1: Bless needs the version already declared
+### CI-VERSION-1: Promote needs the version already declared
 
 WHERE `ci.versionFiles` names version files, IF a preview's commit does not already hold the release version at
-each named file's key, THEN bless SHALL refuse it, naming each mismatch, and create no tag or release.
+each named file's key, THEN promote SHALL refuse it, naming each mismatch, and create no tag or release.
 
 #### Scenario: version not bumped yet
 
 Given `ci.versionFiles` naming `plugin.json` key `version`, and preview `v0.24.0-preview.1` of a commit whose
 `plugin.json` says `0.23.1`,
-When the human blesses `v0.24.0-preview.1`,
-Then bless refuses, naming `plugin.json version is '0.23.1', not '0.24.0'`, and no `v0.24.0` tag or release exists.
+When the human promotes `v0.24.0-preview.1`,
+Then promote refuses, naming `plugin.json version is '0.23.1', not '0.24.0'`, and no `v0.24.0` tag or release exists.
 
 #### Scenario: version bumped in the PR
 
 Given the same preview of a commit whose `plugin.json` says `0.24.0`,
-When the human blesses it,
+When the human promotes it,
 Then `v0.24.0` is tagged on that commit and published.
 
 ## SPLICE's own repository
-Status: implemented
+Status: approved
 
 SPLICE is a SPLICE repository: its factory delivers SPLICE's own changes. Two SPLICEs coexist there: the pinned
 release runs the factory, and each PR's code is proven by SPLICE's own checks before any release carries it.
@@ -373,16 +516,16 @@ Given a PR adding a research folder,
 When the plan is explained for its path,
 Then it selects `check`, since repository-wide tests read research folders.
 
-### CI-SELF-3: Releases only through bless
+### CI-SELF-3: Releases only through promote
 
-WHERE the repository is SPLICE's own, the system SHALL publish a release only by blessing a preview whose full run
+WHERE the repository is SPLICE's own, the system SHALL publish a release only by promoting a preview whose full run
 passed and whose version bump landed through a PR, never by a workflow tagging releases on pushes.
 
 #### Scenario: a version bump merges
 
 Given a merged PR moving the version files to `0.24.0`,
 When main is pushed,
-Then no release is tagged until a full run tags a preview of that commit and the human blesses it as `v0.24.0`.
+Then no release is tagged until a full run tags a preview of that commit and the human promotes it as `v0.24.0`.
 
 ### CI-SELF-4: Upgrading and rolling back the factory
 
@@ -392,12 +535,12 @@ the pin, its commit and every SPLICE workflow tag together.
 
 #### Scenario: upgrade
 
-Given SPLICE's repository pinning `0.27.0` and a blessed `v0.28.0`,
+Given SPLICE's repository pinning `0.27.0` and a promoted `v0.28.0`,
 When the upgrade is delivered,
 Then the root `.github/` SPLICE files are `v0.28.0`'s `kit/.github/`, and `spliceVersion`, `spliceCommit` and every SPLICE workflow tag say `0.28.0` in the same change.
 
 ## Declared release version
-Status: implemented
+Status: approved
 
 Where version files are configured, the version they declare names the release: a preview becomes that version,
 which may skip versions (for example straight to 1.0.0) as long as it is newer than the newest release.
@@ -420,19 +563,19 @@ Given the newest release `v0.25.0` and a commit whose version files still declar
 When its full run passes,
 Then no preview is tagged, the run stays green, and the reason names the needed version bump.
 
-### CI-VERSION-3: Bless accepts any newer declared version
+### CI-VERSION-3: Promote accepts any newer declared version
 
-WHERE `ci.versionFiles` names version files, bless SHALL accept a preview of any version newer than the newest
+WHERE `ci.versionFiles` names version files, promote SHALL accept a preview of any version newer than the newest
 release whose commit declares it, and refuse one that is not newer.
 
 #### Scenario: skipping to 1.0.0
 
 Given the newest release `v0.24.0` and `v1.0.0-preview.1` of a commit declaring `1.0.0`,
-When the human blesses it,
+When the human promotes it,
 Then `v1.0.0` is tagged and published.
 
 ## Protected release tags
-Status: implemented
+Status: approved
 
 Repositories call SPLICE's reusable workflows at its `v*` tags, so in a repository holding SPLICE's source (SPLICE's
 own, or a fork publishing it) those tags are created once and never moved or deleted, and releases are immutable.
@@ -461,7 +604,7 @@ Given SPLICE's repository with the tag ruleset but immutable releases off,
 When doctor runs,
 Then `release-tags` fails, naming immutable releases.
 
-### CI-TAGS-3: Previews and bless only create tags
+### CI-TAGS-3: Previews and promote only create tags
 
 The system SHALL tag previews and releases only by creating new tags, never updating or deleting one, so both work
 under the tag ruleset.
@@ -471,3 +614,22 @@ under the tag ruleset.
 Given the tag ruleset refusing update and deletion of `v*` tags,
 When a full run tags `v0.27.0-preview.1`,
 Then SPLICE creates the tag object and its ref and writes nothing to an existing tag.
+
+## Release naming
+Status: approved
+
+### CI-PROMOTE-1: One user-visible release name
+
+The system SHALL use "promote" for turning a qualifying preview into a release in workflow and file names, commands, outputs, refusal messages and guidance, except when identifying accepted legacy aliases and unchanged requirement IDs.
+
+#### Scenario: inspect either release path
+
+Given a repository offering comment-driven releases and the manual fallback,
+When the human reads their workflows, commands, results and guidance,
+Then both paths say "promote", the manual and comment workflow names are distinct, and requirement IDs such as CI-BLESS-1 remain unchanged.
+
+#### Scenario: a legacy call reports a refusal
+
+Given an existing workflow using an accepted legacy release name and a non-qualifying preview,
+When the call is refused,
+Then the refusal says the preview cannot be promoted, with the same qualification evidence as a canonical call.

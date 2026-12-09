@@ -77,7 +77,7 @@ the attempt that weakened it ([Human gates](product-specs/factory/human-gates.md
 
 Repository changes reach the default branch only through the delivery queue: one PR in CI at a time, a fast gate
 the diff selects, one stable `CI gate` check and a premerge that proves the green run tested the current default
-branch. Full runs tag previews, and a release blesses a preview without rerunning tests. Infrastructure trouble is
+branch. Full runs tag previews, and a release promotes a preview without rerunning tests. Infrastructure trouble is
 not a code failure ([CI and releases](product-specs/factory/ci-and-releases.md), [CI](ci.md)).
 
 ## 8. Intent has a home
@@ -109,7 +109,7 @@ layer; SPLICE core is never edited in the repository and improves through its ow
 takes as a dependency. When a skill, CLI or instruction does not work as stated, agents stop and report the evidence
 instead of working around it, so the defect gets fixed rather than hidden.
 
-## 12. Bounded effort, honest reporting
+## 12. Bounded work, honest reporting
 
 Commands run with justified deadlines. Observation windows are not execution deadlines. After three failed attempts
 at the same cause, reframe and try a materially different approach; escalate only when no approach fits the

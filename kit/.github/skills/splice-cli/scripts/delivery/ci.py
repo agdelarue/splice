@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -65,7 +66,7 @@ TAG_READBACK_POLL_SECONDS = 2
 CANDIDATE_LIMIT = 50
 # The execution tier a failure contract declares when the repository configures execution profiles and has it;
 # otherwise the first configured tier.
-FAILURE_TIER = "medium"
+FAILURE_TIER = "standard"
 # The failure contract's key: the newest preview tag (or `none`) its range starts from.
 FAILURE_KEY_PREFIX = "<!-- splice-full-failure preview="
 FAILURE_KEY = FAILURE_KEY_PREFIX + "{preview} -->"
@@ -1065,13 +1066,26 @@ def bless_candidate(github: Gh, ci: CiConfig, preview: str) -> dict[str, str]:
     return {"candidate": subject["commit"], "version": subject["version"]}
 
 
-def bless(github: Gh, ci: CiConfig, preview: str, bump: str, run_id: int) -> dict[str, Any]:
+def bless(
+    github: Gh,
+    ci: CiConfig,
+    preview: str,
+    bump: str,
+    run_id: int,
+    *,
+    before_publish: Callable[[], None] | None = None,
+) -> dict[str, Any]:
     """Tag a qualified preview's exact commit as its release version and publish the GitHub Release."""
     bump_version(FIRST_VERSION, bump)
     if run_id <= 0:
         raise BlockedError("A positive bless run id is required")
     subject = qualified_subject(github, ci, preview)
     version, sha = subject["version"], subject["commit"]
+    existing = [
+        release for release in _pages(github, f"repos/{github.repo}/releases") if release["tag_name"] == version
+    ]
+    if before_publish is not None:
+        before_publish()
     if not subject["released"]:
         create_tag(
             github,
@@ -1080,9 +1094,6 @@ def bless(github: Gh, ci: CiConfig, preview: str, bump: str, run_id: int) -> dic
             f"Release {version}\n\nCommit: {sha}\nPreview: {preview}\nNext version bump: {bump}\n"
             f"Bless run: {run_url(github, run_id)}\n",
         )
-    existing = [
-        release for release in _pages(github, f"repos/{github.repo}/releases") if release["tag_name"] == version
-    ]
     published = (
         existing[0]
         if existing
@@ -1219,8 +1230,8 @@ def revert_rule(ci: CiConfig) -> str:
 def failure_profile(ci: CiConfig) -> str:
     """The failure contract's Tier and Budget section, which every contract declares.
 
-    The tier is `medium` when configured, else the first configured tier; the Budget is that tier's budget maximum.
-    Without execution profiles: `medium` and its starting maximum.
+    The tier is `standard` when configured, else the first configured tier; the Budget is that tier's budget maximum.
+    Without execution profiles: `standard` and its starting maximum.
     """
     try:
         known = tiers(ci.execution_profiles)
@@ -1503,6 +1514,8 @@ def main(argv: list[str] | None = None) -> int:
             "full-failure",
             "failure-ready",
             "kit-check",
+            "release-ready",
+            "promote",
         ),
     )
     parser.add_argument("--kit", type=Path, help="The kit of the SPLICE release the workflows run (kit-check)")
@@ -1541,6 +1554,8 @@ def main(argv: list[str] | None = None) -> int:
             "bless",
             "full-failure",
             "failure-ready",
+            "release-ready",
+            "promote",
         }:
             raise BlockedError(f"{args.action} requires --run")
         elif args.action == "full-candidate":
@@ -1565,6 +1580,26 @@ def main(argv: list[str] | None = None) -> int:
             _output(result)
         elif args.action == "bless":
             result = bless(Gh(repository()), ci, args.tag, args.bump, args.run)
+        elif args.action in {"release-ready", "promote"}:
+            from delivery import release_ready
+            from delivery.github import Settings
+
+            github = Gh(repository())
+            settings = Settings.from_config(config, github.repo)
+            result = (
+                release_ready.notify(github, ci, args.run)
+                if args.action == "release-ready"
+                else release_ready.promote(
+                    github,
+                    ci,
+                    settings,
+                    _event(),
+                    args.run,
+                    publisher=Gh(github.repo, token=os.environ["SPLICE_RELEASE_TOKEN"])
+                    if os.environ.get("SPLICE_RELEASE_TOKEN")
+                    else None,
+                )
+            )
         elif args.action == "failure-ready":
             if args.issue is None:
                 raise BlockedError("failure-ready requires --issue")

@@ -1247,9 +1247,9 @@ def test_full_failure_creates_a_valid_escaped_contract(kit: Path) -> None:
 @pytest.mark.parametrize(
     ("profiles", "expected"),
     [
-        (None, "medium, 800"),
-        (PROFILES, "medium, 800"),
-        ({"tiers": {"high": {"model": "model-h", "budget": {"minimum": 1, "maximum": 2000}}}}, "high, 2000"),
+        (None, "standard, 800"),
+        (PROFILES, "standard, 800"),
+        ({"tiers": {"high": {"model": "model-h", "budget": {"minimum": 1, "maximum": 2000}}}}, "critical, 2000"),
     ],
 )
 def test_full_failure_declares_the_configured_execution_profile(
@@ -1521,7 +1521,7 @@ def test_rendered_failure_template_passes_contract_validation(branch: str, profi
     parsed = contract.validate_contract(body, branch, research_root=None)
     if profiles is not None:
         known = contract.tiers(profiles)
-        assert contract.execution_profile(parsed, known) == contract.ExecutionProfile("medium", "model-m", 800)
+        assert contract.execution_profile(parsed, known) == contract.ExecutionProfile("standard", "model-m", 800)
     assert contract.required_criteria(parsed) == ("AC-1", "AC-2", "AC-3")
     assert f"Factory Assistant checks the next automatic full run on `{branch}`" in body
 
@@ -1605,6 +1605,8 @@ def test_reusable_workflows_run_splice_from_their_own_commit() -> None:
             "full-failure",
             "failure-ready",
             "kit-check",
+            "release-ready",
+            "promote",
         },
         "specs": set(),
         "learnings": set(),

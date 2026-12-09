@@ -2,8 +2,8 @@
 type: technical-spec
 domain: factory
 summary: "The schema of .splice/config.json: its keys, their defaults and the values SPLICE refuses."
-implements: ["PLAN-SUITE-2", "PLAN-SELECT-1", "PLAN-SELECT-2", "CI-RUN-1", "SPEC-CONFIG-1", "SPEC-CONFIG-2", "CONTRACT-TIER-3", "BUDGET-PROFILE-1", "LEARN-LABEL-2", "INSTALL-DOCTOR-9", "INSTALL-DOCTOR-11"]
-depends_on: ["docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/contracts.md"]
+implements: ["PLAN-SUITE-2", "PLAN-SELECT-1", "PLAN-SELECT-2", "CI-RUN-1", "SPEC-CONFIG-1", "SPEC-CONFIG-2", "CONTRACT-TIER-3", "BUDGET-PROFILE-1", "LEARN-LABEL-2", "INSTALL-DOCTOR-9", "INSTALL-DOCTOR-11", "INSTALL-START-3"]
+depends_on: ["docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/installation.md"]
 ---
 
 # Configuration
@@ -122,6 +122,48 @@ guessed.
 Given a `project` record whose Status options lack `Needs input`,
 When a Lead runs `pause`,
 Then the command reports `state-unavailable`, naming the missing lane and `github-setup project`.
+
+## Existing record key adoption
+Status: implemented
+
+The defaults of `delivery.statusPrefix` and `issueBindingKey` apply when loading omitted configuration values;
+they are not evidence of the keys an existing process uses.
+
+### CONFIG-ADOPT-1: Infer from existing process records
+
+WHEN setup adopts an existing process, it SHALL infer candidate values for `delivery.statusPrefix` from commit status contexts on recent pull requests and for `issueBindingKey` from branch-binding Git configuration keys.
+
+#### Scenario: nondefault keys observed
+
+Given recent PRs with `acme/delivery/queue`, `acme/delivery/slot` and `acme/delivery/premerge` contexts and branch bindings `branch.agents/work.acme-issue = 7`,
+When setup inspects the existing process,
+Then its proposed keys are `delivery.statusPrefix = acme/delivery` and `issueBindingKey = acme-issue`.
+
+### CONFIG-ADOPT-2: Ask when inference is unresolved
+
+IF the observed records do not determine an unambiguous value for either record key, THEN setup SHALL ask the human for each unresolved value before writing it.
+
+#### Scenario: competing status prefixes
+
+Given recent PRs whose delivery contexts use different prefixes and one unambiguous branch-binding key,
+When setup previews the configuration,
+Then it asks which status prefix to retain and presents the inferred branch-binding key rather than silently selecting a prefix.
+
+#### Scenario: no observable branch bindings
+
+Given recent PRs with one delivery status prefix but no branch-binding Git configuration keys,
+When setup prepares the configuration,
+Then it asks for `issueBindingKey` rather than silently taking `splice-issue`.
+
+### CONFIG-ADOPT-3: Persist the approved record keys explicitly
+
+WHEN the human approves applying setup's resolved record keys, setup SHALL write both `delivery.statusPrefix` and `issueBindingKey` explicitly into `.splice/config.json`.
+
+#### Scenario: approved existing keys
+
+Given approval of `acme/delivery` and `acme-issue` as the existing process's keys,
+When setup applies,
+Then `.splice/config.json` explicitly contains both values, preserving the identity of existing status contexts and branch bindings.
 
 ## CI keys
 Status: implemented
@@ -333,44 +375,81 @@ Then the spec check reports no research error.
 ## Execution profiles
 Status: implemented
 
-`executionProfiles` is null or `{"tiers": {"<tier>": {"model", "effort", "budget": {"minimum", "maximum"}, "use"}}}`.
-Without it every contract still declares a Tier and Budget over the default tiers `low` (25 to 200 AI credits),
-`medium` (150 to 800) and `high` (250 to 3500). `install --execution-profiles low=MODEL,medium=MODEL,high=MODEL`
-writes the three tiers with those ranges, effort `high` on the `high` tier and none on the others.
+`executionProfiles` is null or `{"tiers": {"<tier>": {"model", "budget": {"minimum", "maximum"}, "use"}}}`.
+Without it every contract still declares a Tier and Budget over the default tiers `routine` (25 to 200 AI credits),
+`standard` (150 to 800) and `critical` (250 to 3500).
+`install --execution-profiles routine=MODEL,standard=MODEL,critical=MODEL` writes those tiers and ranges.
+No execution setting controls reasoning effort.
 
 ### CONFIG-TIER-1: Tier entries validated
 
 IF `executionProfiles` is not null and its `tiers` is not a nonempty object whose every tier has a nonempty `model`,
-an `effort` that is text or null, a `use` that is text when present, and a `budget` that when present has positive
+a `use` that is text when present, and a `budget` that when present has positive
 whole `minimum` and `maximum` with `minimum` not above `maximum`, THEN the system SHALL refuse the configuration,
 naming the tier.
 
 #### Scenario: tier without a model
 
-Given `"executionProfiles": {"tiers": {"low": {"effort": null}}}`,
+Given `"executionProfiles": {"tiers": {"routine": {}}}`,
 When the Factory Assistant runs `validate` on a contract,
-Then the command does not succeed and names tier `low` as needing a model.
+Then the command does not succeed and names tier `routine` as needing a model.
 
 ### CONFIG-TIER-2: Configured tiers replace the defaults
 
-WHERE execution profiles are configured, the system SHALL accept only a configured tier name as a contract's Tier
+WHERE execution profiles are configured, the system SHALL accept only a configured tier name, after resolving legacy aliases, as a contract's Tier
 and run its Lead on that tier's model.
 
 #### Scenario: unknown tier with profiles
 
-Given execution profiles configuring only `low`, `medium` and `high`,
+Given execution profiles configuring only `routine`, `standard` and `critical`,
 When a contract declares `Tier and Budget` as `xl, 400`,
 Then validation refuses the contract with `Unknown Tier 'xl'`.
 
-### CONFIG-TIER-3: High tier present
+### CONFIG-TIER-3: Critical tier present
 
-WHERE execution profiles are configured, `doctor` SHALL fail its `tiers` check unless a tier named `high` exists.
+WHERE execution profiles are configured, `doctor` SHALL fail its `tiers` check unless a tier named `critical` exists after resolving legacy aliases.
 
-#### Scenario: profiles without high
+#### Scenario: profiles without critical
 
-Given execution profiles configuring only `low` and `medium`,
+Given execution profiles configuring only `routine` and `standard`,
 When `splice.py doctor` runs,
-Then the `tiers` check fails: every `hitl-` contract is Tier high.
+Then the `tiers` check fails: every `hitl-` contract is Tier critical.
+
+### CONFIG-TIER-4: Tier names describe work
+
+WHEN validating configured tier names other than the legacy aliases accepted on reading, the system SHALL refuse names resembling reasoning-effort values (`low`, `medium`, `high`, `xhigh`, `max`) or version terms (`minor`, `major`, `patch`).
+
+#### Scenario: effort-like name
+
+Given execution profiles adding a tier named `xhigh`,
+When the configuration is validated,
+Then validation refuses that tier name rather than treating it as an execution setting.
+
+#### Scenario: version-like name
+
+Given execution profiles adding a tier named `minor`,
+When the configuration is validated,
+Then validation refuses that tier name.
+
+### CONFIG-TIER-5: Existing configuration tier aliases
+
+WHEN loading an existing execution-profile configuration, the system SHALL resolve `low`, `medium` and `high` keys as `routine`, `standard` and `critical` respectively without changing their models, budget ranges or uses.
+
+#### Scenario: existing model mapping
+
+Given execution profiles with low, medium and high keys and their chosen models, ranges and uses,
+When a command loads the configuration,
+Then it sees routine, standard and critical with those same values and no new tier-to-model choice.
+
+### CONFIG-TIER-6: Stored effort ignored
+
+WHEN loading a stored execution-profile tier containing `effort`, the system SHALL ignore that field without validating it or using it to select, configure or refuse a Lead.
+
+#### Scenario: stored effort is not an execution setting
+
+Given an existing high tier with model A and a stored effort value,
+When the configuration is loaded for dispatch or start,
+Then the resolved critical profile contains model A and its budget and use, and the stored effort has no effect.
 
 ## Declared test plan
 Status: implemented
@@ -392,10 +471,10 @@ Then its suites are exactly `check` and `specs` and its areas exactly `docs` and
 such as `labels`, keeps every default it does not override.
 
 ## Release version files
-Status: implemented
+Status: approved
 
-`ci.versionFiles` lists the JSON files whose value must already hold a release's version before bless releases it,
-as `{"path": "<file>", "key": "<dotted key>"}` (numbers index lists); absent or empty, bless checks no file.
+`ci.versionFiles` lists the JSON files whose value must already hold a release's version before promote releases it,
+as `{"path": "<file>", "key": "<dotted key>"}` (numbers index lists); absent or empty, promote checks no file.
 
 ### CONFIG-VERSION-1: Version files are validated
 
@@ -410,10 +489,10 @@ Then it refuses, naming `{"path": "<JSON file>", "key": "<dotted key>"}`.
 
 ### CONFIG-VERSION-2: Dotted keys reach into lists
 
-WHEN bless reads a version file, it SHALL follow the dotted key through objects by name and lists by index.
+WHEN promote reads a version file, it SHALL follow the dotted key through objects by name and lists by index.
 
 #### Scenario: marketplace entry
 
 Given `{"path": ".github/plugin/marketplace.json", "key": "plugins.0.version"}`,
-When bless reads the file at the preview's commit,
+When promote reads the file at the preview's commit,
 Then it compares the first plugin entry's `version` with the release version.

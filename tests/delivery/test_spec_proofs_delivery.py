@@ -23,7 +23,7 @@ from test_specs import PRODUCT, spec
 pytest_plugins = ["delivery_fixtures"]
 
 HUMAN_CRITERIA = CRITERIA + "\n| AC-3 | The sample is approved | human: @alice | sample review |"
-USAGE_FIELDS = {"Tier", "Model", "Effort", "Budget", "AI credits used", "Agent-min", "Elapsed min", "Resource coverage"}
+USAGE_FIELDS = {"Tier", "Model", "Budget", "AI credits used", "Agent-min", "Elapsed min", "Resource coverage"}
 
 
 def refusal(outcome: dict[str, Any]) -> str:
@@ -49,7 +49,9 @@ def test_a_review_pause_on_an_amended_revision_does_not_admit_the_sign_off(world
     with world.gh.acting("alice"):
         early = world.gh.comment(lead.issue, "Approved.")
     amended = contract_body("Amended work.", criteria=HUMAN_CRITERIA)
-    assert world.assistant("amend", lead.issue, amended, old, ASSISTANT_LINK)["ok"]
+    assert lead.notify()["ok"]
+    response = lead.respond("Amend the work first.", "required", evidence=[early.url])["evidence"][0]
+    assert world.assistant("amend", lead.issue, amended, old, response)["ok"]
     assert lead.run("resume", lifecycle.revision(amended), None)["ok"]
     # @alice's comment is newer than the review pause, but that pause was recorded on the old revision.
     stale = prove(early.url)
@@ -136,11 +138,9 @@ def test_the_lower_pr_number_breaks_a_first_opened_tie(world: World) -> None:
 def test_an_earlier_sessions_pauses_and_usage_count_once(profiled: World) -> None:
     world = profiled
     first = world.lead()
-    revision = lifecycle.revision(world.gh.issues[first.issue].body)
     world.session = replace(SESSION, credits_used=300.0)
     assert first.run("pause", "Budget check", ASSISTANT_LINK, {"completion_pct": 40, "remaining_credits": 400})["ok"]
-    extension = {**ANSWER, "budget": {"limit": 900, "authority": "human", "delegation": None}}
-    assert first.run("resume", revision, extension)["ok"]
+    assert first.run("resume", first.amended(contract_body(profile="medium, 800")))["ok"]
     world.session = replace(SESSION, credits_used=450.0)
     assert first.run("pause", "Budget check", ASSISTANT_LINK, {"completion_pct": 60, "remaining_credits": 300})["ok"]
     assert world.assistant("shelve", first.issue, "agent-host-session://human/shelve")["ok"]
@@ -155,8 +155,7 @@ def test_an_earlier_sessions_pauses_and_usage_count_once(profiled: World) -> Non
     closed = world.lead()
     world.session = replace(SESSION, credits_used=300.0)
     assert closed.run("pause", "Budget check", ASSISTANT_LINK, {"completion_pct": 70, "remaining_credits": 100})["ok"]
-    limit = {**ANSWER, "budget": {"limit": 900, "authority": "human", "delegation": None}}
-    assert closed.run("resume", lifecycle.revision(world.gh.issues[closed.issue].body), limit)["ok"]
+    assert closed.run("resume", closed.amended(contract_body(profile="medium, 800")))["ok"]
     assert closed.deliver()["ok"]
     assert closed.cli("watch")["state"] == "Completed"
     world.session = replace(SESSION, credits_used=420.0, models_used={SESSION.model: 420.0})

@@ -39,9 +39,10 @@ afk-deliver
 
 | AC | Criterion | Judged by | Evidence |
 |---|---|---|---|
-| AC1 | `splice.py upgrade [target]` previews nothing left to change after `--apply` | command: `python3 .github/skills/splice-cli/scripts/splice.py upgrade [target]` | the preview output |
-| AC2 | `splice.py doctor` reports every check ok on the upgraded worktree | command: `python3 .github/skills/splice-cli/scripts/splice.py doctor` | the doctor output |
-| AC3 | The project's tests pass on the upgraded worktree: every local command of its test plan | command: `python3 .github/skills/splice-cli/scripts/splice.py plan` | each listed local command passing |
+| AC1 | `splice.py upgrade [target]` previews nothing left to change after `--apply` | hard: `python3 .github/skills/splice-cli/scripts/splice.py upgrade [target]` | the preview output |
+| AC2 | `splice.py doctor` reports every check ok on the upgraded worktree except `release-tags` while immutable releases are off by decision, and `version-pin` before the upgrade merges, when it reports the worktree's target release against the default branch's pin | hard: `python3 .github/skills/splice-cli/scripts/splice.py doctor` | the doctor output and the decision keeping immutable releases off, if applicable |
+| AC3 | The project's tests pass on the upgraded worktree: every local command of its test plan | hard: `python3 .github/skills/splice-cli/scripts/splice.py plan` and every local command it lists | each listed local command passing |
+| AC4 | No specified behavior changes | hard: review of the upgrade diff against the specs | the diff review |
 
 ## References
 
@@ -49,7 +50,7 @@ afk-deliver
 
 ## Tier and Budget
 
-medium, [credits]
+standard, [credits]
 ```
 
 After the upgrade merges, every other checkout refuses until pulled: tell everyone working here to pull the default

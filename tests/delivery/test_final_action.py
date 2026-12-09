@@ -18,11 +18,13 @@ from delivery_world import (
     LEARNING,
     LEGACY_PROFILE,
     LEGACY_RESULTS,
+    NOTIFICATION,
     RESULTS,
     SESSION,
     Lead,
     World,
     legacy_body,
+    legacy_pause_answered,
 )
 
 if TYPE_CHECKING:
@@ -32,7 +34,13 @@ pytest_plugins = ["delivery_fixtures"]
 
 
 def closure_records(world: World, issue: int) -> list[dict[str, Any]]:
-    return [record for record in world.gh.records(issue) if record["kind"] in {"learnings", "usage", "report"}]
+    """The closure checkpoints: learnings, usage and the completion report (not a pause's report)."""
+    return [
+        record
+        for record in world.gh.records(issue)
+        if record["kind"] in {"learnings", "usage"}
+        or (record["kind"] == "report" and record["report"]["flag"] == "completion-unreported")
+    ]
 
 
 def asks_to_close(lead: Lead, value: dict[str, Any]) -> None:
@@ -87,7 +95,7 @@ def test_close_records_learnings_and_the_report_content_in_order_without_a_messa
     acceptance = lifecycle.observe(world.gh, lead.issue).latest("acceptance")
     assert learnings["learnings"] == {"event": acceptance.url, "entries": [LEARNING]}
     record = usage["usage"]
-    assert record["tier"] == "high" and record["budget_credits"] == 500
+    assert record["tier"] == "critical" and record["budget_credits"] == 500
     assert record["credits_used"] == SESSION.credits_used
     assert set(report["report"]) == {"event", "flag", "assistant", "content"} and "message" not in report["report"]
     assert report["report"]["flag"] == "completion-unreported" and report["report"]["assistant"] == ASSISTANT_LINK
@@ -113,12 +121,11 @@ def test_close_with_execution_profiles_records_and_mirrors_usage(profiled: World
     assert value["evidence"] == [r.url for r in lifecycle.observe(world.gh, lead.issue).records[-3:]]
     acceptance = lifecycle.observe(world.gh, lead.issue).latest("acceptance")
     record = usage["usage"]
-    assert record["event"] == acceptance.url and record["tier"] == "medium" and record["budget_credits"] == 500
+    assert record["event"] == acceptance.url and record["tier"] == "standard" and record["budget_credits"] == 500
     assert record["credits_used"] == SESSION.credits_used and record["coverage"] == "complete"
     assert world.gh.fields[lead.issue] == {
-        "Tier": "medium",
+        "Tier": "standard",
         "Model": SESSION.model,
-        "Effort": SESSION.effort,
         "Budget": 500.0,
         "AI credits used": SESSION.credits_used,
         "Agent-min": SESSION.active_min,
@@ -138,13 +145,12 @@ def test_close_skips_and_reports_project_fields_the_project_lacks(profiled: Worl
     assert value["ok"], value
     assert set(value["skipped_project_fields"]) == {
         "Model",
-        "Effort",
         "Budget",
         "Agent-min",
         "Elapsed min",
         "Resource coverage",
     }
-    assert world.gh.fields[lead.issue] == {"Tier": "medium", "AI credits used": SESSION.credits_used}
+    assert world.gh.fields[lead.issue] == {"Tier": "standard", "AI credits used": SESSION.credits_used}
     assert [r["kind"] for r in closure_records(world, lead.issue)] == ["learnings", "usage", "report"]
 
 
@@ -253,10 +259,11 @@ def test_the_completion_message_is_the_recorded_report_and_comes_after_the_renam
 
 
 def test_an_unreported_pause_is_reported_before_the_rename_and_the_completion_message(world: World) -> None:
+    """A legacy pause toward the Assistant answered from another source stays unreported until its report; only a
+    legacy pause can, since a direct-human pause resumes only after its notification report."""
     lead = world.lead(DECIDE)
-    lead.run("pause", "question", ASSISTANT_LINK)
-    lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body), {**ANSWER, "source": "human"})
     record = lead.decide()
+    legacy_pause_answered(world, lead, "human")
     value = lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)
     assert value["flags"] == ["pause-unreported", "completion-unreported"] and "close" in value["final_action"]
     value = lead.close()
@@ -357,7 +364,7 @@ def test_assistant_is_never_offered_the_archive_before_completion(world: World) 
     assert lead.cli("start")["ok"]
     seen.append(assistant_cli(world, issue, "status"))  # Running
     assert lead.cli("pause", "question", ASSISTANT_LINK)["ok"]
-    assert lead.cli("report", "Paused on a question.")["ok"]
+    assert lead.cli("report", "Paused on a question.", NOTIFICATION)["ok"]
     seen.append(assistant_cli(world, issue, "status"))  # Needs input, pause reported
     assert lead.cli("resume", lifecycle.revision(world.gh.issues[issue].body), ANSWER)["ok"]
     assert lead.deliver()["ok"]
@@ -408,7 +415,7 @@ def test_a_closure_is_closed_only_with_its_usage_record_unless_it_predates_usage
     comments.remove(usage)
     assert not lifecycle.observe(world.gh, lead.issue).closed(acceptance)
     # A legacy closure's report carries no usage_recorded marker: it stays closed without a usage record.
-    (report,) = [c for c in comments if '"kind":"report"' in c.body]
+    (report,) = [c for c in comments if '"flag":"completion-unreported"' in c.body]
     legacy = replace(report, body=report.body.replace(',"usage_recorded":true', ""))
     assert legacy.body != report.body
     comments[comments.index(report)] = legacy

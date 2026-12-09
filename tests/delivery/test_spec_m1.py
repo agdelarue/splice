@@ -189,8 +189,19 @@ def gh_online(
         return real(argv, *args, **kwargs)  # type: ignore[call-overload,no-any-return]
 
     monkeypatch.setattr(install.subprocess, "run", fake)
+    monkeypatch.setattr(install.splice_common, "repository", lambda _root: REPOSITORY)
     monkeypatch.setattr(install, "required_check_status", lambda _root, _config: required)
     monkeypatch.setattr(github_setup, "usage_field_status", lambda _config: (True, "every usage field is present"))
+    monkeypatch.setattr(
+        github_setup,
+        "project_status",
+        lambda config: (
+            (True, "Delivery (#4) https://example.test/4")
+            if config.get("project")
+            else (False, "not configured; preview github-setup project")
+        ),
+    )
+    monkeypatch.setattr("delivery.github.GhClient.open_issue_bodies", lambda _self: [])
 
 
 def online_doctor(repo: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, dict[str, dict[str, Any]]]:
@@ -199,7 +210,7 @@ def online_doctor(repo: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, 
     return code, {record["check"]: record for record in records if "check" in record}
 
 
-@pytest.mark.spec("INSTALL-DOCTOR-1", "INSTALL-DOCTOR-14")
+@pytest.mark.spec("INSTALL-DOCTOR-1", "INSTALL-DOCTOR-14", "INSTALL-INTAKE-1")
 def test_doctor_reports_one_line_per_check_and_exits_1_on_a_missing_label(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -217,7 +228,21 @@ def test_doctor_reports_one_line_per_check_and_exits_1_on_a_missing_label(
     all_labels = [config["labels"].get(key, name) for key, name in install.DEFAULT_LABELS.items()]
     gh_online(monkeypatch, all_labels)
     code, checks = online_doctor(repo, capsys)
-    assert code == 0 and all(check["ok"] for check in checks.values()), checks
+    assert code == 0 and all(check["ok"] for check in checks.values()), {
+        name: check for name, check in checks.items() if not check["ok"]
+    }
+    with monkeypatch.context() as intake_patch:
+        intake_patch.setattr(
+            install, "contract_intake_status", lambda _root, _config: (False, "#7: run assistant intake --issue 7")
+        )
+        code, checks = online_doctor(repo, capsys)
+        assert code == 1
+        assert checks["contract-intake"] == {
+            "check": "contract-intake",
+            "ok": False,
+            "detail": "#7: run assistant intake --issue 7",
+        }
+        assert [name for name, check in checks.items() if not check["ok"]] == ["contract-intake"]
     gh_online(monkeypatch, [name for name in all_labels if name != "agent-ready"])
     code, checks = online_doctor(repo, capsys)
     assert code == 1 and checks["labels"] == {"check": "labels", "ok": False, "detail": "missing: agent-ready"}
@@ -349,8 +374,19 @@ def test_alerts_and_a_project_with_other_lanes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     target, sent = setup_target(tmp_path, monkeypatch)
+    monkeypatch.setattr(github_setup, "alerts_enabled", lambda _repo: False)
+    monkeypatch.setattr(
+        github_setup,
+        "gh",
+        lambda *args, **kwargs: (
+            {"enabled": True}
+            if args == ("api", "repos/octo/app/automated-security-fixes")
+            else sent.append((args, kwargs.get("data"))) or {"node_id": "R_1"}
+        ),
+    )
     assert github_setup.alerts(target, apply=False) == 0 and sent == []
-    assert lines(capsys) == [{"dependabotAlerts": "enable", "automatedSecurityFixes": "disable", "applied": False}]
+    preview = lines(capsys)[0]
+    assert preview["dependabotAlerts"]["action"] == "enable" and preview["applied"] is False
     assert github_setup.alerts(target, apply=True) == 0
     assert [args for args, _ in sent] == [
         ("api", "repos/octo/app/vulnerability-alerts", "--method", "PUT"),
@@ -363,12 +399,24 @@ def test_alerts_and_a_project_with_other_lanes(
         queries.append(query)
         if "repositoryOwner" in query:
             return {"repositoryOwner": {"__typename": "User", "id": "U_1"}}
+        if "views(first:100" in query:
+            return {"node": {"views": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
         options = [{"id": "o1", "name": "Todo"}, {"id": "o2", "name": "Done"}]
-        return {"user": {"projectV2": {"id": "P_4", "number": 4, "url": "u", "field": {"id": "F", "options": options}}}}
+        return {
+            "user": {
+                "projectV2": {
+                    "id": "P_4",
+                    "number": 4,
+                    "title": "Delivery",
+                    "url": "u",
+                    "field": {"id": "F", "options": options},
+                }
+            }
+        }
 
     monkeypatch.setattr(github_setup, "graphql", graphql)
     assert github_setup.project(target, apply=True, number=4, title="t", replace=False) == 1
-    (blocked,) = lines(capsys)
+    blocked = lines(capsys)[0]
     assert blocked["action"] == "blocked" and blocked["statusOptions"] == ["Todo", "Done"]
     assert "--replace-status-options" in blocked["reason"]
     assert not any(query.lstrip().startswith("mutation") for query in queries)
@@ -604,18 +652,20 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (LEAD, LEAD_SPECS),
         (
             "never edit a spec on your own authority",
-            "A spec defect (wrong, missing or contradictory) always pauses delivery toward the Assistant",
+            "A spec defect (wrong, missing or contradictory): ask the Assistant for a cited clarification while "
+            "Running; when the correction needs changed intent or expanded boundaries, run the direct-human sequence",
             "Never fix a spec on your own authority.",
         ),
     ),
     "CONTRACT-DEFECT-2": (
         (DISPATCH, LIFECYCLE),
         (
-            "A Lead paused on a spec defect (wrong, missing or contradictory): amend its contract to cover the spec "
-            "fix, with the approval its Kind needs, so the Lead fixes the spec in the same PR. File a `hitl-decide` "
-            "the work waits on (native blocked-by) only when the fix needs an undecided product decision.",
-            "the Assistant amends the contract to cover the spec fix (approved like any amendment), then fix the "
-            "spec in the same PR",
+            "A spec defect (wrong, missing or contradictory) whose correction expands the delivery contract: amend "
+            "from the human answer recorded in the paused Lead's chat, so the authorized spec fix rides in that PR. "
+            "File a `hitl-decide` the work waits on (native blocked-by) only when the fix needs an undecided product "
+            "decision.",
+            "The Assistant amends the contract from your recorded answer to cover the spec fix, then fix the spec in "
+            "the same PR.",
         ),
     ),
     "CONTRACT-BOUND-1": (
@@ -623,8 +673,9 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (
             "Boundaries are also the escalation rule: anything outside them, or a goal the Lead can't reach within "
             "them, pauses it",
-            "Pause toward the Assistant only for budget, a tooling or environment failure you could not work around, "
-            "a boundary conflict or a spec defect",
+            "In either mode, enter Needs input only for one of five direct-human cases",
+            "a boundary needing expansion (`boundary-expansion`), inability to converge on a solution after trials "
+            "(`cannot-converge`)",
         ),
     ),
     "CONTRACT-BOUND-2": (
@@ -638,8 +689,8 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (LIFECYCLE, ISSUES),
         (
             "delegate only to sub-agents that inherit your model, unless the contract's Boundaries allow a separate "
-            "model and effort",
-            "A separate model session (a named model and effort) is a permission, so it goes in Boundaries",
+            "model",
+            "A separate model session (a named model) is a permission, so it goes in Boundaries",
         ),
     ),
     "GATE-JUDGE-4": (
@@ -652,9 +703,12 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "GATE-HUMAN-8": (
         (LIFECYCLE,),
         (
-            "If @login is the account your `gh` runs as, they are the human in your chat: ask them here",
+            "`pause --review AC-n --case human-signoff`",
+            "Run the direct-human sequence (the recorded Assistant link is not a request to relay it).",
+            "If @login is the account your `gh` runs as, they are the human in your chat: ask them in your native form",
             "then post their answer as a reply on the issue, quoting it and noting it came from this chat",
             "Otherwise post the question on the issue, mentioning @login",
+            "no proxy answer counts as their sign-off",
         ),
     ),
     "GATE-HUMAN-9": (
@@ -700,8 +754,11 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (DISPATCH,),
         (
             "When the human starts discussing an issue that is dispatched, about to be dispatched or being amended, "
-            "first ask its running Lead to pause (a request, not steering) or hold the dispatch or amendment; then "
-            "ask, and act only on explicit confirmation",
+            "first ask its running Lead to hold consequential action (a request, not steering) or hold the dispatch "
+            "or amendment; then ask, and act only on explicit confirmation",
+            "Answer the exploration without changing the contract; a confirmed need for expansion goes to that Lead's "
+            "direct-human question. Never put a Lead in Needs input for it unless one of the five direct-human cases "
+            "applies",
         ),
     ),
     "GATE-GO-5": (
@@ -718,8 +775,9 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "GATE-DELEG-2": (
         (DISPATCH,),
         (
-            "Otherwise bring the human the question, the Lead's options, its recommendation and the Lead link; relay "
-            "their answer the same way.",
+            "Human intervention stays with the Lead: point the human to the waiting Lead's form instead of relaying "
+            "or re-asking its question.",
+            "Amend from that recorded answer while the issue stays in Needs input",
         ),
     ),
     "GATE-DELEG-3": (
@@ -728,6 +786,7 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "Never under a delegation, unless the human named that exact power: starting new work (the explicit go "
             "per dispatch still applies), changing scope, authority, product intent, safety or real-data boundaries, "
             "or acting on an issue the human is discussing.",
+            "A technical delegation is no permission to expand scope: point to the Lead's direct-human scope question.",
         ),
     ),
     "GATE-DELEG-4": ((DISPATCH,), ("Tell the human what you decided under a delegation in your next reply.",)),
