@@ -25,12 +25,7 @@
     "statusField": {
       "id": "PVTSSF_lAHNmA3OAbv7_84bQabp",
       "options": {
-        "Not ready": "1b84732f",
-        "Ready": "13abc157",
-        "Running": "22923f4b",
-        "Needs input": "b8d9f05e",
         "Merging": "ab1e7662",
-        "Completed": "d593d164",
         "Draft": "1b84732f",
         "Approved": "13abc157",
         "Working": "22923f4b",
