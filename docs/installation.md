@@ -56,15 +56,26 @@ the latest release). It:
 
 1. Fetches that release by its tag, checks that the tag points to the commit it cloned and that the release's
    `version.json` holds that version, and runs **that release's** `splice.py install` as a preview, with the two
-   GitHub steps every issue read needs: the agent labels and the delivery Project (`--project-number N` adopts an
-   existing Project). Nothing is written. Releases before 0.28.0 are refused; the default branch is read from the
-   remote, never guessed.
-2. On your approval, creates or adopts the labels and the Project, then writes only SPLICE's files and
+   GitHub steps every issue read needs: the agent labels and a new SPLICE delivery Project, even if the repository
+   already has linked Projects. Existing Projects are left untouched. Nothing is written. Releases before 0.28.0
+   are refused; the default branch is read from the remote, never guessed.
+2. On your approval, sets up the labels and creates the new SPLICE Project, then writes only SPLICE's files and
    `.splice/config.json` (pin, commit and the Project) on the branch `splice/setup`, pushes it and opens the setup
    pull request. If a step fails, nothing is written and your checkout returns to its branch.
 
 Review and merge the setup pull request through your repository's existing checks. If the repository already has
 `.splice/`, `/splice-init` says SPLICE is installed and changes nothing: use the Factory Assistant.
+
+`--project-number N` is only for a reinstall onto a Project that already has exactly SPLICE's six lanes and required
+fields; it reuses that Project unchanged. Any other numbered Project is refused with guidance to omit the number
+and create a new SPLICE Project. SPLICE does not adopt or map earlier boards, move their cards or migrate another
+process's records. Migration from earlier boards or records is out of SPLICE's scope: you may drive an agent,
+even inside SPLICE as ordinary project work, to read previous boards and convert them.
+
+This leaves SPLICE's own upgrade-time lane and record migration intact, as well as inference of
+`delivery.statusPrefix` and `issueBindingKey` from your repository's own SPLICE history
+([Configuration](technical-specs/factory/configuration.md#existing-splice-record-keys)). Installing SPLICE does not
+perform that upgrade migration.
 
 ## 3. Finish the setup through a contract
 
