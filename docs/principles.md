@@ -77,7 +77,7 @@ the attempt that weakened it ([Human gates](product-specs/factory/human-gates.md
 
 Repository changes reach the default branch only through the delivery queue: one PR in CI at a time, a fast gate
 the diff selects, one stable `CI gate` check and a premerge that proves the green run tested the current default
-branch. Full runs tag previews, and a release blesses a preview without rerunning tests. Infrastructure trouble is
+branch. Full runs tag previews, and a release promotes a preview without rerunning tests. Infrastructure trouble is
 not a code failure ([CI and releases](product-specs/factory/ci-and-releases.md), [CI](ci.md)).
 
 ## 8. Intent has a home

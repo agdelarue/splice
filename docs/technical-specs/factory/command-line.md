@@ -2,8 +2,8 @@
 type: technical-spec
 domain: factory
 summary: "The splice.py command line: its commands, JSON results, exit codes, refusal codes, retries and previews."
-implements: ["LIFE-LANE-2", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PAUSE-1", "LIFE-PAUSE-2", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-PAUSE-9", "LIFE-STATUS-1", "LIFE-STATUS-2", "BUDGET-PAUSE-7", "CI-LANE-8", "INSTALL-INIT-1", "INSTALL-START-1", "INSTALL-START-4", "INSTALL-START-5", "INSTALL-START-6", "INSTALL-START-7", "INSTALL-START-8", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "INSTALL-SETUP-1", "INSTALL-UPGRADE-2", "LIFE-UPGRADE-1", "LIFE-UPGRADE-2", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6", "LIFE-FILE-3", "CONTRACT-REVIEW-1"]
-depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/configuration.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/contracts.md"]
+implements: ["LIFE-LANE-2", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PAUSE-1", "LIFE-PAUSE-2", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-PAUSE-9", "LIFE-STATUS-1", "LIFE-STATUS-2", "BUDGET-PAUSE-7", "CI-LANE-8", "INSTALL-INIT-1", "INSTALL-START-1", "INSTALL-START-4", "INSTALL-START-5", "INSTALL-START-6", "INSTALL-START-7", "INSTALL-START-8", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "INSTALL-SETUP-1", "INSTALL-UPGRADE-2", "LIFE-UPGRADE-1", "LIFE-UPGRADE-2", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6", "LIFE-FILE-3", "CONTRACT-REVIEW-1", "CI-PROMOTE-1"]
+depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/configuration.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/ci-and-releases.md"]
 ---
 
 # Command line
@@ -21,7 +21,7 @@ repository's one SPLICE, the release the default branch pins ([One SPLICE per re
 | `assistant file --title TITLE --body FILE` | Factory Assistant | Create a contract in Not ready and output its generated issue-linked review card |
 | `assistant intake --issue N` | Factory Assistant | Recover filing or intake an externally filed contract into Not ready |
 | `status --issue N --role lead\|assistant` | Either role | Read-only lifecycle state and the role's allowed commands |
-| `ci <action>` | Reusable workflows | `scope`, `aggregate`, `full-candidate`, `preview-tag`, `bless-candidate`, `bless`, `full-failure`, `failure-ready`, `kit-check` |
+| `ci <action>` | Reusable workflows | `scope`, `aggregate`, `full-candidate`, `preview-tag`, `promote-candidate`, `promote`, `full-failure`, `failure-ready`, `kit-check` |
 | `clean [--apply] [--issue N]` | Hook, Factory Assistant | The [Cleanup sweep](cleanup-sweep.md) |
 | `learnings [--dry-run]` | Reusable workflow | The learnings digest |
 | `usage [--since DATE] [--output FILE]` | Factory Assistant | Every recorded usage record as CSV |
@@ -415,19 +415,19 @@ When the Lead runs `status`,
 Then `consistent` is false and `allowed_commands` is `["status", "queue"]`.
 
 ## Tool commands
-Status: implemented
+Status: approved
 
 ### CLI-TOOL-1: CI actions
 
 WHEN a `ci` action finishes, it SHALL print one JSON object and exit 0, or print `{"blocked": reason}`, write the
 reason to standard error and exit 2, adding an error annotation on the run for `full-candidate`, `preview-tag`,
-`bless-candidate`, `bless`, `full-failure` and `failure-ready`.
+`promote-candidate`, `promote`, `full-failure` and `failure-ready`.
 
-#### Scenario: bless refused
+#### Scenario: promote refused
 
 Given a preview whose full run failed a suite,
-When `splice.py ci bless-candidate --tag v1.2.0-preview.3` runs,
-Then it prints `{"blocked": ...}`, annotates `Preview cannot be blessed` and exits 2.
+When `splice.py ci promote-candidate --tag v1.2.0-preview.3` runs,
+Then it prints `{"blocked": ...}`, annotates `Preview cannot be promoted` and exits 2.
 
 ### CLI-TOOL-2: Doctor lines
 
@@ -485,6 +485,29 @@ comment.
 Given two issues closed as completed without the collected label,
 When `splice.py learnings --dry-run` runs,
 Then it prints state `dry-run` with the rendered digest body, and no issue changes.
+
+## Release action names
+Status: approved
+
+These names implement [CI and releases](../../product-specs/factory/ci-and-releases.md#release-naming).
+Canonical actions are `ci promote-candidate` for read-only qualification and `ci promote` for publication;
+aliases change no release behavior, including the exact `/promote` comment syntax.
+
+### CLI-TOOL-7: Legacy release actions are aliases
+
+The `ci` command SHALL accept `bless-candidate` and `bless` as aliases of `promote-candidate` and `promote` respectively, preserving their arguments, JSON result shapes, exit codes and release checks while using canonical promotion wording in user-visible text.
+
+#### Scenario: legacy verification call
+
+Given the same preview and arguments,
+When callers run `ci bless-candidate` and `ci promote-candidate`,
+Then both produce the same verification outcome and JSON shape, and any refusal uses promotion wording.
+
+#### Scenario: legacy publication call
+
+Given equivalent disposable repositories holding a qualifying preview,
+When one caller runs `ci bless` and the other runs `ci promote` with the same arguments,
+Then each publishes the same release version on the preview's exact commit without tests, version-file edits or tag moves.
 
 ## Installation setup previews
 Status: implemented

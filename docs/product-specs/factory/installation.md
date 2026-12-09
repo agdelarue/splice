@@ -933,10 +933,55 @@ Given the previewed tier migration,
 When the upgrade Lead applies it,
 Then configuration and Project Tier selections use routine, standard and critical, no configuration effort remains, the chosen models, ranges, uses and unrelated data are unchanged, and another preview shows no remaining tier alias migration.
 
-## Release compatibility
-Status: implemented
+## Release workflow naming migration
+Status: approved
 
-These are rules for SPLICE's own releases, applied when a release is prepared and blessed. Each release keeps a
+The canonical paths are defined in [Reusable workflows](../../technical-specs/factory/reusable-workflows.md#release-workflow-names-and-compatibility).
+Legacy release names remain accepted aliases; adopting canonical names is a previewed project-file migration,
+not a requirement to hand-edit existing workflows to keep them running.
+
+### INSTALL-UPGRADE-8: Release naming migration previews first
+
+WHEN `upgrade` previews a release using canonical promotion names against a repository using legacy release names, it SHALL show every thin-workflow filename, display name, job name, command, reference and reusable-call rename it would apply without writing any files.
+
+#### Scenario: preview existing release workflows
+
+Given a `preview-release-bless.yml` manual caller using `splice-bless.yml` and a `preview-release-promote.yml` comment caller, with project jobs and settings,
+When the upgrade Lead previews the target release,
+Then the preview shows the manual caller moving to `preview-release-manual-promote.yml` and calling `splice-release-promote.yml`, the distinct canonical display and release job names, and any legacy CI action calls becoming canonical, while the checkout is unchanged.
+
+### INSTALL-UPGRADE-9: Release naming migration preserves project content
+
+WHEN that upgrade applies, it SHALL migrate the repository's thin workflows to canonical promotion names and references in the same change as the pin and workflow tags, preserving project jobs, settings and release behavior.
+
+#### Scenario: apply the previewed release renames
+
+Given the previewed manual and comment callers with custom project jobs, runner settings, permissions, inputs and secrets,
+When the upgrade Lead applies it,
+Then the callers have distinct canonical names and references, no legacy manual caller remains at its old path, all custom jobs and settings retain their behavior with references following any renamed release job, and manual dispatch and `/promote` keep their existing checks.
+
+#### Scenario: a customized caller filename
+
+Given a manual caller at a project-chosen filename calling `splice-bless.yml`,
+When upgrade previews and applies the canonical names,
+Then its reusable call and release naming become canonical without losing the project's chosen filename, custom jobs or settings.
+
+#### Scenario: destination already holds project content
+
+Given both a legacy manual caller and a different existing file at its canonical destination,
+When the naming migration is requested,
+Then the conflict is reported without overwriting either file or losing project jobs and settings.
+
+#### Scenario: canonical callers need no further rename
+
+Given an applied naming migration,
+When another upgrade preview inspects the same callers,
+Then it proposes no remaining legacy release-name migration.
+
+## Release compatibility
+Status: approved
+
+These are rules for SPLICE's own releases, applied when a release is prepared and promoted. Each release keeps a
 fixture of the previous minor (its delivery records and its seeded workflow calls) that the tests read with the new
 code; a major release would add its migration and its tests.
 
