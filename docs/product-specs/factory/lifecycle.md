@@ -226,6 +226,16 @@ Given an issue its Lead already started with its token,
 When the Assistant records the Lead chat link,
 Then the issue stays Working and the recorded chat is the one later offered for archiving.
 
+### LIFE-DISPATCH-5: Dispatch names the Lead chat
+
+WHEN the Assistant runs `dispatch --assistant` on an Approved issue, the Assistant CLI SHALL return `lead_chat_name` as `WORKING #N <full issue title>`.
+
+#### Scenario: dispatch returns the working chat name
+
+Given issue 900 is titled "Fix quotes" and is Approved,
+When the Assistant dispatches issue 900,
+Then the result includes `lead_chat_name` set to `WORKING #900 Fix quotes`.
+
 ## SPLICE upgrades run alone
 Status: implemented
 

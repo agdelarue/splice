@@ -508,17 +508,23 @@ def test_contract_replies_preserve_sources_issue_identity_and_separate_dispatch_
     )
 
 
-@pytest.mark.spec("ASSIST-DISPATCH-1")
+@pytest.mark.spec("ASSIST-DISPATCH-1", "LIFE-DISPATCH-5")
 def test_the_assistant_creates_one_visible_lead_chat_and_records_it() -> None:
     says(
         (DISPATCH,),
         "Create one visible native Lead chat (`create_session` in the current session, `worktree: true`) with the "
         "prompt below, on the `model` dispatch printed when the repository configures execution profiles",
+        "Use exactly the `lead_chat_name` returned by `dispatch --assistant` as the created chat's name",
         "`dispatch --lead LEAD_LINK` with the chat link the host returned",
         "Deliver <GitHub issue URL> (contract revision <revision>)",
         "start --token <token>",
         "Originating Assistant: <exact Assistant link from get_current_session>",
     )
+    for path in (ROOT / "kit/.github").rglob("*.md"):
+        text = path.read_text(encoding="utf-8")
+        guidance = text.split("---", 2)[-1] if text.startswith("---") else text
+        if "create_session" in guidance:
+            assert "`lead_chat_name`" in guidance, path
 
 
 @pytest.mark.spec("ASSIST-SUPERVISE-1", "ASSIST-SUPERVISE-3")
