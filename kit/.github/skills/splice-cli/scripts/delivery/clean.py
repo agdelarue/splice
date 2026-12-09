@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
 REMOTE = "origin"
-DONE_LANE = "Completed"
+DONE_LANE = "Done"
 LOCK_NAME = "splice-clean.lock"
 # A project cleanup call (e.g. tearing down a disposable test stack) may take minutes, never forever.
 CLEANUP_SECONDS = 900

@@ -29,7 +29,7 @@ on:
       project_token:
         description: >-
           Optional token with issues write and the delivery Project's write access, whose account is in
-          delivery.trustedAuthors: the reporter then puts the contract it files on the Project and approves it to Ready.
+          delivery.trustedAuthors: the reporter then puts the contract it files on the Project and approves it to Approved.
           Without it the Factory Assistant does so on pickup.
         required: false
 
@@ -72,7 +72,7 @@ jobs:
         run: >-
           python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci full-failure
           --ref "$FAILED_HEAD" --run "$FAILED_RUN" --attempt "$FAILED_ATTEMPT"
-      - name: Set the filed contract Ready
+      - name: Set the filed contract Approved
         if: steps.report.outputs.issue != '' && env.PROJECT_TOKEN != ''
         env:
           GH_TOKEN: ${{ secrets.project_token }}

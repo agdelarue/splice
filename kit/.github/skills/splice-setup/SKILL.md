@@ -133,9 +133,15 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--appl
 - `project` (required: the lifecycle reads and writes its Status lanes): reuses the Project recorded in
   `config.json`, uses `--number`, proposes the sole linked Project when neither is selected, or creates one
   (`--new` forces a new one); it identifies the proposal by name, number and URL, is linked to the repository, sets
-  its Status options to the six lanes, and records IDs in `config.json`. An existing Project with other Status
-  options needs `--replace-status-options`; that clears statuses that used removed options, so confirm with the
-  human first. It also creates the missing usage fields `Tier` (single select of the configured tiers, else `routine`,
+  its Status options to `Draft | Approved | Working | Input needed | Merging | Done`, and records IDs in
+  `config.json`. For an existing Project, the preview shows each source lane, its card count, proposed target or
+  unresolved question, affected record-comment counts and the distinct comment total. Walk the human through
+  every lane, recording their resolved choices in a JSON mapping file passed with `--lane-map FILE`. Re-preview
+  that complete mapping and obtain their go before `--apply --confirm <preview digest>`. A changed mapping or
+  affected set needs a fresh go. No issue may be reserved, Working, Input needed or Merging during adoption.
+  The shared migration preserves card selections, moves merged cards before removing source options, and edits
+  only schema-defined record lane values in the existing comments; no aliases or replacement comments.
+  It also creates the missing usage fields `Tier` (single select of the configured tiers, else `routine`,
   `standard` and `critical`), `Model` (text), `Budget`, `AI credits used`, `Agent-min`, `Elapsed min`
   (number) and `Resource coverage` (single select); an existing field of another type or lacking options is only
   reported. It also previews a missing `Board` view with Status columns and creates it only with approved
@@ -202,13 +208,13 @@ what is missing. When `project` names "no Board view grouped by Status", the Ass
 Other fixes are contracts. Then confirm with a real but small issue: the Assistant
 writes and validates a contract, approves it and, on your go, dispatches a Lead. The Lead proves its criteria and
 queues; the queue step runs the PR through `scope / CI scope` and `gate / CI gate`, merges, and the issue ends
-Completed.
+Done.
 
 ## Upgrade
 
 SPLICE is a dependency of the repository: the Dependency Dashboard lists newer releases of its pin. An upgrade (or a
 rollback) is one whole-release contract ([template](references/upgrade.md)), dispatched only when no other issue is
-Running, Needs input or Merging, and alone while it runs. Its Lead, in a worktree from the default branch, runs:
+Working, Input needed or Merging, and alone while it runs. Its Lead, in a worktree from the default branch, runs:
 
 ```bash
 python3 .github/skills/splice-cli/scripts/splice.py upgrade <version>            # preview

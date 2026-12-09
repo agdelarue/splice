@@ -35,7 +35,7 @@ the sole automated exception: one `ci-full-failure` contract at a time.
 File every contract from the primary checkout with
 `python3 .github/skills/splice-cli/scripts/splice.py assistant file --title TITLE --body FILE`.
 The explicit title is required and used exactly; the body keeps its six sections, without a title field.
-Filing validates before creation and places the new issue in the configured Project's Not ready lane; it is not
+Filing validates before creation and places the new issue in the configured Project's Draft lane; it is not
 approval. If creation succeeds but boarding fails, use the returned issue number with
 `splice.py assistant intake --issue N`, not another `file`. Use intake for contracts filed another way, too.
 Never write a lane by hand or rely on GitHub Project auto-add workflows.
@@ -103,7 +103,7 @@ human in the Lead's own chat; `afk-` (away from keyboard) works alone.
   human's request, an approved PRD, an accepted research recommendation); only something undecided goes
   `hitl-decide` first. `validate` checks `afk-deliver` IDs against the default branch's specs.
 - A Lead that finds the spec wrong, missing or contradictory asks the Assistant for a cited clarification, and asks
-  the human through Needs input when the fix needs an expanded contract; the Assistant amends its contract from that
+  the human through Input needed when the fix needs an expanded contract; the Assistant amends its contract from that
   recorded answer to cover the spec fix, so the Lead fixes the spec in the same PR, filing a `hitl-decide` the work
   waits on only when the fix needs an undecided product decision.
 - `queue` refuses a `hitl-decide` (`no-pr-kind`); `complete` is for `hitl-decide` only, with its decision record.

@@ -168,7 +168,7 @@ def test_any_other_cancellation_still_releases(world: World, cause: str, registe
     labels = ("ubuntu-latest",) if cause == "github-hosted" else LABELS
     world.gh.host_outage(first.pr, *labels, claimed=cause == "claimed")
     outcome = world.step()
-    assert lane(world, first) == "Running" and last_release(world, first)["refusal"]["code"] == "ci-not-passed"
+    assert lane(world, first) == "Working" and last_release(world, first)["refusal"]["code"] == "ci-not-passed"
     assert holder(world, first).attempt == 1 and not runner_issues(world) and in_ci(world) == {second.pr}
     assert "waiting" not in outcome
 
@@ -187,7 +187,7 @@ def test_a_pause_request_still_releases(world: World, moment: str) -> None:
         world.step()
     first.run("pause", "human pause", ASSISTANT_LINK)
     world.step()
-    assert lane(world, first) == "Needs input" and last_release(world, first)["refusal"]["code"] == "pause-requested"
+    assert lane(world, first) == "Input needed" and last_release(world, first)["refusal"]["code"] == "pause-requested"
     assert holder(world, first).status == "completed" and in_ci(world) == {second.pr}
 
 
@@ -199,7 +199,7 @@ def test_the_host_returning_ends_the_report_and_the_rerun_merges(world: World) -
     assert "waiting" not in outcome and outcome["holder"] == {"pr": first.pr, "run": run.id}
     world.gh.finish(first.pr)
     world.step()
-    assert lane(world, first) == "Completed" and in_ci(world) == {second.pr}
+    assert lane(world, first) == "Done" and in_ci(world) == {second.pr}
 
 
 @pytest.mark.spec("CI-LANE-7")
@@ -241,7 +241,7 @@ def test_watch_reports_ci_host_offline_and_offers_no_rework_command(world: World
 
     world.on_poll = host_returns
     waiting = second.cli("watch")  # another PR's outage is queue waiting: this watch continues to its own merge
-    assert waiting["state"] == "Completed" and "waiting" not in waiting and lane(world, first) == "Completed"
+    assert waiting["state"] == "Done" and "waiting" not in waiting and lane(world, first) == "Done"
 
 
 # The real GitHub client -----------------------------------------------------------------------------------------

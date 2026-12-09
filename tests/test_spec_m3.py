@@ -224,7 +224,7 @@ class FakeGitHub:
 
 
 def done(number: int = 41) -> Issue:
-    return Issue(number, "CLOSED", "COMPLETED", "Completed", True, REPO)
+    return Issue(number, "CLOSED", "DONE", "Done", True, REPO)
 
 
 def sweep(repo: Path, github: FakeGitHub, **kwargs: Any) -> tuple[int, list[dict[str, Any]]]:

@@ -30,7 +30,7 @@ def close_parent(world: World, issue: int, source: str | None = SOURCE) -> dict[
 
 
 def parent(world: World, *children: tuple[str, str | None]) -> tuple[int, list[int]]:
-    """An approved Ready parent whose sub-issues have the given (state, close reason)."""
+    """An approved Approved parent whose sub-issues have the given (state, close reason)."""
     numbers = [world.issue(state=state, reason=reason) for state, reason in children]
     number = world.issue(sub_issues=tuple(numbers))
     world.approve(number)
@@ -56,7 +56,7 @@ def test_a_grouping_parent_is_neither_dispatched_nor_started(world: World) -> No
     lead = world.dispatch(reserved)
     world.gh.issues[reserved].sub_issues = (world.issue(),)
     assert refusal(lead.run("start")) == "grouping-parent"
-    assert world.gh.issues[reserved].lane == "Ready" and "start" not in lead.run("status")["allowed_commands"]
+    assert world.gh.issues[reserved].lane == "Approved" and "start" not in lead.run("status")["allowed_commands"]
 
 
 @pytest.mark.spec("LIFE-PARENT-2")
@@ -65,10 +65,10 @@ def test_a_parent_whose_children_are_all_completed_closes_as_completed(world: Wo
     parsed = assistant_cli.parser().parse_args(["--issue", str(number), "close-parent", "--source", SOURCE])
     assert (parsed.command, parsed.source) == ("close-parent", SOURCE)
     outcome = close_parent(world, number)
-    assert outcome["ok"] and outcome["changed"] and outcome["state"] == "Completed", outcome
+    assert outcome["ok"] and outcome["changed"] and outcome["state"] == "Done", outcome
     assert outcome["evidence"] == [SOURCE, *(f"{world.gh.issue(number).url.rsplit('/', 1)[0]}/{n}" for n in children)]
     closed = world.gh.issues[number]
-    assert (closed.state, closed.reason, closed.lane) == ("closed", "completed", "Completed")
+    assert (closed.state, closed.reason, closed.lane) == ("closed", "completed", "Done")
     status = world.assistant("status", number)
     assert status["consistent"] and status["discrepancies"] == [] and status["allowed_commands"] == ["status"]
     again = close_parent(world, number)
@@ -97,7 +97,7 @@ def test_cancelled_or_open_children_refuse_the_parent_closure(
         assert f"completion (not planned or duplicate): [{numbers[0]}]" in outcome["refusal"]["reason"]
     assert world.gh.log[log:] == []
     issue = world.gh.issues[number]
-    assert (issue.state, issue.lane) == ("open", "Ready")
+    assert (issue.state, issue.lane) == ("open", "Approved")
     assert "close-parent" not in world.assistant("status", number)["allowed_commands"]
 
 

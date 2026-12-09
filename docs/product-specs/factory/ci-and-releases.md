@@ -67,7 +67,7 @@ When it is pushed,
 Then the scope, suite and gate jobs all skip.
 
 ## Single CI lane
-Status: approved
+Status: implemented
 
 Leads build and prove in parallel; only the final check is serialized, so each green run proves what will actually
 merge. The lane is code inside every mutating lifecycle command, never a workflow or an agent procedure.
@@ -381,7 +381,7 @@ When the human dispatches Preview Release Manual Promote on the default branch w
 Then the existing workflow can release it without a `/promote` comment.
 
 ## Full-run failures
-Status: approved
+Status: implemented
 
 ### CI-FAIL-1: One failure contract per newest preview
 

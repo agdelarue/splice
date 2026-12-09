@@ -20,7 +20,7 @@ def test_an_upgrade_dispatches_only_when_no_other_issue_is_running_needs_input_o
     assert not refused["ok"] and refused["refusal"]["code"] == "upgrade-not-idle"
     assert str([busy.issue]) in refused["refusal"]["reason"]
     assert "dispatch" not in [record["kind"] for record in world.gh.records(upgrade)]
-    world.gh.issues[busy.issue].lane = "Completed"
+    world.gh.issues[busy.issue].lane = "Done"
     assert world.assistant("dispatch", upgrade)["ok"]
 
 
@@ -32,7 +32,7 @@ def test_no_other_issue_dispatches_while_an_upgrade_is_active(world: World) -> N
     refused = world.assistant("dispatch", other)
     assert not refused["ok"] and refused["refusal"]["code"] == "upgrade-active"
     assert f"SPLICE upgrade #{upgrade.issue} is in progress" in refused["refusal"]["reason"]
-    world.gh.issues[upgrade.issue].lane = "Completed"
+    world.gh.issues[upgrade.issue].lane = "Done"
     assert world.assistant("dispatch", other)["ok"]
 
 
@@ -40,7 +40,7 @@ def test_no_other_issue_dispatches_while_an_upgrade_is_active(world: World) -> N
 def test_a_reserved_but_unstarted_issue_counts_as_busy_in_both_directions(world: World) -> None:
     other = world.issue()
     world.approve(other)
-    assert world.assistant("dispatch", other)["ok"]  # reserved, its Lead not started: still Ready
+    assert world.assistant("dispatch", other)["ok"]  # reserved, its Lead not started: still Approved
     upgrade = world.issue(labels={UPGRADE})
     world.approve(upgrade)
     refused = world.assistant("dispatch", upgrade)
@@ -60,9 +60,9 @@ def test_start_rechecks_the_upgrade_window(world: World) -> None:
     lead = world.dispatch(upgrade)
     other = world.issue()
     world.approve(other)
-    world.gh.issues[other].lane = "Running"  # work that began meanwhile, outside the dispatch checks
+    world.gh.issues[other].lane = "Working"  # work that began meanwhile, outside the dispatch checks
     refused = lead.run("start")
     assert refused["refusal"]["code"] == "upgrade-not-idle" and str([other]) in refused["refusal"]["reason"]
     assert "acknowledgement" not in [record["kind"] for record in world.gh.records(upgrade)]
-    world.gh.issues[other].lane = "Completed"
+    world.gh.issues[other].lane = "Done"
     assert lead.run("start")["ok"]

@@ -13,7 +13,7 @@ an issue comment written through the human's `gh`. Together with the issue's Pro
 statuses below and the PR's CI runs, the records are everything `status` and the commands read.
 
 ## Record format
-Status: approved
+Status: implemented
 
 A record comment is exactly:
 
@@ -210,7 +210,7 @@ When `status`, the queue step, the sweep, usage reporting or any other record re
 Then the record is malformed through that reader's existing error path and is not accepted under an alias.
 
 ## Lane field migration
-Status: approved
+Status: implemented
 
 The explicit lane naming migration in [Installation and doctor](../../product-specs/factory/installation.md#lane-naming-upgrades)
 is the sole exception to delivery records never being edited. The upgrade previews the deferred migration; after
@@ -298,7 +298,7 @@ When its Lead closes,
 Then the new usage record names tier standard without effort, preserving the acknowledged contract revision and effective Budget.
 
 ## Human intervention ordering
-Status: approved
+Status: implemented
 
 ### REC-INPUT-1: Notification evidence precedes the form
 
@@ -476,7 +476,7 @@ When the next queue step releases the same PR at the same head,
 Then no second release record is written.
 
 ## State derivation
-Status: approved
+Status: implemented
 
 `status` joins the issue's lane, open or closed state, records, the associated open default-branch PR (one closing
 the issue), its draft bit and queue label, the commit statuses of its head and its CI runs. The lane is the declared

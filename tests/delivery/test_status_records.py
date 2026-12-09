@@ -76,7 +76,7 @@ def test_ready_needs_an_approval_of_the_current_revision(world: World) -> None:
 
 
 def test_unapproved_ready_status_offers_approval_repair_not_dispatch(world: World) -> None:
-    issue = world.issue(lane="Ready")
+    issue = world.issue(lane="Approved")
     result = status(world, issue)
     assert not result["consistent"] and result["allowed_commands"] == ["status", "validate", "approve"]
     assert not result["changed"]
@@ -112,7 +112,7 @@ def test_needs_input_consistent_and_without_a_pause_checkpoint(world: World) -> 
     assert lead.run("status")["consistent"]
     assert world.assistant("status", lead.issue)["allowed_commands"] == ["status", "validate", "amend", "shelve"]
     other = world.lead()
-    world.gh.issues[other.issue].lane = "Needs input"
+    world.gh.issues[other.issue].lane = "Input needed"
     outcome = other.run("status")
     assert not outcome["consistent"] and any("pause-missing" in item for item in outcome["discrepancies"])
 
@@ -197,7 +197,7 @@ def test_unavailable_lane_and_ambiguous_pr_are_reported_not_guessed(world: World
     world.gh.issues[lead.issue].lane = None
     outcome = lead.run("status")
     assert outcome["state"] is None and not outcome["consistent"] and outcome["allowed_commands"] == ["status"]
-    world.gh.issues[lead.issue].lane = "Running"
+    world.gh.issues[lead.issue].lane = "Working"
     for branch in ("a", "b"):
         world.gh.branches[branch] = world.gh.branches[DEFAULT_BRANCH]
         world.gh.create_pull(branch, "t", f"Closes #{lead.issue}\n")
@@ -214,7 +214,7 @@ def test_undelivered_closure_without_a_project_item_is_terminal_and_consistent(w
     assert "final_action" not in outcome
 
 
-@pytest.mark.parametrize("lane", ["Not ready", None])
+@pytest.mark.parametrize("lane", ["Draft", None])
 @pytest.mark.spec("LIFE-STATUS-2", "REC-STATE-8")
 def test_undelivered_closure_with_a_board_card_names_its_removal(world: World, lane: str | None) -> None:
     issue = world.issue(lane=lane, state="closed", reason="duplicate")
@@ -277,7 +277,10 @@ def test_checkpoint_is_the_marker_and_one_fenced_compact_json_object(world: Worl
         "reason",
     } <= set(record)
     assert (
-        record["schema"] == 1 and record["actor"] == "lead" and record["from"] == "Ready" and record["to"] == "Running"
+        record["schema"] == 1
+        and record["actor"] == "lead"
+        and record["from"] == "Approved"
+        and record["to"] == "Working"
     )
     assert "token" not in body.lower()
 
@@ -289,7 +292,7 @@ def test_checkpoint_is_the_marker_and_one_fenced_compact_json_object(world: Worl
         ({"kind": "lease"}, "malformed"),
         ({"contract": "sha256:XYZ"}, "malformed"),
         ({"operation": "not-a-uuid"}, "malformed"),
-        ({"to": "Done"}, "malformed"),
+        ({"to": "Completed"}, "malformed"),
         ({"acknowledgement": {"revision": "sha256:" + "0" * 64}}, "malformed"),
     ],
 )
@@ -357,7 +360,7 @@ def test_results_have_the_exact_shape_and_exit_codes() -> None:
         "queue",
         474,
         ok=False,
-        refusal={"code": "illegal-transition", "reason": "queue requires Running", "retryable": False},
+        refusal={"code": "illegal-transition", "reason": "queue requires Working", "retryable": False},
     )
     assert lifecycle.exit_code(refused) == 2 and not refused["changed"]
     partial = lifecycle.result(
@@ -547,7 +550,7 @@ def test_status_distinguishes_unfetched_commits_from_unrelated_history_without_w
     assert lead.repo.fetched == fetched
     assert {str(path.relative_to(clone)): path.read_bytes() for path in clone.rglob("*") if path.is_file()} == before
     if history == "fetched":
-        assert outcome["ok"] and outcome["state"] == "Running" and outcome["consistent"]
+        assert outcome["ok"] and outcome["state"] == "Working" and outcome["consistent"]
         assert "proof" in outcome["allowed_commands"]
         assert outcome["local_proof"]["base"] == base and outcome["local_proof"]["tip"] == tip
         assert outcome["local_proof"]["commands"] == ["python3 -m pytest tests/unit"]

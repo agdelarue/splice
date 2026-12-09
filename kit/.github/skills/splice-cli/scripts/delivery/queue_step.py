@@ -23,10 +23,10 @@ from typing import TYPE_CHECKING, Any
 
 from delivery.contract import proof_problems
 from delivery.github import (
-    COMPLETED,
+    DONE,
+    INPUT_NEEDED,
     MERGING,
-    NEEDS_INPUT,
-    RUNNING,
+    WORKING,
     GitHub,
     MergeConflictError,
     Pull,
@@ -288,7 +288,7 @@ class QueueStep:
         return f"checkpoint {kind}", step
 
     def release(self, view: View, code: str, reason: str) -> None:
-        """Merging to Running: revoke, cancel and confirm terminal, draft, unlabel, checkpoint, lane, free slot;
+        """Merging to Working: revoke, cancel and confirm terminal, draft, unlabel, checkpoint, lane, free slot;
         then apply a recorded Lead pause. Rerunning it finishes an interrupted release."""
         observed = view.observed
         assert observed is not None and code in RELEASE_CODES
@@ -315,20 +315,20 @@ class QueueStep:
                 owner=observed.owner,
                 contract=observed.revision,
                 source=MERGING,
-                target=RUNNING,
+                target=WORKING,
                 subject={"head": head, "diff": queue.data["subject"]["diff"], "proof": queue.data["proof"]},
                 evidence=[queue.url, view.pull.url],
                 reason=reason,
                 pr=number,
                 refusal={"code": code, "reason": reason},
             ),
-            lane_step(self.gh, issue, RUNNING),
+            lane_step(self.gh, issue, WORKING),
         ]
         if view.slot_pending:
             slot = compact({"v": 1, "pr": number, "record": queue.id})
             steps.append(status_step(self.gh, head, settings.slot_context, "success", lambda: (slot, queue.url)))
         if observed.pause is not None and observed.pause.source == MERGING:
-            steps.append(lane_step(self.gh, issue, NEEDS_INPUT))
+            steps.append(lane_step(self.gh, issue, INPUT_NEEDED))
         run_steps(steps)
         self.actions.append(f"release PR #{number}: {code}")
 
@@ -489,7 +489,7 @@ class QueueStep:
                     owner=observed.owner,
                     contract=observed.revision,
                     source=MERGING,
-                    target=COMPLETED,
+                    target=DONE,
                     subject={
                         "head": pull.head_sha,
                         "diff": queue.data["subject"]["diff"],
@@ -503,7 +503,7 @@ class QueueStep:
                     integration=integration,
                 ),
                 label_step(self.gh, pull.number, self.settings.queue_label, False, pull=True),
-                lane_step(self.gh, issue, COMPLETED),
+                lane_step(self.gh, issue, DONE),
                 close_step(self.gh, issue),
                 status_step(self.gh, pull.head_sha, self.settings.slot_context, "success", lambda: (slot, integration)),
             ]
@@ -615,7 +615,7 @@ class QueueStep:
 
     def lead_queueing(self, view: View) -> bool:
         observed = view.observed
-        if observed is None or observed.issue.lane != RUNNING:
+        if observed is None or observed.issue.lane != WORKING:
             return False
         pending = incomplete(observed)
         return pending is not None and pending[0] == "queue" and stamp_record(observed) is not None
@@ -778,7 +778,7 @@ def run_command(
 ) -> dict[str, Any]:
     """Role CLI entry: `status` and `validate` are read-only and `watch` runs its own steps; every
     other command proves its role context, runs exactly one queue step, then performs its action and reports the
-    step. A Lead result observing Completed carries `final_action`; an Assistant result carries `archive_chat` once
+    step. A Lead result observing Done carries `final_action`; an Assistant result carries `archive_chat` once
     reported."""
     if command in {"status", "validate", "watch"}:
         return with_final_action(execute(ctx, command, body), ctx.role)
@@ -816,7 +816,7 @@ def wait_for_holder(
 def watch(
     ctx: Context, *, sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic
 ) -> dict[str, Any]:
-    """`splice.py lead watch`: queue steps until this issue's PR is merged (Completed) or released (Running or Needs
+    """`splice.py lead watch`: queue steps until this issue's PR is merged (Done) or released (Working or Needs
     input), or a merge freeze holds it, or it holds the slot while the runner host is offline (`ci-host-offline`),
     waiting between steps on the holder's exact CI run with bounded polls."""
     observed, _owner, _branch = lead_observe(ctx)

@@ -8,30 +8,30 @@ The six lanes of the GitHub Project Status field are the lifecycle. PR existence
 
 | Transition | Command | Actor |
 |---|---|---|
-| New contract → Not ready | `assistant file --title TITLE --body FILE` (creates the issue and Project item) | Assistant |
-| Externally filed contract → Not ready | `assistant intake --issue N` (adds the Project item; retries reuse it) | Assistant |
-| Not ready → Ready | `approve` | Assistant |
-| Ready → Ready (no prior approval, owner or reservation) | `approve` | Assistant |
-| Ready → Running | `start --token T` (binds the Lead's worktree, acknowledges the revision) | Lead |
-| Running → Merging | `queue` | Lead |
-| Merging → Running | `release` | Queue step |
-| Merging → Completed | `merge` | Queue step |
-| Running → Completed | `complete --decision-record URL` (`hitl-decide` only, no PR) | Lead |
-| Running → Needs input | `pause` | Lead |
-| Needs input → Running | `resume` | Same Lead |
-| Needs input or Ready (unstarted) → Not ready | `shelve` (voids reservation, token and approval) | Assistant |
-| Not ready or Ready → Completed (grouping parent, every sub-issue closed as completed) | `close-parent --source TEXT` (closes it as completed; no acceptance checkpoint) | Assistant |
+| New contract → Draft | `assistant file --title TITLE --body FILE` (creates the issue and Project item) | Assistant |
+| Externally filed contract → Draft | `assistant intake --issue N` (adds the Project item; retries reuse it) | Assistant |
+| Draft → Approved | `approve` | Assistant |
+| Approved → Approved (no prior approval, owner or reservation) | `approve` | Assistant |
+| Approved → Working | `start --token T` (binds the Lead's worktree, acknowledges the revision) | Lead |
+| Working → Merging | `queue` | Lead |
+| Merging → Working | `release` | Queue step |
+| Merging → Done | `merge` | Queue step |
+| Working → Done | `complete --decision-record URL` (`hitl-decide` only, no PR) | Lead |
+| Working → Input needed | `pause` | Lead |
+| Input needed → Working | `resume` | Same Lead |
+| Input needed or Approved (unstarted) → Draft | `shelve` (voids reservation, token and approval) | Assistant |
+| Draft or Approved → Done (grouping parent, every sub-issue closed as completed) | `close-parent --source TEXT` (closes it as completed; no acceptance checkpoint) | Assistant |
 
 No-transition commands: Assistant `validate` (writes nothing), `dispatch --assistant LINK` / `--lead LINK`, `amend`,
 `ack --source EXPLANATION`, `learning-outcome --entry K --result reported|rejected --source SPLICE-ISSUE-LINK-OR-REASON`; Lead `proof --results FILE`, `report --body FILE --notification REF`,
 `answer --answer FILE`, `close --learnings FILE --report FILE` and `watch`; both `status`; queue step `promote`.
-`pause` in Merging records a request: the next queue step releases the PR to Running, then applies Needs input.
-Contracts change only in Not ready or Needs input; a started delivery's contract changes only from the human answer
-its Lead recorded in Needs input (`amend --approval` that answer record's link).
+`pause` in Merging records a request: the next queue step releases the PR to Working, then applies Input needed.
+Contracts change only in Draft or Input needed; a started delivery's contract changes only from the human answer
+its Lead recorded in Input needed (`amend --approval` that answer record's link).
 
 An issue closed as duplicate or not planned with no item in the delivery Project is `Closed, not delivered`: a
 terminal state that allows only `status` and is never completion. Closed that way but still carrying a card outside
-Completed, it is inconsistent with `undelivered-card`; the repair is removing the item from the Project.
+Done, it is inconsistent with `undelivered-card`; the repair is removing the item from the Project.
 
 ## Reporting, Chat Names And Closure
 
@@ -51,10 +51,11 @@ cleanup sweep keeps a completed issue's worktree until its `close` or `ack` is r
 
 | Result | `final_action` |
 |---|---|
-| `start`, `resume` | `{"rename_chat": "Lead #N <title>"}` |
-| `report` of a pause, or `status`, in Needs input before the human's answer is recorded | `{"rename_chat": "INPUT #N <title>", "open_form": {chat, case, question, record}}`: rename, then open the native question form in your own chat; it is not open yet |
-| Completed, not closed | `close`: the command, a learnings template with its `categories`, and the report shape |
-| `close` | `{"rename_chat": "DONE #N"}`, then `send_message` to the Assistant, last |
+| `start`, `resume`; observing your own queue release to Working | `{"rename_chat": "WORKING #N <title>"}` |
+| `queue` into Merging | `{"rename_chat": "MERGING #N <title>"}` |
+| `report` of a pause, or `status`, in Input needed before the human's answer is recorded | `{"rename_chat": "INPUT #N <title>", "open_form": {chat, case, question, record}}`: rename, then open the native question form in your own chat; it is not open yet |
+| Done, not closed | `close`: the command, a learnings template with its `categories`, and the report shape |
+| `close` | `{"rename_chat": "DONE #N <title>"}`, then `send_message` to the Assistant, last |
 | Assistant `status`/`ack` after `close` or `ack` | `{"archive_chat": "<Lead chat recorded by dispatch --lead>"}` |
 
 **Closure learnings** (`close --learnings FILE`): `{"entries": [{category, what, evidence, cost, fix, fix_owner}]}`,
@@ -77,7 +78,7 @@ workflow, timer or daemon runs the queue.
 - Only one PR is in CI at a time. Waiting PRs are drafts, which start no CI jobs.
 - Only a current-head stamp written by `queue` authorizes entry; a hand-added `queued-for-ci` label is removed.
 - Order: fixes for an open full-CI failure first, then oldest first-opened PR.
-- A red or cancelled run, a premerge refusal or a pause releases the PR to Running and promotes the next PR.
+- A red or cancelled run, a premerge refusal or a pause releases the PR to Working and promotes the next PR.
 - Two consecutive failed full runs after an open failure issue freeze ordinary promotions; failure fixes proceed.
 - Runner outage (self-hosted runners only): when the holder's run was cancelled before any registered runner with
   its labels picked it up and none is online, the step keeps the slot, reruns the same run so it starts when a
@@ -130,8 +131,8 @@ allows only `status` and the identified retry.
 | `fix-requirements-missing` | An `afk-fix` proof names neither restored requirement IDs (approved or implemented on the default branch, each marked on a test the fix adds or changes) nor `"no-behavior-change"`, or names `no-behavior-change` while its own diff changes spec text or a spec-marked test |
 | `decision-record-missing` | `complete` on a `hitl-decide` contract without a decision record: a comment on the issue cited as evidence by the passing `human:` criterion |
 | `dirty-worktree` | Uncommitted or unpushed changes |
-| `upgrade-not-idle` | `dispatch` or `start` of a SPLICE upgrade (`splice-upgrade` label) while another issue is reserved, Running, Needs input or Merging: wait for them |
-| `upgrade-active` | `dispatch` or `start` of another issue while a SPLICE upgrade is reserved, Running, Needs input or Merging: wait until it is Completed |
+| `upgrade-not-idle` | `dispatch` or `start` of a SPLICE upgrade (`splice-upgrade` label) while another issue is reserved, Working, Input needed or Merging: wait for them |
+| `upgrade-active` | `dispatch` or `start` of another issue while a SPLICE upgrade is reserved, Working, Input needed or Merging: wait until it is Done |
 | `splice-core-edited` | `proof` or `queue`: SPLICE's files or workflow tags differ from the release the pin names. Restore them; only `splice.py upgrade` changes them, and a change SPLICE needs is a learning with `fix_owner: splice` |
 | `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue (a missing `Closes #N` is named) |
 | `proof-missing` | No current passing proof for every criterion, or no passing result of a required local proof command |
@@ -144,8 +145,8 @@ allows only `status` and the identified retry.
 | `invalid-report` | The report body is empty, unreadable or malformed; a pause report without `--notification` (the notification already sent); no Assistant destination recorded; or `answer` or `resume` before the pause's notification report |
 | `report-missing` | No report is owed in the current state |
 | `invalid-learnings` | The learnings body is malformed, names SPLICE core other than as `fix_owner: splice`, or differs from learnings already recorded; or a `learning-outcome` names no SPLICE entry, an unknown result, a `reported` source other than an issue link on SPLICE's repository or an entry already settled otherwise |
-| `budget-reached` | Spend reached the Budget: record an extension an existing delegation covers while Running, otherwise `pause --budget`; `resume` of a budget pause without an approved amended Budget above the spend |
-| `budget-unavailable`, `invalid-budget` | The budget pause or extension lacks readable spend or valid estimates; a delegated extension is malformed, not above the spend, lacks its delegation or is recorded outside Running; or a Budget outside its Tier's range has no `--budget-reason` |
+| `budget-reached` | Spend reached the Budget: record an extension an existing delegation covers while Working, otherwise `pause --budget`; `resume` of a budget pause without an approved amended Budget above the spend |
+| `budget-unavailable`, `invalid-budget` | The budget pause or extension lacks readable spend or valid estimates; a delegated extension is malformed, not above the spend, lacks its delegation or is recorded outside Working; or a Budget outside its Tier's range has no `--budget-reason` |
 
 Queue step release codes: `ci-not-passed`, `proof-stale`, `revision-mismatch`, `premerge-refused`,
 `pause-requested`, `stamp-invalid`, `merge-conflict`, `wrong-head-branch`.
@@ -200,8 +201,8 @@ in your own chat; `afk-` (away from keyboard) works alone. A Kind change is an a
 
 | Mode | How you work |
 |---|---|
-| `hitl-` | In plain chat: a conversation, one topic at a time, each with your view and reason. Every decision comes from the human, never from your own answer or a sub-agent review; never reopen a Decided boundary unless the human does. Use native question forms only for the five direct-human cases in Needs input, whatever the choice's complexity. Decisions land in the decision record, not in issue comments. Clarifications, notifications and your completion report reach the Assistant as for `afk-` |
-| `afk-` | Alone. Ask the Assistant clarifications while Running; enter Needs input only for the five direct-human cases ([Pausing](#pausing-and-escalation)) |
+| `hitl-` | In plain chat: a conversation, one topic at a time, each with your view and reason. Every decision comes from the human, never from your own answer or a sub-agent review; never reopen a Decided boundary unless the human does. Use native question forms only for the five direct-human cases in Input needed, whatever the choice's complexity. Decisions land in the decision record, not in issue comments. Clarifications, notifications and your completion report reach the Assistant as for `afk-` |
+| `afk-` | Alone. Ask the Assistant clarifications while Working; enter Input needed only for the five direct-human cases ([Pausing](#pausing-and-escalation)) |
 
 Both modes ask the person a `human:` criterion names directly (below) and report completion to the Assistant.
 `complete` is for `hitl-decide` only; every `afk-` kind merges a PR through the queue.
@@ -215,15 +216,15 @@ its full text. Research folders and decision records are dated inputs, never aut
 behavior.
 
 Contracts approved in the old work form keep moving (`status`, `proof`, `queue`, `shelve`, `complete`); `validate`,
-`approve` and `amend` refuse that form, naming the contract form. Completed contracts are never changed.
+`approve` and `amend` refuse that form, naming the contract form. Done contracts are never changed.
 
 ## Pausing And Escalation
 
-- **Clarification, while Running.** A question another agent can answer from existing authority (the contract and
+- **Clarification, while Working.** A question another agent can answer from existing authority (the contract and
   its References, approved specs, the human's recorded decisions) is a clarification: ask your originating
-  Assistant by agent-to-agent message and keep working Running, with no pause and no question form. Its cited
+  Assistant by agent-to-agent message and keep working Working, with no pause and no question form. Its cited
   answer never amends the contract; work inside the contract with it.
-- **Needs input, only for the human.** In either mode, enter Needs input only for one of five direct-human cases:
+- **Input needed, only for the human.** In either mode, enter Input needed only for one of five direct-human cases:
   a clear need to change intent (`intent-change`), a boundary needing expansion (`boundary-expansion`), inability to
   converge on a solution after trials (`cannot-converge`), Budget beyond any existing delegation
   (`budget-beyond-delegation`) or a `human:` sign-off (`human-signoff`). Repeated failures with another defensible
@@ -237,7 +238,7 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   2. Notify your originating Assistant with the native message tool: the issue, the question summary and your chat
      link. Then record it: `report --body FILE --notification REF`, REF being the sent message's reference. If the
      message could not be sent, say so and stop there: never open the form or claim the Assistant was notified.
-  3. When `report` or `status` offers `final_action.open_form` (Needs input observed; a pause requested in Merging
+  3. When `report` or `status` offers `final_action.open_form` (Input needed observed; a pause requested in Merging
      waits for the queue to release and apply it), rename to `INPUT #N <title>`, then open the blocking native
      question form in your own chat; its input-needed badge marks this waiting delivery.
   4. The form states the problem with your contract and asks whether a contract update, a workaround inside the
@@ -245,14 +246,14 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
      safety.
   5. Record the human's answer: `answer --answer FILE` with `{"quote": "<their answer>", "source": "<this Lead
      chat>", "amendment": "required" | "none"}`, before any amendment or resume. `required` when the answer changes
-     the contract or Budget: send the recorded answer's link to the Assistant for amendment and stay in Needs input.
+     the contract or Budget: send the recorded answer's link to the Assistant for amendment and stay in Input needed.
      `none` for a clarification or a workaround inside the contract.
   6. `resume --contract REV` on the recorded answer and, when it is `required`, on the approved amendment citing
      it. `resume` refuses `invalid-report` without step 2, `answer-missing` without step 5 and
      `revision-mismatch` while a required amendment is missing.
 - A human criterion (`human: @login`), in either mode: asked last, once every other criterion passes. Then `proof`
   and `status` return `human_review`: the criterion, @login, the exact commit, PR and evidence to review, and the
-  review pause to run, `pause --review AC-n --case human-signoff`, so you wait in Needs input. Run the direct-human
+  review pause to run, `pause --review AC-n --case human-signoff`, so you wait in Input needed. Run the direct-human
   sequence (the recorded Assistant link is not a request to relay it). If @login is the account your `gh` runs as,
   they are the human in your chat: ask them in your native form with the criterion, the exact commit, PR, artifact or
   decision record and the judgment needed, then post their answer as a reply on the issue, quoting it and noting it
@@ -265,12 +266,12 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   never relays or answers a human criterion, even with delegated authority. A rejection means rework and a new
   review.
 - A spec defect (wrong, missing or contradictory), in any Kind: never fix it on your own authority. Ask the
-  Assistant for a cited clarification while Running; when the correction needs changed intent or expanded
+  Assistant for a cited clarification while Working; when the correction needs changed intent or expanded
   boundaries, run the direct-human sequence. The Assistant amends the contract from your recorded answer to cover
   the spec fix, then fix the spec in the same PR. A `hitl-decide` comes first only when the fix needs an undecided
   product decision.
 - Budget reached: when an existing scoped budget delegation covers the extension, ask the Assistant, which
-  authorizes it citing that delegation; record it while Running with `answer --answer FILE`: `{"quote", "source",
+  authorizes it citing that delegation; record it while Working with `answer --answer FILE`: `{"quote", "source",
   "event": "<your Budget request>", "budget": {"limit": N, "authority": "delegated-assistant", "delegation":
   LINK}}`, N the new total limit in AI credits above the spend. No pause, no form; that limit is the effective
   Budget for this contract revision. Otherwise `pause --budget --completion PCT --remaining-credits N --case
@@ -278,10 +279,10 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   then the direct-human sequence; resume only on an approved amended Budget above the spend. Unreadable usage stays
   null; never estimate spend.
 - A hold request (the human re-discussing your issue, relayed by the Assistant): hold the consequential actions it
-  names (such as `queue` or pushes), stop your owned watch commands, keep Running and end the turn; resume them only
-  on the human's relayed decision. Enter Needs input only when one of the five cases applies (stopping or changing
+  names (such as `queue` or pushes), stop your owned watch commands, keep Working and end the turn; resume them only
+  on the human's relayed decision. Enter Input needed only when one of the five cases applies (stopping or changing
   the work is an intent change). Source and remote CI are kept.
-- An ended turn never resets owned work to Ready.
+- An ended turn never resets owned work to Approved.
 
 ## Execution Profile
 

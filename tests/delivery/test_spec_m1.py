@@ -399,6 +399,8 @@ def test_alerts_and_a_project_with_other_lanes(
         queries.append(query)
         if "repositoryOwner" in query:
             return {"repositoryOwner": {"__typename": "User", "id": "U_1"}}
+        if "items(first:100" in query:
+            return {"node": {"items": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
         if "views(first:100" in query:
             return {"node": {"views": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
         options = [{"id": "o1", "name": "Todo"}, {"id": "o2", "name": "Done"}]
@@ -415,10 +417,13 @@ def test_alerts_and_a_project_with_other_lanes(
         }
 
     monkeypatch.setattr(github_setup, "graphql", graphql)
-    assert github_setup.project(target, apply=True, number=4, title="t", replace=False) == 1
-    blocked = lines(capsys)[0]
-    assert blocked["action"] == "blocked" and blocked["statusOptions"] == ["Todo", "Done"]
-    assert "--replace-status-options" in blocked["reason"]
+    from delivery import lane_migration
+
+    monkeypatch.setattr(lane_migration, "repository_records", lambda *_args: [])
+    with pytest.raises(github_setup.SetupError, match="unresolved lanes: Todo"):
+        github_setup.project(target, apply=True, number=4, title="t")
+    preview = lines(capsys)[0]["laneAdoption"]
+    assert [(lane["source"], lane["target"]) for lane in preview["lanes"]] == [("Todo", None), ("Done", "Done")]
     assert not any(query.lstrip().startswith("mutation") for query in queries)
     assert "project" not in json.loads((target / ".splice/config.json").read_text())
 
@@ -529,10 +534,10 @@ def test_a_review_pause_waits_in_needs_input_naming_the_criterion_and_account(wo
     body = contract_body(criteria=CRITERIA + "\n| AC-3 | The sample is approved | human: @alice | sample review |")
     lead = world.lead(body)
     assert lead.run("pause", "Review", ASSISTANT_LINK, None, "AC-1")["refusal"]["code"] == "invalid-plan"
-    assert world.gh.issues[lead.issue].lane == "Running"
+    assert world.gh.issues[lead.issue].lane == "Working"
     paused = lead.run("pause", "Human review of AC-3 by @alice", ASSISTANT_LINK, None, "AC-3")
-    assert paused["ok"] and paused["state"] == "Needs input"
-    assert world.gh.issues[lead.issue].lane == "Needs input"
+    assert paused["ok"] and paused["state"] == "Input needed"
+    assert world.gh.issues[lead.issue].lane == "Input needed"
     record = world.gh.records(lead.issue)[-1]
     assert record["kind"] == "pause" and record["contract"] == lifecycle.revision(body)
     assert record["review"]["criterion"] == "AC-3" and "alice" in record["review"]["login"]
@@ -653,7 +658,7 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (
             "never edit a spec on your own authority",
             "A spec defect (wrong, missing or contradictory): ask the Assistant for a cited clarification while "
-            "Running; when the correction needs changed intent or expanded boundaries, run the direct-human sequence",
+            "Working; when the correction needs changed intent or expanded boundaries, run the direct-human sequence",
             "Never fix a spec on your own authority.",
         ),
     ),
@@ -673,7 +678,7 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (
             "Boundaries are also the escalation rule: anything outside them, or a goal the Lead can't reach within "
             "them, pauses it",
-            "In either mode, enter Needs input only for one of five direct-human cases",
+            "In either mode, enter Input needed only for one of five direct-human cases",
             "a boundary needing expansion (`boundary-expansion`), inability to converge on a solution after trials "
             "(`cannot-converge`)",
         ),
@@ -738,7 +743,7 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (ASSISTANT, DISPATCH),
         (
             "Dispatch only on the human's explicit go for that issue in this conversation",
-            "Contract approval, Ready and earlier blanket or standing delegations never authorize a new dispatch.",
+            "Contract approval, Approved and earlier blanket or standing delegations never authorize a new dispatch.",
         ),
     ),
     "GATE-GO-2": (
@@ -757,7 +762,7 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "first ask its running Lead to hold consequential action (a request, not steering) or hold the dispatch "
             "or amendment; then ask, and act only on explicit confirmation",
             "Answer the exploration without changing the contract; a confirmed need for expansion goes to that Lead's "
-            "direct-human question. Never put a Lead in Needs input for it unless one of the five direct-human cases "
+            "direct-human question. Never put a Lead in Input needed for it unless one of the five direct-human cases "
             "applies",
         ),
     ),
@@ -777,7 +782,7 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (
             "Human intervention stays with the Lead: point the human to the waiting Lead's form instead of relaying "
             "or re-asking its question.",
-            "Amend from that recorded answer while the issue stays in Needs input",
+            "Amend from that recorded answer while the issue stays in Input needed",
         ),
     ),
     "GATE-DELEG-3": (

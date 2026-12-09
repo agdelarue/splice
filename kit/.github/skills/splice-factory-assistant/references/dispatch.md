@@ -6,24 +6,24 @@ Each prints one JSON result: exit 0 success, 2 refusal (read `refusal.code`), 3 
 same command).
 
 Before step 1, file every new contract with `splice.py assistant file --title TITLE --body FILE` (no `--issue`).
-The title is explicit and required; the engine creates the issue in Not ready. For a contract filed outside SPLICE,
+The title is explicit and required; the engine creates the issue in Draft. For a contract filed outside SPLICE,
 or a filing result that identifies a created issue but failed to board it, run `splice.py assistant intake --issue N`.
 Do not retry `file` after creation or write a lane manually. `status` and `doctor` list open contracts missing from
 the board; select one before intaking it, leaving unplanned backlog unchanged.
-For every Kind, verify filing succeeded in Not ready before review and show its CLI-generated `review_card` as
+For every Kind, verify filing succeeded in Draft before review and show its CLI-generated `review_card` as
 plain chat text per [Contract Review Card](contract-review-card.md). Never propose an unfiled draft or use a
 question or user-input form for contract review, approval, changes or dispatch go. After an intake recovery or
 an amendment, `assistant --issue N validate` returns the updated generated card only for that issue's exact
-current body in Not ready. Record every human approval, change request, hold, rejection and dispatch go with its
+current body in Draft. Record every human approval, change request, hold, rejection and dispatch go with its
 native chat source on the same issue through the applicable lifecycle checkpoint or an issue decision comment.
-Keep a held new proposal in Not ready without approving or dispatching it. Reject on the same issue as not planned
+Keep a held new proposal in Draft without approving or dispatching it. Reject on the same issue as not planned
 with its reason and source, removing its Project item, never claiming delivery.
 
 | Step | Action | Writes |
 |---|---|---|
 | 1 | `validate` (optionally `--body FILE` for a candidate body) | Nothing: prints the result and the exact revision |
 | 2 | Obtain approval per [Approval](#approval) | None |
-| 3 | `approve --contract REV --source LINK --authority human\|assistant` (or `--authority delegated-assistant --delegation LINK`); it re-runs every validate check | Approval checkpoint; lane Ready; `agent-ready` |
+| 3 | `approve --contract REV --source LINK --authority human\|assistant` (or `--authority delegated-assistant --delegation LINK`); it re-runs every validate check | Approval checkpoint; lane Approved; `agent-ready` |
 | 4 | Only after the human's explicit go for this issue in the current conversation ([Confirmation](#confirmation)): `dispatch --assistant ASSISTANT_LINK` | Reservation with this Assistant chat and a token digest; `agent-taken`. The result prints the token once and, with execution profiles, the canonical tier and `model` to create the Lead with (it refuses a Tier with no model) |
 | 5 | Create one visible native Lead chat (`create_session` in the current session, `worktree: true`) with the prompt below, on the `model` dispatch printed when the repository configures execution profiles | None |
 | 6 | `dispatch --lead LEAD_LINK` with the chat link the host returned | Lead-chat record that archiving targets; the Lead never waits for it |
@@ -32,7 +32,7 @@ with its reason and source, removing its Project item, never claiming delivery.
 their go, or, for a contract you approve yourself, the acceptance it traces to. `ASSISTANT_LINK` is this chat's exact link from `get_current_session`; Leads report to it.
 
 The Lead's `start --token` binds its own fresh worktree to the issue, checks only its model against the
-contract Tier's (when profiles are configured; `model-mismatch` otherwise) and moves the issue to Running. Parallel dispatches never
+contract Tier's (when profiles are configured; `model-mismatch` otherwise) and moves the issue to Working. Parallel dispatches never
 collide: each Lead binds itself. If a Lead was never created, lost its token, or `dispatch` failed before printing
 one, dispatch again: the new token voids the earlier one.
 
@@ -49,19 +49,19 @@ Originating Assistant: <exact Assistant link from get_current_session>
 
 | Situation | Command |
 |---|---|
-| Human starts discussing a dispatched, about-to-dispatch or amending issue | Message its running Lead to hold consequential action, or hold the dispatch or amendment; ask the human and act only on their explicit confirmation. No Needs input unless one of the five direct-human cases applies |
-| A Running Lead asks a clarification (an agent-to-agent message) | Answer from the contract and its References, approved specs or the human's recorded decisions, citing that source, with the native message tool; the contract does not change and the Lead stays Running. When no existing authority covers what it asks (changed intent, an expansion), say it needs the Lead's direct-human question; never authorize a contract change as a clarification |
+| Human starts discussing a dispatched, about-to-dispatch or amending issue | Message its running Lead to hold consequential action, or hold the dispatch or amendment; ask the human and act only on their explicit confirmation. No Input needed unless one of the five direct-human cases applies |
+| A Working Lead asks a clarification (an agent-to-agent message) | Answer from the contract and its References, approved specs or the human's recorded decisions, citing that source, with the native message tool; the contract does not change and the Lead stays Working. When no existing authority covers what it asks (changed intent, an expansion), say it needs the Lead's direct-human question; never authorize a contract change as a clarification |
 | A Lead notifies you before opening its direct-human form (the issue, its question summary and its chat link; it then shows `INPUT #N` and an input-needed badge) | Draw the human's attention only to that Lead and its question, with its link. Never re-ask its question in a form of yours, answer it for the human or collect the answer elsewhere |
-| A Lead in Needs input sends you its recorded human answer changing the contract (`amendment: required`) | Amend from that recorded answer while the issue stays in Needs input: `validate --body FILE` reflecting it, then `amend --body FILE --contract OLD --approval ANSWER_LINK`, ANSWER_LINK being the Lead's answer record (`amend` refuses any other source for a started delivery). Never ask the human the Lead's question again; the same Lead resumes on the amended revision |
-| A Lead needs more Budget | Only within an existing scoped delegation covering budgets and that limit: authorize the extension citing the delegation and tell the human in your next reply; the Lead records it while Running (`answer` with `"budget": {"limit": N, "authority": "delegated-assistant", "delegation": LINK}`), with no pause or form. Otherwise the extend-or-stop decision is the human's, in the Lead's own direct-human form: point to the waiting Lead, never re-ask it; amend the Budget from its recorded answer, or `shelve` on a recorded stop |
-| Human shelves paused, or Ready unstarted, work | `shelve --source LINK` (Needs input or Ready → Not ready; voids the reservation, token and approval; branch, PR and evidence kept) |
+| A Lead in Input needed sends you its recorded human answer changing the contract (`amendment: required`) | Amend from that recorded answer while the issue stays in Input needed: `validate --body FILE` reflecting it, then `amend --body FILE --contract OLD --approval ANSWER_LINK`, ANSWER_LINK being the Lead's answer record (`amend` refuses any other source for a started delivery). Never ask the human the Lead's question again; the same Lead resumes on the amended revision |
+| A Lead needs more Budget | Only within an existing scoped delegation covering budgets and that limit: authorize the extension citing the delegation and tell the human in your next reply; the Lead records it while Working (`answer` with `"budget": {"limit": N, "authority": "delegated-assistant", "delegation": LINK}`), with no pause or form. Otherwise the extend-or-stop decision is the human's, in the Lead's own direct-human form: point to the waiting Lead, never re-ask it; amend the Budget from its recorded answer, or `shelve` on a recorded stop |
+| Human shelves paused, or Approved unstarted, work | `shelve --source LINK` (Input needed or Approved → Draft; voids the reservation, token and approval; branch, PR and evidence kept) |
 | Re-entry after shelving | `approve` the current contract, then, on the human's go, dispatch a new Lead (step 4 onward) |
 | A Lead pauses on a human criterion (`human: @login`) | The Lead asks @login directly, in its own chat or on the issue. Never relay or answer the criterion, even under a delegation or autopilot; you may only tell the human which Lead waits for their sign-off, with its link |
 | Completion message from a Lead | Relay it to the human. The Lead's `close` already recorded the report, so `status` offers the archive this turn. Draft the follow-on contracts: a completed `hitl-decide` leads to the `afk-spec` contract writing its decision record into the specs; a merged `afk-spec` leads to `afk-deliver` contracts for its approved requirement IDs, grouped into reviewable changes |
 | A Lead cannot close (crashed or deleted chat) | Relay the outcome to the human, then `ack --source EXPLANATION` |
 | `status` or `ack` returns `final_action: {"archive_chat": LEAD_LINK}` | Archive exactly that Lead chat with the host's native archive action; it appears in Done. Never delete it: the human does, from Done. Without an archive action, tell the human which chat to archive |
 | Issue found duplicate, or decided not planned | Close it now per [Close without delivery](../../splice-github-issues/SKILL.md#close-without-delivery); never complete it |
-| Grouping parent (an issue with sub-issues) | Never dispatch it (`dispatch` refuses `grouping-parent`). Once every sub-issue is closed as completed, `status` offers `close-parent`: run `close-parent --source LINK` (Completed, closed as completed). A sub-issue closed as not planned or duplicate proves nothing (`children-unaccepted`): bring the parent to the human, to file a replacement sub-issue or close the parent as not planned |
+| Grouping parent (an issue with sub-issues) | Never dispatch it (`dispatch` refuses `grouping-parent`). Once every sub-issue is closed as completed, `status` offers `close-parent`: run `close-parent --source LINK` (Done, closed as completed). A sub-issue closed as not planned or duplicate proves nothing (`children-unaccepted`): bring the parent to the human, to file a replacement sub-issue or close the parent as not planned |
 
 ## Each turn
 
@@ -75,7 +75,7 @@ it would apply. Other repairs still follow the normal contract rules.
 |---|---|
 | Start of a chat | Run the splice-setup doctor once: report and complete anything missing with the human; say nothing when every check passes |
 | Assigned issues | Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering. Flags never expire or clear silently |
-| Leads in Needs input | For each one waiting on a human criterion whose @login is not the human you work with, read new comments on its issue from that account; when one arrives, tell the Lead its link, never its meaning. Tell the human, as an FYI, who is holding what ("3 issues wait on @alice: #41, #44, #52, oldest asked 2 days ago"), so they can nudge that person |
+| Leads in Input needed | For each one waiting on a human criterion whose @login is not the human you work with, read new comments on its issue from that account; when one arrives, tell the Lead its link, never its meaning. Tell the human, as an FYI, who is holding what ("3 issues wait on @alice: #41, #44, #52, oldest asked 2 days ago"), so they can nudge that person |
 | Open learnings digest (`learnings-digest` label, a [notification](../../splice-github-issues/SKILL.md#notification-issues)) | Read it, with learnings recorded since on its not-captured issues. Propose to the human duplicate groupings, the fixes worth making with their owning source (a project skill, instruction, tool, test, config or workflow) and rough size, and an order. For each proposed fix, cite the recorded evidence it rests on and state how certain it is (measured, observed once or suspected). A fix owned by SPLICE core (`fix_owner: splice`, the digest's SPLICE core section) follows [Barrier](#barrier): each stays listed, marked not yet reported, in later digests until its SPLICE issue is filed or the human rejects it; record that with `learning-outcome --entry K --result reported --source SPLICE-ISSUE-LINK` or `--result rejected --source REASON` on its issue. Draft contracts only for the fixes the human chooses (validate, approval, per-issue go); close the digest once triage is decided. Never edit it |
 | Open `ci-runner-failure` issue | A repository cause becomes an ordinary contract you write; a runner or host cause goes to the human. Close it once no longer relevant |
 | Dependency upkeep, SPLICE upgrades included | Follow [dependencies.md](dependencies.md) |
@@ -201,6 +201,6 @@ human asks for deeper study.
 
 | Rule | Contract |
 |---|---|
-| Explicit go per dispatch | Step 4 onward only after the human's explicit go for that issue in the current conversation. Contract approval, Ready and earlier blanket or standing delegations never authorize a new dispatch. Exceptions, dispatched on pickup and reported to the human each time: `ci-full-failure` contracts from the reviewed [template](../../splice-cli/assets/full-ci-failure.md) (one per newest preview tag; when the reporter had no project token it is still Not ready: approve it yourself, at low priority, then dispatch), and malware and KEV security contracts when the repository opted into [dependency upkeep](dependencies.md). Amending one still needs the human's go |
-| Re-discussion holds consequential action | When the human starts discussing an issue that is dispatched, about to be dispatched or being amended, first ask its running Lead to hold consequential action (a request, not steering) or hold the dispatch or amendment; then ask, and act only on explicit confirmation. Answer the exploration without changing the contract; a confirmed need for expansion goes to that Lead's direct-human question. Never put a Lead in Needs input for it unless one of the five direct-human cases applies |
+| Explicit go per dispatch | Step 4 onward only after the human's explicit go for that issue in the current conversation. Contract approval, Approved and earlier blanket or standing delegations never authorize a new dispatch. Exceptions, dispatched on pickup and reported to the human each time: `ci-full-failure` contracts from the reviewed [template](../../splice-cli/assets/full-ci-failure.md) (one per newest preview tag; when the reporter had no project token it is still Draft: approve it yourself, at low priority, then dispatch), and malware and KEV security contracts when the repository opted into [dependency upkeep](dependencies.md). Amending one still needs the human's go |
+| Re-discussion holds consequential action | When the human starts discussing an issue that is dispatched, about to be dispatched or being amended, first ask its running Lead to hold consequential action (a request, not steering) or hold the dispatch or amendment; then ask, and act only on explicit confirmation. Answer the exploration without changing the contract; a confirmed need for expansion goes to that Lead's direct-human question. Never put a Lead in Input needed for it unless one of the five direct-human cases applies |
 | Questions aren't decisions | Answer a question, exploration or thinking aloud; never act on it. Contract, scope, access and authority changes need the human's explicit decision |

@@ -15,7 +15,7 @@ Merging is the queue step's ([CI and releases](ci-and-releases.md)). The rules e
 in [Test plan](test-plan.md).
 
 ## Lanes
-Status: approved
+Status: implemented
 
 The six lanes and who moves work between them: the Assistant owns Draft and Approved, the Lead owns Working and
 Input needed, the queue step owns Merging and merges into Done; a `hitl-decide` Lead completes from Working.
@@ -64,7 +64,7 @@ Ignored leftover configuration keys are not lane lookups or aliases; their repor
 defined in the explicit upgrade specification.
 
 ## Filing contracts
-Status: approved
+Status: implemented
 
 The engine adds contracts to the configured delivery Project and writes its Status field itself, without relying
 on GitHub Project auto-add workflows. Filing precedes proposal review and is neither approval nor dispatch.
@@ -178,7 +178,7 @@ When the Assistant reads status,
 Then only the unboarded contract appears in `unboarded_contracts` and no writes occur.
 
 ## Dispatch
-Status: approved
+Status: implemented
 
 ### LIFE-DISPATCH-1: Reservation with a one-time start token
 
@@ -227,7 +227,7 @@ When the Assistant records the Lead chat link,
 Then the issue stays Working and the recorded chat is the one later offered for archiving.
 
 ## SPLICE upgrades run alone
-Status: approved
+Status: implemented
 
 A SPLICE upgrade contract carries the upgrade label (`labels.upgrade`, default `splice-upgrade`). Upgrading changes
 the SPLICE every Lead runs, so it starts only when no other delivery is in progress and keeps other deliveries from
@@ -271,7 +271,7 @@ When the upgrade's Lead runs `start`,
 Then the command refuses with `upgrade-not-idle`, naming that issue, and records nothing.
 
 ## Start
-Status: approved
+Status: implemented
 
 With execution profiles, `start` also checks the Lead's model against the contract's Tier
 ([Budget and usage](budget-and-usage.md#execution-profiles)).
@@ -317,7 +317,7 @@ When `proof` for issue 41 runs in another worktree,
 Then the command refuses with `wrong-context`.
 
 ## Planning parents
-Status: approved
+Status: implemented
 
 Larger work is a grouping parent issue whose native sub-issues are the deliveries
 ([Factory Assistant](factory-assistant.md#decomposition)). The parent records the combined goal; only its sub-issues
@@ -364,7 +364,7 @@ When the Assistant runs `status` for the parent,
 Then `allowed_commands` includes `close-parent`.
 
 ## Proof and queue
-Status: approved
+Status: implemented
 
 ### LIFE-PROOF-1: One proof record against the criteria
 
@@ -433,7 +433,7 @@ When the Lead runs `queue`,
 Then the command succeeds without a refusal.
 
 ## Pause, report and resume
-Status: approved
+Status: implemented
 
 Input needed is a rare, direct-human wait, paired with the waiting Lead chat's native input-needed badge. Agent
 clarifications remain Working; they are neither pauses nor human questions. The applicable cases and question
@@ -561,7 +561,7 @@ When the Lead uses that clarification inside the contract,
 Then no Input needed transition or human input-needed form is introduced.
 
 ## Shelve
-Status: approved
+Status: implemented
 
 ### LIFE-SHELVE-1: Shelving returns work to Draft
 
@@ -584,7 +584,7 @@ When the Assistant runs `shelve`,
 Then the command refuses with `queue-active`.
 
 ## Complete and close
-Status: approved
+Status: implemented
 
 ### LIFE-CLOSE-1: Decide contracts complete without a pull request
 
@@ -647,7 +647,7 @@ When the Assistant runs `ack` with the explanation,
 Then `completion-unreported` clears and the archive action is offered.
 
 ## Status guidance
-Status: approved
+Status: implemented
 
 `status` is read-only: it tells each role what it may do now and what proof will require, before any refusal.
 
@@ -718,7 +718,7 @@ When the Lead reads the `--answer` argument,
 Then it says the argument is a path to a JSON file and shows its shape.
 
 ## Cleanup of done work
-Status: approved
+Status: implemented
 
 Nobody removes a delivery's worktree or branches by hand, and agents never clean up: a guarded sweep does, once the
 issue is done.

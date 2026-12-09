@@ -165,7 +165,7 @@ def test_approve_writes_checkpoint_then_ready_lane_then_label(world: World) -> N
     revision = lifecycle.revision(world.gh.issues[issue].body)
     mark = len(world.gh.log)
     outcome = world.assistant("approve", issue, revision, APPROVAL, "human", None)
-    assert outcome["ok"] and outcome["state"] == "Ready" and outcome["changed"]
+    assert outcome["ok"] and outcome["state"] == "Approved" and outcome["changed"]
     assert writes(world, mark) == ["comment", "lane", "add_label"]
     record = world.gh.records(issue)[-1]
     assert record["approval"] == {
@@ -269,7 +269,7 @@ def test_queue_waits_for_slow_push_and_reports_its_result(
             assert lead.repo.config_values(f"branch.{branch}.remote") == ["origin"]
     else:
         assert not outcome["ok"], outcome
-        assert lead.cli("status")["state"] == "Running"
+        assert lead.cli("status")["state"] == "Working"
         assert outcome["refusal"]["code"] == "state-unavailable"
         message = "pre-push hook rejected" if outcome_of_push == "rejected" else "did not complete"
         assert message in outcome["refusal"]["reason"]
@@ -294,7 +294,7 @@ def test_pause_in_running_checkpoints_then_needs_input(world: World) -> None:
     lead = world.lead()
     mark = len(world.gh.log)
     outcome = lead.run("pause", "spec contradiction", ASSISTANT_LINK)
-    assert outcome["ok"] and outcome["state"] == "Needs input"
+    assert outcome["ok"] and outcome["state"] == "Input needed"
     assert writes(world, mark) == ["comment", "lane"]
     assert world.gh.records(lead.issue)[-1]["next_actor"] == ASSISTANT_LINK
 
@@ -322,14 +322,14 @@ def test_resume_records_answer_then_running(world: World) -> None:
     reported = lead.cli("report", "Waiting for the human's answer in my chat.", NOTIFICATION)
     assert reported["final_action"]["rename_chat"].startswith(f"INPUT #{lead.issue} ")
     answered = lead.respond("Use the own diff.", "none")
-    assert answered["ok"] and answered["state"] == "Needs input" and "final_action" not in answered
+    assert answered["ok"] and answered["state"] == "Input needed" and "final_action" not in answered
     status = lead.run("status")
     assert status["facts"]["pause"] == pause_url and world.assistant("status", lead.issue)["consistent"]
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     mark = len(world.gh.log)
     outcome = lead.cli("resume", revision)
-    assert outcome["ok"] and outcome["state"] == "Running"
-    assert outcome["final_action"] == {"rename_chat": f"Lead #{lead.issue} {world.gh.issues[lead.issue].title}"}
+    assert outcome["ok"] and outcome["state"] == "Working"
+    assert outcome["final_action"] == {"rename_chat": f"WORKING #{lead.issue} {world.gh.issues[lead.issue].title}"}
     assert writes(world, mark) == ["comment", "lane"]
     answer = world.gh.records(lead.issue)[-1]
     assert answer["answer"] == {
@@ -363,7 +363,7 @@ def test_complete_evidence_only_checkpoints_lane_then_closes(world: World) -> No
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     mark = len(world.gh.log)
     outcome = lead.run("complete", revision, record)
-    assert outcome["ok"] and outcome["state"] == "Completed"
+    assert outcome["ok"] and outcome["state"] == "Done"
     assert writes(world, mark) == ["comment", "lane", "close"]
     acceptance = world.gh.records(lead.issue)[-1]
     decided = [{"id": "AC-1", "verdict": "pass", "subject": DECISION, "evidence": [record]}]
@@ -384,7 +384,7 @@ def test_complete_ignores_a_historical_branch_pr_closing_another_issue(world: Wo
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     mark = len(world.gh.log)
     outcome = lead.run("complete", revision, record)
-    assert outcome["ok"] and outcome["state"] == "Completed"
+    assert outcome["ok"] and outcome["state"] == "Done"
     assert writes(world, mark) == ["comment", "lane", "close"]
     assert world.gh.issues[foreign].state == "open" and world.gh.pulls[pull.number] == previous
 
@@ -415,13 +415,13 @@ def test_validate_prints_the_result_and_writes_nothing(world: World, monkeypatch
     monkeypatch.setattr(queue_step, "local_step", lambda _ctx: pytest.fail("validate ran a queue step"))
     ctx = world.context(world.assistant_repo, issue, "assistant")
     outcome = queue_step.run_command(ctx, "validate", lambda: lifecycle.validate(ctx, None))
-    assert outcome["ok"] and outcome["state"] == "Not ready" and not outcome["changed"]
+    assert outcome["ok"] and outcome["state"] == "Draft" and not outcome["changed"]
     assert outcome["validated"] == lifecycle.revision(world.gh.issues[issue].body)
     candidate = contract_body("Candidate wording.")
     assert world.assistant("validate", issue, candidate)["validated"] == lifecycle.revision(candidate)
     assert refusal(world.assistant("validate", issue, "nope")) == "invalid-contract"
     assert writes(world, mark) == [] and kinds(world, issue) == []
-    assert world.gh.issues[issue].lane == "Not ready" and READY_LABEL not in world.gh.issues[issue].labels
+    assert world.gh.issues[issue].lane == "Draft" and READY_LABEL not in world.gh.issues[issue].labels
 
 
 @pytest.mark.parametrize("defect", ["missing-field", "post-merge"])
@@ -436,7 +436,7 @@ def test_approve_refuses_an_invalid_contract_without_recording_an_approval(world
     outcome = world.assistant("approve", issue, revision, APPROVAL, "human", None)
     assert refusal(outcome) == ("invalid-contract" if defect == "missing-field" else "post-merge-evidence")
     assert writes(world, mark) == [] and kinds(world, issue) == []
-    assert world.gh.issues[issue].lane == "Not ready"
+    assert world.gh.issues[issue].lane == "Draft"
 
 
 @pytest.mark.spec("CONTRACT-APPROVE-7")
@@ -466,7 +466,7 @@ def test_amend_invalidates_old_acknowledgement_and_resume_reacknowledges(world: 
     new_body = contract_body("Amended work.")
     assert world.assistant("amend", lead.issue, new_body, old, response)["ok"]
     status = lead.run("status")
-    assert status["state"] == "Needs input" and status["allowed_commands"] == ["status", "answer", "resume"]
+    assert status["state"] == "Input needed" and status["allowed_commands"] == ["status", "answer", "resume"]
     outcome = lead.run("resume", lifecycle.revision(new_body))
     assert outcome["ok"]
     assert world.gh.records(lead.issue)[-1]["affected"] == ["AC-1"]
@@ -482,7 +482,7 @@ def test_shelve_releases_ownership_and_keeps_the_issue_open(world: World) -> Non
     lead.run("pause", "human decision", ASSISTANT_LINK)
     mark = len(world.gh.log)
     outcome = world.assistant("shelve", lead.issue, "agent-host-session://human/shelve")
-    assert outcome["ok"] and outcome["state"] == "Not ready"
+    assert outcome["ok"] and outcome["state"] == "Draft"
     assert writes(world, mark) == ["comment", "remove_label", "remove_label", "lane"]
     issue = world.gh.issues[lead.issue]
     assert issue.state == "open" and not issue.labels & {TAKEN_LABEL, READY_LABEL}
@@ -500,13 +500,13 @@ def test_shelve_returns_unstarted_ready_work_to_not_ready(world: World, reserved
     token = world.assistant("dispatch", issue)["token"] if reserved else None
     mark = len(world.gh.log)
     outcome = world.assistant("shelve", issue, "agent-host-session://human/shelve")
-    assert outcome["ok"] and outcome["state"] == "Not ready" and outcome["changed"]
+    assert outcome["ok"] and outcome["state"] == "Draft" and outcome["changed"]
     removed = ["remove_label"] * (2 if reserved else 1)
     assert writes(world, mark) == ["comment", *removed, "lane"]
     assert world.gh.issues[issue].state == "open" and not world.gh.issues[issue].labels & {TAKEN_LABEL, READY_LABEL}
     record = world.gh.records(issue)[-1]
     assert record["kind"] == "shelve" and record["owner"] is None
-    assert (record["from"], record["to"]) == ("Ready", "Not ready")
+    assert (record["from"], record["to"]) == ("Approved", "Draft")
     observed = lifecycle.observe(world.gh, issue)
     assert observed.reservation is None and observed.approved(observed.revision) is None
     assert (record["shelve"]["reservation"] is not None) == reserved
@@ -526,7 +526,7 @@ def test_shelve_returns_unstarted_ready_work_to_not_ready(world: World, reserved
 @pytest.mark.spec("LIFE-SHELVE-2")
 def test_shelve_refuses_a_ready_issue_a_lead_started(world: World) -> None:
     lead = world.lead()
-    world.gh.issues[lead.issue].lane = "Ready"
+    world.gh.issues[lead.issue].lane = "Approved"
     assert refusal(world.assistant("shelve", lead.issue, "s")) == "owner-conflict"
 
 
@@ -535,29 +535,29 @@ def test_shelving_voids_the_approval_until_the_contract_is_approved_again(world:
     issue = world.issue()
     world.approve(issue)
     assert world.assistant("shelve", issue, "agent-host-session://human/shelve")["ok"]
-    world.gh.issues[issue].lane = "Ready"  # a manual lane write cannot restore the voided approval
+    world.gh.issues[issue].lane = "Approved"  # a manual lane write cannot restore the voided approval
     outcome = world.assistant("status", issue)
     assert not outcome["consistent"] and "approval-missing" in outcome["discrepancies"][0]
     assert refusal(world.assistant("dispatch", issue, None)) == "approval-missing"
-    world.gh.issues[issue].lane = "Not ready"
+    world.gh.issues[issue].lane = "Draft"
     revision = lifecycle.revision(world.gh.issues[issue].body)
     approved = world.assistant("approve", issue, revision, "agent-host-session://human/again", "human", None)
-    assert approved["ok"] and approved["state"] == "Ready" and READY_LABEL in world.gh.issues[issue].labels
+    assert approved["ok"] and approved["state"] == "Approved" and READY_LABEL in world.gh.issues[issue].labels
     status = world.assistant("status", issue)
     assert status["consistent"] and status["allowed_commands"] == ["status", "validate", "dispatch", "shelve"]
     lead = world.dispatch(issue)
-    assert lead.run("start")["state"] == "Running"
+    assert lead.run("start")["state"] == "Working"
 
 
 def test_ready_lane_after_shelving_offers_only_the_shelve_retry(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
     assert world.assistant("shelve", issue, "agent-host-session://human/shelve")["ok"]
-    world.gh.issues[issue].lane = "Ready"
+    world.gh.issues[issue].lane = "Approved"
     assert world.assistant("status", issue)["allowed_commands"] == ["status", "shelve"]
     revision = lifecycle.revision(world.gh.issues[issue].body)
     assert refusal(world.assistant("approve", issue, revision, APPROVAL, "human", None)) == "owner-conflict"
-    assert world.assistant("shelve", issue, "agent-host-session://human/shelve")["state"] == "Not ready"
+    assert world.assistant("shelve", issue, "agent-host-session://human/shelve")["state"] == "Draft"
     assert world.assistant("status", issue)["consistent"]
 
 
@@ -745,7 +745,7 @@ def test_approve_refusals(world: World) -> None:
 
 @pytest.mark.parametrize("problem", ["revision", "source", "delegation", "contract", "stale-approval", "reservation"])
 def test_ready_approval_repair_preserves_authority_checks(world: World, problem: str) -> None:
-    issue = world.issue(lane="Ready")
+    issue = world.issue(lane="Approved")
     current = lifecycle.revision(world.gh.issues[issue].body)
     contract, source, authority, delegation = current, APPROVAL, "human", None
     expected = "approval-missing"
@@ -774,7 +774,7 @@ def test_ready_approval_repair_preserves_authority_checks(world: World, problem:
 
 @pytest.mark.parametrize("crash", [0, 1])
 def test_ready_approval_repair_retries_after_checkpoint_or_label_failures(world: World, crash: int) -> None:
-    issue = world.issue(lane="Ready")
+    issue = world.issue(lane="Approved")
     current = lifecycle.revision(world.gh.issues[issue].body)
     world.gh.crash_after = crash
     first = world.assistant("approve", issue, current, APPROVAL, "human", None)
@@ -898,7 +898,7 @@ def test_complete_refuses_unresolved_wait_and_stale_proof(world: World) -> None:
         owner=lead.owner,
         contract=revision,
         source="Merging",
-        target="Needs input",
+        target="Input needed",
         operation="00000000-0000-0000-0000-0000000000aa",
         reason="r",
         next_actor="a",
@@ -1000,7 +1000,7 @@ def test_shelve_refusals(world: World) -> None:
     assert refusal(world.assistant("shelve", lead.issue, "s")) == "illegal-transition"
     assert lead.deliver()["ok"]
     lead.run("pause", "q", ASSISTANT_LINK)
-    world.gh.issues[lead.issue].lane = "Needs input"  # observed lane without the workflow's release
+    world.gh.issues[lead.issue].lane = "Input needed"  # observed lane without the workflow's release
     assert refusal(world.assistant("shelve", lead.issue, None)) == "approval-missing"
     assert refusal(world.assistant("shelve", lead.issue, "s")) == "queue-active"
 
@@ -1008,7 +1008,7 @@ def test_shelve_refusals(world: World) -> None:
 @pytest.mark.spec("LIFE-SHELVE-2")
 def test_shelve_refuses_an_unsettled_pause(world: World) -> None:
     lead = world.lead()
-    world.gh.issues[lead.issue].lane = "Needs input"
+    world.gh.issues[lead.issue].lane = "Input needed"
     assert refusal(world.assistant("shelve", lead.issue, "s")) == "unresolved-wait"
 
 
@@ -1147,7 +1147,7 @@ def test_a_human_gate_passes_only_with_a_comment_by_the_named_account(world: Wor
 @pytest.mark.spec("GATE-HUMAN-1", "GATE-HUMAN-2", "GATE-HUMAN-3", "GATE-HUMAN-5", "GATE-HUMAN-6", "GATE-HUMAN-7")
 def test_a_pending_human_criterion_asks_for_review_and_waits_for_a_fresh_sign_off(world: World) -> None:
     """Once every other criterion passes, proof and status name the review (who, the exact commit, PR and evidence,
-    and the review pause to wait in Needs input). Only a comment by @login newer than a review pause for that
+    and the review pause to wait in Input needed). Only a comment by @login newer than a review pause for that
     criterion on the current revision passes it; queue refuses a sign-off a later review pause made stale."""
     lead = world.lead(
         body=contract_body(criteria=CRITERIA + "\n| AC-3 | The sample is approved | human: @alice | sample review |")
@@ -1212,11 +1212,11 @@ FIX_CRITERIA = (
 def test_the_failure_reporter_approves_only_the_failure_contract_it_filed(world: World, label: bool) -> None:
     issue = failure_contract(world, label=label)
     world.gh.add_to_project(issue)
-    world.gh.set_lane(issue, "Not ready")
+    world.gh.set_lane(issue, "Draft")
     revision = lifecycle.revision(world.gh.issues[issue].body)
     outcome = world.assistant("approve", issue, revision, "https://run/7", "full-failure-reporter", None)
     if label:
-        assert outcome["ok"] and world.gh.issues[issue].lane == "Ready"
+        assert outcome["ok"] and world.gh.issues[issue].lane == "Approved"
         assert world.gh.records(issue)[-1]["approval"]["authority"] == "full-failure-reporter"
     else:
         assert refusal(outcome) == "approval-missing"
@@ -1238,7 +1238,7 @@ def test_failure_ready_puts_the_contract_on_the_project_and_approves_it(
         world.gh.login = "someone-else"
     outcome = ci.failure_ready(issue, 7)
     if trusted:
-        assert outcome == {"state": "ready", "issue": issue} and world.gh.issues[issue].lane == "Ready"
+        assert outcome == {"state": "ready", "issue": issue} and world.gh.issues[issue].lane == "Approved"
         assert world.gh.records(issue)[-1]["approval"]["source"] == "https://github.com/octo/app/actions/runs/7"
     else:
         assert outcome["state"] == "skipped" and world.gh.issues[issue].lane is None

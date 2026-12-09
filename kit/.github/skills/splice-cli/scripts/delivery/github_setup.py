@@ -14,12 +14,12 @@ from delivery import common as splice_common
 
 CONFIG = splice_common.CONFIG_PATH
 LANES = (
-    ("Not ready", "GRAY", "Details or approval unresolved"),
-    ("Ready", "BLUE", "Defined, approved and selected"),
-    ("Running", "YELLOW", "Owning Delivery Lead executing; no PR yet"),
-    ("Needs input", "RED", "Genuine human wait or blocker"),
+    ("Draft", "GRAY", "Details or approval unresolved"),
+    ("Approved", "BLUE", "Defined, approved and selected"),
+    ("Working", "YELLOW", "Owning Delivery Lead executing; no PR yet"),
+    ("Input needed", "RED", "Genuine human wait or blocker"),
     ("Merging", "PURPLE", "PR open: CI, repair, merge"),
-    ("Completed", "GREEN", "Outcome and required gates verified"),
+    ("Done", "GREEN", "Outcome and required gates verified"),
 )
 # Config key: (default name, color, description).
 LABELS = {
@@ -486,15 +486,38 @@ def project_status(config: dict[str, Any]) -> tuple[bool, str]:
         return False, "not configured (lanes unavailable); preview github-setup project"
     try:
         current = graphql(
-            """query($project:ID!){node(id:$project){... on ProjectV2{id title number url}}}""",
+            """query($project:ID!){node(id:$project){... on ProjectV2{id title number url
+            field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}}}}""",
             project=recorded["id"],
         )["node"]
         if not current:
             raise SetupError("configured Project is unavailable")
         identity = f"{current['title']} (#{current['number']}) {current['url']}"
+        wanted = [lane for lane, _, _ in LANES]
+        field = current.get("field") or {}
+        options = field.get("options") or []
+        names = [option["name"] for option in options]
+        configured = recorded["statusField"].get("options") or {}
+        if (
+            names != wanted
+            or field.get("id") != recorded["statusField"]["id"]
+            or any(configured.get(option["name"]) != option["id"] for option in options)
+        ):
+            return (
+                False,
+                f"{identity}: differing Status options {names}; expected {wanted}; "
+                "preview github-setup project for adoption or the explicit upgrade migration",
+            )
+        leftovers = [name for name in configured if name not in wanted]
+        leftover_note = (
+            f"; ignored leftover configuration keys: {', '.join(leftovers)}; "
+            "remove through an ordinary cleanup contract in the normal delivery queue"
+            if leftovers
+            else ""
+        )
         if not has_status_board(recorded["id"], recorded["statusField"]["id"]):
             return False, f"{identity}: no Board view grouped by Status; preview github-setup project"
-        return True, identity
+        return True, identity + leftover_note
     except (SetupError, KeyError, TypeError) as error:
         return False, f"Project unreadable: {error}; preview github-setup project"
 
@@ -505,9 +528,10 @@ def project(
     apply: bool,
     number: int | None,
     title: str,
-    replace: bool,
     new: bool = False,
     config: dict[str, Any] | None = None,
+    lane_map: dict[str, str | None] | None = None,
+    confirmation: str | None = None,
 ) -> int:
     repo = repo_of(target)
     login = repo.split("/", 1)[0]
@@ -562,26 +586,8 @@ def project(
         raise SetupError("The Project has no single-select Status field")
     names = [option["name"] for option in field["options"]]
     wanted = [lane for lane, _, _ in LANES]
-    if names != wanted:
-        if not (created or replace):
-            print(
-                json.dumps(
-                    {
-                        "project": current["url"],
-                        "name": current["title"],
-                        "number": current["number"],
-                        "statusOptions": names,
-                        "proposedStatusOptions": wanted,
-                        "action": "blocked",
-                        "reason": "Status options differ; rerun with --replace-status-options to replace them "
-                        "(existing item statuses using removed options are cleared)",
-                    }
-                )
-            )
-            ensure_fields(current["id"], plan_fields(wanted_fields, existing_fields(current)), apply=False)
-            ensure_board(current, login, owner["__typename"], apply=False)
-            return 1
-        if apply:
+    if created:
+        if names != wanted:
             graphql(
                 """mutation($field:ID!,$options:[ProjectV2SingleSelectFieldOptionInput!]){updateProjectV2Field(
                 input:{fieldId:$field,singleSelectOptions:$options}){
@@ -589,6 +595,16 @@ def project(
                 field=field["id"],
                 options=[{"name": lane, "color": color, "description": text} for lane, color, text in LANES],
             )
+            current = _project(login, owner["__typename"], number)
+    else:
+        from delivery import lane_migration
+
+        plan = lane_migration.preview(current, repo, settings, lane_map or {})
+        print(json.dumps({"laneAdoption": lane_migration.public_preview(plan), "applied": False}))
+        if apply:
+            lane_migration.confirm(plan, confirmation)
+            lane_migration.require_idle(plan, repo)
+            lane_migration.apply(plan, current)
             current = _project(login, owner["__typename"], number)
     print(
         json.dumps(
@@ -859,7 +875,14 @@ def main(argv: list[str] | None = None) -> int:
         if name == "project":
             command.add_argument("--number", type=int, help="Use this existing Project instead of creating one")
             command.add_argument("--title", default="SPLICE")
-            command.add_argument("--replace-status-options", action="store_true")
+            command.add_argument(
+                "--lane-map",
+                type=Path,
+                help="JSON file mapping source Status lanes to current lanes; walk through the preview with the human",
+            )
+            command.add_argument(
+                "--confirm", help="Exact preview digest, only after the human's go for all card and record changes"
+            )
             command.add_argument("--new", action="store_true", help="Create a new Project even if one is recorded")
     args = parser.parse_args(argv)
     try:
@@ -882,9 +905,10 @@ def main(argv: list[str] | None = None) -> int:
                 apply=args.apply,
                 number=args.number,
                 title=args.title,
-                replace=args.replace_status_options,
                 new=args.new,
                 config=config,
+                lane_map=read_lane_map(args.lane_map),
+                confirmation=args.confirm,
             )
         if args.command == "alerts":
             return alerts(target, apply=args.apply)
@@ -892,3 +916,15 @@ def main(argv: list[str] | None = None) -> int:
     except (SetupError, splice_common.BlockedError, OSError, ValueError, KeyError) as error:
         print(json.dumps({"error": str(error)}))
         return 2
+
+
+def read_lane_map(path: Path | None) -> dict[str, str | None] | None:
+    if path is None:
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or any(
+        not isinstance(source, str) or not source or target is not None and not isinstance(target, str)
+        for source, target in data.items()
+    ):
+        raise SetupError("--lane-map must be a JSON object of source names to target names or null")
+    return data

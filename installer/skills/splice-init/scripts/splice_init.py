@@ -115,7 +115,8 @@ def github_steps(
     apply: bool,
     project_number: int | None,
     configuration: dict[str, object] | None = None,
-    replace_status_options: bool = False,
+    lane_map: Path | None = None,
+    confirmation: str | None = None,
 ) -> int:
     """The release's own GitHub setup steps the factory needs before any issue can be read: the agent labels and the
     delivery Project, created or adopted and recorded in .splice/config.json (previews unless `apply`)."""
@@ -125,7 +126,8 @@ def github_steps(
         [
             "project",
             *(["--number", str(project_number)] if project_number else []),
-            *(["--replace-status-options"] if replace_status_options else []),
+            *(["--lane-map", str(lane_map.resolve())] if lane_map else []),
+            *(["--confirm", confirmation] if confirmation else []),
         ],
     ]
     for step in steps:
@@ -157,10 +159,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--default-branch", help="The repository's default branch (default: read from origin)")
     parser.add_argument("--project-number", type=int, help="Adopt this existing GitHub Project as the delivery Project")
     parser.add_argument(
-        "--replace-status-options",
-        action="store_true",
-        help="Approve replacing the selected Project's Status options (removed option values are cleared)",
+        "--lane-map", type=Path, help="JSON file of source lane to current lane targets, walked through with the human"
     )
+    parser.add_argument("--confirm", help="Exact adoption preview digest, only after the human's go")
     parser.add_argument("--status-prefix", help="Approved delivery.statusPrefix")
     parser.add_argument("--issue-binding-key", help="Approved branch-binding Git configuration key")
     args = parser.parse_args(argv)
@@ -234,7 +235,8 @@ def main(argv: list[str] | None = None) -> int:
                     apply=args.apply,
                     project_number=args.project_number,
                     configuration=configuration,
-                    replace_status_options=args.replace_status_options,
+                    lane_map=args.lane_map,
+                    confirmation=args.confirm,
                 )
                 result = subprocess.CompletedProcess(command, code)
         finally:

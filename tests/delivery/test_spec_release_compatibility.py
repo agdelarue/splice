@@ -13,7 +13,7 @@ import yaml
 from test_install import LEGACY_BLOCK, run
 
 from conftest import ROOT, run_git
-from delivery import install, lifecycle
+from delivery import install, lane_migration, lifecycle
 from delivery.contract import canonical_tier
 from delivery.github import Comment
 
@@ -28,11 +28,13 @@ def previous_records() -> tuple[int, list[dict[str, Any]]]:
 
 
 @pytest.mark.spec("INSTALL-UPGRADE-4", "INSTALL-UPGRADE-5")
-def test_records_the_previous_minor_wrote_are_read_by_this_release() -> None:
+def test_records_the_previous_minor_wrote_are_read_after_explicit_lane_migration() -> None:
     issue, records = previous_records()
     kinds = {record["kind"] for record in records}
     assert kinds >= {"approval", "dispatch", "acknowledgement", "pause", "answer", "proof", "queue", "learnings"}
     for index, record in enumerate(records, 1):
+        body, _sources = lane_migration.record_edit(lifecycle.format_record(record), lane_migration.UPGRADE_LANES)
+        record = json.loads(body.split("```json\n", 1)[1].rsplit("\n```", 1)[0])
         expected = record
         if record["kind"] == "usage":
             usage = {key: value for key, value in record["usage"].items() if key != "effort"}

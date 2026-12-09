@@ -213,7 +213,7 @@ def test_status_never_runs_a_queue_step_or_writes(
 def test_assistant_cli_repairs_ready_approval_without_a_lane_write(
     world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], delegated: bool
 ) -> None:
-    issue = world.issue(lane="Ready")
+    issue = world.issue(lane="Approved")
     ctx = world.context(world.assistant_repo, issue, "assistant")
     monkeypatch.setattr(lifecycle, "cli_context", lambda *_args: ctx)
     monkeypatch.setattr(queue_step, "local_step", lambda _ctx: {"ok": True, "state": "idle"})
@@ -232,10 +232,10 @@ def test_assistant_cli_repairs_ready_approval_without_a_lane_write(
     mark = len(world.gh.log)
     assert cli.main(args) == 0
     result = json.loads(capsys.readouterr().out)
-    assert result["state"] == "Ready"
+    assert result["state"] == "Approved"
     assert [name for name, _ in world.gh.log[mark:]] == ["comment", "add_label"]
     record = world.gh.records(issue)[-1]
-    assert record["from"] == record["to"] == "Ready"
+    assert record["from"] == record["to"] == "Approved"
     assert record["approval"]["source"] == APPROVAL
     assert record["approval"]["authority"] == ("delegated-assistant" if delegated else "human")
     assert record["approval"]["revision"] == lifecycle.revision(world.gh.issues[issue].body)
@@ -272,7 +272,7 @@ def test_a_refused_queue_step_is_reported_and_never_blocks_the_action(
 
     monkeypatch.setattr(queue_step, "queue_context", refused)
     value = lead.cli("pause", "human pause", ASSISTANT_LINK)
-    assert value["ok"] and value["state"] == "Needs input"
+    assert value["ok"] and value["state"] == "Input needed"
     assert value["queue_step"]["refusal"]["code"] == "wrong-context"
 
 
@@ -300,7 +300,7 @@ def test_watch_advances_its_pr_until_merged(world: World) -> None:
     assert lead.cli("proof", RESULTS)["ok"]
     assert lead.cli("queue")["state"] == "Merging"
     done = lead.cli("watch")
-    assert done["ok"] and done["state"] == "Completed" and done["queue_steps"] <= 3
+    assert done["ok"] and done["state"] == "Done" and done["queue_steps"] <= 3
     assert world.gh.pulls[lead.pr].state == "merged" and world.gh.issues[lead.issue].state == "closed"
 
 
@@ -317,7 +317,7 @@ def test_watch_returns_when_its_pr_is_released(world: World) -> None:
     world.on_poll = lambda gh: gh.finish_active("failure")
     (lead,) = queued(world, 1)
     done = lead.cli("watch")
-    assert done["ok"] and done["state"] == "Running"
+    assert done["ok"] and done["state"] == "Working"
     release = next(r for r in reversed(world.gh.records(lead.issue)) if r["kind"] == "release")
     assert release["refusal"]["code"] == "ci-not-passed"
 
@@ -326,7 +326,7 @@ def test_watch_behind_another_pr_advances_the_holder_first(world: World) -> None
     """Q2/Q5: the waiting Lead's own watch settles the older holder, then its own PR, in first-opened order."""
     first, second = queued(world)
     done = second.cli("watch")
-    assert done["state"] == "Completed" and lane(world, first) == "Completed"
+    assert done["state"] == "Done" and lane(world, first) == "Done"
     merged = [detail[0] for name, detail in world.gh.log if name == "merge"]
     assert merged == [first.pr, second.pr]
 
@@ -350,7 +350,7 @@ def test_watch_waits_on_the_holders_run_with_bounded_polls(world: World, monkeyp
     world.on_poll = slow_ci
     (lead,) = queued(world, 1)
     done = lead.cli("watch")
-    assert done["state"] == "Completed"
+    assert done["state"] == "Done"
     window = queue_step.WAIT_SECONDS // queue_step.POLL_SECONDS
     # The promoting step has no run yet (one poll); then each wait ends after at most `window` polls.
     assert step_polls == [0, 1, 1 + window, 1 + 2 * window, 25]
@@ -396,11 +396,11 @@ def test_any_role_command_advances_the_queue_while_the_failed_lead_is_offline(wo
     assert assistant_command(world, other)["queue_step"]["state"] == "ci" and in_ci(world) == {first.pr}
     world.gh.finish(first.pr, "failure")
     assert assistant_command(world, other)["ok"]
-    assert lane(world, first) == "Running" and in_ci(world) == {second.pr}
+    assert lane(world, first) == "Working" and in_ci(world) == {second.pr}
     world.gh.finish(second.pr)
     assert second.cli("status")["state"] == "Merging"  # status never advances
     assistant_command(world, other)
-    assert lane(world, second) == "Completed" and lane(world, first) == "Running"
+    assert lane(world, second) == "Done" and lane(world, first) == "Working"
 
 
 def test_an_already_stamped_merging_pr_is_adopted_without_restamping(world: World) -> None:
@@ -414,7 +414,7 @@ def test_an_already_stamped_merging_pr_is_adopted_without_restamping(world: Worl
     assert sum(1 for name, detail in world.gh.log if name == "status" and detail[1] == QUEUE_CONTEXT) == stamps
     world.gh.finish(lead.pr)
     assistant_command(world, world.issue())
-    assert lane(world, lead) == "Completed"
+    assert lane(world, lead) == "Done"
 
 
 # AC-3: the queue lease on GitHub (K3) ------------------------------------------------------------------------------
@@ -784,7 +784,7 @@ def test_concurrent_lead_clis_contending_for_the_lock_keep_q1_to_q6(world: World
         thread.join(timeout=CHILD_SECONDS)
     assert not any(thread.is_alive() for thread in threads)
     assert errors == []
-    assert all(outcome["state"] == "Completed" for outcome in outcomes.values()) and len(outcomes) == 4
+    assert all(outcome["state"] == "Done" for outcome in outcomes.values()) and len(outcomes) == 4
     merges = [detail[0] for name, detail in fake.log if name == "merge"]
     assert sorted(merges) == sorted(lead.pr for lead in leads)
     for lead in leads:

@@ -68,7 +68,7 @@ def github() -> FakeGh:
     return gh
 
 
-@pytest.mark.spec("CI-READY-1", "CI-READY-2", "CI-READY-3", "WF-READY-1", "WF-READY-6")
+@pytest.mark.spec("CI-APPROVED-1", "CI-APPROVED-2", "CI-APPROVED-3", "WF-APPROVED-1", "WF-APPROVED-6")
 def test_first_qualifying_preview_opens_one_linked_notification_without_a_delivery() -> None:
     gh = github()
     assert ready.notify(gh, config(), 5) == {"state": "created", "issue": 42}
@@ -85,7 +85,7 @@ def test_first_qualifying_preview_opens_one_linked_notification_without_a_delive
     assert [path for path, _ in gh.posted] == [ISSUES]
 
 
-@pytest.mark.spec("CI-READY-1", "WF-READY-1")
+@pytest.mark.spec("CI-APPROVED-1", "WF-APPROVED-1")
 def test_newer_preview_updates_same_issue_and_repeated_or_older_events_never_downgrade() -> None:
     gh = github()
     old = {**SUBJECT, "preview": "v0.1.0-preview.1", "commit": OLD, "run": 4}
@@ -110,7 +110,7 @@ def test_newer_preview_updates_same_issue_and_repeated_or_older_events_never_dow
         {"repository": {"full_name": "other/repo"}},
     ],
 )
-@pytest.mark.spec("CI-READY-1")
+@pytest.mark.spec("CI-APPROVED-1")
 def test_nonqualifying_runs_neither_open_nor_supersede_notifications(change: dict[str, Any]) -> None:
     gh = github()
     gh.routes[f"{RUNS}/5"].update(change)
@@ -118,7 +118,7 @@ def test_nonqualifying_runs_neither_open_nor_supersede_notifications(change: dic
     assert gh.posted == []
 
 
-@pytest.mark.spec("CI-READY-1")
+@pytest.mark.spec("CI-APPROVED-1")
 def test_full_run_without_a_preview_and_failed_validation_jobs_do_not_notify() -> None:
     gh = github()
     gh.tags = []
@@ -130,7 +130,7 @@ def test_full_run_without_a_preview_and_failed_validation_jobs_do_not_notify() -
     assert gh.posted == []
 
 
-@pytest.mark.spec("CI-READY-1", "WF-READY-1")
+@pytest.mark.spec("CI-APPROVED-1", "WF-APPROVED-1")
 def test_untargeted_dispatch_notifies_the_validated_candidate_not_the_dispatch_head() -> None:
     gh = github()
     gh.routes[f"{RUNS}/5"].update(event="workflow_dispatch", head_sha=OLD)
@@ -141,7 +141,7 @@ def test_untargeted_dispatch_notifies_the_validated_candidate_not_the_dispatch_h
 @pytest.mark.parametrize(
     "author,authors", [("octo", []), ("maintainer", ["maintainer"]), ("MAINTAINER", ["maintainer"])]
 )
-@pytest.mark.spec("CI-COMMENT-1", "CI-COMMENT-5", "CI-COMMENT-6", "WF-READY-2", "WF-READY-4", "WF-READY-5")
+@pytest.mark.spec("CI-COMMENT-1", "CI-COMMENT-5", "CI-COMMENT-6", "WF-APPROVED-2", "WF-APPROVED-4", "WF-APPROVED-5")
 def test_trusted_human_releases_the_named_commit_and_records_the_result_before_closing(
     author: str, authors: list[str]
 ) -> None:
@@ -162,7 +162,7 @@ def test_trusted_human_releases_the_named_commit_and_records_the_result_before_c
 @pytest.mark.parametrize(
     "text", ["/bless", "please /promote", "/promote now", " /promote", "/promote ", "/promote\n", "/PROMOTE"]
 )
-@pytest.mark.spec("WF-READY-2")
+@pytest.mark.spec("WF-APPROVED-2")
 def test_only_the_exact_whole_text_promote_is_a_request(text: str) -> None:
     gh = github()
     assert ready.promote(gh, config(), settings(), event(text=text), 11)["state"] == "ignored"
@@ -170,7 +170,7 @@ def test_only_the_exact_whole_text_promote_is_a_request(text: str) -> None:
 
 
 @pytest.mark.parametrize("other", ["ordinary", "pull_request", "closed", "edited", "forged", "human_authored"])
-@pytest.mark.spec("WF-READY-2")
+@pytest.mark.spec("WF-APPROVED-2")
 def test_other_issues_pull_requests_and_noncreation_events_are_ignored(other: str) -> None:
     gh, request = github(), event()
     if other == "ordinary":
@@ -190,7 +190,7 @@ def test_other_issues_pull_requests_and_noncreation_events_are_ignored(other: st
 
 
 @pytest.mark.parametrize("bot", [False, True])
-@pytest.mark.spec("CI-COMMENT-2", "CI-COMMENT-4", "WF-READY-2")
+@pytest.mark.spec("CI-COMMENT-2", "CI-COMMENT-4", "WF-APPROVED-2")
 def test_untrusted_or_bot_comment_author_is_visibly_refused_even_when_sender_is_trusted(bot: bool) -> None:
     gh, request = github(), event("octo" if bot else "stranger")
     request["sender"]["login"] = "octo"
@@ -203,7 +203,7 @@ def test_untrusted_or_bot_comment_author_is_visibly_refused_even_when_sender_is_
 
 
 @pytest.mark.parametrize("failure", ["qualification", "version", "stale", "identity"])
-@pytest.mark.spec("CI-COMMENT-3", "CI-COMMENT-4", "WF-READY-3", "WF-READY-4")
+@pytest.mark.spec("CI-COMMENT-3", "CI-COMMENT-4", "WF-APPROVED-3", "WF-APPROVED-4")
 def test_existing_promote_refusals_and_identity_mismatches_are_visible_and_leave_issue_open(failure: str) -> None:
     gh, request = github(), event()
     configuration = config()
@@ -228,7 +228,7 @@ def test_existing_promote_refusals_and_identity_mismatches_are_visible_and_leave
 
 
 @pytest.mark.parametrize("race", ["new_tag", "updated_issue", "closed_issue", "last_read"])
-@pytest.mark.spec("CI-COMMENT-3", "CI-COMMENT-4", "WF-READY-3")
+@pytest.mark.spec("CI-COMMENT-3", "CI-COMMENT-4", "WF-APPROVED-3")
 def test_superseded_request_never_releases_the_old_or_replacement_preview(race: str) -> None:
     gh = github()
     new = {**SUBJECT, "preview": "v0.1.0-preview.3", "commit": OLD, "run": 6}
@@ -252,7 +252,7 @@ def test_superseded_request_never_releases_the_old_or_replacement_preview(race: 
     assert [path for path, _ in gh.posted] == [ISSUE + "/comments"]
 
 
-@pytest.mark.spec("CI-COMMENT-6", "WF-READY-5")
+@pytest.mark.spec("CI-COMMENT-6", "WF-APPROVED-5")
 def test_publication_or_success_comment_failure_never_closes_notification() -> None:
     for suffix in ("/releases", "/comments"):
         gh = github()
@@ -263,7 +263,7 @@ def test_publication_or_success_comment_failure_never_closes_notification() -> N
 
 
 @pytest.mark.parametrize("refused", [False, True])
-@pytest.mark.spec("CI-COMMENT-4", "CI-COMMENT-5", "CI-COMMENT-6", "WF-READY-5")
+@pytest.mark.spec("CI-COMMENT-4", "CI-COMMENT-5", "CI-COMMENT-6", "WF-APPROVED-5")
 def test_release_only_token_never_authenticates_issue_writes(refused: bool) -> None:
     issues, publisher = github(), github()
     publisher.fail_posts.update({"/comments", "/42"})
@@ -280,7 +280,7 @@ def test_release_only_token_never_authenticates_issue_writes(refused: bool) -> N
     assert all("/issues" in path for path, _ in issues.posted)
 
 
-@pytest.mark.spec("CI-COMMENT-7", "WF-READY-2", "WF-READY-6", "WF-RUN-3")
+@pytest.mark.spec("CI-COMMENT-7", "WF-APPROVED-2", "WF-APPROVED-6", "WF-RUN-3")
 def test_seeded_callers_and_reusables_keep_manual_promote_and_minimum_permissions() -> None:
     caller = workflow("preview-release-promote.yml")
     assert caller["on"] == {"issue_comment": {"types": ["created"]}}

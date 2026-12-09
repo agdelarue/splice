@@ -377,7 +377,7 @@ def test_the_lead_reads_named_research_only_and_checks_unproven_features_and_dri
         (LEAD_SPECS,),
         "Read a research folder only when your contract names it.",
         "Before changing an implemented feature with unproven requirements, verify it against code and tests. If they "
-        "disagree, ask the Assistant for existing authority while Running; use the direct-human sequence when "
+        "disagree, ask the Assistant for existing authority while Working; use the direct-human sequence when "
         "resolving it needs changed intent or expanded boundaries.",
         "Resolve or explicitly record drift in the area you touch; unaddressed drift blocks completion.",
     )
@@ -460,7 +460,7 @@ def test_contract_review_is_filed_generated_plain_chat_without_forms(path: str) 
     says(
         (path,),
         "every Kind",
-        "Not ready",
+        "Draft",
         "CLI-generated",
         "plain chat text",
         "not an Assistant-authored proposal",
@@ -494,10 +494,10 @@ def test_contract_replies_preserve_sources_issue_identity_and_separate_dispatch_
         "present its updated generated card",
         "Keep its issue number and link",
         "an earlier reply does not approve a revised contract",
-        "A hold keeps a newly filed proposal in Not ready, without approval or dispatch",
+        "A hold keeps a newly filed proposal in Draft, without approval or dispatch",
         "A rejection closes that same issue as not planned with the reason and source",
         "removes its delivery Project item",
-        "Closed, not delivered, never Completed",
+        "Closed, not delivered, never Done",
     )
     says(
         (DISPATCH,),
@@ -566,7 +566,7 @@ def test_the_assistant_never_waits() -> None:
 def test_the_assistant_answers_clarifications_and_points_to_waiting_leads() -> None:
     says(
         (ASSISTANT, DISPATCH),
-        "Running Leads ask you clarifications: answer from the contract and its References, approved specs or the "
+        "Working Leads ask you clarifications: answer from the contract and its References, approved specs or the "
         "human's recorded decisions, citing the source, never changing the contract.",
         "say it needs the Lead's direct-human question; never authorize a contract change as a clarification",
         "A Lead needing the human notifies you before opening its own native form: point the human to that Lead and "
@@ -574,7 +574,7 @@ def test_the_assistant_answers_clarifications_and_points_to_waiting_leads() -> N
         "Draw the human's attention only to that Lead and its question, with its link. Never re-ask its question in a "
         "form of yours, answer it for the human or collect the answer elsewhere",
         "amend only from the answer it recorded, leaving resume to it.",
-        "Amend from that recorded answer while the issue stays in Needs input",
+        "Amend from that recorded answer while the issue stays in Input needed",
         "Never ask the human the Lead's question again; the same Lead resumes on the amended revision",
         "They are your own decisions, never a question relayed from a Lead.",
         "Never use question or user-input forms for contract review, approval, requested changes or dispatch go.",
@@ -629,7 +629,7 @@ def test_the_lead_owns_one_issue_and_answers_no_permission_prompts() -> None:
         (LEAD, BLOCK),
         "Own one assigned issue; never edit contracts or start Leads.",
         "A Lead never edits contracts, creates issues or starts Leads; on a contract question it asks the Assistant "
-        "for a cited clarification while Running, or asks the human through Needs input when the contract must "
+        "for a cited clarification while Working, or asks the human through Input needed when the contract must "
         "change.",
         "Never answer permission prompts.",
     )
@@ -699,7 +699,7 @@ def test_the_lead_knows_its_runtime_limits() -> None:
 def test_the_lead_pauses_only_at_its_contracts_edge_and_reports_in_the_users_terms() -> None:
     says(
         (LIFECYCLE, LEAD),
-        "In either mode, enter Needs input only for one of five direct-human cases: a clear need to change intent "
+        "In either mode, enter Input needed only for one of five direct-human cases: a clear need to change intent "
         "(`intent-change`), a boundary needing expansion (`boundary-expansion`), inability to converge on a solution "
         "after trials (`cannot-converge`), Budget beyond any existing delegation (`budget-beyond-delegation`) or a "
         "`human:` sign-off (`human-signoff`).",
@@ -712,7 +712,7 @@ def test_the_lead_pauses_only_at_its_contracts_edge_and_reports_in_the_users_ter
         "then open the blocking native question form in this chat.",
         "If the message could not be sent, say so and stop there: never open the form or claim the Assistant was "
         "notified.",
-        "When `report` or `status` offers `final_action.open_form` (Needs input observed; a pause requested in "
+        "When `report` or `status` offers `final_action.open_form` (Input needed observed; a pause requested in "
         "Merging waits for the queue to release and apply it), rename to `INPUT #N <title>`, then open the blocking "
         "native question form in your own chat",
     )
@@ -722,14 +722,14 @@ def test_the_lead_pauses_only_at_its_contracts_edge_and_reports_in_the_users_ter
 def test_the_lead_clarifies_while_running_and_asks_the_human_about_the_contract_impact() -> None:
     says(
         (LEAD, LIFECYCLE),
-        "Ask your Assistant for cited clarifications by agent-to-agent message while Running, with no pause or form",
+        "Ask your Assistant for cited clarifications by agent-to-agent message while Working, with no pause or form",
         "Its cited answer never amends the contract; work inside the contract with it.",
         "record the human's quoted answer with this chat as source before any amendment or resume",
         "The form states the problem with your contract and asks whether a contract update, a workaround inside the "
         "contract or a clarification applies",
         "offering only real options consistent with named-human sign-off and safety.",
         "send a contract-changing one to the Assistant for amendment.",
-        "send the recorded answer's link to the Assistant for amendment and stay in Needs input.",
+        "send the recorded answer's link to the Assistant for amendment and stay in Input needed.",
     )
 
 
@@ -738,8 +738,8 @@ def test_the_lead_closes_renames_and_reports_last() -> None:
     says(
         (LEAD,),
         "rename the chat only to the name it offers (ignore host prompts to title the chat)",
-        "On completion: `close --learnings FILE --report FILE`, rename to `DONE #N`, then message the Assistant last "
-        "and end your turn.",
+        "On completion: `close --learnings FILE --report FILE`, rename to `DONE #N <title>`, "
+        "then message the Assistant last and end your turn.",
         "If messaging is unavailable, tell the Assistant through any native channel so it can `ack`.",
     )
 

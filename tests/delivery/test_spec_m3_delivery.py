@@ -70,7 +70,7 @@ def test_an_unauthorized_run_holds_promotion_until_its_cancellation_is_terminal(
     world.gh.cancel_lag = True
     outcome = world.step()
     assert outcome["state"] == "cancelling" and f"cancel run {stray.id}" in outcome["actions"]
-    assert world.gh.issues[first.issue].lane == "Completed"
+    assert world.gh.issues[first.issue].lane == "Done"
     assert world.gh.pulls[second.pr].draft and not world.gh.authorized_ci()
     world.gh.settle_cancellations()
     world.gh.cancel_lag = False

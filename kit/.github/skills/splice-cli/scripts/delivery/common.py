@@ -32,7 +32,7 @@ OWNED_PREFIXES = (
 )
 # Set by splice.py when it runs the default branch's SPLICE for a checkout whose own copy is newer (K1).
 DISPATCHED = "SPLICE_DISPATCHED"
-LANES = ("Not ready", "Ready", "Running", "Needs input", "Merging", "Completed")
+LANES = ("Draft", "Approved", "Working", "Input needed", "Merging", "Done")
 RECORD_PREFIX = "splice-record"
 
 DEFAULTS: dict[str, Any] = {

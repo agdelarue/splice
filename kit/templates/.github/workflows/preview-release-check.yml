@@ -45,5 +45,5 @@ jobs:
       attempt: ${{ format('{0}', github.event.workflow_run.run_attempt) }}
     secrets:
       # Optional: a token that can write issues and the delivery Project, whose account is in
-      # delivery.trustedAuthors, so the reporter sets the failure contract Ready; otherwise the Assistant does.
+      # delivery.trustedAuthors, so the reporter sets the failure contract Approved; otherwise the Assistant does.
       project_token: ${{ secrets.SPLICE_PROJECT_TOKEN }}

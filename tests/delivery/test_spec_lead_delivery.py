@@ -44,7 +44,7 @@ def test_only_the_named_humans_own_comment_accepts_a_decision_record(world: Worl
     assert prove(record, accepted)["ok"]
     completed = lead.run("complete", revision, record)
     assert completed["ok"], completed
-    assert world.gh.issues[lead.issue].lane == lifecycle.COMPLETED
+    assert world.gh.issues[lead.issue].lane == lifecycle.DONE
 
 
 @pytest.mark.spec("LEAD-ORACLE-1")
@@ -60,4 +60,4 @@ def test_a_test_weakened_after_proof_makes_that_proof_stale(world: World) -> Non
     lead.push()
     stale = lead.run("queue")
     assert stale["refusal"]["code"] == "proof-stale", stale
-    assert world.gh.issues[lead.issue].lane == lifecycle.RUNNING
+    assert world.gh.issues[lead.issue].lane == lifecycle.WORKING

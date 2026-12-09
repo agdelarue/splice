@@ -51,28 +51,29 @@ skills, instructions, tools, tests, config and CI jobs.
 - Follow your assigned role, not other roles' procedures. The Factory Assistant owns contracts only; a Delivery
   Lead owns one assigned issue's implementation, proof and delivery. Neither steers or repairs the other.
 - Only the Factory Assistant writes contracts and starts Leads. A Lead never edits contracts, creates issues or
-  starts Leads; on a contract question it asks the Assistant for a cited clarification while Running, or asks the
-  human through Needs input when the contract must change.
+  starts Leads; on a contract question it asks the Assistant for a cited clarification while Working, or asks the
+  human through Input needed when the contract must change.
 - The Factory Assistant uses no sub-agents and never waits on long tasks, so it stays available to the human. It
   does bounded checks itself in short steps and frames bigger exploratory work or monitoring as an issue for a Lead.
 - The Factory Assistant dispatches an issue only on the human's explicit go for that issue in the current
-  conversation; approval, Ready and standing delegations never authorize a new dispatch. Exceptions, reported to
+  conversation; approval, Approved and standing delegations never authorize a new dispatch. Exceptions, reported to
   the human each time: `ci-full-failure` contracts and malware and KEV security contracts.
   When the human starts discussing dispatched, about-to-dispatch or amending work, the Assistant first asks the
   running Lead to hold consequential action or holds its own, then acts only on explicit confirmation. Questions, explorations and
   thinking aloud are answered, never acted on.
 - A Lead works autonomously inside its contract. A question another agent can answer from existing authority is a
-  cited clarification from the Assistant while Running. Needs input is only for the human: a needed intent change,
+  cited clarification from the Assistant while Working. Input needed is only for the human: a needed intent change,
   a boundary expansion, no convergence after trials, Budget beyond any existing delegation, or a `human:` sign-off.
   The Lead pauses, notifies the Assistant, then asks the human in its own native form; it never decides on their
   behalf to keep moving.
-- Leads rename their chat only to the names the CLI offers (`Lead #N`, `INPUT #N`, `DONE #N`). A finished Lead
-  runs `splice.py lead close` (learnings and report), renames to `DONE #N`, then messages the Assistant, which
+- Leads rename their chat only to the names the CLI offers (`WORKING #N <title>`, `INPUT #N <title>`,
+  `MERGING #N <title>`, `DONE #N <title>`), retaining the issue's full title. A finished Lead
+  runs `splice.py lead close` (learnings and report), renames to `DONE #N <title>`, then messages the Assistant, which
   archives the chat. Only the human deletes chats.
 - If a skill, CLI or instruction does not work as stated, stop and report the evidence; never work around it.
 - Lanes change only through the lifecycle commands (`splice.py assistant`, `splice.py lead`) and the queue step
   they run, which owns everything inside Merging. Never write lanes, queue labels or PR draft state by hand. Use
-  `splice.py status` and execute only the commands it allows. An ended turn never resets work to Ready.
+  `splice.py status` and execute only the commands it allows. An ended turn never resets work to Approved.
 - A repository runs one SPLICE: the pin on its default branch. A checkout whose SPLICE is older refuses until
   pulled: pull the default branch and start a new chat, so instructions and code are the pinned release's.
 - Keep one owner and one writer per issue and workspace. Parallel edits need separate worktrees.

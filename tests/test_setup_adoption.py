@@ -13,6 +13,7 @@ from test_install import COMMIT, RECORD_KEYS, release_source, setup_config
 from conftest import ROOT, run_git
 from delivery import github_setup as setup
 from delivery import install
+from delivery import lane_migration as migration
 
 
 def records(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
@@ -49,6 +50,8 @@ elif args[:2] == ["api", "repos/octo/app"]:
     print(json.dumps({"node_id": "R_1"}))
 elif args[:2] == ["api", "repos/octo/app/labels?per_page=100"]:
     print("[[]]")
+elif "/issues?state=all" in args[1]:
+    print("[]")
 elif args[:2] == ["api", "graphql"]:
     request = json.load(sys.stdin)
     query = request["query"]
@@ -60,8 +63,10 @@ elif args[:2] == ["api", "graphql"]:
     elif "views(first:100" in query:
         data = {"node": {"views": {"nodes": [{"id": "V_1", "name": "Table", "layout": "TABLE_LAYOUT",
             "verticalGroupByFields": {"nodes": []}}], "pageInfo": {"hasNextPage": False}}}}
+    elif "items(first:100" in query:
+        data = {"node": {"items": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
     else:
-        lanes = ["Not ready", "Ready", "Running", "Needs input", "Merging", "Completed"]
+        lanes = ["Draft", "Approved", "Working", "Input needed", "Merging", "Done"]
         if os.environ["SETUP_OTHER_LANES"] == "1":
             lanes = ["Todo", "Done"]
         data = {"user": {"projectV2": {"id": "P_4", "title": "Delivery", "number": 4,
@@ -87,7 +92,7 @@ else:
         text=True,
         check=False,
     )
-    assert result.returncode == (1 if other_lanes else 0), result.stdout + result.stderr
+    assert result.returncode == 0, result.stdout + result.stderr
     lines = [json.loads(line) for line in result.stdout.splitlines()]
     assert any(line.get("path") == ".splice/config.json" for line in lines)
     assert any(line.get("label") == "agent-intake" and line["action"] == "create" for line in lines)
@@ -99,17 +104,18 @@ else:
     assert run_git(repo, "branch", "--show-current") == "main"
     assert all("--method" not in json.loads(line) for line in calls.read_text().splitlines())
     if other_lanes:
-        blocked = next(line for line in lines if line.get("action") == "blocked")
-        assert blocked["name"] == "Delivery" and blocked["number"] == 4
-        assert blocked["statusOptions"] == ["Todo", "Done"]
-        assert blocked["proposedStatusOptions"] == [name for name, _, _ in setup.LANES]
+        preview = next(line["laneAdoption"] for line in lines if "laneAdoption" in line)
+        assert [(lane["source"], lane["target"]) for lane in preview["lanes"]] == [("Todo", None), ("Done", "Done")]
+        lane_map = tmp_path / "lanes.json"
+        lane_map.write_text('{"Todo": "Draft", "Done": "Done"}\n')
         approved = subprocess.run(
             [
                 sys.executable,
                 str(ROOT / "installer/skills/splice-init/scripts/splice_init.py"),
                 "--target",
                 str(repo),
-                "--replace-status-options",
+                "--lane-map",
+                str(lane_map),
                 *RECORD_KEYS,
             ],
             capture_output=True,
@@ -279,6 +285,8 @@ class ProjectAPI:
         self.queries.append((query, variables))
         if "repositoryOwner" in query:
             return {"repositoryOwner": {"__typename": self.kind, "id": "U_1"}}
+        if "items(first:100" in query:
+            return {"node": {"items": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
         if "projectsV2(first:2)" in query:
             return {"repository": {"projectsV2": {"nodes": [{"number": 4, "owner": {"login": "octo"}}]}}}
         if "views(first:100" in query:
@@ -316,6 +324,8 @@ class ProjectAPI:
             return {"data": self.graphql(query, **data["variables"])}
         if args[1] == "repos/octo/app":
             return {"node_id": "R_1"}
+        if "/issues?state=all" in args[1]:
+            return []
         if "/fields?" in args[1]:
             return [[{"id": 457475270, "node_id": "F", "name": "Status", "data_type": "single_select"}]]
         assert args[1].endswith("/views") and "--method" in args
@@ -348,7 +358,15 @@ def test_existing_status_board_preview_replays_github_union_response(
     assert result == 0
     assert next(line for line in preview if line.get("view") == "Board")["action"] == "unchanged"
     assert any(line.get("project") == api.current["url"] for line in preview)
-    assert setup.project_status({"project": {"id": "P_4", "statusField": {"id": "F"}}}) == (
+    assert setup.project_status(
+        {
+            "project": {
+                "id": "P_4",
+                "statusField": api.current["field"]
+                | {"options": {option["name"]: option["id"] for option in api.current["field"]["options"]}},
+            }
+        }
+    ) == (
         True,
         "Delivery (#4) https://example.test/4",
     )
@@ -385,7 +403,7 @@ def test_tier_migration_preview_reports_each_field_once(
         return original(query, **variables)
 
     monkeypatch.setattr(api, "graphql", graphql)
-    assert setup.project(tmp_path, apply=False, number=4, title="SPLICE", replace=False, config={}) == 0
+    assert setup.project(tmp_path, apply=False, number=4, title="SPLICE", config={}) == 0
     preview = records(capsys)
     fields = [line["field"] for line in preview if "field" in line]
     assert len(fields) == len(set(fields)), preview
@@ -412,7 +430,7 @@ def test_one_linked_project_is_proposed_without_overriding_explicit_or_recorded_
     before = (target / ".splice/config.json").read_bytes()
     api = ProjectAPI()
     api.bind(monkeypatch)
-    assert setup.project(target, apply=False, number=explicit, title="SPLICE", replace=False) == 0
+    assert setup.project(target, apply=False, number=explicit, title="SPLICE") == 0
     assert api.selected == [expected]
     assert any(line.get("name") == "Delivery" and line["number"] == 4 for line in records(capsys))
     assert not any("mutation" in query for query, _ in api.queries)
@@ -431,17 +449,19 @@ def test_board_is_previewed_then_created_by_rest_and_independently_read_back_wit
     target = setup_config(tmp_path)
     api = ProjectAPI(kind=kind)
     api.bind(monkeypatch)
-    assert setup.project(target, apply=False, number=None, title="SPLICE", replace=False) == 0
+    assert setup.project(target, apply=False, number=None, title="SPLICE") == 0
     assert not api.board and not any("--method" in args for args, _ in api.requests)
     assert any(line.get("view") == "Board" and line["action"] == "create" for line in records(capsys))
-    assert setup.project(target, apply=True, number=None, title="SPLICE", replace=False) == 0
+    digest = migration.preview(api.current, "octo/app", {}, {})["confirmation"]
+    assert setup.project(target, apply=True, number=None, title="SPLICE", confirmation=digest) == 0
     records(capsys)
     writes = [(args, data) for args, data in api.requests if "--method" in args]
     scope = "users" if kind == "User" else "orgs"
     assert len(writes) == 1 and writes[0][0][1] == f"{scope}/octo/projectsV2/4/views"
     assert writes[0][1] == {"name": "Board", "layout": "board", "vertical_group_by": [457475270]}
     assert any("ProjectV2View" in query and variables == {"view": "V_2"} for query, variables in api.queries)
-    assert setup.project(target, apply=True, number=None, title="SPLICE", replace=False) == 0
+    digest = migration.preview(api.current, "octo/app", {}, {})["confirmation"]
+    assert setup.project(target, apply=True, number=None, title="SPLICE", confirmation=digest) == 0
     records(capsys)
     assert len([args for args, _ in api.requests if "--method" in args]) == 1
 
@@ -517,7 +537,17 @@ def test_doctor_identifies_the_project_and_reports_missing_status_board(
 ) -> None:
     api = ProjectAPI(board=board)
     api.bind(monkeypatch)
-    passed, detail = setup.project_status({"project": {"id": "P_4", "statusField": {"id": "F"}}})
+    passed, detail = setup.project_status(
+        {
+            "project": {
+                "id": "P_4",
+                "statusField": {
+                    "id": "F",
+                    "options": {option["name"]: option["id"] for option in api.current["field"]["options"]},
+                },
+            }
+        }
+    )
     assert passed is board and "Delivery (#4) https://example.test/4" in detail
     if not board:
         assert "no Board view grouped by Status" in detail and "github-setup project" in detail
@@ -531,8 +561,17 @@ def test_doctor_outputs_the_observed_project_identity_and_board_failure(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    setup_config(repo, project={"id": "P_4", "statusField": {"id": "F"}})
     api = ProjectAPI()
+    setup_config(
+        repo,
+        project={
+            "id": "P_4",
+            "statusField": {
+                "id": "F",
+                "options": {option["name"]: option["id"] for option in api.current["field"]["options"]},
+            },
+        },
+    )
     api.bind(monkeypatch)
     real = subprocess.run
 

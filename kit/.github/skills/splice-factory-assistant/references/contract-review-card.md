@@ -7,7 +7,7 @@ proposal. Filing is neither approval nor dispatch; approval authority still foll
 ## Rules
 
 - Write the contract first and validate it; the card summarizes that exact revision. File before review and
-  verify the exact body and Not ready lane. Never present an unfiled contract as a proposal or review card.
+  verify the exact body and Draft lane. Never present an unfiled contract as a proposal or review card.
   If filing refuses or is partial, report that failure rather than show a draft; recover a known created issue
   with `assistant intake --issue N`, then `assistant --issue N validate` for its generated card.
 - One row per contract section, in contract order, in plain words; add nothing the contract does not say beyond the
@@ -26,10 +26,10 @@ proposal. Filing is neither approval nor dispatch; approval authority still foll
   and source, use `amend` on the same issue under the existing amendment safeguards, then validate the revised
   exact body and present its updated generated card. Keep its issue number and link; an earlier reply does not
   approve a revised contract.
-- A hold keeps a newly filed proposal in Not ready, without approval or dispatch; record the hold and source.
+- A hold keeps a newly filed proposal in Draft, without approval or dispatch; record the hold and source.
 - A rejection closes that same issue as not planned with the reason and source and removes its delivery Project
   item ([Close without delivery](../../splice-github-issues/SKILL.md#close-without-delivery)).
-  It is Closed, not delivered, never Completed.
+  It is Closed, not delivered, never Done.
 - `afk-spec`, `afk-deliver` and `afk-fix` still get the generated card; approve the contract yourself, citing the
   acceptance it traces to ([Approval](dispatch.md#approval)).
 

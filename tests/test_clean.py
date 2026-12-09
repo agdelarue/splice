@@ -19,7 +19,7 @@ from delivery.common import DEFAULTS
 REPO = "octo/app"
 
 
-def issue(number: int = 7, state: str = "CLOSED", lane: str | None = "Completed", reason: str = "COMPLETED") -> Issue:
+def issue(number: int = 7, state: str = "CLOSED", lane: str | None = "Done", reason: str = "DONE") -> Issue:
     return Issue(number, state, reason, lane, lane is not None, REPO)
 
 
@@ -89,7 +89,7 @@ def remote_branches(repo: Path) -> str:
 def test_done_rules() -> None:
     assert done_reason(issue()) is None
     assert done_reason(issue(lane=None)) is None
-    assert done_reason(issue(lane="Running", reason="NOT_PLANNED")) is None
+    assert done_reason(issue(lane="Working", reason="NOT_PLANNED")) is None
     assert "open" in done_reason(issue(state="OPEN"))
     assert "Merging" in done_reason(issue(lane="Merging"))
 
@@ -359,22 +359,22 @@ def delivered(*settled: str) -> list[dict[str, Any]]:
         )
 
     reservation = {"phase": "reservation", "revision": REVISION, "assistant": ASSISTANT, "token": REVISION}
-    acceptance = record(
-        "acceptance", "lead", "Running", "Completed", criteria=[], ci=None, premerge=None, integration=None
-    )
+    acceptance = record("acceptance", "lead", "Working", "Done", criteria=[], ci=None, premerge=None, integration=None)
     comments = [
-        comment(1, record("dispatch", "assistant", "Ready", "Ready", dispatch={**reservation, "supersedes": None})),
+        comment(
+            1, record("dispatch", "assistant", "Approved", "Approved", dispatch={**reservation, "supersedes": None})
+        ),
         comment(2, acceptance),
     ]
     event = comments[1]["html_url"]
     for kind in settled:
         author = "someone" if kind.startswith("untrusted") else "octo"
         if kind.endswith("ack"):
-            data = record("ack", "assistant", "Completed", "Completed", ack={"event": event, "source": "chat deleted"})
+            data = record("ack", "assistant", "Done", "Done", ack={"event": event, "source": "chat deleted"})
         else:
             content = {"summary": "Delivered."}
             report = {"event": event, "flag": "completion-unreported", "assistant": ASSISTANT, "content": content}
-            data = record("report", "lead", "Completed", "Completed", report=report)
+            data = record("report", "lead", "Done", "Done", report=report)
         comments.append(comment(3, data, author))
     return comments
 

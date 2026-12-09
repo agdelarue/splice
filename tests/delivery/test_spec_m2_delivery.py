@@ -55,7 +55,7 @@ def record_of(world: World, issue: int, kind: str) -> dict[str, Any]:
 
 @pytest.mark.spec("LIFE-LANE-1")
 def test_the_lane_not_a_draft_pr_is_the_lifecycle_state(world: World) -> None:
-    assert LANES == ("Not ready", "Ready", "Running", "Needs input", "Merging", "Completed")
+    assert LANES == ("Draft", "Approved", "Working", "Input needed", "Merging", "Done")
     lead = world.lead()
     lead.commit(src__draft_py="d\n")
     lead.push()
@@ -63,8 +63,8 @@ def test_the_lane_not_a_draft_pr_is_the_lifecycle_state(world: World) -> None:
     assert world.gh.pulls[pull.number].draft
     mark = len(world.gh.log)
     outcome = lead.run("status")
-    assert outcome["state"] == "Running" and outcome["consistent"], outcome
-    assert writes(world, mark) == [] and world.gh.issues[lead.issue].lane == "Running"
+    assert outcome["state"] == "Working" and outcome["consistent"], outcome
+    assert writes(world, mark) == [] and world.gh.issues[lead.issue].lane == "Working"
 
 
 @pytest.mark.spec("LIFE-LANE-2")
@@ -75,7 +75,7 @@ def test_a_command_illegal_from_the_observed_lane_refuses_and_writes_nothing(wor
     outcome = lead.run("queue")
     assert not outcome["ok"] and not outcome["changed"]
     assert outcome["refusal"]["code"] == "illegal-transition"
-    assert writes(world, mark) == [] and world.gh.issues[lead.issue].lane == "Needs input"
+    assert writes(world, mark) == [] and world.gh.issues[lead.issue].lane == "Input needed"
 
 
 # Budget and usage ------------------------------------------------------------------------------------------------
@@ -107,7 +107,7 @@ def test_proof_queue_and_complete_refuse_at_the_budget_naming_the_budget_pause(w
     world.session = replace(SESSION, credits_used=500.0)
     refused = decider.run("complete", lifecycle.revision(world.gh.issues[decider.issue].body), record)
     assert refused["refusal"]["code"] == "budget-reached" and command in refused["refusal"]["reason"]
-    assert world.gh.issues[decider.issue].lane == "Running"
+    assert world.gh.issues[decider.issue].lane == "Working"
 
 
 @pytest.mark.spec("BUDGET-SPEND-6")
@@ -132,7 +132,7 @@ def test_the_usage_record_names_the_observed_model_not_the_tiers(profiled: World
     world = profiled
     lead = world.lead()
     assert lead.deliver()["ok"]
-    assert lead.cli("watch")["state"] == "Completed"
+    assert lead.cli("watch")["state"] == "Done"
     world.session = replace(SESSION, model="observed-model")
     assert lead.close()["ok"]
     usage = record_of(world, lead.issue, "usage")["usage"]
@@ -144,13 +144,13 @@ def test_one_usage_record_counts_every_rework_round(world: World) -> None:
     lead = world.lead()
     assert lead.deliver()["ok"]
     world.on_poll = lambda gh: gh.finish_active("failure")
-    assert lead.cli("watch")["state"] == "Running"
+    assert lead.cli("watch")["state"] == "Working"
     lead.commit(src__fix_py="fixed\n")
     lead.push()
     lead.prove()
     assert lead.run("queue")["ok"]
     world.on_poll = lambda gh: gh.finish_active()
-    assert lead.cli("watch")["state"] == "Completed"
+    assert lead.cli("watch")["state"] == "Done"
     assert lead.close()["ok"]
     usages = [r["usage"] for r in world.gh.records(lead.issue) if r["kind"] == "usage"]
     assert len(usages) == 1
@@ -162,7 +162,10 @@ def test_one_usage_record_counts_every_rework_round(world: World) -> None:
 def test_status_offers_close_again_while_a_marked_closure_lacks_its_usage(world: World) -> None:
     lead = completed(world)
     assert lead.close()["ok"]
-    assert lead.cli("status")["final_action"]["rename_chat"] == f"DONE #{lead.issue}"
+    assert (
+        lead.cli("status")["final_action"]["rename_chat"]
+        == f"DONE #{lead.issue} {lead.world.gh.issues[lead.issue].title}"
+    )
     comments = world.gh.comments_by_issue[lead.issue]
     (usage,) = [c for c in comments if '"kind":"usage"' in c.body]
     comments.remove(usage)
@@ -170,13 +173,19 @@ def test_status_offers_close_again_while_a_marked_closure_lacks_its_usage(world:
     assert "close" in reopened["final_action"] and "rename_chat" not in reopened["final_action"]
     assert lead.close()["ok"]
     assert [r["kind"] for r in world.gh.records(lead.issue)].count("usage") == 1
-    assert lead.cli("status")["final_action"]["rename_chat"] == f"DONE #{lead.issue}"
+    assert (
+        lead.cli("status")["final_action"]["rename_chat"]
+        == f"DONE #{lead.issue} {lead.world.gh.issues[lead.issue].title}"
+    )
     comments = world.gh.comments_by_issue[lead.issue]
     (usage,) = [c for c in comments if '"kind":"usage"' in c.body]
     comments.remove(usage)
     (report,) = [c for c in comments if '"flag":"completion-unreported"' in c.body]
     comments[comments.index(report)] = replace(report, body=report.body.replace(',"usage_recorded":true', ""))
-    assert lead.cli("status")["final_action"]["rename_chat"] == f"DONE #{lead.issue}"
+    assert (
+        lead.cli("status")["final_action"]["rename_chat"]
+        == f"DONE #{lead.issue} {lead.world.gh.issues[lead.issue].title}"
+    )
 
 
 @pytest.mark.spec("BUDGET-USAGE-8")
@@ -371,8 +380,8 @@ def test_answer_extensions_are_checked(world: World) -> None:
     assert malformed({**response, "answer": {**body, "amendment": "maybe"}}, lead.issue)
     assert not malformed({**response, "answer": {**body, "amendment": "required"}}, lead.issue)
     assert malformed({**resumed, "answer": {k: v for k, v in resumed["answer"].items() if k != "response"}}, lead.issue)
-    # A delegated extension is recorded Running to Running.
-    running = {**response, "from": "Running", "to": "Running"}
+    # A delegated extension is recorded Working to Working.
+    running = {**response, "from": "Working", "to": "Working"}
     plain = {k: v for k, v in body.items() if k != "amendment"}
     extension = {"limit": 900, "authority": "delegated-assistant", "delegation": ASSISTANT_LINK + "/budgets"}
     assert not malformed({**running, "answer": {**plain, "budget": extension}}, lead.issue)
@@ -399,7 +408,7 @@ def test_closure_records_are_checked(world: World) -> None:
         assert not malformed(record, lead.issue)
         assert malformed({**record, "actor": "assistant"}, lead.issue)
     assert malformed({**usage, "from": "Merging"}, lead.issue)
-    assert malformed({**learnings, "to": "Running"}, lead.issue)
+    assert malformed({**learnings, "to": "Working"}, lead.issue)
     assert malformed({**usage, "usage": {**usage["usage"], "coverage": "estimated"}}, lead.issue)
     assert report["usage_recorded"] is True
     assert malformed({**report, "usage_recorded": False}, lead.issue)
@@ -446,7 +455,7 @@ def test_the_unresolved_pause_active_queue_entry_and_current_proof(world: World)
     assert lead.deliver()["ok"]
     assert lifecycle.observe(world.gh, lead.issue).queue is not None
     world.on_poll = lambda gh: gh.finish_active("failure")
-    assert lead.cli("watch")["state"] == "Running"
+    assert lead.cli("watch")["state"] == "Working"
     assert lifecycle.observe(world.gh, lead.issue).queue is None
 
 
@@ -458,7 +467,7 @@ def test_a_ci_run_outside_merging_is_an_unauthorized_run(world: World) -> None:
     pull = world.gh.create_pull(lead.repo.current_branch or "", "Draft", f"Closes #{lead.issue}\n")
     assert world.gh.start_run(world.gh.pulls[pull.number], "someone") is not None
     outcome = lead.run("status")
-    assert outcome["state"] == "Running" and not outcome["consistent"]
+    assert outcome["state"] == "Working" and not outcome["consistent"]
     assert any(item.startswith("unauthorized-run") for item in outcome["discrepancies"])
     assert outcome["allowed_commands"] == ["status"]
 
@@ -471,7 +480,7 @@ def test_a_repeated_release_step_writes_no_second_release_record(world: World) -
     original = world.gh.set_lane
 
     def lose_running(number: int, value: str) -> None:
-        if value == "Running":
+        if value == "Working":
             raise UnavailableError("lane write lost")
         original(number, value)
 
@@ -484,7 +493,7 @@ def test_a_repeated_release_step_writes_no_second_release_record(world: World) -
     world.step()
     releases = [r["operation"] for r in world.gh.records(lead.issue) if r["kind"] == "release"]
     assert releases == first and len(releases) == 1
-    assert world.gh.issues[lead.issue].lane == "Running"
+    assert world.gh.issues[lead.issue].lane == "Working"
 
 
 # Command line ----------------------------------------------------------------------------------------------------
@@ -499,7 +508,7 @@ def test_lifecycle_exit_codes(world: World) -> None:
     world.gh.crash_after = 1
     outcome = lead.run("pause", "question", ASSISTANT_LINK)
     world.gh.crash_after = None
-    assert outcome["remaining"] == ["lane Needs input"] and lifecycle.exit_code(outcome) == 3
+    assert outcome["remaining"] == ["lane Input needed"] and lifecycle.exit_code(outcome) == 3
 
 
 @pytest.mark.spec("CLI-RESULT-3")
@@ -512,7 +521,7 @@ def test_a_start_whose_lane_write_fails_reports_the_remaining_write(world: World
     world.gh.crash_after = None
     assert not outcome["ok"] and outcome["changed"] is True
     assert outcome["refusal"]["code"] == "state-unavailable" and outcome["refusal"]["retryable"] is True
-    assert outcome["remaining"] == ["lane Running"]
+    assert outcome["remaining"] == ["lane Working"]
 
 
 @pytest.mark.spec("CLI-RESULT-2")
@@ -523,7 +532,7 @@ def test_a_refusal_carries_one_code_reason_and_retryable(world: World) -> None:
     assert outcome["ok"] is False and outcome["changed"] is False
     assert outcome["refusal"] == {
         "code": "illegal-transition",
-        "reason": "queue requires Running; observed Needs input",
+        "reason": "queue requires Working; observed Input needed",
         "retryable": False,
     }
 

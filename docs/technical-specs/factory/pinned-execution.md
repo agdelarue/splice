@@ -131,7 +131,7 @@ When the scope job runs at `v1.5.0`,
 Then the kit check compares `spliceCommit` with that commit, not with the tag object, and passes.
 
 ## Install and upgrade
-Status: approved
+Status: implemented
 
 ### PIN-INSTALL-1: Install runs as a fetched release
 

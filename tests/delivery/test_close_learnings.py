@@ -106,7 +106,7 @@ def test_lead_cli_reads_the_close_files(
     assert main(["--issue", str(lead.issue), "close", "--learnings", str(body), "--report", str(report)]) == 0
     value = json.loads(capsys.readouterr().out)
     assert value["command"] == "close" and value["changed"] and "queue_step" in value
-    assert value["final_action"]["rename_chat"] == f"DONE #{lead.issue}"
+    assert value["final_action"]["rename_chat"] == f"DONE #{lead.issue} {lead.world.gh.issues[lead.issue].title}"
     assert learnings_records(world, lead.issue)[0]["learnings"]["entries"] == [LEARNING]
 
 

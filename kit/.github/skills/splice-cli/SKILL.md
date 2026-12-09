@@ -18,8 +18,8 @@ checkout's copy. Requires Linux, macOS or WSL2, Python 3.11+, `git` and an authe
 
 | Command | Use |
 |---|---|
-| `assistant file --title TITLE --body FILE` | Create a validated contract with the exact explicit title and body, then place it in the configured delivery Project's Not ready lane. No `--issue`. If boarding fails after creation, recover the returned issue with intake rather than filing again. |
-| `assistant intake --issue N` | Add a contract filed another way to the delivery Project in Not ready; idempotent and never resets an existing delivery. |
+| `assistant file --title TITLE --body FILE` | Create a validated contract with the exact explicit title and body, then place it in the configured delivery Project's Draft lane. No `--issue`. If boarding fails after creation, recover the returned issue with intake rather than filing again. |
+| `assistant intake --issue N` | Add a contract filed another way to the delivery Project in Draft; idempotent and never resets an existing delivery. |
 | `lead --issue N <command>` | Delivery Lead, in its own worktree: `status`, `start`, `proof`, `queue`, `pause`, `report`, `answer`, `resume`, `complete`, `watch`, `close`. |
 | `assistant --issue N <command>` | SPLICE Factory Assistant, in the primary checkout: `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`. |
 | `status --issue N --role lead\|assistant` | Read-only state, consistency and the commands that role may run now. |
