@@ -249,8 +249,8 @@ The six options are exactly `Draft`, `Approved`, `Working`, `Input needed`, `Mer
 #### Scenario: Project with other lanes
 
 Given an existing Project whose Status options differ from the six lanes,
-When `github-setup project --number N --apply` runs without `--replace-status-options`,
-Then the command stops, naming the differing options and the flag that would replace them.
+When setup proposes adopting that Project,
+Then it previews the lane mapping for human confirmation under Project lane adoption rather than offering destructive Status-option replacement.
 
 #### Scenario: new delivery board
 
@@ -371,6 +371,145 @@ Then the Assistant runs `github-setup project --apply` and the Board view is cre
 Given a missing Board view and an unapproved repair preview,
 When the Assistant reports the proposed fix,
 Then no view is created.
+
+## Project lane adoption
+Status: approved
+
+Adoption keeps the selected Project and the existing process's record keys (INSTALL-START-3); it changes lane
+names, not the [Delivery lifecycle](lifecycle.md). The targets are the six lanes defined there, not a second
+set of adoption-specific lanes. Both `/splice-init` and `github-setup project` use this adoption path.
+
+### INSTALL-MAP-1: Doctor reports differing lanes
+
+WHEN the selected delivery Project's Status options differ from the six SPLICE lanes, doctor SHALL report the differences in the failing `project` check and point to `github-setup project` for a mapping preview without changing the Project, configuration or delivery records.
+
+#### Scenario: existing board needs adoption
+
+Given a configured Project whose Status options are `Todo`, `In progress`, `Review` and `Done`,
+When doctor runs,
+Then `project` fails naming the differing options and `github-setup project`, and the board, configuration and comments are unchanged.
+
+#### Scenario: delivery lanes already match
+
+Given a configured Project with exactly SPLICE's six Status options and a board grouped by Status,
+When doctor checks the Project,
+Then differing lanes do not cause a failure and doctor changes no Project or delivery record.
+
+### INSTALL-MAP-2: Mapping preview with card counts
+
+WHEN setup previews adopting an existing Project, it SHALL show every source Status lane with its card count and proposed SPLICE target or an unresolved human question, permitting several source lanes to share a target.
+
+#### Scenario: direct match
+
+Given a Project with a Status option already named for a SPLICE lane and three cards in that lane,
+When `/splice-init` or `github-setup project` previews adoption,
+Then the option maps to the same lane and its preview shows three cards without changing them.
+
+#### Scenario: two lanes merge
+
+Given two source lanes with four and two cards and an evident shared SPLICE target,
+When setup previews adoption,
+Then both source lanes and their separate counts are shown against that target, whose combined count is six.
+
+#### Scenario: lane without an obvious match
+
+Given a lane `Waiting for supplier` containing two cards and no obvious SPLICE target,
+When setup previews adoption,
+Then its count is shown with a question for the human and no target is guessed or applied.
+
+#### Scenario: board already uses SPLICE
+
+Given a Project whose Status options are exactly the six SPLICE lanes,
+When setup previews adoption,
+Then every lane maps to itself with its count, including zero-card lanes, and no Status rename or merge is proposed.
+
+### INSTALL-MAP-3: Human walkthrough before applying
+
+WHEN setup proposes a lane mapping, the agent finishing setup SHALL walk the human through it lane by lane and obtain the human's go for the complete resolved preview before applying any lane or record migration.
+
+#### Scenario: human resolves the open question
+
+Given a preview containing a lane without a proposed target,
+When the agent walks through that lane,
+Then the human chooses its target and sees the resolved mapping and affected counts before giving the go to apply.
+
+#### Scenario: preview is not permission
+
+Given a complete mapping preview but no human go to apply it,
+When setup awaits the human's decision,
+Then no Status option, card lane, delivery-record comment or recorded Project mapping changes.
+
+### INSTALL-MAP-4: Keep every card on the existing board
+
+WHEN the human approves applying the resolved adoption mapping, setup SHALL rename and merge the selected Project's Status options in place while preserving every card's mapped lane without clearing any card's status.
+
+#### Scenario: rename on the same board
+
+Given an approved mapping from a source lane to a differently named SPLICE lane,
+When setup applies it,
+Then the same Project and cards remain, every card from that source is in its mapped target and no card loses its status.
+
+#### Scenario: merge populated lanes
+
+Given an approved mapping merging lanes with four and two cards,
+When setup applies it,
+Then all six cards remain in the shared target lane on the same Project and none has its status cleared.
+
+### INSTALL-MAP-5: Preview the affected records
+
+WHEN setup previews lane adoption, it SHALL preview the existing delivery-record comments affected by the same mapping with affected comment counts per source lane and an overall distinct-comment count before requesting the human's go.
+
+#### Scenario: card and record preview together
+
+Given a source lane with three cards and five existing delivery-record comments containing that lane,
+When setup previews adoption,
+Then the preview distinguishes three cards from five affected comments and shows their shared target without editing either.
+
+#### Scenario: one record counted across lanes
+
+Given one existing delivery-record comment with two lane-valued fields using different source lanes,
+When setup previews adoption,
+Then each source lane's affected-comment count includes that comment and the overall distinct-comment count includes it only once.
+
+### INSTALL-MAP-6: Edit existing records in place
+
+WHEN the human approves the adoption preview, setup SHALL migrate every existing delivery-record comment's lane-valued fields using the approved board mapping in place, without deleting or re-creating comments and with every other field byte for byte unchanged.
+
+#### Scenario: several lane fields in one comment
+
+Given an existing delivery record whose `from` and `to` use different source lanes and whose reason and evidence also mention those names as text,
+When the approved adoption mapping is applied,
+Then both lane-valued fields use their mapped targets in the same comment with the same identity and URL, while the reason, evidence and all other fields retain their exact bytes.
+
+### INSTALL-MAP-7: No adoption while an issue is active
+
+WHILE any issue is reserved, Working, Input needed or Merging, setup SHALL refuse applying Project lane adoption before changing any Status option, card lane, delivery-record comment or recorded Project mapping.
+
+#### Scenario: activity blocks adoption
+
+Given at least one issue reserved or in any active delivery lane,
+When setup is asked to apply an otherwise human-approved adoption mapping,
+Then it refuses naming the active issue and leaves the board, records and configuration unchanged.
+
+### INSTALL-MAP-8: Re-running adoption is harmless
+
+WHEN adoption is repeated after the approved mapping has been fully applied, setup SHALL report no remaining lane or record migration and leave the Project, cards and delivery-record comments unchanged.
+
+#### Scenario: repeat the same adoption
+
+Given the Project and every existing delivery-record comment already use the approved target lanes,
+When setup previews and applies the same adoption again with no active issue,
+Then it reports zero remaining affected comments and no lane migration, without replacing comments or changing card statuses.
+
+### INSTALL-MAP-9: Readers see the migrated names
+
+WHEN adoption has completed, every SPLICE reader SHALL read the migrated board and delivery records using only the six SPLICE lane names, without translating old lane names on read.
+
+#### Scenario: history and usage after adoption
+
+Given completed lane adoption including historical closure and usage records,
+When status, delivery history and usage export read those records,
+Then they read the same comment identities and preserved usage values with only the new lane names in lane-valued fields, without aliases for the old names.
 
 ## Contract intake readiness
 Status: implemented
