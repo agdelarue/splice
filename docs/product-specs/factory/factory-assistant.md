@@ -372,7 +372,7 @@ When the Assistant replies,
 Then the instructions tell it to report the current state without waiting on the run and check again next turn.
 
 ## Learnings, upkeep and upgrades
-Status: implemented
+Status: approved
 
 ### ASSIST-TRIAGE-1: The learnings digest is a notification
 
@@ -396,13 +396,19 @@ Then the instructions tell it to file no contract changing SPLICE's code in the 
 
 ### ASSIST-UPGRADE-1: Upgrade on the human's go
 
-The system SHALL instruct the Factory Assistant, when a newer SPLICE release is available or the human asks to upgrade, to show the release notes between the pinned and the target release, file one whole-release `afk-deliver` upgrade contract from its fixed template, labelled `splice-upgrade`, and dispatch it on the human's go once no other issue is Working, Input needed or Merging.
+The system SHALL instruct the Factory Assistant, when a newer SPLICE release is available or the human asks to upgrade, to show the release notes between the pinned and the target release when it can read them, saying so and going on without them when it cannot, file one whole-release `afk-deliver` upgrade contract from its fixed template, labelled `splice-upgrade`, and dispatch it on the human's go once no other issue is Working, Input needed or Merging.
 
 #### Scenario: dashboard shows a SPLICE release
 
 Given the dependency dashboard lists a newer SPLICE release,
 When the Assistant plans releases with the human,
 Then the instructions tell it to show the breaking changes since the pinned version, file the upgrade contract, and dispatch it only after the human's go and while nothing else is in progress.
+
+#### Scenario: release notes unreadable
+
+Given a newer SPLICE release whose release notes the Assistant cannot read because SPLICE's repository is unreachable,
+When the human asks to upgrade,
+Then the instructions tell it to say the notes are unavailable and still file the upgrade contract for the human's approval.
 
 ### ASSIST-UPGRADE-2: Open contracts follow a new contract form
 

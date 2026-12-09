@@ -1,12 +1,15 @@
 # CI
 
 SPLICE uses ordinary GitHub Actions with no custom actions or external services. The repository's workflows are
-thin: their SPLICE jobs call SPLICE's reusable workflows (`agdelarue/splice/.github/workflows/splice-*.yml`) at the
-tag the repository pins (`v<spliceVersion>`), so CI runs exactly the SPLICE release the repository pins, from
-SPLICE's own checkout at that tag, never the repository's copy. The scope job also checks that the repository's
-SPLICE-owned files (`.github/skills/splice-*`, the agent, the instructions and the contract form) are that release's,
-byte for byte, and that `spliceCommit` is the release's commit, so a pin bumped without its files, or a hand edit,
-fails. Your own jobs sit beside SPLICE's in the same files. GitHub names a called job `<caller job> / <called job>`, so the gate check is
+thin: their SPLICE jobs call SPLICE's reusable workflows installed in the repository with the release it pins,
+locally (`uses: ./.github/workflows/splice-<name>.yml`, never a SPLICE repository or tag), and those run the installed
+`splice.py`. CI therefore never reaches SPLICE's repository: it works the same when SPLICE's repository is private or
+unreachable. On a pull request, the scope job checks with the base's SPLICE that the SPLICE-owned files
+(`.github/skills/splice-*`, `.github/workflows/splice-*.yml`, the agent, the instructions and the contract form) are
+the base's, byte for byte, unless the pull request is an upgrade; and because a pull request's CI runs that pull
+request's own workflow files, the queue's merge checks repeat the comparison with the default branch's SPLICE, and
+an upgrade merges only at the head its Lead's proof verified against the release, so a hand edit or a pin moved
+without its files never merges. Your own jobs sit beside SPLICE's in the same files. GitHub names a called job `<caller job> / <called job>`, so the gate check is
 `gate / CI gate`. This guide shows how to work with it; the rules are in
 [CI and releases](product-specs/factory/ci-and-releases.md) and [Test plan](product-specs/factory/test-plan.md).
 
@@ -16,7 +19,7 @@ such as `["self-hosted", "linux"]`: setup renders it into every SPLICE call and 
 checks every SPLICE call passes it ([CI and releases](product-specs/factory/ci-and-releases.md#runners)). Your own
 jobs choose their own `runs-on`.
 
-Seven seeded workflows call SPLICE's reusable workflows, each caller job granting the permissions its SPLICE workflow
+Seven seeded workflows call SPLICE's installed reusable workflows, each caller job granting the permissions its SPLICE workflow
 needs. Which reusable workflow each calls, its inputs and outputs are in
 [Reusable workflows](technical-specs/factory/reusable-workflows.md).
 
@@ -205,7 +208,7 @@ Runs are recognized by file path, so a rename takes three steps, each merged thr
 A repository whose PR and full workflows still carry earlier SPLICE names (`ci.yml`, `full-ci.yml`,
 `full-ci-failure.yml`) keeps them configured in `config.json`; rename them with these steps when convenient.
 Release naming is separate: `upgrade` previews and migrates legacy release caller names and calls, preserving
-project jobs and settings together with the pin and workflow tags. Earlier names are migrated, not retained as
+project jobs and settings together with the pin and the installed reusable workflows. Earlier names are migrated, not retained as
 aliases; new files use only canonical names
 ([Reusable workflows](technical-specs/factory/reusable-workflows.md#release-workflow-names-and-compatibility),
 [Installation and doctor](product-specs/factory/installation.md#release-workflow-naming-migration)).

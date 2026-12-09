@@ -1,19 +1,21 @@
 ---
 type: technical-spec
 domain: factory
-summary: "The contracts of SPLICE's reusable workflows and the thin caller workflows setup seeds into a repository."
-implements: ["CI-GATE-1", "CI-GATE-2", "CI-GATE-4", "CI-GATE-5", "CI-RUN-1", "CI-FULL-2", "CI-FULL-4", "CI-FAIL-6", "PLAN-SCOPE-1", "PLAN-SCOPE-2", "SPEC-RUN-4", "DEP-DASH-1", "LEARN-DIGEST-6", "CI-READY-1", "CI-READY-2", "CI-READY-3", "CI-COMMENT-1", "CI-COMMENT-2", "CI-COMMENT-3", "CI-COMMENT-4", "CI-COMMENT-5", "CI-COMMENT-6", "CI-COMMENT-7", "CI-PROMOTE-1"]
+summary: "The contracts of SPLICE's installed reusable workflows and the thin caller workflows setup seeds into a repository to call them locally."
+implements: ["CI-GATE-1", "CI-GATE-2", "CI-GATE-4", "CI-GATE-5", "CI-RUN-1", "CI-FULL-2", "CI-FULL-4", "CI-FAIL-6", "PLAN-SCOPE-1", "PLAN-SCOPE-2", "SPEC-RUN-4", "DEP-DASH-1", "LEARN-DIGEST-6", "CI-READY-1", "CI-READY-2", "CI-READY-3", "CI-COMMENT-1", "CI-COMMENT-2", "CI-COMMENT-3", "CI-COMMENT-4", "CI-COMMENT-5", "CI-COMMENT-6", "CI-COMMENT-7", "CI-PROMOTE-1", "INSTALL-LOCAL-1", "CI-SELF-2"]
 depends_on: ["docs/product-specs/factory/ci-and-releases.md", "docs/product-specs/factory/installation.md", "docs/technical-specs/factory/configuration.md", "docs/technical-specs/factory/pinned-execution.md"]
 ---
 
 # Reusable workflows
 
-SPLICE's CI logic lives in reusable workflows in the SPLICE repository, `.github/workflows/splice-*.yml`. A
-repository calls them from thin workflows of its own at the tag its pin names, `uses:
-<SPLICE repository>/.github/workflows/splice-<name>.yml@v<spliceVersion>`. Each reusable workflow runs `splice.py`
-from SPLICE's own checkout at the called commit (`kit/.github/skills/splice-cli/scripts/splice.py`), never the
-repository's copy, so the caller's tag fixes the code CI runs; the scope job also checks that the repository's
-SPLICE-owned files are that release's ([One SPLICE per repository](pinned-execution.md)).
+SPLICE's CI logic lives in reusable workflows installed in the repository: the SPLICE-owned
+`.github/workflows/splice-*.yml`, byte for byte the pinned release's `kit/.github/workflows/`, written by
+`/splice-init` and replaced only by `upgrade`. The repository's own thin workflows call them locally, `uses:
+./.github/workflows/splice-<name>.yml`, naming no repository and no tag: the files in the commit are the pinned
+release. Each reusable workflow runs the `splice.py` installed in the checked-out commit
+(`.github/skills/splice-cli/scripts/splice.py`); no job checks out or fetches SPLICE's repository, so CI works
+whether or not SPLICE's repository is reachable. The scope job also checks that a pull request leaves its base's
+SPLICE-owned files unchanged unless it is an upgrade ([One SPLICE per repository](pinned-execution.md)).
 
 | Reusable workflow | Caller job | Inputs | Outputs | Permissions |
 |---|---|---|---|---|
@@ -33,7 +35,7 @@ GitHub names a called job `<caller job> / <job name>`: the CI gate check is `gat
 is `select / Select`.
 
 ## Common contract
-Status: implemented
+Status: approved
 
 ### WF-RUN-1: Runner input
 
@@ -46,17 +48,23 @@ Given a caller passing `runs-on: '["self-hosted", "linux"]'`,
 When `splice-scope.yml` runs,
 Then its `CI scope` job requests a runner with the labels `self-hosted` and `linux`.
 
-### WF-RUN-2: Two checkouts
+### WF-RUN-2: The installed SPLICE runs
 
-WHEN a reusable workflow job that runs SPLICE code starts, it SHALL check out the calling repository into `repo` and
-SPLICE's repository at `job.workflow_sha` into `splice`, both without persisted credentials, and run
-`splice/kit/.github/skills/splice-cli/scripts/splice.py` from `repo`.
+WHEN a reusable workflow job that runs SPLICE code starts, it SHALL check out the calling repository at the job's
+commit into `repo` without persisted credentials and run that checkout's installed
+`.github/skills/splice-cli/scripts/splice.py`, never checking out or fetching SPLICE's repository.
 
-#### Scenario: code at the called tag
+#### Scenario: code of the commit
 
-Given a caller calling `splice-gate.yml@v1.4.0`,
+Given a repository pinning SPLICE 1.4.0, whose installed `splice-gate.yml` and `splice.py` are 1.4.0's,
 When the gate job runs,
-Then the `splice.py` it runs is SPLICE's file at the commit tagged `v1.4.0`.
+Then the `splice.py` it runs is the repository's installed file at the run's commit.
+
+#### Scenario: SPLICE's repository unreachable
+
+Given a private repository whose Actions cannot read SPLICE's repository,
+When PR Merge and Preview Release run,
+Then every SPLICE job runs and none of them checks out, fetches or calls anything from SPLICE's repository.
 
 ### WF-RUN-3: Declared permissions
 
@@ -215,22 +223,27 @@ When the dependency dashboard job runs with contents read and pull-requests read
 Then no branch or pull request is created.
 
 ## Seeded caller workflows
-Status: implemented
+Status: approved
 
 Setup seeds `pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-manual-promote.yml`, `preview-release-promote.yml`,
-`learnings-digest.yml` and `dependency-dashboard.yml` under `.github/workflows/`. They are the repository's own files
-after setup; only installing or upgrading SPLICE moves their SPLICE tags, with the pin.
+`learnings-digest.yml` and `dependency-dashboard.yml` under `.github/workflows/`, rendered from the installed
+templates. They are the repository's own files after setup; their SPLICE calls are local, so an upgrade changes the
+installed reusable workflows they call, and changes the callers only through its specified, previewed migrations,
+such as rewriting the remote calls of a release before local calls
+([One SPLICE per repository](pinned-execution.md#install-and-upgrade)) and the release naming migration below,
+keeping the project's own jobs and settings.
 
-### WF-CALLER-1: Calls at the pin on the configured runner
+### WF-CALLER-1: Local calls on the configured runner
 
-WHEN setup renders a caller workflow, every call of a SPLICE reusable workflow SHALL name SPLICE's repository, the tag
-`v<spliceVersion>` and `runs-on` set to `ci.runsOn`.
+WHEN setup renders a caller workflow, every call of a SPLICE reusable workflow SHALL be the local
+`./.github/workflows/splice-<name>.yml`, naming no repository and no tag, with `runs-on` set to `ci.runsOn`.
 
 #### Scenario: rendered PR Merge
 
-Given SPLICE 1.4.0 and `ci.runsOn` `ubuntu-latest`,
+Given SPLICE 1.4.0 installed and `ci.runsOn` `ubuntu-latest`,
 When setup writes `pr-merge.yml`,
-Then its `scope`, `specs` and `gate` jobs call `splice-*.yml@v1.4.0` with `runs-on: "ubuntu-latest"`.
+Then its `scope`, `specs` and `gate` jobs call `./.github/workflows/splice-scope.yml`, `splice-specs.yml` and
+`splice-gate.yml` with `runs-on: "ubuntu-latest"`, and no `uses:` names SPLICE's repository or a `v1.4.0` tag.
 
 ### WF-CALLER-2: PR run subject
 
@@ -424,7 +437,7 @@ When its full run produces a qualifying preview,
 Then it can publish a release-ready notification and handle a trusted `/promote` without a Project transition, contract approval or Delivery Lead.
 
 ## Release workflow names and compatibility
-Status: implemented
+Status: approved
 
 The canonical manual path is Preview Release Manual Promote in `preview-release-manual-promote.yml`, calling
 `splice-release-promote.yml` (Verify and Promote jobs). The comment path is Preview Release Comment Promote in
@@ -446,12 +459,12 @@ Then the manual path calls `splice-release-promote.yml` with `preview` and `bump
 
 ### WF-PROMOTE-2: Earlier manual workflow calls are migrated
 
-The system SHALL rewrite earlier manual reusable workflow calls to `splice-release-promote.yml` through the previewed `upgrade` migration together with the pin and workflow tags, preserving inputs, secrets, permissions and release checks without retaining the earlier workflow as an alias.
+The system SHALL rewrite earlier manual reusable workflow calls to `splice-release-promote.yml` through the previewed `upgrade` migration together with the pin and the installed reusable workflows, preserving inputs, secrets, permissions and release checks without retaining the earlier workflow as an alias.
 
-#### Scenario: existing thin workflow after a tag upgrade
+#### Scenario: existing thin workflow after an upgrade
 
 Given an existing `preview-release-bless.yml` calling `splice-bless.yml` with `runs-on`, `preview`, `bump` and `release_token`,
-When upgrade migrates its filename and reusable call with the SPLICE tag and the workflow is dispatched on the default branch,
+When upgrade migrates its filename and reusable call to the local `./.github/workflows/splice-release-promote.yml` with the pin and the workflow is dispatched on the default branch,
 Then the canonical call verifies and promotes the preview with the same inputs and checks and promotion wording, with no earlier workflow alias.
 
 #### Scenario: migrated call cannot bypass verification
@@ -470,37 +483,54 @@ Given a repository without release caller workflows,
 When setup seeds them,
 Then it writes `preview-release-manual-promote.yml` and `preview-release-promote.yml` with their distinct canonical display names and reusable calls, and no `preview-release-bless.yml`.
 
-## Canary calls
-Status: implemented
+## SPLICE's own source and canary
+Status: approved
 
-SPLICE's own repository also calls its reusable workflows from the PR's code (`uses: ./.github/workflows/...`), so a
-changed workflow or engine runs before its release. Its canary scope call passes `check-kit: false`: the PR's
-unreleased kit is not the release its factory pins.
+SPLICE's own repository is installed like any other: its root `.github/workflows/splice-*.yml` are the installed
+copy of its pinned release, which its factory's thin workflows call locally, while their source, part of the product
+under development, is `kit/.github/workflows/splice-*.yml`
+([One SPLICE per repository](pinned-execution.md#splice-checking-itself)). GitHub calls a reusable workflow of the
+same repository only from its `.github/workflows/` directory, so a PR's `kit/` workflows cannot be called before
+their release: the `canary` suite runs the PR's own `kit/.github/skills/splice-cli/scripts/splice.py` CI commands in
+jobs of SPLICE's PR Merge, and the `check` suite lints and tests the PR's `kit/.github/workflows/`.
 
 ### WF-CANARY-1: A canary gate does not depend on itself
 
-WHEN `splice-gate.yml` is called with input `job` naming the calling job, a configured suite job, the aggregation
-SHALL count that job as running instead of refusing it as missing from `needs`.
+WHEN the gate aggregation is given the name of the job running it (the `job` input of `splice-gate.yml`, or the
+canary gate job running the PR's `splice.py ci aggregate`), a configured suite job, the aggregation SHALL count that
+job as running instead of refusing it as missing from `needs`.
 
 #### Scenario: canary gate
 
-Given a `canary` suite whose jobs include `canary-gate`, and `canary-gate` calling the local gate with its own
-`toJSON(needs)` and `job: canary-gate`,
+Given a `canary` suite whose jobs include `canary-gate`, and `canary-gate` running the PR's gate aggregation on its
+own `toJSON(needs)` with its own name,
 When every other required job succeeded,
-Then the aggregation passes; without `job` it refuses, naming `canary-gate` as a configured job the gate does not
+Then the aggregation passes; without its name it refuses, naming `canary-gate` as a configured job the gate does not
 depend on.
 
-### WF-CANARY-2: Local calls count as SPLICE calls
+### WF-CANARY-2: Local calls are SPLICE calls
 
 The wiring checks SHALL treat a call of a local `./.github/workflows/splice-*.yml` as a call of SPLICE's reusable
 workflows, which pass the candidate themselves.
 
-#### Scenario: canary jobs
+#### Scenario: local calls
 
-Given canary jobs calling `./.github/workflows/splice-scope.yml`, `splice-specs.yml` and `splice-gate.yml` with the
-PR's `inputs.ref`,
+Given PR Merge jobs calling `./.github/workflows/splice-scope.yml`, `splice-specs.yml` and `splice-gate.yml` with
+`inputs.ref`,
 When doctor runs `candidate-checkout`,
 Then it does not ask them to pass `inputs.ref || github.sha`.
+
+### WF-CANARY-3: The canary runs the PR's kit code
+
+WHERE the repository is SPLICE's own source, WHEN the `canary` suite is selected, its jobs SHALL run the scope, spec
+check and gate aggregation of the PR's `kit/.github/skills/splice-cli/scripts/splice.py` on the candidate, never the
+installed copy.
+
+#### Scenario: engine change
+
+Given a PR changing `kit/.github/skills/splice-cli/scripts/delivery/` scope code,
+When its canary jobs run,
+Then they run the PR's changed scope code, while `gate / CI gate` runs the installed pinned release.
 
 ## Dashboard token
 Status: implemented

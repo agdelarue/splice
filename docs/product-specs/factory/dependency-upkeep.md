@@ -192,17 +192,17 @@ When the Assistant reads it,
 Then the instructions tell it to tell the human immediately and record their containment on the issue.
 
 ## SPLICE upgrades
-Status: implemented
+Status: approved
 
 ### DEP-SPLICE-1: One whole-release upgrade contract
 
-The system SHALL instruct the Factory Assistant to make a SPLICE upgrade one `afk-deliver` contract from its fixed upgrade template, labelled `splice-upgrade` and dispatched on the human's go, whose Lead runs `splice.py upgrade <version> --apply` in its worktree, moving the SPLICE-owned files, the pin and every SPLICE workflow tag together in one pull request and adapting the project layer to the release's breaking changes, including project tests that read installed SPLICE files while preserving the requirements they prove.
+The system SHALL instruct the Factory Assistant to make a SPLICE upgrade one `afk-deliver` contract from its fixed upgrade template, labelled `splice-upgrade` and dispatched on the human's go, whose Lead runs `splice.py upgrade <version> --apply` in its worktree, moving the SPLICE-owned files, SPLICE's reusable workflows included, and the pin together in one pull request and adapting the project layer to the release's breaking changes, including project tests that read installed SPLICE files while preserving the requirements they prove.
 
 #### Scenario: upgrade pull request
 
 Given an approved SPLICE upgrade contract to `1.3.0`,
 When its Lead runs `splice.py upgrade 1.3.0 --apply` in its worktree,
-Then the SPLICE-owned files, `spliceVersion`, `spliceCommit` and every SPLICE workflow tag move to `1.3.0` together, so that the pull request's CI runs `1.3.0` and checks its files.
+Then the SPLICE-owned files, `.github/workflows/splice-*.yml` included, `spliceVersion` and `spliceCommit` move to `1.3.0` together, so that the pull request's CI runs the installed `1.3.0`.
 
 #### Scenario: project tests read the installed release
 

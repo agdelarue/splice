@@ -17,13 +17,17 @@ A repository holds two kinds of SPLICE files:
 
 - **SPLICE-owned files**, byte for byte the pinned release's `kit/.github/` tree: every SPLICE skill under
   `.github/skills/splice-*/` (all SPLICE code is in `.github/skills/splice-cli/scripts/`, its release manifest in
-  `.github/skills/splice-cli/version.json`), the agent `.github/agents/splice-factory-assistant.agent.md`, the
-  always-on rules `.github/instructions/splice.instructions.md` and the contract form
+  `.github/skills/splice-cli/version.json`, the seed templates in `.github/skills/splice-cli/templates/`), SPLICE's
+  reusable workflows `.github/workflows/splice-*.yml`, the agent `.github/agents/splice-factory-assistant.agent.md`,
+  the always-on rules `.github/instructions/splice.instructions.md` and the contract form
   `.github/ISSUE_TEMPLATE/splice-contract.yml`. Only installing and upgrading SPLICE writes them.
 - **Project-owned files**: the configuration `.splice/config.json` (except its pin, `spliceVersion` and
-  `spliceCommit`, which only an upgrade moves), and the files setup seeds from the release's templates: thin
-  workflows calling SPLICE's reusable workflows at the tag `v<pin>`, spec and research indexes, the PR template and
-  the Renovate configuration. `.splice/` holds SPLICE configuration only, never code.
+  `spliceCommit`, which only an upgrade moves), and the files setup seeds from the installed templates: thin
+  workflows calling the installed reusable workflows locally, spec and research indexes, the PR template and the
+  Renovate configuration. `.splice/` holds SPLICE configuration only, never code.
+
+SPLICE is installed, not used remotely: only `/splice-init` and the upgrade Lead reach SPLICE's repository. Everything else
+a repository with SPLICE installed needs to function, on workstations and in CI, is in the repository.
 
 SPLICE never modifies `.github/copilot-instructions.md`, which belongs to the project's authors. A new configuration
 lists the installing person's `gh` login in `delivery.trustedAuthors`.
@@ -121,7 +125,7 @@ When `/splice-init` runs,
 Then the configuration's `defaultBranch` is `main`.
 
 ## What SPLICE writes
-Status: implemented
+Status: approved
 
 ### INSTALL-FILES-1: SPLICE-owned files are the release's
 
@@ -145,13 +149,13 @@ Then it keeps the file and notes that the Spec check job and its gate need are m
 
 ### INSTALL-FILES-3: Files, pin, commit and tags move together
 
-WHEN an upgrade applies, the system SHALL replace the SPLICE-owned files with the target release's, set `spliceVersion` and `spliceCommit` to the target's version and commit, and move every call of SPLICE's reusable workflows to the tag `v<target>`, in the same change.
+WHEN an upgrade applies, the system SHALL replace the SPLICE-owned files, SPLICE's reusable workflows included, with the target release's and set `spliceVersion` and `spliceCommit` to the target's version and commit, in the same change.
 
 #### Scenario: upgrade
 
-Given a checkout pinning 2.2.0 whose workflows call SPLICE at `v2.2.0`,
+Given a checkout pinning 2.2.0 whose thin workflows call the installed reusable workflows locally,
 When `splice.py upgrade 2.3.0 --apply` runs there,
-Then the SPLICE-owned files are 2.3.0's, the pin reads 2.3.0 with 2.3.0's commit, and every SPLICE call ends `@v2.3.0`.
+Then the SPLICE-owned files, `.github/workflows/splice-*.yml` included, are 2.3.0's and the pin reads 2.3.0 with 2.3.0's commit.
 
 ### INSTALL-FILES-4: Stale SPLICE files are removed
 
@@ -183,6 +187,26 @@ Given a repository whose `.github/copilot-instructions.md` holds the authors' ow
 When SPLICE is installed or upgraded,
 Then that file is byte for byte unchanged, and a Factory Assistant chat starts by reading `.github/instructions/splice.instructions.md`.
 
+### INSTALL-FILES-8: Reusable workflows are installed
+
+WHEN a release is installed, the system SHALL write SPLICE's reusable workflows as SPLICE-owned files `.github/workflows/splice-<name>.yml`, byte for byte the release's, which the project never edits.
+
+#### Scenario: fresh install
+
+Given a repository without SPLICE and release 2.3.0,
+When SPLICE 2.3.0 is installed,
+Then `.github/workflows/splice-scope.yml`, `splice-gate.yml` and every other reusable workflow of 2.3.0 exist with the release's bytes.
+
+### INSTALL-FILES-9: Seed templates are installed
+
+WHEN a release is installed, the system SHALL write the templates setup seeds from as SPLICE-owned files under `.github/skills/splice-cli/templates/`, byte for byte the release's.
+
+#### Scenario: setup after install
+
+Given a repository whose setup pull request merged,
+When setup previews its seeded files,
+Then it reads them from `.github/skills/splice-cli/templates/` in the checkout.
+
 ### INSTALL-FILES-7: An earlier layout is migrated
 
 WHEN a release is installed in a repository set up by an earlier SPLICE layout, the system SHALL preview and apply its migration: move `.github/splice/config.json` to `.splice/config.json` with the pin and commit set, remove `.github/splice/`, the managed SPLICE block in `.github/copilot-instructions.md`, the earlier contract form and the plugin recommendation in the Copilot settings, point Renovate at the new configuration path, and name each workflow still running SPLICE code copied into the repository.
@@ -193,8 +217,61 @@ Given a repository with `.github/splice/config.json`, a SPLICE block in `.github
 When the upgrade previews,
 Then it lists the configuration move, the block removal (the rest of the file kept), the old form's removal and the `.github/splice/` folder's removal.
 
+## Installed, not used remotely
+Status: approved
+
+A repository with SPLICE installed functions without reaching SPLICE's repository: a private SPLICE, or a private
+repository without access to SPLICE's, works the same. `/splice-init` and the Lead delivering an upgrade are the only
+ones that fetch a SPLICE release, to install or replace SPLICE's files and verify them. The Dependency Dashboard's listing of newer
+SPLICE releases is Renovate's own lookup, as for any dependency, which nothing needs to function
+([Dependency upkeep](dependency-upkeep.md)); the release notes the Factory Assistant shows before an upgrade are
+shown only when readable ([Factory Assistant](factory-assistant.md)); and contributing a learning as an issue
+on SPLICE's repository is an optional contribution ([Learnings](learnings.md)).
+
+### INSTALL-LOCAL-1: Thin workflows call the installed workflows
+
+The system SHALL have the repository's thin workflows call SPLICE's reusable workflows only as the installed `./.github/workflows/splice-<name>.yml`, with no SPLICE repository name or version tag in any `uses:`.
+
+#### Scenario: seeded PR Merge
+
+Given a repository with SPLICE installed,
+When setup seeds `pr-merge.yml`,
+Then its SPLICE jobs call `./.github/workflows/splice-scope.yml`, `splice-specs.yml` and `splice-gate.yml`, and no `uses:` names SPLICE's repository or a tag.
+
+### INSTALL-LOCAL-2: Only installing and upgrading reach SPLICE's repository
+
+The system SHALL reach SPLICE's repository only from `/splice-init` and the upgrade Lead's `upgrade`, `lead proof` and `lead queue`, every other command, check and workflow using the files installed in the repository.
+
+#### Scenario: SPLICE's repository unreachable
+
+Given a repository with SPLICE installed whose workstations and Actions cannot read SPLICE's repository,
+When the Assistant and Leads deliver a contract through proof, CI and merge, and doctor, setup, full runs, previews, promotion and the learnings digest run,
+Then each of them works, and none of them reads anything from SPLICE's repository.
+
+#### Scenario: upgrading needs SPLICE's repository
+
+Given the same repository,
+When an upgrade Lead runs `splice.py upgrade 2.4.0`,
+Then the upgrade refuses, naming the release it could not fetch, and nothing else is affected.
+
+### INSTALL-LOCAL-3: SPLICE's files change only through an upgrade
+
+IF a pull request changes a SPLICE-owned file other than through an upgrade to the release its pin names, THEN the system SHALL refuse to merge it, with a check that the pull request's own changes, to SPLICE's code or workflows included, cannot defeat.
+
+#### Scenario: edited reusable workflow
+
+Given a pull request that edits `.github/workflows/splice-scope.yml` so its CI skips the check of SPLICE's files, and whose CI passes,
+When the queue's merge checks run,
+Then the merge is refused, naming that file, using the default branch's SPLICE, not the pull request's.
+
+#### Scenario: an upgrade
+
+Given an upgrade pull request whose SPLICE-owned files and pin are release 2.4.0's, verified by its Lead's proof,
+When its CI and the queue's merge checks run,
+Then it merges.
+
 ## Finishing setup
-Status: implemented
+Status: approved
 
 After the setup pull request merges, the first SPLICE Factory Assistant chat runs doctor. The remaining setup (seeded
 workflows, test plan, configuration, adopting existing CI and GitHub settings) is the "Finalize SPLICE setup" contract,
@@ -202,7 +279,7 @@ delivered by a Lead like any change.
 
 ### INSTALL-SETUP-1: Setup seeds the project's files
 
-WHEN `splice.py setup` runs, it SHALL seed each absent project-owned file from the pinned release's templates, fetched at the pinned tag and commit, previewing unless `--apply` is given.
+WHEN `splice.py setup` runs, it SHALL seed each absent project-owned file from the installed templates in `.github/skills/splice-cli/templates/`, reading nothing from SPLICE's repository, previewing unless `--apply` is given.
 
 #### Scenario: seeding
 
@@ -216,7 +293,7 @@ WHEN the first Factory Assistant chat after the setup pull request finds checks 
 
 #### Scenario: fresh install merged
 
-Given a repository whose setup pull request merged and whose doctor prints `{"finalize-setup": ["workflow-tags", "pr-workflow", "labels"]}`,
+Given a repository whose setup pull request merged and whose doctor prints `{"finalize-setup": ["workflow-calls", "pr-workflow", "labels"]}`,
 When the human opens a Factory Assistant chat,
 Then the Assistant files the Finalize SPLICE setup contract naming those checks and dispatches it only on the human's go.
 
@@ -506,15 +583,15 @@ Given a configuration pinning 2.3.0 without `spliceCommit`,
 When doctor runs,
 Then `version-pin` fails, naming `splice.py upgrade 2.3.0` as the fix.
 
-### INSTALL-DOCTOR-4: workflow-tags
+### INSTALL-DOCTOR-4: workflow-calls
 
-WHEN doctor runs, doctor SHALL fail `workflow-tags` when any call of SPLICE's reusable workflows is not at the tag `v<pin>`, or no workflow calls them.
+WHEN doctor runs, doctor SHALL fail `workflow-calls` when any call of SPLICE's reusable workflows names a repository or a tag instead of the installed `./.github/workflows/splice-<name>.yml`, or no workflow calls them.
 
-#### Scenario: one stale tag
+#### Scenario: one remote call
 
-Given a pin of 2.3.0 and one workflow still calling SPLICE at `v2.2.0`,
+Given one workflow still calling `agdelarue/splice/.github/workflows/splice-scope.yml@v2.2.0`,
 When doctor runs,
-Then `workflow-tags` fails, naming that call and stating that the pin and tags move together.
+Then `workflow-calls` fails, naming that call and `splice.py upgrade <pin> --apply`, which makes it local.
 
 ### INSTALL-DOCTOR-5: workflow-runners
 
@@ -612,7 +689,7 @@ Then tiers passes with routine, standard and critical and their default ranges.
 
 ### INSTALL-DOCTOR-12: splice-files
 
-WHEN doctor runs, doctor SHALL fail `splice-files` unless the repository's SPLICE-owned files equal, byte for byte, the `kit/.github/` tree of the pinned release fetched at the pinned tag and commit, naming each missing, differing and stale file.
+WHEN doctor runs in a checkout keeping the default branch's pin, doctor SHALL fail `splice-files` unless the checkout's SPLICE-owned files equal, byte for byte, those of the default branch, without reaching SPLICE's repository, naming each missing, differing and stale file.
 
 #### Scenario: local edit
 
@@ -684,13 +761,13 @@ Then `platform` passes as supported.
 
 ### INSTALL-DOCTOR-18: What finalizing setup must complete
 
-WHEN doctor finishes its checks in an installed repository, doctor SHALL print a final line `{"finalize-setup": [...]}` listing the failing checks among `workflow-tags`, `pr-workflow`, `preview-release-workflow`, `workflow-runners`, `test-plan`, `gate-needs`, `scope-control`, `candidate-checkout`, `plan-references`, `trusted-authors`, `dependency-upkeep`, `specs`, `legacy-layout`, `project`, `labels`, `required-check` and `usage-fields`.
+WHEN doctor finishes its checks in an installed repository, doctor SHALL print a final line `{"finalize-setup": [...]}` listing the failing checks among `workflow-calls`, `pr-workflow`, `preview-release-workflow`, `workflow-runners`, `test-plan`, `gate-needs`, `scope-control`, `candidate-checkout`, `plan-references`, `trusted-authors`, `dependency-upkeep`, `specs`, `legacy-layout`, `project`, `labels`, `required-check` and `usage-fields`.
 
 #### Scenario: just installed
 
 Given a repository whose setup pull request just merged,
 When doctor runs,
-Then its last line lists `workflow-tags`, `pr-workflow` and the other checks setup completes, and not `splice-files` or `version-pin`, which the setup pull request already satisfies.
+Then its last line lists `workflow-calls`, `pr-workflow` and the other checks setup completes, and not `splice-files` or `version-pin`, which the setup pull request already satisfies.
 
 #### Scenario: finished
 
@@ -962,7 +1039,7 @@ When the Assistant reads it,
 Then it tells the human to pull main and start a new chat, so the instructions and the code are 2.3.0's, and runs no other lifecycle command meanwhile.
 
 ## Upgrades
-Status: implemented
+Status: approved
 
 An upgrade is a contract like any change. Renovate's Dependency Dashboard lists a new SPLICE release; the Assistant
 files the upgrade contract from its fixed template on the human's request, and the human's go dispatches it when
@@ -986,7 +1063,7 @@ WHEN `splice.py upgrade <version>` runs, it SHALL fetch that release by its tag,
 
 Given an upgrade Lead's worktree from a default branch pinning 2.2.0,
 When the Lead runs `splice.py upgrade 2.3.0 --apply`,
-Then SPLICE 2.3.0's install writes its files, workflow tags, pin and commit into the worktree, and the Lead's later `lead` commands still run SPLICE 2.2.0 from the default branch.
+Then SPLICE 2.3.0's install writes its files, reusable workflows included, pin and commit into the worktree, and the Lead's later `lead` commands still run SPLICE 2.2.0 from the default branch.
 
 ### INSTALL-UPGRADE-3: Rollback is an upgrade
 
@@ -996,7 +1073,37 @@ WHEN the human wants an earlier SPLICE back, the system SHALL roll back through 
 
 Given a repository pinning 2.3.0,
 When an upgrade contract to 2.2.0 runs `splice.py upgrade 2.2.0 --apply`,
-Then the SPLICE-owned files, tags, pin and commit are 2.2.0's.
+Then the SPLICE-owned files, reusable workflows included, pin and commit are 2.2.0's.
+
+### INSTALL-UPGRADE-10: Remote calls are rewritten to local calls
+
+WHEN an upgrade applies to a repository whose thin workflows call SPLICE's reusable workflows remotely, at SPLICE's repository and a version tag, the system SHALL rewrite each such call to the installed `./.github/workflows/splice-<name>.yml`, previewed, preserving the project's own jobs and settings.
+
+#### Scenario: upgrade from a release with remote calls
+
+Given a repository whose `pr-merge.yml` calls `agdelarue/splice/.github/workflows/splice-gate.yml@v0.32.0` beside its own suite jobs, runner and permissions,
+When its upgrade to a release with installed reusable workflows applies,
+Then the gate call reads `./.github/workflows/splice-gate.yml`, its own jobs, runner and permissions are unchanged, and no `uses:` names SPLICE's repository or a version tag.
+
+### INSTALL-UPGRADE-11: An upgrade is verified against its release
+
+WHEN the upgrade Lead proves or queues a change moving the pin, the system SHALL verify its SPLICE-owned files against the release it pins, fetched from SPLICE's repository, refusing any difference.
+
+#### Scenario: upgrade with a hand edit
+
+Given an upgrade worktree that also edits a SPLICE skill by hand,
+When its Lead runs `lead proof`,
+Then it is refused, naming that skill as differing from the release, and nothing can be queued or merged.
+
+### INSTALL-UPGRADE-12: Only the verified upgrade merges
+
+WHEN the queue's merge checks see a change moving the pin, the system SHALL merge only the exact head its Lead's proof verified, fetching nothing.
+
+#### Scenario: edit pushed after the verification
+
+Given an upgrade pull request whose head gained a commit editing a SPLICE skill after its Lead's proof,
+When the queue's merge checks run,
+Then it is refused as not covered by proof, and nothing merges.
 
 ## Lane naming upgrades
 Status: implemented
@@ -1168,11 +1275,11 @@ When the upgrade Lead applies it,
 Then configuration and Project Tier selections use routine, standard and critical, no configuration effort remains, the chosen models, ranges, uses and unrelated data are unchanged, and another preview shows no remaining tier alias migration.
 
 ## Release workflow naming migration
-Status: implemented
+Status: approved
 
 The canonical paths are defined in [Reusable workflows](../../technical-specs/factory/reusable-workflows.md#release-workflow-names-and-compatibility).
 Legacy release names are rewritten by a previewed project-file migration, not retained as aliases.
-Each repository calls the workflows of its pinned release; upgrading migrates the calls with the pin.
+Each repository calls the installed workflows of its pinned release; upgrading migrates the calls with the pin.
 
 ### INSTALL-UPGRADE-8: Release naming migration previews first
 
@@ -1186,7 +1293,7 @@ Then the preview shows the manual caller moving to `preview-release-manual-promo
 
 ### INSTALL-UPGRADE-9: Release naming migration preserves project content
 
-WHEN that upgrade applies, it SHALL migrate the repository's thin workflows to canonical promotion names and references in the same change as the pin and workflow tags, preserving project jobs, settings and release behavior.
+WHEN that upgrade applies, it SHALL migrate the repository's thin workflows to canonical promotion names and references in the same change as the pin and the installed reusable workflows, preserving project jobs, settings and release behavior.
 
 #### Scenario: apply the previewed release renames
 
@@ -1213,7 +1320,7 @@ When another upgrade preview inspects the same callers,
 Then it proposes no remaining legacy release-name migration.
 
 ## Release compatibility
-Status: implemented
+Status: approved
 
 These are rules for SPLICE's own releases, applied when a release is prepared and promoted. Each release keeps a
 fixture of the previous minor (its delivery records and its seeded workflow calls) that the tests read with the new
@@ -1221,23 +1328,23 @@ code; a major release would add its migration and its tests.
 
 ### INSTALL-UPGRADE-4: Minor and patch releases stay compatible
 
-WHEN SPLICE publishes a minor or patch release, the release SHALL keep the record and status formats and reusable workflow inputs working, applying any required project-file renames through the previewed `upgrade` migration together with the pin and workflow tags, without legacy aliases or hand edits.
+WHEN SPLICE publishes a minor or patch release, the release SHALL keep the record and status formats and reusable workflow inputs working, applying any required project-file renames through the previewed `upgrade` migration together with the pin and the installed reusable workflows, without legacy aliases or hand edits.
 
 #### Scenario: patch upgrade
 
 Given a repository upgrading from 2.3.0 to 2.3.1,
 When the upgrade pull request runs CI,
-Then it passes with SPLICE-owned files, workflow tags, the pin and any previewed project-file renames changed together, without aliases or hand edits.
+Then it passes with SPLICE-owned files, reusable workflows included, the pin and any previewed project-file renames changed together, without aliases or hand edits.
 
 ### INSTALL-UPGRADE-5: Major releases carry their migration
 
-WHEN SPLICE publishes a major release, the release SHALL either read the earlier records of open contracts or have `upgrade` list the contracts to re-approve, and apply its migrations of project files through `upgrade`, previewed, in the same pull request as the pin and workflow tags, without legacy aliases.
+WHEN SPLICE publishes a major release, the release SHALL either read the earlier records of open contracts or have `upgrade` list the contracts to re-approve, and apply its migrations of project files through `upgrade`, previewed, in the same pull request as the pin and the installed reusable workflows, without legacy aliases.
 
 #### Scenario: major upgrade
 
 Given a repository upgrading from 2.3.0 to 3.0.0 with two contracts Approved,
 When the upgrade Lead previews `splice.py upgrade 3.0.0`,
-Then the preview shows every project file change together with the pin and workflow tags, either the two contracts keep working or they are listed for re-approval, and no legacy alias is needed.
+Then the preview shows every project file change together with the pin and the installed reusable workflows, either the two contracts keep working or they are listed for re-approval, and no legacy alias is needed.
 
 ## No human entry point and no build tool
 Status: implemented

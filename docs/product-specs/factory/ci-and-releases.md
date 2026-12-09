@@ -9,7 +9,7 @@ depends_on: ["docs/product-specs/factory/test-plan.md", "docs/product-specs/fact
 # CI and releases
 
 SPLICE uses ordinary GitHub Actions. The repository's workflows are thin: their SPLICE jobs call SPLICE's reusable
-workflows at the tag the repository pins, beside the project's own jobs. Two kinds of validation never wait for each
+workflows installed in the repository with the release it pins, beside the project's own jobs. Two kinds of validation never wait for each
 other: the PR fast gate decides whether one pull request may merge, and the full run decides whether a default-branch
 commit becomes a preview that can be released. Which suites run where is the [Test plan](test-plan.md).
 
@@ -481,28 +481,30 @@ When the human promotes it,
 Then `v0.24.0` is tagged on that commit and published.
 
 ## SPLICE's own repository
-Status: implemented
+Status: approved
 
 SPLICE is a SPLICE repository: its factory delivers SPLICE's own changes. Two SPLICEs coexist there: the pinned
 release runs the factory, and each PR's code is proven by SPLICE's own checks before any release carries it.
 
 ### CI-SELF-1: The factory runs the pinned release
 
-WHERE the repository is SPLICE's own, the system SHALL run its factory on a pinned, released SPLICE version and call
-SPLICE's reusable workflows at that version's tag, so a PR's changes never run the factory before they are released.
+WHERE the repository is SPLICE's own, the system SHALL run its factory on a pinned, released SPLICE version installed
+at the repository root, its reusable workflows included, so a PR's changes, `kit/` included, never run the factory
+before they are released.
 
 #### Scenario: a PR changes the gate
 
-Given a PR changing SPLICE's gate code,
+Given a PR changing SPLICE's gate code or `kit/.github/workflows/splice-gate.yml`,
 When its CI runs,
-Then the `gate / CI gate` check runs the pinned release's gate, and the factory's lifecycle commands keep running
-the pinned release.
+Then the `gate / CI gate` check runs the installed pinned release's gate, and the factory's lifecycle commands keep
+running the pinned release.
 
 ### CI-SELF-2: SPLICE's checks prove a PR's code
 
 WHERE the repository is SPLICE's own, the system SHALL run, from the PR's code, the `check` suite (lint, workflow
-lint, tests and SPLICE's own spec check) for every change, research included, and the `canary` suite, calling the
-PR's own reusable workflows, when `.github/workflows/`, `.splice/` or `kit/.github/skills/splice-cli/` change.
+lint of the repository's and the kit's workflows, tests and SPLICE's own spec check) for every change, research
+included, and the `canary` suite, running the scope, spec check and gate of the PR's own `splice.py`, when
+`.github/workflows/`, `.splice/`, `kit/.github/workflows/` or `kit/.github/skills/splice-cli/` change.
 
 #### Scenario: engine change
 
@@ -531,13 +533,13 @@ Then no release is tagged until a full run tags a preview of that commit and the
 
 WHERE the repository is SPLICE's own, the system SHALL move its factory to another release, newer for an upgrade or
 earlier for a rollback, through an ordinary upgrade contract whose `splice.py upgrade` changes the SPLICE-owned files,
-the pin, its commit and every SPLICE workflow tag together.
+its reusable workflows included, the pin and its commit together.
 
 #### Scenario: upgrade
 
-Given SPLICE's repository pinning `0.27.0` and a promoted `v0.28.0`,
+Given SPLICE's repository pinning `0.33.0` and a promoted `v0.34.0`,
 When the upgrade is delivered,
-Then the root `.github/` SPLICE files are `v0.28.0`'s `kit/.github/`, and `spliceVersion`, `spliceCommit` and every SPLICE workflow tag say `0.28.0` in the same change.
+Then the root `.github/` SPLICE files, `.github/workflows/splice-*.yml` included, are `v0.34.0`'s `kit/.github/`, and `spliceVersion` and `spliceCommit` say `0.34.0` in the same change.
 
 ## Declared release version
 Status: implemented
@@ -575,10 +577,11 @@ When the human promotes it,
 Then `v1.0.0` is tagged and published.
 
 ## Protected release tags
-Status: implemented
+Status: approved
 
-Repositories call SPLICE's reusable workflows at its `v*` tags, so in a repository holding SPLICE's source (SPLICE's
-own, or a fork publishing it) those tags are created once and never moved or deleted, and releases are immutable.
+`/splice-init` and upgrades fetch SPLICE releases by their `v*` tags, so in a repository holding SPLICE's source
+(SPLICE's own, or a fork publishing it) those tags are created once and never moved or deleted, and releases are
+immutable.
 
 ### CI-TAGS-1: Setup protects the tags
 

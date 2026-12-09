@@ -8,9 +8,9 @@ depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/technical-specs/fa
 
 # Command line
 
-`splice.py` is SPLICE's one command line, committed in each repository. The Factory Assistant, Delivery Leads and
-the per-clone Git hook run it as `python3 .github/skills/splice-cli/scripts/splice.py <command> [arguments]`, and
-SPLICE's reusable workflows run their own checkout of SPLICE at the workflow's commit; no person runs it by hand. It
+`splice.py` is SPLICE's one command line, committed in each repository. The Factory Assistant, Delivery Leads,
+the per-clone Git hook and SPLICE's installed reusable workflows run it as
+`python3 .github/skills/splice-cli/scripts/splice.py <command> [arguments]`; no person runs it by hand. It
 needs Linux, macOS or WSL2, Python 3.11 or newer, `git` and an authenticated `gh`. Outside GitHub Actions it runs the
 repository's one SPLICE, the release the default branch pins ([One SPLICE per repository](pinned-execution.md)).
 
@@ -28,9 +28,9 @@ repository's one SPLICE, the release the default branch pins ([One SPLICE per re
 | `specs [--base REV] [--contract FILE]` | Lead, reusable workflow | The [Spec check](spec-check.md) |
 | `plan [--base REV] [--issue N]`, `plan --propose`, `plan --explain [PATH ...]` | Lead, Factory Assistant | The test plan for a diff, a drafted test plan, a dry run of path selection |
 | `doctor [--target DIR]` | Factory Assistant, Lead | Readiness checks and the `finalize-setup` line; keeps this clone's hook current |
-| `setup [--target DIR] [--apply] [--test-command CMD]` | Lead | Seed the project-owned files from the pinned release's templates |
+| `setup [--target DIR] [--apply] [--test-command CMD]` | Lead | Seed the project-owned files from the installed templates |
 | `upgrade VERSION [--target DIR] [--apply]` | Lead | Move the checkout to another SPLICE release: run that release's `install` |
-| `install --commit SHA [--target DIR] [--apply] ...` | `/splice-init`, `upgrade` | Run as a fetched release: write its SPLICE-owned files, pin and workflow tags |
+| `install --commit SHA [--target DIR] [--apply] ...` | `/splice-init`, `upgrade` | Run as a fetched release: write its SPLICE-owned files and pin, and make remote SPLICE workflow calls local |
 | `github-setup labels\|project\|ruleset\|alerts [--apply]` | Lead; Factory Assistant for an approved missing-Board repair | Labels, the delivery Project and its Status board, the default-branch ruleset, Dependabot alerts |
 
 On a successful Assistant `dispatch --assistant`, `lead_chat_name` in the JSON result is `Working #N <full issue title>`.
@@ -419,7 +419,7 @@ When `splice.py assistant --issue 4 status` runs,
 Then it refuses `version-skew`: this checkout has SPLICE 1.3.0 but main pins 1.4.0, pull main and start a new chat.
 
 ## Refusal codes
-Status: implemented
+Status: approved
 
 A lifecycle refusal carries one of these codes:
 
@@ -447,7 +447,7 @@ A lifecycle refusal carries one of these codes:
 | `fix-requirements-missing` | An `afk-fix` proof names no valid restored requirements or a broken `no-behavior-change` |
 | `decision-record-missing` | `complete` of a `hitl-decide` contract without a decision record its passing human criterion cites |
 | `dirty-worktree` | Uncommitted changes |
-| `splice-core-edited` | `proof` or `queue` in a worktree whose SPLICE-owned files or SPLICE workflow tags differ from the release its pin names |
+| `splice-core-edited` | `proof`, `queue` or premerge on SPLICE-owned files that differ from the release the pin names; `proof` or `queue` with a thin workflow calling SPLICE's reusable workflows remotely |
 | `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue |
 | `proof-missing` | No current passing proof for every criterion or required local command |
 | `proof-stale` | Proof predates the revision, the own diff changed, or a human sign-off predates its latest review pause |
