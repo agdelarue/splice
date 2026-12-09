@@ -290,7 +290,7 @@ def test_doctor_checks_the_seeded_upkeep_and_spec_check(
     assert all(checks[name]["ok"] for name in ("dependency-upkeep", "specs"))
     (repo / ".github/renovate.json").unlink()
     workflow = repo / ".github/workflows/pr-merge.yml"
-    workflow.write_text(workflow.read_text().replace("splice-specs.yml@", "splice-specs-removed.yml@"))
+    workflow.write_text(workflow.read_text().replace("splice-specs.yml", "splice-specs-removed.yml"))
     checks = doctor_checks(repo, capsys, monkeypatch)
     assert (
         checks["dependency-upkeep"]["ok"] is False and ".github/renovate.json" in checks["dependency-upkeep"]["detail"]
@@ -324,7 +324,13 @@ def test_install_adds_no_wrapper_for_splice(repo: Path, capsys: pytest.CaptureFi
     ]
     assert not [path for path in written if path.suffix in {".sh", ".py"} or path.name in {"splice", "justfile"}]
     assert not [path for path in written if path.stat().st_mode & 0o111]
-    steps = [line for path in (repo / ".github/workflows").glob("*.yml") for line in path.read_text().splitlines()]
+    # The project's own workflows run no SPLICE code; only SPLICE's installed reusable workflows do.
+    steps = [
+        line
+        for path in (repo / ".github/workflows").glob("*.yml")
+        if not splice_common.owned(path.relative_to(repo).as_posix())
+        for line in path.read_text().splitlines()
+    ]
     assert not [line for line in steps if "run:" in line and "splice" in line]
 
 

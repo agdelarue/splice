@@ -49,17 +49,11 @@ jobs:
           ref: ${{ github.sha }}
           path: repo
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: splice
-          persist-credentials: false
       - name: Verify the preview, its release version and its full run
         env:
           GH_TOKEN: ${{ github.token }}
           PREVIEW: ${{ inputs.preview }}
-        run: python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci promote-candidate --tag "$PREVIEW"
+        run: python3 .github/skills/splice-cli/scripts/splice.py ci promote-candidate --tag "$PREVIEW"
   promote:
     name: Promote
     needs: select
@@ -74,17 +68,11 @@ jobs:
           ref: ${{ github.sha }}
           path: repo
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: splice
-          persist-credentials: false
       - name: Tag the release on the preview's commit and publish it
         env:
           GH_TOKEN: ${{ secrets.release_token || github.token }}
           PREVIEW: ${{ inputs.preview }}
           BUMP: ${{ inputs.bump }}
         run: >-
-          python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci promote
+          python3 .github/skills/splice-cli/scripts/splice.py ci promote
           --tag "$PREVIEW" --bump "$BUMP" --run "$GITHUB_RUN_ID"

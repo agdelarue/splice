@@ -381,9 +381,9 @@ def test_template_workflow_runs_the_digest_with_issue_write_only() -> None:
     assert data["permissions"] == {"contents": "read"}
     job = data["jobs"]["digest"]
     assert job["permissions"] == {"contents": "read", "issues": "write"}
-    assert job["uses"] == "octo/splice/.github/workflows/splice-learnings.yml@v1.2.3"
+    assert job["uses"] == "./.github/workflows/splice-learnings.yml"
     assert job["with"] == {"runs-on": "x", "dry_run": "${{ inputs.dry_run == true }}"}
-    called = yaml.safe_load((ROOT / ".github/workflows/splice-learnings.yml").read_text())
+    called = yaml.safe_load((ROOT / "kit/.github/workflows/splice-learnings.yml").read_text())
     step = called["jobs"]["digest"]["steps"][-1]
-    assert step["run"].startswith("python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py learnings")
+    assert step["run"].startswith("python3 .github/skills/splice-cli/scripts/splice.py learnings")
     assert step["env"]["DRY_RUN"] == "${{ inputs.dry_run && '--dry-run' || '' }}"

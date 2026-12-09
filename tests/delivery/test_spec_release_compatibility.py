@@ -18,7 +18,9 @@ from delivery.contract import canonical_tier
 from delivery.github import Comment
 
 FIXTURE = ROOT / "tests/fixtures/release-0.28.1"
-CALL = re.compile(r"/\.github/workflows/(splice-[\w-]+\.yml)@")
+CALL = re.compile(r"^\./\.github/workflows/(splice-[\w-]+\.yml)$")
+# The previous minor's seeded workflows, which call SPLICE's reusable workflows remotely at its tag.
+PREVIOUS_MINOR = ROOT / "tests/fixtures/release-0.32.0"
 
 
 def previous_records() -> tuple[int, list[dict[str, Any]]]:
@@ -54,17 +56,24 @@ def inputs(workflow: Path) -> tuple[set[str], set[str], set[str]]:
     return set(declared), required, set(call.get("secrets") or {})
 
 
-@pytest.mark.spec("INSTALL-UPGRADE-4")
-def test_every_call_the_previous_minor_seeded_is_migrated_to_this_releases_reusable_workflows() -> None:
+@pytest.mark.spec("INSTALL-UPGRADE-4", "INSTALL-UPGRADE-10")
+@pytest.mark.parametrize("fixture", [FIXTURE, PREVIOUS_MINOR], ids=lambda path: path.name)
+def test_every_call_a_previous_release_seeded_is_migrated_to_this_releases_installed_workflows(fixture: Path) -> None:
+    from delivery.kit import localized
+
     checked = 0
-    for path in sorted((FIXTURE / "workflows").glob("*.yml")):
-        text = re.sub(r"\{\{[A-Z_]+\}\}", "x", path.read_text().replace("{{TEST_SETUP}}\n", ""))
-        text, _renames = install.promotion_workflow(text, "x")
+    for path in sorted((fixture / "workflows").glob("*.yml")):
+        text = path.read_text().replace("{{TEST_SETUP}}\n", "").replace("{{SPLICE_REPOSITORY}}", "agdelarue/splice")
+        text = re.sub(r"\{\{[A-Z_]+\}\}", "x", text)
+        text, _renames = install.promotion_workflow(text)
+        text, _rewrites = localized(text)
+        assert "agdelarue/splice" not in text, path.name
         for job in (yaml.safe_load(text).get("jobs") or {}).values():
             match = CALL.search(str(job.get("uses", "")))
             if match is None:
+                assert "/splice-" not in str(job.get("uses", "")), path.name
                 continue
-            names, required, secrets = inputs(ROOT / ".github/workflows" / match[1])
+            names, required, secrets = inputs(ROOT / "kit/.github/workflows" / match[1])
             given = set(job.get("with") or {})
             assert given <= names and required <= given, (path.name, match[1], given - names, required - given)
             passed = job.get("secrets")

@@ -192,7 +192,7 @@ When the Assistant reads it,
 Then the instructions tell it to tell the human immediately and record their containment on the issue.
 
 ## SPLICE upgrades
-Status: approved
+Status: implemented
 
 ### DEP-SPLICE-1: One whole-release upgrade contract
 

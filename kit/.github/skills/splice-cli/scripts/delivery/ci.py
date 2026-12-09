@@ -1469,37 +1469,6 @@ def _event() -> dict[str, Any]:
     return dict(json.loads(Path(path).read_text(encoding="utf-8"))) if path else {}
 
 
-def kit_commit(kit: Path) -> str:
-    """The commit of the SPLICE checkout holding `kit`: the release tag's commit (for an annotated tag, the workflow's
-    `job.workflow_sha` is the tag object instead)."""
-    result = subprocess.run(
-        ["git", "-C", str(kit), "rev-parse", "HEAD^{commit}"], capture_output=True, text=True, timeout=60, check=False
-    )
-    if result.returncode:
-        raise BlockedError(f"Cannot read the commit of SPLICE's checkout at {kit}")
-    return result.stdout.strip()
-
-
-def kit_check(root: Path, kit: Path, commit: str | None, config: dict[str, Any]) -> dict[str, Any]:
-    """The scope job's hard gate: the repository's SPLICE is exactly the release its workflows call, which equals its
-    pin (version and commit). Its SPLICE-owned files equal that release's kit byte for byte, `spliceCommit` is that
-    release's commit and every SPLICE workflow call is at its tag. So an edit of a SPLICE file, an upgrade plus a
-    tweak and a pin bump without `upgrade` all fail, while an upgrade passes. The gate always runs the reusable
-    workflows' SPLICE, never the repository's copy."""
-    from delivery.kit import core_problems, kit_files
-    from delivery.release import repository
-
-    problems = core_problems(root, kit, commit or kit_commit(kit), config, repository())
-    if problems:
-        shown = "; ".join(problems[:10]) + (f"; and {len(problems) - 10} more" if len(problems) > 10 else "")
-        raise BlockedError(
-            f"This repository's SPLICE is not the release its pin names: {shown}. SPLICE's files always equal the "
-            "pinned release: move SPLICE only with `splice.py upgrade <version> --apply`, and contribute any other "
-            "change to SPLICE itself (fix_owner: splice)"
-        )
-    return {"state": "passed", "files": len(kit_files(kit))}
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="splice.py ci", description=__doc__)
     parser.add_argument(
@@ -1517,8 +1486,7 @@ def main(argv: list[str] | None = None) -> int:
             "release-ready",
         ),
     )
-    parser.add_argument("--kit", type=Path, help="The kit of the SPLICE release the workflows run (kit-check)")
-    parser.add_argument("--commit", default="", help="That release's commit (kit-check; default: the kit's checkout)")
+    parser.add_argument("--base", default="", help="The pull request's base commit (kit-check)")
     parser.add_argument("--ref", default="", help="Exact commit: tested, candidate or failed head")
     parser.add_argument("--suites", default="", help="Comma-separated suite subset for a targeted exact run (scope)")
     parser.add_argument("--validated-ref", default="", help="Commit the CI gate validated (preview-tag)")
@@ -1529,6 +1497,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--issue", type=int, help="The failure contract the reporter filed (failure-ready)")
     args = parser.parse_args(argv)
     try:
+        if args.action == "kit-check":
+            # Run by the base's SPLICE, or by an upgrade's own, so the checkout's pin may differ from this code's.
+            if not args.base:
+                raise BlockedError("kit-check requires --base")
+            from delivery.kit import base_check
+
+            print(json.dumps(base_check(Path.cwd(), args.base)))
+            return 0
         config = load_config(required=True)
         ci = CiConfig(config)
         if args.action == "scope":
@@ -1540,10 +1516,6 @@ def main(argv: list[str] | None = None) -> int:
             if summary and os.environ.get("GITHUB_STEP_SUMMARY"):
                 with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as step_summary:
                     step_summary.write(summary)
-        elif args.action == "kit-check":
-            if args.kit is None:
-                raise BlockedError("kit-check requires --kit")
-            result = kit_check(Path.cwd(), args.kit, args.commit, config)
         elif args.action == "aggregate":
             aggregate(json.loads(os.environ["CI_NEEDS"]), ci, os.environ.get("CI_SELF", ""))
             result = {"state": "passed"}

@@ -27,7 +27,7 @@ doctor's `splice-files`, `setup`'s templates, CI's kit check and every reusable 
 it keeps working when SPLICE's repository is private or unreachable.
 
 ## The repository's one version
-Status: approved
+Status: implemented
 
 Outside GitHub Actions, `splice.py` compares its own version (its `version.json`) with `spliceVersion` on
 `origin/<defaultBranch>:.splice/config.json`, falling back to the checkout's own pin when that is unreadable (before
@@ -146,7 +146,7 @@ When the scope job runs,
 Then the kit check passes, reporting the pin moving from 1.4.0 to 1.5.0 for the upgrade's verification.
 
 ## Install and upgrade
-Status: approved
+Status: implemented
 
 ### PIN-INSTALL-1: Install runs as a fetched release
 
@@ -296,7 +296,7 @@ When doctor or setup inspects the hooks without a human choice,
 Then both files remain unchanged.
 
 ## Repository contents
-Status: approved
+Status: implemented
 
 ### PIN-LAYOUT-1: Seeded files are the repository's
 
@@ -339,7 +339,7 @@ When `install --apply` runs,
 Then the folder is removed and `legacy-layout` passes once no workflow runs it.
 
 ## SPLICE checking itself
-Status: approved
+Status: implemented
 
 SPLICE's own repository is installed exactly like any other: its root `.github/skills/splice-*`,
 `.github/workflows/splice-*.yml`, agent, instructions and contract form are `kit/.github/` at its pinned release and
@@ -388,7 +388,7 @@ When a repository installs 0.34.0,
 Then its `.github/workflows/splice-*.yml` are 0.34.0's `kit/.github/workflows/splice-*.yml`, and SPLICE's own root copies stay 0.33.0's until its upgrade contract.
 
 ## SPLICE's files equal the pin
-Status: approved
+Status: implemented
 
 SPLICE's files never "never change": they always equal the release the pin names (`spliceVersion` and
 `spliceCommit`), so an upgrade, which writes the new release's files with the new pin, passes, and every other edit

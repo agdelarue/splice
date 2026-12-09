@@ -133,7 +133,7 @@ allows only `status` and the identified retry.
 | `dirty-worktree` | Uncommitted or unpushed changes |
 | `upgrade-not-idle` | `dispatch` or `start` of a SPLICE upgrade (`splice-upgrade` label) while another issue is reserved, Working, Input needed or Merging: wait for them |
 | `upgrade-active` | `dispatch` or `start` of another issue while a SPLICE upgrade is reserved, Working, Input needed or Merging: wait until it is Done |
-| `splice-core-edited` | `proof` or `queue`: SPLICE's files or workflow tags differ from the release the pin names. Restore them; only `splice.py upgrade` changes them, and a change SPLICE needs is a learning with `fix_owner: splice` |
+| `splice-core-edited` | `proof` or `queue`: SPLICE's files differ from the release the pin names (an upgrade's release fetched to verify it), or a thin workflow calls SPLICE's reusable workflows remotely; premerge: a head keeping the pin changes SPLICE's files. Restore them; only `splice.py upgrade` changes them, and a change SPLICE needs is a learning with `fix_owner: splice` |
 | `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue (a missing `Closes #N` is named) |
 | `proof-missing` | No current passing proof for every criterion, or no passing result of a required local proof command |
 | `proof-stale` | Proof predates the contract revision, the PR's own diff changed, or a human sign-off is older than the latest review pause (`pause --review`) for its criterion on the current revision |
@@ -149,7 +149,7 @@ allows only `status` and the identified retry.
 | `budget-unavailable`, `invalid-budget` | The budget pause or extension lacks readable spend or valid estimates; a delegated extension is malformed, not above the spend, lacks its delegation or is recorded outside Working; or a Budget outside its Tier's range has no `--budget-reason` |
 
 Queue step release codes: `ci-not-passed`, `proof-stale`, `revision-mismatch`, `premerge-refused`,
-`pause-requested`, `stamp-invalid`, `merge-conflict`, `wrong-head-branch`.
+`pause-requested`, `stamp-invalid`, `merge-conflict`, `wrong-head-branch`, `splice-core-edited`.
 
 ## Branch And CI Subject
 

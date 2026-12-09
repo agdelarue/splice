@@ -135,6 +135,7 @@
           ".github/workflows/",
           ".github/skills/",
           ".splice/",
+          "kit/.github/workflows/",
           "kit/.github/skills/splice-cli/"
         ]
       },

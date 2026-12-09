@@ -56,12 +56,6 @@ jobs:
           fetch-depth: 0
           path: repo
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: splice
-          persist-credentials: false
       - name: File the full CI failure contract or comment on the open one
         id: report
         env:
@@ -70,7 +64,7 @@ jobs:
           FAILED_RUN: ${{ inputs.run }}
           FAILED_ATTEMPT: ${{ inputs.attempt }}
         run: >-
-          python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci full-failure
+          python3 .github/skills/splice-cli/scripts/splice.py ci full-failure
           --ref "$FAILED_HEAD" --run "$FAILED_RUN" --attempt "$FAILED_ATTEMPT"
       - name: Set the filed contract Approved
         if: steps.report.outputs.issue != '' && env.PROJECT_TOKEN != ''
@@ -79,5 +73,5 @@ jobs:
           ISSUE: ${{ steps.report.outputs.issue }}
           FAILED_RUN: ${{ inputs.run }}
         run: >-
-          python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci failure-ready
+          python3 .github/skills/splice-cli/scripts/splice.py ci failure-ready
           --issue "$ISSUE" --run "$FAILED_RUN"

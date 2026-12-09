@@ -1,13 +1,13 @@
 """Install, set up, upgrade and check SPLICE in a Git repository (`splice.py install|setup|upgrade|doctor`).
 
-SPLICE lives in the repository: its SPLICE-owned files (the release's kit/.github tree: skills with all SPLICE code,
-the Factory Assistant agent, the always-on instructions and the contract form) are byte for byte the release its
-configuration pins (`spliceVersion`, `spliceCommit` in .splice/config.json).
+SPLICE lives in the repository: its SPLICE-owned files (the release's kit/.github tree: skills with all SPLICE code and
+the seed templates, the reusable workflows, the Factory Assistant agent, the always-on instructions and the contract
+form) are byte for byte the release its configuration pins (`spliceVersion`, `spliceCommit` in .splice/config.json).
 - `install` runs as a fetched release (/splice-init, `upgrade`): it writes that release's SPLICE-owned files, deletes
-  stale ones, sets the pin and moves the workflows' SPLICE tags; on a repository set up by an earlier layout it also
-  migrates it (previewed).
+  stale ones, sets the pin and rewrites remote calls of SPLICE's reusable workflows to the installed ones; on a
+  repository set up by an earlier layout it also migrates it (previewed).
 - `setup` seeds the project-owned files (thin workflows, spec and research indexes, PR template, dependency upkeep)
-  from the pinned release's templates; they are then the project's.
+  from the installed templates; they are then the project's.
 - `upgrade <version>` is the one command that runs another release: that release's `install` on this checkout.
 - `doctor` reports readiness and keeps this clone's post-checkout hook current.
 Every command previews unless --apply."""
@@ -31,10 +31,11 @@ from delivery import kit as splice_kit
 from delivery.contract import DEFAULT_TIERS
 
 SKILL = splice_common.SKILL_ROOT
-# The kit this code runs from when it is a release's source tree (kit/.github/skills/splice-cli -> kit); an installed
-# copy has no templates beside it.
+# The kit this code runs from when it is a release's source tree (kit/.github/skills/splice-cli -> kit).
 KIT_ROOT = SKILL.parents[2]
-TEMPLATES = KIT_ROOT / "templates"
+# The seed templates, installed beside SPLICE's code (`.github/skills/splice-cli/templates/`).
+TEMPLATES_PATH = Path(".github/skills/splice-cli/templates")
+TEMPLATES = SKILL / "templates"
 
 CONFIG = splice_common.CONFIG_PATH
 PIN = splice_common.PIN_KEY
@@ -119,7 +120,7 @@ RESEARCH_README = Path("research/README.md")
 PR_MERGE = WORKFLOWS / "pr-merge.yml"
 PREVIEW_RELEASE = WORKFLOWS / "preview-release.yml"
 UPKEEP = (WORKFLOWS / "dependency-dashboard.yml", Path(".github/renovate.json"))
-# Setup writes seeded files only when absent; upgrade moves their SPLICE tags and migrates release names.
+# Setup writes seeded files only when absent; upgrade makes their SPLICE calls local and migrates release names.
 SEEDED = (
     PR_MERGE,
     PREVIEW_RELEASE,
@@ -161,25 +162,29 @@ CI_RUN_NAME = "format('#{0} · PR {1} · {2}/{3}'"
 GATE_NAME = "CI gate"
 
 
-def splice_calls(text: str, repository: str) -> list[tuple[str, str]]:
-    """(reusable workflow file, ref) for each job in a workflow that calls one of SPLICE's reusable workflows."""
-    pattern = rf"(?m)^\s*uses:\s*[\"']?{re.escape(repository)}/\.github/workflows/([\w.-]+)@([\w.-]+)"
-    return re.findall(pattern, text)
+def splice_calls(text: str) -> list[tuple[str, str]]:
+    """(reusable workflow file, ref or "" for a local call) for each call of SPLICE's reusable workflows."""
+    return [(match["file"], match["ref"] or "") for match in splice_kit.splice_calls(text)]
+
+
+def calls(text: str, reusable: str) -> bool:
+    """Whether a workflow calls SPLICE's `reusable` workflow, locally or remotely."""
+    return any(file == reusable for file, _ref in splice_calls(text))
 
 
 def calling_job(text: str, reusable: str) -> str | None:
     """The id of the job that calls SPLICE's `reusable` workflow, from the job keys preceding its `uses:`."""
-    index = text.find(f"/.github/workflows/{reusable}@")
-    if index == -1:
+    match = next((match for match in splice_kit.splice_calls(text) if match["file"] == reusable), None)
+    if match is None:
         return None
-    jobs = re.findall(r"(?m)^  ([\w-]+):\s*$", text[:index])
+    jobs = re.findall(r"(?m)^  ([\w-]+):\s*$", text[: match.start()])
     return jobs[-1] if jobs else None
 
 
 def ci_problems(text: str, config: dict[str, Any] | None = None) -> list[str]:
     """What an existing PR merge workflow lacks for this SPLICE version; empty when it is compatible."""
     problems = []
-    if "/.github/workflows/splice-scope.yml@" not in text:
+    if not calls(text, "splice-scope.yml"):
         problems.append("the `scope` job calling SPLICE's splice-scope.yml")
     gate = calling_job(text, "splice-gate.yml")
     if gate is None or "toJSON(needs)" not in text:
@@ -198,13 +203,13 @@ def ci_problems(text: str, config: dict[str, Any] | None = None) -> list[str]:
 def full_problems(text: str) -> list[str]:
     """What an existing Preview Release workflow lacks for this SPLICE version; empty when it is compatible."""
     problems = []
-    if "/.github/workflows/splice-full-select.yml@" not in text:
+    if not calls(text, "splice-full-select.yml"):
         problems.append("the `select` job calling SPLICE's splice-full-select.yml")
     elif not re.search(r"(?m)^\s+actions:\s*write\s*(#.*)?$", text):
         problems.append(
             "`actions: write` on its select job, so a run with nothing to test cancels itself instead of ending green"
         )
-    if "/.github/workflows/splice-preview-tag.yml@" not in text:
+    if not calls(text, "splice-preview-tag.yml"):
         problems.append("the `tag-preview` job calling SPLICE's splice-preview-tag.yml")
     return problems
 
@@ -546,13 +551,7 @@ def with_pin(config_text: str, version: str, commit: str) -> str:
     return re.sub(rf'"{COMMIT}"\s*:\s*"[^"]*"', lambda _match: sha, config_text, count=1)
 
 
-def with_tags(text: str, repository: str, version: str) -> str:
-    """A workflow with every call of SPLICE's reusable workflows moved to the tag v`version`."""
-    pattern = rf"({re.escape(repository)}/\.github/workflows/[\w.-]+)@[\w.-]+"
-    return re.sub(pattern, lambda match: f"{match[1]}@v{version}", text)
-
-
-def promotion_workflow(text: str, repository: str) -> tuple[str, list[dict[str, str]]]:
+def promotion_workflow(text: str) -> tuple[str, list[dict[str, str]]]:
     """Migrate release calls and their job references without reserializing project YAML."""
     from delivery.plan import _blocks
 
@@ -569,7 +568,7 @@ def promotion_workflow(text: str, repository: str) -> tuple[str, list[dict[str, 
         for name, body in jobs.items()
         if any(
             workflow in {"splice-bless.yml", "splice-release-promote.yml", "splice-promote.yml"}
-            for workflow, _ref in splice_calls("\n".join(body), repository)
+            for workflow, _ref in splice_calls("\n".join(body))
         )
     }
     if "bless" in release_jobs:
@@ -647,12 +646,14 @@ def promotion_workflow(text: str, repository: str) -> tuple[str, list[dict[str, 
         lambda _match: renamed("preview-release-bless.yml", "preview-release-manual-promote.yml"),
         text,
     )
-    old, new = (
-        f"{repository}/.github/workflows/splice-bless.yml@",
-        f"{repository}/.github/workflows/splice-release-promote.yml@",
+    text = splice_kit.CALL.sub(
+        lambda match: (
+            match[0].replace("/splice-bless.yml", "/" + renamed("splice-bless.yml", "splice-release-promote.yml"), 1)
+            if match["file"] == "splice-bless.yml"
+            else match[0]
+        ),
+        text,
     )
-    if old in text:
-        text = text.replace(old, renamed(old, new))
     text = re.sub(
         r"(\bsplice\.py\s+ci\s+)bless(-candidate)?\b",
         lambda match: match[1] + renamed("bless" + (match[2] or ""), "promote" + (match[2] or "")),
@@ -897,10 +898,11 @@ def legacy_actions(root: Path) -> list[dict[str, Any]]:
 
 
 def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[str, Any]]:
-    """What installing the release at `kit` writes: its SPLICE-owned files (stale ones removed), the pin, the
-    upgrade-only workflow tags and migrations. A fresh repository gets its configuration, leaving project files
-    alone."""
-    version, commit, repository = values["SPLICE_VERSION"], values["SPLICE_COMMIT"], values["SPLICE_REPOSITORY"]
+    """What installing the release at `kit` writes: its SPLICE-owned files (stale ones removed), its reusable workflows
+    included, the pin, and the migrations of the project's workflows: remote calls of SPLICE's reusable workflows
+    rewritten to the installed ones, and release names. A fresh repository gets its configuration, leaving project
+    files alone."""
+    version, commit = values["SPLICE_VERSION"], values["SPLICE_COMMIT"]
     actions: list[dict[str, Any]] = []
     wanted, present = splice_kit.kit_files(kit), splice_kit.owned_files(root)
     for path, data in wanted.items():
@@ -928,8 +930,9 @@ def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[
         actions.append({"path": str(CONFIG), "kind": "config", "action": "create", "content": content})
         return actions
     migrated = {
-        path: promotion_workflow(text, repository) if splice_calls(text := read(path), repository) else (text, [])
+        path: promotion_workflow(text) if splice_calls(text := read(path)) else (text, [])
         for path in workflow_files(root)
+        if not splice_common.owned(path.relative_to(root).as_posix())
     }
     names = {}
     for path, (updated, _renames) in migrated.items():
@@ -943,14 +946,10 @@ def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[
         referenced = with_workflow_names(updated, names)
         if referenced != updated:
             renames.extend({"from": old, "to": new} for old, new in names.items() if old in updated)
-        updated = referenced
-        if splice_calls(text, repository):
-            updated = with_tags(updated, repository, version)
+        updated, rewrites = splice_kit.localized(referenced)
         relative = path.relative_to(root)
         destination = relative
-        if relative == WORKFLOWS / "preview-release-bless.yml" and any(
-            workflow == "splice-release-promote.yml" for workflow, _ref in splice_calls(updated, repository)
-        ):
+        if relative == WORKFLOWS / "preview-release-bless.yml" and calls(updated, "splice-release-promote.yml"):
             destination = WORKFLOWS / "preview-release-manual-promote.yml"
             if (root / destination).exists():
                 raise InstallError(f"Release naming migration: {relative} conflicts with existing {destination}")
@@ -961,11 +960,15 @@ def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[
         if updated != text or destination != relative:
             action: dict[str, Any] = {
                 "path": str(destination),
-                "kind": "migrate" if renames else "pin",
+                "kind": "migrate",
                 "action": "create" if destination != relative else "update",
                 "content": updated,
-                "note": f"calls SPLICE's reusable workflows at v{version}",
+                "note": "calls SPLICE's installed reusable workflows locally"
+                if rewrites
+                else "migrates SPLICE's release names",
             }
+            if rewrites:
+                action["rewrites"] = rewrites
             if renames:
                 action["renames"] = renames
             actions.append(action)
@@ -997,7 +1000,7 @@ def setup_actions(root: Path, templates: Path, values: dict[str, str]) -> list[d
             problems = ci_problems(text, config) if path == PR_MERGE else full_problems(text)
             if problems:
                 notes.append(f"existing {shown.name} lacks {'; '.join(problems)}: adopt them from the template")
-            if path == PR_MERGE and "/.github/workflows/splice-specs.yml@" not in text:
+            if path == PR_MERGE and not calls(text, "splice-specs.yml"):
                 notes.append("add the template's Spec check job (`specs`, calling splice-specs.yml) and its gate need")
         if state == "keep" and path == SPEC_INDEXES[0] and not spec_index(text):
             notes.append(
@@ -1181,22 +1184,15 @@ def migrate_project_tiers(config: dict[str, Any], *, apply: bool) -> None:
         raise InstallError(f"Project Tier migration: {error}") from error
 
 
-def templates_of(root: Path) -> tuple[Path, Any]:
-    """The pinned release's templates: this source tree's own when SPLICE runs from its kit, else the release at the
-    pinned tag and commit, fetched for this command (a context manager to close)."""
-    if KIT_ROOT.name == "kit" and (TEMPLATES / CONFIG).is_file():
-        from contextlib import nullcontext
-
-        return TEMPLATES, nullcontext()
-    config = existing_config(root)
-    pin, commit = config.get(PIN), config.get(COMMIT)
-    if not isinstance(pin, str) or not isinstance(commit, str):
-        raise InstallError(
-            f"{CONFIG} pins no SPLICE release (spliceVersion and spliceCommit): install with /splice-init"
-        )
-    context = release.release_checkout(pin, commit)
-    source, _sha = context.__enter__()
-    return source / "kit/templates", context
+def templates_of(root: Path) -> Path:
+    """The templates setup seeds from: those installed in the checkout (`.github/skills/splice-cli/templates/`), or
+    this source tree's own when SPLICE checks its own source. Nothing is read from SPLICE's repository."""
+    if splice_common.own_source(root):
+        return TEMPLATES
+    templates = root / TEMPLATES_PATH
+    if not (templates / CONFIG).is_file():
+        raise InstallError(f"{TEMPLATES_PATH} is missing: splice.py upgrade <pin> --apply restores SPLICE's files")
+    return templates
 
 
 def record_keys(
@@ -1280,7 +1276,7 @@ def setup(
     status_prefix: str | None = None,
     issue_binding_key: str | None = None,
 ) -> int:
-    """Seed the project-owned files from the pinned release's templates (the Finalize SPLICE setup contract)."""
+    """Seed the project-owned files from the installed templates (the Finalize SPLICE setup contract)."""
     root = check_target(target)
     config = existing_config(root)
     if not config.get(PIN):
@@ -1291,32 +1287,29 @@ def setup(
     updated = json.loads(migrate_tier_config(json.dumps(updated)))
     if apply and unresolved:
         raise InstallError(f"resolve record keys before --apply: {', '.join(unresolved)}")
-    templates, context = templates_of(root)
-    try:
-        values = config_values(root, branch=None, test_command=test_command, profiles=None)
-        values.update(SPLICE_VERSION=str(config[PIN]), SPLICE_COMMIT=str(config.get(COMMIT) or ""))
-        actions = setup_actions(root, templates, values)
-        if updated != config:
-            actions.append(
-                {
-                    "path": str(CONFIG),
-                    "kind": "config",
-                    "action": "update",
-                    "content": json.dumps(updated, indent=2) + "\n",
-                    "note": "approved record keys and canonical tiers without stored effort",
-                }
-            )
-        actions += [
+    templates = templates_of(root)
+    values = config_values(root, branch=None, test_command=test_command, profiles=None)
+    values.update(SPLICE_VERSION=str(config[PIN]), SPLICE_COMMIT=str(config.get(COMMIT) or ""))
+    actions = setup_actions(root, templates, values)
+    if updated != config:
+        actions.append(
             {
-                "path": asset["path"],
-                "kind": "adoption",
-                "action": "keep",
-                "note": f"{asset['responsibility']}: {asset['guidance']}",
+                "path": str(CONFIG),
+                "kind": "config",
+                "action": "update",
+                "content": json.dumps(updated, indent=2) + "\n",
+                "note": "approved record keys and canonical tiers without stored effort",
             }
-            for asset in competing_assets(root)
-        ]
-    finally:
-        context.__exit__(None, None, None)
+        )
+    actions += [
+        {
+            "path": asset["path"],
+            "kind": "adoption",
+            "action": "keep",
+            "note": f"{asset['responsibility']}: {asset['guidance']}",
+        }
+        for asset in competing_assets(root)
+    ]
     migrate_project_tiers(config, apply=apply)
     if apply:
         apply_files(root, actions)
@@ -1360,7 +1353,7 @@ def runner_input(runner: str | list[str]) -> str:
     return json.dumps(runner) if isinstance(runner, str) else "'" + json.dumps(runner) + "'"
 
 
-def runner_problems(root: Path, runner: str | list[str], repository: str) -> list[str]:
+def runner_problems(root: Path, runner: str | list[str]) -> list[str]:
     """Calls of SPLICE's reusable workflows whose `runs-on` input is not the configured runner."""
     from delivery import plan
 
@@ -1370,7 +1363,7 @@ def runner_problems(root: Path, runner: str | list[str], repository: str) -> lis
         jobs = plan._blocks(plan._blocks(text.splitlines(), 0).get("jobs", [])[1:], 2)
         for job, body in jobs.items():
             joined = "\n".join(body)
-            if f"{repository}/.github/workflows/splice-" not in joined:
+            if not splice_calls(joined):
                 continue
             match = re.search(r"(?m)^ {6}runs-on:\s*(.+?)\s*$", joined)
             raw = match.group(1).strip().strip("'\"") if match else "ubuntu-latest"
@@ -1478,15 +1471,30 @@ def pin_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
 
 
 def splice_files_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
-    """The SPLICE-owned files equal the pinned release's, byte for byte (fetched at the pinned tag and commit)."""
+    """The SPLICE-owned files equal the default branch's, byte for byte, read with Git (never fetched from SPLICE's
+    repository). A worktree moving the pin is an upgrade, whose files `lead proof` verifies against its release."""
     pin, commit = config.get(PIN), config.get(COMMIT)
     if not isinstance(pin, str) or not isinstance(commit, str):
         return False, "needs the pin first (see version-pin)"
+    branch = str(config.get("defaultBranch") or splice_common.DEFAULTS["defaultBranch"])
+    reference = f"origin/{branch}"
+    default = splice_kit.tree_config(root, reference)
+    if default is None or not default.get(PIN):
+        return (
+            True,
+            f"{reference} holds no SPLICE yet: the setup pull request installs it; afterwards SPLICE's files are "
+            f"compared with {branch}'s",
+        )
+    if splice_kit.pin_of(default) != (pin, commit):
+        return (
+            True,
+            f"this worktree moves the pin from {default.get(PIN)} to {pin}: an upgrade, whose files the upgrade Lead's "
+            "proof verifies against that release",
+        )
     try:
-        with release.release_checkout(pin, commit) as (source, _sha):
-            problems = splice_kit.differences(root, source / splice_common.KIT)
-    except (splice_common.BlockedError, OSError, subprocess.SubprocessError, ValueError) as error:
-        return False, f"cannot compare with SPLICE {pin}: {error}"
+        problems = splice_kit.compare(splice_kit.tree_owned_files(root, reference), splice_kit.owned_files(root))
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        return False, f"cannot compare with {reference}: {error}"
     if problems:
         shown = ", ".join(problems[:8]) + (f" and {len(problems) - 8} more" if len(problems) > 8 else "")
         return False, f"not SPLICE {pin}'s files: {shown}; run splice.py upgrade {pin} --apply to restore them"
@@ -1517,7 +1525,7 @@ def git_hook(root: Path) -> tuple[bool, str]:
 
 # The checks the Finalize SPLICE setup contract completes after the setup PR (doctor lists the failing ones).
 FINALIZE_CHECKS = (
-    "workflow-tags",
+    "workflow-calls",
     "pr-workflow",
     "preview-release-workflow",
     "workflow-runners",
@@ -1570,24 +1578,25 @@ def doctor(target: Path) -> int:
     checks.append(("platform", problem is None, problem or "supported"))
     checks.append(("version-pin", *pin_status(root, config)))
     checks.append(("splice-files", *splice_files_status(root, config)))
-    repository = splice_repository()
-    calls = [
-        (str(path.relative_to(root)), reusable, ref)
+    calling = [
+        path
         for path in workflow_files(root)
-        for reusable, ref in splice_calls(read(path), repository)
+        if not splice_common.owned(path.relative_to(root).as_posix()) and splice_calls(read(path))
     ]
-    off = sorted({f"{path} calls {reusable}@{ref}" for path, reusable, ref in calls if ref != f"v{pin}"})
-    if not calls:
-        checks.append(("workflow-tags", False, f"no workflow calls SPLICE's reusable workflows ({repository})"))
+    remote = splice_kit.remote_calls(root)
+    if not calling:
+        checks.append(
+            ("workflow-calls", False, "no workflow calls SPLICE's installed reusable workflows (.github/workflows/)")
+        )
     else:
         checks.append(
             (
-                "workflow-tags",
-                not off,
-                f"every SPLICE workflow call is at v{pin}"
-                if not off
-                else f"not at the pin v{pin}: {', '.join(off)}; move the pin and these tags together (splice.py "
-                f"upgrade {pin} --apply)",
+                "workflow-calls",
+                not remote,
+                "every call of SPLICE's reusable workflows is local (./.github/workflows/splice-*.yml)"
+                if not remote
+                else f"not the installed workflows: {'; '.join(remote)}; splice.py upgrade {pin} --apply makes "
+                "them local",
             )
         )
     legacy = legacy_paths(root)
@@ -1610,7 +1619,7 @@ def doctor(target: Path) -> int:
     )
     try:
         runner = runner_setting(config)
-        stray = runner_problems(root, runner, repository)
+        stray = runner_problems(root, runner)
         checks.append(
             (
                 "workflow-runners",
@@ -1673,7 +1682,7 @@ def doctor(target: Path) -> int:
         for path in SPEC_INDEXES
         if not (root / spec_root / path.relative_to("docs")).is_file()
     ]
-    if "/.github/workflows/splice-specs.yml@" not in read(ci):
+    if not calls(read(ci), "splice-specs.yml"):
         gaps.append(f"the Spec check job in {ci.relative_to(root)}")
     checks.append(("specs", not gaps, "indexes and Spec check present" if not gaps else f"missing {', '.join(gaps)}"))
     project = config.get("project")
@@ -1734,7 +1743,8 @@ def contract_intake_status(root: Path, config: dict[str, Any]) -> tuple[bool, st
 
 def install_main(argv: list[str] | None = None) -> int:
     """`splice.py install`: run as a fetched SPLICE release (by /splice-init and `splice.py upgrade`), write its SPLICE
-    files, pin and workflow tags into a checkout, migrating an earlier layout."""
+    files, reusable workflows included, and pin into a checkout, make remote SPLICE workflow calls local and migrate an
+    earlier layout."""
     parser = argparse.ArgumentParser(prog="splice.py install", description=install_main.__doc__)
     parser.add_argument("--target", type=Path, default=Path.cwd())
     parser.add_argument("--commit", required=True, help="This release's commit, which the pin records")
@@ -1767,7 +1777,7 @@ def install_main(argv: list[str] | None = None) -> int:
 
 def setup_main(argv: list[str] | None = None) -> int:
     """`splice.py setup`: seed the project-owned files (thin workflows, spec and research indexes, PR template and
-    dependency upkeep) from the pinned release's templates; existing files are kept, with notes."""
+    dependency upkeep) from the installed templates; existing files are kept, with notes."""
     parser = argparse.ArgumentParser(prog="splice.py setup", description=setup_main.__doc__)
     parser.add_argument("--target", type=Path, default=Path.cwd())
     parser.add_argument("--apply", action="store_true", help="Write the changes (default: preview)")
@@ -1790,7 +1800,7 @@ def setup_main(argv: list[str] | None = None) -> int:
 
 def upgrade_main(argv: list[str] | None = None) -> int:
     """`splice.py upgrade <version>`: move this checkout to another SPLICE release (an upgrade Lead's worktree):
-    that release writes its SPLICE files, workflow tags and pin. Previews unless --apply."""
+    that release writes its SPLICE files, reusable workflows included, and pin. Previews unless --apply."""
     parser = argparse.ArgumentParser(prog="splice.py upgrade", description=upgrade_main.__doc__)
     parser.add_argument("version")
     parser.add_argument("--target", type=Path, default=Path.cwd())

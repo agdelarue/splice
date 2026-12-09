@@ -119,8 +119,9 @@ def says(path: str, *rules: str) -> None:
 def test_no_role_proposes_or_makes_an_in_place_edit_of_splices_files() -> None:
     says(
         INSTRUCTIONS,
-        "Never propose or make an in-place edit of SPLICE-owned files (`.github/skills/splice-*`, the SPLICE Factory "
-        "Assistant agent, this file, `.github/ISSUE_TEMPLATE/splice-contract.yml`) or of the logic of SPLICE's jobs",
+        "Never propose or make an in-place edit of SPLICE-owned files (`.github/skills/splice-*`, "
+        "`.github/workflows/splice-*.yml`, the SPLICE Factory Assistant agent, this file, "
+        "`.github/ISSUE_TEMPLATE/splice-contract.yml`) or of the logic of SPLICE's jobs",
         "CI rejects such edits anyway. A fix only SPLICE can make is a learning with `fix_owner: splice`",
     )
     says(

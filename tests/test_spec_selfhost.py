@@ -12,12 +12,13 @@ from typing import Any
 import pytest
 from test_ci import HEAD, OLD, REPO, config, preview, promote_gh
 
-from conftest import ROOT
+from conftest import KIT, ROOT, TEMPLATE, VERSION, run_git
 from delivery import install, plan, wiring
 from delivery.ci import CiConfig, aggregate, declared_version
 from delivery.common import BlockedError, merged_config
 
 WORKFLOWS = ROOT / ".github/workflows"
+REUSABLE = KIT / ".github/workflows"
 VERSION_FILES = [
     {"path": "plugin.json", "key": "version"},
     {"path": ".github/plugin/marketplace.json", "key": "plugins.0.version"},
@@ -83,17 +84,53 @@ def test_a_canary_gate_counts_itself_as_running() -> None:
         aggregate({**needs, "canary-specs": {"result": "failure"}}, ci, "canary-gate")
 
 
-@pytest.mark.spec("WF-CANARY-2", "CI-SELF-2")
-def test_splice_own_pr_workflow_is_wired_with_its_canary() -> None:
+@pytest.mark.spec("WF-CANARY-3", "CI-SELF-2")
+def test_splice_own_pr_workflow_is_wired_with_a_canary_running_the_prs_kit_code() -> None:
+    import yaml
+
     ci, text = own_config(), (WORKFLOWS / "pr-merge.yml").read_text()
     for check in (wiring.gate_needs, wiring.scope_control, wiring.candidate_checkout):
         passed, detail = check(ci, text)
         assert passed, detail
+    jobs = yaml.safe_load(text)["jobs"]
+    kit = "python3 kit/.github/skills/splice-cli/scripts/splice.py"
+    for job, command in (
+        ("canary-scope", "ci scope"),
+        ("canary-specs", "specs --base"),
+        ("canary-gate", "ci aggregate"),
+    ):
+        assert "uses" not in jobs[job], job
+        runs = [step["run"] for step in jobs[job]["steps"] if "run" in step]
+        assert len(runs) == 1 and runs[0].startswith(f"{kit} {command}"), job
+        checkout = jobs[job]["steps"][0]
+        assert checkout["uses"].startswith("actions/checkout@") and checkout["with"]["ref"] == (
+            "${{ inputs.ref || github.sha }}"
+        )
+    gate = jobs["canary-gate"]["steps"][-1]["env"]
+    assert gate == {"CI_NEEDS": "${{ toJSON(needs) }}", "CI_SELF": "canary-gate"}
+    assert jobs["canary-specs"]["steps"][-1]["env"]["SPEC_BASE"] == "${{ needs.canary-scope.outputs.base }}"
+    assert "make check" in str(jobs["check"])
+    # The check suite lints the kit's reusable workflows with the repository's own.
+    lint = re.search(r"(?m)^workflows:\n(\t.+\n)+", (ROOT / "Makefile").read_text())
+    assert lint is not None and ".github/workflows/*.yml kit/.github/workflows/*.yml" in lint[0]
+
+
+@pytest.mark.spec("WF-CANARY-2")
+def test_local_calls_of_splices_workflows_pass_the_candidate_themselves() -> None:
+    text = (TEMPLATE / ".github/workflows/pr-merge.yml").read_text()
+    text = text.replace("{{TEST_SETUP}}\n", "").replace("{{TEST_COMMAND}}", "make test")
+    for key, value in {
+        "DEFAULT_BRANCH": "main",
+        "RUNS_ON": '"ubuntu-latest"',
+        "RUNS_ON_JOB": '"ubuntu-latest"',
+    }.items():
+        text = text.replace("{{" + key + "}}", value)
     jobs = wiring.jobs(text)
-    for job, reusable in (("canary-scope", "scope"), ("canary-specs", "specs"), ("canary-gate", "gate")):
+    for job, reusable in (("scope", "scope"), ("specs", "specs"), ("gate", "gate")):
         assert f"uses: ./.github/workflows/splice-{reusable}.yml" in "\n".join(jobs[job])
-    assert "job: canary-gate" in "\n".join(jobs["canary-gate"])
-    assert "make check" in "\n".join(jobs["check"])
+    ci = CiConfig(merged_config({"ci": {"suites": {"checks": {"jobs": ["test"], "stages": ["pr", "full"]}}}}))
+    passed, detail = wiring.candidate_checkout(ci, text)
+    assert passed, detail
 
 
 @pytest.mark.spec("CI-SELF-2")
@@ -120,26 +157,27 @@ def test_splice_own_plan_runs_check_everywhere_and_the_canary_for_engine_paths()
     assert targets is not None and targets[1].split() == ["lint", "workflows", "test", "specs"]
 
 
-def splice_calls() -> list[tuple[str, str]]:
-    return [
-        (path.name, match[1])
+@pytest.mark.spec("CI-SELF-1")
+def test_splice_factory_runs_only_its_pinned_release() -> None:
+    from delivery.kit import splice_calls
+
+    pin = json.loads((ROOT / ".splice/config.json").read_text())["spliceVersion"]
+    calls = [
+        (path.name, match)
         for path in sorted(WORKFLOWS.glob("*.yml"))
         if not path.name.startswith("splice-")
-        for match in re.finditer(r"agdelarue/splice/\.github/workflows/splice-[\w-]+\.yml@(\S+)", path.read_text())
+        for match in splice_calls(path.read_text())
     ]
-
-
-@pytest.mark.spec("CI-SELF-1")
-def test_splice_factory_calls_only_its_pinned_release() -> None:
-    pin = json.loads((ROOT / ".splice/config.json").read_text())["spliceVersion"]
-    calls = splice_calls()
-    assert calls and {ref for _, ref in calls} == {f"v{pin}"}
+    assert calls and any(match["file"] == "splice-gate.yml" for _, match in calls)
+    for name, match in calls:
+        # The pinned release: its installed reusable workflow, or (a release before SPLICE installed its workflows)
+        # SPLICE's at the pin's tag. Never the kit under development, which GitHub cannot call.
+        if match["repo"] is None:
+            assert match["ref"] is None and (WORKFLOWS / match["file"]).is_file(), (name, match[0])
+        else:
+            assert (match["repo"], match["ref"]) == ("agdelarue/splice", f"v{pin}"), (name, match[0])
     for path in WORKFLOWS.glob("*.yml"):
-        if path.name.startswith("splice-"):
-            continue
-        local = re.findall(r"uses:\s*\./\.github/workflows/(splice-\S+)", path.read_text())
-        # Only the PR workflow's canary calls SPLICE's own workflows locally; everything else calls the pinned tag.
-        assert not local or path.name == "pr-merge.yml", path.name
+        assert not re.search(r"(?m)^\s*(?:-\s+)?uses:\s*\S*kit/\.github/workflows", path.read_text()), path.name
 
 
 @pytest.mark.spec("CI-SELF-3")
@@ -149,10 +187,10 @@ def test_splice_releases_only_through_promote() -> None:
         assert "gh release create" not in text and "releases" not in re.sub(r"(?m)^\s*#.*$", "", text), path.name
     assert not (WORKFLOWS / "tag-release.yml").exists()
     promote = (WORKFLOWS / "preview-release-manual-promote.yml").read_text()
-    unchanged, renames = install.promotion_workflow(promote, "agdelarue/splice")
+    unchanged, renames = install.promotion_workflow(promote)
     assert unchanged == promote and not renames
     assert not (WORKFLOWS / "preview-release-bless.yml").exists()
-    assert "workflow_dispatch" in promote and "splice-release-promote.yml@" in promote
+    assert "workflow_dispatch" in promote and "/splice-release-promote.yml" in promote
     assert own_config().version_files == (
         ("kit/.github/skills/splice-cli/version.json", "version"),
         ("installer/plugin.json", "version"),
@@ -161,19 +199,46 @@ def test_splice_releases_only_through_promote() -> None:
     )
 
 
-@pytest.mark.spec("CI-SELF-4")
-def test_an_upgrade_moves_splice_own_pin_and_every_tag_together_and_keeps_the_canary_local() -> None:
-    config_text = (ROOT / ".splice/config.json").read_text()
-    moved_pin = json.loads(install.with_pin(config_text, "9.9.9", "e" * 40))
-    assert (moved_pin["spliceVersion"], moved_pin["spliceCommit"]) == ("9.9.9", "e" * 40)
-    for path in WORKFLOWS.glob("*.yml"):
-        if path.name.startswith("splice-"):
-            continue
-        moved = install.with_tags(path.read_text(), "agdelarue/splice", "9.9.9")
-        assert set(re.findall(r"agdelarue/splice/\.github/workflows/splice-[\w-]+\.yml@(\S+)", moved)) <= {"v9.9.9"}
-        assert re.findall(r"uses:\s*\./\.github/workflows/\S+", moved) == re.findall(
-            r"uses:\s*\./\.github/workflows/\S+", path.read_text()
-        )
+@pytest.mark.spec("CI-SELF-4", "PIN-SELF-2", "PIN-SELF-3", "PIN-INSTALL-5")
+def test_an_upgrade_installs_splices_own_workflows_from_the_kit_and_makes_its_calls_local(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """SPLICE's own factory upgraded by this kit: the root's SPLICE files, reusable workflows included, become the
+    kit's, the pin moves, every remote call becomes local and nothing else in its workflows changes."""
+    from delivery.kit import kit_files, owned_files, splice_calls
+
+    # The reusable workflows' source is the kit, every one of them a reusable workflow.
+    sources = sorted(path.name for path in REUSABLE.glob("splice-*.yml"))
+    assert sources and all("workflow_call" in (REUSABLE / name).read_text() for name in sources)
+    (repo / ".github/workflows").mkdir(parents=True)
+    own = {path.name: path.read_text() for path in WORKFLOWS.glob("*.yml") if not path.name.startswith("splice-")}
+    for name, text in own.items():
+        (repo / ".github/workflows" / name).write_text(text)
+    (repo / ".splice").mkdir()
+    (repo / ".splice/config.json").write_text((ROOT / ".splice/config.json").read_text())
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-qm", "SPLICE's factory")
+    assert install.install_main(["--target", str(repo), "--commit", "e" * 40]) == 0
+    preview = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    rewrites = {(r["path"], w["job"]) for r in preview for w in r.get("rewrites", [])}
+    assert (".github/workflows/pr-merge.yml", "gate") in rewrites and run_git(repo, "status", "--porcelain") == ""
+    assert install.install_main(["--target", str(repo), "--commit", "e" * 40, "--apply"]) == 0
+    capsys.readouterr()
+    assert owned_files(repo) == kit_files(KIT)
+    for name in sources:
+        assert (repo / ".github/workflows" / name).read_bytes() == (REUSABLE / name).read_bytes()
+    config = json.loads((repo / ".splice/config.json").read_text())
+    assert (config["spliceVersion"], config["spliceCommit"]) == (VERSION, "e" * 40)
+    for name, text in own.items():
+        moved = (repo / ".github/workflows" / name).read_text()
+        assert all(match["repo"] is None and match["ref"] is None for match in splice_calls(moved)), name
+        before = [line for line in text.splitlines() if "agdelarue/splice/.github/workflows/" not in line]
+        after = [line for line in moved.splitlines() if "uses: ./.github/workflows/splice-" not in line]
+        assert before == after, name
+    assert (
+        "python3 kit/.github/skills/splice-cli/scripts/splice.py ci aggregate"
+        in (repo / ".github/workflows/pr-merge.yml").read_text()
+    )
     note = (ROOT / ".github/copilot-instructions.md").read_text().split("<!-- splice:end -->", 1)[-1]
     note = " ".join(note.split())
     assert "an ordinary upgrade contract (`splice.py upgrade`)" in note
@@ -285,7 +350,7 @@ def test_promote_accepts_a_newer_declared_version_and_refuses_an_older_one() -> 
 def test_the_dashboard_runs_renovate_with_the_callers_app_token_or_the_job_token() -> None:
     import yaml
 
-    reusable = yaml.safe_load((WORKFLOWS / "splice-dependency-dashboard.yml").read_text())
+    reusable = yaml.safe_load((REUSABLE / "splice-dependency-dashboard.yml").read_text())
     secrets = reusable[True]["workflow_call"]["secrets"]
     assert set(secrets) == {"renovate_token", "renovate_app_id", "renovate_app_private_key"}
     assert not any(secret["required"] for secret in secrets.values())
@@ -295,7 +360,7 @@ def test_the_dashboard_runs_renovate_with_the_callers_app_token_or_the_job_token
     assert "secrets.renovate_app_id != ''" in job["env"]["MINT_APP_TOKEN"]
     run = next(step for step in job["steps"] if "renovate@" in str(step.get("run")))
     assert run["env"]["RENOVATE_TOKEN"] == "${{ steps.app.outputs.token || secrets.renovate_token || github.token }}"
-    template = (ROOT / "kit/templates/.github/workflows/dependency-dashboard.yml").read_text()
+    template = (ROOT / "kit/.github/skills/splice-cli/templates/.github/workflows/dependency-dashboard.yml").read_text()
     caller = yaml.safe_load(
         template.replace("{{SPLICE_REPOSITORY}}", "o/s").replace("{{SPLICE_VERSION}}", "1").replace("{{RUNS_ON}}", "x")
     )

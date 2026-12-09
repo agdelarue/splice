@@ -372,7 +372,7 @@ When the Assistant replies,
 Then the instructions tell it to report the current state without waiting on the run and check again next turn.
 
 ## Learnings, upkeep and upgrades
-Status: approved
+Status: implemented
 
 ### ASSIST-TRIAGE-1: The learnings digest is a notification
 

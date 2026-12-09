@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -16,7 +17,8 @@ from delivery import github_setup, install, release
 from delivery.kit import kit_files, owned_files
 
 SPLICE = install.splice_repository()
-CALL = re.compile(rf"uses: {re.escape(SPLICE)}/\.github/workflows/(splice-[\w-]+\.yml)@(\S+)")
+# A call of SPLICE's reusable workflows, local or remote: (repository or "", workflow, ref or "").
+CALL = re.compile(r"uses: (?:([\w.-]+/[\w.-]+)/|\./)\.github/workflows/(splice-[\w-]+\.yml)(?:@(\S+))?")
 COMMIT = "c" * 40
 CONFIG = ".splice/config.json"
 # install's options; setup takes only --apply and --test-command.
@@ -65,11 +67,13 @@ def release_source(tmp_path: Path, version: str = VERSION, change: object = None
 
 
 def calls(repo: Path) -> set[tuple[str, str, str]]:
-    """(workflow, SPLICE reusable workflow, ref) for every call of SPLICE's reusable workflows in the repository."""
+    """(workflow, SPLICE reusable workflow, repository@ref, empty for a local call) for every call of SPLICE's reusable
+    workflows in the repository's own workflows."""
     return {
-        (path.name, reusable, ref)
+        (path.name, reusable, f"{repository}@{ref}" if repository or ref else "")
         for path in (repo / ".github/workflows").glob("*.yml")
-        for reusable, ref in CALL.findall(path.read_text())
+        if not path.name.startswith("splice-")
+        for repository, reusable, ref in CALL.findall(path.read_text())
     }
 
 
@@ -105,13 +109,43 @@ def test_apply_writes_splices_files_the_pin_and_thin_workflows_and_is_idempotent
     assert "branches: [main]" in ci and 'run: "make test"' in ci and "{{" not in ci.replace("${{", "")
     assert ".github/splice/scripts" not in "".join(p.read_text() for p in (repo / ".github/workflows").glob("*"))
     used = calls(repo)
-    assert {ref for _, _, ref in used} == {f"v{VERSION}"}
-    assert {reusable for _, reusable, _ in used} == {path.name for path in ROOT.glob(".github/workflows/splice-*.yml")}
+    assert {remote for _, _, remote in used} == {""}
+    assert {reusable for _, reusable, _ in used} == {
+        path.name for path in ROOT.glob("kit/.github/workflows/splice-*.yml")
+    }
     assert "id: kind" in (repo / install.CONTRACT_FORM).read_text()
     assert "never authority" in (repo / "research/README.md").read_text()
 
     again = run(repo, capsys, "--apply")
     assert {r["action"] for r in again if "path" in r} <= {"keep"}
+
+
+@pytest.mark.spec("INSTALL-FILES-9", "INSTALL-SETUP-1", "PIN-LAYOUT-1")
+def test_setup_seeds_from_the_templates_installed_in_the_checkout(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    assert install.install_main(["--target", str(repo), "--commit", COMMIT, "--apply", *RECORD_KEYS]) == 0
+    installed = repo / install.TEMPLATES_PATH
+    assert (
+        kit_files(KIT)[f"{install.TEMPLATES_PATH}/.github/pull_request_template.md"]
+        == (installed / ".github/pull_request_template.md").read_bytes()
+    )
+    # The checkout's own installed copy is what setup reads, never SPLICE's repository.
+    monkeypatch.setenv(release.SOURCE, str(tmp_path / "unreachable"))
+    template = installed / ".github/pull_request_template.md"
+    template.write_text(template.read_text() + "<!-- seeded from this checkout -->\n")
+    assert install.setup_main(["--target", str(repo), *RECORD_KEYS[:4]]) == 0
+    seeded = next(
+        r
+        for r in map(json.loads, capsys.readouterr().out.splitlines())
+        if r.get("path", "").endswith("pull_request_template.md")
+    )
+    assert seeded["action"] == "create" and not (repo / ".github/pull_request_template.md").exists()
+    assert install.setup_main(["--target", str(repo), "--apply", *RECORD_KEYS[:4]]) == 0
+    assert (repo / ".github/pull_request_template.md").read_text().endswith("<!-- seeded from this checkout -->\n")
+    shutil.rmtree(installed)
+    assert install.setup_main(["--target", str(repo)]) == 2
+    assert "splice.py upgrade <pin> --apply restores" in capsys.readouterr().out
 
 
 LEGACY_BLOCK = "<!-- splice:begin (managed by the SPLICE plugin) -->\n## SPLICE Delivery\n<!-- splice:end -->\n"
@@ -161,7 +195,7 @@ def test_install_migrates_an_earlier_layout_moving_pin_commit_and_every_splice_t
     run(repo, capsys, "--apply")
     assert not settings.parent.exists()  # nothing else was in it: the folder goes too
     assert json.loads(renovate.read_text()) == {"managerFilePatterns": ["/^\\.splice/config\\.json$/"]}
-    assert {ref for _, _, ref in calls(repo)} == {f"v{VERSION}"}
+    assert {remote for _, _, remote in calls(repo)} == {""}
     assert own.read_text().endswith("x.yml@v0.0.1\n")
     digest = next(r for r in records if r.get("path") == ".github/workflows/learnings-digest.yml")
     assert digest["action"] == "keep" and ".github/splice/scripts/" in digest["note"]
@@ -240,7 +274,7 @@ def test_upgrade_only_changes_downstream_selectors_in_non_splice_workflows(
             assert caller.exists()
     migrated = directory / "preview-release-manual-promote.yml"
     assert not caller.exists()
-    assert f"splice-release-promote.yml@v{VERSION}" in migrated.read_text()
+    assert "uses: ./.github/workflows/splice-release-promote.yml\n" in migrated.read_text()
     assert json.loads((repo / CONFIG).read_text())["spliceVersion"] == VERSION
 
 
@@ -275,7 +309,7 @@ def test_release_migration_preserves_custom_filenames_and_is_idempotent(
         "preview-release-manual-promote.yml" if filename == "preview-release-bless.yml" else filename
     )
     moved = destination.read_text()
-    assert f"splice-release-promote.yml@v{VERSION}" in moved
+    assert "uses: ./.github/workflows/splice-release-promote.yml\n" in moved
     assert "name: Promote project release" in moved and "echo bless project data" in moved
     assert "needs: publish" in moved and "  publish:" in moved
     assert install.install_main(["--target", str(repo), "--commit", COMMIT]) == 0
@@ -322,7 +356,7 @@ def test_release_job_references_match_whole_ids_without_changing_project_jobs(ne
         "    if: needs.bless.result == needs.bless-check.result && needs['bless-check'].result == 'success'\n"
         "    runs-on: ubuntu-latest\n    steps:\n      - run: echo project\n"
     )
-    updated, _renames = install.promotion_workflow(text, SPLICE)
+    updated, _renames = install.promotion_workflow(text)
     migrated = yaml.safe_load(updated)["jobs"]
     original = yaml.safe_load(text)["jobs"]
     assert migrated["announce"]["needs"] == ["promote", "bless-check"]
@@ -437,7 +471,13 @@ def commit_config(repo: Path, config: dict[str, object]) -> None:
         (None, "0.0.1", False, "run it through splice.py, which runs the default branch's SPLICE"),
         ("99.0.0", VERSION, False, "pull main and start a new chat"),
         (None, None, False, "pins no SPLICE version: install SPLICE with /splice-init"),
-        (None, "0.0.1", True, "call SPLICE's workflows at the tag v0.0.1"),
+        (
+            None,
+            "0.0.1",
+            True,
+            f"the installed SPLICE is {VERSION} but .splice/config.json pins 0.0.1: `splice.py "
+            "upgrade 0.0.1 --apply` installs that release's files with the pin, in one change",
+        ),
     ],
 )
 @pytest.mark.spec("PIN-RUN-5", "PIN-RUN-6", "PIN-CI-1", "INSTALL-TEAM-3")
@@ -1221,10 +1261,8 @@ def test_doctor_checks_the_pin_its_commit_and_that_this_splice_is_the_default_br
     config.write_text(text.replace(f'"spliceCommit": "{COMMIT}"', f'"spliceCommit": "{commit}"'))
     checks = doctor_checks(repo, capsys, monkeypatch)
     assert checks["version-pin"]["ok"] is False and advice in str(checks["version-pin"]["detail"])
-    if pinned != VERSION:
-        assert checks["workflow-tags"]["ok"] is False and f"not at the pin v{pinned}" in str(
-            checks["workflow-tags"]["detail"]
-        )
+    # The thin workflows call the installed reusable workflows, whatever the pin says.
+    assert checks["workflow-calls"]["ok"] is True
 
 
 @pytest.mark.spec("PIN-DOCTOR-2")
@@ -1249,21 +1287,55 @@ def test_doctor_explains_the_newer_upgrade_worktree_after_handover(
 
 
 @pytest.mark.spec("INSTALL-DOCTOR-4", "PIN-DOCTOR-1")
-def test_doctor_requires_every_splice_workflow_tag_to_equal_the_pin(
+def test_doctor_requires_every_splice_workflow_call_to_be_the_installed_local_workflow(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run(repo, capsys, "--apply")
     checks = doctor_checks(repo, capsys, monkeypatch)
-    assert checks["version-pin"]["ok"] is True and checks["workflow-tags"]["ok"] is True
+    assert checks["version-pin"]["ok"] is True and checks["workflow-calls"]["ok"] is True
     assert checks["legacy-layout"]["ok"] is True
-    promote = repo / ".github/workflows/preview-release-manual-promote.yml"
-    promote.write_text(
-        promote.read_text().replace(f"splice-release-promote.yml@v{VERSION}", "splice-release-promote.yml@main")
+    full = repo / ".github/workflows/preview-release.yml"
+    local = "uses: ./.github/workflows/splice-full-select.yml"
+    full.write_text(
+        full.read_text().replace(local, "uses: agdelarue/splice/.github/workflows/splice-full-select.yml@v1.4.0")
     )
-    tags = doctor_checks(repo, capsys, monkeypatch)["workflow-tags"]
-    assert tags["ok"] is False and "preview-release-manual-promote.yml calls splice-release-promote.yml@main" in str(
-        tags["detail"]
+    calls = doctor_checks(repo, capsys, monkeypatch)
+    detail = str(calls["workflow-calls"]["detail"])
+    assert calls["workflow-calls"]["ok"] is False and "workflow-calls" in calls["finalize-setup"]["finalize-setup"]
+    assert (
+        "preview-release.yml job select calls agdelarue/splice/.github/workflows/splice-full-select.yml@v1.4.0"
+        in detail
     )
+    assert f"splice.py upgrade {VERSION} --apply" in detail
+    # A tag alone on a local path names a release too.
+    full.write_text(
+        full.read_text()
+        .replace("agdelarue/splice/.github/workflows/splice-full-select.yml@v1.4.0", local + "@v1.4.0")
+        .replace("uses: uses: ", "uses: ")
+    )
+    assert doctor_checks(repo, capsys, monkeypatch)["workflow-calls"]["ok"] is False
+    for path in (repo / ".github/workflows").glob("*.yml"):
+        if not path.name.startswith("splice-"):
+            path.unlink()
+    none = doctor_checks(repo, capsys, monkeypatch)["workflow-calls"]
+    assert none["ok"] is False and "no workflow calls SPLICE's installed reusable workflows" in str(none["detail"])
+
+
+@pytest.mark.spec("INSTALL-DOCTOR-18", "INSTALL-SETUP-2")
+def test_doctor_just_after_the_setup_pull_request_lists_what_finalizing_setup_completes(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    assert install.install_main(["--target", str(repo), "--commit", COMMIT, "--apply", *RECORD_KEYS]) == 0
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-qm", "Install SPLICE")
+    run_git(repo, "push", "-q", "origin", "main")
+    capsys.readouterr()
+    monkeypatch.setenv(release.SOURCE, str(tmp_path / "unreachable"))
+    checks = doctor_checks(repo, capsys, monkeypatch)
+    unfinished = checks["finalize-setup"]["finalize-setup"]
+    assert {"workflow-calls", "pr-workflow"} <= set(unfinished)
+    assert "splice-files" not in unfinished and "version-pin" not in unfinished
+    assert checks["splice-files"]["ok"] is True and checks["version-pin"]["ok"] is True
 
 
 @pytest.mark.spec("INSTALL-DOCTOR-6", "PIN-LAYOUT-4")
@@ -1345,35 +1417,47 @@ def test_upgrade_seeds_the_contract_form_and_flags_the_superseded_work_form(
 
 
 @pytest.mark.spec("INSTALL-FILES-1", "INSTALL-FILES-5", "INSTALL-DOCTOR-12", "PIN-LAYOUT-2", "PIN-DOCTOR-3")
-def test_doctor_checks_splices_files_are_the_pinned_releases_byte_for_byte(
+def test_doctor_checks_splices_files_equal_the_default_branchs_without_reaching_splice(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """The lifecycle CLIs depend on SPLICE's files, the contract form's format included: doctor compares them with the
-    pinned release, fetched at its tag and commit, naming each missing, edited or stale file."""
+    default branch's, read with Git, naming each missing, edited or stale file; SPLICE's repository is never read."""
     source, sha = release_source(tmp_path)
     monkeypatch.setenv(release.SOURCE, str(source))
     run(repo, capsys, "--apply", commit=sha)
-    assert doctor_checks(repo, capsys, monkeypatch)["splice-files"]["ok"] is True
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-qm", "install SPLICE")
+    run_git(repo, "push", "-q", "origin", "main")
+    monkeypatch.setenv(release.SOURCE, str(tmp_path / "unreachable"))
+    passed = doctor_checks(repo, capsys, monkeypatch)["splice-files"]
+    assert passed["ok"] is True, passed
     form = repo / install.CONTRACT_FORM
     form.write_text(form.read_text() + "      # Never paste raw reports.\n")
     (repo / ".github/skills/splice-old").mkdir()
     (repo / ".github/skills/splice-old/SKILL.md").write_text("old\n")
     (repo / install.INSTRUCTIONS_FILE).unlink()
+    scope = repo / ".github/workflows/splice-scope.yml"
+    scope.write_text(scope.read_text().replace("ci kit-check", "ci scope"))
     detail = str(doctor_checks(repo, capsys, monkeypatch)["splice-files"]["detail"])
     assert f"differs {install.CONTRACT_FORM}" in detail and "stale .github/skills/splice-old/SKILL.md" in detail
     assert f"missing {install.INSTRUCTIONS_FILE}" in detail and f"upgrade {VERSION} --apply" in detail
+    assert "differs .github/workflows/splice-scope.yml" in detail
+    monkeypatch.setenv(release.SOURCE, str(source))
     restored = run(repo, capsys, "--apply", commit=sha)
     assert {r["path"] for r in restored if r.get("kind") == "splice"} == {
         str(install.CONTRACT_FORM),
         ".github/skills/splice-old/SKILL.md",
         str(install.INSTRUCTIONS_FILE),
+        ".github/workflows/splice-scope.yml",
     }
     assert not (repo / ".github/skills/splice-old").exists()
+    monkeypatch.setenv(release.SOURCE, str(tmp_path / "unreachable"))
     assert doctor_checks(repo, capsys, monkeypatch)["splice-files"]["ok"] is True
+    # A worktree moving the pin is an upgrade: its Lead's proof verifies it against the release.
     config = repo / CONFIG
     config.write_text(config.read_text().replace(sha, "d" * 40))
     moved = doctor_checks(repo, capsys, monkeypatch)["splice-files"]
-    assert moved["ok"] is False and f"points to {sha}, not the pinned commit" in str(moved["detail"])
+    assert moved["ok"] is True and "the upgrade Lead's proof verifies" in str(moved["detail"])
 
 
 def test_research_off_seeds_no_research_readme(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

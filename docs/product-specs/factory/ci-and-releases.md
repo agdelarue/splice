@@ -481,7 +481,7 @@ When the human promotes it,
 Then `v0.24.0` is tagged on that commit and published.
 
 ## SPLICE's own repository
-Status: approved
+Status: implemented
 
 SPLICE is a SPLICE repository: its factory delivers SPLICE's own changes. Two SPLICEs coexist there: the pinned
 release runs the factory, and each PR's code is proven by SPLICE's own checks before any release carries it.
@@ -577,7 +577,7 @@ When the human promotes it,
 Then `v1.0.0` is tagged and published.
 
 ## Protected release tags
-Status: approved
+Status: implemented
 
 `/splice-init` and upgrades fetch SPLICE releases by their `v*` tags, so in a repository holding SPLICE's source
 (SPLICE's own, or a fork publishing it) those tags are created once and never moved or deleted, and releases are

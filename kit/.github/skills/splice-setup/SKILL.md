@@ -31,9 +31,9 @@ affect everyone on the repository.
 
 | Kind | Files | Behavior |
 |---|---|---|
-| SPLICE | `.github/skills/splice-*/` (all SPLICE code is `splice-cli/scripts/`), `.github/agents/splice-factory-assistant.agent.md`, `.github/instructions/splice.instructions.md`, `.github/ISSUE_TEMPLATE/splice-contract.yml` | Byte for byte the pinned release's. Only `splice.py upgrade` changes them; `doctor` (`splice-files`) and every PR's CI scope job refuse any difference. Project rules go in the project's own instructions. |
+| SPLICE | `.github/skills/splice-*/` (all SPLICE code is `splice-cli/scripts/`, the seed templates `splice-cli/templates/`), the reusable workflows `.github/workflows/splice-*.yml`, `.github/agents/splice-factory-assistant.agent.md`, `.github/instructions/splice.instructions.md`, `.github/ISSUE_TEMPLATE/splice-contract.yml` | Byte for byte the pinned release's. Only `splice.py upgrade` changes them; `doctor` (`splice-files`), every PR's CI scope job, `lead proof`, `lead queue` and premerge refuse any other difference. Project rules go in the project's own instructions. |
 | config | `.splice/config.json`: the project's settings and the pin (`spliceVersion`, `spliceCommit`) | Yours, except the pin, which only `upgrade` moves. `.splice/` holds SPLICE configuration only. |
-| thin workflows | `workflows/pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-manual-promote.yml`, `preview-release-promote.yml`, `learnings-digest.yml`, `dependency-dashboard.yml` | Seeded by `setup`, then yours. Their SPLICE jobs call `agdelarue/splice/.github/workflows/splice-*.yml@v<pin>`; your jobs sit beside them. `upgrade` moves their tags and previews required release-name migrations, preserving your jobs and settings. |
+| thin workflows | `workflows/pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-manual-promote.yml`, `preview-release-promote.yml`, `learnings-digest.yml`, `dependency-dashboard.yml` | Seeded by `setup`, then yours. Their SPLICE jobs call the installed reusable workflows locally (`./.github/workflows/splice-*.yml`, no repository and no tag); your jobs sit beside them. `upgrade` rewrites any remote SPLICE call to the local one and previews required release-name migrations, preserving your jobs and settings. |
 | seeded | `renovate.json`, `pull_request_template.md`, the spec indexes `docs/README.md`, `docs/product-specs/README.md`, `docs/technical-specs/README.md`, and `research/README.md` | Created by `setup` only when absent; existing files are kept. |
 
 SPLICE never touches `.github/copilot-instructions.md`: it is the project's.
@@ -45,7 +45,8 @@ python3 .github/skills/splice-cli/scripts/splice.py setup            # preview
 python3 .github/skills/splice-cli/scripts/splice.py setup --apply
 ```
 
-`setup` renders the pinned release's templates (fetched at the pinned tag and commit) with the repository's default
+`setup` renders the installed templates (`.github/skills/splice-cli/templates/`, reading nothing from SPLICE's
+repository) with the repository's default
 branch, runner and test command. The test command is inferred from `package.json`, `uv.lock`, `go.mod`,
 `Cargo.toml` or a Makefile `test` target (override `--test-command`). With no match the test job fails with a
 message until configured: CI must never pass silently. `delivery.trustedAuthors` holds the GitHub logins whose
@@ -180,8 +181,8 @@ branches are removed without agent action. Checks to read:
 |---|---|
 | `platform` | Not Linux, macOS or WSL2. |
 | `version-pin` | The pin lacks `spliceVersion` or its release commit `spliceCommit`, or this checkout's SPLICE is not the default branch's pin (pull it and start a new chat). |
-| `splice-files` | SPLICE's files differ from the pinned release's, fetched at the pinned tag and commit (a missing, edited or stale file): `upgrade <pin> --apply` restores them. |
-| `workflow-tags` | A call of SPLICE's reusable workflows is not at `v<pin>`, or no workflow calls them. |
+| `splice-files` | SPLICE's files differ from the default branch's, read with Git (a missing, edited or stale file): `upgrade <pin> --apply` restores them. A worktree moving the pin (an upgrade) passes: its Lead's proof verifies it against the release. |
+| `workflow-calls` | A call of SPLICE's reusable workflows names a repository or a tag instead of the installed `./.github/workflows/splice-<name>.yml` (`upgrade <pin> --apply` makes it local), or no workflow calls them. |
 | `legacy-layout` | An earlier SPLICE layout remains (`.github/splice/`, the SPLICE block in `.github/copilot-instructions.md`, `contract.yml`, the SPLICE plugin in `.github/copilot/settings.json`, a workflow running `.github/splice/scripts/`): `upgrade <pin> --apply` migrates it. |
 | `pr-workflow`, `preview-release-workflow` | `pr-merge.yml` or `preview-release.yml` lacks a SPLICE job, the run-name, the `suites` input, `actions: write` on select, or `ci.gateJob` naming its gate. |
 | `workflow-runners` | A call of SPLICE's reusable workflows does not pass the configured runner (`ci.runsOn`) as `runs-on`, or `ci.runsOn` is not a label or a list of labels. |
@@ -220,17 +221,20 @@ python3 .github/skills/splice-cli/scripts/splice.py upgrade <version> --apply
 ```
 
 `upgrade` is the one command that runs another release: it fetches the target, verifies its tag and commit, and runs
-its `install`, which writes exactly its SPLICE files (deleting stale ones), the workflow tags, the pin and its commit,
-and the migrations it previews. Every other command keeps running the default branch's SPLICE until the upgrade
-merges; the PR's CI runs the target's reusable workflows and checks SPLICE's files are the target's. After the merge,
-other checkouts refuse until pulled. The preview also flags:
+its `install`, which writes exactly its SPLICE files (deleting stale ones), its reusable workflows included, the pin
+and its commit, and the migrations it previews, among them each remote call of SPLICE's reusable workflows rewritten
+to the installed one (by workflow and job). Every other command keeps running the default branch's SPLICE until the
+upgrade merges; the PR's CI runs the target's installed reusable workflows. `lead proof` and `lead queue` fetch the
+target release to verify SPLICE's files are exactly its own, and premerge merges only the head that proof covers.
+Only `/splice-init` and these upgrade steps reach SPLICE's repository. After the merge, other checkouts refuse until
+pulled. The preview also flags:
 
 - An earlier layout (SPLICE 0.27 and before, a user-level plugin): `.github/splice/config.json` moves to
   `.splice/config.json`, `.github/splice/` is removed, the SPLICE block leaves `.github/copilot-instructions.md`
   (the rest stays), `contract.yml` gives way to `splice-contract.yml`, the plugin recommendation leaves
   `.github/copilot/settings.json`, and Renovate reads the pin from `.splice/config.json`. Workflows running
-  `.github/splice/scripts/` are named: replace those steps with the template's calls of SPLICE's reusable workflows in
-  the same PR. People then uninstall the old SPLICE plugin; the installer plugin replaces it.
+  `.github/splice/scripts/` are named: replace those steps with the template's local calls of SPLICE's reusable
+  workflows in the same PR. People then uninstall the old SPLICE plugin; the installer plugin replaces it.
 - When the release changes the contract form, the Factory Assistant rewrites every open contract into it through a
   normal amendment; `validate`, `approve` and `amend` refuse the old work form (`work.yml`).
 

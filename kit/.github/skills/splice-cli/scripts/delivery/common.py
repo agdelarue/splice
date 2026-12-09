@@ -13,19 +13,19 @@ from typing import Any
 
 CONFIG_PATH = Path(".splice/config.json")
 # The splice-cli skill folder this code runs from (delivery -> scripts -> splice-cli): `.github/skills/splice-cli` in a
-# SPLICE repository, `kit/.github/skills/splice-cli` in SPLICE's source, and in CI the checkout of SPLICE at the commit
-# of the reusable workflow running it.
+# SPLICE repository, locally and in its CI alike, and `kit/.github/skills/splice-cli` in SPLICE's source.
 SKILL_ROOT = Path(__file__).resolve().parents[2]
 # The release manifest beside the code: SPLICE's name, version and source repository.
 MANIFEST = "version.json"
-# The kit: SPLICE's source folder holding exactly what a release installs into a repository (`kit/.github/...`) and the
-# templates setup seeds (`kit/templates/...`).
+# The kit: SPLICE's source folder holding exactly what a release installs into a repository (`kit/.github/...`), the
+# reusable workflows and the templates setup seeds (`kit/.github/skills/splice-cli/templates/...`) included.
 KIT = Path("kit")
 PIN_KEY = "spliceVersion"
 COMMIT_KEY = "spliceCommit"
 # SPLICE-owned files in a repository: byte for byte the pinned release's kit/.github tree (doctor and CI check it).
 OWNED_PREFIXES = (
     ".github/skills/splice-",
+    ".github/workflows/splice-",
     ".github/agents/splice-",
     ".github/instructions/splice",
     ".github/ISSUE_TEMPLATE/splice-",
@@ -160,15 +160,14 @@ def pin_skew(
 
     A repository runs one SPLICE version, the pin on its default branch (`default`, else the checkout's own): a
     checkout whose SPLICE is older refuses until pulled, and splice.py runs a newer checkout's commands (an upgrade
-    Lead's worktree) with the default branch's SPLICE. In CI the workflow tag must equal the checkout's pin.
+    Lead's worktree) with the default branch's SPLICE. In CI the installed SPLICE must be the checkout's pin.
     """
     if ci:
         if pinned == running:
             return None
         return (
-            f"this workflow runs SPLICE {running} but {CONFIG_PATH} pins {pinned or 'no version'}: the repository must "
-            f"call SPLICE's workflows at the tag v{pinned} with the files of that release, in one change (splice.py "
-            "upgrade writes them)"
+            f"the installed SPLICE is {running} but {CONFIG_PATH} pins {pinned or 'no version'}: `splice.py upgrade "
+            f"{pinned} --apply` installs that release's files with the pin, in one change"
         )
     reference = default or pinned
     if not isinstance(reference, str) or not reference:
@@ -201,7 +200,7 @@ def platform_problem(system: str | None = None, release: str | None = None) -> s
 
 def splice_source(root: Path) -> bool:
     """Whether the checkout holds SPLICE's source (SPLICE's own repository, or a fork publishing SPLICE), whose `v*`
-    tags other repositories call SPLICE's reusable workflows at."""
+    tags /splice-init and upgrades fetch releases by."""
     return manifest(root / KIT / ".github/skills/splice-cli").get("name") == "splice"
 
 

@@ -616,7 +616,7 @@ Each command prints **one JSON result**: exit 0 done, 2 **refused with a reason 
 <div><strong>Upgrades</strong><div class="sub">A daily Renovate dashboard, report only</div>
 <ul><li>One upgrade issue per ecosystem, at release planning</li><li>Releases younger than 7 days held back</li><li>Proof: the ecosystem's tests pass and each major's upgrade guide is addressed</li></ul></div>
 <div class="own"><strong>SPLICE itself</strong><div class="sub">A dependency like any other</div>
-<ul><li>The repository pins one release; Renovate tracks new ones</li><li>Always a whole release, on your go, with the release notes</li><li>One PR moves the pin and workflow tags and adapts the project layer</li></ul></div>
+<ul><li>The repository pins one release; Renovate tracks new ones</li><li>Always a whole release, on your go, with the release notes</li><li>One PR moves the pin and SPLICE's files, its workflows included, and adapts the project layer</li></ul></div>
 </div>
 
 <div class="why">

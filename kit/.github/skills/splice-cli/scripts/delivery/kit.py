@@ -1,9 +1,12 @@
 """SPLICE-owned files: what a release installs into a repository, compared byte for byte.
 
 A release's `kit/.github/` tree is exactly the SPLICE-owned files of a repository pinning it: every skill
-(`.github/skills/splice-*`, with all SPLICE code in splice-cli), the Factory Assistant agent, the always-on instructions
-and the contract form. Install writes them, upgrade replaces them (deleting stale ones), and doctor and the CI scope job
-refuse any difference, so a hand edit or a pin moved without its files fails.
+(`.github/skills/splice-*`, with all SPLICE code and the seed templates in splice-cli), the reusable workflows
+`.github/workflows/splice-*.yml`, the Factory Assistant agent, the always-on instructions and the contract form. Install
+writes them, upgrade replaces them (deleting stale ones), and the repository's thin workflows call the installed
+reusable workflows locally. Doctor compares them with the default branch's, the CI scope job with the pull request's
+base, premerge with the default branch, and an upgrade Lead's proof with the release its pin names: only an upgrade
+changes them.
 """
 
 from __future__ import annotations
@@ -15,11 +18,18 @@ import subprocess
 import tarfile
 from pathlib import Path
 
-from delivery.common import owned
+from delivery.common import COMMIT_KEY, CONFIG_PATH, PIN_KEY, owned
 
 GITHUB = ".github"
+WORKFLOWS = ".github/workflows"
 # Folders whose `splice*` entries SPLICE owns (directories for skills, files for the rest).
-OWNED_FOLDERS = (".github/skills", ".github/agents", ".github/instructions", ".github/ISSUE_TEMPLATE")
+OWNED_FOLDERS = (".github/skills", ".github/agents", ".github/instructions", ".github/ISSUE_TEMPLATE", WORKFLOWS)
+# A `uses:` calling one of SPLICE's reusable workflows: local (`./.github/workflows/splice-<name>.yml`) or remote
+# (`<owner>/<repo>/.github/workflows/splice-<name>.yml@<ref>`, before SPLICE's workflows were installed).
+CALL = re.compile(
+    r"""(?m)^(?P<lead>[ \t]*(?:-[ \t]+)?uses:[ \t]*["']?)"""
+    r"""(?:(?P<repo>[\w.-]+/[\w.-]+)/|\./)\.github/workflows/(?P<file>splice-[\w.-]+\.ya?ml)(?:@(?P<ref>[\w./-]+))?"""
+)
 
 
 def _ignored(path: Path) -> bool:
@@ -59,46 +69,81 @@ def owned_files(root: Path) -> dict[str, bytes]:
     return files
 
 
-def differences(root: Path, kit: Path) -> list[str]:
-    """How a checkout's SPLICE-owned files differ from a kit's: missing, differing and stale paths."""
-    wanted, present = kit_files(kit), owned_files(root)
+def compare(wanted: dict[str, bytes], present: dict[str, bytes]) -> list[str]:
+    """How `present` SPLICE-owned files differ from `wanted`: missing, differing and stale paths."""
     problems = [f"missing {path}" for path in sorted(set(wanted) - set(present))]
     problems += [f"differs {path}" for path in sorted(set(wanted) & set(present)) if wanted[path] != present[path]]
     problems += [f"stale {path}" for path in sorted(set(present) - set(wanted))]
     return problems
 
 
-def workflow_tag_problems(root: Path, repository: str, version: object) -> list[str]:
-    """Calls of SPLICE's reusable workflows not at the tag v<pinned version>."""
-    pattern = re.compile(rf"(?m)^\s*uses:\s*[\"']?{re.escape(repository)}/\.github/workflows/([\w.-]+)@([\w.-]+)")
-    folder = root / GITHUB / "workflows"
-    calls = [
-        (path.name, reusable, ref)
-        for path in (sorted(folder.glob("*.y*ml")) if folder.is_dir() else [])
-        for reusable, ref in pattern.findall(path.read_text(encoding="utf-8", errors="replace"))
-    ]
-    return [
-        f"tag {name} calls {reusable}@{ref}, not v{version}" for name, reusable, ref in calls if ref != f"v{version}"
-    ]
+def differences(root: Path, kit: Path) -> list[str]:
+    """How a checkout's SPLICE-owned files differ from a kit's: missing, differing and stale paths."""
+    return compare(kit_files(kit), owned_files(root))
 
 
-def core_problems(root: Path, kit: Path, commit: str, config: dict[str, object], repository: str) -> list[str]:
+def splice_calls(text: str) -> list[re.Match[str]]:
+    """Every call of SPLICE's reusable workflows in a workflow's text, local or remote."""
+    return list(CALL.finditer(text))
+
+
+def calling_job(text: str, position: int) -> str:
+    """The id of the job whose body holds `position`, from the job keys preceding it."""
+    jobs = re.findall(r"""(?m)^  ['"]?([\w-]+)['"]?\s*:""", text[:position])
+    return jobs[-1] if jobs else "?"
+
+
+def localized(text: str) -> tuple[str, list[dict[str, str]]]:
+    """A workflow with every remote call of SPLICE's reusable workflows rewritten to the installed
+    `./.github/workflows/splice-<name>.yml`, changing nothing else, and each rewrite (job, from, to)."""
+    rewrites: list[dict[str, str]] = []
+
+    def local(match: re.Match[str]) -> str:
+        if match["repo"] is None:
+            return match[0]
+        new = f"./{WORKFLOWS}/{match['file']}"
+        rewrites.append({"job": calling_job(text, match.start()), "from": match[0][len(match["lead"]) :], "to": new})
+        return match["lead"] + new
+
+    return CALL.sub(local, text), rewrites
+
+
+def workflow_files(root: Path) -> list[Path]:
+    folder = root / WORKFLOWS
+    return sorted(path for path in folder.glob("*.y*ml") if path.is_file()) if folder.is_dir() else []
+
+
+def remote_calls(root: Path) -> list[str]:
+    """Calls of SPLICE's reusable workflows naming a repository or a tag instead of the installed workflow."""
+    found = []
+    for path in workflow_files(root):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for match in splice_calls(text):
+            if match["repo"] is not None or match["ref"] is not None:
+                call = match[0][len(match["lead"]) :]
+                found.append(f"{path.name} job {calling_job(text, match.start())} calls {call}")
+    return found
+
+
+def remote_problems(root: Path) -> list[str]:
+    return [f"remote call: {call}" for call in remote_calls(root)]
+
+
+def core_problems(root: Path, kit: Path, commit: str, config: dict[str, object]) -> list[str]:
     """How a checkout's SPLICE is not exactly the release its pin names, given that release's kit and commit: its
-    SPLICE-owned files, the pinned commit and every SPLICE workflow call tag."""
-    from delivery.common import COMMIT_KEY, PIN_KEY
-
+    SPLICE-owned files, the pinned commit and every call of SPLICE's reusable workflows being local."""
     problems = differences(root, kit)
     if config.get(COMMIT_KEY) != commit:
         problems.insert(0, f"the pin records commit {config.get(COMMIT_KEY) or 'none'}, but the release is {commit}")
-    return problems + workflow_tag_problems(root, repository, config.get(PIN_KEY))
+    return problems + remote_problems(root)
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=300, check=False)
 
 
-def _tree_owned_files(root: Path, ref: str) -> dict[str, bytes]:
-    """The SPLICE-owned files a Git tree holds, keyed by repository path."""
+def tree_owned_files(root: Path, ref: str) -> dict[str, bytes]:
+    """The SPLICE-owned files a Git tree holds, keyed by repository path, read with Git."""
     listing = _git(root, "ls-tree", "-r", "--name-only", ref, "--", *OWNED_FOLDERS)
     paths = [line for line in listing.stdout.decode().splitlines() if owned(line) and not _ignored(Path(line))]
     if listing.returncode or not paths:
@@ -113,32 +158,74 @@ def _tree_owned_files(root: Path, ref: str) -> dict[str, bytes]:
     return files
 
 
+def tree_config(root: Path, ref: str) -> dict[str, object] | None:
+    """The SPLICE configuration a Git tree holds, or None when it is unreadable."""
+    shown = _git(root, "show", f"{ref}:{CONFIG_PATH.as_posix()}")
+    try:
+        data = json.loads(shown.stdout) if shown.returncode == 0 else None
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def pin_of(config: dict[str, object] | None) -> tuple[object, object]:
+    return (None, None) if config is None else (config.get(PIN_KEY), config.get(COMMIT_KEY))
+
+
 def local_problems(root: Path) -> list[str]:
-    """`lead proof` and `lead queue`'s early form of the CI gate: how this worktree's SPLICE differs from the release
-    its pin names. When the pin equals the default branch's, that branch's SPLICE files (which CI verified) are the
-    reference, read with git; when the branch moves the pin (an upgrade), the pinned release is fetched at its tag
-    and commit. Raises BlockedError when the reference cannot be read."""
+    """`lead proof` and `lead queue`'s check: how this worktree's SPLICE differs from the release its pin names, and
+    every call of SPLICE's reusable workflows being local. When the pin equals the default branch's, that branch's
+    SPLICE files are the reference, read with Git; when the branch moves the pin (an upgrade), the pinned release is
+    fetched by its tag, verified against `spliceCommit`. Raises BlockedError when the reference cannot be read."""
     from delivery import release
-    from delivery.common import COMMIT_KEY, CONFIG_PATH, PIN_KEY, BlockedError
+    from delivery.common import BlockedError
 
     try:
         config = json.loads((root / CONFIG_PATH).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise BlockedError(f"{CONFIG_PATH} is unreadable: {error}") from error
-    pin, commit, repository = config.get(PIN_KEY), config.get(COMMIT_KEY), release.repository()
+    pin, commit = pin_of(config)
     branch = str(config.get("defaultBranch") or "main")
-    shown = _git(root, "show", f"origin/{branch}:{CONFIG_PATH.as_posix()}")
-    try:
-        default = json.loads(shown.stdout) if shown.returncode == 0 else {}
-    except ValueError:
-        default = {}
-    if isinstance(default, dict) and (default.get(PIN_KEY), default.get(COMMIT_KEY)) == (pin, commit):
-        wanted, present = _tree_owned_files(root, f"origin/{branch}"), owned_files(root)
-        problems = [f"missing {path}" for path in sorted(set(wanted) - set(present))]
-        problems += [f"differs {path}" for path in sorted(set(wanted) & set(present)) if wanted[path] != present[path]]
-        problems += [f"stale {path}" for path in sorted(set(present) - set(wanted))]
-        return problems + workflow_tag_problems(root, repository, pin)
+    if pin_of(tree_config(root, f"origin/{branch}")) == (pin, commit):
+        return compare(tree_owned_files(root, f"origin/{branch}"), owned_files(root)) + remote_problems(root)
     if not isinstance(pin, str) or not isinstance(commit, str):
         return [f"{CONFIG_PATH} pins no SPLICE release (spliceVersion and spliceCommit)"]
     with release.release_checkout(pin, commit) as (source, sha):
-        return core_problems(root, source / "kit", sha, config, repository)
+        return core_problems(root, source / "kit", sha, config)
+
+
+def base_check(root: Path, base: str) -> dict[str, object]:
+    """CI's check of a pull request's SPLICE against its base (`splice.py ci kit-check --base`). A head keeping the
+    base's pin must hold the base's SPLICE-owned files, compared by the base's SPLICE; a head moving the pin (an
+    upgrade) must install the SPLICE its pin names, the upgrade Lead's proof verifying it against that release."""
+    from delivery.common import BlockedError, manifest
+
+    try:
+        head = json.loads((root / CONFIG_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise BlockedError(f"{CONFIG_PATH} is unreadable: {error}") from error
+    before = tree_config(root, base)
+    if before is None:
+        raise BlockedError(f"the base {base} holds no readable {CONFIG_PATH}")
+    if pin_of(before) == pin_of(head):
+        problems = compare(tree_owned_files(root, base), owned_files(root))
+        if problems:
+            shown = "; ".join(problems[:10]) + (f"; and {len(problems) - 10} more" if len(problems) > 10 else "")
+            raise BlockedError(
+                f"This pull request changes SPLICE's files, which equal the base's pinned release: {shown}. Move "
+                "SPLICE only with `splice.py upgrade <version> --apply`, and contribute any other change to SPLICE "
+                "itself (fix_owner: splice)"
+            )
+        return {"state": "passed", "files": len(owned_files(root))}
+    installed, pin = manifest(root / ".github/skills/splice-cli").get("version"), head.get(PIN_KEY)
+    if installed != pin:
+        raise BlockedError(
+            f"the installed SPLICE is {installed or 'missing'} but {CONFIG_PATH} pins {pin or 'nothing'}: "
+            f"`splice.py upgrade {pin} --apply` installs that release's files with the pin, in one change"
+        )
+    return {
+        "state": "passed",
+        "upgrade": {"from": before.get(PIN_KEY), "to": head.get(PIN_KEY)},
+        "detail": f"the pin moves from {before.get(PIN_KEY)} to {head.get(PIN_KEY)}: the upgrade Lead's proof "
+        "verifies its files against that release",
+    }

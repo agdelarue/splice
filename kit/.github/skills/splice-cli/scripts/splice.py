@@ -18,10 +18,11 @@ Usage: splice.py <command> [arguments]   (splice.py <command> --help for each)
   specs         The spec check: schema, requirements and scenarios, links, index coverage and conformance
   doctor        Readiness checks for this repository and clone; keeps this clone's post-checkout hook current
   setup         Seed the project-owned files (workflows, spec and research indexes, PR template, dependency
-                upkeep) from the pinned release's templates (previews unless --apply)
-  upgrade       Move this checkout to another SPLICE release: its files, workflow tags and pin (previews unless
+                upkeep) from the installed templates (previews unless --apply)
+  upgrade       Move this checkout to another SPLICE release: its files, reusable workflows and pin (previews unless
                 --apply); the one command that runs another release
-  install       Run by /splice-init and upgrade as the fetched release: write its SPLICE files and pin
+  install       Run by /splice-init and upgrade as the fetched release: write its SPLICE files and pin, and make
+                remote SPLICE workflow calls local
   github-setup  Labels, the delivery Project, the default-branch ruleset and Dependabot alerts
 
 SPLICE lives in the repository (.github/skills/splice-*), pinned in .splice/config.json (spliceVersion,

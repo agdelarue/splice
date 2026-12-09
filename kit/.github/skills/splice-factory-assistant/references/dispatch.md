@@ -176,8 +176,9 @@ decided under a delegation in your next reply.
 ## Barrier
 
 SPLICE core is everything SPLICE ships and upgrades: the `splice-*` skills with their `splice-cli` code, the SPLICE
-Factory Assistant agent, `.github/instructions/splice.instructions.md` and the contract form (all installed in this
-repository, byte for byte its pinned release), and SPLICE's reusable workflows. Only an upgrade contract changes them.
+Factory Assistant agent, `.github/instructions/splice.instructions.md`, the contract form and SPLICE's reusable
+workflows `.github/workflows/splice-*.yml` (all installed in this repository, byte for byte its pinned release). Only
+an upgrade contract changes them.
 The project layer is everything else: the project's own skills, instructions, tools, tests, config and CI suites.
 Learnings improve the project layer only: never propose or make an in-place edit of SPLICE core's files or of the
 logic of SPLICE's jobs in the workflows; CI rejects such edits anyway.

@@ -275,8 +275,9 @@ def main(argv: list[str] | None = None) -> int:
             run("git", "-C", str(root), "commit", "--quiet", "-m", f"Install SPLICE {version}")
             run("git", "-C", str(root), "push", "--quiet", "-u", "origin", SETUP_BRANCH)
             body = (
-                f"Installs SPLICE {version} (commit {sha}): SPLICE's skills and code under `.github/skills/splice-*`, "
-                "the SPLICE Factory Assistant agent, `.github/instructions/splice.instructions.md`, the contract form "
+                f"Installs SPLICE {version} (commit {sha}): SPLICE's skills, code and seed templates under "
+                "`.github/skills/splice-*`, its reusable workflows `.github/workflows/splice-*.yml`, the SPLICE "
+                "Factory Assistant agent, `.github/instructions/splice.instructions.md`, the contract form "
                 "and `.splice/config.json` pinning the release and recording the delivery Project (labels and Project "
                 "are set up on GitHub).\n\nAfter this merges, open a chat with the SPLICE Factory Assistant agent: "
                 "it runs doctor and files the Finalize SPLICE setup contract (workflows, test plan, "

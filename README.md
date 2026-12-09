@@ -230,9 +230,10 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
   byte for byte the release its configuration pins (version and commit), so every checkout, teammate and Copilot host
   gets the same agent, skills and code with no plugin to sync and no download at run time. Every local command runs
   the default branch's pin: an older checkout is told to pull, and an upgrade Lead's newer worktree runs the default
-  branch's copy. GitHub Actions runs SPLICE's code from its reusable workflows at the pinned tag and checks the
-  repository's SPLICE files against that release. An upgrade is an ordinary Lead delivery that runs alone: one PR
-  moving the files, the pin and the workflow tags.
+  branch's copy. SPLICE's reusable workflows are installed too, and the repository's workflows call them locally, so
+  GitHub Actions runs the SPLICE of each commit and nothing needs SPLICE's repository except installing and
+  upgrading. An upgrade is an ordinary Lead delivery that runs alone: one PR moving the files, reusable workflows
+  included, and the pin.
 - **A core you take as a dependency, a project layer you grow.** The repository never edits SPLICE core (the
   `splice-*` skills and agent, `splice.py`, the reusable workflows, SPLICE's instructions file); doctor and CI refuse
   any edit to its files. Learnings
@@ -263,17 +264,17 @@ a Delivery Lead's branch and proven through the same queue.
 SPLICE is delivered by SPLICE, installed in itself like any repository: the root `.github/skills/splice-*`, agent,
 instructions and contract form are `kit/.github/` at the release `.splice/config.json` pins, and run its factory.
 The product under development lives apart, and each PR's code is proven by the `check` suite and, for engine changes,
-the `canary` jobs that call the PR's own reusable workflows
+the `canary` jobs that run the PR's own `kit/` scope, spec check and gate
 ([SPLICE's own repository](docs/product-specs/factory/ci-and-releases.md#splices-own-repository)).
 
 ```text
 kit/.github/                 # the product: exactly what a release installs into a repository's .github/
-  skills/splice-*/           #   the skills; splice-cli/scripts/ holds all SPLICE code, splice-cli/version.json the release
+  skills/splice-*/           #   the skills; splice-cli/scripts/ holds all SPLICE code, splice-cli/version.json the release,
+                             #   splice-cli/templates/ the project-owned files setup seeds (thin workflows, indexes, ...)
+  workflows/splice-*.yml     #   SPLICE's reusable workflows, installed and called locally by each repository
   agents/, instructions/, ISSUE_TEMPLATE/
-kit/templates/               # the project-owned files setup seeds: .splice/config.json, thin workflows, indexes, ...
 installer/                   # the plugin: plugin.json and the splice-init skill, nothing else
 .github/plugin/marketplace.json   # points to ./installer
-.github/workflows/splice-*.yml    # SPLICE's reusable workflows, called by repositories at a release tag
 .github/skills/, .github/agents/, .github/instructions/, .splice/   # SPLICE installed in itself, at its pin
 docs/, research/, tests/, DECK.md
 ```

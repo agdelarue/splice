@@ -4,7 +4,8 @@ A repository runs one SPLICE version, the pin on its default branch: SPLICE is i
 (`.github/skills/splice-cli/scripts/`), so each checkout holds the code of its commit. `splice.py` compares its own
 version with the default branch's pin: equal runs; an older checkout refuses until pulled; a newer one (only an upgrade
 Lead's worktree, after `splice.py upgrade`) runs the default branch's copy, extracted locally with git. Only `install`
-(run as the fetched release by `/splice-init` and `splice.py upgrade`) and `upgrade` ever fetch SPLICE.
+(run as the fetched release by `/splice-init` and `splice.py upgrade`), `upgrade` and the upgrade Lead's `lead proof`
+and `lead queue` ever fetch SPLICE.
 """
 
 from __future__ import annotations
@@ -154,7 +155,10 @@ def tag_commit(version: str, source: str) -> str:
     result = git("ls-remote", source, f"refs/tags/v{version}", f"refs/tags/v{version}^{{}}")
     refs = dict(reversed(line.split("\t", 1)) for line in result.stdout.splitlines() if "\t" in line)
     sha = refs.get(f"refs/tags/v{version}^{{}}") or refs.get(f"refs/tags/v{version}")
-    if result.returncode or not sha:
+    if result.returncode:
+        detail = (result.stderr or result.stdout).replace(source, "<splice>").strip().splitlines()[-1:] or [""]
+        raise BlockedError(f"Cannot fetch SPLICE {version}: SPLICE's repository is unreachable ({detail[0]})")
+    if not sha:
         raise BlockedError(f"SPLICE has no release tag v{version}")
     return sha
 
