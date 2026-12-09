@@ -51,7 +51,7 @@ When the Lead queues with that file,
 Then the CLI refuses with `invalid-pr` and does not push or create a pull request.
 
 ## Queue step
-Status: approved
+Status: implemented
 
 The lease is the ref `refs/splice/queue-lease`, pointing to a commit whose message is the JSON
 `{"holder": "<login>@<host>:<pid>:<id>", "expires": <epoch seconds>}`. A step takes the lease when the ref is absent or
@@ -235,7 +235,7 @@ When a queue step runs with the slot free,
 Then the PR stays a waiting draft and the step reports `frozen`.
 
 ## Promotion and settlement
-Status: implemented
+Status: approved
 
 ### QUEUE-PROMOTE-1: Promotion
 
