@@ -7,12 +7,11 @@ layout, release process and release protections.
 
 | Path | What it is |
 |---|---|
-| `kit/.github/` | The product: exactly the SPLICE-owned files a release installs into a repository's `.github/` (the `splice-*` skills, all SPLICE code in `skills/splice-cli/scripts/`, the agent, the instructions file, the contract form) |
-| `kit/templates/` | The project-owned files `splice.py setup` seeds: `.splice/config.json`, the thin workflows, spec and research indexes, `renovate.json`, the PR template |
+| `kit/.github/` | The product: exactly the SPLICE-owned files a release installs into a repository's `.github/` (the `splice-*` skills, all SPLICE code in `skills/splice-cli/scripts/`, the seed templates in `skills/splice-cli/templates/`, the reusable workflows `workflows/splice-*.yml`, the agent, the instructions file, the contract form) |
+| `kit/.github/skills/splice-cli/templates/` | The project-owned files `splice.py setup` seeds: `.splice/config.json`, the thin workflows calling the installed reusable workflows locally, spec and research indexes, `renovate.json`, the PR template |
 | `installer/` | The plugin people install: `plugin.json` and the `splice-init` skill, nothing else |
 | `.github/plugin/marketplace.json` | The marketplace, pointing to `./installer` |
-| `.github/workflows/splice-*.yml` | The reusable workflows repositories call at a release tag; they run `kit/.github/skills/splice-cli/scripts/splice.py` from a checkout of SPLICE at the workflow's commit |
-| `.github/skills/splice-*`, `.github/agents/`, `.github/instructions/`, `.splice/` | SPLICE installed in itself at its pinned release: the factory that delivers SPLICE's changes |
+| `.github/skills/splice-*`, `.github/workflows/splice-*.yml`, `.github/agents/`, `.github/instructions/`, `.splice/` | SPLICE installed in itself at its pinned release: the factory that delivers SPLICE's changes. Its thin workflows call the installed reusable workflows locally, like any repository's; their source is `kit/.github/workflows/`, and the canary jobs run the PR's own `kit/` `splice.py` |
 
 ## Releases
 
@@ -34,7 +33,7 @@ tags never move ([CI and releases](product-specs/factory/ci-and-releases.md)). T
 it has no delivery lane or agent labels. This release-ready path applies to every SPLICE repository that promotes
 previews. Moving SPLICE's own factory to the new release is then an ordinary upgrade contract, as in any repository.
 
-`upgrade` previews and migrates earlier thin release workflow names and calls with the pin and workflow tags,
+`upgrade` previews and migrates earlier thin release workflow names and calls with the pin and the installed reusable workflows,
 preserving project jobs and settings without retaining aliases; new setup files use only
 canonical promotion names ([Installation and doctor](product-specs/factory/installation.md#release-workflow-naming-migration)).
 
@@ -46,8 +45,9 @@ SPLICE's repository has both rulesets and immutable releases enabled:
 - `splice release tags` refuses updating and deleting `v*` tags; creation stays allowed for previews and promotion.
 - GitHub immutable releases protect published releases.
 
-Repositories pin a release by version and commit and call its reusable workflows at its tag, so `v*` tags never
-move. A tag moved despite these protections is detected because the pin records the commit.
+Repositories install a release by its tag and pin its version and commit, so `v*` tags never move. A tag moved
+despite these protections is detected when `/splice-init` or `upgrade` fetches it, because the pin records the
+commit.
 
 For forks publishing SPLICE, `splice.py github-setup ruleset --apply` configures both rulesets and enables immutable
 releases. Doctor's `release-tags` check verifies tag protection and immutable releases

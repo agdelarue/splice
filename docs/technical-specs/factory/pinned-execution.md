@@ -2,27 +2,32 @@
 type: technical-spec
 domain: factory
 summary: "How a repository runs one SPLICE, the release its default branch pins: the SPLICE files in each checkout, the version check, install and upgrade, CI identity, doctor's pin checks, the per-clone hook and SPLICE installed in itself."
-implements: ["INSTALL-INIT-1", "INSTALL-INIT-2", "INSTALL-INIT-3", "INSTALL-INIT-4", "INSTALL-INIT-5", "INSTALL-FILES-1", "INSTALL-FILES-2", "INSTALL-FILES-3", "INSTALL-FILES-4", "INSTALL-FILES-5", "INSTALL-FILES-6", "INSTALL-FILES-7", "INSTALL-SETUP-1", "INSTALL-DOCTOR-3", "INSTALL-DOCTOR-4", "INSTALL-DOCTOR-6", "INSTALL-DOCTOR-12", "INSTALL-DOCTOR-17", "INSTALL-DOCTOR-18", "INSTALL-HOOK-1", "INSTALL-HOOK-2", "INSTALL-HOOK-3", "INSTALL-HOOK-5", "INSTALL-TEAM-1", "INSTALL-TEAM-3", "INSTALL-UPGRADE-2", "INSTALL-UPGRADE-3", "INSTALL-REMOVE-1", "INSTALL-PLATFORM-1", "LIFE-CLEAN-1"]
+implements: ["INSTALL-INIT-1", "INSTALL-INIT-2", "INSTALL-INIT-3", "INSTALL-INIT-4", "INSTALL-INIT-5", "INSTALL-FILES-1", "INSTALL-FILES-2", "INSTALL-FILES-3", "INSTALL-FILES-4", "INSTALL-FILES-5", "INSTALL-FILES-6", "INSTALL-FILES-7", "INSTALL-SETUP-1", "INSTALL-DOCTOR-3", "INSTALL-DOCTOR-4", "INSTALL-DOCTOR-6", "INSTALL-DOCTOR-12", "INSTALL-DOCTOR-17", "INSTALL-DOCTOR-18", "INSTALL-HOOK-1", "INSTALL-HOOK-2", "INSTALL-HOOK-3", "INSTALL-HOOK-5", "INSTALL-TEAM-1", "INSTALL-TEAM-3", "INSTALL-UPGRADE-2", "INSTALL-UPGRADE-3", "INSTALL-UPGRADE-10", "INSTALL-UPGRADE-11", "INSTALL-FILES-8", "INSTALL-FILES-9", "INSTALL-LOCAL-2", "INSTALL-LOCAL-3", "INSTALL-REMOVE-1", "INSTALL-PLATFORM-1", "LIFE-CLEAN-1"]
 depends_on: ["docs/product-specs/factory/installation.md", "docs/technical-specs/factory/configuration.md"]
 ---
 
 # One SPLICE per repository
 
 SPLICE is installed in the repository. Its SPLICE-owned files are byte for byte the pinned release's `kit/.github/`
-tree: the skills `.github/skills/splice-*/`, the agent `.github/agents/splice-factory-assistant.agent.md`, the
-instructions `.github/instructions/splice.instructions.md` and the contract form
-`.github/ISSUE_TEMPLATE/splice-contract.yml`. All SPLICE code is in `.github/skills/splice-cli/scripts/` (the entry
-`splice.py` and the engine `delivery/`), beside the release manifest `.github/skills/splice-cli/version.json`
-(`name`, `version`, `repository`). The configuration `.splice/config.json` pins the release: `spliceVersion` and
-`spliceCommit`, the release's exact commit. Project-owned seeded files, among them thin workflows calling SPLICE's
-reusable workflows at the tag `v<pin>`, come from the release's `kit/templates/`.
+tree: the skills `.github/skills/splice-*/`, the reusable workflows `.github/workflows/splice-*.yml`, the agent
+`.github/agents/splice-factory-assistant.agent.md`, the instructions `.github/instructions/splice.instructions.md`
+and the contract form `.github/ISSUE_TEMPLATE/splice-contract.yml`. All SPLICE code is in
+`.github/skills/splice-cli/scripts/` (the entry `splice.py` and the engine `delivery/`), beside the release manifest
+`.github/skills/splice-cli/version.json` (`name`, `version`, `repository`) and the seed templates
+`.github/skills/splice-cli/templates/`. The configuration `.splice/config.json` pins the release: `spliceVersion`
+and `spliceCommit`, the release's exact commit. Project-owned seeded files, among them the thin workflows calling the
+installed reusable workflows locally (`uses: ./.github/workflows/splice-<name>.yml`), come from the installed
+templates.
 
-Each checkout therefore holds the SPLICE of its commit. There is no launcher, no per-machine cache and no run-time
-fetch of SPLICE code: only `/splice-init`, `splice.py upgrade` and the checks that compare files with a release
-(doctor's `splice-files`, `setup`'s templates) fetch a release, by tag, verified against its commit.
+Each checkout therefore holds the SPLICE of its commit, its CI included. There is no launcher, no per-machine cache
+and no run-time fetch of SPLICE: only `/splice-init` and `splice.py upgrade` fetch a release from SPLICE's
+repository, by tag, verified against its commit, to install or replace SPLICE's files and to verify the upgrade they
+produce. Everything else an installed repository needs to function, locally or in CI (the lifecycle commands,
+doctor's `splice-files`, `setup`'s templates, CI's kit check and every reusable workflow), uses what is installed, so
+it keeps working when SPLICE's repository is private or unreachable.
 
 ## The repository's one version
-Status: implemented
+Status: approved
 
 Outside GitHub Actions, `splice.py` compares its own version (its `version.json`) with `spliceVersion` on
 `origin/<defaultBranch>:.splice/config.json`, falling back to the checkout's own pin when that is unreadable (before
@@ -64,9 +69,9 @@ IF a fetched release tag does not point to the expected commit (the pinned `spli
 
 #### Scenario: moved tag
 
-Given a configuration pinning 1.4.0 at commit `a1…` and a tag `v1.4.0` now pointing to `b2…`,
-When doctor fetches the pinned release for `splice-files`,
-Then the check fails, stating that tag `v1.4.0` points to `b2…`, not the pinned commit.
+Given an upgrade worktree pinning 1.5.0 at commit `a1…` and a tag `v1.5.0` now pointing to `b2…`,
+When the upgrade's verification fetches the pinned release,
+Then it fails, stating that tag `v1.5.0` points to `b2…`, not the pinned commit.
 
 ### PIN-RUN-5: An older checkout refuses
 
@@ -98,44 +103,54 @@ Given a checkout with SPLICE installed and a clean working tree,
 When the Assistant runs `splice.py status`,
 Then `git status` still reports a clean working tree, with no `__pycache__` under `.github/skills/`.
 
-### PIN-CI-1: Actions run the called code
+### PIN-CI-1: Actions run the installed code
 
-WHILE `GITHUB_ACTIONS` is `true`, `splice.py` SHALL run the code it is (SPLICE's checkout at the reusable workflow's commit) without handing over, and refuse unless the repository's `spliceVersion` equals that code's version, naming the tag `v<pin>` the workflows must call.
+WHILE `GITHUB_ACTIONS` is `true`, `splice.py` SHALL run the code it is, the SPLICE installed in the checked-out commit, without handing over or fetching, and refuse unless the checkout's `spliceVersion` equals that code's version.
 
-#### Scenario: workflow tag behind the pin
+#### Scenario: pin moved without the files
 
-Given a repository pinning 1.5.0 whose PR Merge still calls `splice-scope.yml@v1.4.0`,
+Given a pull request whose head pins 1.5.0 while still holding SPLICE 1.4.0's installed files,
 When the scope job runs,
-Then it fails: call SPLICE's workflows at v1.5.0 with that release's files, in one change.
+Then it fails: the installed SPLICE is 1.4.0 but the pin is 1.5.0; `splice.py upgrade 1.5.0 --apply` installs that release's files with the pin, in one change.
 
-### PIN-CI-2: The scope job checks SPLICE's files
+### PIN-CI-2: The scope job checks SPLICE's files against the base
 
-WHEN the scope job of `splice-scope.yml` runs with `check-kit` true, it SHALL run `splice.py ci kit-check --kit ../splice/kit` and fail when the repository's SPLICE-owned files differ from that kit (missing, differing or stale) or `spliceCommit` is not the commit of that SPLICE checkout (the release tag's commit; `job.workflow_sha` names the tag object of an annotated tag, so it is not compared).
-
-#### Scenario: pin bumped without the files
-
-Given a PR moving `spliceVersion` and the workflow tags to 1.5.0 but keeping 1.4.0's SPLICE files,
-When the scope job runs at `v1.5.0`,
-Then the kit check fails, naming each differing file.
+WHEN the scope job of `splice-scope.yml` runs with `check-kit` true for a pull request whose head keeps its base's `spliceVersion` and `spliceCommit`, it SHALL run the `splice.py ci kit-check` installed at the pull request's base commit, never the head's, and fail when any of the head's SPLICE-owned files is missing, differing or stale against the base's, reading nothing from SPLICE's repository.
 
 #### Scenario: hand edit
 
 Given a PR editing `.github/skills/splice-delivery-lead/SKILL.md` by hand,
 When the scope job runs,
-Then the kit check fails, naming that file as differing from the pinned release.
+Then the kit check fails, naming that file as differing from the base's pinned release.
 
-#### Scenario: annotated release tag
+#### Scenario: edited reusable workflow
 
-Given a repository pinning 1.5.0 at the commit its annotated tag `v1.5.0` points to,
-When the scope job runs at `v1.5.0`,
-Then the kit check compares `spliceCommit` with that commit, not with the tag object, and passes.
+Given a PR editing the installed `.github/workflows/splice-gate.yml`,
+When the scope job runs,
+Then the kit check fails, naming that file as differing from the base's pinned release.
+
+#### Scenario: edited check code
+
+Given a PR editing both a SPLICE skill and the kit check code in its installed `splice.py`,
+When the scope job runs,
+Then the base's kit check runs, and fails naming both files.
+
+### PIN-CI-3: An upgrade's files name its pin
+
+WHEN the scope job of `splice-scope.yml` runs with `check-kit` true for a pull request whose head moves `spliceVersion` or `spliceCommit`, it SHALL fail unless the head's installed `.github/skills/splice-cli/version.json` names the head's `spliceVersion`, leaving the comparison with that release to the upgrade's verification (PIN-EQUAL-3).
+
+#### Scenario: upgrade pull request
+
+Given a PR that ran `splice.py upgrade 1.5.0 --apply` on a base pinning 1.4.0,
+When the scope job runs,
+Then the kit check passes, reporting the pin moving from 1.4.0 to 1.5.0 for the upgrade's verification.
 
 ## Install and upgrade
-Status: implemented
+Status: approved
 
 ### PIN-INSTALL-1: Install runs as a fetched release
 
-WHEN `install` runs, `splice.py` SHALL run it as the copy invoked, refuse unless that copy runs from a release's source tree holding `kit/templates/`, and require `--commit`, the release's commit the pin records.
+WHEN `install` runs, `splice.py` SHALL run it as the copy invoked, refuse unless that copy runs from a release's source tree holding `kit/.github/`, and require `--commit`, the release's commit the pin records.
 
 #### Scenario: installed copy
 
@@ -145,13 +160,13 @@ Then it refuses: install runs as a fetched SPLICE release, through `/splice-init
 
 ### PIN-INSTALL-2: Pin, commit and tags move together
 
-WHEN `install --apply` runs, it SHALL write the release's SPLICE-owned files, set `spliceVersion` and `spliceCommit`, keeping the rest of the configuration text as written except the additive lane-key handoff specified in [Installation and doctor](../../product-specs/factory/installation.md#lane-naming-upgrades), and move every call of SPLICE's reusable workflows in `.github/workflows/` to the tag `v<version>`, in the same working-tree change.
+WHEN `install --apply` runs, it SHALL write the release's SPLICE-owned files, its reusable workflows included, and set `spliceVersion` and `spliceCommit`, keeping the rest of the configuration text as written except the additive lane-key handoff specified in [Installation and doctor](../../product-specs/factory/installation.md#lane-naming-upgrades), in the same working-tree change.
 
 #### Scenario: upgrade from 1.4.0
 
-Given a checkout pinning 1.4.0 whose workflows call `splice-*.yml@v1.4.0`,
+Given a checkout pinning 1.4.0 whose thin workflows call `./.github/workflows/splice-*.yml`,
 When SPLICE 1.5.0's `install --apply` runs on it,
-Then `spliceVersion` is `1.5.0`, `spliceCommit` is 1.5.0's commit, the SPLICE-owned files are 1.5.0's and every SPLICE call is `@v1.5.0`.
+Then `spliceVersion` is `1.5.0`, `spliceCommit` is 1.5.0's commit, the SPLICE-owned files, `.github/workflows/splice-*.yml` included, are 1.5.0's, and the thin workflows are unchanged.
 
 #### Scenario: scoped lane-key addition
 
@@ -169,6 +184,22 @@ Given a checkout pinning 1.5.0,
 When `splice.py upgrade 1.4.0 --apply` runs,
 Then SPLICE 1.4.0's install writes its files, tags, pin and commit.
 
+### PIN-INSTALL-5: Remote calls become local
+
+WHEN `install` runs on a checkout whose workflows call SPLICE's reusable workflows remotely (`uses: <repository>/.github/workflows/splice-<name>.yml@<ref>`), it SHALL rewrite each such `uses:` to `./.github/workflows/splice-<name>.yml`, previewing every rewrite and changing nothing else in those workflows.
+
+#### Scenario: upgrade from a release with remote calls
+
+Given a checkout whose customized `pr-merge.yml` calls `agdelarue/splice/.github/workflows/splice-scope.yml@v0.32.0` beside its own jobs, inputs, secrets, permissions and comments,
+When a release with local calls runs `install --apply` on it,
+Then that call reads `uses: ./.github/workflows/splice-scope.yml` and every other line of the file is unchanged.
+
+#### Scenario: preview names the rewrites
+
+Given the same checkout,
+When the upgrade previews,
+Then it lists each remote call it would rewrite, by workflow and job, and writes nothing.
+
 ### PIN-INSTALL-4: Repository root target
 
 IF `install`, `setup`, `upgrade` or `doctor` is given a `--target` that is not the root of a Git checkout, THEN it SHALL refuse; the root of a Lead's linked worktree is accepted.
@@ -179,15 +210,15 @@ Given `--target` naming `src/` inside a checkout,
 When `splice.py doctor` runs,
 Then it refuses: `--target` must be the repository root.
 
-### PIN-DOCTOR-1: Workflow tags equal the pin
+### PIN-DOCTOR-1: Workflow calls are local
 
-WHEN `doctor` runs, its `workflow-tags` check SHALL pass only when at least one workflow calls SPLICE's reusable workflows and every such call names the tag `v<spliceVersion>`.
+WHEN `doctor` runs, its `workflow-calls` check SHALL pass only when at least one workflow calls the installed reusable workflows and every call of a `splice-*.yml` reusable workflow is local, naming no repository and no tag.
 
-#### Scenario: one call left behind
+#### Scenario: one remote call left behind
 
-Given a checkout pinning 1.5.0 whose Preview Release still calls `splice-full-select.yml@v1.4.0`,
+Given a checkout whose Preview Release still calls `agdelarue/splice/.github/workflows/splice-full-select.yml@v1.4.0`,
 When `splice.py doctor` runs,
-Then `workflow-tags` fails, naming that call and `splice.py upgrade 1.5.0 --apply`.
+Then `workflow-calls` fails, naming that call and `splice.py upgrade <pin> --apply`, which rewrites it.
 
 ### PIN-DOCTOR-2: Version pin check
 
@@ -201,13 +232,19 @@ Then `version-pin` fails with the worktree's target release against main's pin, 
 
 ### PIN-DOCTOR-3: SPLICE files byte for byte
 
-WHEN `doctor` runs, its `splice-files` check SHALL fetch the pinned release at its tag and `spliceCommit` and pass only when the repository's SPLICE-owned files equal that release's `kit/.github/` tree, naming each missing, differing and stale file and `splice.py upgrade <pin> --apply` as the fix.
+WHEN `doctor` runs in a checkout keeping the default branch's pin, its `splice-files` check SHALL pass only when the checkout's SPLICE-owned files equal those committed on `origin/<defaultBranch>`, read with Git and never fetched from SPLICE's repository, naming each missing, differing and stale file and `splice.py upgrade <pin> --apply` as the fix.
 
 #### Scenario: stale file
 
-Given a repository holding `.github/skills/splice-old/` that the pinned release does not ship,
+Given a checkout holding `.github/skills/splice-old/` that the default branch does not hold,
 When `splice.py doctor` runs,
 Then `splice-files` fails, naming `stale .github/skills/splice-old/SKILL.md`.
+
+#### Scenario: SPLICE's repository unreachable
+
+Given a checkout whose SPLICE-owned files equal the default branch's and no access to SPLICE's repository,
+When `splice.py doctor` runs,
+Then `splice-files` passes without reaching SPLICE's repository.
 
 ## Per-clone hook
 Status: implemented
@@ -259,17 +296,17 @@ When doctor or setup inspects the hooks without a human choice,
 Then both files remain unchanged.
 
 ## Repository contents
-Status: implemented
+Status: approved
 
 ### PIN-LAYOUT-1: Seeded files are the repository's
 
-WHEN `setup` runs, it SHALL write each seeded file (caller workflows, Renovate configuration, PR template, spec indexes, research README) only when absent, keeping an existing one with notes, while `install` writes the configuration only when the repository has none.
+WHEN `setup` runs, it SHALL write each seeded file (caller workflows, Renovate configuration, PR template, spec indexes, research README) from the installed `.github/skills/splice-cli/templates/` only when absent, keeping an existing one with notes, while `install` writes the configuration only when the repository has none.
 
 #### Scenario: customized PR Merge kept
 
-Given a repository whose `pr-merge.yml` adds its own jobs,
+Given a repository whose `pr-merge.yml` adds its own jobs and calls the installed reusable workflows locally,
 When an upgrade applies,
-Then those jobs are kept and only the SPLICE tags change.
+Then the file is unchanged.
 
 ### PIN-LAYOUT-2: SPLICE-owned contract form
 
@@ -302,11 +339,11 @@ When `install --apply` runs,
 Then the folder is removed and `legacy-layout` passes once no workflow runs it.
 
 ## SPLICE checking itself
-Status: implemented
+Status: approved
 
-SPLICE's own repository is installed exactly like any other: its root `.github/skills/splice-*`, agent, instructions
-and contract form are `kit/.github/` at its pinned release and run its factory, while `kit/` is the product under
-development, proven by its tests, spec check and canary CI.
+SPLICE's own repository is installed exactly like any other: its root `.github/skills/splice-*`,
+`.github/workflows/splice-*.yml`, agent, instructions and contract form are `kit/.github/` at its pinned release and
+run its factory, while `kit/` is the product under development, proven by its tests, spec check and canary CI.
 
 ### PIN-SELF-1: Own source is exempt from the pin
 
@@ -326,7 +363,7 @@ Then it refuses on the pin, as every other repository does.
 
 ### PIN-SELF-2: SPLICE installs itself from its kit
 
-WHERE the repository is SPLICE's own source, the system SHALL install SPLICE there from `kit/.github/` at its pinned release like any repository, so its factory runs the root `.github/skills` and `.github/agents` and never the product under development in `kit/.github/`.
+WHERE the repository is SPLICE's own source, the system SHALL install SPLICE there from `kit/.github/` at its pinned release like any repository, so its factory runs the root `.github/skills`, `.github/agents` and `.github/workflows/splice-*.yml` and never the product under development in `kit/.github/`.
 
 #### Scenario: a session in SPLICE's repository
 
@@ -334,43 +371,51 @@ Given SPLICE's repository pinning 0.27.0 while `kit/` holds 0.28.0 work in progr
 When a Copilot session starts at the repository root,
 Then the SPLICE Factory Assistant and skills it loads are 0.27.0's, because hosts discover project skills and agents only in the repository root's `.github/skills` and `.github/agents` (the Copilot CLI also walks up from the working directory to the Git root, never down).
 
+#### Scenario: a PR changing a reusable workflow
+
+Given SPLICE's repository pinning 0.33.0 and a PR changing `kit/.github/workflows/splice-gate.yml`,
+When the PR's CI runs,
+Then its `gate / CI gate` check runs the root `.github/workflows/splice-gate.yml` installed from 0.33.0.
+
+### PIN-SELF-3: The reusable workflows' source is in the kit
+
+WHERE the repository is SPLICE's own source, the system SHALL hold its reusable workflows' source only in `kit/.github/workflows/splice-*.yml`, the root `.github/workflows/splice-*.yml` being the installed copy of its pinned release.
+
+#### Scenario: a release
+
+Given SPLICE's repository releasing 0.34.0 while pinning 0.33.0,
+When a repository installs 0.34.0,
+Then its `.github/workflows/splice-*.yml` are 0.34.0's `kit/.github/workflows/splice-*.yml`, and SPLICE's own root copies stay 0.33.0's until its upgrade contract.
+
 ## SPLICE's files equal the pin
-Status: implemented
+Status: approved
 
 SPLICE's files never "never change": they always equal the release the pin names (`spliceVersion` and
 `spliceCommit`), so an upgrade, which writes the new release's files with the new pin, passes, and every other edit
-is refused. CI enforces it with SPLICE's code at the called tag, never the repository's copy; `lead proof` and
-`lead queue` refuse earlier, locally.
+is refused. A pull request's CI runs the workflows of its own commit, so its kit check
+(PIN-CI-2) is early feedback: the guarantee a pull
+request's own changes cannot defeat is the queue step's premerge, which runs the default branch's SPLICE on the
+workstation and is the only route to the default branch. `lead proof` and `lead queue` refuse earlier, locally.
 
-### PIN-EQUAL-1: The CI gate compares with the release at the pin
+### PIN-EQUAL-1: Premerge compares with the default branch
 
-WHEN the scope job runs with `check-kit` true, it SHALL fail unless every SPLICE-owned file of the checkout equals the
-called release's kit, `spliceCommit` is that release's commit and every call of SPLICE's reusable workflows is at the
-tag of the pinned version.
+WHEN the queue step's premerge checks a holder whose head keeps the default branch's `spliceVersion` and `spliceCommit`, it SHALL refuse it with `splice-core-edited` unless the head commit's SPLICE-owned files equal the default branch's, comparing the two commits' trees with the default branch's SPLICE, never the head's.
 
-#### Scenario: upgrade
+#### Scenario: a hand edit that passed CI
 
-Given a PR that ran `splice.py upgrade 1.5.0 --apply`, moving the files, the pin, its commit and the workflow tags,
-When the scope job runs at `v1.5.0`,
-Then the check passes.
+Given a holder whose head edits `.github/workflows/splice-scope.yml` to skip the kit check, and whose run passed,
+When premerge checks it,
+Then the premerge status is `failure`, the PR is released with `splice-core-edited` naming that file, and nothing merges.
 
-#### Scenario: upgrade plus a tweak
+#### Scenario: an ordinary change
 
-Given the same PR also editing `.github/skills/splice-delivery-lead/SKILL.md` after the upgrade,
-When the scope job runs at `v1.5.0`,
-Then the check fails, naming that file as differing.
-
-#### Scenario: pin bumped by hand
-
-Given a PR moving `spliceVersion` and `spliceCommit` to 1.5.0 but keeping 1.4.0's files and workflow tags,
-When the scope job runs,
-Then the check fails, naming the differing files and every workflow call not at `v1.5.0`.
+Given a holder changing only project files,
+When premerge checks it,
+Then the SPLICE-owned files equal the default branch's and premerge goes on to its other checks.
 
 ### PIN-EQUAL-2: Proof and queue refuse early
 
-WHEN `lead proof` or `lead queue` runs, it SHALL refuse with `splice-core-edited`, writing nothing, unless the
-worktree's SPLICE-owned files and SPLICE workflow tags equal the release its pin names: the default branch's SPLICE
-files when the pin equals the default branch's, otherwise the pinned release fetched at its tag and commit.
+WHEN `lead proof` or `lead queue` runs, it SHALL refuse with `splice-core-edited`, writing nothing, unless the worktree's SPLICE-owned files equal the release its pin names and every thin workflow calls SPLICE's reusable workflows locally: the default branch's SPLICE files when the pin equals the default branch's, otherwise the release verified as PIN-EQUAL-3 states.
 
 #### Scenario: a contract edits a SPLICE skill
 
@@ -383,3 +428,25 @@ Then the command refuses with `splice-core-edited`, naming that file, and record
 Given an upgrade Lead's worktree after `splice.py upgrade 1.5.0 --apply`,
 When it runs `lead proof`,
 Then the comparison uses release 1.5.0 and passes.
+
+### PIN-EQUAL-3: An upgrade is verified against its release
+
+WHEN `lead proof`, `lead queue` or premerge checks a change that moves `spliceVersion` or `spliceCommit`, the system SHALL, as part of the upgrade, fetch the release the change pins by its tag from SPLICE's repository, verified against `spliceCommit` (PIN-RUN-4), and refuse with `splice-core-edited` unless the change's SPLICE-owned files equal that release's `kit/.github/` tree.
+
+#### Scenario: upgrade plus a tweak
+
+Given an upgrade PR that ran `splice.py upgrade 1.5.0 --apply` and then edited `.github/skills/splice-delivery-lead/SKILL.md`,
+When premerge checks it,
+Then it refuses with `splice-core-edited`, naming that file as differing from release 1.5.0.
+
+#### Scenario: pin bumped by hand
+
+Given a PR moving `spliceVersion` and `spliceCommit` to 1.5.0 and its `version.json` to 1.5.0 without 1.5.0's other files,
+When premerge checks it,
+Then it refuses with `splice-core-edited`, naming every file differing from release 1.5.0.
+
+#### Scenario: SPLICE's repository unreachable during an upgrade
+
+Given an upgrade PR whose release cannot be fetched,
+When premerge checks it,
+Then it refuses, naming the failed fetch, and only that upgrade waits; every other pull request's premerge is unaffected.

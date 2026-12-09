@@ -8,20 +8,23 @@ change) is a contract a Delivery Lead delivers. The rules behind every step are 
 
 ## What lands in your repository
 
-SPLICE comes with every checkout: the agent, the skills and `splice.py` are files of your repository, pinned to one
-release. There is no plugin to keep in sync, no per-machine cache and no download at run time.
+SPLICE comes with every checkout: the agent, the skills, `splice.py` and SPLICE's reusable workflows are files of
+your repository, pinned to one release. There is no plugin to keep in sync, no per-machine cache and no download at
+run time: only `/splice-init` and upgrades reach SPLICE's repository, so your repository keeps working, locally and
+in CI, even if SPLICE's repository is private or unreachable.
 
 | In your repository | What it is | Who changes it |
 |---|---|---|
-| `.github/skills/splice-*/` | SPLICE's skills; `.github/skills/splice-cli/scripts/` holds all SPLICE code (`splice.py` and `delivery/`), `.github/skills/splice-cli/version.json` its release | Only an upgrade |
+| `.github/skills/splice-*/` | SPLICE's skills; `.github/skills/splice-cli/scripts/` holds all SPLICE code (`splice.py` and `delivery/`), `.github/skills/splice-cli/version.json` its release, `.github/skills/splice-cli/templates/` the files setup seeds | Only an upgrade |
+| `.github/workflows/splice-*.yml` | SPLICE's reusable workflows, which your thin workflows call | Only an upgrade |
 | `.github/agents/splice-factory-assistant.agent.md` | The SPLICE Factory Assistant agent | Only an upgrade |
 | `.github/instructions/splice.instructions.md` | SPLICE's always-on rules (`applyTo: "**"`) | Only an upgrade |
 | `.github/ISSUE_TEMPLATE/splice-contract.yml` | The contract form | Only an upgrade |
 | `.splice/config.json` | Your settings, and the pin: `spliceVersion` and `spliceCommit` (the release's exact commit) | You; the pin only through an upgrade |
-| Thin workflows, `renovate.json`, PR template, spec and research indexes | Seeded by the Finalize SPLICE setup contract; SPLICE jobs call SPLICE's reusable workflows at `v<pin>` | You |
+| Thin workflows, `renovate.json`, PR template, spec and research indexes | Seeded by the Finalize SPLICE setup contract; SPLICE jobs call the installed reusable workflows locally (`uses: ./.github/workflows/splice-<name>.yml`) | You |
 
-The first four rows are **SPLICE-owned**: byte for byte the pinned release's files. `doctor` and every pull request's
-CI refuse any difference, so a hand edit, or a pin moved without its files, fails. Everything else is your **project
+The first five rows are **SPLICE-owned**: byte for byte the pinned release's files. `doctor`, every pull request's
+CI and the queue's merge checks refuse any difference, so a hand edit, or a pin moved without its files, fails. Everything else is your **project
 layer**, where the factory's learnings land. SPLICE never touches `.github/copilot-instructions.md`: it is yours.
 `.splice/` holds configuration only, never code.
 
@@ -86,7 +89,7 @@ SPLICE setup** contract from its fixed template. On your go, a Lead delivers it:
 
 | Step | What you get |
 |---|---|
-| `splice.py setup` | The thin workflows, `renovate.json`, PR template, spec and research indexes, from the pinned release's templates; an existing file is kept, with notes on what it lacks |
+| `splice.py setup` | The thin workflows, `renovate.json`, PR template, spec and research indexes, from the installed templates; an existing file is kept, with notes on what it lacks |
 | Test plan and configuration | `ci.suites`, `ci.runsOn`, trusted authors, execution profiles (recommended: a model per tier, see [execution profile](work-contract.md#execution-profile)) |
 | Alerts and usage fields | `github-setup alerts`: Dependabot alerts on with automatic fix PRs off; `github-setup project` again only to add missing usage fields (the labels and Project came with `/splice-init`, so this contract can be read, approved and dispatched) |
 | Ruleset | `github-setup ruleset`: the default branch requires exactly `gate / CI gate`. It refuses until the default branch holds the PR workflow calling SPLICE's gate, so the Lead merges the workflows first |
@@ -143,7 +146,7 @@ full list of checks is in [Installation and doctor](product-specs/factory/instal
 
 | Rule | What it means for you |
 |---|---|
-| One SPLICE per repository | The SPLICE your default branch pins. A checkout that is behind refuses (`version-skew`): pull the default branch and start a new chat, so the instructions and the code are the pinned release's. Only an upgrade Lead's worktree is ahead; its commands run the default branch's SPLICE, extracted with `git` ([One SPLICE per repository](technical-specs/factory/pinned-execution.md)). In CI, the workflow tag must equal the pin, and the gate always runs SPLICE's code from the reusable workflows at that tag, never the repository's copy |
+| One SPLICE per repository | The SPLICE your default branch pins. A checkout that is behind refuses (`version-skew`): pull the default branch and start a new chat, so the instructions and the code are the pinned release's. Only an upgrade Lead's worktree is ahead; its commands run the default branch's SPLICE, extracted with `git` ([One SPLICE per repository](technical-specs/factory/pinned-execution.md)). In CI, the installed reusable workflows run the installed `splice.py`; a pull request's changes to SPLICE's files are refused by CI and, with the default branch's SPLICE, by the queue's merge checks |
 | Upgrades run alone | An upgrade contract (label `splice-upgrade`) dispatches only when no other issue is Working, Input needed or Merging, and nothing else dispatches until it completes ([Delivery lifecycle](product-specs/factory/lifecycle.md#splice-upgrades-run-alone)) |
 | One queue step at a time | Queue steps take a lease on GitHub (`refs/splice/queue-lease`), so Leads on different machines never interleave; a lease left by a dead holder expires ([CI queue](technical-specs/factory/ci-queue.md#queue-step)) |
 | Only trusted accounts count | Delivery records from accounts outside `delivery.trustedAuthors` are ignored, lifecycle commands refuse `untrusted-author` for them, and an outside contributor's pull request is never queued directly: a Lead adopts it on its own branch ([Delivery records](technical-specs/factory/delivery-records.md#trusted-authors)) |
@@ -186,7 +189,9 @@ can also just ask: *"Upgrade SPLICE."*
 2. The Lead, in a worktree from the default branch, runs `splice.py upgrade <version>` (a preview), then with
    `--apply`. It is the one command that runs another release: it fetches the target by its tag, verifies its commit
    and version, and runs the target's `install`, which writes exactly the target's SPLICE files (deleting stale ones),
-   the workflow tags, the pin and its commit, and any migration the release carries, all previewed. The Lead's other
+   its reusable workflows included, the pin and its commit, and any migration the release carries, all previewed.
+   Upgrading from a release whose thin workflows called SPLICE remotely also rewrites those calls to the local
+   `./.github/workflows/splice-<name>.yml`, keeping your jobs and settings. The Lead's other
    commands keep running the default branch's SPLICE.
    In SPLICE's own repository this also applies to the installed factory under `.github/skills/`, even when its
    version matches `kit/`. Only checks running from source `kit/` code use the source-tree exemption, including
@@ -194,8 +199,9 @@ can also just ask: *"Upgrade SPLICE."*
    Release naming migrations also preview the thin workflow renames and canonical reusable calls, preserving
    your jobs and settings. Earlier calls are migrated with the pin, not retained as aliases; new setup files use only promotion
    names ([Installation and doctor](product-specs/factory/installation.md#release-workflow-naming-migration)).
-3. The pull request's CI runs the target's reusable workflows, whose scope job checks that the SPLICE files are the
-   target's. The queue merges it; afterwards every checkout that has not pulled refuses until it does.
+3. The pull request's CI runs the target's installed reusable workflows. Before merging, the upgrade is verified
+   against the target release, fetched again by its tag, so a hand edit riding along is refused. The queue merges it;
+   afterwards every checkout that has not pulled refuses until it does.
 
 For the lane naming upgrade, `install` adds current configuration keys alongside the earlier ones with the same
 option ids in the reviewed upgrade PR, so the old engine can still prove, queue and merge it. This is the scoped
@@ -226,7 +232,7 @@ then uninstall the old SPLICE plugin; the installer replaces it.
 Removing SPLICE is a contract too, in this order, so no pull request is ever blocked by a check nothing reports:
 
 1. Remove `gate / CI gate` from the ruleset's required checks.
-2. Remove the workflows' calls of SPLICE's reusable workflows (and the Renovate rule for SPLICE).
+2. Remove the thin workflows' calls of SPLICE's reusable workflows (and the Renovate rule for SPLICE).
 3. Remove the SPLICE-owned files and `.splice/`. Labels and the Project may stay as history.
 
 Each clone's hook goes quiet once the primary checkout has no `splice.py`; delete `.git/hooks/post-checkout`
@@ -236,7 +242,7 @@ Each clone's hook goes quiet once the primary checkout has no `splice.py`; delet
 
 SPLICE releases are tags of the repository that publishes them: `installer/plugin.json`'s `repository` tells
 `/splice-init` where to fetch releases, and `kit/.github/skills/splice-cli/version.json`'s `repository` tells an
-installed SPLICE whose reusable workflows to call and where `upgrade` fetches. A fork that publishes its own SPLICE
+installed SPLICE where `upgrade` fetches. A fork that publishes its own SPLICE
 sets both, releases through promoted previews like SPLICE ([Publishing SPLICE](publishing.md)), and protects its
 `v*` tags. Each pin records its release's commit, so a tag moved after a repository installed it is detected.
 
@@ -273,6 +279,7 @@ Leads use `rename_chat`.
   agents/splice-factory-assistant.agent.md
   instructions/splice.instructions.md
   ISSUE_TEMPLATE/splice-contract.yml
+  workflows/splice-*.yml              # SPLICE-owned: the reusable workflows the thin workflows below call
   workflows/pr-merge.yml              # PR fast gate: SPLICE's scope -> your suite jobs + SPLICE's spec check -> gate
   workflows/preview-release.yml       # full runs on the default branch; tags previews
   workflows/preview-release-check.yml # files the failure contract
@@ -286,5 +293,5 @@ docs/README.md, docs/product-specs/README.md, docs/technical-specs/README.md
 research/README.md                    # seeded when absent: the research folder rules
 ```
 
-SPLICE's reusable workflows run from the SPLICE repository, so it must be readable by your repository's GitHub
-Actions (SPLICE is public). The configuration keys are in [Configuration](technical-specs/factory/configuration.md).
+SPLICE's reusable workflows are installed in your repository, so your GitHub Actions never need to read SPLICE's
+repository. The configuration keys are in [Configuration](technical-specs/factory/configuration.md).

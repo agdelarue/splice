@@ -15,7 +15,7 @@ merged through the queue like everything else, and only urgent security work ski
 reads it and tracks it against SPLICE's GitHub releases, so a newer SPLICE shows up on the dashboard like any other
 update. You can also ask the SPLICE Factory Assistant to upgrade at any time. An upgrade is always a whole release,
 delivered by one contract (label `splice-upgrade`) that runs alone: its Lead runs `splice.py upgrade <version>`, which
-writes the release's SPLICE files, the pin, its commit and every SPLICE workflow tag together. SPLICE's files are
+writes the release's SPLICE files, its reusable workflows included, the pin and its commit together. SPLICE's files are
 never edited by hand, so an upgrade never has local changes to merge. The step-by-step is in [Installation](installation.md#upgrading-splice); the rules
 in [Dependency upkeep](product-specs/factory/dependency-upkeep.md#splice-upgrades).
 
