@@ -153,6 +153,14 @@ Queue step release codes: `ci-not-passed`, `proof-stale`, `revision-mismatch`, `
 
 ## Branch And CI Subject
 
+Before the first `queue`, inspect and fill the repository's pull request template from the diff and validation:
+check `.github/pull_request_template.md` and `.github/PULL_REQUEST_TEMPLATE/`, and root and `docs/` templates.
+Preserve its headings, comments, checklist items and ordering; pass the UTF-8 authored body with
+`queue --body-file FILE` with the file saved under `/tmp`, including `Closes #N` as its sole closing reference.
+A template without an authored body,
+an unreadable or empty body, or a PR closing any other issue is `invalid-pr`. Without a template an omitted body
+defaults to `Closes #N`; still prefer an authored change and validation description. Reused PRs keep their bodies.
+
 `queue` pushes `HEAD` to the remote branch named exactly after the issue number `N` and creates or reuses the draft
 PR from it; the local branch name and binding do not change, and the local branch tracks `origin/N` so `gh pr view`
 finds the PR. A push is never cut short by a time limit shorter than the repository's pre-push hook; queue
