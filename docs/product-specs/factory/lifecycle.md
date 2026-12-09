@@ -438,6 +438,47 @@ Given GitHub shows a newly opened pull request only after 10 seconds,
 When the Lead runs `queue`,
 Then the command succeeds without a refusal.
 
+## Pull request descriptions
+Status: implemented
+
+### LIFE-PR-1: Authored pull request description
+
+WHEN `queue` creates a pull request in a repository with a pull request template, the Lead CLI SHALL use the Lead-authored body following that template rather than a closing-reference-only body.
+
+#### Scenario: template with authored change and validation
+
+Given a proven delivery and a repository pull request template asking for a summary and validation,
+When the Lead queues with an authored body filling those sections,
+Then the created pull request preserves that body, including its headings, comments, checklist items and ordering.
+
+#### Scenario: template without an authored body
+
+Given a proven delivery and a repository pull request template,
+When the Lead queues without an authored body,
+Then the command refuses with `invalid-pr` before pushing or creating a pull request and requests `--body-file`.
+
+### LIFE-PR-2: Sole closing reference
+
+WHEN `queue` creates or reuses a pull request, the Lead CLI SHALL require `Closes #N` for the assigned issue as its sole closing reference, refusing an invalid pull request with `invalid-pr`.
+
+#### Scenario: no template
+
+Given a proven delivery in a repository without a pull request template,
+When the Lead queues without an authored body,
+Then the created pull request has the valid body `Closes #N`.
+
+#### Scenario: authored body without a template
+
+Given a proven delivery in a repository without a pull request template,
+When the Lead queues with an authored body containing only the assigned issue's closing reference,
+Then the created pull request preserves the authored description and closes only the assigned issue.
+
+#### Scenario: another closing reference
+
+Given a pull request body closing an issue other than or in addition to the assigned issue,
+When the Lead queues it,
+Then the command refuses with `invalid-pr` and does not stamp or enqueue the pull request.
+
 ## Pause, report and resume
 Status: implemented
 

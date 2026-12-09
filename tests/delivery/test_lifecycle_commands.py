@@ -5,12 +5,13 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import json
 import subprocess
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from delivery import github, lifecycle, queue_step
+from delivery import github, lead_cli, lifecycle, queue_step
 from delivery.github import Worktree
 from delivery_fakes import (
     BINDING_KEY,
@@ -40,6 +41,7 @@ from delivery_world import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
 pytest_plugins = ["delivery_fixtures"]
 
@@ -286,8 +288,116 @@ def test_queue_reuses_an_existing_pr_and_returns_it_to_draft(world: World) -> No
     created = world.gh.create_pull(str(lead.issue), "t", f"Closes #{lead.issue}\n")
     world.gh.pulls[created.number].draft = False
     lead.prove()
-    assert lead.run("queue")["ok"]
+    assert lead.run("queue", f"Replacement description\n\nCloses #{lead.issue}\n")["ok"]
     assert len(world.gh.pulls) == 1 and world.gh.pulls[created.number].draft
+    assert world.gh.pulls[created.number].body == f"Closes #{lead.issue}\n"
+
+
+@pytest.mark.spec("LIFE-PROOF-3", "LIFE-PR-1", "LIFE-PR-2", "QUEUE-BODY-1")
+@pytest.mark.parametrize("template", [True, False], ids=["template", "no-template"])
+def test_queue_creates_pr_with_lead_authored_body(world: World, template: bool) -> None:
+    lead = world.lead()
+    files = {"src/feature.py": "x = 1\n"}
+    if template:
+        files[".github/pull_request_template.md"] = "## Summary\n\n## Validation\n"
+    lead.commit(**files)
+    lead.prove()
+    body = (
+        "## Summary\n\n<!-- Describe the change -->\n\nPreserve exported columns.\n\n"
+        f"## Validation\n\n- [x] `pytest`: passed.\n\nCloses #{lead.issue}<!-- assigned issue -->\n"
+    )
+
+    outcome = lead.run("queue", body)
+
+    assert outcome["ok"], outcome
+    pull = world.gh.pulls[lead.pr]
+    assert pull.body == body
+    assert pull.closing == (lead.issue,) and pull.draft
+
+
+@pytest.mark.spec("LIFE-PR-1", "QUEUE-BODY-1")
+@pytest.mark.parametrize(
+    "template",
+    [
+        ".github/pull_request_template.md",
+        "PULL_REQUEST_TEMPLATE.md",
+        "docs/pull_request_template.md",
+        ".github/PULL_REQUEST_TEMPLATE/change.md",
+    ],
+)
+def test_queue_requires_authored_body_for_template_before_push(world: World, template: str) -> None:
+    lead = world.lead()
+    lead.commit(**{template: "## Summary\n"})
+    lead.prove()
+    mark = len(world.gh.log)
+
+    outcome = lead.run("queue")
+
+    assert refusal(outcome) == "invalid-pr"
+    assert "--body-file" in outcome["refusal"]["reason"]
+    assert writes(world, mark) == []
+
+
+@pytest.mark.spec("LIFE-PR-2", "QUEUE-BODY-1")
+def test_queue_without_template_keeps_closing_body(world: World) -> None:
+    lead = world.lead()
+    lead.commit(src__feature_py="x = 1\n")
+    lead.prove()
+
+    assert lead.run("queue")["ok"]
+
+    assert world.gh.pulls[lead.pr].body == f"Closes #{lead.issue}\n"
+    assert world.gh.pulls[lead.pr].closing == (lead.issue,)
+
+
+@pytest.mark.spec("LIFE-PR-2")
+@pytest.mark.parametrize("extra", ["other", "additional"])
+def test_queue_created_pr_refuses_other_closing_references(world: World, extra: str) -> None:
+    lead = world.lead()
+    lead.commit(src__feature_py="x = 1\n")
+    lead.prove()
+    body = "Closes #1\n"
+    if extra == "additional":
+        body += f"Closes #{lead.issue}\n"
+
+    outcome = lead.run("queue", body)
+
+    assert refusal(outcome) == "invalid-pr"
+    assert lead.run("status")["state"] == "Working"
+    assert "queue" not in kinds(world, lead.issue)
+    assert all(QUEUE_LABEL not in pull.labels for pull in world.gh.pulls.values())
+
+
+@pytest.mark.spec("LIFE-PR-1", "QUEUE-BODY-1")
+@pytest.mark.parametrize(
+    "content", [None, b"\xff", b" \n", b"Missing closing reference\n", b"## Summary\n\nAuthored.\n\nCloses #401\n"]
+)
+def test_queue_cli_reads_body_file(
+    world: World,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    content: bytes | None,
+) -> None:
+    lead = world.lead()
+    lead.commit(**{".github/pull_request_template.md": "## Summary\n"})
+    lead.prove()
+    body_file = tmp_path / "pr.md"
+    if content is not None:
+        body_file.write_bytes(content)
+    monkeypatch.setattr(lifecycle, "cli_context", lambda *_args: lead.ctx)
+    monkeypatch.setattr(queue_step, "local_step", lambda *_args: {"ok": True})
+    mark = len(world.gh.log)
+
+    code = lead_cli.main(["--issue", str(lead.issue), "queue", "--body-file", str(body_file)])
+    outcome = json.loads(capsys.readouterr().out)
+
+    if content is not None and content.startswith(b"##"):
+        assert code == 0 and outcome["ok"], outcome
+        assert world.gh.pulls[lead.pr].body == content.decode()
+    else:
+        assert code == 2 and refusal(outcome) == "invalid-pr"
+        assert writes(world, mark) == []
 
 
 @pytest.mark.spec("LIFE-PAUSE-1")
@@ -828,6 +938,7 @@ def test_queue_refusals(world: World) -> None:
     assert refusal(lead.run("queue")) == "proof-stale"
 
 
+@pytest.mark.spec("LIFE-PR-2")
 def test_queue_refuses_invalid_prs_and_unapproved_or_changed_contracts(world: World) -> None:
     lead = world.lead()
     lead.commit(src__p_py="p\n")
@@ -840,6 +951,7 @@ def test_queue_refuses_invalid_prs_and_unapproved_or_changed_contracts(world: Wo
     assert refusal(lead.run("queue")) == "revision-mismatch"
 
 
+@pytest.mark.spec("LIFE-PR-2")
 def test_queue_refusal_names_missing_closing_reference(world: World) -> None:
     lead = world.lead()
     lead.commit(src__p_py="p\n")

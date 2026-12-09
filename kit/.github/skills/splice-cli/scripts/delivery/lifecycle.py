@@ -2362,7 +2362,7 @@ def current_proof(observed: Observed, contract: WorkContract) -> Record:
     return proof
 
 
-def queue(ctx: Context) -> dict[str, Any]:
+def queue(ctx: Context, body: str | None = None) -> dict[str, Any]:
     observed, owner, _branch = lead_observe(ctx)
     gh, issue, settings = ctx.gh, ctx.issue, ctx.settings
     branch = str(issue)
@@ -2395,6 +2395,29 @@ def queue(ctx: Context) -> dict[str, Any]:
         _require_splice_core(ctx)
         head = ctx.repo.rev_parse("HEAD")
         pr = _queue_pull(ctx, observed, branch)
+        if body is not None and not body.strip():
+            raise RefusalError("invalid-pr", "The pull request body must not be empty")
+        if body is not None and f"Closes #{issue}" not in body:
+            raise RefusalError("invalid-pr", f"The pull request body must include `Closes #{issue}`")
+        if pr is None and body is None:
+            files = ctx.repo.files(head)
+            templates = [
+                path
+                for path in files
+                if (
+                    PurePath(path).parent.as_posix() in {".", ".github", "docs"}
+                    and PurePath(path).name.lower() == "pull_request_template.md"
+                )
+                or (
+                    PurePath(path).parent.as_posix().lower()
+                    in {"pull_request_template", ".github/pull_request_template", "docs/pull_request_template"}
+                    and path.lower().endswith(".md")
+                )
+            ]
+            if templates:
+                raise RefusalError(
+                    "invalid-pr", "Fill the repository's pull request template and supply queue --body-file FILE"
+                )
         proof = current_proof(observed, contract)
         base, tip, diff = (proof.data["proof"][key] for key in ("base", "tip", "diff"))
         if not (base and tip and diff):
@@ -2415,7 +2438,7 @@ def queue(ctx: Context) -> dict[str, Any]:
         if not settle(lambda: gh.branch_head(branch) == head):
             raise UnavailableError(f"origin/{branch} does not have pushed HEAD {head}")
         if pr is None:
-            created = gh.create_pull(branch, observed.issue.title, f"Closes #{issue}\n")
+            created = gh.create_pull(branch, observed.issue.title, body if body is not None else f"Closes #{issue}\n")
             read = [created]
 
             def shown() -> bool:
@@ -2423,6 +2446,11 @@ def queue(ctx: Context) -> dict[str, Any]:
                 return read[0].closing_issues == (issue,) and read[0].draft
 
             if not (created.closing_issues == (issue,) and created.draft) and not settle(shown):
+                if read[0].closing_issues and read[0].closing_issues != (issue,):
+                    raise RefusalError(
+                        "invalid-pr",
+                        f"PR #{created.number} must include `Closes #{issue}` as its sole closing reference",
+                    )
                 raise UnavailableError(f"PR #{created.number} readback is not a draft closing only #{issue}")
             pr = read[0]
         data = _record(
