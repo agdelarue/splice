@@ -243,6 +243,7 @@ def test_upgrade_previews_then_migrates_release_names_preserving_project_jobs_an
     reference.write_text(
         "on:\n  workflow_run:\n    workflows: [Preview Release Bless]\n"
         "jobs:\n  project:\n    uses: ./.github/workflows/preview-release-bless.yml\n"
+        f"  scope:\n    uses: {SPLICE}/.github/workflows/splice-scope.yml@v{VERSION}\n"
     )
     before = {path: path.read_bytes() for path in repo.rglob("*") if path.is_file() and ".git" not in path.parts}
     source, sha = release_source(tmp_path, "99.0.0")

@@ -898,7 +898,8 @@ def legacy_actions(root: Path) -> list[dict[str, Any]]:
 
 def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[str, Any]]:
     """What installing the release at `kit` writes: its SPLICE-owned files (stale ones removed), the pin, the
-    workflows' SPLICE tags and the migration of an earlier layout. A fresh repository also gets its configuration."""
+    upgrade-only workflow tags and migrations. A fresh repository gets its configuration, leaving project files
+    alone."""
     version, commit, repository = values["SPLICE_VERSION"], values["SPLICE_COMMIT"], values["SPLICE_REPOSITORY"]
     actions: list[dict[str, Any]] = []
     wanted, present = splice_kit.kit_files(kit), splice_kit.owned_files(root)
@@ -925,7 +926,11 @@ def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[
     else:
         content = render((TEMPLATES / CONFIG).read_text(encoding="utf-8"), values)
         actions.append({"path": str(CONFIG), "kind": "config", "action": "create", "content": content})
-    migrated = {path: promotion_workflow(read(path), repository) for path in workflow_files(root)}
+        return actions
+    migrated = {
+        path: promotion_workflow(text, repository) if splice_calls(text := read(path), repository) else (text, [])
+        for path in workflow_files(root)
+    }
     names = {}
     for path, (updated, _renames) in migrated.items():
         old, new = workflow_name(read(path)), workflow_name(updated)
@@ -939,7 +944,8 @@ def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[
         if referenced != updated:
             renames.extend({"from": old, "to": new} for old, new in names.items() if old in updated)
         updated = referenced
-        updated = with_tags(updated, repository, version)
+        if splice_calls(text, repository):
+            updated = with_tags(updated, repository, version)
         relative = path.relative_to(root)
         destination = relative
         if relative == WORKFLOWS / "preview-release-bless.yml" and any(
