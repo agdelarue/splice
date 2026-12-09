@@ -97,17 +97,41 @@ When the Assistant reports the problem,
 Then the guidance tells it to report the filing failure rather than show the draft as a proposal or review card.
 
 ## Intake
-Status: implemented
+Status: approved
 
 ### ASSIST-INTAKE-1: The class picks the Kind
 
-The system SHALL instruct the Factory Assistant to classify each request for work as a decision (still undecided), a defect (the product does not do what was decided) or a new outcome (already decided), and pick `hitl-decide`, `afk-fix`, or `afk-spec` then `afk-deliver` accordingly, `afk-deliver` alone when no specified behavior changes and `afk-research` when evidence is missing first.
+The system SHALL instruct the Factory Assistant to classify each request for work as a decision (still undecided), something broken needing a narrow fix or small behavior correction (whether or not a requirement already covers it), or a redesign or new feature (already decided), and pick `hitl-decide`, `afk-fix`, or `afk-spec` then `afk-deliver` accordingly, `afk-deliver` alone when no specified behavior changes and `afk-research` when evidence is missing first.
 
 #### Scenario: reported defect
 
 Given the human reports that exports drop the last row, contrary to an implemented requirement,
 When the Assistant writes the contract,
 Then the instructions make its Kind `afk-fix` with the reproduction, and no `hitl-decide` is filed.
+
+#### Scenario: small correction adds a requirement
+
+Given the human reports broken export behavior needing a narrow, decided correction not yet covered by a requirement,
+When the Assistant writes the contract,
+Then the instructions make its Kind `afk-fix`, covering the requirement addition and its proof in the same pull request.
+
+#### Scenario: redesign goes spec first
+
+Given the human requests an already decided redesign of exports,
+When the Assistant writes the contracts,
+Then the instructions require `afk-spec` followed by `afk-deliver`, not `afk-fix`.
+
+#### Scenario: new feature goes spec first
+
+Given the human requests an already decided scheduled export feature,
+When the Assistant writes the contracts,
+Then the instructions require `afk-spec` followed by `afk-deliver`, not `afk-fix`.
+
+#### Scenario: undecided correction needs a decision
+
+Given a report of broken export behavior whose desired replacement behavior is undecided,
+When the Assistant writes the contracts,
+Then the instructions require `hitl-decide` first rather than treating `afk-fix` as authority to decide.
 
 #### Scenario: missing evidence
 

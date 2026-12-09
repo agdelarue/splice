@@ -444,7 +444,7 @@ A lifecycle refusal carries one of these codes:
 | `upgrade-active` | `dispatch` or `start` of another issue while a SPLICE upgrade is reserved, Working, Input needed or Merging |
 | `children-unaccepted` | `close-parent` on an issue with no sub-issue, or with one open or closed as not planned or duplicate |
 | `invalid-plan` | Proof results are malformed or name criteria or subjects outside the contract |
-| `fix-requirements-missing` | An `afk-fix` proof names no valid restored requirements or a broken `no-behavior-change` |
+| `fix-requirements-missing` | An `afk-fix` proof names no valid restored or pull-request-added requirements, lacks a named-scenario-to-passing-marked-test mapping for any named requirement, or breaks `no-behavior-change` |
 | `decision-record-missing` | `complete` of a `hitl-decide` contract without a decision record its passing human criterion cites |
 | `dirty-worktree` | Uncommitted changes |
 | `splice-core-edited` | `proof`, `queue` or premerge on SPLICE-owned files that differ from the release the pin names; `proof` or `queue` with a thin workflow calling SPLICE's reusable workflows remotely |
