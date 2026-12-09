@@ -111,6 +111,8 @@ before writing a contract that touches specified behavior, and pick the Kind fro
 | Building requirements approved or implemented on the default branch, or a change touching no specified behavior (refactor, tests, dependency, wording, other docs, structure-only conversion) | `afk-deliver` |
 | A bug or CI failure, with its reproduction | `afk-fix` |
 
+When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered feature's approved-to-implemented status-line change in scope and keep requirement and scenario wording changes outside the default scope.
+
 - Draft the follow-on contracts when one completes: the `afk-spec` after a `hitl-decide`, then `afk-deliver`
   contracts building the approved requirement IDs.
 - A `hitl-decide` contract needs a required `human: @login` criterion accepting the decision record, naming the

@@ -99,6 +99,8 @@ human in the Lead's own chat; `afk-` (away from keyboard) works alone.
 | `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter) |
 | `afk-fix` | A bug or CI fix with its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof the Lead names the restored requirement IDs (results key `requirements`), or `"no-behavior-change"` for a fix of tests, CI or tooling |
 
+When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered feature's approved-to-implemented status-line change in scope and keep requirement and scenario wording changes outside the default scope.
+
 - A behavior change goes `afk-spec` → `afk-deliver`, the `afk-spec` citing its accepted source in References (the
   human's request, an approved PRD, an accepted research recommendation); only something undecided goes
   `hitl-decide` first. `validate` checks `afk-deliver` IDs against the default branch's specs.
