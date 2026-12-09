@@ -1,7 +1,7 @@
 ---
 type: technical-spec
 domain: factory
-summary: "The single CI lane run by the local queue step, and the full runs, preview tags and blessing on the default branch."
+summary: "The single CI lane run by the local queue step, and the full runs, preview tags and promotion on the default branch."
 implements: ["CI-LANE-1", "CI-LANE-2", "CI-LANE-3", "CI-LANE-4", "CI-LANE-5", "CI-LANE-6", "CI-LANE-7", "CI-LANE-8", "CI-FULL-1", "CI-FULL-3", "CI-FULL-4", "CI-BLESS-1", "CI-BLESS-2", "CI-FAIL-1", "LIFE-PROOF-3", "LIFE-PROOF-4", "LIFE-PROOF-5", "LIFE-PROOF-6", "LIFE-PAUSE-2"]
 depends_on: ["docs/product-specs/factory/ci-and-releases.md", "docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/delivery-records.md", "docs/technical-specs/factory/reusable-workflows.md"]
 ---
@@ -350,19 +350,36 @@ When the Lead runs `queue`,
 Then the push completes, the remote branch holds the Lead's head, and a draft PR from it closes the issue.
 
 ## Full runs
-Status: implemented
+Status: approved
 
 ### QUEUE-FULL-1: Full-run selection
 
 WHEN an automatic full run selects its candidate, it SHALL validate the pushed default branch head only if that is
 still the head, no full run of that exact commit started validation, and no full run started validation within the
-last `ci.fullRunIntervalHours`; a dispatch validates its named default-branch commit.
+last `ci.fullRunIntervalHours` unless its configured version files declare one agreeing version newer than the
+newest release; a dispatch validates its named default-branch commit.
+
+The release-version check uses the same declaration rules as [CI and releases](../../product-specs/factory/ci-and-releases.md).
+Release commits bypass only the interval, without runner waiting. Other commits, including those with no configured
+version files or disagreeing or non-newer declarations, retain the interval throttle and best-effort coverage.
+
+#### Scenario: release commit within the interval
+
+Given the last full validation started within the interval and the newest release is `v0.25.0`,
+When an untested current head declaring `1.0.0` in every configured version file is selected,
+Then it is validated without waiting for a later push or scheduled tick.
 
 #### Scenario: two quick merges
 
-Given two commits pushed to the default branch within the interval of the last validation,
+Given two non-release commits pushed to the default branch within the interval of the last validation,
 When their full runs select,
-Then neither validates, and the next push or hourly tick after the interval validates the head.
+Then neither validates, and a later push or hourly tick can validate the current head after the interval, best effort.
+
+#### Scenario: non-release commit without a tick
+
+Given a non-release head whose push run skipped validation within the interval,
+When no later push or hourly tick occurs,
+Then the head can remain unvalidated.
 
 ### QUEUE-FULL-2: Nothing to test is never green
 
@@ -377,7 +394,7 @@ Then the run is cancelled with the warning `Full CI cancelled; nothing tested`.
 
 ### QUEUE-FULL-3: Tested means validated
 
-WHEN full-run selection decides whether a commit was already tested, or the merge freeze, preview tagging or bless
+WHEN full-run selection decides whether a commit was already tested, or the merge freeze, preview tagging or promote
 decides whether a run validated successfully, the system SHALL count only a run whose validation jobs started and
 which was not cancelled.
 
@@ -396,22 +413,22 @@ that commit.
 
 #### Scenario: second preview of a version
 
-Given release `v1.3.0` blessed with bump `minor` and an existing `v1.4.0-preview.1`,
+Given release `v1.3.0` promoted with bump `minor` and an existing `v1.4.0-preview.1`,
 When a full run of a newer commit passes,
 Then the commit is tagged `v1.4.0-preview.2`.
 
-### QUEUE-BLESS-1: Bless a qualified preview
+### QUEUE-BLESS-1: Promote a qualified preview
 
-WHEN a preview is blessed, the system SHALL refuse unless its own recorded full run was untargeted, completed with
+WHEN a preview is promoted, the system SHALL refuse unless its own recorded full run was untargeted, completed with
 success, with exactly one successful CI gate and every validation job successful or skipped, naming the newest
 qualifying preview, and otherwise tag the same commit `vX.Y.Z`, recording the bump later previews count toward, and
 publish a GitHub Release, running no tests.
 
-#### Scenario: bless a failed preview
+#### Scenario: promote a failed preview
 
 Given `v1.4.0-preview.2` whose full run failed a full-only suite and a qualifying `v1.4.0-preview.1`,
-When `v1.4.0-preview.2` is blessed,
-Then bless refuses, naming `v1.4.0-preview.1`.
+When `v1.4.0-preview.2` is promoted,
+Then promote refuses, naming `v1.4.0-preview.1`.
 
 ## Failure reporting
 Status: implemented

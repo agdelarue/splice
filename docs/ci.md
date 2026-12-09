@@ -16,7 +16,7 @@ such as `["self-hosted", "linux"]`: setup renders it into every SPLICE call and 
 checks every SPLICE call passes it ([CI and releases](product-specs/factory/ci-and-releases.md#runners)). Your own
 jobs choose their own `runs-on`.
 
-Six seeded workflows call SPLICE's reusable workflows, each caller job granting the permissions its SPLICE workflow
+Seven seeded workflows call SPLICE's reusable workflows, each caller job granting the permissions its SPLICE workflow
 needs. Which reusable workflow each calls, its inputs and outputs are in
 [Reusable workflows](technical-specs/factory/reusable-workflows.md).
 
@@ -25,7 +25,8 @@ needs. Which reusable workflow each calls, its inputs and outputs are in
 | PR Merge | `pr-merge.yml` | The PR fast gate: `scope` → selected suites → `gate`; also called by Preview Release on an exact commit |
 | Preview Release | `preview-release.yml` | Full runs of the default branch head; tags green commits as previews |
 | Preview Release Check | `preview-release-check.yml` | Files or updates the failure contract when a full run fails |
-| Preview Release Bless | `preview-release-bless.yml` | Releases a qualifying preview, without rerunning tests |
+| Preview Release Manual Promote | `preview-release-manual-promote.yml` | Releases a qualifying preview, without rerunning tests |
+| Preview Release Comment Promote | `preview-release-promote.yml` | Handles exactly `/promote` on a release-ready issue through the same release checks |
 | Learnings Digest | `learnings-digest.yml` | Daily: gathers closure learnings into one issue for triage |
 | Dependency Dashboard | `dependency-dashboard.yml` | Report-only Renovate dashboard for [dependency upkeep](dependencies.md), SPLICE releases included |
 
@@ -201,8 +202,13 @@ Runs are recognized by file path, so a rename takes three steps, each merged thr
 | 2. Rename | `git mv` the file, update `name:` and references to it (Preview Release calls PR Merge; Preview Release Check triggers on Preview Release's display name), and swap `workflow` with the alias | The queue keeps recognizing the in-flight PR runs under both names |
 | 3. Retire | Remove the old path from the aliases | Once no PR run under the old file is unfinished; for Preview Release, once every preview made under it is released or no longer wanted |
 
-A repository whose workflows still carry earlier SPLICE names (`ci.yml`, `full-ci.yml`, `full-ci-failure.yml`,
-`bless.yml`) keeps them configured in `config.json`; rename them with these steps when convenient.
+A repository whose PR and full workflows still carry earlier SPLICE names (`ci.yml`, `full-ci.yml`,
+`full-ci-failure.yml`) keeps them configured in `config.json`; rename them with these steps when convenient.
+Release naming is separate: `upgrade` previews and migrates legacy release caller names and calls, preserving
+project jobs and settings. Existing `preview-release-bless.yml` callers and `splice-bless.yml` reusable calls
+remain accepted aliases, as do `ci bless-candidate` and `ci bless`; new files use only canonical names
+([Reusable workflows](technical-specs/factory/reusable-workflows.md#release-workflow-names-and-compatibility),
+[Installation and doctor](product-specs/factory/installation.md#release-workflow-naming-migration)).
 
 ## Full runs and previews
 
@@ -221,18 +227,23 @@ A head already tested, or a run within `fullRunIntervalHours` of the last one, c
 next push or hourly tick picks it up. A manual dispatch with a suite subset is a `Targeted CI` run and never tags a
 preview. See [CI and releases](product-specs/factory/ci-and-releases.md#full-runs-and-previews).
 
-## Releases: bless a preview
+## Releases: promote a preview
 
-`preview-release-bless.yml` (manual dispatch) releases a preview without running tests, only when that preview's own
+Comment exactly `/promote` on the release-ready notification issue to promote its named preview. The separate
+Preview Release Comment Promote workflow (`preview-release-promote.yml`, calling `splice-promote.yml`) handles the
+comment. Preview Release Manual Promote (`preview-release-manual-promote.yml`, calling `splice-release-promote.yml`)
+remains the manual fallback, with the same `preview` and `bump` inputs.
+
+The manual dispatch releases a preview without running tests, only when that preview's own
 full run passed every suite, and names the newest preview that qualifies otherwise
 ([CI and releases](product-specs/factory/ci-and-releases.md#releases)).
 
 ```bash
-gh workflow run preview-release-bless.yml -f preview=v1.4.0-preview.3 -f bump=minor
+gh workflow run preview-release-manual-promote.yml -f preview=v1.4.0-preview.3 -f bump=minor
 ```
 
 A release's version is a reviewed change: when the project keeps its version in files, list them in
-`ci.versionFiles`, and bless refuses a preview whose commit does not already hold the release version there
+`ci.versionFiles`, and promote refuses a preview whose commit does not already hold the release version there
 ([CI and releases](product-specs/factory/ci-and-releases.md#release-version)). The bump lands in a PR first.
 
 ```json
@@ -258,6 +269,6 @@ Two settings shape it:
   in `delivery.trustedAuthors`): the reporter then puts its contract on the Project and approves it to Approved itself.
 
 The reporter is the only automated contract writer, and its contract passes the same validation as any other, with
-Tier `medium` (or the first configured tier) at that tier's budget maximum. A cause proven to be infrastructure or a
+Tier `standard` (or the first configured tier) at that tier's budget maximum. A cause proven to be infrastructure or a
 flaky test, needing no repository change, pauses the Lead toward the Assistant, which closes the issue. The rules are
 in [CI and releases](product-specs/factory/ci-and-releases.md#full-run-failures).

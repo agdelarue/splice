@@ -29,6 +29,7 @@ from delivery_world import (
     DECIDE,
     DECISION,
     LEGACY_RESULTS,
+    NOTIFICATION,
     RESULTS,
     SUBJECT,
     Lead,
@@ -152,6 +153,7 @@ def test_status_names_queued_remote_branch_without_changing_assistant_output(wor
     assert outcome["facts"]["pr"]["number"] == lead.pr
     assert outcome["facts"]["pr"]["head_ref"] == str(lead.issue)
     assert outcome["facts"]["pr"]["head_ref"] != lead.repo.current_branch
+    assert outcome["unboarded_contracts"] == []
     assert "proof_template" not in outcome
     assistant = world.assistant("status", lead.issue)
     assert "head_ref" not in assistant["facts"]["pr"]
@@ -310,22 +312,35 @@ def test_pause_in_merging_is_a_durable_request_not_a_lane_change(world: World) -
     assert again["ok"] and not again["changed"] and writes(world, mark) == ["comment"]
 
 
-@pytest.mark.spec("LIFE-PAUSE-5")
+@pytest.mark.spec("LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-8", "REC-INPUT-2", "REC-INPUT-3", "LEAD-EDGE-8")
 def test_resume_records_answer_then_running(world: World) -> None:
+    """Pause, the verified notification report, the human's quoted answer from the Lead chat recorded in Needs
+    input, then resume resolving that pause on the unchanged revision."""
     lead = world.lead()
-    lead.run("pause", "question", ASSISTANT_LINK)
-    reported = lead.cli("report", "Waiting for the Assistant's answer.")
+    paused = lead.run("pause", "question", ASSISTANT_LINK)
+    pause_url = paused["evidence"][0]
+    reported = lead.cli("report", "Waiting for the human's answer in my chat.", NOTIFICATION)
     assert reported["final_action"]["rename_chat"].startswith(f"INPUT #{lead.issue} ")
+    answered = lead.respond("Use the own diff.", "none")
+    assert answered["ok"] and answered["state"] == "Needs input" and "final_action" not in answered
+    status = lead.run("status")
+    assert status["facts"]["pause"] == pause_url and world.assistant("status", lead.issue)["consistent"]
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     mark = len(world.gh.log)
-    outcome = lead.cli("resume", revision, ANSWER)
+    outcome = lead.cli("resume", revision)
     assert outcome["ok"] and outcome["state"] == "Running"
     assert outcome["final_action"] == {"rename_chat": f"Lead #{lead.issue} {world.gh.issues[lead.issue].title}"}
     assert writes(world, mark) == ["comment", "lane"]
     answer = world.gh.records(lead.issue)[-1]
-    assert answer["answer"] == {**ANSWER, "revision": revision}
-    assert answer["affected"] == []
-    again = lead.cli("resume", revision, ANSWER)
+    assert answer["answer"] == {
+        "quote": "Use the own diff.",
+        "source": lead.owner,
+        "revision": revision,
+        "event": pause_url,
+        "response": answered["evidence"][0],
+    }
+    assert answer["affected"] == [] and lead.run("status")["facts"]["pause"] is None
+    again = lead.cli("resume", revision)
     assert again["ok"] and not again["changed"] and again["final_action"] == outcome["final_action"]
 
 
@@ -443,13 +458,16 @@ def test_amend_records_old_and_new_approval_then_replaces_the_body(world: World)
 def test_amend_invalidates_old_acknowledgement_and_resume_reacknowledges(world: World) -> None:
     lead = world.lead()
     lead.prove()
-    lead.run("pause", "contract gap", ASSISTANT_LINK)
+    lead.run("pause", "contract gap", ASSISTANT_LINK, None, None, "boundary-expansion", "Widen the scope?")
     old = lifecycle.revision(world.gh.issues[lead.issue].body)
+    assert lead.notify()["ok"]
+    response = lead.respond("Yes, widen it.", "required")["evidence"][0]
+    assert refusal(lead.run("resume", old)) == "revision-mismatch"
     new_body = contract_body("Amended work.")
-    assert world.assistant("amend", lead.issue, new_body, old, APPROVAL)["ok"]
+    assert world.assistant("amend", lead.issue, new_body, old, response)["ok"]
     status = lead.run("status")
-    assert status["state"] == "Needs input" and status["allowed_commands"] == ["status", "resume", "report"]
-    outcome = lead.run("resume", lifecycle.revision(new_body), None)
+    assert status["state"] == "Needs input" and status["allowed_commands"] == ["status", "answer", "resume"]
+    outcome = lead.run("resume", lifecycle.revision(new_body))
     assert outcome["ok"]
     assert world.gh.records(lead.issue)[-1]["affected"] == ["AC-1"]
     # The old proof no longer authorizes queueing under the new revision.
@@ -860,6 +878,8 @@ def test_pause_resume_and_complete_refusals(world: World) -> None:
     record = lead.decide()
     assert refusal(lead.run("complete", revision, record)) == "not-evidence-only"
     lead.run("pause", "q", ASSISTANT_LINK)
+    assert refusal(lead.run("resume", revision, None)) == "invalid-report"
+    assert lead.notify()["ok"]
     assert refusal(lead.run("resume", revision, None)) == "answer-missing"
     assert refusal(lead.run("resume", "sha256:" + "2" * 64, ANSWER)) == "revision-mismatch"
     world.gh.issues[lead.issue].body += "unapproved\n"
@@ -1083,7 +1103,7 @@ def test_approve_and_amend_record_the_classification(world: World) -> None:
         "revision": lifecycle.revision(world.gh.issues[issue].body),
         "classification": typed,
         "mode": "AFK",
-        "profile": {"tier": "medium", "model": None, "budget": 500, "budget_range": {"minimum": 150, "maximum": 800}},
+        "profile": {"tier": "standard", "model": None, "budget": 500, "budget_range": {"minimum": 150, "maximum": 800}},
     }
 
 
@@ -1145,7 +1165,8 @@ def test_a_pending_human_criterion_asks_for_review_and_waits_for_a_fresh_sign_of
     assert review["criterion"] == "AC-3" and review["login"] == "@alice"
     assert review["review"] == {"commit": lead.repo.head, "pr": None, "evidence": "sample review"}
     assert review["next"].endswith(
-        f"pause --review AC-3 --reason 'Human review of AC-3 by @alice' --next-actor {ASSISTANT_LINK}"
+        f"pause --review AC-3 --reason 'Human review of AC-3 by @alice' --next-actor {ASSISTANT_LINK} "
+        "--case human-signoff --question 'Does @alice sign off AC-3 on this candidate?'"
     )
     assert lead.run("status")["human_review"] == [review]
     assert refusal(lead.run("queue")) == "proof-missing"
@@ -1165,6 +1186,8 @@ def test_a_pending_human_criterion_asks_for_review_and_waits_for_a_fresh_sign_of
     assert "human_review" not in lead.run("status")
     # Another review pause makes the sign-off stale again: queue refuses until a new one is proven.
     assert lead.run("pause", "Another look", ASSISTANT_LINK, None, "AC-3")["ok"]
+    with world.gh.acting("alice"):
+        world.gh.comment(lead.issue, "Still approved.")
     assert lead.run("resume", revision, ANSWER)["ok"]
     queued = lead.run("queue")
     assert refusal(queued) == "proof-stale" and "newer than the latest review pause" in queued["refusal"]["reason"]

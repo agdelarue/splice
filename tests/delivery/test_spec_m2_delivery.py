@@ -3,14 +3,17 @@ other delivery tests do not already exercise directly."""
 
 from __future__ import annotations
 
+import csv
 import dataclasses
+import io
 import json
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from delivery import lifecycle, usage_cli
+from delivery import lifecycle, usage, usage_cli
+from delivery.common import Gh
 from delivery.github import LANES, Comment, UnavailableError
 from delivery_fakes import DEFAULT_BRANCH, QUEUE_LABEL, REPOSITORY, sample_config, sample_settings
 from delivery_world import (
@@ -130,10 +133,10 @@ def test_the_usage_record_names_the_observed_model_not_the_tiers(profiled: World
     lead = world.lead()
     assert lead.deliver()["ok"]
     assert lead.cli("watch")["state"] == "Completed"
-    world.session = replace(SESSION, model="observed-model", effort="low")
+    world.session = replace(SESSION, model="observed-model")
     assert lead.close()["ok"]
     usage = record_of(world, lead.issue, "usage")["usage"]
-    assert (usage["tier"], usage["model"], usage["effort"]) == ("medium", "observed-model", "low")
+    assert (usage["tier"], usage["model"]) == ("standard", "observed-model") and "effort" not in usage
 
 
 @pytest.mark.spec("BUDGET-USAGE-5")
@@ -171,7 +174,7 @@ def test_status_offers_close_again_while_a_marked_closure_lacks_its_usage(world:
     comments = world.gh.comments_by_issue[lead.issue]
     (usage,) = [c for c in comments if '"kind":"usage"' in c.body]
     comments.remove(usage)
-    (report,) = [c for c in comments if '"kind":"report"' in c.body]
+    (report,) = [c for c in comments if '"flag":"completion-unreported"' in c.body]
     comments[comments.index(report)] = replace(report, body=report.body.replace(',"usage_recorded":true', ""))
     assert lead.cli("status")["final_action"]["rename_chat"] == f"DONE #{lead.issue}"
 
@@ -204,37 +207,77 @@ def test_dispatch_refuses_a_tier_without_a_model_before_reserving(profiled: Worl
     assert writes(world, mark) == [] and lifecycle.observe(world.gh, issue).reservation is None
 
 
-@pytest.mark.spec("BUDGET-EXPORT-1", "CLI-TOOL-5")
+@pytest.mark.spec("BUDGET-EXPORT-1", "BUDGET-EXPORT-2", "CLI-TOOL-5")
+@pytest.mark.parametrize("since", [None, "2026-11-01"])
+@pytest.mark.parametrize("to_file", [False, True])
 def test_usage_writes_the_csv_to_a_file_and_reports_its_rows(
-    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    since: str | None,
+    to_file: bool,
 ) -> None:
     from splice import COMMANDS
 
     assert {"usage", "setup", "upgrade", "install"} <= set(COMMANDS)
-    first, second = completed(world), completed(world)
-    assert first.close()["ok"] and second.close()["ok"]
-    reads: list[str | None] = []
+    leads = [completed(world) for _ in range(3)]
+    comments = []
+    for lead, created in zip(
+        leads, ["2026-10-31T12:00:00Z", "2026-11-01T00:00:00Z", "2026-11-02T12:00:00Z"], strict=True
+    ):
+        assert lead.close()["ok"]
+        comment = next(c for c in world.gh.comments(lead.issue) if '"kind":"usage"' in c.body)
+        comments.append(
+            {
+                "id": comment.id,
+                "issue_url": f"https://api.github.com/repos/{REPOSITORY}/issues/{lead.issue}",
+                "html_url": comment.url,
+                "body": comment.body,
+                "user": {"login": comment.author},
+                "created_at": created,
+                "updated_at": "2026-11-03T12:00:00Z",
+            }
+        )
+    filler = {**comments[0], "body": None}
+    forged = {**comments[2], "id": 10**9, "user": {"login": "mallory"}}
+    pages = [[comments[0], *[{**filler, "id": 10**6 + i} for i in range(98)], forged], comments[1:]]
+    query = f"&since={since}" if since else ""
+    paths = [
+        f"repos/{REPOSITORY}/issues/comments?sort=created&direction=asc{query}&per_page=100&page={page}"
+        for page in (1, 2)
+    ]
+    reads: list[str] = []
 
-    class Source:
-        def __init__(self, _gh: object) -> None:
-            pass
-
-        def repository_comments(self, since: str | None) -> list[tuple[int, Any]]:
-            reads.append(since)
-            return [(lead.issue, comment) for lead in (first, second) for comment in world.gh.comments(lead.issue)]
+    def api(
+        self: Gh, path: str, data: dict[str, Any] | None = None, *, method: str | None = None
+    ) -> list[dict[str, Any]]:
+        assert self.repo == REPOSITORY and data is None and method is None
+        assert path == paths[len(reads)]
+        reads.append(path)
+        return pages[len(reads) - 1]
 
     monkeypatch.setattr(usage_cli, "load_config", lambda **_kw: sample_config())
     monkeypatch.setattr(usage_cli, "repository", lambda: REPOSITORY)
-    monkeypatch.setattr(usage_cli, "Gh", lambda _repo: None)
-    monkeypatch.setattr(usage_cli, "GitHubSource", Source)
+    monkeypatch.setattr(Gh, "api", api)
     mark = len(world.gh.log)
     output = tmp_path / "usage.csv"
-    assert usage_cli.main(["--output", str(output)]) == 0
-    assert json.loads(capsys.readouterr().out) == {"state": "written", "output": str(output), "rows": 2}
-    header, *rows = output.read_text(encoding="utf-8").splitlines()
-    assert header.startswith("schema,issue,") and len(rows) == 2
-    assert [row.split(",")[1] for row in rows] == [str(first.issue), str(second.issue)]
-    assert reads == [None] and writes(world, mark) == []
+    arguments = ["--output", str(output)] if to_file else []
+    if since:
+        arguments += ["--since", since]
+    assert usage_cli.main(arguments) == 0
+    stdout = capsys.readouterr().out
+    expected = leads[1:] if since else leads
+    if to_file:
+        assert json.loads(stdout) == {"state": "written", "output": str(output), "rows": len(expected)}
+        text = output.read_text(encoding="utf-8")
+    else:
+        text = stdout
+    header, *rows = list(csv.reader(io.StringIO(text)))
+    assert header == list(usage.USAGE_FIELDS)
+    assert len(rows) == len(expected) and all(len(row) == len(header) for row in rows)
+    assert [row[1] for row in rows] == [str(lead.issue) for lead in expected]
+    assert reads == paths and writes(world, mark) == []
 
 
 # Delivery records ------------------------------------------------------------------------------------------------
@@ -271,14 +314,40 @@ def test_pause_extensions_are_checked(world: World) -> None:
     lead = world.lead()
     lead.run("pause", "Budget", ASSISTANT_LINK, {"completion_pct": 50, "remaining_credits": 10})
     pause = latest(world, lead.issue, "pause")
+    intervention = pause["intervention"]
+    assert intervention == {
+        "case": "budget-beyond-delegation",
+        "lead_chat": lead.owner,
+        "question": "Budget",
+        "notification_required": True,
+    }
     assert not malformed(pause, lead.issue)
     assert malformed({**pause, "next_actor": ""}, lead.issue)
     assert malformed({**pause, "reason": " "}, lead.issue)
     assert malformed({**pause, "budget": {**pause["budget"], "completion_pct": 120}}, lead.issue)
     assert malformed({**pause, "budget": {**pause["budget"], "remaining_credits": -1}}, lead.issue)
     assert malformed({**pause, "budget": {**pause["budget"], "extra": 1}}, lead.issue)
-    assert not malformed({**pause, "review": {"criterion": "AC-1", "login": "octo"}}, lead.issue)
-    assert malformed({**pause, "review": {"criterion": "AC-1", "login": "octo", "at": "now"}}, lead.issue)
+    for wrong in (
+        {"case": "clarification"},
+        {"notification_required": False},
+        {"question": " "},
+        {"lead_chat": "the Lead chat"},
+    ):
+        assert malformed({**pause, "intervention": {**intervention, **wrong}}, lead.issue), wrong
+    missing = {key: value for key, value in intervention.items() if key != "notification_required"}
+    assert malformed({**pause, "intervention": missing}, lead.issue)
+    # Review and budget extensions go exactly with their cases.
+    assert malformed({**pause, "review": {"criterion": "AC-1", "login": "octo"}}, lead.issue)
+    signoff = {**intervention, "case": "human-signoff"}
+    no_budget = {key: value for key, value in pause.items() if key != "budget"}
+    review = {"criterion": "AC-1", "login": "octo"}
+    assert not malformed({**no_budget, "intervention": signoff, "review": review}, lead.issue)
+    assert malformed({**no_budget, "intervention": signoff, "review": {**review, "at": "now"}}, lead.issue)
+    assert malformed({**no_budget, "intervention": signoff}, lead.issue)
+    # A legacy pause, written before intervention records, stays well-formed.
+    legacy = {key: value for key, value in pause.items() if key != "intervention"}
+    assert not malformed(legacy, lead.issue)
+    assert not malformed({**legacy, "review": review}, lead.issue)
     copy = Comment(10**9, "u", lifecycle.format_record(pause), "mallory", "")
     assert lifecycle.parse_record(copy, lead.issue, world.gh.settings.trusted_authors) is None
 
@@ -288,16 +357,36 @@ def test_answer_extensions_are_checked(world: World) -> None:
     lead = world.lead()
     lead.run("pause", "question", ASSISTANT_LINK)
     lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body), ANSWER)
-    answer = latest(world, lead.issue, "answer")
-    body = answer["answer"]
-    assert not malformed(answer, lead.issue)
-    assert not malformed({**answer, "answer": {**body, "source": None, "quote": None}}, lead.issue)
-    assert malformed({**answer, "answer": {**body, "source": None}}, lead.issue)
-    extension = {"limit": 900, "authority": "human", "delegation": None}
-    assert not malformed({**answer, "answer": {**body, "budget": extension}}, lead.issue)
-    for wrong in ({"limit": 0}, {"limit": 9.5}, {"authority": "assistant"}, {"authority": "delegated-assistant"}):
-        assert malformed({**answer, "answer": {**body, "budget": {**extension, **wrong}}}, lead.issue), wrong
-    copy = Comment(10**9, "u", lifecycle.format_record(answer), "mallory", "")
+    response, resumed = [record for record in world.gh.records(lead.issue) if record["kind"] == "answer"]
+    for answer in (response, resumed):
+        body = answer["answer"]
+        assert not malformed(answer, lead.issue)
+        assert malformed({**answer, "answer": {**body, "source": None, "quote": None}}, lead.issue)
+        assert malformed({**answer, "answer": {**body, "source": None}}, lead.issue)
+        assert malformed({**answer, "answer": {**body, "event": " "}}, lead.issue)
+    assert response["answer"]["amendment"] == "none" and "response" not in response["answer"]
+    assert resumed["answer"]["response"] and "amendment" not in resumed["answer"]
+    body = response["answer"]
+    assert malformed({**response, "answer": {k: v for k, v in body.items() if k != "amendment"}}, lead.issue)
+    assert malformed({**response, "answer": {**body, "amendment": "maybe"}}, lead.issue)
+    assert not malformed({**response, "answer": {**body, "amendment": "required"}}, lead.issue)
+    assert malformed({**resumed, "answer": {k: v for k, v in resumed["answer"].items() if k != "response"}}, lead.issue)
+    # A delegated extension is recorded Running to Running.
+    running = {**response, "from": "Running", "to": "Running"}
+    plain = {k: v for k, v in body.items() if k != "amendment"}
+    extension = {"limit": 900, "authority": "delegated-assistant", "delegation": ASSISTANT_LINK + "/budgets"}
+    assert not malformed({**running, "answer": {**plain, "budget": extension}}, lead.issue)
+    assert malformed({**running, "answer": plain}, lead.issue)
+    for wrong in ({"limit": 0}, {"limit": 9.5}, {"authority": "human"}, {"delegation": None}):
+        assert malformed({**running, "answer": {**plain, "budget": {**extension, **wrong}}}, lead.issue), wrong
+    assert malformed({**response, "answer": {**body, "budget": extension}}, lead.issue)
+    # A legacy answer (no event) keeps the earlier shape: an amendment alone, or a human-approved extension.
+    legacy = {k: v for k, v in plain.items() if k != "event"}
+    assert not malformed({**resumed, "answer": {**legacy, "source": None, "quote": None}}, lead.issue)
+    human = {"limit": 900, "authority": "human", "delegation": None}
+    assert not malformed({**resumed, "answer": {**legacy, "budget": human}}, lead.issue)
+    assert malformed({**resumed, "answer": {**legacy, "source": None}}, lead.issue)
+    copy = Comment(10**9, "u", lifecycle.format_record(response), "mallory", "")
     assert lifecycle.parse_record(copy, lead.issue, world.gh.settings.trusted_authors) is None
 
 

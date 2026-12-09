@@ -201,6 +201,183 @@ def test_setup_proposes_a_test_plan_from_the_existing_workflows(tmp_path: Path) 
     assert any("candidate local command `npm test`" in note for note in proposed["notes"])
 
 
+@pytest.mark.spec("PLAN-SHOW-3")
+def test_proposal_excludes_control_and_splice_jobs(tmp_path: Path) -> None:
+    workflows = tmp_path / ".github/workflows"
+    workflows.mkdir(parents=True)
+    controls = "".join(
+        f"  {job}:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make test\n"
+        for job in ("scope", "gate", "select", "tag-preview", "dashboard", "digest")
+    )
+    (workflows / "tests.yml").write_text(
+        "on: [pull_request, push]\njobs:\n"
+        + controls
+        + "  remote-splice:\n    uses: agdelarue/splice/.github/workflows/splice-specs.yml@v1.0.0\n"
+        "  local-splice:\n    uses: ./.github/workflows/splice-specs.yml\n"
+        "  publish:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ./publish.sh\n"
+        "  unit:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make unit\n"
+    )
+    proposed = plan.propose(tmp_path)
+    assert proposed["proposal"]["suites"] == {"unit": {"jobs": ["unit"], "stages": ["pr", "full"]}}
+
+
+@pytest.mark.spec("PLAN-SHOW-3", "PLAN-SHOW-4")
+def test_proposal_preserves_grouping_in_both_directions_and_across_workflows(tmp_path: Path) -> None:
+    workflows = tmp_path / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "pr.yml").write_text(
+        "on:\n  pull_request:\n    paths: ['src/**', 'tests/**']\njobs:\n"
+        "  unit-a:\n    if: contains(needs.scope.outputs.suites, 'python-unit')\n"
+        "    runs-on: ubuntu-latest\n    steps:\n      - run: pytest tests/a\n"
+        "  unit-b:\n    if: ${{ contains(fromJSON(needs.scope.outputs.suites), 'python-unit') }}\n"
+        "    runs-on: ubuntu-latest\n    steps:\n      - run: pytest tests/b\n"
+        "  tests:\n    if: >-\n"
+        "      contains(fromJSON(needs.scope.outputs.suites), 'unit') ||\n"
+        "      contains(fromJSON(needs.scope.outputs.suites), 'integration')\n"
+        "    runs-on: ubuntu-latest\n    steps:\n      - run: make test\n"
+        "        if: contains(needs.scope.outputs.suites, 'not-a-job-condition')\n"
+    )
+    (workflows / "nightly.yml").write_text(
+        "on:\n  schedule:\n    - cron: '0 3 * * *'\njobs:\n"
+        "  unit-nightly:\n    if: contains(needs.scope.outputs.suites, 'python-unit')\n"
+        "    runs-on: ubuntu-latest\n    steps:\n      - run: pytest tests/nightly\n"
+        "  scale:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make scale\n"
+    )
+    proposed = plan.propose(tmp_path)["proposal"]
+    assert proposed["suites"] == {
+        "python-unit": {"jobs": ["unit-nightly", "unit-a", "unit-b"], "stages": ["pr", "full"]},
+        "scale": {"jobs": ["scale"], "stages": ["full"]},
+        "unit": {"jobs": ["tests"], "stages": ["pr", "full"]},
+        "integration": {"jobs": ["tests"], "stages": ["pr", "full"]},
+    }
+    assert proposed["areas"] == {"pr": ["python-unit", "unit", "integration"]}
+    assert proposed["areaRules"] == [{"area": "pr", "paths": ["src/", "tests/"]}]
+
+
+@pytest.mark.spec("PLAN-SHOW-5")
+@pytest.mark.parametrize(
+    "command",
+    ["pytest tests/unit", "uv run pytest --cov=src --cov-report=xml", "npm test", "make test"],
+)
+def test_proposal_uses_tests_instead_of_later_telemetry_and_reports(tmp_path: Path, command: str) -> None:
+    workflows = tmp_path / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "tests.yml").write_text(
+        "on: pull_request\njobs:\n  unit:\n    runs-on: ubuntu-latest\n    steps:\n"
+        "      - run: npm ci\n"
+        f"      - run: {command}\n"
+        "      - name: Test telemetry\n        run: python tools/telemetry.py --suite unit\n"
+        "      - name: Test report\n        run: python tools/report.py tests/unit\n"
+        "      - run: python tools/report.py --tests tests/unit\n"
+        "      - run: python tools/record_ci.py tests/unit\n"
+        "      - run: echo pytest tests/unit\n"
+        "      - run: playwright show-report\n"
+        "      - name: Record test results\n        run: python tools/record_ci.py tests/unit\n"
+    )
+    candidates = [note for note in plan.propose(tmp_path)["notes"] if "candidate local command" in note]
+    assert len(candidates) == 1
+    assert f"candidate local command `{command}`" in candidates[0]
+
+
+@pytest.mark.spec("PLAN-SHOW-5")
+def test_proposal_reads_named_and_block_test_steps_without_treating_setup_as_tests(tmp_path: Path) -> None:
+    workflows = tmp_path / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "tests.yml").write_text(
+        "on: [pull_request]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n"
+        "      - name: Install dependencies\n        run: npm ci\n"
+        "      - name: Run tests\n        run: ./ci/run.sh\n"
+        "      - run: |\n          export MODE=unit\n          python3 -m pytest tests/unit\n"
+        "      - run: python tools/telemetry.py\n"
+    )
+    candidates = [note for note in plan.propose(tmp_path)["notes"] if "candidate local command" in note]
+    assert len(candidates) == 2
+    assert "candidate local command `./ci/run.sh`" in candidates[0]
+    assert "candidate local command `export MODE=unit\npython3 -m pytest tests/unit`" in candidates[1]
+
+
+@pytest.mark.spec("PLAN-SHOW-6")
+@pytest.mark.parametrize(
+    ("setting", "runner"),
+    [
+        ("ubuntu-latest", "ubuntu-latest"),
+        ("'windows-latest'", "windows-latest"),
+        ("ubuntu-latest # hosted runner", "ubuntu-latest"),
+        ("'host # label' # comment", "host # label"),
+        ("[self-hosted, linux, x64]", ["self-hosted", "linux", "x64"]),
+        ("[self-hosted, linux, x64] # runner pool", ["self-hosted", "linux", "x64"]),
+        ("\n      - self-hosted\n      - linux\n      - x64", ["self-hosted", "linux", "x64"]),
+    ],
+)
+def test_proposal_preserves_hosted_and_self_hosted_runners(
+    tmp_path: Path, setting: str, runner: str | list[str]
+) -> None:
+    workflows = tmp_path / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "tests.yml").write_text(
+        f"on: [pull_request]\njobs:\n  unit:\n    runs-on: {setting}\n    steps:\n      - run: pytest\n"
+    )
+    assert plan.propose(tmp_path)["proposal"]["runsOn"] == runner
+
+
+@pytest.mark.spec("PLAN-SHOW-6")
+@pytest.mark.parametrize("second", ["windows-latest", "${{ matrix.os }}"])
+def test_proposal_notes_runners_it_cannot_resolve_to_one_setting(tmp_path: Path, second: str) -> None:
+    workflows = tmp_path / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "tests.yml").write_text(
+        "on: [pull_request]\njobs:\n  unit:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pytest\n"
+        f"  integration:\n    runs-on: {second}\n    steps:\n      - run: make integration\n"
+    )
+    proposed = plan.propose(tmp_path)
+    assert "runsOn" not in proposed["proposal"]
+    assert any("choose ci.runsOn by hand" in note for note in proposed["notes"])
+
+
+@pytest.mark.spec("PLAN-SHOW-7", "PLAN-SHOW-3")
+def test_proposal_command_notes_code_based_selection_and_writes_nothing(tmp_path: Path) -> None:
+    workflows = tmp_path / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "tests.yml").write_text(
+        "on: [pull_request]\njobs:\n  scope:\n    runs-on: ubuntu-latest\n    steps:\n"
+        "      - run: python scripts/scope.py\n"
+        "  unit:\n    if: contains(needs.scope.outputs.suites, 'unit')\n"
+        "    runs-on: ubuntu-latest\n    steps:\n      - run: pytest tests/unit\n"
+    )
+    before = {str(path.relative_to(tmp_path)): path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}
+    ran = subprocess.run(
+        [sys.executable, str(ENTRY), "plan", "--propose", "--target", str(tmp_path)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    proposed = json.loads(ran.stdout)
+    assert proposed["proposal"]["areaRules"] == []
+    assert proposed["proposal"]["suites"] == {"unit": {"jobs": ["unit"], "stages": ["pr", "full"]}}
+    assert any(
+        "calls repository code for suite selection without workflow path filters" in note for note in proposed["notes"]
+    )
+    after = {str(path.relative_to(tmp_path)): path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}
+    assert after == before
+
+
+@pytest.mark.spec("PLAN-SHOW-4", "PLAN-SHOW-7")
+def test_proposal_does_not_invent_negated_membership_or_code_based_path_selection(tmp_path: Path) -> None:
+    workflows = tmp_path / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "tests.yml").write_text(
+        "on: [pull_request]\njobs:\n  scope:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hello\n"
+        "  tests:\n    if: ${{ ! contains(needs.scope.outputs.suites, 'integration') }}\n"
+        "    runs-on: ubuntu-latest\n    steps:\n      - run: pytest\n"
+    )
+    proposed = plan.propose(tmp_path)
+    assert proposed["proposal"]["suites"] == {"tests": {"jobs": ["tests"], "stages": ["pr", "full"]}}
+    assert any("negated suite condition" in note for note in proposed["notes"])
+    assert not any("path-based" in note for note in proposed["notes"])
+
+
 @pytest.mark.spec("PLAN-VERDICT-2", "PLAN-VERDICT-3")
 def test_the_gate_accepts_declared_skips_covered_siblings_and_targeted_exemptions() -> None:
     suites = {

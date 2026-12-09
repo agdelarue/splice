@@ -62,8 +62,8 @@ DEFAULTS: dict[str, Any] = {
         "statusPrefix": "splice/delivery",
     },
     # Optional execution profiles: each contract names a tier; the tier fixes the Lead's model and a budget range in
-    # AI credits. None turns the Tier/Model/Budget contract fields, the model check and budget tracking off. Shape:
-    # {"tiers": {"low": {"model": "...", "effort": null, "budget": {"minimum": 25, "maximum": 200}, "use": "..."}}}
+    # AI credits. None disables only the model check; Tier and Budget still apply. Shape:
+    # {"tiers": {"routine": {"model": "...", "budget": {"minimum": 25, "maximum": 200}, "use": "..."}}}
     "executionProfiles": None,
     # Product and technical specs (splice.py specs): the docs root holding the constitution, the root index and the
     # product-specs/ and technical-specs/ trees, and the root domain cross-domain documents declare. A null domain
@@ -288,7 +288,11 @@ def _merge(base: dict[str, Any], override: dict[str, Any], path: tuple[str, ...]
 
 def merged_config(data: dict[str, Any]) -> dict[str, Any]:
     """A repository configuration merged over the defaults, without the pin check."""
-    return _merge(DEFAULTS, data)
+    from delivery.contract import canonical_profiles
+
+    merged = _merge(DEFAULTS, data)
+    merged["executionProfiles"] = canonical_profiles(merged["executionProfiles"])
+    return merged
 
 
 def load_config(root: Path | None = None, *, required: bool = False) -> dict[str, Any]:
@@ -305,7 +309,7 @@ def load_config(root: Path | None = None, *, required: bool = False) -> dict[str
         raise BlockedError(f"{CONFIG_PATH} must be a JSON object with schemaVersion 1")
     if required:
         check_pin(data, root)
-    return _merge(DEFAULTS, data)
+    return merged_config(data)
 
 
 def origin_repository(url: str) -> str:
@@ -340,9 +344,10 @@ def record_marker(key: str) -> str:
 class Gh:
     """Thin authenticated `gh api` wrapper; failures raise instead of returning partial success."""
 
-    def __init__(self, repo: str) -> None:
+    def __init__(self, repo: str, *, token: str | None = None) -> None:
         self.repo = repo
         self.owner, self.name = repo.split("/", 1)
+        self._env = {**os.environ, "GH_TOKEN": token} if token else None
 
     def api(self, path: str, data: dict[str, Any] | None = None, *, method: str | None = None) -> Any:
         args = ["gh", "api", path, "--method", method or ("POST" if data is not None else "GET")]
@@ -355,6 +360,7 @@ class Gh:
             capture_output=True,
             timeout=60,
             check=False,
+            env=self._env,
         )
         if result.returncode:
             detail = (result.stderr or result.stdout).strip().splitlines()[:1]
@@ -369,7 +375,7 @@ class Gh:
 
     def download(self, path: str) -> bytes:
         """A binary `gh api` response, such as an artifact archive."""
-        result = subprocess.run(["gh", "api", path], capture_output=True, timeout=120, check=False)
+        result = subprocess.run(["gh", "api", path], capture_output=True, timeout=120, check=False, env=self._env)
         if result.returncode:
             detail = result.stderr.decode(errors="replace").strip().splitlines()[:1]
             raise BlockedError(f"GitHub {path} failed (exit {result.returncode}): {' '.join(detail)}")
@@ -378,7 +384,7 @@ class Gh:
     def set_draft(self, number: int, draft: bool) -> None:
         """Mark a PR draft or ready for review with the native `gh pr ready` command."""
         args = ["gh", "pr", "ready", str(number), "--repo", self.repo, *(["--undo"] if draft else [])]
-        result = subprocess.run(args, text=True, capture_output=True, timeout=60, check=False)
+        result = subprocess.run(args, text=True, capture_output=True, timeout=60, check=False, env=self._env)
         if result.returncode:
             state = "draft" if draft else "ready"
             raise BlockedError(f"Marking PR #{number} {state} failed (exit {result.returncode}); state is unconfirmed")

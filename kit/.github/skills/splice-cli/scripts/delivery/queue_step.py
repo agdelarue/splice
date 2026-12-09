@@ -163,6 +163,15 @@ class QueueStep:
             return View(pull, observed.statuses, observed, self.settings)
         return View(pull, self.gh.statuses(pull.head_sha), None, self.settings)
 
+    def fetch_head(self, pull: Pull, head: str | None = None) -> None:
+        expected = pull.head_sha if head is None else head
+        self.repo.fetch(f"refs/heads/{pull.head_ref}")
+        fetched = self.repo.rev_parse("FETCH_HEAD")
+        if fetched != expected:
+            raise UnavailableError(
+                f"PR #{pull.number} branch {pull.head_ref} fetched {fetched}, expected head {expected}"
+            )
+
     def authorized(self, view: View, main: str) -> bool:
         """A validated current-head stamp, refreshed onto main-only merges of the stamped head."""
         observed = view.observed
@@ -174,7 +183,7 @@ class QueueStep:
         if status is not None and status.state == "failure":
             return False
         head = str(view.queue.data["subject"]["head"])
-        self.repo.fetch(f"pull/{view.number}/head")
+        self.fetch_head(view.pull)
         if head == view.pull.head_sha or not transported(self.repo, head, view.pull.head_sha, main):
             return False
         self.stamp(view, view.pull.head_sha)
@@ -358,7 +367,7 @@ class QueueStep:
         """Merge the current default branch into the PR without changing its own diff; None (after release) on
         refusal."""
         head = view.pull.head_sha
-        self.repo.fetch(f"pull/{view.number}/head")
+        self.fetch_head(view.pull)
         if self.repo.is_ancestor(main, head):
             return head
         try:
@@ -366,7 +375,8 @@ class QueueStep:
         except MergeConflictError as error:
             self.release(view, "merge-conflict", f"{self.settings.default_branch} does not merge cleanly: {error}")
             return None
-        self.repo.fetch(f"pull/{view.number}/head", self.settings.default_branch)
+        self.fetch_head(view.pull, new)
+        self.repo.fetch(self.settings.default_branch)
         if not transported(self.repo, head, new, self.gh.main_sha()):
             self.release(view, "stamp-invalid", "the updated head is not a clean default-branch-only merge")
             return None
@@ -458,7 +468,8 @@ class QueueStep:
         main = self.gh.main_sha()
         if pull.state != "merged" or pull.merge_commit is None:
             raise UnavailableError(f"PR #{pull.number} merge is not confirmed")
-        self.repo.fetch(self.settings.default_branch, f"pull/{pull.number}/head")
+        self.fetch_head(pull)
+        self.repo.fetch(self.settings.default_branch)
         parents = self.repo.parents(pull.merge_commit)
         if (
             not self.repo.is_ancestor(pull.merge_commit, main)
@@ -678,7 +689,8 @@ def github_lease(
     """The repository's queue lease (K3): taken when absent or expired, by compare-and-swap on GitHub, renewed the
     same way every `renew_every` seconds while the step runs (so a slow step is never overlapped), and released when
     it ends. A holder that dies stops renewing, so its lease expires after LEASE_SECONDS; a step that cannot take it
-    within LEASE_WAIT_SECONDS is unavailable and retried by the next command."""
+    within LEASE_WAIT_SECONDS is unavailable and retried by the next command. An uncertain swap gets one confirming
+    read: this invocation's unique holder proves acquisition even when the immediate swap readback was stale."""
     deadline = now() + LEASE_WAIT_SECONDS
     while True:
         current = gh.lease()
@@ -687,6 +699,9 @@ def github_lease(
             if taken is not None:
                 break
             current = gh.lease()
+        if current is not None and current.holder == holder and current.expires > now():
+            taken = current.sha
+            break
         if now() >= deadline:
             who = current.holder if current is not None else "another queue step"
             raise UnavailableError(f"the queue lease is held by {who}; the next command retries the queue step")
@@ -700,14 +715,18 @@ def github_lease(
                 return  # lost to a takeover: stop renewing; the step's own writes stay reconcilable
             held[0] = renewed
 
-    thread = threading.Thread(target=heartbeat, name="splice-queue-lease", daemon=True)
-    thread.start()
+    thread: threading.Thread | None = None
     try:
+        thread = threading.Thread(target=heartbeat, name="splice-queue-lease", daemon=True)
+        thread.start()
         yield
     finally:
         stop.set()
-        thread.join()
-        gh.swap_lease(held[0], None)
+        try:
+            if thread is not None and thread.ident is not None:
+                thread.join()
+        finally:
+            gh.swap_lease(held[0], None)
 
 
 def queue_context(repo: Repo, gh: GitHub) -> None:

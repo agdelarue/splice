@@ -2,8 +2,8 @@
 type: technical-spec
 domain: factory
 summary: "The contracts of SPLICE's reusable workflows and the thin caller workflows setup seeds into a repository."
-implements: ["CI-GATE-1", "CI-GATE-2", "CI-GATE-4", "CI-GATE-5", "CI-RUN-1", "CI-FULL-2", "CI-FULL-4", "CI-FAIL-6", "PLAN-SCOPE-1", "PLAN-SCOPE-2", "SPEC-RUN-4", "DEP-DASH-1", "LEARN-DIGEST-6"]
-depends_on: ["docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/configuration.md", "docs/technical-specs/factory/pinned-execution.md"]
+implements: ["CI-GATE-1", "CI-GATE-2", "CI-GATE-4", "CI-GATE-5", "CI-RUN-1", "CI-FULL-2", "CI-FULL-4", "CI-FAIL-6", "PLAN-SCOPE-1", "PLAN-SCOPE-2", "SPEC-RUN-4", "DEP-DASH-1", "LEARN-DIGEST-6", "CI-READY-1", "CI-READY-2", "CI-READY-3", "CI-COMMENT-1", "CI-COMMENT-2", "CI-COMMENT-3", "CI-COMMENT-4", "CI-COMMENT-5", "CI-COMMENT-6", "CI-COMMENT-7", "CI-PROMOTE-1"]
+depends_on: ["docs/product-specs/factory/ci-and-releases.md", "docs/product-specs/factory/installation.md", "docs/technical-specs/factory/configuration.md", "docs/technical-specs/factory/pinned-execution.md"]
 ---
 
 # Reusable workflows
@@ -23,7 +23,9 @@ SPLICE-owned files are that release's ([One SPLICE per repository](pinned-execut
 | `splice-full-select.yml` (job `Select`) | `select` in Preview Release | `runs-on`, `ref` | `candidate`, `suites` | contents read, actions write |
 | `splice-preview-tag.yml` (job `Tag preview`) | `tag-preview` in Preview Release | `runs-on`, `candidate`, `validated`; secret `release_token` | none | contents write, actions read |
 | `splice-full-failure.yml` (job `Report`) | `report` in Preview Release Check | `runs-on`, `head`, `run`, `attempt`; secret `project_token` | none | contents read, actions read, issues write, pull-requests read |
-| `splice-bless.yml` (jobs `Verify`, `Bless`) | `bless` in Preview Release Bless | `runs-on`, `preview`, `bump`; secret `release_token` | none | contents write, actions read |
+| `splice-release-promote.yml` (jobs `Verify`, `Promote`) | `promote` in Preview Release Manual Promote | `runs-on`, `preview`, `bump`; secret `release_token` | none | contents write, actions read |
+| `splice-release-ready.yml` (job `Release ready`) | `notify` in Preview Release Check | `runs-on`, `run` | none | contents read, actions read, issues write |
+| `splice-promote.yml` (job `Comment promote`) | `promote` in Preview Release Comment Promote | `runs-on`; secret `release_token` | none | contents write, actions read, issues write |
 | `splice-learnings.yml` (job `Learnings Digest`) | `digest` in Learnings Digest | `runs-on`, `dry_run` | none | contents read, issues write |
 | `splice-dependency-dashboard.yml` (job `Dependency Dashboard`) | `dashboard` in Dependency Dashboard | `runs-on` | none | contents read, issues write, pull-requests read |
 
@@ -189,16 +191,16 @@ Given a failed automatic full run and no `project_token`,
 When the report job runs,
 Then it files the failure contract and leaves its approval to the Factory Assistant.
 
-### WF-BLESS-1: Bless jobs
+### WF-BLESS-1: Promote jobs
 
-WHEN `splice-bless.yml` runs with `preview` and `bump` (default `minor`), its read-only `Verify` job SHALL check the
-preview qualifies before its `Bless` job tags and publishes the release, using `release_token` when given.
+WHEN `splice-release-promote.yml` runs with `preview` and `bump` (default `minor`), its read-only `Verify` job SHALL check the
+preview qualifies before its `Promote` job tags and publishes the release, using `release_token` when given.
 
 #### Scenario: unqualified preview
 
 Given a preview whose own full run did not pass every suite,
-When the bless workflow runs,
-Then `Verify` fails and `Bless` never starts.
+When the promote workflow runs,
+Then `Verify` fails and `Promote` never starts.
 
 ### WF-NOTIFY-1: Report-only workflows
 
@@ -213,9 +215,9 @@ When the dependency dashboard job runs with contents read and pull-requests read
 Then no branch or pull request is created.
 
 ## Seeded caller workflows
-Status: implemented
+Status: approved
 
-Setup seeds `pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-bless.yml`,
+Setup seeds `pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-manual-promote.yml`, `preview-release-promote.yml`,
 `learnings-digest.yml` and `dependency-dashboard.yml` under `.github/workflows/`. They are the repository's own files
 after setup; only installing or upgrading SPLICE moves their SPLICE tags, with the pin.
 
@@ -267,7 +269,23 @@ Then every full-stage suite runs on `c0ffee...` and `validated_commit` is `c0ffe
 
 WHEN the default branch receives a push, the hourly schedule ticks at minute 41, or a dispatch names `ref` and
 `suites`, Preview Release SHALL run select, validate and, only for an untargeted run whose validation passed,
-tag-preview, naming the run `Full CI <sha>` or `Targeted CI <sha>`.
+tag-preview, naming the run `Full CI <sha>` or `Targeted CI <sha>`, selecting an untested current release head even
+within the interval when its configured version files agree on a version newer than the newest release.
+
+Other automatic heads retain the interval throttle and best-effort coverage by later pushes or scheduled ticks.
+Selection never waits for the interval; its existing permissions and job timeout are unchanged.
+
+#### Scenario: release commit within the interval
+
+Given a push of an untested current head whose version files agree on `1.0.0`, newer than the newest release `v0.25.0`,
+When the push run selects within the interval and no scheduled tick fires,
+Then validate runs on that head and successful untargeted validation proceeds to tag-preview.
+
+#### Scenario: non-release commit without a tick
+
+Given a push of a non-release head within the interval,
+When selection cancels the run and no later push or scheduled tick occurs,
+Then no validation or preview is guaranteed for that head.
 
 #### Scenario: targeted dispatch
 
@@ -297,15 +315,160 @@ Given a Preview Release run that cancelled itself because it had nothing to test
 When it completes,
 Then Preview Release Check reports nothing.
 
-### WF-CALLER-8: Bless only from the default branch
+### WF-CALLER-8: Promote only from the default branch
 
-WHEN Preview Release Bless is dispatched from a ref other than the default branch, its `bless` job SHALL be skipped.
+WHEN Preview Release Manual Promote is dispatched from a ref other than the default branch, its `promote` job SHALL be skipped.
 
 #### Scenario: dispatched from a topic branch
 
-Given a dispatch of Preview Release Bless on branch `41`,
+Given a dispatch of Preview Release Manual Promote on branch `41`,
 When the workflow runs,
-Then the bless job is skipped and nothing is tagged.
+Then the promote job is skipped and nothing is tagged.
+
+## Release-ready notification and comment handling
+Status: approved
+
+This path extends [CI and releases](../../product-specs/factory/ci-and-releases.md#comment-driven-releases) in
+every repository using SPLICE's preview and promotion workflows. It uses the repository's existing
+[Configuration](configuration.md), including `delivery.trustedAuthors` and `ci.versionFiles`, not a separate list
+of release approvers. The manual `splice-release-promote.yml` and Preview Release Manual Promote contracts above remain unchanged.
+
+### WF-READY-1: Notification identity and candidate
+
+WHEN notification handling processes a qualifying preview tag, it SHALL reconcile the repository's SPLICE release-ready issue keyed by release version with the newest qualifying preview's tag, exact commit and recorded full run, without duplicating the issue or replacing a newer preview with an older one.
+
+#### Scenario: two previews of one version
+
+Given an issue for `1.4.0` naming `v1.4.0-preview.1` and qualifying tag `v1.4.0-preview.2`,
+When notification handling processes the newer tag and later repeats the older event,
+Then only that issue exists for `1.4.0` and it still identifies `v1.4.0-preview.2`, its commit and its recorded run.
+
+### WF-READY-2: Comment entry point and authority
+
+WHEN an `issue_comment` creation event contains exactly `/promote` as its whole body without trimming, on an open SPLICE release-ready issue rather than a pull request or ordinary issue, the seeded caller SHALL handle it using the default branch's pinned SPLICE code and configuration, authorizing the comment's own author by `delivery.trustedAuthors` with the existing repository-owner default when that list is empty.
+
+#### Scenario: no explicit trusted authors
+
+Given repository `acme/shop` with `delivery.trustedAuthors` empty and an open release-ready issue,
+When `acme` comments `/promote`,
+Then the handler authorizes `acme` using the default branch's configuration, not the event actor or issue author's identity.
+
+#### Scenario: configured trusted author
+
+Given `delivery.trustedAuthors` naming `maintainer` and an open release-ready issue,
+When `maintainer` comments `/promote`,
+Then the handler authorizes that comment author to request promotion of the issue's named preview.
+
+#### Scenario: untrusted commenter is refused
+
+Given an open release-ready issue and a comment author not trusted by the default branch's configuration,
+When that author comments `/promote`,
+Then the handler creates no release tag or GitHub Release and comments the refusal reason on the still-open issue.
+
+#### Scenario: unrelated comment is not a request
+
+Given a comment on a pull request or ordinary issue, or a release-ready issue comment containing `/bless`, `/promote` in prose, or `/promote` with surrounding whitespace,
+When the comment event arrives,
+Then it does not request promotion.
+
+### WF-READY-3: Bind the request to one candidate
+
+WHEN handling an authorized `/promote`, the system SHALL bind the request to the issue's named preview tag, commit and run, refusing without release writes if that identity changes or no longer matches the newest qualifying preview for the issue's version before release creation.
+
+#### Scenario: newer preview during promotion
+
+Given the handler read an issue naming `v1.4.0-preview.1` and its commit and run,
+When `v1.4.0-preview.2` qualifies before release creation,
+Then the handler refuses the stale request, comments the reason, leaves the issue open and releases neither preview.
+
+#### Scenario: preview identity disagrees
+
+Given a release-ready issue whose named commit or run does not match the preview tag's recorded identity,
+When a trusted author comments `/promote`,
+Then the handler refuses with the mismatch and creates no release tag or GitHub Release.
+
+### WF-READY-4: Reuse the promote checks and publication
+
+WHEN an authorized, current comment request reaches promotion, the system SHALL use the existing read-only promote verification and publication path for that exact preview, including full-run qualification, configured version files, newer-release checks, generated release notes and create-only tags, with the existing default bump and no tests or version-file edits.
+
+#### Scenario: comment path passes existing verification
+
+Given a current request naming a qualifying preview whose commit declares the release version,
+When promote verification passes,
+Then the existing publication path creates the release tag on that commit and publishes generated notes without a validation run or version-file change.
+
+#### Scenario: existing promote verification refuses
+
+Given a current request naming a preview that is non-qualifying, has mismatched version files or is no newer than the newest release,
+When the existing verification runs,
+Then its refusal reason is commented on the still-open issue and no release tag or GitHub Release is created.
+
+### WF-READY-5: Notification settlement
+
+WHEN comment-driven publication has produced both the release tag and GitHub Release, the system SHALL settle the notification by recording the comment author, request link, preview identity and resulting tag and Release links before closing it as completed.
+
+#### Scenario: successful release is recorded before closing
+
+Given a successful comment-driven promotion of `v1.4.0-preview.2`,
+When the notification is settled,
+Then the success comment identifies the requesting author, links their `/promote` comment, names the preview and links `v1.4.0` and its GitHub Release before the issue closes as completed.
+
+### WF-READY-6: Notification permissions do not start a delivery
+
+The release-ready workflow path SHALL use issue-write access for notification creation, updates and comments alongside the existing promote path's release permissions, without assigning a delivery lane or agent labels.
+
+#### Scenario: repository other than SPLICE
+
+Given another repository whose setup seeds SPLICE's preview and promote callers,
+When its full run produces a qualifying preview,
+Then it can publish a release-ready notification and handle a trusted `/promote` without a Project transition, contract approval or Delivery Lead.
+
+## Release workflow names and compatibility
+Status: approved
+
+The canonical manual path is Preview Release Manual Promote in `preview-release-manual-promote.yml`, calling
+`splice-release-promote.yml` (Verify and Promote jobs). The comment path is Preview Release Comment Promote in
+`preview-release-promote.yml`, calling `splice-promote.yml` (Comment promote job). These are separate entry points,
+not two meanings for the same reusable workflow file.
+They implement [CI and releases](../../product-specs/factory/ci-and-releases.md#release-naming); the previewed
+`upgrade` migration and project-content preservation are defined in
+[Installation and doctor](../../product-specs/factory/installation.md#release-workflow-naming-migration).
+
+### WF-PROMOTE-1: Distinct canonical release workflows
+
+The system SHALL expose the manual and comment release paths under the distinct canonical caller and reusable workflow names above with the inputs, permissions and release checks in this document's workflow table.
+
+#### Scenario: manual and comment paths coexist
+
+Given both release paths in one repository,
+When the human inspects or dispatches Preview Release Manual Promote or comments `/promote`,
+Then the manual path calls `splice-release-promote.yml` with `preview` and `bump`, and the comment path calls `splice-promote.yml` with its comment event, without a filename collision.
+
+### WF-PROMOTE-2: Earlier manual workflow calls keep working
+
+The system SHALL retain `splice-bless.yml` as an alias of the canonical manual reusable workflow, so existing `preview-release-bless.yml` callers and other callers using that reusable path continue to work with their existing inputs, secrets, permissions and release checks.
+
+#### Scenario: existing thin workflow after a tag upgrade
+
+Given an existing `preview-release-bless.yml` calling `splice-bless.yml` with `runs-on`, `preview`, `bump` and `release_token`,
+When its SPLICE tag moves to a release using the canonical names and the workflow is dispatched on the default branch,
+Then the legacy call still verifies and promotes the preview with the same inputs and checks and promotion wording.
+
+#### Scenario: legacy call cannot bypass verification
+
+Given a non-qualifying preview passed to `splice-bless.yml`,
+When the alias runs,
+Then Verify refuses and Promote never starts, just as with `splice-release-promote.yml`.
+
+### WF-PROMOTE-3: New callers use only canonical names
+
+WHEN setup seeds release caller workflows, it SHALL use only the canonical names and calls above, without seeding a legacy alias file.
+
+#### Scenario: fresh setup
+
+Given a repository without release caller workflows,
+When setup seeds them,
+Then it writes `preview-release-manual-promote.yml` and `preview-release-promote.yml` with their distinct canonical display names and reusable calls, and no `preview-release-bless.yml`.
 
 ## Canary calls
 Status: implemented

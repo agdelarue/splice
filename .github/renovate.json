@@ -32,7 +32,8 @@
       "matchPackageNames": [
         "agdelarue/splice"
       ],
-      "groupName": "SPLICE"
+      "groupName": "SPLICE",
+      "minimumReleaseAge": "0 days"
     }
   ]
 }

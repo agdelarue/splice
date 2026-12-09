@@ -63,6 +63,120 @@ Then it reports the invalid lane through its existing error or discrepancy path 
 Ignored leftover configuration keys are not lane lookups or aliases; their reporting and ordinary cleanup are
 defined in the explicit upgrade specification.
 
+## Filing contracts
+Status: approved
+
+The engine adds contracts to the configured delivery Project and writes its Status field itself, without relying
+on GitHub Project auto-add workflows. Filing precedes proposal review and is neither approval nor dispatch.
+
+### LIFE-FILE-1: File onto the board
+
+WHEN the Assistant runs `assistant file --title TITLE --body FILE` with a valid contract, the CLI SHALL create the issue with that body and place it in the configured delivery Project's Draft lane.
+
+#### Scenario: a newly filed contract
+
+Given a valid contract body and a configured delivery Project,
+When the Assistant files it,
+Then the issue has that exact body and a Project item in Draft, ready for a separate approval.
+
+#### Scenario: invalid contract
+
+Given a body that is not a valid contract,
+When the Assistant files it,
+Then the command refuses before creating an issue.
+
+#### Scenario: Project write fails after creation
+
+Given an issue was created but adding its Project item fails,
+When filing reports the failure,
+Then the result identifies the created issue and directs recovery through `assistant intake --issue N` rather than another filing.
+
+### LIFE-FILE-2: Explicit title
+
+The filing CLI SHALL require `--title TITLE` and use its value exactly as the issue title, without deriving a title from Goal or adding a title field to the contract body.
+
+#### Scenario: explicit title differs from Goal
+
+Given a contract body and an explicit title different from its Goal,
+When the Assistant files it,
+Then the issue uses the explicit title exactly and the body is unchanged.
+
+#### Scenario: omitted title
+
+Given a valid body file but no `--title`,
+When the Assistant invokes `assistant file --body FILE`,
+Then argument validation fails before issue creation.
+
+### LIFE-FILE-3: Filing owns the review card
+
+WHEN `assistant file --title TITLE --body FILE` verifies the created issue in Draft, the CLI SHALL generate and output that issue's linked contract review card.
+
+#### Scenario: filing returns the card
+
+Given a valid contract and a configured delivery Project,
+When filing succeeds,
+Then the result includes the generated card naming and linking the created Draft issue, with no approval, reservation or dispatch granted.
+
+#### Scenario: creation fails
+
+Given issue creation fails,
+When filing returns,
+Then it reports the failure explicitly and supplies no successful proposal card or invented issue identity.
+
+#### Scenario: partial filing
+
+Given creation succeeded but the Project write or final readback failed,
+When filing returns,
+Then it reports the created issue and unfinished work explicitly, directs intake recovery on that same issue and supplies no successful review card before Draft is verified.
+
+### LIFE-INTAKE-1: Intake an externally filed contract
+
+WHEN the Assistant runs `assistant intake --issue N` for an open contract without delivery history or a pull request and with no lane or in Draft, the CLI SHALL ensure its Project item is in Draft without resetting an existing delivery.
+
+#### Scenario: filed outside SPLICE
+
+Given an open contract created outside SPLICE with no delivery Project item,
+When the Assistant runs intake,
+Then the engine adds the Project item and sets its Status to Draft.
+
+#### Scenario: retry after adding the item
+
+Given intake added the Project item but did not yet set its Status,
+When the Assistant retries intake,
+Then it reuses that item and sets Draft.
+
+#### Scenario: already intaken
+
+Given a contract in Draft without delivery history,
+When the Assistant retries intake,
+Then the command succeeds without additional writes.
+
+#### Scenario: existing delivery
+
+Given a contract already approved into Approved,
+When the Assistant runs intake,
+Then intake refuses without changing its lane.
+
+### LIFE-APPROVE-1: Missing item guidance
+
+IF approval is requested for an issue without a delivery Project item, THEN `approve` SHALL refuse with guidance naming `assistant intake --issue N`.
+
+#### Scenario: approving an unboarded contract
+
+Given a valid contract filed without a Project item,
+When the Assistant requests approval,
+Then it refuses with `illegal-transition`, names intake and writes nothing.
+
+### LIFE-STATUS-7: Contracts missing from the board
+
+WHEN either role runs `status`, the CLI SHALL list open valid contracts missing a delivery Project item with their issue numbers and intake commands.
+
+#### Scenario: contract and notification outside the board
+
+Given an open unboarded contract, an unboarded notification and a contract already on the board,
+When the Assistant reads status,
+Then only the unboarded contract appears in `unboarded_contracts` and no writes occur.
+
 ## Dispatch
 Status: approved
 
@@ -321,15 +435,26 @@ Then the command succeeds without a refusal.
 ## Pause, report and resume
 Status: approved
 
-### LIFE-PAUSE-1: Pause needs a reason and a next actor
+Input needed is a rare, direct-human wait, paired with the waiting Lead chat's native input-needed badge. Agent
+clarifications remain Working; they are neither pauses nor human questions. The applicable cases and question
+content are defined in [Delivery Lead](delivery-lead.md#at-the-contracts-edge). A successful pause precedes the
+Assistant notification, which precedes the native form; a record never claims an action not yet performed.
 
-WHEN a Lead runs `pause` with a reason and the accountable next actor on a Working issue, the Lead CLI SHALL record the pause and move the issue to Input needed, refusing with `reason-missing` when either is absent.
+### LIFE-PAUSE-1: Pause names the direct-human case
+
+WHEN a Lead runs `pause` on a Working issue, the Lead CLI SHALL require a reason, accountable next actor and one of the five direct-human cases before recording the pause and moving the issue to Input needed, refusing with `reason-missing` otherwise.
 
 #### Scenario: pausing for a boundary conflict
 
 Given a Working issue,
-When its Lead runs `pause --reason TEXT --next-actor ASSISTANT_LINK`,
-Then the issue is Input needed with a pause checkpoint naming the reason and the next actor.
+When its Lead pauses for a boundary expansion with a reason and the originating Assistant as notification recipient,
+Then the issue is Input needed with a checkpoint naming the case and human decision needed, without claiming that notification or the form already happened.
+
+#### Scenario: agent question is not a pause
+
+Given a Working Lead whose question is answerable from an approved spec,
+When it attempts to pause for ordinary agent clarification,
+Then pause refuses with `reason-missing` without changing the lane or creating a human question form.
 
 ### LIFE-PAUSE-2: Pause while merging is a request
 
@@ -343,33 +468,57 @@ Then the lane stays Merging until the next queue step releases the pull request 
 
 ### LIFE-PAUSE-3: Pause reports are tracked
 
-WHILE a pause naming the recorded Assistant chat as next actor has neither a recorded report nor a recorded answer from that chat, `status` SHALL raise the `pause-unreported` flag.
+WHILE a direct-human pause lacks a recorded report confirming notification to the originating Assistant, `status` SHALL raise the `pause-unreported` flag.
 
 #### Scenario: unreported pause
 
-Given a Lead that paused toward its Assistant and has not run `report`,
+Given a Lead that paused for the human and has not recorded its Assistant notification,
 When either role runs `status`,
 Then the flags include `pause-unreported` and the Lead's allowed commands include `report`.
 
 ### LIFE-PAUSE-4: Report records content and renames
 
-WHEN a Lead records its pause report with `report --body FILE`, the Lead CLI SHALL store the report's content on the issue, clear `pause-unreported` and return the chat rename `INPUT #<issue> <title>`.
+WHEN a Lead records its pause report with `report --body FILE`, the Lead CLI SHALL require evidence of the already-sent Assistant notification before storing its content, clearing `pause-unreported` and returning the chat rename `INPUT #<issue> <title>`.
 
 #### Scenario: pause reported
 
-Given issue 900 titled "Fix quotes" in Input needed owing a report,
+Given issue 900 titled "Fix quotes" in Input needed whose Assistant notification was sent,
 When its Lead runs `report` with a body file,
-Then the checkpoint carries the report text and the result's final action renames the chat `INPUT #900 Fix quotes`.
+Then the checkpoint carries the report text and completed notification, the result offers `INPUT #900 Fix quotes`, and the form remains the next host action, not an already-completed action.
+
+#### Scenario: notification merely planned
+
+Given a paused Lead with a report saying it intends to notify its Assistant,
+When it records that report without evidence of a sent notification,
+Then report refuses with `invalid-report` and `pause-unreported` remains raised.
 
 ### LIFE-PAUSE-5: Resume needs the answer
 
-WHEN the same Lead runs `resume` on an Input needed issue with an answer file holding the quoted answer and its source, or on an approved amended revision, the Lead CLI SHALL record the answer, move the issue to Working and return the chat rename `WORKING #<issue> <title>`, refusing with `answer-missing` otherwise.
+WHEN the same Lead runs `resume` on an Input needed issue, the Lead CLI SHALL require the verified prior Assistant-notification report, recorded quoted human answer and its source plus the approved contract or Budget amendment that answer requires (`amendment: required`, or a budget pause) before moving the issue to Working and returning `WORKING #<issue> <title>`, refusing with `answer-missing` for a missing answer.
 
 #### Scenario: resumed after input
 
-Given issue 900 in Input needed with an answer from the Assistant,
+Given issue 900 in Input needed with its human answer recorded from the waiting Lead's own chat with `amendment: none`,
 When its Lead runs `resume` with the answer file,
 Then the checkpoint carries the quote and its source, the issue is Working and the result renames the chat `WORKING #900 Fix quotes`.
+
+#### Scenario: expansion answered but not amended
+
+Given a human answer authorizing boundary expansion recorded with `amendment: required` but the Assistant has not amended the contract,
+When the same Lead attempts to resume,
+Then resume refuses with `revision-mismatch` and preserves Input needed, the branch, evidence and ownership.
+
+#### Scenario: amendment without the answer
+
+Given an approved amended revision but no recorded quoted human answer to the pause,
+When the Lead attempts to resume,
+Then resume refuses with `answer-missing` rather than treating an amendment alone as the human's answer.
+
+#### Scenario: notification report bypassed
+
+Given a pause with no verified prior Assistant-notification report,
+When the Lead attempts to record a human answer or resume,
+Then the command refuses with `invalid-report`, preserving Input needed, the unresolved pause, reporting obligation and ownership without recording an answer.
 
 ### LIFE-PAUSE-6: Lead chat named at start
 
@@ -380,6 +529,36 @@ WHEN a Lead's `start` succeeds, the Lead CLI SHALL return the chat rename `WORKI
 Given a reserved issue 900 titled "Fix quotes",
 When its Lead runs `start`,
 Then the result's final action renames the chat `WORKING #900 Fix quotes`.
+
+### LIFE-PAUSE-7: Form follows notification
+
+WHEN a direct-human pause's notification report is verified and Input needed observed, the lifecycle instructions SHALL require the Lead to open the native question form in its own chat as the next question action.
+
+#### Scenario: pause requested during CI
+
+Given a pause request whose observed lane is still Merging,
+When the queue has not yet released and applied Input needed,
+Then the Lead does not open the blocking form or claim a native waiting badge yet.
+
+### LIFE-PAUSE-8: Record an answer without resuming
+
+WHEN the human answers the waiting Lead's form after verified Assistant notification, the lifecycle SHALL support recording the quoted answer with the Lead chat source while preserving Input needed for any Assistant amendment still required.
+
+#### Scenario: Budget change awaits amendment
+
+Given a Budget request beyond existing delegation answered in the Lead form,
+When the Lead records that answer,
+Then Input needed and the same owner are preserved until the Assistant amends and that Lead resumes.
+
+### LIFE-PAUSE-9: Clarification is not a transition
+
+WHEN the Lead and Assistant exchange a clarification grounded in existing authority, the lifecycle SHALL preserve Working and the current contract revision without creating pause, review or human-answer records.
+
+#### Scenario: cited answer received
+
+Given a Working Lead and a cited answer from its Assistant,
+When the Lead uses that clarification inside the contract,
+Then no Input needed transition or human input-needed form is introduced.
 
 ## Shelve
 Status: approved
@@ -484,13 +663,19 @@ Then the result lists `dispatch` among the allowed commands and the issue is unc
 
 ### LIFE-STATUS-2: Discrepancies
 
-IF the observed state is inconsistent with the lane, THEN `status` SHALL list each discrepancy by name and allow only `status` and the identified retry.
+IF the observed state is inconsistent with the lane, THEN `status` SHALL list each discrepancy by name and allow only `status` and the identified retry, except validation and intake for an open contract without a lane, delivery history or a pull request.
 
 #### Scenario: card left on a duplicate
 
 Given an issue closed as a duplicate whose Project item remains outside Done,
 When either role runs `status`,
 Then the discrepancies include `undelivered-card` and only `status` is allowed.
+
+#### Scenario: contract not on the board
+
+Given an open contract without a lane, delivery history or a pull request,
+When the Assistant reads status,
+Then the discrepancy names `assistant intake --issue N` and the allowed commands include `validate` and `intake`.
 
 ### LIFE-STATUS-3: Local proof shown before proof
 

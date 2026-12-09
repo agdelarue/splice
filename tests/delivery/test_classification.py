@@ -144,11 +144,11 @@ def test_specifies_needs_tier_high_when_profiles_configure_it() -> None:
     known = tiers(PROFILES)
     assert known is not None
     medium = parse_contract(legacy_body(profile=LEGACY_PROFILE), DEFAULT_BRANCH)
-    assert execution_profile(medium, known, "no-spec").tier == "medium"
-    with pytest.raises(ContractError, match="needs Tier high"):
+    assert execution_profile(medium, known, "no-spec").tier == "standard"
+    with pytest.raises(ContractError, match="needs Tier critical"):
         execution_profile(medium, known, "specifies")
-    without_high = {name: tier for name, tier in known.items() if name != "high"}
-    assert execution_profile(medium, without_high, "specifies").tier == "medium"
+    without_critical = {name: tier for name, tier in known.items() if name != "critical"}
+    assert execution_profile(medium, without_critical, "specifies").tier == "standard"
 
 
 def test_structure_only_is_a_closed_no_spec_reason() -> None:
@@ -288,5 +288,5 @@ def test_only_a_decide_contract_completes_with_a_decision_record(world: World) -
 @pytest.mark.spec("CONTRACT-TIER-2")
 def test_a_profiled_decide_contract_needs_tier_high(profiled: World) -> None:
     refused = profiled.assistant("validate", profiled.issue(contract_body(kind="hitl-decide", profile=PROFILE)), None)
-    assert refused["refusal"]["code"] == "invalid-contract" and "Tier high" in refused["refusal"]["reason"]
+    assert refused["refusal"]["code"] == "invalid-contract" and "Tier critical" in refused["refusal"]["reason"]
     assert profiled.assistant("validate", profiled.issue(contract_body(kind="hitl-decide", profile=HIGH)), None)["ok"]

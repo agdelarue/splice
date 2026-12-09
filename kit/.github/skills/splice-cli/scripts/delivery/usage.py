@@ -20,7 +20,6 @@ USAGE_FIELDS = (
     "tier",
     "budget_credits",
     "model",
-    "effort",
     "models_used",
     "credits_used",
     "model_calls",
@@ -39,7 +38,6 @@ class SessionUsage:
     """Totals from one session log, including inheriting sub-agents; None marks an unreadable value."""
 
     model: str | None = None
-    effort: str | None = None
     models_used: dict[str, float] | None = None
     credits_used: float | None = None
     model_calls: int | None = None
@@ -95,7 +93,6 @@ def read_session(path: Path | None) -> SessionUsage:
         return SessionUsage(gaps=(f"session log unreadable: {error}",))
     gaps: list[str] = []
     model: str | None = None
-    effort: str | None = None
     per_model: dict[str, float | None] = {}
     tokens: dict[str, int] | None = dict.fromkeys(TOKEN_FIELDS, 0)
     calls = 0
@@ -117,8 +114,6 @@ def read_session(path: Path | None) -> SessionUsage:
             calls += 1
             if agent:
                 reported.add(agent)
-            elif usage.get("reasoningEffort"):
-                effort = usage["reasoningEffort"]
             name = str(usage.get("model") or "unknown")
             value = _credits(usage)
             total = per_model.get(name, 0.0)
@@ -151,7 +146,6 @@ def read_session(path: Path | None) -> SessionUsage:
     models_used = {k: round(v, 4) for k, v in per_model.items() if v is not None} if complete_credits else None
     return SessionUsage(
         model=model,
-        effort=effort,
         models_used=models_used,
         credits_used=round(sum(models_used.values()), 4) if models_used is not None else None,
         model_calls=None if missing else calls,
@@ -170,6 +164,8 @@ def elapsed_minutes(start: str, end: str) -> float | None:
 
 def csv_rows(records: list[dict[str, Any]]) -> str:
     """One CSV row per `usage` record with one column per usage field; nested values are compact JSON."""
+    from delivery.contract import canonical_tier
+
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(USAGE_FIELDS)
@@ -177,6 +173,8 @@ def csv_rows(records: list[dict[str, Any]]) -> str:
         row = []
         for key in USAGE_FIELDS:
             value = record.get(key)
+            if key == "tier" and isinstance(value, str):
+                value = canonical_tier(value)
             row.append("" if value is None else json.dumps(value, sort_keys=True) if isinstance(value, dict) else value)
         writer.writerow(row)
     return out.getvalue()

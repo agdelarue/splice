@@ -65,7 +65,6 @@ HIGH = "high, 500"
 LEGACY_PROFILE = (("Tier", "medium"), ("Model", MODEL), ("Budget (AI credits)", "500"))
 SESSION = SessionUsage(
     model=MODEL,
-    effort="medium",
     models_used={MODEL: 120.5},
     credits_used=120.5,
     model_calls=40,
@@ -145,6 +144,8 @@ RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "e
 LEGACY_RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": "fixtures", "evidence": ["log://unit"]}]}
 ASSISTANT_LINK = "agent-host-session://assistant"
 ANSWER = {"quote": "Proceed with the own diff.", "source": ASSISTANT_LINK}
+# The reference of the notification message a Lead sent its Assistant before opening its native form.
+NOTIFICATION = "message://lead-to-assistant/1"
 APPROVAL = "agent-host-session://human/approval"
 LEARNING = {
     "category": "slow-or-flaky",
@@ -154,13 +155,60 @@ LEARNING = {
     "fix": "Fake the stub",
     "fix_owner": "tests/delivery/delivery_world.py",
 }
+
+
+def _pause(
+    ctx: lifecycle.Context,
+    reason: str | None,
+    next_actor: str | None,
+    budget: dict[str, Any] | None = None,
+    review: str | None = None,
+    case: str | None = None,
+    question: str | None = None,
+) -> dict[str, Any]:
+    """`pause` as plumbing: the case follows the extension given (otherwise `cannot-converge`) and the question
+    defaults to the reason. Tests of pause's own guards call `lifecycle.pause` directly."""
+    if case is None:
+        case = "budget-beyond-delegation" if budget is not None else "human-signoff" if review else "cannot-converge"
+    return lifecycle.pause(ctx, reason, next_actor, budget, review, case, question or reason)
+
+
+def _resume(ctx: lifecycle.Context, contract: str | None, answer: dict[str, Any] | None = None) -> dict[str, Any]:
+    """`resume` as plumbing: a test resuming with an answer gets the direct-human sequence first, as a Lead runs it
+    (the notification report, then the human's answer from its own chat), unless already recorded. Tests of the
+    ordering guards call `lifecycle.report`, `lifecycle.answer` and `lifecycle.resume` directly."""
+    observed = lifecycle.observe(ctx.gh, ctx.issue)
+    pause = observed.pause
+    if answer is not None and pause is not None and not lifecycle.legacy(pause):
+        if observed.notification(pause) is None:
+            lifecycle.report(ctx, "Notified the Assistant before the form.", NOTIFICATION)
+            observed = lifecycle.observe(ctx.gh, ctx.issue)
+        if observed.response(pause) is None:
+            evidence = []
+            if "review" in pause.data:
+                login = pause.data["review"]["login"]
+                evidence = [c.url for c in ctx.gh.comments(ctx.issue) if c.author == login and c.id > pause.id]
+            amended = observed.acknowledged != observed.revision or "budget" in pause.data
+            lifecycle.answer(
+                ctx,
+                {
+                    "quote": answer["quote"],
+                    "source": pause.data["intervention"]["lead_chat"],
+                    "amendment": "required" if amended else "none",
+                    **({"evidence": evidence} if evidence else {}),
+                },
+            )
+    return lifecycle.resume(ctx, contract)
+
+
 LEAD_COMMANDS: dict[str, Callable[..., dict[str, Any]]] = {
     "status": lifecycle.status,
     "start": lifecycle.start,
     "proof": lifecycle.proof,
     "queue": lifecycle.queue,
-    "pause": lifecycle.pause,
-    "resume": lifecycle.resume,
+    "pause": _pause,
+    "answer": lifecycle.answer,
+    "resume": _resume,
     "complete": lifecycle.complete,
     "report": lifecycle.report,
     "close": lifecycle.close,
@@ -203,6 +251,31 @@ class Lead:
     def close(self, entries: list[dict[str, str]] | None = None, summary: str = "Delivered.") -> dict[str, Any]:
         """Close a completed delivery: learnings (by default an explicit "no learnings"), usage and the report."""
         return self.cli("close", {"entries": entries or []}, {"summary": summary})
+
+    def notify(self) -> dict[str, Any]:
+        """Record the pause report attesting the notification already sent to the Assistant."""
+        return self.run("report", "Notified the Assistant before the form.", NOTIFICATION)
+
+    def respond(self, quote: str = "Go ahead.", amendment: str = "none", **extra: Any) -> dict[str, Any]:
+        """Record the human's answer from this Lead's own native form."""
+        return self.run("answer", {"quote": quote, "source": self.owner, "amendment": amendment, **extra})
+
+    def amended(self, body: str, quote: str = "Change the contract.") -> str:
+        """While paused: the human's contract-changing answer from this Lead's form (after the notification report),
+        then the Assistant's amendment citing that recorded answer. Returns the new revision."""
+        observed = lifecycle.observe(self.world.gh, self.issue)
+        pause = observed.pause
+        assert pause is not None
+        if observed.notification(pause) is None:
+            assert self.notify()["ok"]
+        if lifecycle.observe(self.world.gh, self.issue).response(pause) is None:
+            assert self.respond(quote, "required")["ok"]
+        response = lifecycle.observe(self.world.gh, self.issue).response(pause)
+        assert response is not None
+        old = lifecycle.revision(self.world.gh.issues[self.issue].body)
+        amended = self.world.assistant("amend", self.issue, body, old, response.url)
+        assert amended["ok"], amended
+        return lifecycle.revision(body)
 
     def commit(self, **files: str) -> str:
         return self.repo.edit(**files)
@@ -277,6 +350,7 @@ class World:
 
     def context(self, repo: FakeRepo, issue: int, role: str) -> lifecycle.Context:
         repo.on_push = self.gh.push
+        repo.remote_branches = self.gh.branches
         return lifecycle.Context(
             self.gh,
             repo,
@@ -294,7 +368,9 @@ class World:
 
     @property
     def assistant_repo(self) -> FakeRepo:
-        return primary_checkout(self.objects, self.trees)
+        repo = primary_checkout(self.objects, self.trees)
+        repo.remote_branches = self.gh.branches
+        return repo
 
     trees: list[Worktree] = field(default_factory=lambda: [Worktree("/repo", DEFAULT_BRANCH)])
 
@@ -355,6 +431,35 @@ class World:
             outcome = QueueStep(self.gh, self.assistant_repo, new_id=self.new_id, now=self.gh.tick).step()
         self.steps.append(outcome)
         return outcome
+
+
+def legacy_pause_answered(world: World, lead: Lead, source: str) -> str:
+    """A pause toward the Assistant and its answer from `source`, as an earlier release wrote them (no intervention,
+    no event), while the Lead stays Running; returns the pause's link."""
+    revision = lifecycle.revision(world.gh.issues[lead.issue].body)
+    common = {"issue": lead.issue, "actor": "lead", "owner": lead.identity, "contract": revision}
+    pause = lifecycle.new_record(
+        "pause",
+        **common,
+        source="Running",
+        target="Needs input",
+        operation=world.new_id(),
+        reason="question",
+        next_actor=ASSISTANT_LINK,
+    )
+    url = world.gh.comment(lead.issue, lifecycle.format_record(pause)).url
+    answer = lifecycle.new_record(
+        "answer",
+        **common,
+        source="Needs input",
+        target="Running",
+        operation=world.new_id(),
+        evidence=[url],
+        answer={"revision": revision, "source": source, "quote": ANSWER["quote"]},
+        affected=[],
+    )
+    world.gh.comment(lead.issue, lifecycle.format_record(answer))
+    return url
 
 
 def one_at_a_time(gh: FakeGitHub) -> None:

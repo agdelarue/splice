@@ -104,8 +104,10 @@ Your jobs keep running; they move under SPLICE's scope and gate. The Finalize SP
 ## 4. Deliver your first change
 
 1. Ask the Assistant for something small and real. It writes the contract as a GitHub issue.
-2. A research or decision contract: approve it on its review card. Other contracts trace to something you already
-   accepted, and the Assistant approves the contract itself. Then say go.
+2. For every proposal, the Assistant first files a Draft issue, then shows the CLI-generated summary card with
+   its number and link as plain chat text. Discuss it in chat, never a review form; your replies are recorded with
+   their source on that same issue. Research and decision contracts need your approval; other contracts trace to
+   something you already accepted, and the Assistant approves them itself. Then give explicit dispatch go.
 3. A Delivery Lead opens in its own chat and worktree. It proves every criterion, and its PR goes through the
    single CI lane into `main`.
 4. Follow along on the Project board, or by chat name: `WORKING #N <title>` working, `INPUT #N <title>` waiting on a decision,
@@ -121,7 +123,7 @@ full list of checks is in [Installation and doctor](product-specs/factory/instal
 |---|---|
 | `splice.py` | Every step of a delivery is a command that checks the facts and refuses anything out of order ([Process](process.md)) |
 | PR Merge | The `gate / CI gate` required check, one PR at a time ([CI](ci.md)) |
-| Preview Release, Check and Bless | Full runs on the default branch tag previews; a failure files a fix contract; you bless releases |
+| Preview Release, Check, Manual Promote and Comment Promote | Full runs tag previews; Check reports failures or release-ready previews; you promote by comment or manual fallback |
 | Learnings Digest | Daily: gathers what each delivery learned into one issue for the Assistant to triage with you |
 | Dependency Dashboard | Daily: lists available upgrades of your dependencies and of SPLICE itself; Dependabot alerts cover security ([Dependency Upkeep](dependencies.md)) |
 | Cleanup hook | Removes finished worktrees and branches, after your optional per-issue cleanup command succeeds ([Process](process.md#5-resource-cleanup)) |
@@ -175,6 +177,9 @@ can also just ask: *"Upgrade SPLICE."*
    and version, and runs the target's `install`, which writes exactly the target's SPLICE files (deleting stale ones),
    the workflow tags, the pin and its commit, and any migration the release carries, all previewed. The Lead's other
    commands keep running the default branch's SPLICE.
+   Release naming migrations also preview the thin workflow renames and canonical reusable calls, preserving
+   your jobs and settings. Legacy `bless` calls remain aliases until migrated; new setup files use only promotion
+   names ([Installation and doctor](product-specs/factory/installation.md#release-workflow-naming-migration)).
 3. The pull request's CI runs the target's reusable workflows, whose scope job checks that the SPLICE files are the
    target's. The queue merges it; afterwards every checkout that has not pulled refuses until it does.
 
@@ -218,7 +223,7 @@ Each clone's hook goes quiet once the primary checkout has no `splice.py`; delet
 SPLICE releases are tags of the repository that publishes them: `installer/plugin.json`'s `repository` tells
 `/splice-init` where to fetch releases, and `kit/.github/skills/splice-cli/version.json`'s `repository` tells an
 installed SPLICE whose reusable workflows to call and where `upgrade` fetches. A fork that publishes its own SPLICE
-sets both, releases through blessed previews like SPLICE ([Publishing SPLICE](publishing.md)), and protects its
+sets both, releases through promoted previews like SPLICE ([Publishing SPLICE](publishing.md)), and protects its
 `v*` tags. Each pin records its release's commit, so a tag moved after a repository installed it is detected.
 
 ## Reference
@@ -257,7 +262,7 @@ Leads use `rename_chat`.
   workflows/pr-merge.yml              # PR fast gate: SPLICE's scope -> your suite jobs + SPLICE's spec check -> gate
   workflows/preview-release.yml       # full runs on the default branch; tags previews
   workflows/preview-release-check.yml # files the failure contract
-  workflows/preview-release-bless.yml # releases a qualifying preview
+  workflows/preview-release-manual-promote.yml # releases a qualifying preview
   workflows/learnings-digest.yml      # daily digest of closure learnings
   workflows/dependency-dashboard.yml  # daily report-only dashboard of upgrades, SPLICE included
   renovate.json                       # dashboard settings; tracks the SPLICE pin
