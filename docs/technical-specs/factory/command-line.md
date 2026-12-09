@@ -447,7 +447,7 @@ A lifecycle refusal carries one of these codes:
 | `fix-requirements-missing` | An `afk-fix` proof names no valid restored requirements or a broken `no-behavior-change` |
 | `decision-record-missing` | `complete` of a `hitl-decide` contract without a decision record its passing human criterion cites |
 | `dirty-worktree` | Uncommitted changes |
-| `splice-core-edited` | `proof`, `queue` or premerge on SPLICE-owned files that differ from the release the pin names; `proof` or `queue` with a thin workflow calling SPLICE's reusable workflows remotely |
+| `splice-core-edited` | `proof`, `queue` or premerge on a head keeping the default branch's pin whose SPLICE-owned files differ from the default branch's; `proof` or `queue` keeping the pin with a thin workflow calling SPLICE's reusable workflows remotely; `proof` or `queue` moving the pin when the target release's own `install --check` fails |
 | `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue |
 | `proof-missing` | No current passing proof for every criterion or required local command |
 | `proof-stale` | Proof predates the revision, the own diff changed, or a human sign-off predates its latest review pause |
