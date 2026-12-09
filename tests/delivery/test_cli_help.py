@@ -32,6 +32,7 @@ def load_parser(script: str) -> argparse.ArgumentParser:
         (None, ["Literal positive", "File path"]),
         ("start", ["Literal dispatch token"]),
         ("proof", ["File path", "proof_template", "verbatim", "evidence is a list"]),
+        ("queue", ["File path", "UTF-8", "Lead-authored", "template", "sole closing reference"]),
         (
             "pause",
             [
