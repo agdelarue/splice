@@ -67,7 +67,7 @@ When it is pushed,
 Then the scope, suite and gate jobs all skip.
 
 ## Single CI lane
-Status: implemented
+Status: approved
 
 Leads build and prove in parallel; only the final check is serialized, so each green run proves what will actually
 merge. The lane is code inside every mutating lifecycle command, never a workflow or an agent procedure.
@@ -104,23 +104,23 @@ Then the newer one is promoted first.
 
 ### CI-LANE-4: Promotion and merge
 
-WHEN the queue step promotes a pull request, it SHALL merge the current default branch into it, mark it ready to start the fast gate and, once the gate is green on the exact head and premerge checks the head, base, contract revision and run subject, merge it and move the issue to Completed.
+WHEN the queue step promotes a pull request, it SHALL merge the current default branch into it, mark it ready to start the fast gate and, once the gate is green on the exact head and premerge checks the head, base, contract revision and run subject, merge it and move the issue to Done.
 
 #### Scenario: green run
 
 Given a promoted pull request whose gate passed on its current head,
 When the next queue step runs,
-Then the pull request is merged, its issue is closed and Completed, and the next pull request is promoted.
+Then the pull request is merged, its issue is closed and Done, and the next pull request is promoted.
 
 ### CI-LANE-5: Release on failure
 
-IF the promoted pull request's run is red or cancelled, the default branch merge conflicts, premerge refuses or a pause is requested, THEN the queue step SHALL return it to draft, move its issue back to Running with the evidence and promote the next pull request in the same step.
+IF the promoted pull request's run is red or cancelled, the default branch merge conflicts, premerge refuses or a pause is requested, THEN the queue step SHALL return it to draft, move its issue back to Working with the evidence and promote the next pull request in the same step.
 
 #### Scenario: red run
 
 Given a promoted pull request whose gate failed,
 When the next queue step runs,
-Then its issue is Running with the failing run as evidence and the slot goes to the next pull request.
+Then its issue is Working with the failing run as evidence and the slot goes to the next pull request.
 
 ### CI-LANE-6: Freeze on a broken default branch
 
@@ -219,7 +219,7 @@ When the human runs bless with bump `minor`,
 Then the same commit is tagged `v1.4.0` and a GitHub Release `v1.4.0` exists.
 
 ## Full-run failures
-Status: implemented
+Status: approved
 
 ### CI-FAIL-1: One failure contract per newest preview
 
@@ -273,13 +273,13 @@ Then its revert rule says to revert once identified unless a local, obvious fix-
 
 ### CI-FAIL-6: Reporter approval
 
-WHERE the `SPLICE_PROJECT_TOKEN` secret holds a token of a trusted author, WHEN the reporter files a failure contract, the reporter SHALL put it on the delivery Project and approve it to Ready with authority `full-failure-reporter`.
+WHERE the `SPLICE_PROJECT_TOKEN` secret holds a token of a trusted author, WHEN the reporter files a failure contract, the reporter SHALL put it on the delivery Project and approve it to Approved with authority `full-failure-reporter`.
 
 #### Scenario: no project token
 
 Given a repository without `SPLICE_PROJECT_TOKEN`,
 When the reporter files a failure contract,
-Then the contract stays Not ready for the Factory Assistant to approve on pickup.
+Then the contract stays Draft for the Factory Assistant to approve on pickup.
 
 ## Runners
 Status: implemented

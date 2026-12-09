@@ -131,7 +131,7 @@ When the scope job runs at `v1.5.0`,
 Then the kit check compares `spliceCommit` with that commit, not with the tag object, and passes.
 
 ## Install and upgrade
-Status: implemented
+Status: approved
 
 ### PIN-INSTALL-1: Install runs as a fetched release
 
@@ -145,13 +145,19 @@ Then it refuses: install runs as a fetched SPLICE release, through `/splice-init
 
 ### PIN-INSTALL-2: Pin, commit and tags move together
 
-WHEN `install --apply` runs, it SHALL write the release's SPLICE-owned files, set `spliceVersion` and `spliceCommit`, keeping the rest of the configuration text as written, and move every call of SPLICE's reusable workflows in `.github/workflows/` to the tag `v<version>`, in the same working-tree change.
+WHEN `install --apply` runs, it SHALL write the release's SPLICE-owned files, set `spliceVersion` and `spliceCommit`, keeping the rest of the configuration text as written except the additive lane-key handoff specified in [Installation and doctor](../../product-specs/factory/installation.md#lane-naming-upgrades), and move every call of SPLICE's reusable workflows in `.github/workflows/` to the tag `v<version>`, in the same working-tree change.
 
 #### Scenario: upgrade from 1.4.0
 
 Given a checkout pinning 1.4.0 whose workflows call `splice-*.yml@v1.4.0`,
 When SPLICE 1.5.0's `install --apply` runs on it,
 Then `spliceVersion` is `1.5.0`, `spliceCommit` is 1.5.0's commit, the SPLICE-owned files are 1.5.0's and every SPLICE call is `@v1.5.0`.
+
+#### Scenario: scoped lane-key addition
+
+Given a lane naming upgrade whose configuration has earlier lane keys,
+When its target release's `install --apply` runs,
+Then it adds current keys alongside the earlier ones with the same option ids while preserving all other non-pin configuration text, and neither the board nor delivery records change before merge.
 
 ### PIN-INSTALL-3: Upgrade runs the target's install
 

@@ -19,6 +19,12 @@ writes the release's SPLICE files, the pin, its commit and every SPLICE workflow
 never edited by hand, so an upgrade never has local changes to merge. The step-by-step is in [Installation](installation.md#upgrading-splice); the rules
 in [Dependency upkeep](product-specs/factory/dependency-upkeep.md#splice-upgrades).
 
+The lane naming upgrade first adds current keys alongside earlier configuration keys in its PR, preserving the
+old engine's delivery path. Its new-release `close` previews the shared-board and in-place record migration,
+including its own records, for the human's go with no other issue active. Closure changes no files: the new engine
+ignores leftover old configuration keys, doctor reports them, and an ordinary cleanup contract removes them through
+the normal queue; see [Installation and doctor](product-specs/factory/installation.md#lane-naming-upgrades).
+
 ## Two tracks
 
 ```mermaid

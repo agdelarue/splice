@@ -108,8 +108,8 @@ Your jobs keep running; they move under SPLICE's scope and gate. The Finalize SP
    accepted, and the Assistant approves the contract itself. Then say go.
 3. A Delivery Lead opens in its own chat and worktree. It proves every criterion, and its PR goes through the
    single CI lane into `main`.
-4. Follow along on the Project board, or by chat name: `Lead #N` working, `INPUT #N` waiting on a decision,
-   `DONE #N` finished.
+4. Follow along on the Project board, or by chat name: `WORKING #N <title>` working, `INPUT #N <title>` waiting on a decision,
+   `MERGING #N <title>` in the queue, `DONE #N <title>` finished after closure.
 
 From then on every repository change is a contract. Every new chat starts with the same silent `doctor`; when
 something broke (a deleted label, an unlinked Project, an edited SPLICE file) it tells you and files the fix. The
@@ -131,7 +131,7 @@ full list of checks is in [Installation and doctor](product-specs/factory/instal
 | Rule | What it means for you |
 |---|---|
 | One SPLICE per repository | The SPLICE your default branch pins. A checkout that is behind refuses (`version-skew`): pull the default branch and start a new chat, so the instructions and the code are the pinned release's. Only an upgrade Lead's worktree is ahead; its commands run the default branch's SPLICE, extracted with `git` ([One SPLICE per repository](technical-specs/factory/pinned-execution.md)). In CI, the workflow tag must equal the pin, and the gate always runs SPLICE's code from the reusable workflows at that tag, never the repository's copy |
-| Upgrades run alone | An upgrade contract (label `splice-upgrade`) dispatches only when no other issue is Running, Needs input or Merging, and nothing else dispatches until it completes ([Delivery lifecycle](product-specs/factory/lifecycle.md#splice-upgrades-run-alone)) |
+| Upgrades run alone | An upgrade contract (label `splice-upgrade`) dispatches only when no other issue is Working, Input needed or Merging, and nothing else dispatches until it completes ([Delivery lifecycle](product-specs/factory/lifecycle.md#splice-upgrades-run-alone)) |
 | One queue step at a time | Queue steps take a lease on GitHub (`refs/splice/queue-lease`), so Leads on different machines never interleave; a lease left by a dead holder expires ([CI queue](technical-specs/factory/ci-queue.md#queue-step)) |
 | Only trusted accounts count | Delivery records from accounts outside `delivery.trustedAuthors` are ignored, lifecycle commands refuse `untrusted-author` for them, and an outside contributor's pull request is never queued directly: a Lead adopts it on its own branch ([Delivery records](technical-specs/factory/delivery-records.md#trusted-authors)) |
 | Linux, macOS and WSL2 | `splice.py` and `/splice-init` refuse other platforms, and doctor's `platform` check says so |
@@ -177,6 +177,18 @@ can also just ask: *"Upgrade SPLICE."*
    commands keep running the default branch's SPLICE.
 3. The pull request's CI runs the target's reusable workflows, whose scope job checks that the SPLICE files are the
    target's. The queue merges it; afterwards every checkout that has not pulled refuses until it does.
+
+For the lane naming upgrade, `install` adds current configuration keys alongside the earlier ones with the same
+option ids in the reviewed upgrade PR, so the old engine can still prove, queue and merge it. This is the scoped
+exception to preserving non-pin configuration. After merge, the new release's `close` previews the shared-board
+and record-comment migration. Only your go applies it, and no issue other than the upgrade's own may be reserved,
+Working, Input needed or Merging. Status options are renamed in place, keeping every item's lane and option id.
+Existing delivery records, including the upgrade's own, are edited in place, keeping comment identity and all
+non-lane fields byte for byte. Closure changes no files; earlier configuration keys remain ignored by the new
+engine, never read or translated. Doctor reports them and an ordinary cleanup contract removes them through the
+normal queue. Re-runs change nothing already migrated. After closure every reader refuses earlier Project and
+record lane names, with no aliases
+([Installation and doctor](product-specs/factory/installation.md#lane-naming-upgrades)).
 
 Rolling back is another upgrade contract, to the earlier release. Minor and patch releases keep records, statuses and
 reusable workflow inputs compatible and need no change to your files; a major release reads the open contracts'

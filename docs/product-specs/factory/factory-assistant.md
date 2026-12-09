@@ -177,7 +177,7 @@ When the human says go,
 Then the instructions tell it to create the Lead chat on the `high` tier's model that dispatch printed and record its link.
 
 ## Supervising Leads
-Status: implemented
+Status: approved
 
 ### ASSIST-SUPERVISE-1: Missing reports are chased
 
@@ -195,7 +195,7 @@ The system SHALL instruct the Factory Assistant to relay a Lead's completion to 
 
 #### Scenario: Lead reported completion
 
-Given a Lead that ran `close`, renamed its chat `DONE #41` and messaged the Assistant,
+Given a Lead that ran `close`, renamed its chat `DONE #41 <title>` and messaged the Assistant,
 When the Assistant's turn reads issue 41's `status`,
 Then `status` offers `archive_chat` for that Lead chat, and the instructions tell the Assistant to relay the outcome and archive exactly that chat, leaving its deletion to the human.
 
@@ -233,7 +233,7 @@ When the Assistant replies,
 Then the instructions tell it to report the current state without waiting on the run and check again next turn.
 
 ## Learnings, upkeep and upgrades
-Status: implemented
+Status: approved
 
 ### ASSIST-TRIAGE-1: The learnings digest is a notification
 
@@ -257,7 +257,7 @@ Then the instructions tell it to file no contract changing SPLICE's code in the 
 
 ### ASSIST-UPGRADE-1: Upgrade on the human's go
 
-The system SHALL instruct the Factory Assistant, when a newer SPLICE release is available or the human asks to upgrade, to show the release notes between the pinned and the target release, file one whole-release `afk-deliver` upgrade contract from its fixed template, labelled `splice-upgrade`, and dispatch it on the human's go once no other issue is Running, Needs input or Merging.
+The system SHALL instruct the Factory Assistant, when a newer SPLICE release is available or the human asks to upgrade, to show the release notes between the pinned and the target release, file one whole-release `afk-deliver` upgrade contract from its fixed template, labelled `splice-upgrade`, and dispatch it on the human's go once no other issue is Working, Input needed or Merging.
 
 #### Scenario: dashboard shows a SPLICE release
 

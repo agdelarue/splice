@@ -96,17 +96,17 @@ When the issue's earlier spend is counted,
 Then it is 420 AI credits, not 720.
 
 ## Budget pauses and extensions
-Status: implemented
+Status: approved
 
 ### BUDGET-PAUSE-1: The budget pause report
 
-WHEN a Lead runs `pause --budget --completion PCT --remaining-credits N`, the Lead CLI SHALL record the cumulative spend, this session's spend, the effective Budget, the estimated completion percentage and the estimated remaining credits, and move the issue to Needs input.
+WHEN a Lead runs `pause --budget --completion PCT --remaining-credits N`, the Lead CLI SHALL record the cumulative spend, this session's spend, the effective Budget, the estimated completion percentage and the estimated remaining credits, and move the issue to Input needed.
 
 #### Scenario: budget pause
 
 Given a Lead at 610 of 600 AI credits that estimates 80% done and 150 credits remaining,
 When it runs `pause --budget --completion 80 --remaining-credits 150` with a reason and the Assistant as next actor,
-Then the pause record carries spent 610, budget 600, completion 80 and remaining 150, and the issue is in Needs input.
+Then the pause record carries spent 610, budget 600, completion 80 and remaining 150, and the issue is in Input needed.
 
 ### BUDGET-PAUSE-2: No budget pause on unknown spend
 
@@ -183,7 +183,7 @@ When the Lead resumes on the amended revision,
 Then the effective Budget is 1000.
 
 ## Usage records
-Status: implemented
+Status: approved
 
 At closure each Lead records one usage record on its issue: schema, issue, contract revision, tier, effective
 budget, model, effort, credits per model, total credits, model calls, input, cached-input and output tokens, active
@@ -237,11 +237,11 @@ Then no credit value is derived from its tokens.
 
 ### BUDGET-USAGE-5: One record across rework
 
-WHEN a Lead closes a delivery that was released back to Running for rework, the usage record SHALL cover the first cut and every rework round of that Lead, counting the releases as `rework_cycles` and the budget pauses as `budget_pauses`.
+WHEN a Lead closes a delivery that was released back to Working for rework, the usage record SHALL cover the first cut and every rework round of that Lead, counting the releases as `rework_cycles` and the budget pauses as `budget_pauses`.
 
 #### Scenario: completion after one rework round
 
-Given a delivery released back to Running once before it merged,
+Given a delivery released back to Working once before it merged,
 When its Lead closes,
 Then the issue carries one usage record with `rework_cycles` 1 and the credits of both rounds.
 

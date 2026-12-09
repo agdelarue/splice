@@ -233,7 +233,7 @@ When the watch reports,
 Then the instructions tell the Lead to stay paused until it can run `resume` with the answer.
 
 ## At the contract's edge
-Status: implemented
+Status: approved
 
 ### LEAD-EDGE-1: What pauses each mode
 
@@ -267,7 +267,7 @@ Then the instructions tell it to fix the bug and not ask.
 
 ### LEAD-EDGE-4: Never block the chat on a question
 
-The system SHALL instruct the Delivery Lead, pausing toward the Assistant, to record the pause, send and record its report, follow the `INPUT #N` rename and end its turn.
+The system SHALL instruct the Delivery Lead, pausing toward the Assistant, to record the pause, send and record its report, follow the `INPUT #N <title>` rename and end its turn.
 
 #### Scenario: question sent
 
@@ -372,17 +372,17 @@ When it runs `queue`,
 Then the instructions forbid passing on the loosened assertion and `queue` refuses the earlier proof with `proof-stale`.
 
 ## Closure
-Status: implemented
+Status: approved
 
 ### LEAD-CLOSE-1: Close, rename, report last
 
-The system SHALL instruct the Delivery Lead, once its issue is Completed, to run `close` with its learnings and report, rename its chat `DONE #N`, then send its completion report to the originating Assistant as its last action and end its turn.
+The system SHALL instruct the Delivery Lead, once its issue is Done, to run `close` with its learnings and report, rename its chat `DONE #N <title>`, then send its completion report to the originating Assistant as its last action and end its turn.
 
 #### Scenario: merged delivery
 
 Given a Lead whose pull request merged,
 When it finishes,
-Then its issue carries the closure records, `status` offers the `DONE #N` rename followed by the report to the Assistant, and the instructions make that report its last action.
+Then its issue carries the closure records, `status` offers the `DONE #N <title>` rename followed by the report to the Assistant, and the instructions make that report its last action.
 
 ### LEAD-CLOSE-2: Only offered names
 
@@ -392,7 +392,7 @@ The system SHALL instruct the Delivery Lead to rename its chat only to the names
 
 Given the host suggests a descriptive chat title,
 When the Lead renames its chat,
-Then the instructions tell it to use only the `Lead #N <title>`, `INPUT #N <title>` or `DONE #N` name the CLI offers.
+Then the instructions tell it to use only the `WORKING #N <title>`, `INPUT #N <title>`, `MERGING #N <title>` or `DONE #N <title>` name the CLI offers.
 
 ### LEAD-CLOSE-3: Messaging unavailable
 

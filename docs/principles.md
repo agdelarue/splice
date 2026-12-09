@@ -55,8 +55,8 @@ decide what starts, re-discussing an issue stops it first, and questions are nev
 
 Autonomy is bounded, and the bounds pull you in. Inside its contract a Lead decides on its own and persists; at the
 contract's edge it stops and asks, and the Assistant answers only within authority you delegated
-([Human gates](product-specs/factory/human-gates.md#delegations)). The chat list mirrors this: `Lead #N` working,
-`INPUT #N` waiting for you, `DONE #N` finished. Outcomes come back: every pause and completion is reported and tracked
+([Human gates](product-specs/factory/human-gates.md#delegations)). The chat list mirrors this: `WORKING #N <title>` working,
+`INPUT #N <title>` waiting for you, `MERGING #N <title>` in the queue, `DONE #N <title>` finished after closure. Outcomes come back: every pause and completion is reported and tracked
 until it is ([Delivery lifecycle](product-specs/factory/lifecycle.md#pause-report-and-resume)).
 
 ## 5. Evidence before conclusions

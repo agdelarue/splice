@@ -65,7 +65,7 @@ When the Lead proves it,
 Then the verdict comes from a separate read-only reviewer and cites the screenshots it judged, never from the Lead's own narrative or a confidence score.
 
 ## Human sign-off
-Status: implemented
+Status: approved
 
 A `human: @login` criterion is asked last, on the exact candidate, and passes only with that account's own comment
 on the issue, newer than the review pause the Lead recorded for it on the current contract revision.
@@ -90,15 +90,15 @@ Given a contract whose only pending criterion is AC-4 judged by `human: @alice`,
 When the Lead records proof in which every other criterion passes,
 Then the result names AC-4, @alice, the proven commit, the pull request link and the `pause --review AC-4` command.
 
-### GATE-HUMAN-3: The Lead waits in Needs input
+### GATE-HUMAN-3: The Lead waits in Input needed
 
-WHEN the Lead runs `pause --review AC-n`, the system SHALL record a review pause for that `human:` criterion on the current contract revision and move the issue to Needs input, refusing with `invalid-plan` a criterion that is not judged by `human: @login`.
+WHEN the Lead runs `pause --review AC-n`, the system SHALL record a review pause for that `human:` criterion on the current contract revision and move the issue to Input needed, refusing with `invalid-plan` a criterion that is not judged by `human: @login`.
 
 #### Scenario: review pause
 
 Given AC-4 judged by `human: @alice`,
 When the Lead runs `pause --review AC-4` with a reason and the Assistant as next actor,
-Then the issue is in Needs input with a review pause naming AC-4 and @alice.
+Then the issue is in Input needed with a review pause naming AC-4 and @alice.
 
 #### Scenario: hard criterion
 
@@ -174,7 +174,7 @@ The Factory Assistant's instructions SHALL forbid it to relay, answer or decide 
 
 #### Scenario: human asks the Assistant to approve
 
-Given a Lead waiting in Needs input for @alice's sign-off on AC-4,
+Given a Lead waiting in Input needed for @alice's sign-off on AC-4,
 When @alice tells the Assistant "looks good",
 Then the Assistant points her to the waiting Lead and the issue, and records nothing as her sign-off.
 
@@ -232,17 +232,17 @@ When it posts the decision record,
 Then the comment lists the three numbered decisions with reasons, the rejected options, the open points, the cited facts, the affected specs and any superseded record.
 
 ## Explicit go
-Status: implemented
+Status: approved
 
 Approving a contract and deciding to spend agent time on it now are different decisions.
 
 ### GATE-GO-1: Explicit go per dispatch
 
-The Factory Assistant's instructions SHALL allow it to dispatch a Lead only on the human's explicit go for that issue in the current conversation, never on approval, Ready or an earlier standing delegation alone.
+The Factory Assistant's instructions SHALL allow it to dispatch a Lead only on the human's explicit go for that issue in the current conversation, never on approval, Approved or an earlier standing delegation alone.
 
 #### Scenario: approved but not started
 
-Given an approved contract in Ready and a delegation to approve dependency upgrades,
+Given an approved contract in Approved and a delegation to approve dependency upgrades,
 When the human has not said go for that issue in this conversation,
 Then the Assistant does not run `dispatch` and proposes the issue for the human's go.
 
@@ -256,7 +256,7 @@ Given a `ci-full-failure` contract the reporter filed and approved,
 When the Assistant picks it up,
 Then it dispatches a Lead and tells the human it did so.
 
-#### Scenario: failure contract not yet Ready
+#### Scenario: failure contract not yet Approved
 
 Given a `ci-full-failure` contract the reporter could not approve for lack of a project token,
 When the Assistant picks it up,
@@ -278,7 +278,7 @@ WHEN the human starts discussing an issue that is running, about to be dispatche
 
 #### Scenario: second thoughts on a running issue
 
-Given a Lead Running on issue 41,
+Given a Lead Working on issue 41,
 When the human asks the Assistant whether issue 41 should export PDF too,
 Then the Assistant asks the Lead to pause before discussing it, and changes nothing until the human confirms.
 
@@ -288,7 +288,7 @@ IF the human asks a question, explores or thinks aloud, THEN the Factory Assista
 
 #### Scenario: thinking aloud
 
-Given a Ready issue,
+Given an Approved issue,
 When the human says "I wonder whether we should start this now",
 Then the Assistant answers and does not dispatch.
 

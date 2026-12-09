@@ -228,13 +228,13 @@ IDs in `requirements`.
 The Lead records a verdict for every criterion with `proof`, starting from the template `status` prints
 ([Delivery lifecycle](product-specs/factory/lifecycle.md#proof-and-queue)).
 
-## Revision and Ready
+## Revision and Approved
 
 Each contract revision is the digest of its exact body. Approval, the Lead's acknowledgement, proof and premerge all
 cite it, so an unapproved edit stops the lifecycle until it is amended
 ([Delivery records](technical-specs/factory/delivery-records.md#revisions-and-proof-identity)).
 
-Ready means defined, approved and selected, not started: each dispatch still needs your explicit go for that issue,
+Approved means defined, approved and selected, not started: each dispatch still needs your explicit go for that issue,
 blocked issues wait for their blockers to be accepted (current evidence for every criterion and, for an `afk-` Kind,
 a merged PR; an issue closed as duplicate or not planned satisfies nothing), and grouping parents never dispatch
 ([Delivery lifecycle](product-specs/factory/lifecycle.md#dispatch)).

@@ -153,7 +153,7 @@ When the `specs` job runs,
 Then it checks schema, requirements, links and index coverage of that commit without conformance against a base.
 
 ## Full-run workflows
-Status: implemented
+Status: approved
 
 ### WF-SELECT-1: Selection job
 
@@ -181,7 +181,7 @@ Then it fails and no tag is created.
 
 WHEN `splice-full-failure.yml` runs for a failed run, its `Report` job SHALL check out the default branch with full
 history, file or update the failure contract for `head`, `run` and `attempt` with the job token, and only when a
-contract was filed and `project_token` is set, approve it to Ready with that token.
+contract was filed and `project_token` is set, approve it to Approved with that token.
 
 #### Scenario: no project token
 

@@ -14,7 +14,7 @@ amends it when facts change. Who judges each criterion and how a human signs off
 [Human gates](human-gates.md); spend against the Budget is in [Budget and usage](budget-and-usage.md).
 
 ## Contract form
-Status: implemented
+Status: approved
 
 A contract has exactly six sections, in order: Goal, Kind, Boundaries, Acceptance criteria, References, and Tier and
 Budget. Validation proves structure and refuses criteria the lifecycle cannot honor; it grants nothing.
@@ -61,7 +61,7 @@ WHILE a contract approved in the old work form is open, the system SHALL let `st
 
 #### Scenario: in-flight old contract
 
-Given a Running contract approved in the old work form before an upgrade,
+Given a Working contract approved in the old work form before an upgrade,
 When its Lead records proof and queues,
 Then both commands accept it, and the Assistant rewrites it into the contract form only through a normal amendment.
 
@@ -111,7 +111,7 @@ WHEN the Assistant runs `validate` on an issue or a candidate body, the system S
 
 #### Scenario: candidate amendment
 
-Given a candidate body in a file for an issue in Needs input,
+Given a candidate body in a file for an issue in Input needed,
 When the Assistant validates it with `--body`,
 Then the result carries the candidate's revision and the issue, its labels and its lane are unchanged.
 
@@ -172,7 +172,7 @@ When the Assistant validates it,
 Then validation refuses it, naming that requirement ID.
 
 ## What each Kind may change
-Status: implemented
+Status: approved
 
 The Lead's spec check with `--contract` and the lifecycle commands hold each Kind to its output.
 
@@ -182,7 +182,7 @@ WHEN a Lead runs `queue` on a `hitl-decide` contract, the system SHALL refuse wi
 
 #### Scenario: decide contract queued
 
-Given a Running `hitl-decide` contract with recorded proof,
+Given a Working `hitl-decide` contract with recorded proof,
 When its Lead runs `queue`,
 Then the command refuses with `no-pr-kind`.
 
@@ -192,7 +192,7 @@ IF a Lead runs `complete` on a contract that is not `hitl-decide`, or while its 
 
 #### Scenario: deliver contract completed directly
 
-Given a Running `afk-deliver` contract,
+Given a Working `afk-deliver` contract,
 When its Lead runs `complete`,
 Then the command refuses with `not-evidence-only`, stating that the contract merges a pull request.
 
@@ -281,7 +281,7 @@ When the Lead records proof,
 Then proof refuses with `fix-requirements-missing`.
 
 ## Approval and amendment
-Status: implemented
+Status: approved
 
 `approve` re-runs every validation check and records who approved the exact revision and on what source. The
 human never writes a contract; the Assistant writes every one.
@@ -327,7 +327,7 @@ Then it is refused with `approval-missing`, directing the Assistant to show the 
 
 Given an `afk-spec` contract whose References cite the human's accepted request,
 When the Assistant runs `approve --authority assistant --source LINK` with LINK that acceptance,
-Then the contract becomes Ready with the approval recorded.
+Then the contract becomes Approved with the approval recorded.
 
 ### CONTRACT-APPROVE-4: Delegated approval names its delegation
 
@@ -359,19 +359,19 @@ Given an approved `afk-fix` contract whose body is rewritten with Kind `hitl-dec
 When the Assistant re-approves it without amending,
 Then `approve` refuses with `kind-change`.
 
-### CONTRACT-APPROVE-7: Amendments in Not ready or Needs input
+### CONTRACT-APPROVE-7: Amendments in Draft or Input needed
 
-WHEN the Assistant amends a contract, the system SHALL accept the amendment only in Not ready or Needs input, with the current revision, a validated new body and its approval source, replace the body with exactly that digest, and record which criteria the change affects.
+WHEN the Assistant amends a contract, the system SHALL accept the amendment only in Draft or Input needed, with the current revision, a validated new body and its approval source, replace the body with exactly that digest, and record which criteria the change affects.
 
 #### Scenario: steering a paused delivery
 
-Given a Lead paused in Needs input and a validated new body approved by the human,
+Given a Lead paused in Input needed and a validated new body approved by the human,
 When the Assistant runs `amend --body FILE --contract OLD --approval LINK`,
 Then the issue body becomes the new revision and the amendment record lists the affected criteria the Lead must prove again.
 
 #### Scenario: amending a running delivery
 
-Given a contract whose Lead is Running,
+Given a contract whose Lead is Working,
 When the Assistant runs `amend`,
 Then the command refuses, and the Lead must pause first.
 
@@ -381,7 +381,7 @@ IF a contract body is edited other than through `amend`, THEN every later lifecy
 
 #### Scenario: hand edit
 
-Given a Running contract whose body someone edits on GitHub,
+Given a Working contract whose body someone edits on GitHub,
 When its Lead runs `proof`,
 Then proof refuses with `revision-mismatch`.
 

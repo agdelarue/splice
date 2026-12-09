@@ -2,8 +2,8 @@
 type: technical-spec
 domain: factory
 summary: "The single CI lane run by the local queue step, and the full runs, preview tags and blessing on the default branch."
-implements: ["CI-LANE-1", "CI-LANE-2", "CI-LANE-3", "CI-LANE-4", "CI-LANE-5", "CI-LANE-6", "CI-LANE-7", "CI-LANE-8", "CI-FULL-1", "CI-FULL-3", "CI-FULL-4", "CI-BLESS-1", "CI-BLESS-2", "CI-FAIL-1", "LIFE-PROOF-3", "LIFE-PROOF-4", "LIFE-PAUSE-2"]
-depends_on: ["docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/delivery-records.md", "docs/technical-specs/factory/reusable-workflows.md"]
+implements: ["CI-LANE-1", "CI-LANE-2", "CI-LANE-3", "CI-LANE-4", "CI-LANE-5", "CI-LANE-6", "CI-LANE-7", "CI-LANE-8", "CI-FULL-1", "CI-FULL-3", "CI-FULL-4", "CI-BLESS-1", "CI-BLESS-2", "CI-FAIL-1", "LIFE-PROOF-3", "LIFE-PROOF-4", "LIFE-PROOF-5", "LIFE-PROOF-6", "LIFE-PAUSE-2"]
+depends_on: ["docs/product-specs/factory/ci-and-releases.md", "docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/delivery-records.md", "docs/technical-specs/factory/reusable-workflows.md"]
 ---
 
 # CI queue
@@ -139,7 +139,7 @@ When a queue step runs,
 Then the run is cancelled and nothing is promoted until it is terminal.
 
 ## Promotion order
-Status: implemented
+Status: approved
 
 ### QUEUE-ORDER-1: Failure fixes first
 
@@ -170,7 +170,7 @@ authorized current-head stamp, the acknowledged contract it was queued under, an
 
 #### Scenario: Lead in rework
 
-Given PR 10 released to Running whose Lead is offline, and an eligible PR 11,
+Given PR 10 released to Working whose Lead is offline, and an eligible PR 11,
 When a queue step runs,
 Then PR 11 is promoted without waiting for PR 10's Lead.
 
@@ -208,7 +208,7 @@ When a queue step runs with the slot free,
 Then the PR stays a waiting draft and the step reports `frozen`.
 
 ## Promotion and settlement
-Status: implemented
+Status: approved
 
 ### QUEUE-PROMOTE-1: Promotion
 
@@ -243,7 +243,7 @@ cancellation, THEN the queue step SHALL release the PR with `ci-not-passed` and 
 
 Given a holder whose run failed,
 When a queue step runs,
-Then the PR is a draft in Running with a release record citing the run, and the next PR is promoted.
+Then the PR is a draft in Working with a release record citing the run, and the next PR is promoted.
 
 ### QUEUE-SETTLE-3: Default branch moved
 
@@ -274,25 +274,31 @@ Then the premerge status is `failure` and the PR is released with `revision-mism
 
 WHEN premerge accepts the holder, the queue step SHALL set the premerge status, release instead if a pause request
 appeared, squash-merge the exact head, verify the merge commit integrates it, then record the acceptance, remove the
-queue label, set Completed, close the issue as completed and free the slot.
+queue label, set Done, close the issue as completed and free the slot.
 
 #### Scenario: green holder
 
 Given a holder whose run passed with every premerge check,
 When a queue step runs,
-Then the PR is merged, the issue is closed in Completed with an acceptance record, and the next PR is promoted.
+Then the PR is merged, the issue is closed in Done with an acceptance record, and the next PR is promoted.
 
 ### QUEUE-RELEASE-1: Release sequence
 
 WHEN the queue step releases a PR, it SHALL, in order, set the queue status to `failure`, cancel the PR's unfinished
 runs and confirm them terminal, draft the PR, remove the queue label, write a release record with the refusal code,
-set Running, free a held slot, and then set Needs input when a pause was requested in Merging.
+set Working, free a held slot, and then set Input needed when a pause was requested in Merging.
 
 #### Scenario: pause requested in CI
 
 Given a Lead paused while its PR held the slot,
 When the next queue step runs,
-Then the PR is released with `pause-requested`, the issue ends in Needs input, and the next PR is promoted.
+Then the PR is released with `pause-requested`, the issue ends in Input needed, and the next PR is promoted.
+
+The lifecycle CLI offers `MERGING #N <title>` when the Lead's `queue` enters Merging and
+`WORKING #N <title>` when that Lead observes a release ending in Working, as defined in
+[Delivery lifecycle](../../product-specs/factory/lifecycle.md#proof-and-queue).
+A release that applies a pending pause ends in Input needed and keeps the existing INPUT-at-report rule.
+These host actions do not alter the queue's lane transitions, ownership or promotion order.
 
 ## Runner outage
 Status: implemented
@@ -317,7 +323,7 @@ When a queue step runs,
 Then the PR is released with `ci-not-passed`.
 
 ## Watch and publication
-Status: implemented
+Status: approved
 
 ### QUEUE-WATCH-1: Watch
 
@@ -329,7 +335,7 @@ freeze holds it, the host-offline wait holds its PR, a step refuses, or three co
 
 Given a Lead watching its PR in CI,
 When its run passes and a step merges it,
-Then `watch` returns state `Completed` with the number of steps it ran.
+Then `watch` returns state `Done` with the number of steps it ran.
 
 ### QUEUE-PUSH-1: Publication waits for the pre-push hook
 
