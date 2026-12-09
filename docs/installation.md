@@ -10,7 +10,7 @@ change) is a contract a Delivery Lead delivers. The rules behind every step are 
 
 SPLICE comes with every checkout: the agent, the skills, `splice.py` and SPLICE's reusable workflows are files of
 your repository, pinned to one release. There is no plugin to keep in sync, no per-machine cache and no download at
-run time: only `/splice-init` and upgrades reach SPLICE's repository, so your repository keeps working, locally and
+run time: only `/splice-init` and the Lead delivering an upgrade reach SPLICE's repository, so your repository keeps working, locally and
 in CI, even if SPLICE's repository is private or unreachable.
 
 | In your repository | What it is | Who changes it |
@@ -199,8 +199,9 @@ can also just ask: *"Upgrade SPLICE."*
    Release naming migrations also preview the thin workflow renames and canonical reusable calls, preserving
    your jobs and settings. Earlier calls are migrated with the pin, not retained as aliases; new setup files use only promotion
    names ([Installation and doctor](product-specs/factory/installation.md#release-workflow-naming-migration)).
-3. The pull request's CI runs the target's installed reusable workflows. Before merging, the upgrade is verified
-   against the target release, fetched again by its tag, so a hand edit riding along is refused. The queue merges it;
+3. The Lead's proof verifies the upgrade against the target release, fetched again by its tag, so a hand edit
+   riding along is refused, and the queue merges only that verified head; the pull request's CI runs the target's
+   installed reusable workflows. The queue merges it;
    afterwards every checkout that has not pulled refuses until it does.
 
 For the lane naming upgrade, `install` adds current configuration keys alongside the earlier ones with the same

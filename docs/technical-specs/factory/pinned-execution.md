@@ -20,9 +20,9 @@ installed reusable workflows locally (`uses: ./.github/workflows/splice-<name>.y
 templates.
 
 Each checkout therefore holds the SPLICE of its commit, its CI included. There is no launcher, no per-machine cache
-and no run-time fetch of SPLICE: only `/splice-init` and `splice.py upgrade` fetch a release from SPLICE's
-repository, by tag, verified against its commit, to install or replace SPLICE's files and to verify the upgrade they
-produce. Everything else an installed repository needs to function, locally or in CI (the lifecycle commands,
+and no run-time fetch of SPLICE: only `/splice-init`, `splice.py upgrade` and the upgrade Lead's `lead proof` and
+`lead queue` fetch a release from SPLICE's repository, by tag, verified against its commit, to install or replace
+SPLICE's files and to verify the upgrade they produce. Everything else an installed repository needs to function, locally or in CI (the lifecycle commands,
 doctor's `splice-files`, `setup`'s templates, CI's kit check and every reusable workflow), uses what is installed, so
 it keeps working when SPLICE's repository is private or unreachable.
 
@@ -394,8 +394,9 @@ SPLICE's files never "never change": they always equal the release the pin names
 `spliceCommit`), so an upgrade, which writes the new release's files with the new pin, passes, and every other edit
 is refused. A pull request's CI runs the workflows of its own commit, so its kit check
 (PIN-CI-2) is early feedback: the guarantee a pull
-request's own changes cannot defeat is the queue step's premerge, which runs the default branch's SPLICE on the
-workstation and is the only route to the default branch. `lead proof` and `lead queue` refuse earlier, locally.
+request's own changes cannot defeat is local: `lead proof` and `lead queue` run the default branch's SPLICE, never
+the pull request's, and the queue step's premerge, the only route to the default branch, accepts only the head that
+proof covers and compares a head keeping the pin with the default branch.
 
 ### PIN-EQUAL-1: Premerge compares with the default branch
 
@@ -429,24 +430,34 @@ Given an upgrade Lead's worktree after `splice.py upgrade 1.5.0 --apply`,
 When it runs `lead proof`,
 Then the comparison uses release 1.5.0 and passes.
 
-### PIN-EQUAL-3: An upgrade is verified against its release
+### PIN-EQUAL-3: The upgrade Lead verifies the upgrade against its release
 
-WHEN `lead proof`, `lead queue` or premerge checks a change that moves `spliceVersion` or `spliceCommit`, the system SHALL, as part of the upgrade, fetch the release the change pins by its tag from SPLICE's repository, verified against `spliceCommit` (PIN-RUN-4), and refuse with `splice-core-edited` unless the change's SPLICE-owned files equal that release's `kit/.github/` tree.
+WHEN `lead proof` or `lead queue` runs in a worktree that moves `spliceVersion` or `spliceCommit`, the system SHALL fetch the release the worktree pins by its tag from SPLICE's repository, verified against `spliceCommit` (PIN-RUN-4), and refuse with `splice-core-edited`, writing nothing, unless the worktree's SPLICE-owned files equal that release's `kit/.github/` tree.
 
 #### Scenario: upgrade plus a tweak
 
-Given an upgrade PR that ran `splice.py upgrade 1.5.0 --apply` and then edited `.github/skills/splice-delivery-lead/SKILL.md`,
-When premerge checks it,
-Then it refuses with `splice-core-edited`, naming that file as differing from release 1.5.0.
+Given an upgrade Lead's worktree that ran `splice.py upgrade 1.5.0 --apply` and then edited `.github/skills/splice-delivery-lead/SKILL.md`,
+When the Lead runs `lead proof`,
+Then it refuses with `splice-core-edited`, naming that file as differing from release 1.5.0, and records no proof.
 
 #### Scenario: pin bumped by hand
 
-Given a PR moving `spliceVersion` and `spliceCommit` to 1.5.0 and its `version.json` to 1.5.0 without 1.5.0's other files,
-When premerge checks it,
+Given a worktree moving `spliceVersion` and `spliceCommit` to 1.5.0 and its `version.json` to 1.5.0 without 1.5.0's other files,
+When the Lead runs `lead proof`,
 Then it refuses with `splice-core-edited`, naming every file differing from release 1.5.0.
 
 #### Scenario: SPLICE's repository unreachable during an upgrade
 
-Given an upgrade PR whose release cannot be fetched,
+Given an upgrade worktree whose release cannot be fetched,
+When the Lead runs `lead proof`,
+Then it refuses, naming the failed fetch, and only that upgrade waits; no other command needs SPLICE's repository.
+
+### PIN-EQUAL-4: Premerge merges only the verified upgrade
+
+WHEN premerge checks a holder whose head moves `spliceVersion` or `spliceCommit`, it SHALL fetch nothing and refuse with `proof-stale` unless the upgrade Lead's current proof carries to that exact head.
+
+#### Scenario: edit pushed after the upgrade's proof
+
+Given an upgrade PR whose head gained a commit editing a SPLICE skill after `lead proof`,
 When premerge checks it,
-Then it refuses, naming the failed fetch, and only that upgrade waits; every other pull request's premerge is unaffected.
+Then it refuses with `proof-stale` and nothing merges.

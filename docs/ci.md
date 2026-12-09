@@ -8,7 +8,8 @@ unreachable. On a pull request, the scope job checks with the base's SPLICE that
 (`.github/skills/splice-*`, `.github/workflows/splice-*.yml`, the agent, the instructions and the contract form) are
 the base's, byte for byte, unless the pull request is an upgrade; and because a pull request's CI runs that pull
 request's own workflow files, the queue's merge checks repeat the comparison with the default branch's SPLICE, and
-verify an upgrade against its release, so a hand edit or a pin moved without its files never merges. Your own jobs sit beside SPLICE's in the same files. GitHub names a called job `<caller job> / <called job>`, so the gate check is
+an upgrade merges only at the head its Lead's proof verified against the release, so a hand edit or a pin moved
+without its files never merges. Your own jobs sit beside SPLICE's in the same files. GitHub names a called job `<caller job> / <called job>`, so the gate check is
 `gate / CI gate`. This guide shows how to work with it; the rules are in
 [CI and releases](product-specs/factory/ci-and-releases.md) and [Test plan](product-specs/factory/test-plan.md).
 

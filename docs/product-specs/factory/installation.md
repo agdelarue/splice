@@ -26,7 +26,7 @@ A repository holds two kinds of SPLICE files:
   workflows calling the installed reusable workflows locally, spec and research indexes, the PR template and the
   Renovate configuration. `.splice/` holds SPLICE configuration only, never code.
 
-SPLICE is installed, not used remotely: only `/splice-init` and upgrades reach SPLICE's repository. Everything else
+SPLICE is installed, not used remotely: only `/splice-init` and the upgrade Lead reach SPLICE's repository. Everything else
 a repository with SPLICE installed needs to function, on workstations and in CI, is in the repository.
 
 SPLICE never modifies `.github/copilot-instructions.md`, which belongs to the project's authors. A new configuration
@@ -221,8 +221,8 @@ Then it lists the configuration move, the block removal (the rest of the file ke
 Status: approved
 
 A repository with SPLICE installed functions without reaching SPLICE's repository: a private SPLICE, or a private
-repository without access to SPLICE's, works the same. `/splice-init` and upgrades are the only steps that fetch a
-SPLICE release, to install or replace SPLICE's files and verify them. The Dependency Dashboard's listing of newer
+repository without access to SPLICE's, works the same. `/splice-init` and the Lead delivering an upgrade are the only
+ones that fetch a SPLICE release, to install or replace SPLICE's files and verify them. The Dependency Dashboard's listing of newer
 SPLICE releases is Renovate's own lookup, as for any dependency, which nothing needs to function
 ([Dependency upkeep](dependency-upkeep.md)), and contributing a learning as an issue on SPLICE's repository is an
 optional contribution ([Learnings](learnings.md)).
@@ -239,7 +239,7 @@ Then its SPLICE jobs call `./.github/workflows/splice-scope.yml`, `splice-specs.
 
 ### INSTALL-LOCAL-2: Only installing and upgrading reach SPLICE's repository
 
-The system SHALL reach SPLICE's repository only from `/splice-init` and `upgrade`, every other command, check and workflow using the files installed in the repository.
+The system SHALL reach SPLICE's repository only from `/splice-init` and the upgrade Lead's `upgrade`, `lead proof` and `lead queue`, every other command, check and workflow using the files installed in the repository.
 
 #### Scenario: SPLICE's repository unreachable
 
@@ -265,7 +265,7 @@ Then the merge is refused, naming that file, using the default branch's SPLICE, 
 
 #### Scenario: an upgrade
 
-Given an upgrade pull request whose SPLICE-owned files and pin are release 2.4.0's,
+Given an upgrade pull request whose SPLICE-owned files and pin are release 2.4.0's, verified by its Lead's proof,
 When its CI and the queue's merge checks run,
 Then it merges.
 
@@ -1086,13 +1086,13 @@ Then the gate call reads `./.github/workflows/splice-gate.yml`, its own jobs, ru
 
 ### INSTALL-UPGRADE-11: An upgrade is verified against its release
 
-WHEN a change moving the pin is proven, queued or merged, the system SHALL verify its SPLICE-owned files against the release it pins, fetched from SPLICE's repository as part of the upgrade, refusing any difference.
+WHEN the upgrade Lead proves or queues a change moving the pin, the system SHALL verify its SPLICE-owned files against the release it pins, fetched from SPLICE's repository, refusing any difference, and merge only the head so verified.
 
 #### Scenario: upgrade with a hand edit
 
-Given an upgrade pull request that also edits a SPLICE skill by hand,
-When it reaches the queue's merge checks,
-Then it is refused, naming that skill as differing from the release, and nothing merges.
+Given an upgrade worktree that also edits a SPLICE skill by hand,
+When its Lead runs `lead proof`,
+Then it is refused, naming that skill as differing from the release, and nothing can be queued or merged.
 
 ## Lane naming upgrades
 Status: implemented
