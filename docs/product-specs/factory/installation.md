@@ -225,7 +225,7 @@ repository without access to SPLICE's, works the same. `/splice-init` and the Le
 ones that fetch a SPLICE release, to install or replace SPLICE's files and verify them. The Dependency Dashboard's listing of newer
 SPLICE releases is Renovate's own lookup, as for any dependency, which nothing needs to function
 ([Dependency upkeep](dependency-upkeep.md)); the release notes the Factory Assistant shows before an upgrade are
-shown only when readable ([SPLICE Factory Assistant](factory-assistant.md)); and contributing a learning as an issue
+shown only when readable ([Factory Assistant](factory-assistant.md)); and contributing a learning as an issue
 on SPLICE's repository is an optional contribution ([Learnings](learnings.md)).
 
 ### INSTALL-LOCAL-1: Thin workflows call the installed workflows
