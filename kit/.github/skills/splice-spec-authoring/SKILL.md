@@ -93,7 +93,7 @@ Other Markdown under `docs/` is outside the spec system unless its frontmatter d
 
 ## Spec-First Contracts And Proof
 
-Specs are the single source of desired behavior. A behavior change goes `afk-spec` → `afk-deliver`, the `afk-spec`
+Specs are the single source of desired behavior. A redesign or new feature goes `afk-spec` → `afk-deliver`, the `afk-spec`
 citing its accepted source in References (the human's request, an approved PRD, an accepted research
 recommendation); only something undecided goes `hitl-decide` first. Each contract declares one Kind with its required
 criterion (`splice-github-issues` skill, Kinds):
@@ -110,7 +110,9 @@ criterion (`splice-github-issues` skill, Kinds):
   When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered feature's
   approved-to-implemented status-line change in scope and keep requirement and scenario wording changes outside the
   default scope.
-- `afk-fix`: at proof the Lead names the restored requirement IDs, each marked on a regression test in the fix, or
+- `afk-fix`: a narrow fix or small behavior correction with no undecided product choice may add its missing
+  requirements and prove them in the same PR. At proof the Lead names restored or added requirement IDs, each
+  mapped through every named scenario to a passing spec-marked test added or changed by the fix, or
   `"no-behavior-change"` for a fix of tests, CI or tooling. A spec found wrong or missing goes to the Assistant
   as a clarification only when existing authority can settle it; a human-only choice, including conflicting Decided
   points or an expanded contract, goes straight to the Lead's direct-human sequence without asking the Assistant first; the

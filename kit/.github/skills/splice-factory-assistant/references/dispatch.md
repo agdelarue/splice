@@ -102,9 +102,10 @@ dispatches: each dispatch still needs the human's explicit go ([Confirmation](#c
 ## Kinds
 
 At intake, classify each request first: a **decision** (something about what the product should do is still
-undecided), a **defect** (it does not do what was already decided) or a **new outcome** (something the human wants
-that is already decided in their request or an accepted source). The class picks the Kind: a decision is a
-`hitl-decide`, a defect an `afk-fix`, a new outcome an `afk-spec` (then `afk-deliver`), or an `afk-deliver` when it
+undecided), a **defect** (something broken needing a narrow fix or small behavior correction, whether or not a
+requirement already covers it) or a **redesign or new feature** (already decided in the human's request or an
+accepted source). The class picks the Kind: a decision is a `hitl-decide`, a defect an `afk-fix`, a redesign or
+new feature an `afk-spec` (then `afk-deliver`), or an `afk-deliver` when it
 touches no specified behavior; missing evidence first is an `afk-research`. Load the `splice-spec-authoring` skill
 before writing a contract that touches specified behavior, and pick the Kind from the work
 ([Kinds](../../splice-github-issues/SKILL.md#kinds)), never from prose:
@@ -115,7 +116,7 @@ before writing a contract that touches specified behavior, and pick the Kind fro
 | A decision with the human: anything undecided about what the product should do | `hitl-decide` (Tier `critical`), then `afk-spec`, then `afk-deliver` |
 | Writing into the specs a behavior the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record), or code truth | `afk-spec`, citing that source in References |
 | Building requirements approved or implemented on the default branch, or a change touching no specified behavior (refactor, tests, dependency, wording, other docs, structure-only conversion) | `afk-deliver` |
-| A bug or CI failure, with its reproduction | `afk-fix` |
+| Something broken needing a narrow fix or small behavior correction, with its reproduction and no undecided product choice | `afk-fix`, including requirements added and proven in the same pull request when the correction lacks one |
 
 When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered feature's approved-to-implemented status-line change in scope and keep requirement and scenario wording changes outside the default scope.
 
