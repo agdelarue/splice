@@ -1290,7 +1290,7 @@ def test_full_failure_creates_a_valid_escaped_contract(kit: Path) -> None:
     assert gh.writes("/labels") == [
         {"name": "ci-full-failure", "color": "b60205", "description": "Failed full CI run to fix"}
     ]
-    # No lane, approval or Ready: the Factory Assistant approves and dispatches the contract.
+    # No lane, approval or Approved: the Factory Assistant approves and dispatches the contract.
     assert [path for path, _ in gh.posted] == [f"repos/{REPO}/labels", f"repos/{REPO}/issues"]
     assert "graphql" not in gh.calls[gh.calls.index(f"repos/{REPO}/labels") :]
 
@@ -1819,7 +1819,7 @@ def test_template_failure_reporter_follows_failed_automatic_full_runs() -> None:
     assert called(job) == "splice-full-failure.yml"
     steps = reusable("splice-full-failure.yml")["jobs"]["report"]["steps"]
     assert "ci full-failure" in steps[-2]["run"] and "ci failure-ready" in steps[-1]["run"]
-    # Only with the optional project token does the reporter set its contract Ready.
+    # Only with the optional project token does the reporter set its contract Approved.
     assert steps[-1]["if"] == "steps.report.outputs.issue != '' && env.PROJECT_TOKEN != ''"
     assert job["secrets"] == {"project_token": "${{ secrets.SPLICE_PROJECT_TOKEN }}"}
 

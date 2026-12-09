@@ -21,9 +21,9 @@ Kind, Boundaries and References (the `splice-github-issues` skill, Kinds), and s
 - Research folders and decision records are dated inputs, never authority: only specs state desired behavior. Read
   a research folder only when your contract names it.
 - Before changing an implemented feature with unproven requirements, verify it against code and tests. If they
-  disagree, ask the Assistant for existing authority while Running; use the direct-human sequence when resolving it
+  disagree, ask the Assistant for existing authority while Working; use the direct-human sequence when resolving it
   needs changed intent or expanded boundaries.
-- A spec defect (wrong, missing or contradictory): ask the Assistant for a cited clarification while Running; when
+- A spec defect (wrong, missing or contradictory): ask the Assistant for a cited clarification while Working; when
   the correction needs changed intent or expanded boundaries, run the direct-human sequence, and once the
   Assistant's amendment from your recorded answer covers the spec fix, fix the spec in the same PR. Never fix a spec
   on your own authority.

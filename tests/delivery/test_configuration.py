@@ -87,7 +87,7 @@ def test_settings_need_an_exact_owner_and_name(repository: str) -> None:
         {},
         {"id": "PVT_project"},
         {"id": "PVT_project", "statusField": {"id": "F"}},
-        {"id": "PVT_project", "statusField": {"id": "F", "options": {"Ready": "o"}}},
+        {"id": "PVT_project", "statusField": {"id": "F", "options": {"Approved": "o"}}},
     ],
 )
 @pytest.mark.spec("CONFIG-DELIVERY-3")
@@ -139,7 +139,10 @@ def test_client_reads_the_lane_by_configured_project_field_and_option_ids(monkey
     settings = sample_settings()
     project, field, options = settings.lane_field()
     calls: list[dict[str, Any]] = []
-    nodes = [lane_node("OTHER", field, options["Ready"], "Ready"), lane_node(project, field, options["Merging"], "x")]
+    nodes = [
+        lane_node("OTHER", field, options["Approved"], "Approved"),
+        lane_node(project, field, options["Merging"], "Merging"),
+    ]
 
     def graphql(_self: GhClient, query: str, **variables: Any) -> dict[str, Any]:
         calls.append(variables)
@@ -149,7 +152,7 @@ def test_client_reads_the_lane_by_configured_project_field_and_option_ids(monkey
     issue = GhClient(settings).issue(7)
     assert issue.lane == "Merging" and issue.state == "open"
     assert calls == [{"owner": "example-owner", "name": "example-repo", "number": 7}]
-    nodes.append(lane_node(project, field, options["Ready"], "Ready"))
+    nodes.append(lane_node(project, field, options["Approved"], "Approved"))
     with pytest.raises(UnavailableError, match="several"):
         GhClient(settings).issue(7)
 
@@ -158,8 +161,8 @@ def test_client_reads_the_lane_by_configured_project_field_and_option_ids(monkey
     ("reason", "items", "expected"),
     [
         ("NOT_PLANNED", [], ("not_planned", None, False)),
-        ("DUPLICATE", [("OTHER", "Ready"), ("PVT_project", None)], ("duplicate", None, True)),
-        (None, [("PVT_project", "Running")], (None, "Running", True)),
+        ("DUPLICATE", [("OTHER", "Approved"), ("PVT_project", None)], ("duplicate", None, True)),
+        (None, [("PVT_project", "Working")], (None, "Working", True)),
     ],
 )
 def test_client_reads_the_close_reason_and_project_item_presence(
@@ -195,14 +198,18 @@ def test_client_writes_the_lane_with_configured_ids(monkeypatch: pytest.MonkeyPa
         return {"repository": {"issue": {"projectItems": items}}}
 
     monkeypatch.setattr(GhClient, "graphql", graphql)
-    GhClient(settings).set_lane(7, "Running")
-    assert calls[-1] == {"project": project, "item": "ITEM", "field": field, "option": options["Running"]}
+    GhClient(settings).set_lane(7, "Working")
+    assert calls[-1] == {"project": project, "item": "ITEM", "field": field, "option": options["Working"]}
 
 
 def test_client_without_a_project_reads_no_lane(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(GhClient, "graphql", lambda *_args, **_kwargs: pytest.fail("queried without a project"))
     client = GhClient(Settings.from_config(sample_config(project=None), REPOSITORY))
-    for read in (lambda: client.issue(7), lambda: client.set_lane(7, "Running"), lambda: client.lane_issues("Ready")):
+    for read in (
+        lambda: client.issue(7),
+        lambda: client.set_lane(7, "Working"),
+        lambda: client.lane_issues("Approved"),
+    ):
         with pytest.raises(UnavailableError, match="project step"):
             read()
 
@@ -324,7 +331,7 @@ def test_configured_trusted_author_runs_the_whole_delivery(tmp_path: Path) -> No
     assert set(world.gh.status_by_sha[world.gh.pulls[lead.pr].head_sha]) == {"acme/flow/queue", "acme/flow/slot"}
     world.gh.finish(lead.pr)
     world.step()
-    assert world.gh.issues[lead.issue].lane == "Completed" and world.gh.pulls[lead.pr].state == "merged"
+    assert world.gh.issues[lead.issue].lane == "Done" and world.gh.pulls[lead.pr].state == "merged"
 
 
 @pytest.mark.spec("REC-TRUST-1")

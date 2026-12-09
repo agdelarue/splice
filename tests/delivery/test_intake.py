@@ -1,4 +1,4 @@
-"""Contracts reach Not ready through the Assistant CLI, without manual Project writes."""
+"""Contracts reach Draft through the Assistant CLI, without manual Project writes."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ def test_file_creates_exact_title_and_body_then_places_contract_in_not_ready(wor
     assert result["ok"], result
     issue = world.gh.issue(result["issue"])
     assert issue.title == title and issue.body == body
-    assert issue.has_item and issue.lane == "Not ready"
+    assert issue.has_item and issue.lane == "Draft"
     assert f"[#{issue.number}]({issue.url})" in result["review_card"]
     assert not world.gh.records(issue.number) and not issue.labels
     assert [name for name, _ in world.gh.log] == ["create_issue", "add_to_project", "lane"]
@@ -45,11 +45,11 @@ def test_unboarded_contract_can_be_validated_but_approval_names_intake_then_inta
     for changed in (True, False):
         result = lifecycle.execute(ctx, "intake", lambda: lifecycle.intake(ctx))
         assert result["ok"] and result["changed"] == changed, result
-        assert result["state"] == "Not ready"
+        assert result["state"] == "Draft"
     assert world.assistant("approve", issue, lifecycle.revision(contract_body()), APPROVAL, "human", None)["ok"]
     result = lifecycle.execute(ctx, "intake", lambda: lifecycle.intake(ctx))
     assert result["refusal"]["code"] == "illegal-transition"
-    assert world.gh.issue(issue).lane == "Ready"
+    assert world.gh.issue(issue).lane == "Approved"
 
 
 @pytest.mark.spec("LIFE-FILE-2")
@@ -84,7 +84,7 @@ def test_filing_and_intake_cli_route_to_engine(
     assert f"[#{result['issue']}](" in result["review_card"]
     missing = world.issue(lane=None, has_item=False)
     assert assistant_cli.main(["intake", "--issue", str(missing)]) == 0
-    assert json.loads(capsys.readouterr().out)["state"] == "Not ready"
+    assert json.loads(capsys.readouterr().out)["state"] == "Draft"
 
 
 @pytest.mark.spec("LIFE-FILE-1", "LIFE-FILE-3", "CLI-CARD-3")
@@ -114,7 +114,7 @@ def test_status_lists_only_open_unboarded_contracts_and_offers_intake_without_wr
     world.issue(lane=None, has_item=False, state="closed", reason="not_planned")
     mark = len(world.gh.log)
     result = world.assistant("status", on_board)
-    assert result["state"] == "Not ready" and result["consistent"]
+    assert result["state"] == "Draft" and result["consistent"]
     assert "approve" in result["allowed_commands"]
     assert [item["number"] for item in result["unboarded_contracts"]] == [missing]
     missing_status = world.assistant("status", missing)
@@ -130,7 +130,7 @@ def test_file_final_readback_failure_preserves_created_issue_and_intake_recovery
     result = lifecycle.execute(ctx, "file", lambda: lifecycle.file_contract(ctx, "Title", contract_body()))
     assert not result["ok"] and result["changed"], result
     issue = result["issue"]
-    assert world.gh.issue(issue).lane == "Not ready"
+    assert world.gh.issue(issue).lane == "Draft"
     assert result["remaining"] == [f"assistant intake --issue {issue}"]
     assert "assistant intake" in result["refusal"]["reason"]
     assert "review_card" not in result
@@ -321,7 +321,7 @@ def test_intake_retries_existing_item_without_lane_and_preserves_delivery_histor
     assert result["ok"] and result["changed"], result
     assert [name for name, _ in world.gh.log] == ["lane"]
     lead = world.lead()
-    # Losing a card does not authorize resetting a started delivery to Not ready.
+    # Losing a card does not authorize resetting a started delivery to Draft.
     world.gh.issues[lead.issue].lane = None
     world.gh.issues[lead.issue].has_item = False
     ctx.issue = lead.issue

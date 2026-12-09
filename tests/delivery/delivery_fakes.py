@@ -347,7 +347,7 @@ class FakeGitHub:
         if name in self.unavailable_reads:
             raise UnavailableError(f"injected unavailable read: {name}")
 
-    def add_issue(self, title: str, body: str, *, lane: str | None = "Not ready", **extra: Any) -> int:
+    def add_issue(self, title: str, body: str, *, lane: str | None = "Draft", **extra: Any) -> int:
         number = self.next_number()
         self.issues[number] = FakeIssue(number, title, body, lane=lane, **extra)
         self.comments_by_issue[number] = []

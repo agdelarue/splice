@@ -59,7 +59,7 @@ When `splice.py lead --issue 4 status` runs,
 Then it prints `{"command": "lead", "error": "origin/main holds no SPLICE (.github/skills/splice-cli): pull main and retry"}` and exits 3.
 
 ## Lifecycle results
-Status: approved
+Status: implemented
 
 `lead`, `assistant` and `status` print one JSON object with sorted keys. Every result carries `schema` (1), `ok`,
 `command`, `issue`, `operation` (the recorded operation id or null), `state` (the lane, `Closed, not delivered`, or
@@ -176,7 +176,7 @@ When issue 900's Lead next runs `status`,
 Then the result offers `WORKING #900 Fix quotes` to its owning Lead without renaming the other caller's chat.
 
 ## Human input operations
-Status: approved
+Status: implemented
 
 The pause, notification and answer payloads are defined in
 [Delivery records](delivery-records.md#human-intervention-ordering). Native messaging and question forms remain host
@@ -253,7 +253,7 @@ When it submits `answer` or `resume`,
 Then it refuses with `invalid-report`, preserving Input needed, ownership, the unresolved pause and reporting flag without writing an answer.
 
 ## Filing review-card output
-Status: approved
+Status: implemented
 
 The filing command owns the generated card; the Assistant presents its summary as plain chat text under
 [Contracts and kinds](../../product-specs/factory/contracts.md#contract-proposal-review), not as a separate review UI.
@@ -307,7 +307,7 @@ When filing reports the failure,
 Then it reports the unavailability explicitly without a card or a fabricated number or URL.
 
 ## Retries
-Status: approved
+Status: implemented
 
 ### CLI-RETRY-1: Completed retry
 
@@ -344,7 +344,7 @@ When `queue` verifies the label,
 Then it succeeds without refusing.
 
 ## Context proof
-Status: approved
+Status: implemented
 
 ### CLI-CONTEXT-1: Lead worktree
 
@@ -392,7 +392,7 @@ When `splice.py assistant --issue 4 status` runs,
 Then it refuses `version-skew`: this checkout has SPLICE 1.3.0 but main pins 1.4.0, pull main and start a new chat.
 
 ## Refusal codes
-Status: approved
+Status: implemented
 
 A lifecycle refusal carries one of these codes:
 
@@ -596,7 +596,7 @@ When the alerts preview is produced,
 Then it reports `unchanged` for each setting rather than unconditional enable and disable actions.
 
 ## Project lane adoption
-Status: approved
+Status: implemented
 
 This is the adoption path for [Installation and doctor](../../product-specs/factory/installation.md#project-lane-adoption).
 It uses the same in-place Status-option and [Delivery records](delivery-records.md) lane migration as lane renaming

@@ -155,7 +155,7 @@ When the `specs` job runs,
 Then it checks schema, requirements, links and index coverage of that commit without conformance against a base.
 
 ## Full-run workflows
-Status: approved
+Status: implemented
 
 ### WF-SELECT-1: Selection job
 

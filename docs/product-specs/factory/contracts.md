@@ -14,7 +14,7 @@ amends it when facts change. Who judges each criterion and how a human signs off
 [Human gates](human-gates.md); spend against the Budget is in [Budget and usage](budget-and-usage.md).
 
 ## Contract form
-Status: approved
+Status: implemented
 
 A contract has exactly six sections, in order: Goal, Kind, Boundaries, Acceptance criteria, References, and Tier and
 Budget. Validation proves structure and refuses criteria the lifecycle cannot honor; it grants nothing.
@@ -172,7 +172,7 @@ When the Assistant validates it,
 Then validation refuses it, naming that requirement ID.
 
 ## What each Kind may change
-Status: approved
+Status: implemented
 
 The Lead's spec check with `--contract` and the lifecycle commands hold each Kind to its output.
 
@@ -281,7 +281,7 @@ When the Lead records proof,
 Then proof refuses with `fix-requirements-missing`.
 
 ## Contract proposal review
-Status: approved
+Status: implemented
 
 Review concerns a durable issue, not a detached chat draft. The Assistant's presentation rules are in
 [Factory Assistant](factory-assistant.md#contracts-and-approval); filing is defined in
@@ -334,7 +334,7 @@ When the Assistant records the rejection and its chat source,
 Then the issue is closed as not planned with that reason, its Project item is removed and it is Closed, not delivered rather than Done.
 
 ## Approval and amendment
-Status: approved
+Status: implemented
 
 `approve` re-runs every validation check and records who approved the exact revision and on what source. The
 human never writes a contract; the Assistant writes every one.
@@ -587,7 +587,7 @@ When the Assistant writes the contracts,
 Then it files a `hitl-decide` contract first and the `afk-spec` contract only after the decision record is accepted.
 
 ## Spec defects
-Status: approved
+Status: implemented
 
 A spec found wrong, missing or contradictory during delivery is fixed through the contract, never on the Lead's
 own authority.
@@ -613,7 +613,7 @@ When the Assistant handles the pause,
 Then it amends only after the Lead's native form obtains and records human approval of that expansion, and the same Lead resumes and fixes the spec in its pull request.
 
 ## Boundaries
-Status: approved
+Status: implemented
 
 Boundaries carry every limit: Decided (the human's decisions with their sources), In scope and Out of scope. There
 is no separate escalation section.

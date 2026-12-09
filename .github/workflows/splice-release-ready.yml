@@ -7,7 +7,7 @@ on:
         type: string
         default: ubuntu-latest
       run:
-        description: Completed full run that tagged a preview
+        description: Done full run that tagged a preview
         type: number
         required: true
 

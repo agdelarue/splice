@@ -83,7 +83,7 @@ When `splice.py clean` runs,
 Then it prints one failed result naming `/splice-init` and removes nothing.
 
 ## Delivery keys
-Status: approved
+Status: implemented
 
 `delivery` holds `trustedAuthors` (default `[]`) and `statusPrefix` (default `splice/delivery`). `project`, once
 `github-setup project` records it, is `{"owner", "number", "id", "url", "statusField": {"id", "options"}}`, where
@@ -146,7 +146,7 @@ When the new engine reads lane options,
 Then only the current ids are used and the leftover value has no effect on lane behavior.
 
 ## Lane configuration migration
-Status: approved
+Status: implemented
 
 The conversion table and human gate are in
 [Installation and doctor](../../product-specs/factory/installation.md#lane-naming-upgrades).

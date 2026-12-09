@@ -26,9 +26,9 @@ def test_happy_path(world: World) -> None:
     issue = world.issue()
     revision = lifecycle.revision(world.gh.issues[issue].body)
     assert world.assistant("validate", issue, None)["ok"]
-    assert world.assistant("approve", issue, revision, APPROVAL, "human", None)["state"] == "Ready"
+    assert world.assistant("approve", issue, revision, APPROVAL, "human", None)["state"] == "Approved"
     lead = world.dispatch(issue)
-    assert lead.run("start")["state"] == "Running"
+    assert lead.run("start")["state"] == "Working"
     lead.commit(src__feature_py="feature\n")
     lead.push()
     assert lead.run("proof", RESULTS)["ok"]
@@ -41,7 +41,7 @@ def test_happy_path(world: World) -> None:
     pull = world.gh.pulls[lead.pr]
     assert pull.state == "merged" and world.gh.branches[DEFAULT_BRANCH] == pull.merge_commit
     assert world.gh.objects.files(pull.merge_commit)["src/feature_py"] == "feature\n"
-    assert lane(world, issue) == "Completed" and world.gh.issues[issue].state == "closed"
+    assert lane(world, issue) == "Done" and world.gh.issues[issue].state == "closed"
     acceptance = world.gh.records(issue)[-1]
     assert (
         acceptance["kind"] == "acceptance"
@@ -49,7 +49,7 @@ def test_happy_path(world: World) -> None:
         and acceptance["integration"].endswith(pull.merge_commit or "")
     )
     final = lead.run("status")
-    assert final["state"] == "Completed" and final["consistent"]
+    assert final["state"] == "Done" and final["consistent"]
 
 
 def test_ci_failure(world: World) -> None:
@@ -59,7 +59,7 @@ def test_ci_failure(world: World) -> None:
     world.step()
     world.gh.finish(first.pr, "failure")
     world.step()
-    assert lane(world, first.issue) == "Running"
+    assert lane(world, first.issue) == "Working"
     assert world.gh.pulls[first.pr].draft and QUEUE_LABEL not in world.gh.pulls[first.pr].labels
     assert world.gh.authorized_ci() == {second.pr}
     release = world.gh.records(first.issue)[-1]
@@ -71,10 +71,10 @@ def test_ci_failure(world: World) -> None:
     assert first.run("queue")["state"] == "Merging"
     world.gh.finish(second.pr)
     world.step()
-    assert lane(world, second.issue) == "Completed" and world.gh.authorized_ci() == {first.pr}
+    assert lane(world, second.issue) == "Done" and world.gh.authorized_ci() == {first.pr}
     world.gh.finish(first.pr)
     world.step()
-    assert lane(world, first.issue) == "Completed"
+    assert lane(world, first.issue) == "Done"
 
 
 def test_escalation_approved_amendment_and_resume(world: World) -> None:
@@ -83,7 +83,7 @@ def test_escalation_approved_amendment_and_resume(world: World) -> None:
     lead.push()
     lead.prove()
     paused = lead.run("pause", "AC-1 contradicts the spec", ASSISTANT_LINK, None, None, "intent-change", "Which holds?")
-    assert paused["state"] == "Needs input"
+    assert paused["state"] == "Input needed"
     old = lifecycle.revision(world.gh.issues[lead.issue].body)
     amended = contract_body("Synthetic delivery, clarified.")
     assert world.assistant("validate", lead.issue, amended)["ok"]
@@ -93,22 +93,22 @@ def test_escalation_approved_amendment_and_resume(world: World) -> None:
     new = lifecycle.revision(amended)
     assert lead.run("resume", old, None)["refusal"]["code"] == "revision-mismatch"
     resumed = lead.run("resume", new, None)
-    assert resumed["state"] == "Running"
+    assert resumed["state"] == "Working"
     assert lead.run("queue")["refusal"]["code"] == "proof-stale"
     lead.prove()
     assert lead.run("queue")["ok"]
     world.step()
     world.gh.finish(lead.pr)
     world.step()
-    assert lane(world, lead.issue) == "Completed"
+    assert lane(world, lead.issue) == "Done"
     assert world.gh.records(lead.issue)[-1]["contract"] == new
 
 
 def test_human_pause_in_running_and_while_in_ci(world: World) -> None:
     running = world.lead()
-    assert running.run("pause", "human pause", ASSISTANT_LINK)["state"] == "Needs input"
+    assert running.run("pause", "human pause", ASSISTANT_LINK)["state"] == "Input needed"
     revision = lifecycle.revision(world.gh.issues[running.issue].body)
-    assert running.run("resume", revision, HUMAN_ANSWER)["state"] == "Running"
+    assert running.run("resume", revision, HUMAN_ANSWER)["state"] == "Working"
 
     in_ci, waiting = world.lead(), world.lead()
     assert in_ci.deliver(src__ci_py="ci\n")["ok"]
@@ -117,17 +117,17 @@ def test_human_pause_in_running_and_while_in_ci(world: World) -> None:
     paused = in_ci.run("pause", "human pause", ASSISTANT_LINK)
     assert paused["state"] == "Merging" and paused["pending"] == "release-then-pause"
     world.step()
-    assert lane(world, in_ci.issue) == "Needs input" and world.gh.authorized_ci() == {waiting.pr}
+    assert lane(world, in_ci.issue) == "Input needed" and world.gh.authorized_ci() == {waiting.pr}
     proof = [r for r in world.gh.records(in_ci.issue) if r["kind"] == "proof"]
     revision = lifecycle.revision(world.gh.issues[in_ci.issue].body)
-    assert in_ci.run("resume", revision, HUMAN_ANSWER)["state"] == "Running"
+    assert in_ci.run("resume", revision, HUMAN_ANSWER)["state"] == "Working"
     assert in_ci.run("queue")["ok"]  # retained work and still-valid proof
     assert [r for r in world.gh.records(in_ci.issue) if r["kind"] == "proof"] == proof
     world.gh.finish(waiting.pr)
     world.step()
     world.gh.finish(in_ci.pr)
     world.step()
-    assert lane(world, in_ci.issue) == "Completed" and lane(world, waiting.issue) == "Completed"
+    assert lane(world, in_ci.issue) == "Done" and lane(world, waiting.issue) == "Done"
 
 
 def test_shelve_and_later_reenter(world: World) -> None:
@@ -135,19 +135,19 @@ def test_shelve_and_later_reenter(world: World) -> None:
     lead.commit(src__shelved_py="kept\n")
     lead.push()
     lead.run("pause", "deprioritized", ASSISTANT_LINK)
-    assert world.assistant("shelve", lead.issue, "agent-host-session://human/shelve")["state"] == "Not ready"
+    assert world.assistant("shelve", lead.issue, "agent-host-session://human/shelve")["state"] == "Draft"
     assert world.gh.issues[lead.issue].state == "open"
     assert world.gh.branches[lead.repo.current_branch or ""] == lead.repo.head  # source retained
     assert lead.run("status")["refusal"]["code"] == "wrong-context"  # ownership released
     world.approve(lead.issue)
     successor = world.dispatch(lead.issue, branch="agents/successor")
-    assert successor.run("start")["state"] == "Running"
+    assert successor.run("start")["state"] == "Working"
     assert successor.run("status")["facts"]["owner"] == successor.identity
     assert successor.deliver(src__resumed_py="r\n")["ok"]
     world.step()
     world.gh.finish(successor.pr)
     world.step()
-    assert lane(world, lead.issue) == "Completed"
+    assert lane(world, lead.issue) == "Done"
 
 
 def test_evidence_only_completion(world: World) -> None:
@@ -155,6 +155,6 @@ def test_evidence_only_completion(world: World) -> None:
     record = lead.decide()
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     done = lead.run("complete", revision, record)
-    assert done["state"] == "Completed" and done["ok"]
+    assert done["state"] == "Done" and done["ok"]
     assert world.gh.issues[lead.issue].state == "closed" and not world.gh.pulls and not world.gh.run_list
     assert world.assistant("status", lead.issue)["consistent"]

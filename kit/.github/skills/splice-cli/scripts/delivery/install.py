@@ -26,8 +26,8 @@ from pathlib import Path
 from typing import Any
 
 from delivery import common as splice_common
+from delivery import github_setup, release
 from delivery import kit as splice_kit
-from delivery import release
 from delivery.contract import DEFAULT_TIERS
 
 SKILL = splice_common.SKILL_ROOT
@@ -912,12 +912,12 @@ def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[
         actions.append({"path": path, "kind": "splice", "action": "remove", "note": f"not part of SPLICE {version}"})
     if (root / CONFIG).is_file():
         text = read(root / CONFIG)
-        updated = migrate_tier_config(with_pin(text, version, commit))
+        updated = migrate_lane_config(migrate_tier_config(with_pin(text, version, commit)))
         if updated != text:
             note = f"pins SPLICE {version} at {commit[:12]} (was {pinned(text) or 'unpinned'})"
             actions.append({"path": str(CONFIG), "kind": "pin", "action": "update", "content": updated, "note": note})
     elif (root / LEGACY_CONFIG).is_file():
-        text = migrate_tier_config(with_pin(read(root / LEGACY_CONFIG), version, commit)).replace(
+        text = migrate_lane_config(migrate_tier_config(with_pin(read(root / LEGACY_CONFIG), version, commit))).replace(
             '"' + LEGACY_KIT.as_posix() + '/"', '".splice/"'
         )
         note = f"moved from {LEGACY_CONFIG}; pins SPLICE {version} at {commit[:12]}"
@@ -1119,6 +1119,28 @@ def install(
         },
     )
     return 0
+
+
+def migrate_lane_config(text: str) -> str:
+    from delivery import lane_migration
+
+    try:
+        updated = lane_migration.additive_config(text)
+    except github_setup.SetupError as error:
+        raise InstallError(str(error)) from error
+    options = ((json.loads(text).get("project") or {}).get("statusField") or {}).get("options") or {}
+    if any(name in options for name, target in lane_migration.UPGRADE_LANES.items() if name != target):
+        print(
+            json.dumps(
+                {
+                    "laneMigration": lane_migration.UPGRADE_LANES,
+                    "configuration": "add current keys alongside earlier keys, with identical option ids",
+                    "sharedMigration": "deferred: after merge, new-release close previews board and all records, "
+                    "including this upgrade; human go required",
+                }
+            )
+        )
+    return updated
 
 
 def migrate_tier_config(text: str) -> str:

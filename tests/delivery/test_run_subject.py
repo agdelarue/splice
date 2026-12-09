@@ -53,7 +53,7 @@ def test_settlement_validates_every_title_field(world: World, change: str) -> No
     world.step()
     assert world.gh.pulls[lead.pr].state == ("merged" if change == "none" else "open")
     if change not in {"none", "base", "run-head"}:
-        assert world.gh.issues[lead.issue].lane == "Running"
+        assert world.gh.issues[lead.issue].lane == "Working"
 
 
 @pytest.mark.parametrize("branch", ["numbered", "named"])
@@ -75,7 +75,7 @@ def test_the_old_ci_title_format_is_never_accepted(world: World, branch: str) ->
     expected = "ci-not-passed" if branch == "numbered" else "wrong-head-branch"
     assert engine.premerge(view, world.gh.run_list[index], world.gh.main_sha()) == expected
     assert engine.holder_step(view, world.gh.main_sha()) is False
-    assert pull.state == "open" and world.gh.issues[lead.issue].lane == "Running"
+    assert pull.state == "open" and world.gh.issues[lead.issue].lane == "Working"
 
 
 @pytest.mark.spec("QUEUE-PREMERGE-1")

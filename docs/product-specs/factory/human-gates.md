@@ -65,7 +65,7 @@ When the Lead proves it,
 Then the verdict comes from a separate read-only reviewer and cites the screenshots it judged, never from the Lead's own narrative or a confidence score.
 
 ## Human sign-off
-Status: approved
+Status: implemented
 
 A `human: @login` criterion is asked last, on the exact candidate, and passes only with that account's own comment
 on the issue, newer than the review pause the Lead recorded for it on the current contract revision.
@@ -238,7 +238,7 @@ When it posts the decision record,
 Then the comment lists the three numbered decisions with reasons, the rejected options, the open points, the cited facts, the affected specs and any superseded record.
 
 ## Explicit go
-Status: approved
+Status: implemented
 
 Approving a contract and deciding to spend agent time on it now are different decisions.
 
@@ -305,7 +305,7 @@ When the human says "I wonder whether we should start this now",
 Then the Assistant answers and does not dispatch.
 
 ## Delegations
-Status: approved
+Status: implemented
 
 The human can delegate part of their authority to the Assistant for a stated scope, in an explicit chat message.
 

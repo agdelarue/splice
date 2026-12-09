@@ -81,7 +81,7 @@ def test_queue_merges_a_pr_whose_ci_ran_under_any_recognized_file(tmp_path: Path
     world.step()
     world.gh.finish(lead.pr)
     world.step()
-    assert world.gh.issues[lead.issue].lane == "Completed"
+    assert world.gh.issues[lead.issue].lane == "Done"
 
 
 @pytest.mark.parametrize("stage", sorted(STAGES))

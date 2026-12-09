@@ -25,9 +25,12 @@ python3 <skill>/scripts/splice_init.py [--version X.Y.Z]
    Show the proposed keys and any unresolved-key questions to the human; ask for unresolved values and pass
    `--status-prefix VALUE` and `--issue-binding-key VALUE`. Defaults are possible human choices, not observations.
    Rerun the preview with those choices, then show the human the files, keys and GitHub changes and ask for approval.
-   If the selected Project's Status options differ, the preview is blocked but still shows its identity, option
-   replacement, fields and Board proposal. Explain that removed options clear existing item statuses. Only after
-   explicit human approval, rerun the preview with `--replace-status-options`; retain that flag for approved apply.
+   The selected Project's lane preview shows every source lane, card count, target or unresolved question, and
+   affected historical record-comment counts. Walk through each lane with the human; never guess unresolved
+   targets. Write the resolved mapping as JSON and re-preview with `--lane-map FILE`. Obtain the human's go for
+   the complete preview, then retain that file and pass `--confirm <preview digest>` on apply. Changed cards,
+   comments or targets require a new preview and go. Adoption preserves the board, every card's mapped status
+   and comment identities and unrelated bytes; it refuses while any issue is reserved or active.
 3. On approval, rerun with `--apply` (and the same options): it creates or adopts the labels and the Project,
    records the Project in `.splice/config.json`, writes the files on the branch `splice/setup` and opens the setup
    PR. Give the human the PR link. It merges through the repository's existing checks and review. If a step fails,

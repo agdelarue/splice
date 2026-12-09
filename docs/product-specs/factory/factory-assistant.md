@@ -74,7 +74,7 @@ When the Assistant reports the proposed repair,
 Then its instructions require a Lead-delivered contract rather than applying the repair itself.
 
 ## Filing
-Status: approved
+Status: implemented
 
 ### ASSIST-FILE-1: Every contract is filed through SPLICE
 
@@ -254,7 +254,7 @@ When the human says go,
 Then the instructions tell it to create the Lead chat on the `critical` tier's model that dispatch printed and record its link, without setting reasoning effort.
 
 ## Supervising Leads
-Status: approved
+Status: implemented
 
 ### ASSIST-SUPERVISE-1: Missing reports are chased
 
@@ -362,7 +362,7 @@ When the Assistant replies,
 Then the instructions tell it to report the current state without waiting on the run and check again next turn.
 
 ## Learnings, upkeep and upgrades
-Status: approved
+Status: implemented
 
 ### ASSIST-TRIAGE-1: The learnings digest is a notification
 

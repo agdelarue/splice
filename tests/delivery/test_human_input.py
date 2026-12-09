@@ -1,5 +1,5 @@
 """Direct-human intervention: the five pause cases, notification before the form, recorded human answers, the
-amendment they may require, and agent clarifications that never leave Running."""
+amendment they may require, and agent clarifications that never leave Working."""
 
 from __future__ import annotations
 
@@ -26,13 +26,13 @@ def records(world: World, issue: int, kind: str) -> list[dict[str, Any]]:
 
 @pytest.mark.spec("LIFE-PAUSE-1", "CLI-INPUT-1", "LIFE-PAUSE-9")
 def test_an_agent_question_is_not_a_pause(world: World) -> None:
-    """Without one of the five cases, pause refuses and nothing changes: the clarification stays Running."""
+    """Without one of the five cases, pause refuses and nothing changes: the clarification stays Working."""
     lead = world.lead()
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     mark = len(world.gh.log)
     for case in (None, "clarification"):
         value = lead.run("pause", "Which requirement applies?", ASSISTANT_LINK, None, None, case or "")
-        assert refusal(value) == "reason-missing" and "clarification while Running" in value["refusal"]["reason"]
+        assert refusal(value) == "reason-missing" and "clarification while Working" in value["refusal"]["reason"]
     ctx = lead.ctx
     missing = lifecycle.execute(
         ctx, "pause", lambda: lifecycle.pause(ctx, "Why?", ASSISTANT_LINK, None, None, "cannot-converge", " ")
@@ -42,9 +42,9 @@ def test_an_agent_question_is_not_a_pause(world: World) -> None:
     assert refusal(mismatched) == "reason-missing"
     assert len(world.gh.log) == mark
     status = lead.run("status")
-    assert status["state"] == "Running" and status["facts"]["contract"] == revision and not status["flags"]
+    assert status["state"] == "Working" and status["facts"]["contract"] == revision and not status["flags"]
     assert not records(world, lead.issue, "pause") and not records(world, lead.issue, "answer")
-    # A clarification records no answer either: in Running, answer records only a delegated Budget extension.
+    # A clarification records no answer either: in Working, answer records only a delegated Budget extension.
     clarified = lead.run("answer", {"quote": "Use AC-1.", "source": ASSISTANT_LINK})
     assert refusal(clarified) == "invalid-budget" and len(world.gh.log) == mark
 
@@ -65,7 +65,7 @@ def test_the_lead_cli_refuses_a_pause_without_a_direct_human_case(
     assert module.main(argv) == 2
     value = json.loads(capsys.readouterr().out)
     assert value["refusal"]["code"] == "reason-missing" and value["command"] == "pause"
-    assert lifecycle.observe(world.gh, lead.issue).issue.lane == "Running"
+    assert lifecycle.observe(world.gh, lead.issue).issue.lane == "Working"
 
 
 @pytest.mark.spec("LIFE-PAUSE-1", "CLI-INPUT-1", "REC-FORMAT-5")
@@ -74,7 +74,7 @@ def test_a_boundary_pause_records_the_case_and_requires_the_notification_next(wo
     value = lead.run(
         "pause", "The fix needs the excluded service", ASSISTANT_LINK, None, None, "boundary-expansion", "Expand?"
     )
-    assert value["ok"] and value["state"] == "Needs input"
+    assert value["ok"] and value["state"] == "Input needed"
     (pause,) = records(world, lead.issue, "pause")
     assert pause["intervention"] == {
         "case": "boundary-expansion",
@@ -101,7 +101,7 @@ def test_a_pause_requested_during_ci_offers_the_form_only_once_needs_input_is_ap
     assert "final_action" not in lead.run("status")
     world.step()
     status = lead.run("status")
-    assert status["state"] == "Needs input" and not status["flags"]
+    assert status["state"] == "Input needed" and not status["flags"]
     form = status["final_action"]
     assert form["rename_chat"].startswith(f"INPUT #{lead.issue} ") and form["open_form"]["chat"] == lead.owner
     assert lead.respond()["ok"]
@@ -117,18 +117,18 @@ def test_a_contract_changing_answer_resumes_only_on_the_amendment_citing_it(worl
     # An agent's cited clarification is no human response.
     assert refusal(lead.run("resume", old)) == "answer-missing"
     response = lead.respond("Yes, include the path.", "required")
-    assert response["state"] == "Needs input"
+    assert response["state"] == "Input needed"
     status = world.assistant("status", lead.issue)
     assert status["consistent"] and status["facts"]["pause"] is not None  # recorded, still unresolved
     mark = len(world.gh.log)
     stopped = lead.run("resume", old)
     assert refusal(stopped) == "revision-mismatch" and len(world.gh.log) == mark
-    assert lead.run("status")["state"] == "Needs input"
+    assert lead.run("status")["state"] == "Input needed"
     assert lifecycle.observe(world.gh, lead.issue).owner == lead.identity
     new = contract_body("Synthetic delivery, path included.")
     assert world.assistant("amend", lead.issue, new, old, response["evidence"][0])["ok"]
     resumed = lead.run("resume", lifecycle.revision(new))
-    assert resumed["ok"] and resumed["state"] == "Running"
+    assert resumed["ok"] and resumed["state"] == "Working"
     assert records(world, lead.issue, "answer")[-1]["answer"]["response"] == response["evidence"][0]
 
 

@@ -54,7 +54,7 @@ def test_dispatch_records_a_token_digest_and_prints_the_token_once(world: World)
     world.approve(issue)
     mark = len(world.gh.log)
     outcome = world.assistant("dispatch", issue)
-    assert outcome["ok"] and outcome["state"] == "Ready"
+    assert outcome["ok"] and outcome["state"] == "Approved"
     assert writes(world, mark) == ["comment", "add_label"]
     reservation = world.gh.records(issue)[-1]["dispatch"]
     token = outcome["token"]
@@ -85,14 +85,14 @@ def test_start_with_the_token_binds_and_acknowledges_in_one_checkpoint(world: Wo
     assert lead.run("status")["allowed_commands"] == ["status", "start"]  # read-only before binding
     mark = len(world.gh.log)
     outcome = lead.run("start")
-    assert outcome["ok"] and outcome["state"] == "Running"
-    name = f"Lead #{issue} {world.gh.issues[issue].title}"
+    assert outcome["ok"] and outcome["state"] == "Working"
+    name = f"WORKING #{issue} {world.gh.issues[issue].title}"
     assert outcome["final_action"] == {"rename_chat": name}
     assert writes(world, mark) == ["comment", "lane"]
     assert binding(world, lead) == [str(issue)]
     starts = [r for r in world.gh.records(issue) if r["kind"] == "acknowledgement"]
     assert len(starts) == 1
-    assert starts[0]["owner"] == lead.identity and starts[0]["from"] == "Ready" and starts[0]["to"] == "Running"
+    assert starts[0]["owner"] == lead.identity and starts[0]["from"] == "Approved" and starts[0]["to"] == "Working"
     assert starts[0]["acknowledgement"]["binding"] == {"branch": "agents/lead", "worktree": lead.repo.top}
     assert starts[0]["acknowledgement"]["revision"] == lifecycle.revision(world.gh.issues[issue].body)
     count = len(world.gh.records(issue))
@@ -111,8 +111,8 @@ def test_a_partial_start_retry_finishes_only_the_remaining_writes(world: World) 
     assert "final_action" not in first
     assert lead.run("status")["allowed_commands"] == ["status", "start"]
     retried = lead.run("start")
-    assert retried["ok"] and retried["state"] == "Running" and binding(world, lead) == [str(issue)]
-    assert retried["final_action"] == {"rename_chat": f"Lead #{issue} {world.gh.issues[issue].title}"}
+    assert retried["ok"] and retried["state"] == "Working" and binding(world, lead) == [str(issue)]
+    assert retried["final_action"] == {"rename_chat": f"WORKING #{issue} {world.gh.issues[issue].title}"}
     assert sum(1 for r in world.gh.records(issue) if r["kind"] == "acknowledgement") == 1
 
 
@@ -137,7 +137,7 @@ def test_start_refuses_a_context_that_is_not_a_fresh_linked_worktree(world: Worl
     mark = len(world.gh.log)
     assert refusal(lead.run("start")) == "wrong-context"
     assert writes(world, mark) == [] and world.objects.config == config
-    assert world.gh.issues[issue].lane == "Ready"
+    assert world.gh.issues[issue].lane == "Approved"
 
 
 @pytest.mark.spec("LIFE-START-3")
@@ -162,7 +162,7 @@ def test_start_refuses_a_session_model_other_than_the_contract_model(profiled: W
     mark = len(world.gh.log)
     assert refusal(lead.run("start")) == "model-mismatch"
     assert writes(world, mark) == [] and binding(world, lead) == []
-    assert world.gh.issues[issue].lane == "Ready"
+    assert world.gh.issues[issue].lane == "Approved"
     world.session = dataclasses.replace(world.session, model="example-model-medium")
     assert lead.run("start")["ok"]
 
@@ -184,7 +184,7 @@ def test_the_assistant_records_the_lead_chat_after_start_without_changing_the_la
     assert status["allowed_commands"] == ["status", "dispatch"] and status["facts"]["lead_chat"] is None
     mark = len(world.gh.log)
     outcome = world.assistant("dispatch", issue, LEAD_CHAT)
-    assert outcome["ok"] and outcome["state"] == "Running" and writes(world, mark) == ["comment"]
+    assert outcome["ok"] and outcome["state"] == "Working" and writes(world, mark) == ["comment"]
     record = world.gh.records(issue)[-1]
     assert record["dispatch"]["lead"] == LEAD_CHAT and record["owner"] == lead.identity
     status = world.assistant("status", issue)
@@ -205,7 +205,7 @@ def test_archiving_waits_for_the_lead_chat(world: World) -> None:
     lead = fresh_lead(world, issue, token)
     assert lead.run("start")["ok"]
     assert lead.deliver()["ok"]
-    assert lead.cli("watch")["state"] == "Completed"
+    assert lead.cli("watch")["state"] == "Done"
     assert lead.close()["ok"]
     status = world.assistant("status", issue)
     assert "final_action" not in status and "dispatch" in status["allowed_commands"]
@@ -218,7 +218,7 @@ def test_dispatch_refusals(world: World) -> None:
     issue = world.issue()
     assert refusal(world.assistant("dispatch", issue)) == "illegal-transition"
     assert refusal(world.assistant("dispatch", issue, LEAD_CHAT)) == "illegal-transition"
-    world.gh.issues[issue].lane = "Ready"
+    world.gh.issues[issue].lane = "Approved"
     assert refusal(world.assistant("dispatch", issue)) == "approval-missing"
     blocker = world.issue()
     blocked = world.issue(blocked_by=(blocker,))
@@ -234,7 +234,7 @@ def test_dispatch_refusals(world: World) -> None:
     outcome = world.assistant("dispatch", issue)
     assert outcome["ok"] and TAKEN_LABEL in world.gh.issues[issue].labels
     assert fresh_lead(world, issue, outcome["token"]).run("start")["ok"]
-    world.gh.issues[issue].lane = "Ready"
+    world.gh.issues[issue].lane = "Approved"
     assert refusal(world.assistant("dispatch", issue)) == "owner-conflict"
 
 
@@ -287,7 +287,7 @@ def test_a_start_with_a_token_a_re_dispatch_voided_stays_unbound_and_inert(
     observed = lifecycle.observe(world.gh, issue)
     assert observed.start is None and observed.reservation is not None
     assert observed.reservation.data["dispatch"]["token"] == lifecycle.token_digest(second)
-    assert world.gh.issues[issue].lane == "Ready" and world.assistant("status", issue)["consistent"]
+    assert world.gh.issues[issue].lane == "Approved" and world.assistant("status", issue)["consistent"]
     lead = fresh_lead(world, issue, second, "current")
     assert lead.run("start")["ok"] and binding(world, lead) == [str(issue)]
     assert lead.run("status")["facts"]["owner"] == lead.identity
@@ -316,7 +316,7 @@ def test_a_re_dispatch_that_races_a_start_reports_it_and_voids_the_new_token(
         lifecycle.token_digest(token)
     )
     status = lead.run("status")
-    assert status["state"] == "Running" and status["consistent"], status
+    assert status["state"] == "Working" and status["consistent"], status
     assert world.assistant("status", issue)["consistent"]
     void = [r["dispatch"] for r in world.gh.records(issue) if r["kind"] == "dispatch"][-1]
     assert void["phase"] == "reservation" and void["token"] != lifecycle.token_digest(token)

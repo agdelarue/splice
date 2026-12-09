@@ -15,7 +15,7 @@ from conftest import ROOT, TEMPLATE, VERSION
 from delivery import digest as splice_learnings
 from delivery import lifecycle
 from delivery.common import DEFAULTS, Gh
-from delivery.github import COMPLETED, Comment
+from delivery.github import DONE, Comment
 
 REPO = "octo/app"
 OWNER = "octo"
@@ -52,8 +52,8 @@ def learnings_comment(number: int, entries: list[dict[str, str]], *, author: str
         actor="lead",
         owner="agent-host-session://lead",
         contract=CONTRACT,
-        source=COMPLETED,
-        target=COMPLETED,
+        source=DONE,
+        target=DONE,
         operation=str(uuid.uuid4()),
         learnings={"event": f"https://github.com/{REPO}/issues/{number}#issuecomment-1", "entries": entries},
     )

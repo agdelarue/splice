@@ -172,19 +172,21 @@ def test_project_setup_reuses_recorded_project(tmp_path: Path, monkeypatch: pyte
     )
     calls: list[str] = []
     monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
-    monkeypatch.setattr(github_setup, "gh", lambda *args, **_kw: {"node_id": "R_1"})
+    monkeypatch.setattr(github_setup, "gh", lambda *args, **_kw: [] if "/issues?" in args[1] else {"node_id": "R_1"})
 
     def graphql(query: str, **variables: object) -> dict:
         calls.append(query.split("(", 1)[0].split("{", 1)[0].strip())
         if "repositoryOwner" in query:
             return {"repositoryOwner": {"__typename": "User", "id": "U_1"}}
+        if "items(first:100" in query:
+            return {"node": {"items": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
         lanes = [{"id": f"o{i}", "name": lane} for i, (lane, _, _) in enumerate(github_setup.LANES)]
         project = {"id": "P_4", "number": 4, "url": "u", "title": "Delivery", "field": {"id": "F", "options": lanes}}
         return {"user": {"projectV2": project}}
 
     monkeypatch.setattr(github_setup, "graphql", graphql)
     monkeypatch.setattr(github_setup, "has_status_board", lambda *_args: True)
-    assert github_setup.project(tmp_path, apply=False, number=None, title="t", replace=False) == 0
+    assert github_setup.project(tmp_path, apply=False, number=None, title="t") == 0
     assert not any(call.startswith("mutation") for call in calls)
 
 

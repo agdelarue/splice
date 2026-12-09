@@ -287,7 +287,7 @@ def test_reaching_the_budget_makes_the_next_checkpoint_a_budget_pause(profiled: 
         assert refused["refusal"]["code"] == "budget-reached" and "500.0 of 500" in refused["refusal"]["reason"]
     estimate = {"completion_pct": 70, "remaining_credits": 180}
     paused = lead.run("pause", "Budget reached", ASSISTANT_LINK, estimate)
-    assert paused["ok"] and paused["state"] == "Needs input"
+    assert paused["ok"] and paused["state"] == "Input needed"
     record = world.gh.records(lead.issue)[-1]
     assert record["budget"] == {
         "spent": 500.0,
@@ -330,13 +330,13 @@ def test_an_amended_budget_resumes_the_lead_past_its_old_budget(profiled: World)
     previous = lifecycle.revision(world.gh.issues[lead.issue].body)
     assert lead.notify()["ok"]
     answered = lead.respond("Raise it to 800.", "required")
-    assert answered["ok"] and answered["state"] == "Needs input"
+    assert answered["ok"] and answered["state"] == "Input needed"
     assert refusal(lead.run("resume", previous)) == "budget-reached"
     extended = contract_body(profile="standard, 800")
     assert refusal(world.assistant("amend", lead.issue, extended, previous, ASSISTANT_LINK)) == "approval-missing"
     assert world.assistant("amend", lead.issue, extended, previous, answered["evidence"][0])["ok"]
     resumed = lead.run("resume", lifecycle.revision(extended))
-    assert resumed["ok"] and resumed["state"] == "Running"
+    assert resumed["ok"] and resumed["state"] == "Working"
     answer = world.gh.records(lead.issue)[-1]["answer"]
     assert answer["quote"] == "Raise it to 800." and answer["source"] == lead.owner
     assert answer["response"] == answered["evidence"][0]
@@ -345,7 +345,7 @@ def test_an_amended_budget_resumes_the_lead_past_its_old_budget(profiled: World)
 
 @pytest.mark.spec("BUDGET-SPEND-5", "BUDGET-PAUSE-5", "BUDGET-PAUSE-6", "BUDGET-PAUSE-7", "REC-INPUT-4", "CLI-INPUT-3")
 def test_a_delegated_budget_extension_is_recorded_while_running_until_the_new_limit(profiled: World) -> None:
-    """An extension within an existing scoped delegation is an answer Running to Running: no pause, no human form,
+    """An extension within an existing scoped delegation is an answer Working to Working: no pause, no human form,
     the same revision; it is the effective Budget, and the refusal re-arms when spend reaches it."""
     world = profiled
     lead = world.lead()
@@ -365,16 +365,16 @@ def test_a_delegated_budget_extension_is_recorded_while_running_until_the_new_li
     assert refusal(below) == "invalid-budget" and "600.0" in below["refusal"]["reason"]
     covered = {"limit": 900, "authority": "delegated-assistant", "delegation": delegation}
     extended = lead.run("answer", lifecycle.answer_body({**request, "budget": covered}))
-    assert extended["ok"] and extended["state"] == "Running" and not extended["flags"]
+    assert extended["ok"] and extended["state"] == "Working" and not extended["flags"]
     record = world.gh.records(lead.issue)[-1]
-    assert (record["from"], record["to"], record["contract"]) == ("Running", "Running", revision)
+    assert (record["from"], record["to"], record["contract"]) == ("Working", "Working", revision)
     assert record["answer"]["event"] == request["event"] and record["answer"]["budget"] == covered
     assert not [r for r in world.gh.records(lead.issue) if r["kind"] == "pause"]
     assert lead.run("status")["budget"]["budget"] == 900
     assert lead.run("proof", RESULTS)["ok"]
     world.session = replace(SESSION, credits_used=900.0)
     assert refusal(lead.run("proof", RESULTS)) == "budget-reached"
-    assert lifecycle.observe(world.gh, lead.issue).issue.lane == "Running"
+    assert lifecycle.observe(world.gh, lead.issue).issue.lane == "Working"
 
 
 @pytest.mark.spec("BUDGET-PAUSE-4")
@@ -389,7 +389,7 @@ def test_a_budget_pause_answered_without_an_amended_budget_cannot_resume(profile
     covered = {"limit": 900, "authority": "delegated-assistant", "delegation": ASSISTANT_LINK + "/budgets"}
     late = lead.run("answer", {**ANSWER, "event": "request", "budget": covered})
     assert refusal(late) == "invalid-budget"
-    assert lifecycle.observe(world.gh, lead.issue).issue.lane == "Needs input"
+    assert lifecycle.observe(world.gh, lead.issue).issue.lane == "Input needed"
 
 
 @pytest.mark.spec("BUDGET-SPEND-3", "BUDGET-SPEND-4")
@@ -509,8 +509,8 @@ def test_budget_pauses_and_rework_are_counted_in_the_usage_record(profiled: Worl
     pause = lifecycle.new_record(
         "pause",
         **common,
-        source="Running",
-        target="Needs input",
+        source="Working",
+        target="Input needed",
         operation=world.new_id(),
         reason="Budget reached",
         next_actor=ASSISTANT_LINK,
@@ -521,8 +521,8 @@ def test_budget_pauses_and_rework_are_counted_in_the_usage_record(profiled: Worl
     answer = lifecycle.new_record(
         "answer",
         **common,
-        source="Needs input",
-        target="Running",
+        source="Input needed",
+        target="Working",
         operation=world.new_id(),
         evidence=[paused],
         answer={"revision": revision, "source": ANSWER["source"], "quote": ANSWER["quote"], "budget": extension},
@@ -585,7 +585,7 @@ def test_lead_cli_reads_the_named_session_log_and_records_a_budget_pause(
     case = ["--case", "budget-beyond-delegation", "--question", "Extend the Budget or stop?"]
     assert main([*args, ASSISTANT_LINK, *estimate, *case]) == 0
     value = json.loads(capsys.readouterr().out)
-    assert value["state"] == "Needs input"
+    assert value["state"] == "Input needed"
     assert world.gh.records(lead.issue)[-1]["budget"] == {
         "spent": 30.0,
         "session_spent": 30.0,

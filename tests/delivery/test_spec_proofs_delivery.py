@@ -72,7 +72,7 @@ def test_a_grouping_parent_gets_no_usage_from_its_children(world: World) -> None
     credits = (80.0, 130.0)
     for child, spent in zip(children, credits, strict=True):
         assert child.deliver()["ok"]
-        assert child.cli("watch")["state"] == "Completed"
+        assert child.cli("watch")["state"] == "Done"
         world.session = replace(SESSION, credits_used=spent, models_used={SESSION.model: spent})
         assert child.close()["ok"]
     for child, spent in zip(children, credits, strict=True):
@@ -103,7 +103,7 @@ def test_the_usage_record_carries_the_whole_sessions_credits_across_rework_round
     assert lead.run("status")["budget"]["session_spent"] == 100.0
     assert lead.deliver()["ok"]
     world.on_poll = lambda gh: gh.finish_active("failure")
-    assert lead.cli("watch")["state"] == "Running"
+    assert lead.cli("watch")["state"] == "Working"
     # The Lead's one session log keeps counting through the rework round: 160 more credits, 260 in all.
     world.session = replace(SESSION, credits_used=260.0, models_used={SESSION.model: 260.0})
     lead.commit(src__fix_py="fixed\n")
@@ -111,7 +111,7 @@ def test_the_usage_record_carries_the_whole_sessions_credits_across_rework_round
     lead.prove()
     assert lead.run("queue")["ok"]
     world.on_poll = lambda gh: gh.finish_active()
-    assert lead.cli("watch")["state"] == "Completed"
+    assert lead.cli("watch")["state"] == "Done"
     assert lead.close()["ok"]
     (usage,) = usages(world, lead.issue)
     assert (usage["rework_cycles"], usage["budget_pauses"]) == (1, 0)
@@ -157,7 +157,7 @@ def test_an_earlier_sessions_pauses_and_usage_count_once(profiled: World) -> Non
     assert closed.run("pause", "Budget check", ASSISTANT_LINK, {"completion_pct": 70, "remaining_credits": 100})["ok"]
     assert closed.run("resume", closed.amended(contract_body(profile="medium, 800")))["ok"]
     assert closed.deliver()["ok"]
-    assert closed.cli("watch")["state"] == "Completed"
+    assert closed.cli("watch")["state"] == "Done"
     world.session = replace(SESSION, credits_used=420.0, models_used={SESSION.model: 420.0})
     assert closed.close()["ok"]
     assert usages(world, closed.issue)[0]["credits_used"] == 420.0

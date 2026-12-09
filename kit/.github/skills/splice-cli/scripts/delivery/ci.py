@@ -1405,11 +1405,11 @@ def full_failure(
 
 
 def failure_ready(issue: int, run_id: int) -> dict[str, Any]:
-    """Approve a just-filed failure contract as its reporter, Not ready → Ready, with a project-scoped token in
+    """Approve a just-filed failure contract as its reporter, Draft → Approved, with a project-scoped token in
     GH_TOKEN: it puts the issue on the delivery Project, then records the approval. Without such a token, or when its
     account is not a trusted author, nothing is written and the Factory Assistant approves the contract on pickup."""
     from delivery import lifecycle
-    from delivery.github import NOT_READY
+    from delivery.github import DRAFT
 
     ctx = lifecycle.cli_context(str(Path.cwd()), issue, "assistant")
     gh = ctx.gh
@@ -1422,7 +1422,7 @@ def failure_ready(issue: int, run_id: int) -> dict[str, Any]:
     if not observed.issue.has_item:
         gh.add_to_project(issue)
     if observed.issue.lane is None:
-        gh.set_lane(issue, NOT_READY)
+        gh.set_lane(issue, DRAFT)
     outcome = lifecycle.execute(
         ctx,
         "approve",
@@ -1444,7 +1444,7 @@ ANNOTATED_ACTIONS = {
     "promote-candidate": "Preview cannot be promoted",
     "promote": "Promote failed",
     "full-failure": "Full CI run {run} failed and was not reported",
-    "failure-ready": "The failure contract of run {run} was filed but not set Ready",
+    "failure-ready": "The failure contract of run {run} was filed but not set Approved",
 }
 
 

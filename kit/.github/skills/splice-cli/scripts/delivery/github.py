@@ -24,15 +24,15 @@ from delivery.common import Workflow, workflows
 from delivery.contract import Tier, tiers
 from delivery.specs import Layout, git_files, layout_from
 
-NOT_READY, READY, RUNNING, NEEDS_INPUT, MERGING, COMPLETED = (
-    "Not ready",
-    "Ready",
-    "Running",
-    "Needs input",
+DRAFT, APPROVED, WORKING, INPUT_NEEDED, MERGING, DONE = (
+    "Draft",
+    "Approved",
+    "Working",
+    "Input needed",
     "Merging",
-    "Completed",
+    "Done",
 )
-LANES = (NOT_READY, READY, RUNNING, NEEDS_INPUT, MERGING, COMPLETED)
+LANES = (DRAFT, APPROVED, WORKING, INPUT_NEEDED, MERGING, DONE)
 # Bound for GitHub's asynchronous update-branch to show the merged head; a later queue event reconciles a slower
 # update (the new head is a main-only merge), so this bounds one invocation, not progress. Provisional.
 UPDATE_BRANCH_SECONDS = 60
@@ -430,7 +430,11 @@ def _lane(node: dict[str, Any], field_id: str, options: dict[str, str]) -> str |
     for value in values.get("nodes") or []:
         if (value.get("field") or {}).get("id") == field_id:
             lanes = [lane for lane, option in options.items() if option == value.get("optionId")]
-            return lanes[0] if lanes else value.get("name")
+            if not lanes or value.get("name") != lanes[0]:
+                raise UnavailableError(
+                    f"Invalid Status option {value.get('name')!r}; preview the explicit lane migration"
+                )
+            return lanes[0]
     return None
 
 

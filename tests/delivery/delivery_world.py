@@ -435,14 +435,14 @@ class World:
 
 def legacy_pause_answered(world: World, lead: Lead, source: str) -> str:
     """A pause toward the Assistant and its answer from `source`, as an earlier release wrote them (no intervention,
-    no event), while the Lead stays Running; returns the pause's link."""
+    no event), while the Lead stays Working; returns the pause's link."""
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     common = {"issue": lead.issue, "actor": "lead", "owner": lead.identity, "contract": revision}
     pause = lifecycle.new_record(
         "pause",
         **common,
-        source="Running",
-        target="Needs input",
+        source="Working",
+        target="Input needed",
         operation=world.new_id(),
         reason="question",
         next_actor=ASSISTANT_LINK,
@@ -451,8 +451,8 @@ def legacy_pause_answered(world: World, lead: Lead, source: str) -> str:
     answer = lifecycle.new_record(
         "answer",
         **common,
-        source="Needs input",
-        target="Running",
+        source="Input needed",
+        target="Working",
         operation=world.new_id(),
         evidence=[url],
         answer={"revision": revision, "source": source, "quote": ANSWER["quote"]},

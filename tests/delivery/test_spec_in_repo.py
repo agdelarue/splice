@@ -37,7 +37,8 @@ def installer(steps: list[tuple[bool, int | None]] | None = None) -> ModuleType:
         apply: bool,
         project_number: int | None,
         configuration: dict[str, object] | None = None,
-        replace_status_options: bool = False,
+        lane_map: Path | None = None,
+        confirmation: str | None = None,
     ) -> int:
         (steps if steps is not None else []).append((apply, project_number))
         if apply:

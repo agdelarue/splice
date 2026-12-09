@@ -8,9 +8,10 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from test_lane_migration import Board
 
 from delivery import lifecycle, queue_step
-from delivery.github import COMPLETED, LANES, UnavailableError
+from delivery.github import DONE, LANES, UnavailableError
 from delivery_world import (
     ANSWER,
     ASSISTANT_LINK,
@@ -45,7 +46,7 @@ def closure_records(world: World, issue: int) -> list[dict[str, Any]]:
 
 def asks_to_close(lead: Lead, value: dict[str, Any]) -> None:
     """Before close: the final action is close, with no rename and no completion `report` command."""
-    assert value["state"] == COMPLETED and value["flags"] == ["completion-unreported"], value
+    assert value["state"] == DONE and value["flags"] == ["completion-unreported"], value
     action = value["final_action"]
     assert set(action) == {"close", "then"} and "rename_chat" not in json.dumps(action)
     assert action["close"]["record"] == f"splice.py lead --issue {lead.issue} close --learnings <FILE> --report <FILE>"
@@ -56,10 +57,10 @@ def asks_to_close(lead: Lead, value: dict[str, Any]) -> None:
 
 def closed_final_action(lead: Lead, value: dict[str, Any], summary: str = "Delivered.") -> dict[str, Any]:
     """After close: rename first, then the recorded completion report goes to the Assistant last."""
-    assert value["state"] == COMPLETED and value["flags"] == [] and "close" not in value["allowed_commands"]
+    assert value["state"] == DONE and value["flags"] == [] and "close" not in value["allowed_commands"]
     action = value["final_action"]
     assert list(action) == ["rename_chat", "send_message", "then"]
-    assert action["rename_chat"] == f"DONE #{lead.issue}"
+    assert action["rename_chat"] == f"DONE #{lead.issue} {lead.world.gh.issues[lead.issue].title}"
     assert action["send_message"]["session"] == ASSISTANT_LINK
     message = action["send_message"]["message"]
     assert message["issue"].endswith(f"/{lead.issue}") and message["summary"] == summary
@@ -171,12 +172,112 @@ def test_close_after_a_merge_reports_the_merged_pr_and_commit(world: World) -> N
     lead.push()
     assert lead.cli("proof", RESULTS)["ok"]
     queued = lead.cli("queue")
-    assert queued["state"] == "Merging" and "final_action" not in queued
+    assert queued["state"] == "Merging"
+    assert queued["final_action"] == {"rename_chat": f"MERGING #{lead.issue} {world.gh.issues[lead.issue].title}"}
     asks_to_close(lead, lead.cli("watch"))
     message = closed_final_action(lead, lead.close())
     assert message["pr"] == world.gh.pull(lead.pr).url
     assert message["merge_commit"] == world.gh.pull(lead.pr).merge_commit
     assert message["criteria"] == RESULTS["criteria"]
+
+
+@pytest.mark.spec("INSTALL-LANES-1", "INSTALL-LANES-5", "INSTALL-LANES-7", "REC-MIGRATE-3", "REC-TRUST-2")
+def test_new_release_close_previews_then_migrates_its_own_old_records_before_validation(
+    world: World,
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import copy
+
+    from delivery import common, github_setup, lane_migration, lead_cli
+
+    lead = world.lead()
+    assert lead.deliver()["ok"]
+    assert lead.cli("watch")["state"] == DONE
+    settings = world.gh.settings
+    reverse = {target: source for source, target in lane_migration.UPGRADE_LANES.items()}
+    board = Board(list(lane_migration.UPGRADE_LANES))
+    board.project["id"], board.project["field"]["id"], _options = settings.lane_field()
+    for card in board.cards:
+        card["content"] = None
+    for comment in world.gh.comments(lead.issue):
+        data = json.loads(comment.body.split("```json\n")[1].rsplit("\n```", 1)[0])
+        data.update({"from": reverse[data["from"]], "to": reverse[data["to"]]})
+        old = lifecycle.format_record(data)
+        saved = board.comment(old, issue=lead.issue)
+        saved.update(id=comment.id, html_url=comment.url)
+    world.gh.comments_by_issue[lead.issue] = [
+        replace(comment, body=saved["body"])
+        for comment, saved in zip(world.gh.comments(lead.issue), board.comments, strict=True)
+    ]
+    world.gh.issues[lead.issue] = replace(world.gh.issues[lead.issue], lane="Completed")
+    config = copy.deepcopy(settings.config)
+    config[common.PIN_KEY] = "synthetic-new-release"
+    config["project"]["statusField"]["options"] = json.loads(
+        lane_migration.additive_config(
+            json.dumps(
+                {
+                    "project": {
+                        "statusField": {
+                            "options": {option["name"]: option["id"] for option in board.project["field"]["options"]}
+                        }
+                    }
+                }
+            )
+        )
+    )["project"]["statusField"]["options"]
+    world.gh.settings = replace(settings, config=config, project=config["project"])
+    snapshot = copy.deepcopy((config, world.objects.files(lead.repo.head)))
+    monkeypatch.setattr(common, "default_pin", lambda *_args: ("synthetic-new-release", "trunk"))
+    monkeypatch.setattr(lane_migration, "repository_records", lambda *_args: copy.deepcopy(board.comments))
+
+    def graphql(query: str, **variables: Any) -> dict[str, Any]:
+        if 'field(name:"Status")' in query:
+            return {"node": copy.deepcopy(board.project)}
+        result = board.graphql(query, **variables)
+        if "updateProjectV2Field" in query:
+            world.gh.issues[lead.issue] = replace(world.gh.issues[lead.issue], lane="Done")
+        return result
+
+    def gh(*args: str, **kwargs: Any) -> Any:
+        if args[1].endswith(f"/issues/{lead.issue}"):
+            return {"labels": [{"name": settings.upgrade_label}]}
+        result = board.gh(*args, **kwargs)
+        if "--method" in args:
+            world.gh.comments_by_issue[lead.issue] = [
+                replace(comment, body=next(saved["body"] for saved in board.comments if saved["id"] == comment.id))
+                for comment in world.gh.comments(lead.issue)
+            ]
+        return result
+
+    monkeypatch.setattr(github_setup, "graphql", graphql)
+    monkeypatch.setattr(github_setup, "gh", gh)
+    monkeypatch.setattr(lifecycle, "cli_context", lambda *_args: lead.ctx)
+    monkeypatch.setattr(queue_step, "local_step", lambda _ctx: world.step())
+    learnings, report = tmp_path / "learnings.json", tmp_path / "report.json"
+    learnings.write_text('{"entries": []}\n')
+    report.write_text('{"summary": "Delivered."}\n')
+    args = ["--issue", str(lead.issue), "close", "--learnings", str(learnings), "--report", str(report)]
+    trusted = world.gh.login
+    world.gh.login = "untrusted-carol"
+    assert lead_cli.main([*args, "--confirm", "attempted-go"]) == 2
+    assert json.loads(capsys.readouterr().out)["refusal"]["code"] == "untrusted-author"
+    assert board.writes == []
+    world.gh.login = trusted
+    assert lead_cli.main(args) == 0
+    preview = json.loads(capsys.readouterr().out)
+    assert preview["applied"] is False and "final_action" not in preview and board.writes == []
+    assert preview["migration"]["affected_comments"] == len(board.comments)
+    assert lead_cli.main([*args, "--confirm", preview["migration"]["confirmation"]]) == 0
+    closed = json.loads(capsys.readouterr().out)
+    closed_final_action(lead, closed)
+    assert snapshot == (config, world.objects.files(lead.repo.head))
+    assert all(record["from"] in LANES and record["to"] in LANES for record in world.gh.records(lead.issue))
+    board.writes.clear()
+    assert lead_cli.main(args) == 0
+    assert board.writes == []
+    closed_final_action(lead, json.loads(capsys.readouterr().out))
 
 
 @pytest.mark.parametrize(
@@ -273,36 +374,54 @@ def test_an_unreported_pause_is_reported_before_the_rename_and_the_completion_me
     closed_final_action(lead, lead.cli("report", "Paused on a question."))
 
 
-def test_only_start_and_resume_offer_renames_among_noncompleted_lead_commands(world: World) -> None:
+@pytest.mark.spec("CLI-RESULT-7", "LIFE-PROOF-5", "LIFE-PROOF-6")
+def test_stage_renames_preserve_title_at_start_resume_queue_and_observed_release(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
     lead = world.dispatch(issue)
-    seen = [lead.cli("status")]  # Ready
-    seen.append(lead.cli("start"))  # Running
+    seen = [lead.cli("status")]  # Approved
+    seen.append(lead.cli("start"))  # Working
     seen.append(lead.cli("watch"))  # refused outside Merging
-    seen.append(lead.cli("pause", "question", ASSISTANT_LINK))  # Needs input
+    seen.append(lead.cli("pause", "question", ASSISTANT_LINK))  # Input needed
     seen.append(lead.cli("status"))
     seen.append(lead.cli("resume", lifecycle.revision(world.gh.issues[issue].body), ANSWER))
-    assert lead.deliver()["ok"]
+    queued = lead.deliver()
+    assert queued["ok"]
+    assert queued["final_action"] == {"rename_chat": f"MERGING #{issue} {world.gh.issues[issue].title}"}
     seen.append(lead.cli("status"))  # Merging
     world.on_poll = lambda gh: gh.finish_active("failure")
-    seen.append(lead.cli("watch"))  # released to Running
+    seen.append(lead.cli("watch"))  # released to Working
     assert [value["state"] for value in seen] == [
-        "Ready",
-        "Running",
+        "Approved",
+        "Working",
         None,
-        "Needs input",
-        "Needs input",
-        "Running",
+        "Input needed",
+        "Input needed",
+        "Working",
         "Merging",
-        "Running",
+        "Working",
     ]
-    name = f"Lead #{issue} {world.gh.issues[issue].title}"
+    name = f"WORKING #{issue} {world.gh.issues[issue].title}"
     for index, value in enumerate(seen):
-        if index in (1, 5):
+        if index in (1, 5, 7):
             assert value["final_action"] == {"rename_chat": name}
         else:
             assert "final_action" not in value
+    assert lead.cli("status")["final_action"] == {"rename_chat": name}
+
+
+@pytest.mark.spec("CLI-RESULT-7", "LIFE-PROOF-6")
+def test_release_applying_a_pause_offers_input_at_report_never_an_intermediate_working_rename(world: World) -> None:
+    lead = world.lead()
+    assert lead.deliver()["ok"]
+    pending = lead.cli("pause", "Human decision needed", ASSISTANT_LINK)
+    assert pending["pending"] == "release-then-pause" and "final_action" not in pending
+    assert world.step()["ok"]
+    value = lead.cli("status")
+    assert value["state"] == "Input needed" and "final_action" not in value
+    reported = lead.cli("report", "Please clarify the boundary.", NOTIFICATION)
+    assert reported["ok"], reported
+    assert reported["final_action"]["rename_chat"] == f"INPUT #{lead.issue} {world.gh.issues[lead.issue].title}"
 
 
 def assistant_cli(world: World, issue: int, command: str, *args: Any) -> dict[str, Any]:
@@ -327,7 +446,7 @@ def rewrite_starts(world: World, issue: int, change: Callable[[dict[str, Any]], 
 def test_assistant_is_not_offered_the_archive_before_the_completion_report(world: World) -> None:
     lead = completed(world)
     value = assistant_cli(world, lead.issue, "status")
-    assert value["state"] == COMPLETED and value["flags"] == ["completion-unreported"]
+    assert value["state"] == DONE and value["flags"] == ["completion-unreported"]
     assert value["report_action"]["record"].endswith("close --learnings <FILE> --report <FILE>")
     assert "final_action" not in value
 
@@ -359,17 +478,17 @@ def test_assistant_archive_is_offered_after_an_ack_without_closure_learnings(wor
 def test_assistant_is_never_offered_the_archive_before_completion(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
-    seen = [assistant_cli(world, issue, "status")]  # Ready
+    seen = [assistant_cli(world, issue, "status")]  # Approved
     lead = world.dispatch(issue)
     assert lead.cli("start")["ok"]
-    seen.append(assistant_cli(world, issue, "status"))  # Running
+    seen.append(assistant_cli(world, issue, "status"))  # Working
     assert lead.cli("pause", "question", ASSISTANT_LINK)["ok"]
     assert lead.cli("report", "Paused on a question.", NOTIFICATION)["ok"]
-    seen.append(assistant_cli(world, issue, "status"))  # Needs input, pause reported
+    seen.append(assistant_cli(world, issue, "status"))  # Input needed, pause reported
     assert lead.cli("resume", lifecycle.revision(world.gh.issues[issue].body), ANSWER)["ok"]
     assert lead.deliver()["ok"]
     seen.append(assistant_cli(world, issue, "status"))  # Merging
-    assert [value["state"] for value in seen] == ["Ready", "Running", "Needs input", "Merging"]
+    assert [value["state"] for value in seen] == ["Approved", "Working", "Input needed", "Merging"]
     assert all("final_action" not in value for value in seen)
 
 
@@ -378,7 +497,7 @@ def test_assistant_is_not_offered_the_archive_for_an_unbound_owner(world: World)
     assert lead.close()["ok"]
     rewrite_starts(world, lead.issue, lambda _data: None)
     value = assistant_cli(world, lead.issue, "status")
-    assert value["state"] == COMPLETED and value["facts"]["owner"] is None
+    assert value["state"] == DONE and value["facts"]["owner"] is None
     assert "final_action" not in value
 
 
@@ -396,11 +515,11 @@ def test_the_result_builder_adds_final_action_only_from_closure_facts(state: str
     closed = {"rename_chat": "DONE #7", "send_message": {"session": ASSISTANT_LINK, "message": {"summary": "ok"}}}
     value = lifecycle.result("status", 7, state=state, closed_action=closed)
     lead = lifecycle.with_final_action(value, "lead")
-    assert ("final_action" in lead) == (state == COMPLETED)
-    if state == COMPLETED:
+    assert ("final_action" in lead) == (state == DONE)
+    if state == DONE:
         assert lead["final_action"]["rename_chat"] == "DONE #7"
     assert "final_action" not in lifecycle.with_final_action(value, "assistant")
-    assert "final_action" not in lifecycle.with_final_action(lifecycle.result("status", 7, state=COMPLETED), "lead")
+    assert "final_action" not in lifecycle.with_final_action(lifecycle.result("status", 7, state=DONE), "lead")
 
 
 @pytest.mark.spec("BUDGET-USAGE-9", "REC-CLOSE-1")

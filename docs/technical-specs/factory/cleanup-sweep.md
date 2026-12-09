@@ -127,7 +127,7 @@ When the sweep runs,
 Then it skips the branch: the local branch tip differs from the merged PR head.
 
 ## Done decision
-Status: approved
+Status: implemented
 
 ### CLEAN-DONE-1: Issue done
 

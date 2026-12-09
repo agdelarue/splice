@@ -194,7 +194,7 @@ When the upgrade previews,
 Then it lists the configuration move, the block removal (the rest of the file kept), the old form's removal and the `.github/splice/` folder's removal.
 
 ## Finishing setup
-Status: approved
+Status: implemented
 
 After the setup pull request merges, the first SPLICE Factory Assistant chat runs doctor. The remaining setup (seeded
 workflows, test plan, configuration, adopting existing CI and GitHub settings) is the "Finalize SPLICE setup" contract,
@@ -373,7 +373,7 @@ When the Assistant reports the proposed fix,
 Then no view is created.
 
 ## Project lane adoption
-Status: approved
+Status: implemented
 
 Adoption keeps the selected Project and the existing process's record keys (INSTALL-START-3); it changes lane
 names, not the [Delivery lifecycle](lifecycle.md). The targets are the six lanes defined there, not a second
@@ -537,7 +537,7 @@ When doctor checks contract intake,
 Then the check fails explicitly as unreadable rather than reporting no missing contracts.
 
 ## Doctor
-Status: approved
+Status: implemented
 
 Doctor prints one JSON line per check and is the readiness report the Factory Assistant reads.
 
@@ -1033,7 +1033,7 @@ When the Assistant reads it,
 Then it tells the human to pull main and start a new chat, so the instructions and the code are 2.3.0's, and runs no other lifecycle command meanwhile.
 
 ## Upgrades
-Status: approved
+Status: implemented
 
 An upgrade is a contract like any change. Renovate's Dependency Dashboard lists a new SPLICE release; the Assistant
 files the upgrade contract from its fixed template on the human's request, and the human's go dispatches it when
@@ -1070,7 +1070,7 @@ When an upgrade contract to 2.2.0 runs `splice.py upgrade 2.2.0 --apply`,
 Then the SPLICE-owned files, tags, pin and commit are 2.2.0's.
 
 ## Lane naming upgrades
-Status: approved
+Status: implemented
 
 The lane names are defined in [Delivery lifecycle](lifecycle.md). The only accepted conversion is:
 
@@ -1284,7 +1284,7 @@ When another upgrade preview inspects the same callers,
 Then it proposes no remaining legacy release-name migration.
 
 ## Release compatibility
-Status: approved
+Status: implemented
 
 These are rules for SPLICE's own releases, applied when a release is prepared and promoted. Each release keeps a
 fixture of the previous minor (its delivery records and its seeded workflow calls) that the tests read with the new

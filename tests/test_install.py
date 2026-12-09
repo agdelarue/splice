@@ -512,8 +512,8 @@ def test_doctor_and_setup_inventory_competing_delivery_assets_without_changing_t
         ".github/skills/other/SKILL.md": "# Delivery process\nDispatch contracts and collect proof.\n",
         ".github/agents/other.agent.md": "# Delivery lead\nOwn contract proof.\n",
         ".github/ISSUE_TEMPLATE/contract.yml": "name: Project contract\nbody: []\n",
-        ".delivery/config.json": '{"issueLabels": ["ready"], "lifecycleStates": ["Running"]}\n',
-        ".factory/config.yaml": "delivery:\n  lanes: [Running]\n",
+        ".delivery/config.json": '{"issueLabels": ["ready"], "lifecycleStates": ["Working"]}\n',
+        ".factory/config.yaml": "delivery:\n  lanes: [Working]\n",
         ".github/instructions/delivery.instructions.md": "# Delivery process\nDispatch contract owners.\n",
         ".git/hooks/post-checkout": "#!/bin/sh\n# Sweep finished worktrees\ngit worktree prune\nexit 97\n",
     }
@@ -801,7 +801,7 @@ def test_profile_fields_plan_creates_missing_fields_and_reports_mismatches() -> 
     assert [(field["name"], field["dataType"]) for field in wanted] == list(github_setup.PROFILE_FIELDS)
     assert wanted[0]["options"] == ["routine", "standard"] and wanted[-1]["options"] == ["Complete", "Partial"]
     existing = [
-        {"name": "Status", "dataType": "SINGLE_SELECT", "options": [{"name": "Ready"}]},
+        {"name": "Status", "dataType": "SINGLE_SELECT", "options": [{"name": "Approved"}]},
         {"name": "Tier", "dataType": "SINGLE_SELECT", "options": [{"name": "routine"}]},
         {"name": "Model", "dataType": "TEXT", "options": []},
         {"name": "Budget", "dataType": "TEXT", "options": []},
@@ -860,7 +860,13 @@ def test_project_creates_usage_fields_with_apply_with_or_without_profiles(
     monkeypatch.setattr(github_setup, "gh", lambda *args, **_kw: {"node_id": "R_1"})
     monkeypatch.setattr(github_setup, "graphql", graphql)
     monkeypatch.setattr(github_setup, "has_status_board", lambda *_args: True)
-    assert github_setup.project(target, apply=apply, number=None, title="t", replace=False) == 0
+    from delivery import lane_migration
+
+    monkeypatch.setattr(lane_migration, "project_cards", lambda *_args: [])
+    monkeypatch.setattr(lane_migration, "repository_records", lambda *_args: [])
+    project = graphql("query")["user"]["projectV2"]
+    confirmation = lane_migration.preview(project, "octo/app", {}, {})["confirmation"]
+    assert github_setup.project(target, apply=apply, number=None, title="t", confirmation=confirmation) == 0
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     planned = {line["field"]: line["action"] for line in lines if "field" in line}
     assert planned["Model"] == "unchanged" and len(planned) == len(github_setup.PROFILE_FIELDS)

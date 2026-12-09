@@ -166,7 +166,7 @@ def test_q1_manual_ready_and_push_events_get_no_ci_and_are_drafted(world: World)
     assert in_ci(world) == {first.pr}  # its run has no queue-app authority
     world.step()
     assert world.gh.pulls[second.pr].draft and {run.pr for run in world.gh.active_runs()} == {first.pr}
-    assert lane(world, second) == "Running" and last_release(world, second)["refusal"]["code"] == "stamp-invalid"
+    assert lane(world, second) == "Working" and last_release(world, second)["refusal"]["code"] == "stamp-invalid"
 
 
 @pytest.mark.spec("QUEUE-RELEASE-1")
@@ -182,7 +182,7 @@ def test_q1_cancellation_lag_holds_the_slot_until_terminal(world: World) -> None
     world.gh.settle_cancellations()
     world.gh.cancel_lag = False
     world.step()
-    assert in_ci(world) == {second.pr} and lane(world, first) == "Needs input"
+    assert in_ci(world) == {second.pr} and lane(world, first) == "Input needed"
 
 
 @pytest.mark.spec("QUEUE-SLOT-1")
@@ -212,10 +212,10 @@ def test_q2_failed_and_paused_first_pr_never_blocks_the_second(world: World) -> 
     world.step()
     world.gh.finish(first.pr, "failure")
     world.step()  # the first Lead stays offline in rework
-    assert lane(world, first) == "Running" and in_ci(world) == {second.pr}
+    assert lane(world, first) == "Working" and in_ci(world) == {second.pr}
     world.gh.finish(second.pr)
     world.step()
-    assert lane(world, second) == "Completed" and lane(world, first) == "Running"
+    assert lane(world, second) == "Done" and lane(world, first) == "Working"
     assert not world.gh.in_step  # one step at a time: each released before the next
 
 
@@ -225,11 +225,11 @@ def test_q2_failed_and_paused_first_pr_never_blocks_the_second(world: World) -> 
 @pytest.mark.parametrize(
     ("conclusion", "gate", "outcome"),
     [
-        ("success", "success", "Completed"),
-        ("failure", None, "Running"),
-        ("cancelled", None, "Running"),
-        ("timed_out", None, "Running"),
-        ("success", "missing", "Running"),
+        ("success", "success", "Done"),
+        ("failure", None, "Working"),
+        ("cancelled", None, "Working"),
+        ("timed_out", None, "Working"),
+        ("success", "missing", "Working"),
     ],
 )
 @pytest.mark.spec("CI-LANE-4", "CI-LANE-5", "QUEUE-SETTLE-2", "QUEUE-MERGE-1")
@@ -244,7 +244,7 @@ def test_q3_every_terminal_ci_conclusion_merges_or_releases_then_promotes_next(
         world.gh.run_list[index] = dataclasses.replace(world.gh.run_list[index], gate=None)
     world.step()
     assert lane(world, first) == outcome and in_ci(world) == {second.pr}
-    if outcome == "Running":
+    if outcome == "Working":
         assert last_release(world, first)["refusal"]["code"] == "ci-not-passed"
         assert QUEUE_LABEL not in world.gh.pulls[first.pr].labels and world.gh.pulls[first.pr].draft
 
@@ -256,7 +256,7 @@ def test_q3_premerge_revision_refusal_releases_and_promotes_next(world: World) -
     world.gh.issues[first.issue].body += "changed while merging\n"
     world.gh.finish(first.pr)
     world.step()
-    assert lane(world, first) == "Running" and last_release(world, first)["refusal"]["code"] == "revision-mismatch"
+    assert lane(world, first) == "Working" and last_release(world, first)["refusal"]["code"] == "revision-mismatch"
     head = world.gh.pulls[first.pr].head_sha
     assert world.gh.status_by_sha[head][PREMERGE_CONTEXT].state == "failure"
     assert in_ci(world) == {second.pr}
@@ -267,7 +267,7 @@ def test_q3_promotion_conflict_releases_and_promotes_the_next_candidate(world: W
     first, second = queued(world)
     world.gh.advance_main(**{f"src__f{first.issue}_py": "conflicting main edit\n"})
     world.step()
-    assert lane(world, first) == "Running" and last_release(world, first)["refusal"]["code"] == "merge-conflict"
+    assert lane(world, first) == "Working" and last_release(world, first)["refusal"]["code"] == "merge-conflict"
     assert in_ci(world) == {second.pr}
 
 
@@ -330,7 +330,7 @@ def test_q4_hand_labelled_unproven_draft_loses_the_label_and_gets_no_run(world: 
     world.gh.add_label(pr.number, QUEUE_LABEL)
     world.step()
     assert QUEUE_LABEL not in world.gh.pulls[pr.number].labels and not world.gh.active_runs()
-    assert lane(world, lead) == "Running"
+    assert lane(world, lead) == "Working"
 
 
 @pytest.mark.spec("CI-LANE-2", "QUEUE-SLOT-2")
@@ -358,7 +358,7 @@ def test_q4_head_edit_after_queue_revokes_and_releases(world: World, phase: str)
     first.commit(src__edit_py="unproven\n")
     first.push()
     world.step()
-    assert lane(world, first) == "Running" and last_release(world, first)["refusal"]["code"] == "stamp-invalid"
+    assert lane(world, first) == "Working" and last_release(world, first)["refusal"]["code"] == "stamp-invalid"
     assert first.pr not in in_ci(world) and in_ci(world) == {second.pr}
 
 
@@ -417,7 +417,7 @@ def test_q5_existing_holder_finishes_during_a_freeze(world: World) -> None:
     world.gh.frozen = Freeze(999, "2026-11-09T00:00:00Z")
     world.gh.finish(lead.pr)
     world.step()
-    assert lane(world, lead) == "Completed"
+    assert lane(world, lead) == "Done"
 
 
 # Q6. Robust to events -----------------------------------------------------------------------------------------------
@@ -433,7 +433,7 @@ def test_q6_replayed_and_dropped_events_neither_duplicate_nor_strand(world: Worl
     for _ in range(4):
         world.step()
     merges = [entry for entry in world.gh.log if entry[0] == "merge"]
-    assert len(merges) == 1 and lane(world, first) == "Completed" and in_ci(world) == {second.pr}
+    assert len(merges) == 1 and lane(world, first) == "Done" and in_ci(world) == {second.pr}
     assert [r["kind"] for r in world.gh.records(first.issue)].count("acceptance") == 1
 
 
@@ -459,7 +459,7 @@ def test_evidence_only_issue_completes_without_pr_stamp_or_ci(world: World) -> N
     record = lead.decide()
     assert lead.run("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)["ok"]
     world.step()
-    assert not world.gh.pulls and not world.gh.run_list and lane(world, lead) == "Completed"
+    assert not world.gh.pulls and not world.gh.run_list and lane(world, lead) == "Done"
 
 
 @pytest.mark.parametrize("phase", ["queued", "ci"])
@@ -472,7 +472,7 @@ def test_pause_while_queued_or_in_ci_releases_then_applies_the_pause(world: Worl
     assert target.run("pause", "human pause", ASSISTANT_LINK)["pending"] == "release-then-pause"
     assert lane(world, target) == "Merging"
     world.step()
-    assert lane(world, target) == "Needs input"
+    assert lane(world, target) == "Input needed"
     assert last_release(world, target)["refusal"]["code"] == "pause-requested"
     pull = world.gh.pulls[target.pr]
     assert pull.draft and QUEUE_LABEL not in pull.labels and target.pr not in in_ci(world)
@@ -489,7 +489,7 @@ def test_pause_racing_a_merge_releases_when_recorded_before_merge(world: World) 
     world.gh.finish(lead.pr)
     lead.run("pause", "late pause", ASSISTANT_LINK)
     world.step()
-    assert lane(world, lead) == "Needs input" and world.gh.pulls[lead.pr].state == "open"
+    assert lane(world, lead) == "Input needed" and world.gh.pulls[lead.pr].state == "open"
 
 
 def test_pause_after_github_merged_finishes_verified_acceptance(world: World) -> None:
@@ -505,8 +505,8 @@ def test_pause_after_github_merged_finishes_verified_acceptance(world: World) ->
     outcome = lead.run("pause", "too late", ASSISTANT_LINK)
     assert outcome["ok"]
     world.step()
-    assert lane(world, lead) == "Completed" and world.gh.issues[lead.issue].state == "closed"
-    assert lead.run("status")["state"] == "Completed"
+    assert lane(world, lead) == "Done" and world.gh.issues[lead.issue].state == "closed"
+    assert lead.run("status")["state"] == "Done"
 
 
 @pytest.mark.spec("QUEUE-SETTLE-3")
@@ -524,7 +524,7 @@ def test_main_moved_after_green_ci_merges_main_and_reruns_ci_without_local_retes
     assert len(proofs) == 1  # no local re-test
     world.gh.finish(lead.pr)
     world.step()
-    assert lane(world, lead) == "Completed"
+    assert lane(world, lead) == "Done"
 
 
 def test_main_moved_with_a_conflict_releases_to_running(world: World) -> None:
@@ -533,18 +533,18 @@ def test_main_moved_with_a_conflict_releases_to_running(world: World) -> None:
     world.gh.advance_main(**{f"src__f{lead.issue}_py": "conflict\n"})
     world.gh.finish(lead.pr)
     world.step()
-    assert lane(world, lead) == "Running" and last_release(world, lead)["refusal"]["code"] == "merge-conflict"
+    assert lane(world, lead) == "Working" and last_release(world, lead)["refusal"]["code"] == "merge-conflict"
 
 
 def test_closed_unmerged_pr_is_released_and_unlabelled(world: World) -> None:
     (lead,) = queued(world, 1)
     world.gh.pulls[lead.pr].state = "closed"
     world.step()
-    assert lane(world, lead) == "Running" and QUEUE_LABEL not in world.gh.pulls[lead.pr].labels
+    assert lane(world, lead) == "Working" and QUEUE_LABEL not in world.gh.pulls[lead.pr].labels
 
 
 def test_in_flight_unstamped_non_draft_pr_is_drafted_and_its_run_cancelled(world: World) -> None:
-    """Adopting an in-flight PR from the old queue: no stamp means no CI; assigned work stays Running."""
+    """Adopting an in-flight PR from the old queue: no stamp means no CI; assigned work stays Working."""
     lead = world.lead()
     lead.commit(src__old_py="old\n")
     lead.push()
@@ -553,10 +553,10 @@ def test_in_flight_unstamped_non_draft_pr_is_drafted_and_its_run_cancelled(world
     world.gh.set_draft(pr.number, False)
     world.step()
     assert world.gh.pulls[pr.number].draft and not world.gh.active_runs()
-    assert QUEUE_LABEL not in world.gh.pulls[pr.number].labels and lane(world, lead) == "Running"
+    assert QUEUE_LABEL not in world.gh.pulls[pr.number].labels and lane(world, lead) == "Working"
     lead.prove()
     assert lead.run("queue")["refusal"]["code"] == "invalid-pr"
-    assert lane(world, lead) == "Running"
+    assert lane(world, lead) == "Working"
 
 
 def test_the_holders_run_is_the_exact_head_run_the_queue_step_started(world: World) -> None:
@@ -590,7 +590,7 @@ def test_a_run_from_before_the_reservation_is_not_the_holders_run(world: World) 
         world.gh.start_run(world.gh.pulls[pr.number], OWNER_LOGIN)
     world.gh.finish(pr.number)
     world.step()
-    assert lane(world, lead) == "Completed"
+    assert lane(world, lead) == "Done"
 
 
 def test_contract_amended_while_needs_input_after_release_requires_new_queue_entry(world: World) -> None:
@@ -624,7 +624,7 @@ def test_a_delayed_ci_event_keeps_its_slot_and_is_adopted_without_a_timer(world:
     assert in_ci(world) == {first.pr}
     world.gh.finish(first.pr)
     world.step()
-    assert lane(world, first) == "Completed"
+    assert lane(world, first) == "Done"
     assert in_ci(world) == {second.pr}
 
 
@@ -634,7 +634,7 @@ def test_a_missing_ci_event_does_not_prevent_pause_release_or_next_promotion(wor
     world.step()
     first.run("pause", "human pause", ASSISTANT_LINK)
     world.step()
-    assert lane(world, first) == "Needs input"
+    assert lane(world, first) == "Input needed"
     assert last_release(world, first)["refusal"]["code"] == "pause-requested"
     assert in_ci(world) == {second.pr}
 
@@ -646,7 +646,7 @@ def test_q6_release_interrupted_before_applying_the_pause_is_finished(world: Wor
     original = world.gh.set_lane
 
     def lose_needs_input(number: int, value: str) -> None:
-        if value == "Needs input":
+        if value == "Input needed":
             raise UnavailableError("lane write lost")
         original(number, value)
 
@@ -654,9 +654,9 @@ def test_q6_release_interrupted_before_applying_the_pause_is_finished(world: Wor
     with pytest.raises(PartialWriteError):
         world.step()
     world.gh.set_lane = original  # type: ignore[method-assign]
-    assert lane(world, first) == "Running"
+    assert lane(world, first) == "Working"
     world.step()
-    assert lane(world, first) == "Needs input" and first.run("status")["consistent"]
+    assert lane(world, first) == "Input needed" and first.run("status")["consistent"]
     assert in_ci(world) == {second.pr}
 
 
@@ -666,7 +666,7 @@ def test_q6_closed_pr_release_interrupted_after_its_checkpoint_is_finished(world
     original = world.gh.set_lane
 
     def lose_running(number: int, value: str) -> None:
-        if value == "Running":
+        if value == "Working":
             raise UnavailableError("lane write lost")
         original(number, value)
 
@@ -675,7 +675,7 @@ def test_q6_closed_pr_release_interrupted_after_its_checkpoint_is_finished(world
         world.step()
     world.gh.set_lane = original  # type: ignore[method-assign]
     world.step()
-    assert lane(world, lead) == "Running" and lead.run("status")["consistent"]
+    assert lane(world, lead) == "Working" and lead.run("status")["consistent"]
 
 
 @pytest.mark.spec("QUEUE-SLOT-2")
