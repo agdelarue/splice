@@ -192,7 +192,9 @@ def test_splice_own_execution_profiles_map_each_tier() -> None:
 
 
 @pytest.mark.spec("PIN-SELF-1")
-def test_splice_own_source_is_exempt_from_the_pin_and_no_other_checkout_is(tmp_path: Path) -> None:
+def test_splice_own_source_is_exempt_from_the_pin_and_no_other_checkout_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from delivery import common
 
     running = common.splice_version()
@@ -211,6 +213,9 @@ def test_splice_own_source_is_exempt_from_the_pin_and_no_other_checkout_is(tmp_p
     with pytest.raises(common.VersionSkewError):
         common.load_config(source, required=True)
     manifest.write_text(json.dumps({"name": "splice", "version": running}))
+    with pytest.raises(common.VersionSkewError):
+        common.load_config(source, required=True)
+    monkeypatch.setattr(common, "SKILL_ROOT", manifest.parent)
     assert common.load_config(source, required=True)["spliceVersion"] == "0.0.1"
 
 

@@ -177,6 +177,8 @@ can also just ask: *"Upgrade SPLICE."*
    and version, and runs the target's `install`, which writes exactly the target's SPLICE files (deleting stale ones),
    the workflow tags, the pin and its commit, and any migration the release carries, all previewed. The Lead's other
    commands keep running the default branch's SPLICE.
+   In SPLICE's own repository this also applies to the installed factory under `.github/skills/`, even when its
+   version matches `kit/`. Only checks running from that checkout's `kit/` code use the source-tree exemption.
    Release naming migrations also preview the thin workflow renames and canonical reusable calls, preserving
    your jobs and settings. Earlier calls are migrated with the pin, not retained as aliases; new setup files use only promotion
    names ([Installation and doctor](product-specs/factory/installation.md#release-workflow-naming-migration)).

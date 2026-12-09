@@ -101,6 +101,22 @@ def test_the_checkout_is_the_commands_target_else_the_current_directory(
     assert release.dispatch("status", []) is not None
 
 
+@pytest.mark.spec("PIN-RUN-1", "INSTALL-UPGRADE-2", "PIN-SELF-1")
+def test_an_installed_factory_engine_is_not_exempt_because_its_source_kit_has_the_same_version(
+    repo: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installed(repo)
+    shutil.copytree(KIT, repo / "kit")
+    monkeypatch.setattr(common, "SKILL_ROOT", repo / ".github/skills/splice-cli")
+    monkeypatch.setattr(release, "splice_version", lambda: "99.0.0")
+    source_manifest = repo / "kit/.github/skills/splice-cli/version.json"
+    source_manifest.write_text(source_manifest.read_text().replace(VERSION, "99.0.0"))
+    monkeypatch.setattr(common, "splice_version", lambda: "99.0.0")
+    assert release.dispatch("lead", ["--target", str(repo), "--issue", "9", "status"]) is not None
+    monkeypatch.setattr(common, "SKILL_ROOT", repo / "kit/.github/skills/splice-cli")
+    assert release.dispatch("specs", ["--target", str(repo)]) is None
+
+
 @pytest.mark.spec("PIN-RUN-5", "INSTALL-TEAM-3")
 @pytest.mark.spec("CLI-CONTEXT-4")
 def test_an_older_checkout_refuses_until_pulled(repo: Path, quiet: pytest.CaptureFixture[str]) -> None:
