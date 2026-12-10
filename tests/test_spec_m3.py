@@ -133,7 +133,11 @@ def test_every_splice_job_checks_out_only_the_calling_repository_without_persist
         for job in load(path)["jobs"].values():
             if not any("splice.py" in step.get("run", "") for step in job["steps"]):
                 continue
-            checkouts = {step["with"]["path"]: step["with"] for step in job["steps"] if "with" in step}
+            checkouts = {
+                step["with"]["path"]: step["with"]
+                for step in job["steps"]
+                if step.get("uses", "").startswith("actions/checkout@")
+            }
             assert set(checkouts) == {"repo"}, path.name
             assert checkouts["repo"]["persist-credentials"] is False and "repository" not in checkouts["repo"]
             assert job["defaults"]["run"]["working-directory"] == "repo"

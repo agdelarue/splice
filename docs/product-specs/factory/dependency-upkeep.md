@@ -38,7 +38,7 @@ When the Assistant's turn starts,
 Then the instructions tell it to file a security contract naming that alert.
 
 ## Dependency dashboard
-Status: approved
+Status: implemented
 
 ### DEP-DASH-1: Detection files upgrade contracts
 
@@ -131,7 +131,7 @@ When the dashboard workflow runs,
 Then the dashboard lists no SPLICE update.
 
 ## Dependency contracts
-Status: approved
+Status: implemented
 
 ### DEP-CONTRACT-1: Every change is an ordinary contract
 

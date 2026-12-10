@@ -364,7 +364,7 @@ def test_the_dashboard_runs_renovate_with_the_callers_app_token_or_the_job_token
 
     reusable = yaml.safe_load((REUSABLE / "splice-dependency-dashboard.yml").read_text())
     secrets = reusable[True]["workflow_call"]["secrets"]
-    assert set(secrets) == {"renovate_token", "renovate_app_id", "renovate_app_private_key"}
+    assert set(secrets) == {"renovate_token", "renovate_app_id", "renovate_app_private_key", "project_token"}
     assert not any(secret["required"] for secret in secrets.values())
     job = reusable["jobs"]["dashboard"]
     mint = next(step for step in job["steps"] if step.get("id") == "app")
@@ -380,4 +380,5 @@ def test_the_dashboard_runs_renovate_with_the_callers_app_token_or_the_job_token
         "renovate_app_id": "${{ secrets.SPLICE_RENOVATE_APP_ID }}",
         "renovate_app_private_key": "${{ secrets.SPLICE_RENOVATE_APP_PRIVATE_KEY }}",
         "renovate_token": "${{ secrets.SPLICE_RENOVATE_TOKEN }}",
+        "project_token": "${{ secrets.SPLICE_PROJECT_TOKEN }}",
     }

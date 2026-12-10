@@ -1659,6 +1659,7 @@ def test_reusable_workflows_run_the_installed_splice_of_the_checked_out_commit()
         },
         "specs": set(),
         "learnings": set(),
+        "dependencies": set(),
     }
     for path in REUSABLE.glob("splice-*.yml"):
         for job in reusable(path.name)["jobs"].values():
