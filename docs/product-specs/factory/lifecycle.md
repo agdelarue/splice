@@ -298,19 +298,13 @@ Then the branch is bound to the issue, the issue is Working and one start checkp
 
 ### LIFE-START-2: Fresh worktree only
 
-IF `start` runs in the primary checkout, on the default branch, on a branch already bound to an issue, with uncommitted changes, or on a branch whose HEAD differs from the current remote default-branch commit, THEN the Lead CLI SHALL refuse with `wrong-context` without binding.
-
-#### Scenario: worktree with its own commits
-
-Given an unbound linked worktree whose branch carries a commit not on the default branch,
-When a Lead runs `start` there with a valid token,
-Then the command refuses with `wrong-context` and nothing is bound.
+WHEN `start` runs in a clean, unbound linked worktree whose HEAD is an ancestor of the current remote default-branch commit, THEN the Lead CLI SHALL fast-forward the worktree to that commit when needed before starting.
 
 #### Scenario: worktree behind the remote default branch
 
-Given a fresh unbound linked worktree based on an older default-branch commit,
+Given a fresh, clean, unbound linked worktree based on an older default-branch commit,
 When a Lead runs `start` there with a valid token,
-Then the command refuses with `wrong-context`, leaves HEAD unchanged and keeps the token unused.
+Then the worktree fast-forwards to the current remote default-branch commit, the issue moves to Working and the token is consumed.
 
 ### LIFE-START-3: Token checked
 
@@ -331,6 +325,34 @@ IF a Lead command other than `start` and `status` runs anywhere but the worktree
 Given issue 41 bound to one worktree,
 When `proof` for issue 41 runs in another worktree,
 Then the command refuses with `wrong-context`.
+
+### LIFE-START-5: Invalid worktree contexts refuse
+
+IF `start` runs in the primary checkout, on the default branch, on a branch already bound to an issue, with uncommitted changes, or on a branch with commits not on the current remote default branch, THEN the Lead CLI SHALL refuse with `wrong-context` without moving HEAD, changing the binding or consuming the token.
+
+#### Scenario: worktree with its own commits
+
+Given an unbound linked worktree whose branch carries a commit not on the default branch,
+When a Lead runs `start` there with a valid token,
+Then the command refuses with `wrong-context`, leaves HEAD unchanged and keeps the token unused.
+
+#### Scenario: worktree with uncommitted changes
+
+Given an unbound linked worktree with uncommitted changes,
+When a Lead runs `start` there with a valid token,
+Then the command refuses with `wrong-context`, leaves HEAD unchanged and keeps the token unused.
+
+#### Scenario: worktree already bound to an issue
+
+Given a linked worktree whose branch is already bound to an issue,
+When a Lead runs `start` there with a valid token,
+Then the command refuses with `wrong-context`, leaves HEAD unchanged and keeps the token unused.
+
+#### Scenario: primary checkout or default branch
+
+Given a Lead runs `start` in the primary checkout or on the default branch,
+When the Lead runs `start` with a valid token,
+Then the command refuses with `wrong-context` and does not consume the token.
 
 ## Planning parents
 Status: implemented

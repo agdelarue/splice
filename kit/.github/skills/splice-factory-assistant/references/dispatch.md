@@ -36,8 +36,9 @@ traces to. `ASSISTANT_LINK` is this chat's exact link from `get_current_session`
 
 The Lead's `start --token` binds its own fresh worktree to the issue, checks only its model against the
 contract Tier's (when profiles are configured; `model-mismatch` otherwise) and moves the issue to Working.
-The fresh worktree must start at the current remote default-branch commit, not a stale local copy. `start` refuses
-a worktree behind that commit without consuming its token; the Lead fast-forwards its fresh worktree and retries.
+If the fresh worktree is clean and unbound but behind the current remote default branch, `start` fast-forwards it and
+continues with the same token. It refuses dirty worktrees, branches with their own commits or branches already bound
+to an issue.
 Parallel dispatches never
 collide: each Lead binds itself. If a Lead was never created, lost its token, or `dispatch` failed before printing
 one, dispatch again: the new token voids the earlier one.
