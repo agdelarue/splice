@@ -1130,10 +1130,12 @@ def test_shelve_refuses_an_unsettled_pause(world: World) -> None:
 def test_every_command_refuses_the_wrong_context(world: World) -> None:
     lead = world.lead()
     primary = world.assistant_repo
+    head = primary.head
     as_lead = Lead(world, lead.issue, primary, lead.owner)
     for command in ("status", "start", "queue", "complete"):
         args = (lifecycle.revision(world.gh.issues[lead.issue].body),) if command == "complete" else ()
         assert refusal(as_lead.run(command, *args)) == "wrong-context"
+    assert primary.head == head
     ctx = world.context(lead.repo, lead.issue, "assistant")
     outcome = lifecycle.execute(ctx, "validate", lambda: lifecycle.validate(ctx, None))
     assert refusal(outcome) == "wrong-context"

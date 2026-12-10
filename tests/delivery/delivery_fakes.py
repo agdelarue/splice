@@ -187,6 +187,9 @@ class FakeRepo:
                     raise UnavailableError(f"couldn't find remote ref {ref}")
                 self.fetched_head = self.remote_branches[branch]
 
+    def fast_forward(self, commit: str) -> None:
+        self.head = self.rev_parse(commit)
+
     def push(self, branch: str) -> None:
         assert self.on_push is not None
         self.on_push(branch, self.head)
