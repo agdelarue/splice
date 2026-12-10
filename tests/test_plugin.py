@@ -62,6 +62,17 @@ def test_the_installer_plugin_holds_only_its_manifest_and_the_init_skill() -> No
     assert "--project-number N" in skill and "the agent labels and the delivery Project" in skill
 
 
+def test_installation_docs_do_not_use_the_deprecated_direct_install_form() -> None:
+    docs = (
+        ROOT / "README.md",
+        ROOT / "docs/installation.md",
+        ROOT / "DECK.md",
+    )
+    for path in docs:
+        if path.is_file():
+            assert "copilot plugin install agdelarue/splice" not in path.read_text(encoding="utf-8")
+
+
 def test_skills_are_discoverable() -> None:
     skills = sorted(
         path

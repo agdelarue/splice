@@ -60,9 +60,11 @@ The full definition, including what belongs in SPLICE and what does not: [Consti
 
 ## Get started
 
-1. **Install the installer plugin** once: `copilot plugin install agdelarue/splice`, or in VS Code **Chat: Install
-   Plugin from Source** → `https://github.com/agdelarue/splice`
-   ([details](docs/installation.md#1-install-the-installer-plugin-once-per-person)).
+1. **Install the installer plugin** once per machine, from any directory: run `copilot plugin marketplace add
+   agdelarue/splice`, then `copilot plugin install splice@splice`; or in VS Code use [this marketplace install
+   link](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dagdelarue%252Fsplice%26plugin%3Dsplice)
+   and confirm the marketplace and plugin.
+   ([details](docs/installation.md#1-install-the-installer-plugin-once-per-machine)).
 2. **Run `/splice-init`** in your repository. It previews the latest SPLICE release's files and, on your approval,
    opens a setup PR holding only SPLICE's files and `.splice/config.json`, pinned to that release. Merge it.
 3. **Chat with the SPLICE Factory Assistant.** It files the Finalize SPLICE setup contract (workflows, test plan,
