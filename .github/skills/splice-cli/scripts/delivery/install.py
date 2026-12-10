@@ -1665,6 +1665,7 @@ def doctor(target: Path) -> int:
     """Readiness report for a SPLICE repository; it writes only this clone's (uncommitted) post-checkout hook."""
     root = check_target(target)
     checks: list[tuple[str, bool, str]] = []
+    warnings: set[str] = set()
     assets = competing_assets(root)
     if assets:
         checks.append(
@@ -1824,7 +1825,13 @@ def doctor(target: Path) -> int:
         present = {label["name"] for label in json.loads(labels.stdout or "[]")} if labels.returncode == 0 else set()
         absent = sorted(wanted - present)
         checks.append(("labels", not absent, "present" if not absent else f"missing: {', '.join(absent)}"))
-        checks.append(("required-check", *required_check_status(root, config)))
+        from delivery.wiring import RulesetPlanUnavailable
+
+        try:
+            checks.append(("required-check", *required_check_status(root, config)))
+        except RulesetPlanUnavailable as error:
+            checks.append(("required-check", True, str(error)))
+            warnings.add("required-check")
         from delivery.github_setup import project_status, usage_field_status
 
         checks.append(("project", *project_status(config)))
@@ -1841,7 +1848,10 @@ def doctor(target: Path) -> int:
     else:
         checks.append(("project", False, "GitHub authentication required to verify the Project and Status board"))
     for name, passed, detail in checks:
-        print(json.dumps({"check": name, "ok": passed, "detail": detail}))
+        record = {"check": name, "ok": passed, "detail": detail}
+        if name in warnings:
+            record["warning"] = True
+        print(json.dumps(record))
     unfinished = [name for name, passed, _ in checks if not passed and name in FINALIZE_CHECKS]
     print(json.dumps({"finalize-setup": unfinished}))
     return 0 if all(passed for _, passed, _ in checks) else 1

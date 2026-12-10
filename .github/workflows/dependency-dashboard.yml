@@ -1,7 +1,6 @@
 name: Dependency Dashboard
-# Report-only: Renovate lists available updates, SPLICE's own releases included, in its Dependency Dashboard issue and
-# never opens a branch or PR. The Factory Assistant reads the dashboard at release planning and files one upgrade
-# issue per dependency group.
+# Lookup-only Renovate detects updates; SPLICE files or refreshes one Draft upgrade contract per ecosystem for
+# Factory Assistant review. SPLICE's own releases stay notifications. No branch, pull request or CI run is created.
 
 on:
   schedule:
@@ -32,3 +31,4 @@ jobs:
       renovate_app_id: ${{ secrets.SPLICE_RENOVATE_APP_ID }}
       renovate_app_private_key: ${{ secrets.SPLICE_RENOVATE_APP_PRIVATE_KEY }}
       renovate_token: ${{ secrets.SPLICE_RENOVATE_TOKEN }}
+      project_token: ${{ secrets.SPLICE_PROJECT_TOKEN }}

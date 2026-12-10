@@ -528,11 +528,12 @@ def project(
     *,
     apply: bool,
     number: int | None,
-    title: str,
+    title: str | None,
     new: bool = False,
     config: dict[str, Any] | None = None,
 ) -> int:
     repo = repo_of(target)
+    title = title if title is not None else f"SPLICE - {repo.rsplit('/', 1)[-1]}"
     login = repo.split("/", 1)[0]
     owner = graphql(OWNER, login=login)["repositoryOwner"]
     repository_id = gh("api", f"repos/{repo}")["node_id"]
@@ -817,7 +818,13 @@ def ruleset(target: Path, *, apply: bool) -> int:
     gate = config.get("ci", {}).get("gateJob", splice_common.DEFAULTS["ci"]["gateJob"])
     branch = str(config.get("defaultBranch") or splice_common.DEFAULTS["defaultBranch"])
     gate_workflow_present(target, config, branch)
-    found = wiring.required_checks(repo, branch, cwd=target) or {"rulesets": [], "classic": []}
+    try:
+        found = wiring.required_checks(repo, branch, cwd=target)
+    except wiring.RulesetPlanUnavailable as error:
+        print(json.dumps({"ruleset": RULESET_NAME, "warning": True, "detail": str(error), "applied": False}))
+        return 0
+    if found is None:
+        raise SetupError(wiring.required_check(gate, found)[1])
     for other in found["rulesets"]:
         if other["source"] != "Repository" and set(other["contexts"]) != {gate}:
             note = "an organization ruleset: ask an organization admin to require only the gate"
@@ -876,7 +883,7 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--proposed-config", help="Installation configuration JSON, for previews only")
         if name == "project":
             command.add_argument("--number", type=int, help="Reinstall onto an unchanged SPLICE-shaped Project")
-            command.add_argument("--title", default="SPLICE")
+            command.add_argument("--title")
             command.add_argument("--new", action="store_true", help="Create a new Project even if one is recorded")
     args = parser.parse_args(argv)
     try:

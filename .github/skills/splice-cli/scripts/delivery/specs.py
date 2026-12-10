@@ -926,7 +926,7 @@ def classification_change_errors(
 
 
 def research_errors(files: Mapping[str, str], before: Mapping[str, str], layout: Layout = LAYOUT) -> list[str]:
-    """Research is never edited or deleted (a move with identical content is allowed), and nothing new sits loose
+    """Research files are never edited; a dated folder may be deleted only as a whole, and nothing new sits loose
     directly in the research root besides its README.md; loose files an older repository already had are kept."""
     if layout.research is None:
         return []
@@ -942,7 +942,12 @@ def research_errors(files: Mapping[str, str], before: Mapping[str, str], layout:
         elif added[text]:
             added[text] -= 1
         else:
-            errors.append(f"{path}: existing research is never deleted")
+            folder_end = path.find("/", len(root))
+            folder = path[: folder_end + 1] if folder_end != -1 else None
+            if folder is None:
+                errors.append(f"{path}: an existing loose research file cannot be deleted")
+            elif any(candidate.startswith(folder) for candidate in files):
+                errors.append(f"{path}: partial research folder deletion is not allowed")
     errors.extend(
         f"{path}: {root} holds only README.md and {root}<date>-<slug>/ folders"
         for path in sorted(files)
