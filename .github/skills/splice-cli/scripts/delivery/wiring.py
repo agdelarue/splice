@@ -18,7 +18,8 @@ from typing import Any
 from delivery.ci import CiConfig
 from delivery.plan import _blocks, _list
 
-# A call of SPLICE's reusable workflows: at a tag, or (in SPLICE's own repository, a canary) the local file.
+# A call of SPLICE's reusable workflows: the installed local file, or a remote call before SPLICE's workflows were
+# installed.
 SPLICE_CALL = re.compile(
     r"/\.github/workflows/splice-[\w-]+\.ya?ml@|uses:\s*\./\.github/workflows/splice-[\w-]+\.ya?ml"
 )
@@ -41,7 +42,12 @@ def needs(body: list[str]) -> list[str]:
 
 def calling(workflow: dict[str, list[str]], reusable: str) -> str | None:
     """The job calling SPLICE's `reusable` workflow."""
-    return next((job for job, body in workflow.items() if f"/.github/workflows/{reusable}@" in "\n".join(body)), None)
+    from delivery.kit import splice_calls
+
+    return next(
+        (job for job, body in workflow.items() if any(m["file"] == reusable for m in splice_calls("\n".join(body)))),
+        None,
+    )
 
 
 def _condition(body: list[str]) -> str:

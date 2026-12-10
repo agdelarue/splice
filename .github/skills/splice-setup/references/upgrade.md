@@ -4,7 +4,8 @@ An upgrade moves the repository to another SPLICE release `X.Y.Z` or preview rel
 `vX.Y.Z-preview.N`, the exact commit a full run validated), as one whole-release contract delivered by a Lead. The
 Dependency Dashboard lists a newer SPLICE release (its pin in `.splice/config.json`); when it does, or when the human
 asks to upgrade or roll back SPLICE, the Factory Assistant shows the release notes between the pinned and the target
-release (every breaking change to the project layer included) and, on the human's go, files this contract with the
+release (every breaking change to the project layer included) when it can read them; when it cannot (SPLICE's
+repository unreachable), it says the notes are unavailable and goes on. On the human's go, it files this contract with the
 label `splice-upgrade`, adapting only the bracketed parts. The upgrade runs alone: `dispatch` refuses it while any
 other issue is reserved, Working, Input needed or Merging (`upgrade-not-idle`), and refuses every other dispatch while it is
 active (`upgrade-active`). Nothing else installs: no branch, commit or other tag (`upgrade` refuses them).
@@ -26,8 +27,8 @@ proof has kept the release, and `version-pin` fails until the upgrade merges.
 ```markdown
 ## Goal
 
-This repository runs SPLICE [target] instead of [pinned]: its SPLICE files, pin and workflow tags are that release's,
-so every Lead and CI run uses it. [Why now: the release notes' relevant changes.]
+This repository runs SPLICE [target] instead of [pinned]: its SPLICE files, reusable workflows included, and pin are
+that release's, and its thin workflows call the installed reusable workflows locally, so every Lead and CI run uses it. [Why now: the release notes' relevant changes.]
 
 ## Kind
 
@@ -39,8 +40,8 @@ afk-deliver
 
 - Target release [target] (a release `X.Y.Z` or a preview release `X.Y.Z-preview.N`), approved by the human [link].
   A rollback is this same contract with an older target.
-- `splice.py upgrade [target] --apply` in the Lead's worktree writes SPLICE's files, the pin, its commit and the
-  workflow tags; nothing else edits SPLICE's files.
+- `splice.py upgrade [target] --apply` in the Lead's worktree writes SPLICE's files, its reusable workflows included,
+  the pin and its commit, and rewrites remote SPLICE workflow calls to local ones; nothing else edits SPLICE's files.
 
 **In scope**
 

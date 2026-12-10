@@ -21,6 +21,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from delivery.common import CONFIG_PATH, owned
 from delivery.contract import proof_problems
 from delivery.github import (
     DONE,
@@ -38,6 +39,7 @@ from delivery.github import (
     remote_matches,
     utc_now,
 )
+from delivery.kit import OWNED_FOLDERS, compare, pin_of
 from delivery.lifecycle import (
     Context,
     Observed,
@@ -97,12 +99,24 @@ RELEASE_CODES = frozenset(
         "proof-stale",
         "revision-mismatch",
         "premerge-refused",
+        "splice-core-edited",
         "pause-requested",
         "stamp-invalid",
         "merge-conflict",
         "wrong-head-branch",
     }
 )
+
+
+def _pin(text: str | None) -> tuple[object, object]:
+    """(spliceVersion, spliceCommit) of a configuration's text; (None, None) when unreadable."""
+    import json
+
+    try:
+        data = json.loads(text or "")
+    except ValueError:
+        return None, None
+    return pin_of(data if isinstance(data, dict) else None)
 
 
 def operation_id(*parts: object) -> str:
@@ -138,6 +152,7 @@ class QueueStep:
     new_id: Callable[[], str] = field(default=lambda: str(uuid.uuid4()))
     now: Callable[[], str] = utc_now
     actions: list[str] = field(default_factory=list)
+    core_edits: list[str] = field(default_factory=list)
     holder: dict[str, int | None] | None = None
     waiting: dict[str, Any] | None = None
 
@@ -425,6 +440,9 @@ class QueueStep:
             return "ci-not-passed"
         if observed.revision != queue.contract or observed.acknowledged != observed.revision:
             return "revision-mismatch"
+        self.core_edits = self.splice_core_edited(head, main)
+        if self.core_edits:
+            return "splice-core-edited"
         proof = observed.proof
         if (
             proof is None
@@ -437,6 +455,19 @@ class QueueStep:
         if not transported(self.repo, str(proof.data["proof"]["tip"]), head, main):
             return "proof-stale"
         return None
+
+    def splice_core_edited(self, head: str, main: str) -> list[str]:
+        """How a head keeping the default branch's pin changes SPLICE's files: its SPLICE-owned files against the
+        default branch's, both commits' trees compared by this (the default branch's) SPLICE. A head moving the pin is
+        an upgrade, which only its Lead's proof covering this exact head lets merge: no rule of this release applies to
+        it and nothing is fetched."""
+        paths = (*OWNED_FOLDERS, CONFIG_PATH.as_posix())
+        ours, theirs = self.repo.files(head, paths), self.repo.files(main, paths)
+        if _pin(ours.get(CONFIG_PATH.as_posix())) != _pin(theirs.get(CONFIG_PATH.as_posix())):
+            return []
+        wanted = {path: text for path, text in theirs.items() if owned(path)}
+        present = {path: text for path, text in ours.items() if owned(path)}
+        return compare(wanted, present)  # type: ignore[arg-type]
 
     def merge(self, view: View, run: Run) -> None:
         """Premerge evidence, ordinary merge, verified integration, acceptance, label, lane, closure, slot."""
@@ -553,7 +584,8 @@ class QueueStep:
             value = compact({"v": 1, "pr": view.number, "record": view.queue.id})
             premerge = self.settings.premerge_context
             run_steps([status_step(self.gh, view.pull.head_sha, premerge, "failure", lambda: (value, run.url))])
-            self.release(view, refusal, f"premerge refused: {refusal}")
+            detail = f" ({'; '.join(self.core_edits)})" if refusal == "splice-core-edited" else ""
+            self.release(view, refusal, f"premerge refused: {refusal}{detail}")
             return False
         self.merge(view, run)
         return False

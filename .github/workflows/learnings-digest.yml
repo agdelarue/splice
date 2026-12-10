@@ -25,7 +25,7 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: agdelarue/splice/.github/workflows/splice-learnings.yml@v0.33.0
+    uses: ./.github/workflows/splice-learnings.yml
     with:
       runs-on: "ubuntu-latest"
       dry_run: ${{ inputs.dry_run == true }}

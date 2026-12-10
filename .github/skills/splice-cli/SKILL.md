@@ -12,9 +12,13 @@ root (the primary checkout, or a Lead's worktree) as:
 python3 .github/skills/splice-cli/scripts/splice.py <command> [arguments]
 ```
 
-SPLICE's reusable workflows run the same file from the SPLICE repository at the tag the repository pins, never the
-repository's copy, and `splice.py doctor` writes this clone's `.git/hooks/post-checkout`, which runs the primary
-checkout's copy. Requires Linux, macOS or WSL2, Python 3.11+, `git` and an authenticated `gh`.
+Call each `splice.py` command as one plain call with literal arguments; read its JSON result before the next call.
+Never pass values between commands through shell variables, command substitution, heredocs or pipelines.
+
+SPLICE's reusable workflows, installed as `.github/workflows/splice-*.yml` and called locally by the repository's thin
+workflows, run the same file at the run's commit, and `splice.py doctor` writes this clone's
+`.git/hooks/post-checkout`, which runs the primary checkout's copy. Nothing but `/splice-init`, `upgrade` and an upgrade
+Lead's `lead proof` and `lead queue` reaches SPLICE's repository. Requires Linux, macOS or WSL2, Python 3.11+, `git` and an authenticated `gh`.
 
 | Command | Use |
 |---|---|
@@ -23,15 +27,15 @@ checkout's copy. Requires Linux, macOS or WSL2, Python 3.11+, `git` and an authe
 | `lead --issue N <command>` | Delivery Lead, in its own worktree: `status`, `start`, `proof`, `queue`, `pause`, `report`, `answer`, `resume`, `complete`, `watch`, `close`. |
 | `assistant --issue N <command>` | SPLICE Factory Assistant, in the primary checkout: `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`. |
 | `status --issue N --role lead\|assistant` | Read-only state, consistency and the commands that role may run now. |
-| `ci <action>` | Run by SPLICE's reusable workflows: `scope`, `aggregate`, `full-candidate`, `preview-tag`, `promote-candidate`, `promote`, `release-ready`, `full-failure`, `failure-ready`, `kit-check`. `promote --tag` publishes manually; without `--tag`, it handles the exact `/promote` comment event. Earlier names are migrated by `upgrade`, not accepted as aliases. |
+| `ci <action>` | Run by SPLICE's reusable workflows: `scope`, `aggregate`, `full-candidate`, `preview-tag`, `promote-candidate`, `promote`, `release-ready`, `full-failure`, `failure-ready`, `kit-check --base SHA` (a PR keeps its base's SPLICE files unless it moves the pin). `promote --tag` publishes manually; without `--tag`, it handles the exact `/promote` comment event. Earlier names are migrated by `upgrade`, not accepted as aliases. |
 | `clean [--apply] [--issue N]` | Preview (default) or remove done deliveries' worktrees and branches, first running the project's optional cleanup command (`cleanup.command`) for each done issue; a failing command keeps that target. |
 | `usage [--since DATE] [--output FILE]` | Every recorded delivery usage record (tier, budget, model, credits, minutes, rework) of closed issues as CSV. Read-only. |
 | `learnings [--dry-run]` | Adds the closure learnings of issues closed as completed and not yet labelled `learnings-collected` to the one open `learnings-digest` issue, then labels them collected. |
 | `plan [--base REV] [--issue N]` / `plan --propose` | The test plan for your diff: the local commands to run before `proof` (each recorded for the exact head and base), the PR suites and jobs CI will run, the full suites. `--propose` drafts a test plan from an existing repository's workflows for the human to review. Read-only. |
 | `specs [--base REV] [--contract FILE]` | The spec check: schema, requirements and scenarios, links, index coverage and requirement/test conformance against the base (default `origin/<defaultBranch>`); with `--contract`, the change against that issue body's Kind. One JSON report; exit 1 on errors. |
 | `doctor [--target DIR]` | One JSON line per readiness check, exit 1 when any fails. Lists open contracts missing from the board with their intake commands. Writes only this clone's post-checkout hook. |
-| `setup [--target DIR] [--apply]` | Seeds the project-owned files (thin workflows, spec and research indexes, PR template, dependency upkeep) from the pinned release's templates; existing files are kept, with notes. The Finalize SPLICE setup contract's Lead runs it. Previews unless `--apply`. |
-| `upgrade <version> [--target DIR] [--apply]` | Moves this checkout to another SPLICE release `X.Y.Z` or preview release `X.Y.Z-preview.N` (an upgrade Lead's worktree), refusing any other form (a branch, a commit or another tag) before fetching: fetches its tag, verifies its commit and that it holds version `X.Y.Z`, and runs its `install`, which writes its SPLICE files (deleting stale ones), the workflow tags, the pin and its commit, and migrates an earlier layout. The one command that runs another release. Previews unless `--apply`. |
+| `setup [--target DIR] [--apply]` | Seeds the project-owned files (thin workflows, spec and research indexes, PR template, dependency upkeep) from the installed templates (`templates/` beside this file), reading nothing from SPLICE's repository; existing files are kept, with notes. The Finalize SPLICE setup contract's Lead runs it. Previews unless `--apply`. |
+| `upgrade <version> [--target DIR] [--apply]` | Moves this checkout to another SPLICE release `X.Y.Z` or preview release `X.Y.Z-preview.N` (an upgrade Lead's worktree), refusing any other form (a branch, a commit or another tag) before fetching: fetches its tag, verifies its commit and that it holds version `X.Y.Z`, and runs its `install`, which writes its SPLICE files (deleting stale ones), its reusable workflows included, the pin and its commit, rewrites remote calls of SPLICE's reusable workflows to the installed ones, and migrates an earlier layout. The one command that runs another release. Previews unless `--apply`. |
 | `install --commit SHA [--target DIR] [--apply\|--check] [--version V] ...` | Run only by `/splice-init` and `upgrade`, as the fetched release itself; `--version` pins a preview release of it. `--check` writes nothing and prints one JSON line per check of whether the checkout's SPLICE files, pin and workflow calls are what `--apply` writes: run by `lead proof`, `lead queue` and doctor's `upgrade-release` from the target release. |
 | `github-setup labels\|project\|ruleset\|alerts [--apply]` | Agent labels, the delivery Project and its lanes, the default-branch ruleset requiring `gate / CI gate`, Dependabot alerts. |
 
@@ -54,24 +58,26 @@ review that selector rather than adopting guessed area rules. Unrecognized comma
 ## One SPLICE per repository
 
 The repository pins one SPLICE release `X.Y.Z` or preview release `X.Y.Z-preview.N` in `.splice/config.json`
-(`spliceVersion`, and `spliceCommit`, its exact commit), the same version as the `@v<pin>` tag its workflows call
-SPLICE's reusable workflows at, and holds that release's files byte for byte (`doctor` and CI check them); a preview
-release's `version.json` names `X.Y.Z`. Versions order by `X.Y.Z`, a preview release after every earlier release and
-every lower `N` of its version, and before release `X.Y.Z`. The pin on the default branch is the one version the
-repository runs:
+(`spliceVersion`, and `spliceCommit`, its exact commit) and holds that release's files byte for byte, its reusable
+workflows and these templates included; only `upgrade` changes them. A preview release's `version.json` names
+`X.Y.Z`. Versions order by `X.Y.Z`, a preview release after every earlier release and every lower `N` of its version,
+and before release `X.Y.Z`. The pin on the default branch is the one version the repository runs:
 
 - A checkout whose SPLICE equals that pin runs.
 - A checkout whose SPLICE is older refuses (`version-skew` for the lifecycle commands): pull the default branch and
   start a new chat, so the instructions and the code are the pinned release's. Never work around a skew.
 - A checkout whose SPLICE is newer, or that moves `spliceCommit` (only an upgrade Lead's worktree, after `upgrade`),
   runs the default branch's copy, extracted locally with git, so shared state is always acted on by one engine.
-- In CI, SPLICE runs at the workflow tag, whose version must be the pin's release version; the scope job also checks
-  the SPLICE files and `spliceCommit` are that release's, or, for a pull request moving the pin, only that the
-  installed `version.json` names the pin's release version.
+- In CI, the installed SPLICE runs, its version the pin's release version; on a pull request the scope job runs the
+  base's SPLICE to check the PR leaves the base's SPLICE files unchanged, or, for a pull request moving the pin, only
+  that the installed `version.json` names the pin's release version.
+- `doctor` compares SPLICE's files with the default branch's; `lead proof` and `lead queue` refuse
+  `splice-core-edited` unless they equal the default branch's and every SPLICE workflow call is local; premerge
+  refuses a head keeping the pin whose SPLICE files differ from the default branch's.
 - An upgrade is judged by its own release: `lead proof` and `lead queue` fetch the release the worktree pins at its
   tag, verified against `spliceCommit`, keep it under `<git-common-dir>/splice/releases/<commit>/`, and run its own
   `install --check` on the worktree (`splice-core-edited` relays its failing lines). Doctor's `upgrade-release` runs
   that kept release, fetching nothing.
 
-The engine sits in `scripts/delivery/`, the release manifest in `version.json` and the full CI failure contract in
-`assets/full-ci-failure.md`.
+The engine sits in `scripts/delivery/`, the release manifest in `version.json`, the seed templates in `templates/` and
+the full CI failure contract in `assets/full-ci-failure.md`.

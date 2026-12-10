@@ -51,10 +51,12 @@ records the item, its reason and, where published, the current version's support
 ## SPLICE itself
 
 SPLICE is a dependency of this repository: `.splice/config.json` pins the release (`spliceVersion`, with its commit
-`spliceCommit`), the same tag every SPLICE workflow call uses, and SPLICE's files are that release's. The Dependency
-Dashboard lists newer SPLICE releases like any other update. When it does, or when the human asks to upgrade or roll
-back SPLICE, show the release notes between the pinned and the target release, including every breaking change to
-the project layer. On the human's go, file one whole-release contract (no partial adoption) from the
+`spliceCommit`), and SPLICE's files, its reusable workflows included, are that release's, installed in the
+repository: nothing but `/splice-init` and an upgrade Lead reaches SPLICE's repository. The Dependency Dashboard lists
+newer SPLICE releases like any other update. When it does, or when the human asks to upgrade or roll back SPLICE,
+show the release notes between the pinned and the target release, including every breaking change to the project
+layer, when you can read them; when you cannot (SPLICE's repository unreachable), say the notes are unavailable and
+go on without them. On the human's go, file one whole-release contract (no partial adoption) from the
 [upgrade template](../../splice-setup/references/upgrade.md), labelled `splice-upgrade`. It dispatches only when no
 other issue is reserved, Working, Input needed or Merging (`upgrade-not-idle`), and no other issue dispatches while it is active
 (`upgrade-active`): tell the human which issues it waits for. After it merges, tell everyone working here to pull the
