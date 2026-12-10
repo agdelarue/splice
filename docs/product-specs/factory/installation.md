@@ -979,7 +979,7 @@ Then `plan-references` fails, naming `e2e-old`.
 
 ### INSTALL-ADOPT-5: required-check
 
-WHEN doctor runs with `gh` authenticated, doctor SHALL fail `required-check` unless the default branch's rulesets and classic protection together require exactly `ci.gateJob`.
+WHEN doctor runs with `gh` authenticated, doctor SHALL fail `required-check` unless the default branch's rulesets and classic protection together require exactly `ci.gateJob`, except that GitHub's explicit plan-limit 403 produces a non-blocking warning (`ok: true`, `warning: true`) naming the plan cause, the remedies (upgrade the plan or make the repository public) and the absence of GitHub gate enforcement, leaving only SPLICE's queue enforcing the gate and omitting `required-check` from `finalize-setup`.
 
 #### Scenario: old required check
 
@@ -992,6 +992,18 @@ Then `required-check` fails, stating that the extra check blocks every PR and th
 Given a default branch with no required checks,
 When doctor runs,
 Then `required-check` fails, stating that merges are unprotected.
+
+#### Scenario: private repository on an unsupported plan
+
+Given GitHub answers the rules read with HTTP 403 asking to upgrade to GitHub Pro or make the repository public,
+When doctor runs,
+Then `required-check` is a warning naming the plan limitation, remedies and lack of GitHub enforcement, and is absent from `finalize-setup`.
+
+#### Scenario: other unreadable rules
+
+Given the rules read fails for authentication, access or another cause rather than the explicit plan limitation,
+When doctor runs,
+Then `required-check` still fails with guidance to check authentication and repository access.
 
 ### INSTALL-ADOPT-6: An existing ruleset is updated, never duplicated
 
@@ -1015,13 +1027,29 @@ Then the output reports that ruleset with a note to ask an organization admin, a
 
 ### INSTALL-ADOPT-8: SPLICE's own ruleset
 
-WHERE no repository ruleset requires status checks, `github-setup ruleset` SHALL create or update one ruleset on the default branch that requires a pull request, squash merges, exactly the gate check on an up-to-date branch, and blocks deletion and force pushes.
+WHERE the plan supports rulesets and no repository ruleset requires status checks, `github-setup ruleset` SHALL create or update one ruleset on the default branch that requires a pull request, squash merges, exactly the gate check on an up-to-date branch, and blocks deletion and force pushes.
 
 #### Scenario: unprotected repository
 
 Given a repository without rulesets whose default branch holds the gate workflow,
 When `github-setup ruleset --apply` runs,
 Then the default branch requires a pull request, squash merges and `gate / CI gate`, and refuses force pushes.
+
+### INSTALL-ADOPT-12: Ruleset setup on an unsupported plan
+
+IF GitHub answers the rules read with its explicit plan-limit HTTP 403, THEN `github-setup ruleset` SHALL finish successfully without changing GitHub settings and print a warning naming the plan limitation, the remedies (upgrade the plan or make the repository public) and the lack of GitHub gate enforcement, leaving only SPLICE's queue enforcing the gate.
+
+#### Scenario: preview on an unsupported plan
+
+Given the gate workflow is on the default branch and GitHub's rules read returns the plan-limit 403,
+When `github-setup ruleset` runs,
+Then it reports the warning and changes nothing instead of failing setup.
+
+#### Scenario: apply on an unsupported plan
+
+Given the gate workflow is on the default branch and GitHub's rules read returns the plan-limit 403,
+When `github-setup ruleset --apply` runs,
+Then it reports the same warning and changes nothing instead of attempting a ruleset write.
 
 ### INSTALL-ADOPT-9: The adoption procedure
 

@@ -26,6 +26,9 @@ afk-deliver
   Project in `.splice/config.json`, so this issue can be read, approved and dispatched.
 - Every GitHub setting change (ruleset, alerts, usage fields) is applied only after the human approves its preview
   in this issue; the ruleset requires the gate only after the workflow wiring has merged.
+- If GitHub's explicit plan-limit 403 prevents rulesets on this private repository, setup may complete with the
+  visible warning: upgrade the plan or make the repository public for GitHub enforcement; until then only
+  SPLICE's queue enforces the gate. No configuration opt-out is needed.
 
 **In scope**
 
@@ -47,7 +50,7 @@ afk-deliver
 | AC | Criterion | Judged by | Evidence |
 |---|---|---|---|
 | AC1 | `splice.py doctor` reports every check ok on the default branch after the merge | command: `python3 .github/skills/splice-cli/scripts/splice.py doctor` | the doctor output |
-| AC2 | The wiring PR passed through `gate / CI gate`, and the default branch ruleset requires exactly that check | command: `python3 .github/skills/splice-cli/scripts/splice.py github-setup ruleset` | the ruleset preview showing it unchanged |
+| AC2 | The wiring PR passed through `gate / CI gate`, and the default branch ruleset requires exactly that check, or GitHub's explicit plan-limit 403 is reported as a warning naming the lack of GitHub enforcement | command: `python3 .github/skills/splice-cli/scripts/splice.py github-setup ruleset` | the unchanged ruleset preview or the plan-limit warning |
 | AC3 | The human approved each GitHub setting change | human: @[login] | the approval comments on this issue |
 
 ## References

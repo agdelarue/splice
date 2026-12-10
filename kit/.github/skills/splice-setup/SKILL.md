@@ -109,6 +109,7 @@ Review the rendered `pr-merge.yml` and `config.json` with the human; they merge 
 4. Set `ci.runsOn` to the repository's runner labels before `setup --apply`, which renders it into SPLICE's calls.
 5. `github-setup ruleset`: the preview updates the existing ruleset to require exactly `gate / CI gate`, replacing
    an old required check (which would block every PR), never adding a second ruleset (`required-check`).
+   On GitHub's explicit plan-limit 403, keep the warning: setup remains supported without a ruleset.
 6. `splice.py plan --explain` (or `--explain PATH ...`): review with the human which areas, suites, PR jobs, full jobs
    and local commands each sample path selects, before any PR.
 7. `doctor` until every check passes; then the wiring PR's own CI run, through `gate / CI gate`, is the end-to-end
@@ -163,8 +164,10 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--appl
   rulesets and classic branch protection requiring other checks are reported for their owners to change. In a
   repository holding SPLICE's source (SPLICE's own, or a fork publishing it), it also creates the `splice release
   tags` ruleset, refusing to update or delete `v*` tags (creating them stays allowed, for previews and promote), and
-  enables GitHub immutable releases. Non-public repositories need a plan that supports rulesets;
-  report a 403 as a limitation rather than working around it.
+  enables GitHub immutable releases. GitHub's explicit plan-limit 403 on a private repository is a non-blocking
+  warning in both preview and apply, with no settings changed: upgrade the plan or make the repository public.
+  GitHub does not enforce the gate there, so only SPLICE's queue does. No configuration opt-out is needed.
+  Other authentication or access failures remain failures; never treat every 403 as a plan limitation.
 - `alerts`: reads both current settings and reports only actual changes for Dependabot alerts on and its automatic
   fix PRs off; fixes arrive as contracts. With the seeded dependency
   dashboard (which also tracks SPLICE's own releases), this is dependency upkeep, part of every install.
@@ -201,7 +204,7 @@ branches are removed without agent action. Checks to read:
 | `scope-control` | A suite job does not need `scope`, its `if:` does not test its suite in `needs.scope.outputs.suites` (it runs on every PR; declared `skippable`/`exemptWhenTargeted` jobs may use their own condition), or it tests an unknown suite (it never runs). |
 | `candidate-checkout` | A suite job checks out the event's commit instead of `${{ inputs.ref \|\| github.sha }}` or scope's `candidate`, so full runs would not test the commit they tag. |
 | `plan-references` | `skippable` or `exemptWhenTargeted` names a job missing from the workflow, or `ci.scopeCommand`'s program is missing. |
-| `required-check` | The default branch (its rulesets and classic protection, read through `gh`) does not require exactly `ci.gateJob`: a missing requirement leaves merges unprotected, and another required check, such as an old gate name, blocks every PR. `github-setup ruleset` previews the fix. |
+| `required-check` | The default branch (its rulesets and classic protection, read through `gh`) does not require exactly `ci.gateJob`: a missing requirement leaves merges unprotected, and another required check, such as an old gate name, blocks every PR. `github-setup ruleset` previews the fix. GitHub's explicit plan-limit 403 is instead `ok: true`, `warning: true`, absent from `finalize-setup`: setup may complete, but only SPLICE's queue enforces the gate. |
 | `release-tags` | Only in a repository holding SPLICE's source: no active tag ruleset refusing update and deletion of `v*` tags, or immutable releases off. |
 | `usage-fields` | The Project lacks a usage field, or one has another type or lacks options: usage records skip them. `github-setup project --apply` creates missing ones. |
 | `tiers` | `executionProfiles.tiers` is set without `critical` after resolving legacy aliases, the Tier of every `hitl-` contract. |

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -147,6 +148,54 @@ def test_the_default_branch_requires_exactly_the_gate(
     passed, detail = wiring.required_check(GATE, found)
     assert passed is ok and says in detail
     assert wiring.required_check(GATE, None)[0] is False
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        "gh: Resource not accessible by personal access token (HTTP 403)",
+        "gh: Bad credentials (HTTP 401)",
+        "gh: Not Found (HTTP 404)",
+        "gh: API rate limit exceeded (HTTP 403)",
+        "gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 500)",
+    ],
+)
+@pytest.mark.spec("INSTALL-ADOPT-5")
+def test_other_rules_read_failures_are_not_plan_warnings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: str
+) -> None:
+    monkeypatch.setattr(
+        wiring.subprocess, "run", lambda args, **_kwargs: subprocess.CompletedProcess(args, 1, "", error)
+    )
+    found = wiring.required_checks("octo/app", "main", cwd=tmp_path)
+    ok, detail = wiring.required_check(GATE, found)
+    assert ok is False and "gh auth and repository access" in detail
+
+
+@pytest.mark.parametrize("apply", [False, True])
+@pytest.mark.spec("INSTALL-ADOPT-8", "INSTALL-ADOPT-12")
+def test_ruleset_setup_warns_without_writes_when_the_plan_lacks_rulesets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], apply: bool
+) -> None:
+    config = tmp_path / ".splice/config.json"
+    config.parent.mkdir()
+    config.write_text(json.dumps({"spliceVersion": VERSION}))
+    monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
+    monkeypatch.setattr(github_setup, "gate_workflow_present", lambda *_args: None)
+    requested: list[list[str]] = []
+
+    def command(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        requested.append(args)
+        return subprocess.CompletedProcess(
+            args, 1, "", "gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)"
+        )
+
+    monkeypatch.setattr(wiring.subprocess, "run", command)
+    assert github_setup.ruleset(tmp_path, apply=apply) == 0
+    (record,) = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert record["warning"] is True and record["applied"] is False
+    assert "plan" in record["detail"] and "GitHub does not enforce" in record["detail"]
+    assert [args for args in requested if args[0] == "gh"] == [["gh", "api", "repos/octo/app/rules/branches/main"]]
 
 
 @pytest.mark.spec("CI-GATE-2")

@@ -93,11 +93,17 @@ SPLICE setup** contract from its fixed template. On your go, a Lead delivers it:
 | `splice.py setup` | The thin workflows, `renovate.json`, PR template, spec and research indexes, from the installed templates; an existing file is kept, with notes on what it lacks |
 | Test plan and configuration | `ci.suites`, `ci.runsOn`, trusted authors, execution profiles (recommended: a model per tier, see [execution profile](work-contract.md#execution-profile)) |
 | Alerts and usage fields | `github-setup alerts`: Dependabot alerts on with automatic fix PRs off; `github-setup project` again only to add missing usage fields (the labels and Project came with `/splice-init`, so this contract can be read, approved and dispatched) |
-| Ruleset | `github-setup ruleset`: the default branch requires exactly `gate / CI gate`. It refuses until the default branch holds the PR workflow calling SPLICE's gate, so the Lead merges the workflows first |
+| Ruleset | `github-setup ruleset`: the default branch ideally requires exactly `gate / CI gate`. It refuses until the default branch holds the PR workflow calling SPLICE's gate, so the Lead merges the workflows first. A plan-limit 403 is a warning, not a setup blocker |
 
 Every step previews before it applies. `doctor` also writes this clone's cleanup hook (`.git/hooks/post-checkout`,
 never committed), which runs the primary checkout's `splice.py`
 ([Installation and doctor](product-specs/factory/installation.md#per-clone-hook)).
+
+Private repositories whose GitHub plan lacks rulesets remain supported without a configuration opt-out. Doctor
+reports `required-check` with `ok: true` and `warning: true`, outside `finalize-setup`; `github-setup ruleset`
+reports the same limitation without changing settings. Upgrade the plan or make the repository public to enable
+GitHub enforcement. Until then GitHub does not enforce the gate, so only SPLICE's queue does. Other unreadable
+rules still fail and require checking authentication or repository access.
 
 ### Adopting a repository with existing CI
 
@@ -271,7 +277,7 @@ Run as `python3 .github/skills/splice-cli/scripts/splice.py <command>` by the As
 | Upgrade or rollback | `upgrade <version>` |
 | Labels | `github-setup labels` |
 | Project | `github-setup project` (`--number N` reuses a Project, `--new` forces one) |
-| Ruleset | `github-setup ruleset` (non-public repositories need a plan that supports rulesets) |
+| Ruleset | `github-setup ruleset` (warns without blocking setup when the plan does not support rulesets on a private repository; only SPLICE's queue then enforces the gate) |
 | Alerts | `github-setup alerts` |
 
 `install` is run only as a fetched release, by `/splice-init` and `upgrade`. Every option and refusal is in

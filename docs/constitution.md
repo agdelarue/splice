@@ -83,8 +83,9 @@ improved; it does not teach how to engineer software. A change belongs in SPLICE
 ## Non-goals
 
 - Unattended or scheduled launching of work.
-- A sandbox or security boundary for agents. GitHub permissions, rulesets and required checks enforce
-  integration.
+- A sandbox or security boundary for agents. GitHub permissions, rulesets and required checks ideally enforce
+  integration. Repositories whose GitHub plan lacks rulesets and branch protection are still supported, with a
+  visible warning: GitHub does not enforce the gate there, so only SPLICE's queue does.
 - Hosting, a server-side queue, or any dashboard beyond a GitHub Project.
 - Cost accounting beyond what the Copilot harness exposes.
 - Contributing on the owner's behalf. Nothing is sent to SPLICE unless the owner asks.
