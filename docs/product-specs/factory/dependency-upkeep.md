@@ -11,7 +11,8 @@ depends_on: ["docs/product-specs/factory/factory-assistant.md", "docs/product-sp
 Dependency upkeep is part of every SPLICE setup. Detection is automated, but no bot creates a branch, pull request or CI
 run: every dependency change is a contract a Lead delivers through the CI lane like any other work, and only urgent
 security work skips the line. Two tracks feed it: security, from alerts read each Assistant turn, and upgrades, from
-a report-only dashboard read at release planning.
+pending updates detected by the dashboard and automatically filed as Draft contracts for Assistant review.
+SPLICE's own upgrades keep their separate rules below.
 
 ## Detection
 Status: implemented
@@ -37,17 +38,29 @@ When the Assistant's turn starts,
 Then the instructions tell it to file a security contract naming that alert.
 
 ## Dependency dashboard
-Status: implemented
+Status: approved
 
-### DEP-DASH-1: Report only
+### DEP-DASH-1: Detection files upgrade contracts
 
-The Dependency Dashboard workflow SHALL run Renovate daily and on demand so that it lists available updates in one dashboard issue and never opens a branch or pull request.
+WHEN the daily or on-demand Dependency Dashboard workflow detects pending dependency updates other than SPLICE's own releases, the system SHALL automatically file their upgrade contracts in the delivery Project's Draft lane for Factory Assistant review, without waiting for release planning or creating a branch, pull request or CI run.
+
+#### Scenario: updates detected without release planning
+
+Given pending GitHub Actions updates eligible under the release-age hold and no open upgrade contract for that ecosystem,
+When the dashboard workflow detects them without any Assistant release-planning turn,
+Then an upgrade contract appears in Draft on the board for Assistant review, with no branch, pull request or CI run.
 
 #### Scenario: stray tick
 
 Given someone ticks an update on the dashboard issue,
 When the dashboard workflow runs,
-Then no branch or pull request is created, because its job token can read contents and pull requests and write only issues.
+Then no branch, pull request or CI run is created.
+
+#### Scenario: no pending updates
+
+Given no pending dependency updates other than SPLICE's own releases,
+When the dashboard workflow runs,
+Then no ecosystem upgrade contract is filed.
 
 ### DEP-DASH-2: Young releases held back
 
@@ -72,18 +85,18 @@ The system SHALL instruct the Factory Assistant to treat the dashboard issue as 
 #### Scenario: dashboard on the board
 
 Given the dashboard issue exists,
-When the Assistant reads it at release planning,
-Then the instructions tell it to file upgrade contracts from it, giving the dashboard issue itself no lane, approval or dispatch.
+When the Assistant reviews an automatically filed upgrade contract,
+Then the instructions give the dashboard issue itself no lane, contract or agent label, approval or dispatch.
 
 ### DEP-DASH-4: Stale dashboard reported
 
-The system SHALL instruct the Factory Assistant, when the dashboard was last updated more than 2 days before release planning, to tell the human before filing upgrade issues.
+The system SHALL instruct the Factory Assistant, when the dashboard was last updated more than 2 days before upgrade review, to tell the human before reviewing upgrade contracts.
 
 #### Scenario: failed dashboard runs
 
 Given a dashboard last updated three days ago,
-When the Assistant starts release planning,
-Then the instructions tell it to tell the human the dashboard is stale before filing anything.
+When the Assistant starts reviewing upgrade contracts,
+Then the instructions tell it to tell the human the dashboard is stale before reviewing them.
 
 ### DEP-DASH-5: SPLICE releases on the dashboard
 
@@ -118,17 +131,17 @@ When the dashboard workflow runs,
 Then the dashboard lists no SPLICE update.
 
 ## Dependency contracts
-Status: implemented
+Status: approved
 
 ### DEP-CONTRACT-1: Every change is an ordinary contract
 
-The system SHALL instruct the Factory Assistant to file every dependency change as an `afk-deliver` contract whose required criterion states that no specified behavior changes, labelled `dependencies` and, for security work, also `security`, never editing dependencies itself.
+The system SHALL make every dependency change an ordinary `afk-deliver` contract whose required criterion states that no specified behavior changes, labelled `dependencies` and, for security work, also `security`, delivered by a Lead through the queue rather than edited by the Factory Assistant.
 
 #### Scenario: upgrade filed
 
 Given pending updates for one ecosystem,
-When the Assistant files the upgrade,
-Then the instructions make the issue an `afk-deliver` contract labelled `dependencies` that a Lead delivers through the CI lane.
+When the dashboard files the upgrade,
+Then the issue is an `afk-deliver` contract labelled `dependencies` whose required criterion states that no specified behavior changes and that a Lead delivers through the CI lane.
 
 ### DEP-CONTRACT-2: Security units
 
@@ -142,13 +155,37 @@ Then the instructions tell it to file one KEV issue and one issue for both high 
 
 ### DEP-CONTRACT-3: Upgrade units
 
-The system SHALL instruct the Factory Assistant, planning upgrades, to file one upgrade issue per ecosystem with pending updates, carrying every pending patch, minor, digest and major update of that ecosystem and its held items.
+WHEN the dashboard detects pending updates other than SPLICE's own releases, the system SHALL maintain one open upgrade contract per ecosystem, carrying every pending patch, minor, digest and major update of that ecosystem and its held items, refreshing the existing contract through the ordinary lifecycle's amendment rules as updates change rather than filing duplicates.
 
 #### Scenario: two ecosystems
 
 Given pending updates for npm packages and for GitHub Actions,
-When the Assistant plans upgrades,
-Then the instructions tell it to file two upgrade issues, one per ecosystem.
+When the dashboard detects the updates,
+Then two upgrade contracts appear in Draft, one per ecosystem, each carrying all its pending updates and held items.
+
+#### Scenario: changed updates in an existing Draft
+
+Given an open Draft upgrade contract for GitHub Actions and a changed set of pending updates,
+When the dashboard detects the changed set,
+Then the existing contract is refreshed with the current pending updates and held items, without a duplicate issue.
+
+#### Scenario: unchanged detection
+
+Given an open upgrade contract whose updates and held items match the dashboard,
+When the dashboard detects the same updates again,
+Then the same contract remains without a duplicate issue.
+
+#### Scenario: existing contract beyond Draft
+
+Given an ecosystem's open upgrade contract has progressed beyond Draft,
+When the dashboard detects changed updates for that ecosystem,
+Then updating that contract follows the ordinary lifecycle's amendment rules without duplicating it or bypassing approval or dispatch.
+
+#### Scenario: updates after a completed upgrade
+
+Given an ecosystem's previous upgrade contract is completed and new pending updates exist,
+When the dashboard detects the new updates,
+Then a new upgrade contract appears in Draft for that ecosystem.
 
 ### DEP-CONTRACT-4: Security proof before merge
 
@@ -172,13 +209,23 @@ Then the instructions require the pull request to show how each upgrade-guide it
 
 ### DEP-CONTRACT-6: Holds
 
-WHERE the human agrees to hold a major update whose breaking changes need separate product or data work, the system SHALL instruct the Factory Assistant to have the held item recorded in the upgrade pull request with its reason and, where published, its support end date, and carry it into the next release planning's upgrade issue, nearest support end first.
+WHERE the human agrees to hold a major update whose breaking changes need separate product or data work, the system SHALL have the held item recorded in the upgrade pull request with its reason and, where published, its support end date, and carry it into the ecosystem's next upgrade contract, nearest support end first.
 
 #### Scenario: held major
 
 Given a major update held in the last upgrade pull request with a support end date,
-When the Assistant files the next upgrade issue for that ecosystem,
-Then the instructions list the held item in it, ordered by its support end.
+When the dashboard files or refreshes the next upgrade contract for that ecosystem,
+Then the contract lists the held item in it, ordered by its support end.
+
+### DEP-CONTRACT-7: Filing is not approval or dispatch
+
+The system SHALL leave automatically filed upgrade contracts subject to the existing contract review, approval and explicit-go dispatch rules.
+
+#### Scenario: automatic Draft awaits review
+
+Given the dashboard has automatically filed an ecosystem upgrade contract in Draft,
+When no Assistant review, approval or human dispatch go has occurred,
+Then the contract remains Draft with no Delivery Lead started.
 
 ## Security handling
 Status: implemented

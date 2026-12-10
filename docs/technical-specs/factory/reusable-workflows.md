@@ -163,7 +163,7 @@ When the `specs` job runs,
 Then it checks schema, requirements, links and index coverage of that commit without conformance against a base.
 
 ## Full-run workflows
-Status: implemented
+Status: approved
 
 ### WF-SELECT-1: Selection job
 
@@ -210,11 +210,19 @@ Given a preview whose own full run did not pass every suite,
 When the promote workflow runs,
 Then `Verify` fails and `Promote` never starts.
 
-### WF-NOTIFY-1: Report-only workflows
+### WF-NOTIFY-1: Notifications and Draft upgrade contracts
 
 WHEN `splice-learnings.yml` or `splice-dependency-dashboard.yml` runs, it SHALL write only issues: the learnings
-digest (nothing with `dry_run`), or the dependency dashboard issue of the pinned Renovate release, never a branch or
-pull request.
+digest (nothing with `dry_run`), or the dependency dashboard issue of the pinned Renovate release and its ecosystem
+upgrade contracts in the delivery Project's Draft lane, filed or refreshed under
+[Dependency upkeep](../../product-specs/factory/dependency-upkeep.md#dependency-contracts), never a branch, pull
+request or CI run.
+
+#### Scenario: pending updates create reviewable work
+
+Given the dashboard detects pending non-SPLICE updates for an ecosystem without an open upgrade contract,
+When the dependency dashboard workflow runs,
+Then it lists the updates in the dashboard and files an upgrade contract in Draft on the board for Assistant review.
 
 #### Scenario: dashboard cannot push
 
@@ -533,7 +541,7 @@ When its canary jobs run,
 Then they run the PR's changed scope code, while `gate / CI gate` runs the installed pinned release.
 
 ## Dashboard token
-Status: implemented
+Status: approved
 
 A project that already runs Renovate with its own GitHub App or token keeps it for SPLICE's dependency dashboard.
 
@@ -553,7 +561,7 @@ Then it mints the App's installation token and Renovate runs with it.
 
 Given a caller passing no secret,
 When the dashboard job runs,
-Then Renovate runs with the job token, which can only edit the dashboard issue.
+Then Renovate runs with the job token, whose contents and pull-request permissions are read-only.
 
 ### WF-DASH-2: The seeded caller passes the optional secrets
 
