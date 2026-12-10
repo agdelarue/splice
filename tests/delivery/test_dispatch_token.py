@@ -153,9 +153,7 @@ def test_start_fast_forwards_a_fresh_worktree_behind_the_remote_default_branch(w
     issue, token = reserved(world)
     lead = fresh_lead(world, issue, token)
     stale = lead.repo.head
-    main = world.objects.commit(
-        (stale,), {**world.objects.files(stale), "new.py": "new = 1\n"}
-    )
+    main = world.objects.commit((stale,), {**world.objects.files(stale), "new.py": "new = 1\n"})
     world.gh.branches[DEFAULT_BRANCH] = main
     mark = len(world.gh.log)
 
