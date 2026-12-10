@@ -2,10 +2,12 @@
 
 Run every command from the primary checkout as `python3 .github/skills/splice-cli/scripts/splice.py assistant --issue N <command>`
 (skill `splice-cli`).
-Each prints one JSON result: exit 0 success, 2 refusal (read `refusal.code`), 3 partial or unavailable (retry the
-same command).
+Call each command separately with literal arguments; read its JSON result before the next call. Never pass values
+between commands through shell variables, command substitution, heredocs or pipelines. Each prints one JSON result:
+exit 0 success, 2 refusal (read `refusal.code`), 3 partial or unavailable (retry the same command).
 
-Before step 1, file every new contract with `splice.py assistant file --title TITLE --body FILE` (no `--issue`).
+Before step 1, write each contract body with the host's file tool and file it with
+`splice.py assistant file --title TITLE --body FILE` (no `--issue`).
 The title is explicit and required; the engine creates the issue in Draft. For a contract filed outside SPLICE,
 or a filing result that identifies a created issue but failed to board it, run `splice.py assistant intake --issue N`.
 Do not retry `file` after creation or write a lane manually. `status` and `doctor` list open contracts missing from
@@ -28,8 +30,9 @@ with its reason and source, removing its Project item, never claiming delivery.
 | 5 | Create one visible native Lead chat (`create_session` in the current session, `worktree: true`) with the prompt below, on the `model` dispatch printed when the repository configures execution profiles. Use exactly the `lead_chat_name` returned by `dispatch --assistant` as the created chat's name | None |
 | 6 | `dispatch --lead LEAD_LINK` with the chat link the host returned | Lead-chat record that archiving targets; the Lead never waits for it |
 
-`REV` is the `contract` revision that `validate` reports. `LINK` is the exact chat message where the human gave
-their go, or, for a contract you approve yourself, the acceptance it traces to. `ASSISTANT_LINK` is this chat's exact link from `get_current_session`; Leads report to it.
+After reading the `validate` result, use its literal `contract` revision in the separate `approve` call. `LINK` is
+the exact chat message where the human gave their go, or, for a contract you approve yourself, the acceptance it
+traces to. `ASSISTANT_LINK` is this chat's exact link from `get_current_session`; Leads report to it.
 
 The Lead's `start --token` binds its own fresh worktree to the issue, checks only its model against the
 contract Tier's (when profiles are configured; `model-mismatch` otherwise) and moves the issue to Working.

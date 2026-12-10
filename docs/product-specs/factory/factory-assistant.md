@@ -26,6 +26,26 @@ Given a Lead's pull request released with a red run,
 When the human asks the Assistant about it,
 Then the instructions tell it to report the state and leave the repair to that Lead, changing nothing on the branch or pull request.
 
+### ASSIST-ROLE-2: File text uses the host's file tool
+
+WHEN the Factory Assistant creates or updates text intended for a file, the system SHALL instruct it to use the host's file tool instead of shell heredocs or expansions.
+
+#### Scenario: writing text to a file
+
+Given the Factory Assistant needs to create text for a contract file,
+When it follows the shipped guidance,
+Then the guidance tells it to write the text with the host's file tool, not a shell heredoc or expansion.
+
+### ASSIST-ROLE-3: SPLICE commands use separate plain calls
+
+WHEN the Factory Assistant runs sequential `splice.py` commands, the system SHALL instruct it to call each command separately with literal arguments, read its JSON result before the next call, and never pass values between calls through shell variables, command substitution or pipelines.
+
+#### Scenario: using one command's result in the next
+
+Given the Factory Assistant needs a value from a `splice.py` command's JSON result for a later command,
+When it follows the shipped guidance,
+Then it reads the JSON and makes a separate plain call with the literal value, without shell variables, command substitution or pipelines.
+
 ## Doctor at chat start
 Status: implemented
 

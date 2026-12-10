@@ -119,6 +119,8 @@ skills, instructions, tools, tests, config and CI jobs.
 
 ### Safety and hygiene
 
+- Write text intended for files with the host's file tool, not shell heredocs or expansions.
+- Run each `splice.py` command as one plain call with literal arguments; read its JSON result before the next call. Never chain commands through shell variables, command substitution or pipelines.
 - Real user data and shared environments are read-only to agents without explicit, typed human confirmation.
   Use disposable resources for tests and synthetic data.
 - Never commit secrets or real customer/account identifiers, print credentials, widen permissions or bypass

@@ -12,6 +12,9 @@ root (the primary checkout, or a Lead's worktree) as:
 python3 .github/skills/splice-cli/scripts/splice.py <command> [arguments]
 ```
 
+Call each `splice.py` command as one plain call with literal arguments; read its JSON result before the next call.
+Never pass values between commands through shell variables, command substitution, heredocs or pipelines.
+
 SPLICE's reusable workflows, installed as `.github/workflows/splice-*.yml` and called locally by the repository's thin
 workflows, run the same file at the run's commit, and `splice.py doctor` writes this clone's
 `.git/hooks/post-checkout`, which runs the primary checkout's copy. Nothing but `/splice-init`, `upgrade` and an upgrade

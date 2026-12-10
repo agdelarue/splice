@@ -6,6 +6,8 @@ proposal. Filing is neither approval nor dispatch; approval authority still foll
 
 ## Rules
 
+- Write contract bodies with the host's file tool, not shell heredocs or expansions. Call each `splice.py` command
+  separately with literal arguments, reading its JSON result before the next call.
 - Write the contract first and validate it; the card summarizes that exact revision. File before review and
   verify the exact body and Draft lane. Never present an unfiled contract as a proposal or review card.
   If filing refuses or is partial, report that failure rather than show a draft; recover a known created issue
