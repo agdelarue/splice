@@ -339,21 +339,27 @@ Given a change that edits a report already on the default branch under `research
 When the spec check runs,
 Then it fails, stating that existing research is never edited.
 
-### SPEC-RES-2: Research is never deleted
+### SPEC-RES-2: Research folders are discarded as a unit
 
-IF a change deletes an existing research file without adding a file of identical content, THEN the spec check SHALL fail, naming the file.
+IF a change deletes an existing file under a dated research folder while any file remains in that folder, THEN the spec check SHALL fail, naming the deleted file.
 
-#### Scenario: moving research into a folder
+#### Scenario: discarding a whole research folder
 
-Given a change that moves a loose research file unchanged into a dated folder,
+Given a dated research folder on the base,
+When a change deletes every file in that folder,
+Then the spec check passes.
+
+#### Scenario: partially deleting a research folder
+
+Given a dated research folder with multiple files on the base,
+When a change deletes one file and leaves another file in that folder,
+Then it fails, stating that partial research folder deletion is not allowed.
+
+#### Scenario: moving research unchanged
+
+Given a change that moves an existing research file unchanged to another dated folder,
 When the spec check runs,
 Then it passes.
-
-#### Scenario: deleting research
-
-Given a change that deletes a research report,
-When the spec check runs,
-Then it fails, stating that existing research is never deleted.
 
 ### SPEC-RES-3: Nothing new lies loose
 
@@ -367,7 +373,7 @@ Then it fails, stating that the research root holds only `README.md` and dated f
 
 ### SPEC-RES-4: The rules are written down once
 
-WHEN setup runs with the research rules on, setup SHALL seed the research root's `README.md`, when absent, stating that research is dated input and never authority, one folder per piece of research, never edited or deleted, read only when a contract names it.
+WHEN setup runs with the research rules on, setup SHALL seed the research root's `README.md`, when absent, stating that research is dated input and never authority, one folder per piece of research, never edited, discardable only as a whole folder, read only when a contract names it.
 
 #### Scenario: seeded research readme
 

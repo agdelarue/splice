@@ -221,7 +221,8 @@ def test_install_seeds_the_indexes_and_the_research_rules_but_no_constitution(
     for phrase in (
         "Research is dated input, never authority.",
         "Each piece of research is one folder, `research/<date>-<slug>/`",
-        "Files under `research/` are never edited or deleted.",
+        "Files under `research/` are never edited.",
+        "An entire dated folder may be discarded, but deleting only part of an existing folder is not allowed.",
         "Agents read a research folder only when their contract names it.",
     ):
         assert phrase in rules

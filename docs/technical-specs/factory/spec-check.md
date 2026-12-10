@@ -253,17 +253,34 @@ Then it reports the document's missing index coverage.
 ## Research
 Status: implemented
 
-### CHECK-RES-1: Research is immutable
+### CHECK-RES-1: Research change constraints
 
-WHERE the research rules are on, the spec check SHALL report editing or deleting an existing file under the research
-root (a move with identical content is allowed) and any new file directly in the research root other than
-`README.md`.
+WHERE the research rules are on, the spec check SHALL report edits of existing files under the research root,
+deletions that leave files in their dated folder, and new files directly in the research root other than `README.md`.
 
 #### Scenario: edited report
 
 Given `research/2026-03-01-queue-load/report.md` on the base,
 When a change edits that file,
 Then the spec check reports that existing research is never edited.
+
+#### Scenario: deleting a whole research folder
+
+Given a dated research folder on the base,
+When a change deletes every file in that folder,
+Then the spec check passes.
+
+#### Scenario: partial deletion of a research folder
+
+Given a dated research folder with multiple files on the base,
+When a change deletes one file and leaves another file in that folder,
+Then the spec check reports that partial research folder deletion is not allowed.
+
+#### Scenario: new loose research file
+
+Given a change adds `research/notes.md`,
+When the spec check runs,
+Then it reports that the research root holds only `README.md` and dated folders.
 
 ## Contract checks
 Status: implemented

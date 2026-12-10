@@ -134,7 +134,8 @@ contract the work waits on. The rules are in
 
 One folder per piece of research, `research/<date>-<slug>/`: a report, mock variants, a prototype, measurements, a
 benchmark or a deck, delivered by an `afk-research` contract. Folders are dated inputs, never authority; they are
-never edited or deleted, and read only when a contract names them. The root `research/README.md`, seeded by setup,
+never edited, may be discarded only as a whole folder, and are read only when a contract names them. The root
+`research/README.md`, seeded by setup,
 states the rules, and the spec check enforces them
 ([Specs and research](product-specs/factory/specs-and-research.md#research-folders)). Research-only PRs run no CI
 suites.
