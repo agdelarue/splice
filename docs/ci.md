@@ -31,7 +31,7 @@ needs. Which reusable workflow each calls, its inputs and outputs are in
 | Preview Release Manual Promote | `preview-release-manual-promote.yml` | Releases a qualifying preview, without rerunning tests |
 | Preview Release Comment Promote | `preview-release-promote.yml` | Handles exactly `/promote` on a release-ready issue through the same release checks |
 | Learnings Digest | `learnings-digest.yml` | Daily: gathers closure learnings into one issue for triage |
-| Dependency Dashboard | `dependency-dashboard.yml` | Report-only Renovate dashboard for [dependency upkeep](dependencies.md), SPLICE releases included |
+| Dependency Dashboard | `dependency-dashboard.yml` | Lists updates, SPLICE releases included; automatically files or refreshes Draft ecosystem upgrade contracts for [dependency upkeep](dependencies.md), except SPLICE's own upgrades |
 
 Two kinds of validation, each with one job:
 
