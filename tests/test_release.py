@@ -70,7 +70,7 @@ def test_a_newer_checkout_runs_the_default_branchs_splice_extracted_once_per_tre
 ) -> None:
     installed(repo)
     assert release.dispatch("status", ["--target", str(repo)]) is None  # equal: runs here
-    monkeypatch.setattr(release, "splice_version", lambda: "99.0.0")  # an upgrade Lead's newer checkout
+    monkeypatch.setattr(common, "splice_version", lambda: "99.0.0")  # an upgrade Lead's newer checkout
     entry = release.dispatch("status", ["--target", str(repo)])
     tree = run_git(repo, "rev-parse", "origin/main:.github/skills/splice-cli")
     assert entry == repo / ".git/splice/engines" / tree / release.ENTRY_PATH
@@ -90,7 +90,7 @@ def test_the_checkout_is_the_commands_target_else_the_current_directory(
     repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     installed(repo)
-    monkeypatch.setattr(release, "splice_version", lambda: "99.0.0")
+    monkeypatch.setattr(common, "splice_version", lambda: "99.0.0")
     outside = tmp_path / "outside"
     outside.mkdir()
     monkeypatch.chdir(outside)
@@ -108,7 +108,7 @@ def test_an_installed_factory_engine_is_not_exempt_because_its_source_kit_has_th
     installed(repo)
     shutil.copytree(KIT, repo / "kit")
     monkeypatch.setattr(common, "SKILL_ROOT", repo / ".github/skills/splice-cli")
-    monkeypatch.setattr(release, "splice_version", lambda: "99.0.0")
+    monkeypatch.setattr(common, "splice_version", lambda: "99.0.0")
     source_manifest = repo / "kit/.github/skills/splice-cli/version.json"
     source_manifest.write_text(source_manifest.read_text().replace(VERSION, "99.0.0"))
     monkeypatch.setattr(common, "splice_version", lambda: "99.0.0")
@@ -139,7 +139,7 @@ def test_ci_and_install_never_hand_over(
     repo: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     installed(repo)
-    monkeypatch.setattr(release, "splice_version", lambda: "99.0.0")
+    monkeypatch.setattr(common, "splice_version", lambda: "99.0.0")
     assert release.dispatch("install", ["--target", str(repo)]) is None
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     assert release.dispatch("ci", ["scope"]) is None
@@ -178,7 +178,7 @@ def test_a_fetched_release_must_be_its_tags_commit_and_hold_its_version(
     wrong, _ = release_source(tmp_path / "wrong", "1.2.3")
     run_git(wrong, "tag", "v1.2.4")
     monkeypatch.setenv(release.SOURCE, str(wrong))
-    with pytest.raises(BlockedError, match="tag v1.2.4 does not hold release 1.2.4"):
+    with pytest.raises(BlockedError, match="tag v1.2.4 does not hold version 1.2.4"):
         with release.release_checkout("1.2.4"):
             pass
     with pytest.raises(BlockedError, match="no release tag v9.9.9"):
@@ -371,7 +371,9 @@ def test_the_scope_jobs_kit_check_runs_the_bases_splice_against_the_prs_files(
     run_git(repo, "checkout", "-q", "--", ".")
     # A skill and the installed kit check code edited together: the base's check runs, naming both.
     code = repo / ".github/skills/splice-cli/scripts/delivery/kit.py"
-    code.write_text(code.read_text().replace("    if pin_of(before) == pin_of(head):", "    if False:"))
+    edited = code.read_text().replace("    if not moves_pin(head, before):", "    if False:")
+    assert edited != code.read_text()
+    code.write_text(edited)
     lead.write_text(lead.read_text() + "A hand edit.\n")
     failed = kit_check_step(repo, base)
     assert failed.returncode, failed.stdout
@@ -451,30 +453,19 @@ def test_proof_and_queue_compare_locally_with_the_default_branch_and_require_loc
     ]
 
 
-@pytest.mark.spec("PIN-EQUAL-2", "PIN-EQUAL-3", "INSTALL-UPGRADE-11", "INSTALL-LOCAL-2")
-def test_an_upgrade_lead_verifies_its_files_against_the_release_its_pin_names(
+@pytest.mark.spec("PIN-EQUAL-3", "INSTALL-UPGRADE-11", "INSTALL-LOCAL-2")
+def test_an_upgrade_lead_verifies_its_files_with_the_release_its_pin_names(
     repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from delivery import kit
 
-    source, sha = upgraded(repo, tmp_path, monkeypatch)  # the branch moves the pin: compared with that release
+    upgraded(repo, tmp_path, monkeypatch)  # the branch moves the pin: judged by that release's own install --check
     assert kit.local_problems(repo) == []
     lead = repo / ".github/skills/splice-next/SKILL.md"
     lead.write_text(lead.read_text() + "A local tweak.\n")
-    assert kit.local_problems(repo) == ["differs .github/skills/splice-next/SKILL.md"]
-    # A pin bumped by hand, without the release's other files.
-    run_git(repo, "checkout", "-q", "--", ".")
-    run_git(repo, "clean", "-qfd")
-    bumped = {**json.loads(run_git(repo, "show", f"HEAD:{CONFIG}")), "spliceVersion": "99.0.0", "spliceCommit": sha}
-    (repo / CONFIG).write_text(json.dumps(bumped))
-    manifest = repo / ".github/skills/splice-cli/version.json"
-    manifest.write_text(manifest.read_text().replace(f'"version": "{VERSION}"', '"version": "99.0.0"'))
     problems = kit.local_problems(repo)
-    assert "differs .github/skills/splice-delivery-lead/SKILL.md" in problems
-    assert (
-        "differs .github/workflows/splice-gate.yml" in problems
-        and "missing .github/skills/splice-next/SKILL.md" in (problems)
-    )
+    assert len(problems) == 1 and problems[0].startswith("splice-files:")
+    assert "differs .github/skills/splice-next/SKILL.md" in problems[0]
     # SPLICE's repository unreachable: only this upgrade waits, naming the failed fetch.
     monkeypatch.setenv(release.SOURCE, str(tmp_path / "unreachable"))
     with pytest.raises(BlockedError, match="Cannot fetch SPLICE 99.0.0: SPLICE's repository is unreachable"):
@@ -482,8 +473,17 @@ def test_an_upgrade_lead_verifies_its_files_against_the_release_its_pin_names(
     assert install.upgrade_main(["99.0.0", "--target", str(repo)]) == 2
     assert "Cannot fetch SPLICE 99.0.0" in quiet.readouterr().out
     run_git(repo, "checkout", "-q", "--", ".")
+    run_git(repo, "clean", "-qfd")
     assert kit.local_problems(repo) == []  # a change keeping main's pin needs nothing from SPLICE's repository
-    # Committed bytecode under SPLICE's paths is refused: Python could run it instead of SPLICE's code.
+
+
+@pytest.mark.spec("PIN-EQUAL-2", "INSTALL-LOCAL-3")
+def test_proof_and_queue_refuse_bytecode_committed_into_splices_files(
+    repo: Path, quiet: pytest.CaptureFixture[str]
+) -> None:
+    from delivery import kit
+
+    installed(repo)
     pyc = repo / ".github/skills/splice-cli/scripts/delivery/__pycache__/common.cpython-312.pyc"
     pyc.parent.mkdir()
     pyc.write_bytes(b"bytecode")

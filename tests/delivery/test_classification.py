@@ -3,6 +3,8 @@ complete; and the legacy Outcome, Spec relation and payload that contracts appro
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -25,6 +27,8 @@ from delivery_world import (
 from test_specs import PRODUCT, python_test, spec
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from delivery_world import World
 
 pytest_plugins = ["delivery_fixtures"]
@@ -234,6 +238,86 @@ def test_a_fix_proof_names_restored_requirements_with_marked_regression_tests(wo
     lead.commit(**{"tests/test_fix.py": python_test("RPT-EXAMPLE-1")})
     assert lead.run("proof", {**FIX_RESULTS, "requirements": ["RPT-EXAMPLE-1"]})["ok"]
     assert world.gh.records(lead.issue)[-1]["requirements"] == ["RPT-EXAMPLE-1"]
+
+
+@pytest.mark.spec("CONTRACT-CHANGE-7")
+@pytest.mark.parametrize("restored", [False, True])
+def test_a_fix_proves_added_requirements_alone_or_with_restored_ones(world: World, restored: bool) -> None:
+    world.gh.advance_main(**{PRODUCT: spec()})
+    lead = world.lead(contract_body(kind="afk-fix", criteria=HEADER + FIX))
+    ids = ("RPT-EXAMPLE-1", "RPT-NEW-1") if restored else ("RPT-NEW-1",)
+    added = "docs/product-specs/export/new.md"
+    lead.commit(**{added: spec(rid="RPT-NEW-1", status="implemented"), "tests/test_fix.py": python_test(*ids)})
+    results = {**FIX_RESULTS, "requirements": list(ids)}
+    outcome = lead.run("proof", results)
+    assert outcome["ok"], outcome
+    record = world.gh.records(lead.issue)[-1]
+    assert record["requirements"] == list(ids)
+
+
+@pytest.mark.spec("CONTRACT-CHANGE-7")
+@pytest.mark.parametrize("passing", [False, True])
+def test_added_requirement_proof_checks_a_marked_test_run_in_a_disposable_repository(
+    world: World, tmp_path: Path, passing: bool
+) -> None:
+    lead = world.lead(contract_body(kind="afk-fix", criteria=HEADER + FIX))
+    test = python_test("RPT-NEW-1").replace("report(event) == expected", str(passing))
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_fix.py").write_text(test, encoding="utf-8")
+    (tmp_path / "pytest.ini").write_text(
+        "[pytest]\nmarkers =\n    spec(*ids): requirement coverage\n", encoding="utf-8"
+    )
+    run = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "tests/test_fix.py"], cwd=tmp_path, capture_output=True, text=True
+    )
+    assert run.returncode == (0 if passing else 1), run.stdout + run.stderr
+    lead.commit(**{PRODUCT: spec(rid="RPT-NEW-1", status="implemented"), "tests/test_fix.py": test})
+    ctx = lead.ctx
+    command = "pytest tests/test_fix.py"
+    ctx.local_proof = lambda *_: [command]
+    base, tip, _ = lifecycle.own_diff(ctx)
+    results = {
+        "requirements": ["RPT-NEW-1"],
+        "criteria": [
+            {
+                "id": "AC-1",
+                "verdict": "pass" if passing else "fail",
+                "subject": FIX_SUBJECT,
+                "evidence": [
+                    f"RPT-NEW-1 -> accepted event -> tests/test_fix.py::test_outcome: "
+                    f"{command}, {'1 passed' if passing else '1 failed'}"
+                ],
+            }
+        ],
+        "commands": [
+            {"command": command, "head": tip, "base": base, "passed": int(passing), "failed": int(not passing)}
+        ],
+    }
+    outcome = lifecycle.execute(ctx, "proof", lambda: lifecycle.proof(ctx, results))
+    if passing:
+        assert outcome["ok"], outcome
+    else:
+        assert outcome["refusal"]["code"] == "invalid-plan", outcome
+        assert "local proof" in outcome["refusal"]["reason"] and command in outcome["refusal"]["reason"]
+
+
+@pytest.mark.spec("CONTRACT-CHANGE-7")
+@pytest.mark.parametrize("defect", ["unmarked", "proposed", "not-added"])
+def test_added_requirements_need_changed_markers_eligible_status_and_their_own_addition(
+    world: World, defect: str
+) -> None:
+    if defect == "not-added":
+        world.gh.advance_main(**{PRODUCT: spec(rid="RPT-NEW-1")})
+    lead = world.lead(contract_body(kind="afk-fix", criteria=HEADER + FIX))
+    if defect == "not-added":
+        world.gh.advance_main(**{PRODUCT: spec(rid="RPT-OTHER-1")})
+    text = spec(rid="RPT-NEW-1", status="proposed" if defect == "proposed" else "implemented")
+    marker = "RPT-OTHER-1" if defect == "unmarked" else "RPT-NEW-1"
+    lead.commit(**{PRODUCT: text, "tests/test_fix.py": python_test(marker)})
+    results = {**FIX_RESULTS, "requirements": ["RPT-NEW-1"]}
+    outcome = lead.run("proof", results)
+    assert outcome["refusal"]["code"] == "fix-requirements-missing", outcome
 
 
 @pytest.mark.spec("CONTRACT-CHANGE-8")

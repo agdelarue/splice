@@ -128,12 +128,12 @@ allows only `status` and the identified retry.
 | `grouping-parent` | `dispatch` or `start` on an issue with sub-issues; dispatch its sub-issues instead |
 | `children-unaccepted` | `close-parent` on an issue with no sub-issue, or with a sub-issue open or closed as not planned or duplicate (each named) |
 | `invalid-plan` | Proof results name a criterion outside the Acceptance criteria table, use a subject that differs from its Criterion text, or are malformed; or `complete --decision-record` on a contract that is not `hitl-decide` |
-| `fix-requirements-missing` | An `afk-fix` proof names neither restored requirement IDs (approved or implemented on the default branch, each marked on a test the fix adds or changes) nor `"no-behavior-change"`, or names `no-behavior-change` while its own diff changes spec text or a spec-marked test |
+| `fix-requirements-missing` | An `afk-fix` proof names neither eligible restored IDs nor approved or implemented candidate IDs added by its own PR, each marked on a test the fix adds or changes, nor `"no-behavior-change"`; or names `no-behavior-change` while its own diff changes spec text or a spec-marked test. Scenario-to-passing-test mappings are criterion evidence; failing required commands use the existing local-command refusal |
 | `decision-record-missing` | `complete` on a `hitl-decide` contract without a decision record: a comment on the issue cited as evidence by the passing `human:` criterion |
 | `dirty-worktree` | Uncommitted or unpushed changes |
 | `upgrade-not-idle` | `dispatch` or `start` of a SPLICE upgrade (`splice-upgrade` label) while another issue is reserved, Working, Input needed or Merging: wait for them |
 | `upgrade-active` | `dispatch` or `start` of another issue while a SPLICE upgrade is reserved, Working, Input needed or Merging: wait until it is Done |
-| `splice-core-edited` | `proof` or `queue`: SPLICE's files differ from the release the pin names (an upgrade's release fetched to verify it), or a thin workflow calls SPLICE's reusable workflows remotely; premerge: a head keeping the pin changes SPLICE's files. Restore them; only `splice.py upgrade` changes them, and a change SPLICE needs is a learning with `fix_owner: splice` |
+| `splice-core-edited` | `proof` or `queue`: SPLICE's files differ from the default branch's, or a thin workflow calls SPLICE's reusable workflows remotely (for an upgrade, the target release's own `install --check` fails, its lines relayed); premerge: a head keeping the pin changes SPLICE's files. Restore them; only `splice.py upgrade` changes them, and a change SPLICE needs is a learning with `fix_owner: splice` |
 | `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue (a missing `Closes #N` is named) |
 | `proof-missing` | No current passing proof for every criterion, or no passing result of a required local proof command |
 | `proof-stale` | Proof predates the contract revision, the PR's own diff changed, or a human sign-off is older than the latest review pause (`pause --review`) for its criterion on the current revision |
@@ -182,8 +182,14 @@ readable passes for every criterion allow `queue` or `complete`.
 Specs: run `splice.py specs --contract FILE` on the exact issue body and cite it. A
 `hard: spec-conformance` criterion passes when that check passes and every delivered requirement maps to a named
 scenario and a passing test marked with its ID. An `afk-fix` adds `requirements` to the results (the template lists
-it): the restored IDs, each marked on a regression test in the fix, or `"no-behavior-change"` for a fix of tests, CI
+it): restored or added IDs, each mapped through every named scenario to a passing spec-marked regression test in
+the fix, or `"no-behavior-change"` for a fix of tests, CI
 or tooling, whose own diff then changes no spec text or spec-marked test.
+The requirement → named scenario → passing spec-marked test mapping is criterion `evidence`, citing the
+contract-aware spec check and test run, not a structured scenario field. For added IDs, proof checks candidate
+existence and approved or implemented status, addition by the fix's own PR and a marker on a changed test file;
+restored-ID checks stay unchanged. Failing required local commands are refused by the existing local-command
+check, under its existing code, before requirement checks apply.
 
 Proof binds to the acknowledged contract and the PR's own diff (proof base to own tip), not the default
 branch. Clean merges of the default branch keep it valid: the queue step merges and pushes, with no local re-test.
@@ -205,7 +211,7 @@ in your own chat; `afk-` (away from keyboard) works alone. A Kind change is an a
 | `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `critical` | One judged by `human: @login` accepting the decision record |
 | `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source its References cite (the human's request, an approved PRD, an accepted research recommendation, a decision record, or code truth), through a PR; nothing outside the specs root | One judged by `agentic:` that the spec matches its source (named in References) |
 | `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter) |
-| `afk-fix` | A bug or CI fix with its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof you name the restored requirement IDs (results key `requirements`), or `"no-behavior-change"` for a fix of tests, CI or tooling |
+| `afk-fix` | A narrow fix or small behavior correction with no undecided product choice, its missing requirements when authorized, and its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof you name restored or added requirement IDs (results key `requirements`) with every named scenario mapped to a passing spec-marked test added or changed by the fix, or `"no-behavior-change"` for a fix of tests, CI or tooling |
 
 | Mode | How you work |
 |---|---|
@@ -258,6 +264,7 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
      Lead chat, explain the host limitation and ask the human to use interactive mode with auto-reply disabled to
      answer. Then stay in Input needed and end the turn without choosing, recording an answer or resuming.
      Never claim a blocking form or input-needed badge that the host did not leave open.
+     Never say a question is open or pending unless the host shows it waiting for the human's input.
   4. The form states the problem with your contract and asks whether a contract update, a workaround inside the
      contract or a clarification applies, offering only real options consistent with named-human sign-off and
      safety.
@@ -274,14 +281,16 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   sequence (the recorded Assistant link is not a request to relay it). If @login is the account your `gh` runs as,
   they are the human in your chat: ask them in your native form with the criterion, the exact commit, PR, artifact or
   decision record and the judgment needed, then post their answer as a reply on the issue, quoting it and noting it
-  came from this chat. Otherwise post the question on the issue, mentioning @login, and end your turn; the
-  Assistant tells you when their comment arrives. Record the answer with the link to @login's own comment in
+  came from this chat. Otherwise post the question on the issue, mentioning @login, and end your turn with the
+  question addressed to the human. Record the answer with the link to @login's own comment in
   `evidence` (`answer` refuses any other account's comment, and no proxy answer counts as their sign-off), resume,
   and cite that link as the criterion's evidence: `proof` refuses anything else, including a sign-off with no review
   pause for that criterion on the current contract revision or older than the latest one, and `queue` and
   `complete` refuse such a sign-off until it is proven again. Never post an answer for anyone else. The Assistant
   never relays or answers a human criterion, even with delegated authority. A rejection means rework and a new
   review.
+- While waiting on the human, end every turn, including agent-started turns, with the question addressed to the
+  human as "you", never a report to the Assistant.
 - A spec defect (wrong, missing or contradictory), in any Kind: never fix it on your own authority. Ask the
   Assistant for a cited clarification while Working only when existing authority can settle it; when the correction
   needs changed intent, expanded boundaries or a choice between Decided points, go straight to the direct-human

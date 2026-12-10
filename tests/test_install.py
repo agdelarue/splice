@@ -480,7 +480,7 @@ def commit_config(repo: Path, config: dict[str, object]) -> None:
         ),
     ],
 )
-@pytest.mark.spec("PIN-RUN-5", "PIN-RUN-6", "PIN-CI-1", "INSTALL-TEAM-3")
+@pytest.mark.spec("PIN-RUN-5", "PIN-RUN-6", "PIN-CI-4", "INSTALL-TEAM-3")
 @pytest.mark.spec("CLI-CONTEXT-4")
 def test_every_command_refuses_another_splice_than_the_default_branchs_pin(
     repo: Path, monkeypatch: pytest.MonkeyPatch, default: str | None, pinned: str | None, ci: bool, advice: str
@@ -1453,11 +1453,14 @@ def test_doctor_checks_splices_files_equal_the_default_branchs_without_reaching_
     assert not (repo / ".github/skills/splice-old").exists()
     monkeypatch.setenv(release.SOURCE, str(tmp_path / "unreachable"))
     assert doctor_checks(repo, capsys, monkeypatch)["splice-files"]["ok"] is True
-    # A worktree moving the pin is an upgrade: its Lead's proof verifies it against the release.
+    # A worktree moving the pin is an upgrade: only its release's own checks, run from what its Lead's proof kept,
+    # judge it, and doctor fetches nothing.
     config = repo / CONFIG
     config.write_text(config.read_text().replace(sha, "d" * 40))
-    moved = doctor_checks(repo, capsys, monkeypatch)["splice-files"]
-    assert moved["ok"] is True and "the upgrade Lead's proof verifies" in str(moved["detail"])
+    moved = doctor_checks(repo, capsys, monkeypatch)
+    assert "splice-files" not in moved and "workflow-calls" not in moved
+    assert moved["upgrade-release"]["ok"] is False and "lead proof" in str(moved["upgrade-release"]["detail"])
+    config.write_text(config.read_text().replace("d" * 40, sha))
     # Without the default branch to compare with, the check fails instead of passing unchecked.
     run_git(repo, "update-ref", "-d", "refs/remotes/origin/main")
     unread = doctor_checks(repo, capsys, monkeypatch)["splice-files"]

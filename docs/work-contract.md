@@ -36,12 +36,15 @@ topic at a time, with every decision coming from you; `afk-` (away from keyboard
 | `hitl-decide` | A decision record agreed with you, as one comment on the issue. No PR |
 | `afk-spec` | Spec changes under the specs root from an accepted source its References cite, through a PR |
 | `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR |
-| `afk-fix` | A bug or CI fix with its regression test, through a PR |
+| `afk-fix` | A narrow fix or small behavior correction with its regression test, including requirements it adds, through a PR |
 
 The usual path: an `afk-spec` contract writes into the [specs](specs.md) what you already accepted;
 `afk-deliver` contracts build the approved requirements. Only when something is undecided does a `hitl-decide`
-contract shape the what with you first. The Assistant drafts the follow-on contracts when one completes. A spec found
-wrong, missing or contradictory during delivery pauses the Lead; the Assistant amends the contract to cover the spec
+contract shape the what with you first. For something broken needing a narrow fix or small, decided behavior
+correction, the Assistant can choose one `afk-fix` that adds and proves the needed requirements alongside the fix.
+Redesigns and new features still go spec first, then deliver. The Assistant drafts the follow-on contracts when one
+completes. A spec found wrong, missing or contradictory outside the delivery's authorized scope pauses the Lead;
+the Assistant amends the contract to cover the spec
 fix, and the Lead fixes the spec in the same PR, with a `hitl-decide` first only when the fix needs an undecided
 product decision.
 
@@ -242,7 +245,11 @@ Kind `afk-spec`: changes only the specs root; References names the decision reco
 ```
 
 Kind `afk-fix`: the Goal states the symptom and its reproduction; at proof the Lead names the restored requirement
-IDs in `requirements`.
+IDs, the IDs its own pull request adds, or both in `requirements`. Restored IDs belong to approved or implemented
+features on the default branch; added IDs need not exist there. Each requirement maps through every named scenario
+to a passing spec-marked test added or changed by the fix. Missing or failing marked tests refuse proof with
+`fix-requirements-missing`. A tests, CI or tooling fix may instead name `no-behavior-change`, which permits no
+spec-text changes beyond structure and no spec-marked test changes.
 
 The Lead records a verdict for every criterion with `proof`, starting from the template `status` prints
 ([Delivery lifecycle](product-specs/factory/lifecycle.md#proof-and-queue)).

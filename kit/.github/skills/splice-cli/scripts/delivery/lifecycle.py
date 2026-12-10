@@ -1385,7 +1385,10 @@ def form_action(observed: Observed) -> dict[str, Any] | None:
             "If unavailable or auto-answered, show the full question and options visibly in your own chat, "
             "explain the host limitation and stay in Input needed; an automatic response is not a human answer. "
             "Ask the human to use interactive mode with auto-reply disabled; do not choose or resume, "
-            "and never claim a blocking form or badge that is not open"
+            "and never claim a blocking form or badge that is not open. "
+            "Never say a question is open or pending unless the host shows it waiting for the human's input. "
+            "While waiting on the human, end every turn, including agent-started turns, with the question "
+            'addressed to the human as "you", never a report to the Assistant.'
         ),
     }
 
@@ -2212,9 +2215,10 @@ def _main_catalog(ctx: Context) -> Catalog:
 def _restored_requirements(
     ctx: Context, contract: WorkContract, results: dict[str, Any], base: str, tip: str
 ) -> list[str] | str | None:
-    """An `afk-fix` (or legacy `fixes`) proof names the approved or implemented requirements of the default branch
-    it restores, each marked by a test the fix adds or changes. An `afk-fix` of tests, CI or tooling may instead
-    record `no-behavior-change`, which its own diff must keep: no spec text beyond structure, no spec-marked test.
+    """An `afk-fix` proof names restored or newly added requirements, each marked on a changed regression test.
+    Legacy `fixes` proofs name restored requirements only. A fix of tests, CI or tooling may
+    instead record `no-behavior-change`, which its own diff must keep: no spec text beyond structure and no
+    spec-marked test.
     Other contracts record none."""
     fix = declared_kind(contract) == "afk-fix"
     if declared_relation(contract) != "fixes" and not fix:
@@ -2236,10 +2240,10 @@ def _restored_requirements(
     if fix and not isinstance(ids, list):
         raise RefusalError(
             "fix-requirements-missing",
-            f'An afk-fix proof needs "requirements": the restored requirement IDs, or "{NO_BEHAVIOR_CHANGE}"',
+            f'An afk-fix proof needs "requirements": restored or added requirement IDs, or "{NO_BEHAVIOR_CHANGE}"',
         )
     if not isinstance(ids, list) or not ids or not all(_strings(rid) for rid in ids) or len(set(ids)) != len(ids):
-        raise RefusalError("fix-requirements-missing", "A fixes proof needs distinct restored requirement IDs")
+        raise RefusalError("fix-requirements-missing", "A fixes proof needs distinct restored or added requirement IDs")
     owned = _main_catalog(ctx)
     changed = tuple(ctx.repo.changed_paths(base, tip))
     try:
@@ -2248,9 +2252,19 @@ def _restored_requirements(
         raise RefusalError("fix-requirements-missing", str(error)) from error
     for rid in ids:
         definition = owned.requirements.get(rid)
+        if definition is None and fix:
+            try:
+                candidate = catalog(ctx.repo.files(tip, (ctx.settings.specs.root,)), ctx.settings.specs)
+                before = catalog(ctx.repo.files(base, (ctx.settings.specs.root,)), ctx.settings.specs)
+            except SpecError as error:
+                raise RefusalError("fix-requirements-missing", str(error)) from error
+            if rid not in before.requirements:
+                definition = candidate.requirements.get(rid)
         if definition is None or definition[0].legacy or definition[1].status not in {"approved", "implemented"}:
             raise RefusalError(
-                "fix-requirements-missing", f"{rid} is not an approved or implemented requirement of the default branch"
+                "fix-requirements-missing",
+                f"{rid} is not an approved or implemented requirement of the default branch"
+                + (" or added by this fix" if fix else ""),
             )
         if not markers.get(rid):
             raise RefusalError("fix-requirements-missing", f"{rid} has no regression test marked in this fix")
@@ -3960,7 +3974,7 @@ def status(ctx: Context) -> dict[str, Any]:
                         {"command": command, "head": tip, "base": base, "passed": 0, "failed": 0, "duration_seconds": 0}
                         for command in commands
                     ],
-                    # A fix proof names the restored requirement IDs, each marked on a regression test (an afk-fix
+                    # A fix proof names restored or added requirement IDs, each marked on a regression test (an afk-fix
                     # of tests, CI or tooling: "no-behavior-change").
                     **(
                         {"requirements": []}

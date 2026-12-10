@@ -39,7 +39,7 @@ from delivery.github import (
     remote_matches,
     utc_now,
 )
-from delivery.kit import OWNED_FOLDERS, bytecode, compare, pin_of
+from delivery.kit import OWNED_FOLDERS, compare, pin_of
 from delivery.lifecycle import (
     Context,
     Observed,
@@ -459,13 +459,12 @@ class QueueStep:
     def splice_core_edited(self, head: str, main: str) -> list[str]:
         """How a head keeping the default branch's pin changes SPLICE's files: its SPLICE-owned files against the
         default branch's, both commits' trees compared by this (the default branch's) SPLICE. A head moving the pin is
-        an upgrade, which only its Lead's proof covering this exact head lets merge; nothing is fetched. Committed
-        bytecode under SPLICE's paths is refused either way."""
+        an upgrade, which only its Lead's proof covering this exact head lets merge: no rule of this release applies to
+        it and nothing is fetched."""
         paths = (*OWNED_FOLDERS, CONFIG_PATH.as_posix())
         ours, theirs = self.repo.files(head, paths), self.repo.files(main, paths)
-        committed = bytecode(ours)
         if _pin(ours.get(CONFIG_PATH.as_posix())) != _pin(theirs.get(CONFIG_PATH.as_posix())):
-            return committed
+            return []
         wanted = {path: text for path, text in theirs.items() if owned(path)}
         present = {path: text for path, text in ours.items() if owned(path)}
         return compare(wanted, present)  # type: ignore[arg-type]

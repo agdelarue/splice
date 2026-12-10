@@ -68,12 +68,13 @@ counted as completion.
 
 ## 1. Intake (Factory Assistant)
 
-1. The Assistant classifies your request: a decision (something still undecided), a defect (the product does not do
-   what was decided) or a new outcome (already decided). The class picks the Kind
+1. The Assistant classifies your request: a decision (something still undecided), something broken needing a narrow
+   fix or small behavior correction, or a redesign or new feature (already decided). The class picks the Kind
    ([Factory Assistant](product-specs/factory/factory-assistant.md#intake)).
 2. It searches for an existing issue with the same outcome. Rework stays on its issue.
-3. It writes the [contract](work-contract.md): what and why, never how, with its Kind. A behavior change goes
-   `afk-spec` → `afk-deliver`; only something undecided goes `hitl-decide` first
+3. It writes the [contract](work-contract.md): what and why, never how, with its Kind. A redesign or new feature goes
+   `afk-spec` → `afk-deliver`; a narrow fix or small, decided behavior correction can use one `afk-fix` that adds and
+   proves requirements in the same pull request. Anything undecided goes `hitl-decide` first
    ([Contracts and kinds](product-specs/factory/contracts.md#behavior-change-route)). It checks every claim about
    existing code against the code, then validates the contract, which writes nothing.
 4. It decomposes only when outcomes need separate ownership or acceptance: a parent with sub-issues and explicit

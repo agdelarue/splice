@@ -13,16 +13,17 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "SPLICE itself: the version this repository pins (spliceVersion in .splice/config.json)",
+      "description": "SPLICE itself: the release or preview release this repository pins (spliceVersion in .splice/config.json)",
       "managerFilePatterns": [
         "/^\\.splice/config\\.json$/"
       ],
       "matchStrings": [
-        "\"spliceVersion\":\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+        "\"spliceVersion\":\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+(?:-preview\\.\\d+)?)\""
       ],
       "depNameTemplate": "{{SPLICE_REPOSITORY}}",
       "packageNameTemplate": "{{SPLICE_REPOSITORY}}",
       "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver",
       "extractVersionTemplate": "^v?(?<version>.+)$"
     }
   ],
@@ -32,7 +33,8 @@
       "matchPackageNames": [
         "{{SPLICE_REPOSITORY}}"
       ],
-      "groupName": "SPLICE"
+      "groupName": "SPLICE",
+      "allowedVersions": "!/-preview\\./"
     }
   ]
 }

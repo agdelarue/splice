@@ -929,6 +929,13 @@ def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[
         content = render((TEMPLATES / CONFIG).read_text(encoding="utf-8"), values)
         actions.append({"path": str(CONFIG), "kind": "config", "action": "create", "content": content})
         return actions
+    return actions + workflow_actions(root) + legacy_actions(root)
+
+
+def workflow_actions(root: Path) -> list[dict[str, Any]]:
+    """What installing this release writes in the checkout's own workflows: every remote call of SPLICE's reusable
+    workflows rewritten to the installed one, and the release naming migrations."""
+    actions: list[dict[str, Any]] = []
     migrated = {
         path: promotion_workflow(text) if splice_calls(text := read(path)) else (text, [])
         for path in workflow_files(root)
@@ -972,7 +979,7 @@ def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[
             if renames:
                 action["renames"] = renames
             actions.append(action)
-    return actions + legacy_actions(root)
+    return actions
 
 
 def setup_actions(root: Path, templates: Path, values: dict[str, str]) -> list[dict[str, Any]]:
@@ -1082,17 +1089,20 @@ def install(
     profiles_spec: str | None = None,
     status_prefix: str | None = None,
     issue_binding_key: str | None = None,
+    version: str | None = None,
 ) -> int:
-    """Install this release (run from its fetched source tree) into the checkout `target`."""
+    """Install this release (run from its fetched source tree) into the checkout `target`, pinned as `version`: this
+    release's own version, or a preview release of it."""
     root = check_target(target)
     kit = kit_root()
     try:
         commit = splice_common.commit(commit)
     except splice_common.BlockedError as error:
         raise InstallError(f"--commit: {error}") from error
+    pin = own_pin(version)
     fresh = not (root / CONFIG).is_file() and not (root / LEGACY_CONFIG).is_file()
     values = config_values(root, branch=branch, test_command=test_command, profiles=execution_profiles(profiles_spec))
-    values.update(SPLICE_VERSION=splice_common.splice_version(), SPLICE_COMMIT=commit)
+    values.update(SPLICE_VERSION=pin, SPLICE_COMMIT=commit)
     actions = install_actions(root, kit, values)
     configuration = None
     unresolved: list[str] = []
@@ -1128,6 +1138,79 @@ def install(
         },
     )
     return 0
+
+
+def own_pin(version: str | None) -> str:
+    """The pin this release writes: its own version, or `--version`, which must be that version or a preview release
+    of it (`<version>-preview.<n>`)."""
+    own = splice_common.splice_version()
+    if version is None or version == own:
+        return own
+    match = splice_common.PREVIEW_VERSION.fullmatch(version)
+    if match is None or match[1] != own:
+        raise InstallError(
+            f"--version {version}: SPLICE {own} installs only as {own} or a preview release {own}-preview.<n>"
+        )
+    return version
+
+
+def check(target: Path, *, commit: str) -> int:
+    """`install --check`: whether the checkout's SPLICE-owned files (by this release's own owned paths), its pin and
+    its workflow calls are what this release's `install --apply` writes for `commit`, accepting as `spliceVersion`
+    this release's version or a preview release of it. One JSON line per check; writes nothing."""
+    root = check_target(target)
+    kit = kit_root()
+    try:
+        commit = splice_common.commit(commit)
+    except splice_common.BlockedError as error:
+        raise InstallError(f"--commit: {error}") from error
+    own = splice_common.splice_version()
+    text = read(root / CONFIG)
+    pin = pinned(text)
+    checks: list[tuple[str, bool, str]] = []
+    problems = splice_kit.differences(root, kit) + splice_kit.tracked_bytecode(root)
+    shown = ", ".join(problems[:8]) + (f" and {len(problems) - 8} more" if len(problems) > 8 else "")
+    checks.append(
+        (
+            "splice-files",
+            not problems,
+            f"SPLICE {own}'s files, byte for byte" if not problems else f"not SPLICE {own}'s files: {shown}",
+        )
+    )
+    try:
+        wanted = own_pin(pin) if pin is not None else None
+    except InstallError:
+        wanted = None
+    if not text:
+        checks.append(("pin", False, f"{CONFIG} is missing"))
+    elif wanted is None:
+        checks.append(("pin", False, f"spliceVersion {pin or 'missing'} is neither {own} nor a preview release of it"))
+    elif migrate_lane_config(migrate_tier_config(with_pin(text, wanted, commit))) != text:
+        recorded = pinned(text, COMMIT)
+        detail = (
+            f"spliceCommit {recorded or 'missing'} is not {commit}"
+            if recorded != commit
+            else f"{CONFIG} lacks the configuration migrations SPLICE {own} writes"
+        )
+        checks.append(("pin", False, detail))
+    else:
+        checks.append(("pin", True, f"SPLICE {wanted} at {commit[:12]}"))
+    if wanted is not None:
+        pending = [action["path"] for action in workflow_actions(root)]
+        checks.append(
+            (
+                "workflow-calls",
+                not pending,
+                "every call of SPLICE's reusable workflows is local (./.github/workflows/splice-*.yml)"
+                if not pending
+                else f"not what SPLICE {own} writes: {', '.join(pending)}",
+            )
+        )
+    else:
+        checks.append(("workflow-calls", False, "needs the pin first"))
+    for name, passed, detail in checks:
+        print(json.dumps({"check": name, "ok": passed, "detail": detail}))
+    return 0 if all(passed for _, passed, _ in checks) else 1
 
 
 def migrate_lane_config(text: str) -> str:
@@ -1326,12 +1409,21 @@ def setup(
 
 
 def upgrade(target: Path, version: str, *, apply: bool) -> int:
-    """Move this checkout to SPLICE `version`: run that release's install on it, fetched from its tag. The one
-    command that runs another release; every other command keeps running the default branch's SPLICE."""
+    """Move this checkout to SPLICE `version`, a release or a preview release: run that release's install on it,
+    fetched from its tag. The one command that runs another release; every other command keeps running the default
+    branch's SPLICE."""
+    preview = splice_common.PREVIEW_VERSION.fullmatch(version)
+    if not splice_common.RELEASE_VERSION.fullmatch(version) and preview is None:
+        raise InstallError(
+            f"SPLICE installs only releases and preview releases: {version!r} is neither <major>.<minor>.<patch> nor "
+            "<major>.<minor>.<patch>-preview.<n> (no branch, commit or other tag)"
+        )
     root = check_target(target)
     with release.release_checkout(version) as (source, sha):
         entry = source / splice_common.KIT / release.ENTRY_PATH
         command = [sys.executable, str(entry), "install", "--target", str(root), "--commit", sha]
+        if preview is not None:
+            command += ["--version", version]
         environment = {key: value for key, value in os.environ.items() if key != splice_common.DISPATCHED}
         environment["PYTHONDONTWRITEBYTECODE"] = "1"
         result = subprocess.run([*command, *(["--apply"] if apply else [])], env=environment, timeout=600, check=False)
@@ -1448,31 +1540,59 @@ def cleanup_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
 
 
 def pin_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
-    """The pin (spliceVersion and spliceCommit) and this SPLICE against it: a repository runs one SPLICE (K1)."""
+    """The pin (spliceVersion and spliceCommit) and this SPLICE against the default branch's: a repository runs one
+    SPLICE (K1). A checkout moving the pin (an upgrade) is told apart without judging its pin's form, which only the
+    target release's own checks decide (`upgrade-release`)."""
     pin, commit = config.get(PIN), config.get(COMMIT)
-    if not isinstance(pin, str) or not release.RELEASE.fullmatch(pin):
-        return False, f"{CONFIG} pins no SPLICE release: install with /splice-init"
+    default_config, branch = splice_common.default_config(root, config)
+    default = (default_config or {}).get(PIN)
+    if splice_common.moves_pin(config, default_config):
+        if isinstance(pin, str) and isinstance(default, str):
+            if splice_common.version_key(pin) < splice_common.version_key(default):
+                problem = splice_common.pin_skew(pin, pin, default=default, branch=branch)
+                if problem:
+                    return False, problem
+        return (
+            False,
+            f"this worktree pins SPLICE {pin} ({str(commit)[:12]}) but {branch} pins {default}: the worktree's target "
+            "release is expected until the upgrade merges",
+        )
+    if not isinstance(pin, str) or not (
+        splice_common.RELEASE_VERSION.fullmatch(pin) or splice_common.PREVIEW_VERSION.fullmatch(pin)
+    ):
+        return False, f"{CONFIG} pins no SPLICE release or preview release: install with /splice-init"
     if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
         return (
             False,
             f"{CONFIG} pins SPLICE {pin} without its release commit (spliceCommit): run splice.py upgrade {pin}",
         )
-    default, branch = splice_common.default_pin(root, config)
-    if default and splice_common.version_key(pin) > splice_common.version_key(default):
-        return (
-            False,
-            f"this worktree pins SPLICE {pin} but {branch} pins {default}: the newer worktree is expected until "
-            "the upgrade merges",
-        )
-    problem = splice_common.pin_skew(pin, splice_common.splice_version(), default=default, branch=branch)
+    running = splice_common.running_version(pin, default)
+    problem = splice_common.pin_skew(pin, running, default=default, branch=branch)
     if problem:
         return False, problem
     return True, f"SPLICE {pin} at {commit[:12]}"
 
 
+def upgrade_release_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
+    """An upgrade worktree's SPLICE-owned files, pin and workflow calls, decided by the target release's own
+    `install --check`, run from the release `lead proof` or `lead queue` fetched, verified and kept. Fetches nothing."""
+    pin, commit = config.get(PIN), config.get(COMMIT)
+    kept = release.kept_release(root, commit)
+    if kept is None:
+        return (
+            False,
+            f"SPLICE {pin} at {str(commit)[:12]} is not verified yet: the upgrade Lead's lead proof (or lead queue) "
+            "fetches and verifies it",
+        )
+    passed, lines = release.install_check(kept, root, str(commit))
+    if passed:
+        return True, f"SPLICE {pin}'s own checks pass: {', '.join(str(line.get('check')) for line in lines)}"
+    return False, f"SPLICE {pin}'s own checks fail: {'; '.join(release.failing(lines))}"
+
+
 def splice_files_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
     """The SPLICE-owned files equal the default branch's, byte for byte, read with Git (never fetched from SPLICE's
-    repository). A worktree moving the pin is an upgrade, whose files `lead proof` verifies against its release."""
+    repository), in a checkout keeping the default branch's pin."""
     pin, commit = config.get(PIN), config.get(COMMIT)
     if not isinstance(pin, str) or not isinstance(commit, str):
         return False, "needs the pin first (see version-pin)"
@@ -1486,12 +1606,6 @@ def splice_files_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
             True,
             f"{reference} holds no SPLICE yet: the setup pull request installs it; afterwards SPLICE's files are "
             f"compared with {branch}'s",
-        )
-    if splice_kit.pin_of(default) != (pin, commit):
-        return (
-            True,
-            f"this worktree moves the pin from {default.get(PIN)} to {pin}: an upgrade, whose files the upgrade Lead's "
-            "proof verifies against that release",
         )
     try:
         problems = splice_kit.compare(splice_kit.tree_owned_files(root, reference), splice_kit.owned_files(root))
@@ -1579,18 +1693,22 @@ def doctor(target: Path) -> int:
     problem = splice_common.platform_problem()
     checks.append(("platform", problem is None, problem or "supported"))
     checks.append(("version-pin", *pin_status(root, config)))
-    checks.append(("splice-files", *splice_files_status(root, config)))
     calling = [
         path
         for path in workflow_files(root)
         if not splice_common.owned(path.relative_to(root).as_posix()) and splice_calls(read(path))
     ]
     remote = splice_kit.remote_calls(root)
-    if not calling:
+    if splice_common.moves_pin(config, splice_common.default_config(root, config)[0]):
+        # An upgrade not merged yet: only its target release's own checks judge SPLICE's files and workflow calls.
+        checks.append(("upgrade-release", *upgrade_release_status(root, config)))
+    elif not calling:
+        checks.append(("splice-files", *splice_files_status(root, config)))
         checks.append(
             ("workflow-calls", False, "no workflow calls SPLICE's installed reusable workflows (.github/workflows/)")
         )
     else:
+        checks.append(("splice-files", *splice_files_status(root, config)))
         checks.append(
             (
                 "workflow-calls",
@@ -1750,7 +1868,12 @@ def install_main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="splice.py install", description=install_main.__doc__)
     parser.add_argument("--target", type=Path, default=Path.cwd())
     parser.add_argument("--commit", required=True, help="This release's commit, which the pin records")
-    parser.add_argument("--apply", action="store_true", help="Write the changes (default: preview)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--apply", action="store_true", help="Write the changes (default: preview)")
+    mode.add_argument(
+        "--check", action="store_true", help="Write nothing: check the checkout is what --apply writes for --commit"
+    )
+    parser.add_argument("--version", help="The pin: this release's version (default) or a preview release of it")
     parser.add_argument("--default-branch")
     parser.add_argument("--test-command")
     parser.add_argument("--status-prefix", help="Approved delivery.statusPrefix")
@@ -1762,6 +1885,8 @@ def install_main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     try:
+        if args.check:
+            return check(args.target, commit=args.commit)
         return install(
             args.target,
             apply=args.apply,
@@ -1771,6 +1896,7 @@ def install_main(argv: list[str] | None = None) -> int:
             profiles_spec=args.execution_profiles,
             status_prefix=args.status_prefix,
             issue_binding_key=args.issue_binding_key,
+            version=args.version,
         )
     except (InstallError, OSError, ValueError) as error:
         print(json.dumps({"error": str(error)}))
@@ -1801,10 +1927,11 @@ def setup_main(argv: list[str] | None = None) -> int:
 
 
 def upgrade_main(argv: list[str] | None = None) -> int:
-    """`splice.py upgrade <version>`: move this checkout to another SPLICE release (an upgrade Lead's worktree):
-    that release writes its SPLICE files, reusable workflows included, and pin. Previews unless --apply."""
+    """`splice.py upgrade <version>`: move this checkout to another SPLICE release or preview release (an upgrade
+    Lead's worktree): that release writes its SPLICE files, reusable workflows included, and pin. Previews unless
+    --apply."""
     parser = argparse.ArgumentParser(prog="splice.py upgrade", description=upgrade_main.__doc__)
-    parser.add_argument("version")
+    parser.add_argument("version", help="A release X.Y.Z or a preview release X.Y.Z-preview.N")
     parser.add_argument("--target", type=Path, default=Path.cwd())
     parser.add_argument("--apply", action="store_true", help="Write the changes (default: preview)")
     args = parser.parse_args(argv)

@@ -304,6 +304,22 @@ def test_the_dashboard_tracks_the_splice_pin_as_one_grouped_update() -> None:
     assert rule == {**rule, "matchPackageNames": ["{{SPLICE_REPOSITORY}}"], "groupName": "SPLICE"}
 
 
+@pytest.mark.spec("DEP-DASH-6")
+def test_the_dashboard_lists_releases_newer_than_a_preview_release_pin() -> None:
+    config = renovate()
+    (manager,) = config["customManagers"]
+    (pattern,) = manager["matchStrings"]
+    python = re.compile(pattern.replace("(?<", "(?P<"))
+    for pin in ("1.3.0-preview.2", "1.2.0"):
+        found = python.search(json.dumps({"schemaVersion": 1, "spliceVersion": pin}, indent=2))
+        assert found is not None and found["currentValue"] == pin
+    assert manager["versioningTemplate"] == "semver"
+    (rule,) = config["packageRules"]
+    assert rule["allowedVersions"] == "!/-preview\\./"  # releases only: 1.3.0 is listed, never another preview
+    allowed = re.compile(rule["allowedVersions"][2:-1])
+    assert allowed.search("1.3.0-preview.3") and not allowed.search("1.3.0")
+
+
 # The learnings digest ----------------------------------------------------------------------------------------------
 
 
@@ -414,10 +430,14 @@ def test_the_assistant_classifies_each_request_to_pick_the_kind() -> None:
     says(
         (DISPATCH,),
         "At intake, classify each request first: a **decision**",
-        "a **defect** (it does not do what was already decided) or a **new outcome**",
-        "a decision is a `hitl-decide`, a defect an `afk-fix`, a new outcome an `afk-spec` (then `afk-deliver`), or an "
+        "a **defect** (something broken needing a narrow fix or small behavior correction, whether or not a "
+        "requirement already covers it) or a **redesign or new feature**",
+        "a decision is a `hitl-decide`, a defect an `afk-fix`, a redesign or new feature an `afk-spec` (then "
+        "`afk-deliver`), or an "
         "`afk-deliver` when it touches no specified behavior; missing evidence first is an `afk-research`",
-        "| A bug or CI failure, with its reproduction | `afk-fix` |",
+        "| Something broken needing a narrow fix or small behavior correction, with its reproduction and no undecided "
+        "product choice | `afk-fix`, including requirements added and proven in the same pull request when the "
+        "correction lacks one |",
     )
 
 
@@ -543,7 +563,8 @@ def test_the_assistant_creates_one_visible_lead_chat_and_records_it() -> None:
 def test_the_assistant_chases_missing_reports_and_triages_runner_failures() -> None:
     says(
         (DISPATCH,),
-        "Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering.",
+        "Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering "
+        "or messaging a Lead waiting on the human.",
         "| Open `ci-runner-failure` issue | A repository cause becomes an ordinary contract you write; a runner or "
         "host cause goes to the human. Close it once no longer relevant |",
     )
@@ -639,6 +660,19 @@ def test_the_assistant_upgrades_splice_on_the_humans_go_and_migrates_open_contra
         "After a SPLICE upgrade to the contract form, rewrite every open contract into the new form through a normal "
         "amendment; never change completed contracts.",
     )
+
+
+@pytest.mark.spec("ASSIST-UPGRADE-3", "ASSIST-UPGRADE-4")
+def test_the_assistant_upgrades_to_a_preview_release_and_installs_nothing_else() -> None:
+    says(
+        (DEPENDENCIES,),
+        "When the human asks to upgrade SPLICE to a preview release `v<version>-preview.<n>`, file the same "
+        "whole-release contract from the upgrade template naming that preview release (its Lead runs `splice.py "
+        "upgrade <version>-preview.<n> --apply`), dispatched like any SPLICE upgrade.",
+        "when the human asks to install SPLICE from anything else, such as a branch, a commit or another tag, say "
+        "that only releases and preview releases can be installed and file no upgrade contract for it.",
+    )
+    says((UPGRADE,), "Target release [target] (a release `X.Y.Z` or a preview release `X.Y.Z-preview.N`)")
 
 
 # Instructions: the Delivery Lead -----------------------------------------------------------------------------------
@@ -816,6 +850,39 @@ def test_the_lead_closes_renames_and_reports_last() -> None:
     )
 
 
+@pytest.mark.spec("LEAD-EDGE-4", "LIFE-PAUSE-7")
+@pytest.mark.parametrize("path", [LEAD, RUNTIME, LIFECYCLE, BLOCK])
+def test_a_question_is_open_only_while_the_host_is_waiting_for_the_human(path: str) -> None:
+    says(
+        (path,),
+        "Never say a question is open or pending unless the host shows it waiting for the human's input.",
+    )
+
+
+@pytest.mark.spec("LEAD-EDGE-4", "LIFE-PAUSE-7")
+@pytest.mark.parametrize("path", [LEAD, RUNTIME, LIFECYCLE, BLOCK])
+def test_every_waiting_turn_ends_with_the_question_to_the_human_even_after_an_agent_message(path: str) -> None:
+    says(
+        (path,),
+        "While waiting on the human, end every turn, including agent-started turns, with the question addressed "
+        'to the human as "you", never a report to the Assistant.',
+    )
+
+
+@pytest.mark.spec("ASSIST-SUPERVISE-5", "GATE-HUMAN-10")
+@pytest.mark.parametrize("path", [ASSISTANT, DISPATCH, BLOCK])
+def test_the_assistant_does_not_interrupt_a_human_wait_except_for_a_human_requested_hold(path: str) -> None:
+    says(
+        (path,),
+        "Send no message into a Lead chat waiting on the human, except a human-requested hold.",
+        "Answers the Lead needs from the Assistant come only after the human's answer is recorded.",
+    )
+    dispatch = " ".join((ROOT / DISPATCH).read_text().split())
+    assert "when one arrives, tell the Lead its link" not in dispatch
+    lifecycle = " ".join((ROOT / LIFECYCLE).read_text().split())
+    assert "Assistant tells you when their comment arrives" not in lifecycle
+
+
 # Instructions: dependency upkeep -----------------------------------------------------------------------------------
 
 
@@ -898,6 +965,9 @@ def test_a_splice_upgrade_is_one_whole_release_contract() -> None:
         "Before merge, `splice.py doctor` runs the default branch's engine",
         "`release-tags` while immutable releases are off by decision",
         "`version-pin` for the worktree's target release against the default branch's pin",
+        "`upgrade-release`, whose target-release checks `lead proof` and `lead queue` themselves run and enforce",
+        "whether the upgrade's SPLICE files, pin and workflow calls are correct is decided by the target release's "
+        "own checks, never by criteria on the default branch engine's checks of them",
         "diagnostics caused by the upgrade's authorized configuration migrations that the old engine cannot "
         "recognize; each such diagnostic is explained with its migration and target-release evidence",
         "Every other check passes",
@@ -916,6 +986,7 @@ def test_a_splice_upgrade_is_one_whole_release_contract() -> None:
     assert "authorized configuration migrations that the old engine cannot recognize" in doctor.pass_rule
     assert "each such diagnostic is explained with its migration and target-release evidence" in doctor.pass_rule
     assert "Every other check passes" in doctor.pass_rule
+    assert "`upgrade-release`, whose target-release checks `lead proof` and `lead queue`" in doctor.pass_rule
 
 
 def test_upgrade_template_opens_with_title_introduction_and_intact_lane_guidance() -> None:

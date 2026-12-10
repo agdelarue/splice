@@ -639,10 +639,10 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "CONTRACT-ROUTE-1": (
         (DISPATCH, ISSUES),
         (
-            "a new outcome an `afk-spec` (then `afk-deliver`)",
+            "a redesign or new feature an `afk-spec` (then `afk-deliver`)",
             "`afk-spec`, citing that source in References",
             "a merged `afk-spec` leads to `afk-deliver` contracts for its approved requirement IDs",
-            "A behavior change goes `afk-spec` → `afk-deliver`, the `afk-spec` citing its accepted source in "
+            "A redesign or new feature goes `afk-spec` → `afk-deliver`, the `afk-spec` citing its accepted source in "
             "References (the human's request, an approved PRD, an accepted research recommendation)",
         ),
     ),
@@ -653,6 +653,18 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "a decision is a `hitl-decide`",
             "a completed `hitl-decide` leads to the `afk-spec` contract writing its decision record into the specs",
             "only something undecided goes `hitl-decide` first",
+        ),
+    ),
+    "CONTRACT-ROUTE-3": (
+        (DISPATCH, ISSUES, LEAD_SPECS, LIFECYCLE),
+        (
+            "a **defect** (something broken needing a narrow fix or small behavior correction, whether or not a "
+            "requirement already covers it)",
+            "`afk-fix`, including requirements added and proven in the same pull request when the correction lacks one",
+            "A narrow fix or small behavior correction with no undecided product choice uses `afk-fix`",
+            "IDs added by the fix's own PR",
+            "The requirement → named scenario → passing spec-marked test mapping is criterion `evidence`",
+            "restored-ID checks stay unchanged",
         ),
     ),
     "CONTRACT-DEFECT-1": (
@@ -731,8 +743,9 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (DISPATCH,),
         (
             "For each one waiting on a human criterion whose @login is not the human you work with, read new comments "
-            "on its issue from that account; when one arrives, tell the Lead its link, never its meaning. Tell the "
+            "on its issue from that account; do not message the Lead before its human answer is recorded. Tell the "
             "human, as an FYI, who is holding what",
+            "Send no message into a Lead chat waiting on the human, except a human-requested hold.",
         ),
     ),
     "GATE-DECIDE-3": (
@@ -822,6 +835,7 @@ CONTRACT_RULES = [
     "CONTRACT-TIER-5",
     "CONTRACT-ROUTE-1",
     "CONTRACT-ROUTE-2",
+    "CONTRACT-ROUTE-3",
     "CONTRACT-DEFECT-1",
     "CONTRACT-DEFECT-2",
     "CONTRACT-BOUND-1",
@@ -835,6 +849,7 @@ CONTRACT_RULES = [
     "CONTRACT-TIER-5",
     "CONTRACT-ROUTE-1",
     "CONTRACT-ROUTE-2",
+    "CONTRACT-ROUTE-3",
     "CONTRACT-DEFECT-1",
     "CONTRACT-DEFECT-2",
     "CONTRACT-BOUND-1",

@@ -15,3 +15,7 @@ auto-reply mode), that result is not a human answer: post the full question and 
 Lead chat, explain the host limitation and ask the human to use interactive mode with auto-reply disabled to answer.
 Then stay in Input needed and end the turn without choosing, recording an answer or resuming.
 Never claim a blocking form or input-needed badge that the host did not leave open.
+Never say a question is open or pending unless the host shows it waiting for the human's input.
+
+While waiting on the human, end every turn, including agent-started turns, with the question addressed to the human
+as "you", never a report to the Assistant.

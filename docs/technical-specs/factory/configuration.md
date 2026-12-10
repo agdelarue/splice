@@ -9,9 +9,9 @@ depends_on: ["docs/product-specs/factory/test-plan.md", "docs/product-specs/fact
 # Configuration
 
 Every repository SPLICE runs in keeps one configuration file, `.splice/config.json`. It is the only place a
-repository tells SPLICE about itself: the SPLICE release it pins, its default branch, labels, Project, trusted
-authors, test plan, CI workflows, cleanup command, specs layout and execution profiles. SPLICE's code reads it;
-nothing else in the repository configures SPLICE. The file is the project's, except its pin (`spliceVersion` and
+repository tells SPLICE about itself: the SPLICE release or preview release it pins, its default branch, labels,
+Project, trusted authors, test plan, CI workflows, cleanup command, specs layout and execution profiles. SPLICE's
+code reads it; nothing else in the repository configures SPLICE. The file is the project's, except its pin (`spliceVersion` and
 `spliceCommit`), which only installing or upgrading SPLICE moves. `.splice/` holds SPLICE configuration only.
 
 ## Configuration file

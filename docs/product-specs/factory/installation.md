@@ -240,7 +240,7 @@ Then its SPLICE jobs call `./.github/workflows/splice-scope.yml`, `splice-specs.
 
 ### INSTALL-LOCAL-2: Only installing and upgrading reach SPLICE's repository
 
-The system SHALL reach SPLICE's repository only from `/splice-init` and the upgrade Lead's `upgrade`, `lead proof` and `lead queue`, every other command, check and workflow using the files installed in the repository.
+The system SHALL reach SPLICE's repository only from `/splice-init` and the upgrade Lead's `upgrade`, `lead proof` and `lead queue`, every other command, check and workflow using the files installed in the repository, except that doctor in an upgraded worktree runs the target release those proof and queue commands already fetched and verified.
 
 #### Scenario: SPLICE's repository unreachable
 
@@ -269,6 +269,12 @@ Then the merge is refused, naming that file, using the default branch's SPLICE, 
 Given an upgrade pull request whose SPLICE-owned files and pin are release 2.4.0's, verified by its Lead's proof,
 When its CI and the queue's merge checks run,
 Then it merges.
+
+#### Scenario: a newer release's files without an upgrade
+
+Given a pull request keeping the pin at 2.2.0 that copies 2.3.0's SPLICE files in,
+When the queue's merge checks run,
+Then the merge is refused, naming each file that differs from the default branch's.
 
 ## Finishing setup
 Status: implemented
@@ -567,25 +573,9 @@ Given a repository without `.splice/config.json`,
 When doctor runs,
 Then it reports `installed` failing with `/splice-init` as the fix, and `gh-auth`.
 
-### INSTALL-DOCTOR-3: version-pin
-
-WHEN doctor runs, doctor SHALL fail `version-pin` when the configuration lacks a release `spliceVersion` or a 40-hex `spliceCommit`, or this checkout's SPLICE differs from the pin on the default branch.
-
-#### Scenario: checkout behind the default branch
-
-Given a checkout holding SPLICE 2.2.0 while `origin/main` pins 2.3.0,
-When doctor runs,
-Then `version-pin` fails, telling the human to pull `main` and start a new chat.
-
-#### Scenario: pin without its commit
-
-Given a configuration pinning 2.3.0 without `spliceCommit`,
-When doctor runs,
-Then `version-pin` fails, naming `splice.py upgrade 2.3.0` as the fix.
-
 ### INSTALL-DOCTOR-4: workflow-calls
 
-WHEN doctor runs, doctor SHALL fail `workflow-calls` when any call of SPLICE's reusable workflows names a repository or a tag instead of the installed `./.github/workflows/splice-<name>.yml`, or no workflow calls them.
+WHEN doctor runs in a checkout keeping the default branch's pin, doctor SHALL fail `workflow-calls` when any call of SPLICE's reusable workflows names a repository or a tag instead of the installed `./.github/workflows/splice-<name>.yml`, or no workflow calls them.
 
 #### Scenario: one remote call
 
@@ -784,6 +774,47 @@ WHEN doctor reports on a configured delivery Project, it SHALL identify that Pro
 Given the configuration records a newly created SPLICE Project or a SPLICE-shaped reinstall Project,
 When doctor runs,
 Then its `project` detail identifies the Project by name, number and URL.
+
+## Doctor's pin checks
+Status: implemented
+
+### INSTALL-DOCTOR-3: version-pin
+
+WHEN doctor runs, doctor SHALL fail `version-pin` when this checkout's SPLICE differs from the pin on the default branch or, in a checkout keeping that pin, when the configuration lacks a release or preview release `spliceVersion` or a 40-hex `spliceCommit`.
+
+#### Scenario: preview release pin
+
+Given a checkout keeping `origin/main`'s pin `2.3.0-preview.2` with that preview release's commit and SPLICE-owned files,
+When doctor runs,
+Then `version-pin` passes.
+
+#### Scenario: checkout behind the default branch
+
+Given a checkout holding SPLICE 2.2.0 while `origin/main` pins 2.3.0,
+When doctor runs,
+Then `version-pin` fails, telling the human to pull `main` and start a new chat.
+
+#### Scenario: pin without its commit
+
+Given a configuration pinning 2.3.0 without `spliceCommit`,
+When doctor runs,
+Then `version-pin` fails, naming `splice.py upgrade 2.3.0` as the fix.
+
+### INSTALL-DOCTOR-20: upgrade-release
+
+WHEN doctor runs in a checkout whose pin differs from the default branch's, doctor SHALL decide its SPLICE-owned files, pin and workflow calls in one `upgrade-release` check with the target release's own checks, as fetched and verified by the upgrade Lead's `lead proof` or `lead queue`, failing it with `lead proof` as the fix when that release has not been verified yet, and without fetching anything.
+
+#### Scenario: a release that changes a doctor check
+
+Given an upgrade worktree from a default branch pinning 2.2.0, whose doctor has a check 2.3.0 replaces, after its Lead's `lead proof` verified 2.3.0,
+When doctor runs there,
+Then `upgrade-release` reports 2.3.0's own checks passing, 2.2.0's replaced check is not run, and only `version-pin` fails until the upgrade merges.
+
+#### Scenario: before the upgrade's proof
+
+Given an upgrade worktree after `splice.py upgrade 2.3.0 --apply` and before any `lead proof`,
+When doctor runs there,
+Then `upgrade-release` fails, naming `lead proof`, and doctor reaches nothing outside the repository.
 
 ## Per-clone hook
 Status: implemented
@@ -1085,6 +1116,9 @@ Given a repository whose `pr-merge.yml` calls `agdelarue/splice/.github/workflow
 When its upgrade to a release with installed reusable workflows applies,
 Then the gate call reads `./.github/workflows/splice-gate.yml`, its own jobs, runner and permissions are unchanged, and no `uses:` names SPLICE's repository or a version tag.
 
+## Verifying an upgrade
+Status: implemented
+
 ### INSTALL-UPGRADE-11: An upgrade is verified against its release
 
 WHEN the upgrade Lead proves or queues a change moving the pin, the system SHALL verify its SPLICE-owned files against the release it pins, fetched from SPLICE's repository, refusing any difference.
@@ -1095,6 +1129,28 @@ Given an upgrade worktree that also edits a SPLICE skill by hand,
 When its Lead runs `lead proof`,
 Then it is refused, naming that skill as differing from the release, and nothing can be queued or merged.
 
+### INSTALL-UPGRADE-13: An upgrade is judged by its own release
+
+WHILE a change moving the pin is not merged, the system SHALL decide whether its SPLICE-owned files, pin and workflow calls are correct only with the target release's own checks, fetched by the upgrade Lead's `lead proof` and `lead queue` at the release's tag and verified against its commit, never with the rules built into the running release or the copy the change installs.
+
+#### Scenario: a release that owns a new path
+
+Given a repository pinning 2.2.0, which owns no `.github/workflows/splice-*.yml`, and an upgrade to 2.3.0, which installs them,
+When its Lead runs `lead proof`,
+Then 2.3.0's own checks judge those files and the upgrade is proven, without 2.2.0's owned paths refusing it.
+
+#### Scenario: a release that changes the pin format
+
+Given a repository pinning 2.2.0, whose own checks accept only `<major>.<minor>.<patch>`, and an upgrade to a release pinned as `2.3.0-preview.1`,
+When its Lead runs its lifecycle commands, `lead proof` included,
+Then none of them refuses on the pin's form, and that release's own checks decide whether the pin is correct.
+
+#### Scenario: the change edits the check it would be judged by
+
+Given an upgrade worktree to 2.3.0 whose installed SPLICE code was then edited so its check of SPLICE's files always passes,
+When its Lead runs `lead proof`,
+Then 2.3.0 as fetched and verified runs the check, and the upgrade is refused, naming the edited file.
+
 ### INSTALL-UPGRADE-12: Only the verified upgrade merges
 
 WHEN the queue's merge checks see a change moving the pin, the system SHALL merge only the exact head its Lead's proof verified, fetching nothing.
@@ -1104,6 +1160,111 @@ WHEN the queue's merge checks see a change moving the pin, the system SHALL merg
 Given an upgrade pull request whose head gained a commit editing a SPLICE skill after its Lead's proof,
 When the queue's merge checks run,
 Then it is refused as not covered by proof, and nothing merges.
+
+#### Scenario: a proven upgrade to a release that owns a new path
+
+Given a repository pinning 2.2.0 and an upgrade to 2.3.0, which installs `.github/workflows/splice-*.yml` that 2.2.0 does not own, whose proof covers its head,
+When the queue's merge checks run,
+Then 2.2.0's rules about its own files do not refuse it, and it merges once its other checks pass.
+
+## Upgrading to a preview release
+Status: implemented
+
+SPLICE publishes releases, tagged `v<version>` (for example `v2.3.0`), and preview releases, tagged
+`v<version>-preview.<n>` (for example `v2.3.0-preview.2`), each the exact commit a full run validated, whose version
+files declare `<version>` and which the human may promote into release `<version>`
+([CI and releases](ci-and-releases.md)). A repository can upgrade to either, so the human can try a preview's exact
+code before promoting it. Everything else about an upgrade is unchanged: the same contract, the same Lead, the same
+fetch by tag verified against its commit and the same checks. Nothing else installs: no other tag, branch or commit,
+and no mode following the default branch of SPLICE's repository.
+
+### INSTALL-UPGRADE-14: Upgrade to a preview release
+
+WHEN `splice.py upgrade <version>-preview.<n>` runs, it SHALL fetch that preview release by its tag `v<version>-preview.<n>`, verify that the tag's commit holds version `<version>` and run that preview release's `install` on the checkout, previewing unless `--apply` is given, exactly as for a release.
+
+#### Scenario: upgrade Lead to a preview release
+
+Given an upgrade Lead's worktree from a default branch pinning 2.2.0 and a preview release `v2.3.0-preview.2` whose commit declares 2.3.0,
+When the Lead runs `splice.py upgrade 2.3.0-preview.2 --apply`,
+Then that preview release's install writes its SPLICE-owned files, reusable workflows included, into the worktree, and the Lead's later `lead` commands still run SPLICE 2.2.0 from the default branch.
+
+### INSTALL-UPGRADE-15: A preview release is pinned by its tag
+
+WHEN an upgrade to a preview release applies, the system SHALL set `spliceVersion` to the preview release's full version `<version>-preview.<n>` and `spliceCommit` to its tag's commit.
+
+#### Scenario: preview release pin
+
+Given a checkout pinning 2.2.0,
+When `splice.py upgrade 2.3.0-preview.2 --apply` runs there,
+Then `spliceVersion` is `2.3.0-preview.2` and `spliceCommit` is the commit `v2.3.0-preview.2` points to.
+
+### INSTALL-UPGRADE-16: A preview release must declare its version
+
+IF a preview release's commit declares another version than its tag names, such as the previous release, THEN `splice.py upgrade` SHALL refuse it, stating that the tag does not hold that version, and write nothing.
+
+#### Scenario: version not bumped at the preview's commit
+
+Given a tag `v2.3.0-preview.1` whose commit's `version.json` still says 2.2.0,
+When `splice.py upgrade 2.3.0-preview.1 --apply` runs,
+Then it refuses, stating that tag `v2.3.0-preview.1` does not hold version 2.3.0, and the checkout is unchanged.
+
+### INSTALL-UPGRADE-17: Only releases and preview releases install
+
+IF `splice.py upgrade` names anything other than a release version `<major>.<minor>.<patch>` or a preview release version `<major>.<minor>.<patch>-preview.<n>`, such as a branch, a commit or another tag, THEN it SHALL refuse, naming the two accepted forms, and fetch and write nothing.
+
+#### Scenario: the default branch of SPLICE's repository
+
+Given an upgrade Lead's worktree,
+When the Lead runs `splice.py upgrade main`,
+Then it refuses, naming the release and preview release forms, and nothing is fetched or written.
+
+#### Scenario: a commit
+
+Given an upgrade Lead's worktree,
+When the Lead runs `splice.py upgrade` with a commit of SPLICE's repository,
+Then it refuses, naming the release and preview release forms, and nothing is fetched or written.
+
+#### Scenario: another prerelease tag
+
+Given SPLICE's repository with a tag `v2.3.0-rc.1`,
+When the Lead runs `splice.py upgrade 2.3.0-rc.1`,
+Then it refuses, naming the release and preview release forms, and nothing is fetched or written.
+
+### INSTALL-UPGRADE-18: A preview release pin passes the checks
+
+WHEN a repository pins a preview release, the system SHALL accept that pin wherever it accepts a release pin: the upgrade's proof, queue and merge checks, CI's check of SPLICE's files and doctor's `version-pin` and `splice-files`.
+
+#### Scenario: merged preview release upgrade
+
+Given an upgrade to `2.3.0-preview.2` whose Lead proved and queued it,
+When its CI and the queue's merge checks run, and doctor then runs on the default branch pinning `2.3.0-preview.2`,
+Then it merges, and `version-pin` and `splice-files` pass.
+
+### INSTALL-UPGRADE-19: Preview releases order before their release
+
+WHEN the system compares a checkout's SPLICE with the default branch's pin, it SHALL order a preview release `<version>-preview.<n>` after every earlier release and every preview release of `<version>` with a lower `<n>`, and before release `<version>`.
+
+#### Scenario: teammate on an earlier preview release
+
+Given `origin/main` pinning `2.3.0-preview.3` and a teammate's checkout pinning `2.3.0-preview.2`,
+When the teammate's Factory Assistant runs a lifecycle command,
+Then it refuses, telling the human to pull `main` and start a new chat.
+
+#### Scenario: upgrade Lead to a later preview release
+
+Given `origin/main` pinning `2.3.0-preview.2` and an upgrade Lead's worktree after `splice.py upgrade 2.3.0-preview.3 --apply`,
+When the Lead runs `lead` commands,
+Then they run SPLICE `2.3.0-preview.2` from the default branch.
+
+### INSTALL-UPGRADE-20: The promoted release keeps the tried commit
+
+WHEN a repository pinning a preview release upgrades to the release promoted from that preview, the system SHALL move only `spliceVersion` to the release version, keeping `spliceCommit` and every SPLICE-owned file unchanged.
+
+#### Scenario: promoting what the human tried
+
+Given a repository pinning `2.3.0-preview.2` at commit `c0ffee…` and release `v2.3.0` promoted from that preview,
+When the upgrade contract to 2.3.0 runs `splice.py upgrade 2.3.0 --apply`,
+Then `spliceVersion` reads `2.3.0`, `spliceCommit` still reads `c0ffee…`, and no SPLICE-owned file changes.
 
 ## Lane naming upgrades
 Status: implemented

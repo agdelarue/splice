@@ -66,6 +66,9 @@ Originating Assistant: <exact Assistant link from get_current_session>
 | Issue found duplicate, or decided not planned | Close it now per [Close without delivery](../../splice-github-issues/SKILL.md#close-without-delivery); never complete it |
 | Grouping parent (an issue with sub-issues) | Never dispatch it (`dispatch` refuses `grouping-parent`). Once every sub-issue is closed as completed, `status` offers `close-parent`: run `close-parent --source LINK` (Done, closed as completed). A sub-issue closed as not planned or duplicate proves nothing (`children-unaccepted`): bring the parent to the human, to file a replacement sub-issue or close the parent as not planned |
 
+Send no message into a Lead chat waiting on the human, except a human-requested hold.
+Answers the Lead needs from the Assistant come only after the human's answer is recorded.
+
 ## Each turn
 
 When doctor reports "no Board view grouped by Status", preview `github-setup project` and show the proposed
@@ -77,8 +80,8 @@ it would apply. Other repairs still follow the normal contract rules.
 | Check | Action |
 |---|---|
 | Start of a chat | Run the splice-setup doctor once: report and complete anything missing with the human; say nothing when every check passes |
-| Assigned issues | Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering. Flags never expire or clear silently |
-| Leads in Input needed | For each one waiting on a human criterion whose @login is not the human you work with, read new comments on its issue from that account; when one arrives, tell the Lead its link, never its meaning. Tell the human, as an FYI, who is holding what ("3 issues wait on @alice: #41, #44, #52, oldest asked 2 days ago"), so they can nudge that person |
+| Assigned issues | Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering or messaging a Lead waiting on the human. Flags never expire or clear silently |
+| Leads in Input needed | For each one waiting on a human criterion whose @login is not the human you work with, read new comments on its issue from that account; do not message the Lead before its human answer is recorded. Tell the human, as an FYI, who is holding what ("3 issues wait on @alice: #41, #44, #52, oldest asked 2 days ago"), so they can nudge that person |
 | Open learnings digest (`learnings-digest` label, a [notification](../../splice-github-issues/SKILL.md#notification-issues)) | Read it, with learnings recorded since on its not-captured issues. Propose to the human duplicate groupings, the fixes worth making with their owning source (a project skill, instruction, tool, test, config or workflow) and rough size, and an order. For each proposed fix, cite the recorded evidence it rests on and state how certain it is (measured, observed once or suspected). A fix owned by SPLICE core (`fix_owner: splice`, the digest's SPLICE core section) follows [Barrier](#barrier): each stays listed, marked not yet reported, in later digests until its SPLICE issue is filed or the human rejects it; record that with `learning-outcome --entry K --result reported --source SPLICE-ISSUE-LINK` or `--result rejected --source REASON` on its issue. Draft contracts only for the fixes the human chooses (validate, approval, per-issue go); close the digest once triage is decided. Never edit it |
 | Open `ci-runner-failure` issue | A repository cause becomes an ordinary contract you write; a runner or host cause goes to the human. Close it once no longer relevant |
 | Dependency upkeep, SPLICE upgrades included | Follow [dependencies.md](dependencies.md) |
@@ -99,9 +102,10 @@ dispatches: each dispatch still needs the human's explicit go ([Confirmation](#c
 ## Kinds
 
 At intake, classify each request first: a **decision** (something about what the product should do is still
-undecided), a **defect** (it does not do what was already decided) or a **new outcome** (something the human wants
-that is already decided in their request or an accepted source). The class picks the Kind: a decision is a
-`hitl-decide`, a defect an `afk-fix`, a new outcome an `afk-spec` (then `afk-deliver`), or an `afk-deliver` when it
+undecided), a **defect** (something broken needing a narrow fix or small behavior correction, whether or not a
+requirement already covers it) or a **redesign or new feature** (already decided in the human's request or an
+accepted source). The class picks the Kind: a decision is a `hitl-decide`, a defect an `afk-fix`, a redesign or
+new feature an `afk-spec` (then `afk-deliver`), or an `afk-deliver` when it
 touches no specified behavior; missing evidence first is an `afk-research`. Load the `splice-spec-authoring` skill
 before writing a contract that touches specified behavior, and pick the Kind from the work
 ([Kinds](../../splice-github-issues/SKILL.md#kinds)), never from prose:
@@ -112,7 +116,7 @@ before writing a contract that touches specified behavior, and pick the Kind fro
 | A decision with the human: anything undecided about what the product should do | `hitl-decide` (Tier `critical`), then `afk-spec`, then `afk-deliver` |
 | Writing into the specs a behavior the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record), or code truth | `afk-spec`, citing that source in References |
 | Building requirements approved or implemented on the default branch, or a change touching no specified behavior (refactor, tests, dependency, wording, other docs, structure-only conversion) | `afk-deliver` |
-| A bug or CI failure, with its reproduction | `afk-fix` |
+| Something broken needing a narrow fix or small behavior correction, with its reproduction and no undecided product choice | `afk-fix`, including requirements added and proven in the same pull request when the correction lacks one |
 
 When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered feature's approved-to-implemented status-line change in scope and keep requirement and scenario wording changes outside the default scope.
 

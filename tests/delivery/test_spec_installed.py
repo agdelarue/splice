@@ -8,6 +8,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -224,3 +225,60 @@ def test_a_previous_minor_repository_upgraded_ends_with_only_local_calls_and_its
     assert (config["spliceVersion"], config["spliceCommit"]) == ("0.33.0", sha)
     assert install.upgrade_main(["0.33.0", "--target", str(repo)]) == 0
     assert '"rewrites"' not in capfd.readouterr().out
+
+
+@pytest.mark.spec("PIN-EQUAL-3", "INSTALL-UPGRADE-10", "INSTALL-UPGRADE-11", "INSTALL-FILES-8")
+def test_a_repository_on_0_33_0_upgrades_to_installed_workflows_and_0_33_0_proves_it(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    from test_upgrade_release import released, run_release
+
+    bridge, bridge_sha = released(tmp_path, "0.33.0")
+    keys = ["--status-prefix", "splice/delivery", "--issue-binding-key", "splice-issue"]
+    ran = run_release(
+        bridge / "kit", repo, "install", "--target", str(repo), "--commit", bridge_sha, "--apply", *keys, env={}
+    )
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-qm", "Install SPLICE 0.33.0")
+    run_git(repo, "push", "-q", "origin", "main")
+    ran = run_release(repo, repo, "setup", "--apply", env={"SPLICE_SOURCE": str(bridge)})
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-qm", "Finalize SPLICE setup")
+    run_git(repo, "push", "-q", "origin", "main")
+    assert remote_calls(repo)  # 0.33.0's workflows call SPLICE's repository at its tag
+    target, sha = release_source(tmp_path, "0.34.0")
+    worktree = tmp_path / "upgrade-worktree"
+    run_git(repo, "worktree", "add", "-q", "-b", "upgrade", str(worktree))
+    # The default branch's SPLICE, 0.33.0, runs the upgrade to this change.
+    ran = run_release(worktree, worktree, "upgrade", "0.34.0", "--apply", env={"SPLICE_SOURCE": str(target)})
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert owned_files(worktree) == kit_files(target / "kit") and remote_calls(worktree) == []
+    assert (worktree / ".github/workflows/splice-scope.yml").is_file()
+    # 0.33.0's own lead proof check judges the upgrade with this release's install --check, which passes.
+    check = (
+        f"import sys; sys.path.insert(0, {str(repo / '.github/skills/splice-cli/scripts')!r}); "
+        f"from delivery import kit; from pathlib import Path; print(kit.local_problems(Path({str(worktree)!r})))"
+    )
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("SPLICE_", "GITHUB_"))}
+    proved = subprocess.run(
+        [sys.executable, "-c", check],
+        env={**env, "SPLICE_SOURCE": str(target), "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proved.stdout.strip() == "[]", proved.stdout + proved.stderr
+    # A tweak after the upgrade is named by this release's check, run by 0.33.0.
+    lead = worktree / ".github/workflows/splice-gate.yml"
+    lead.write_text(lead.read_text() + "# a tweak\n")
+    proved = subprocess.run(
+        [sys.executable, "-c", check],
+        env={**env, "SPLICE_SOURCE": str(target), "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert "differs .github/workflows/splice-gate.yml" in proved.stdout, proved.stdout + proved.stderr
+    assert sha in str(list((repo / ".git/splice/releases").iterdir()))

@@ -248,9 +248,21 @@ Given the same change also rewording one sentence of the spec,
 When the Lead runs the spec check with `--contract`,
 Then it fails, naming the file.
 
-### CONTRACT-CHANGE-7: Fixes name what they restore
+### CONTRACT-CHANGE-7: Fixes name what they restore or add
 
-WHEN a Lead records proof for an `afk-fix` contract, the system SHALL refuse with `fix-requirements-missing` unless the results name the restored requirement IDs, each approved or implemented on the default branch and marked on a test the fix adds or changes, or name `no-behavior-change`.
+WHEN a Lead records proof for an `afk-fix` contract, the system SHALL refuse with `fix-requirements-missing` unless the results name requirement IDs restored from approved or implemented features on the default branch or added by the fix's own pull request, each mapped through every named scenario to a passing spec-marked test the fix adds or changes, or name `no-behavior-change`.
+
+#### Scenario: fix proves an added requirement
+
+Given a narrow fix whose pull request adds REPORT-EXPORT-3 with a named scenario and a passing test marked REPORT-EXPORT-3 that exercises it,
+When the Lead records proof naming REPORT-EXPORT-3 in `requirements` and mapping its scenario to that test run,
+Then proof accepts the added requirement without requiring it to exist on the default branch.
+
+#### Scenario: fix proves added and restored requirements together
+
+Given a fix restoring approved requirement REPORT-EXPORT-2 and adding REPORT-EXPORT-3 in its pull request, with every scenario of both requirements exercised by passing spec-marked tests added or changed by the fix,
+When the Lead records proof naming both IDs in `requirements` and mapping each scenario to its passing test run,
+Then proof accepts the restored and added requirements in the same record.
 
 #### Scenario: fix without requirement
 
@@ -263,6 +275,18 @@ Then proof refuses with `fix-requirements-missing`.
 Given an `afk-fix` proof naming REPORT-EXPORT-2 while no test changed by the fix carries that marker,
 When the Lead records it,
 Then proof refuses, stating that REPORT-EXPORT-2 has no regression test marked in this fix.
+
+#### Scenario: added requirement without a marked test
+
+Given an `afk-fix` pull request adding REPORT-EXPORT-3 while no test added or changed by the fix carries that marker,
+When the Lead records proof naming REPORT-EXPORT-3,
+Then proof refuses with `fix-requirements-missing`.
+
+#### Scenario: added requirement with a failing marked test
+
+Given an `afk-fix` pull request adding REPORT-EXPORT-3 with a marked test whose run fails for its named scenario,
+When the Lead records proof naming REPORT-EXPORT-3 and the failed required local command result,
+Then the existing failed-local-command check refuses proof under its existing refusal code before requirement checks apply.
 
 ### CONTRACT-CHANGE-8: No-behavior-change fixes leave specs alone
 
@@ -563,18 +587,25 @@ Then validation refuses the unknown resolved tier standard rather than using a d
 ## Behavior change route
 Status: implemented
 
-The Assistant classifies each request as a decision (something still undecided), a defect (the product does not
-do what was decided) or a new outcome (already decided), and the class picks the Kind.
+The Assistant classifies each request by what is broken or newly wanted, not merely by whether a requirement
+already exists. Narrow fixes and small behavior corrections can add requirements in the same pull request;
+redesigns and new features still go spec first, with a decision first for anything undecided.
 
 ### CONTRACT-ROUTE-1: Decided behavior goes spec, then deliver
 
-WHEN a requested behavior change is already decided by an accepted source (the human's request, an approved PRD, an accepted research recommendation or a decision record), the Factory Assistant's instructions SHALL require it to file an `afk-spec` contract citing that source in References, followed by `afk-deliver` contracts for the requirement IDs it approves.
+WHEN a requested redesign or new feature is already decided by an accepted source (the human's request, an approved PRD, an accepted research recommendation or a decision record), the Factory Assistant's instructions SHALL require it to file an `afk-spec` contract citing that source in References, followed by `afk-deliver` contracts for the requirement IDs it approves.
 
 #### Scenario: decided request
 
 Given the human asks for CSV export with the columns in on-screen order,
 When the Assistant writes the contracts,
 Then the first is an `afk-spec` whose References cite the human's message, and the `afk-deliver` contracts follow once it merges.
+
+#### Scenario: redesign is not a fix
+
+Given a request to replace the export model with a newly decided design rather than correct a narrow defect,
+When the Assistant writes the contracts,
+Then it chooses `afk-spec` followed by `afk-deliver`, not `afk-fix`.
 
 ### CONTRACT-ROUTE-2: Decide only what is undecided
 
@@ -585,6 +616,16 @@ WHERE a requested behavior change leaves something about what the product does u
 Given a request whose export format is not yet decided,
 When the Assistant writes the contracts,
 Then it files a `hitl-decide` contract first and the `afk-spec` contract only after the decision record is accepted.
+
+### CONTRACT-ROUTE-3: Narrow corrections can specify and fix together
+
+WHEN a request describes something broken that needs a narrow fix or small behavior correction with no undecided product choice, the Factory Assistant's instructions SHALL require it to choose `afk-fix`, allowing requirements for that correction to be added and proven in the same pull request.
+
+#### Scenario: broken behavior lacks a requirement
+
+Given a reproduced defect needing a small, decided behavior correction for which no requirement exists,
+When the Assistant writes the contract,
+Then it chooses one `afk-fix` covering the missing requirement, its correction and regression proof rather than requiring separate spec and delivery contracts.
 
 ## Spec defects
 Status: implemented

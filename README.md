@@ -143,7 +143,7 @@ Learn more:
 | Skills | Roles: `splice-factory-assistant`, `splice-delivery-lead`, `splice-delivery-workflow` (shared lifecycle). Contracts and specs: `splice-github-issues`, `splice-spec-authoring`. Setup: `splice-setup`. Code: `splice-cli` (all under `.github/skills/`) |
 | `splice.py` | All SPLICE code, in the `splice-cli` skill, Python standard library only: the lifecycle commands (`lead`, `assistant`, `status`) and their `delivery/` engine, CI scope and gate, the spec check, the cleanup sweep, the learnings digest, `doctor`, `setup`, `upgrade`, `install` and `github-setup`; every lane change goes through it |
 | Reusable workflows | `.github/workflows/splice-*.yml` in this repository: the CI scope and gate, spec check, full-run selection, preview tags, promote, failure reports, learnings digest and dependency dashboard, each running `splice.py` at a release tag |
-| In your repository | SPLICE's own files, byte for byte the pinned release's: the skills with all SPLICE code (`.github/skills/splice-*`), the agent, `.github/instructions/splice.instructions.md` and the contract form `.github/ISSUE_TEMPLATE/splice-contract.yml`; `.splice/config.json` with the pin (`spliceVersion`, `spliceCommit`); thin workflows calling the reusable ones at that tag (PR Merge with its stable gate, Preview Release, Check, Promote, Learnings Digest, Dependency Dashboard) beside your own jobs; research folder rules and PR template. Your `.github/copilot-instructions.md` is never touched |
+| In your repository | SPLICE's own files, byte for byte the pinned release's: the skills with all SPLICE code (`.github/skills/splice-*`), the reusable workflows (`.github/workflows/splice-*.yml`), the agent, `.github/instructions/splice.instructions.md` and the contract form `.github/ISSUE_TEMPLATE/splice-contract.yml`; `.splice/config.json` with the pin (`spliceVersion`, `spliceCommit`); thin workflows calling the installed reusable ones locally (PR Merge with its stable gate, Preview Release, Check, Promote, Learnings Digest, Dependency Dashboard) beside your own jobs; research folder rules and PR template. Your `.github/copilot-instructions.md` is never touched |
 | GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset and Dependabot alerts |
 
 ## How it's built
@@ -205,7 +205,7 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 | **Hard gates** | `queue` and `complete` refuse without current proof; a test plan of suites with `local`, `pr` and `full` stages selected by changed files (`splice.py plan`), whose local commands must pass for the exact head and base before `proof` and `queue`; premerge and merge in code; `pr-merge.yml` scope → suites → `CI gate`; ruleset setup |
 | **Integration and release** | `preview-release.yml` with preview tags; `preview-release-manual-promote.yml`; `preview-release-check.yml` with its contract template; workflow identity that survives renames; optional dependency tracks |
 | **Lifecycle hygiene** | `splice.py clean` guarded sweep, triggered by a per-clone `post-checkout` hook that `doctor` writes and that runs the primary checkout's SPLICE; CLI-driven chat names; three-step closure (`close`, `DONE #N`, message) then `archive_chat`; closure learnings and a daily Learnings Digest workflow; duplicates closed as not delivered |
-| **Distribution** | An installer plugin (`/splice-init`); SPLICE installed in each repository and pinned to one release with its commit; `splice.py setup`, `upgrade`, `github-setup` and `doctor`; byte-for-byte checks of SPLICE's files in doctor and CI; upgrades as contracts that run alone; reusable workflows at release tags |
+| **Distribution** | An installer plugin (`/splice-init`); SPLICE installed in each repository and pinned to one release with its commit; `splice.py setup`, `upgrade`, `github-setup` and `doctor`; byte-for-byte checks of SPLICE's files in doctor and CI; upgrades as contracts that run alone; reusable workflows installed and called locally |
 
 ### Design choices
 
@@ -291,7 +291,7 @@ skills and agents only in the root `.github/`. A release is a promoted preview: 
 ([Publishing SPLICE](docs/publishing.md)). Tests also guard manifest validity, skill references, link integrity and
 the absence of forbidden identifiers.
 
-Repositories call SPLICE's reusable workflows at its `v*` tags, so those must never move. SPLICE's public repository
+`/splice-init` and upgrades fetch SPLICE's releases by their `v*` tags, so those must never move. SPLICE's public repository
 has immutable releases and both rulesets enabled: `splice default branch` protects integration, and
 `splice release tags` prevents updates or deletion of `v*` tags while allowing creation for previews and promote.
 In a fork you publish SPLICE from, `splice.py github-setup ruleset --apply` sets up these protections;

@@ -429,6 +429,11 @@ def test_release_applying_a_pause_offers_input_at_report_never_an_intermediate_w
     reported = lead.cli("report", "Please clarify the boundary.", NOTIFICATION)
     assert reported["ok"], reported
     assert reported["final_action"]["rename_chat"] == f"Input needed #{lead.issue} {world.gh.issues[lead.issue].title}"
+    assert (
+        "Never say a question is open or pending unless the host shows it waiting for the human's input."
+        in reported["final_action"]["then"]
+    )
+    assert "including agent-started turns" in reported["final_action"]["then"]
 
 
 def assistant_cli(world: World, issue: int, command: str, *args: Any) -> dict[str, Any]:

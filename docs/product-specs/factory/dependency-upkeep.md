@@ -95,6 +95,28 @@ Given a repository pinning SPLICE `1.2.0` and a published SPLICE release `1.3.0`
 When the dashboard workflow runs,
 Then the dashboard lists a SPLICE update to `1.3.0`.
 
+## SPLICE preview release pins on the dashboard
+Status: implemented
+
+A repository may pin a SPLICE preview release, `<version>-preview.<n>`, to try it before it is promoted
+([Installation and doctor](installation.md#upgrading-to-a-preview-release)).
+
+### DEP-DASH-6: Releases newer than a preview release pin
+
+WHILE `spliceVersion` pins a SPLICE preview release, the Dependency Dashboard SHALL list the SPLICE releases newer than that preview release, the release promoted from it included.
+
+#### Scenario: preview release promoted
+
+Given a repository pinning SPLICE `1.3.0-preview.2` and a published SPLICE release `1.3.0` older than 7 days,
+When the dashboard workflow runs,
+Then the dashboard lists a SPLICE update to `1.3.0`.
+
+#### Scenario: no newer release
+
+Given a repository pinning SPLICE `1.3.0-preview.2` and a newest published SPLICE release `1.2.0`,
+When the dashboard workflow runs,
+Then the dashboard lists no SPLICE update.
+
 ## Dependency contracts
 Status: implemented
 
@@ -210,12 +232,17 @@ Given project tests that read installed SPLICE files whose shape changes in the 
 When the Assistant frames the upgrade contract,
 Then its scope includes adapting those tests while preserving the requirements they prove.
 
+## SPLICE upgrade proof
+Status: implemented
+
 ### DEP-SPLICE-2: Upgrade proof
 
-The system SHALL instruct the Factory Assistant to give a SPLICE upgrade contract pre-merge criteria requiring every local command of the project's test plan and the default branch engine's doctor checks to pass on the upgraded worktree, except `release-tags` while immutable releases are off by decision, `version-pin` for the target pin, and individually explained diagnostics caused by authorized configuration migrations the old engine cannot recognize, each backed by its migration and target-release evidence.
+The system SHALL instruct the Factory Assistant to give a SPLICE upgrade contract pre-merge criteria requiring every local command of the project's test plan and the default branch engine's doctor checks to pass on the upgraded worktree, except `release-tags` while immutable releases are off by decision, `version-pin` for the target pin, `upgrade-release`, whose target-release checks `lead proof` and `lead queue` themselves run and enforce, and individually explained diagnostics caused by authorized configuration migrations the old engine cannot recognize, each backed by its migration and target-release evidence.
 
-Target-release setup and doctor run only after merge, not as pre-merge acceptance criteria, because
-[Installation and doctor](installation.md) keeps every command other than `upgrade` on the default branch's SPLICE.
+Whether the upgrade's SPLICE-owned files, pin and workflow calls are correct is decided by the target release's own
+checks, which the upgrade Lead's `lead proof` and `lead queue` fetch and verify, never by the default branch engine's
+rules ([Installation and doctor](installation.md)). The target release's setup and full doctor run only after merge,
+not as pre-merge acceptance criteria, because every other command keeps running the default branch's SPLICE.
 
 #### Scenario: unrelated pre-merge doctor failure
 
@@ -227,7 +254,13 @@ Then the contract requires that check to pass before merge.
 
 Given an upgraded worktree whose target release differs from the default branch's pin and a decision keeping immutable releases off,
 When the Lead proves the upgrade before merge,
-Then the criteria allow `version-pin` and `release-tags`, requiring all other checks to pass unless individually justified by an authorized configuration migration, and every local test-plan command to pass.
+Then the criteria allow `version-pin`, `release-tags` and `upgrade-release`, requiring all other checks to pass unless individually justified by an authorized configuration migration, and every local test-plan command to pass.
+
+#### Scenario: a target release that changes what SPLICE owns or checks
+
+Given an upgrade to a release that installs files under a path the default branch's release does not own and replaces one of its doctor checks,
+When the Assistant frames the upgrade contract,
+Then its criteria do not require the default branch engine's checks of SPLICE's files, pin or workflow calls, leaving them to the target release's own checks that `lead proof` and `lead queue` run.
 
 #### Scenario: old engine cannot recognize migrated configuration
 

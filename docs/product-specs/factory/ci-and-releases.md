@@ -541,6 +541,21 @@ Given SPLICE's repository pinning `0.33.0` and a promoted `v0.34.0`,
 When the upgrade is delivered,
 Then the root `.github/` SPLICE files, `.github/workflows/splice-*.yml` included, are `v0.34.0`'s `kit/.github/`, and `spliceVersion` and `spliceCommit` say `0.34.0` in the same change.
 
+## Preview releases in SPLICE's own factory
+Status: implemented
+
+### CI-SELF-5: Trying a preview release in the factory
+
+WHERE the repository is SPLICE's own, the system SHALL move its factory to a preview release, newer for an upgrade or
+earlier for a rollback, through an ordinary upgrade contract whose `splice.py upgrade` changes the SPLICE-owned files,
+the pin and its commit together.
+
+#### Scenario: trying a preview release
+
+Given SPLICE's repository pinning `0.33.0` and a preview release `v0.34.0-preview.2`,
+When the upgrade to `0.34.0-preview.2` is delivered,
+Then the root `.github/` SPLICE files, `.github/workflows/splice-*.yml` included, are `v0.34.0-preview.2`'s `kit/.github/`, `spliceVersion` says `0.34.0-preview.2` and `spliceCommit` names that preview release's commit, in the same change.
+
 ## Declared release version
 Status: implemented
 

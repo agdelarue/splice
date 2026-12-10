@@ -84,7 +84,8 @@ not a code failure ([CI and releases](product-specs/factory/ci-and-releases.md),
 
 The constitution, product specs and technical specs are the single source of desired behavior
 ([Specs](specs.md)). Code is implementation evidence; research folders and decision records are dated inputs, never
-authority. A behavior change goes `afk-spec` → `afk-deliver`; only something undecided goes `hitl-decide` first
+authority. A redesign or new feature goes `afk-spec` → `afk-deliver`; a narrow fix or small, decided behavior
+correction can add and prove requirements in one `afk-fix`. Anything undecided goes `hitl-decide` first
 ([Contracts and kinds](product-specs/factory/contracts.md#behavior-change-route)). Delivered requirements are proven
 requirement by requirement, each scenario by a passing test that names it. When code and spec disagree, fix minor
 drift with tests or escalate material drift, rather than adding compatibility branches or heuristics no authority

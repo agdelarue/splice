@@ -140,15 +140,6 @@ def remote_problems(root: Path) -> list[str]:
     return [f"remote call: {call}" for call in remote_calls(root)]
 
 
-def core_problems(root: Path, kit: Path, commit: str, config: dict[str, object]) -> list[str]:
-    """How a checkout's SPLICE is not exactly the release its pin names, given that release's kit and commit: its
-    SPLICE-owned files, the pinned commit and every call of SPLICE's reusable workflows being local."""
-    problems = differences(root, kit)
-    if config.get(COMMIT_KEY) != commit:
-        problems.insert(0, f"the pin records commit {config.get(COMMIT_KEY) or 'none'}, but the release is {commit}")
-    return problems + remote_problems(root)
-
-
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=300, check=False)
 
@@ -184,35 +175,43 @@ def pin_of(config: dict[str, object] | None) -> tuple[object, object]:
 
 
 def local_problems(root: Path) -> list[str]:
-    """`lead proof` and `lead queue`'s check: how this worktree's SPLICE differs from the release its pin names, and
-    every call of SPLICE's reusable workflows being local. When the pin equals the default branch's, that branch's
-    SPLICE files are the reference, read with Git; when the branch moves the pin (an upgrade), the pinned release is
-    fetched by its tag, verified against `spliceCommit`. Raises BlockedError when the reference cannot be read."""
+    """`lead proof` and `lead queue`'s check: how this worktree's SPLICE differs from the release its pin names. When
+    the pin equals the default branch's, that branch's SPLICE files are the reference, read with Git, and every call of
+    SPLICE's reusable workflows must be local. When the worktree moves the pin (an upgrade), its pin is taken as text
+    and the target release decides: fetched at its tag, verified against `spliceCommit`, kept for doctor, and its own
+    `install --check` run on the worktree, never the worktree's installed copy or this release's rules. Raises
+    BlockedError when the reference cannot be read."""
     from delivery import release
-    from delivery.common import BlockedError
+    from delivery.common import BlockedError, default_config, moves_pin
 
     try:
         config = json.loads((root / CONFIG_PATH).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise BlockedError(f"{CONFIG_PATH} is unreadable: {error}") from error
+    if not isinstance(config, dict):
+        raise BlockedError(f"{CONFIG_PATH} is not a JSON object")
     pin, commit = pin_of(config)
-    branch = str(config.get("defaultBranch") or "main")
-    committed = tracked_bytecode(root)
-    if pin_of(tree_config(root, f"origin/{branch}")) == (pin, commit):
+    default, branch = default_config(root, config)
+    if not moves_pin(config, default):
         return (
-            compare(tree_owned_files(root, f"origin/{branch}"), owned_files(root)) + committed + remote_problems(root)
+            compare(tree_owned_files(root, f"origin/{branch}"), owned_files(root))
+            + tracked_bytecode(root)
+            + remote_problems(root)
         )
     if not isinstance(pin, str) or not isinstance(commit, str):
         return [f"{CONFIG_PATH} pins no SPLICE release (spliceVersion and spliceCommit)"]
     with release.release_checkout(pin, commit) as (source, sha):
-        return core_problems(root, source / "kit", sha, config) + committed
+        release.keep_release(root, source, sha)
+        _passed, lines = release.install_check(source, root, sha)
+    return release.failing(lines)
 
 
 def base_check(root: Path, base: str) -> dict[str, object]:
     """CI's check of a pull request's SPLICE against its base (`splice.py ci kit-check --base`). A head keeping the
-    base's pin must hold the base's SPLICE-owned files, compared by the base's SPLICE; a head moving the pin (an
-    upgrade) must install the SPLICE its pin names, the upgrade Lead's proof verifying it against that release."""
-    from delivery.common import BlockedError, manifest
+    base's pin must hold the base's SPLICE-owned files, compared by the base's SPLICE. A head moving the pin (an
+    upgrade) must only name, in its installed `version.json`, the release version of its pin, compared as text; its
+    files, pin and workflow calls are left to the upgrade Lead's verification by the target release's own checks."""
+    from delivery.common import BlockedError, manifest, moves_pin, release_version
 
     try:
         head = json.loads((root / CONFIG_PATH).read_text(encoding="utf-8"))
@@ -221,8 +220,8 @@ def base_check(root: Path, base: str) -> dict[str, object]:
     before = tree_config(root, base)
     if before is None:
         raise BlockedError(f"the base {base} holds no readable {CONFIG_PATH}")
-    if pin_of(before) == pin_of(head):
-        problems = compare(tree_owned_files(root, base), owned_files(root))
+    if not moves_pin(head, before):
+        problems = compare(tree_owned_files(root, base), owned_files(root)) + tracked_bytecode(root)
         if problems:
             shown = "; ".join(problems[:10]) + (f"; and {len(problems) - 10} more" if len(problems) > 10 else "")
             raise BlockedError(
@@ -231,18 +230,15 @@ def base_check(root: Path, base: str) -> dict[str, object]:
                 "itself (fix_owner: splice)"
             )
         return {"state": "passed", "files": len(owned_files(root))}
-    committed = tracked_bytecode(root)
-    if committed:
-        raise BlockedError(f"This pull request commits bytecode into SPLICE's files: {'; '.join(committed[:10])}")
     installed, pin = manifest(root / ".github/skills/splice-cli").get("version"), head.get(PIN_KEY)
-    if installed != pin:
+    if not isinstance(pin, str) or installed != release_version(pin):
         raise BlockedError(
             f"the installed SPLICE is {installed or 'missing'} but {CONFIG_PATH} pins {pin or 'nothing'}: "
             f"`splice.py upgrade {pin} --apply` installs that release's files with the pin, in one change"
         )
     return {
         "state": "passed",
-        "upgrade": {"from": before.get(PIN_KEY), "to": head.get(PIN_KEY)},
-        "detail": f"the pin moves from {before.get(PIN_KEY)} to {head.get(PIN_KEY)}: the upgrade Lead's proof "
-        "verifies its files against that release",
+        "upgrade": {"from": before.get(PIN_KEY), "to": pin},
+        "detail": f"the pin moves from {before.get(PIN_KEY)} to {pin}: the upgrade Lead's proof verifies it with that "
+        "release's own checks",
     }

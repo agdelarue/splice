@@ -32,8 +32,8 @@ Lead's `lead proof` and `lead queue` reaches SPLICE's repository. Requires Linux
 | `specs [--base REV] [--contract FILE]` | The spec check: schema, requirements and scenarios, links, index coverage and requirement/test conformance against the base (default `origin/<defaultBranch>`); with `--contract`, the change against that issue body's Kind. One JSON report; exit 1 on errors. |
 | `doctor [--target DIR]` | One JSON line per readiness check, exit 1 when any fails. Lists open contracts missing from the board with their intake commands. Writes only this clone's post-checkout hook. |
 | `setup [--target DIR] [--apply]` | Seeds the project-owned files (thin workflows, spec and research indexes, PR template, dependency upkeep) from the installed templates (`templates/` beside this file), reading nothing from SPLICE's repository; existing files are kept, with notes. The Finalize SPLICE setup contract's Lead runs it. Previews unless `--apply`. |
-| `upgrade <version> [--target DIR] [--apply]` | Moves this checkout to another SPLICE release (an upgrade Lead's worktree): fetches it, verifies its tag and commit and runs its `install`, which writes its SPLICE files (deleting stale ones), its reusable workflows included, the pin and its commit, rewrites remote calls of SPLICE's reusable workflows to the installed ones, and migrates an earlier layout. The one command that runs another release. Previews unless `--apply`. |
-| `install --commit SHA [--target DIR] [--apply] ...` | Run only by `/splice-init` and `upgrade`, as the fetched release itself. |
+| `upgrade <version> [--target DIR] [--apply]` | Moves this checkout to another SPLICE release `X.Y.Z` or preview release `X.Y.Z-preview.N` (an upgrade Lead's worktree), refusing any other form (a branch, a commit or another tag) before fetching: fetches its tag, verifies its commit and that it holds version `X.Y.Z`, and runs its `install`, which writes its SPLICE files (deleting stale ones), its reusable workflows included, the pin and its commit, rewrites remote calls of SPLICE's reusable workflows to the installed ones, and migrates an earlier layout. The one command that runs another release. Previews unless `--apply`. |
+| `install --commit SHA [--target DIR] [--apply\|--check] [--version V] ...` | Run only by `/splice-init` and `upgrade`, as the fetched release itself; `--version` pins a preview release of it. `--check` writes nothing and prints one JSON line per check of whether the checkout's SPLICE files, pin and workflow calls are what `--apply` writes: run by `lead proof`, `lead queue` and doctor's `upgrade-release` from the target release. |
 | `github-setup labels\|project\|ruleset\|alerts [--apply]` | Agent labels, the delivery Project and its lanes, the default-branch ruleset requiring `gate / CI gate`, Dependabot alerts. |
 
 Lifecycle commands print one JSON result: exit 0 success, 2 refusal, 3 partial or unavailable.
@@ -54,21 +54,27 @@ review that selector rather than adopting guessed area rules. Unrecognized comma
 
 ## One SPLICE per repository
 
-The repository pins one SPLICE release in `.splice/config.json` (`spliceVersion`, and `spliceCommit`, its exact
-commit) and holds that release's files byte for byte, its reusable workflows and these templates included; only
-`upgrade` changes them. The pin on the default branch is the one version the repository runs:
+The repository pins one SPLICE release `X.Y.Z` or preview release `X.Y.Z-preview.N` in `.splice/config.json`
+(`spliceVersion`, and `spliceCommit`, its exact commit) and holds that release's files byte for byte, its reusable
+workflows and these templates included; only `upgrade` changes them. A preview release's `version.json` names
+`X.Y.Z`. Versions order by `X.Y.Z`, a preview release after every earlier release and every lower `N` of its version,
+and before release `X.Y.Z`. The pin on the default branch is the one version the repository runs:
 
 - A checkout whose SPLICE equals that pin runs.
 - A checkout whose SPLICE is older refuses (`version-skew` for the lifecycle commands): pull the default branch and
   start a new chat, so the instructions and the code are the pinned release's. Never work around a skew.
-- A checkout whose SPLICE is newer (only an upgrade Lead's worktree, after `upgrade`) runs the default branch's copy,
-  extracted locally with git, so shared state is always acted on by one engine.
-- In CI, the installed SPLICE runs and must equal the pin; on a pull request the scope job runs the base's SPLICE to
-  check the PR leaves the base's SPLICE files unchanged unless it moves the pin.
+- A checkout whose SPLICE is newer, or that moves `spliceCommit` (only an upgrade Lead's worktree, after `upgrade`),
+  runs the default branch's copy, extracted locally with git, so shared state is always acted on by one engine.
+- In CI, the installed SPLICE runs, its version the pin's release version; on a pull request the scope job runs the
+  base's SPLICE to check the PR leaves the base's SPLICE files unchanged, or, for a pull request moving the pin, only
+  that the installed `version.json` names the pin's release version.
 - `doctor` compares SPLICE's files with the default branch's; `lead proof` and `lead queue` refuse
-  `splice-core-edited` unless they equal the release the pin names and every SPLICE workflow call is local (an upgrade
-  fetches its release to verify it); premerge refuses a head keeping the pin whose SPLICE files differ from the
-  default branch's.
+  `splice-core-edited` unless they equal the default branch's and every SPLICE workflow call is local; premerge
+  refuses a head keeping the pin whose SPLICE files differ from the default branch's.
+- An upgrade is judged by its own release: `lead proof` and `lead queue` fetch the release the worktree pins at its
+  tag, verified against `spliceCommit`, keep it under `<git-common-dir>/splice/releases/<commit>/`, and run its own
+  `install --check` on the worktree (`splice-core-edited` relays its failing lines). Doctor's `upgrade-release` runs
+  that kept release, fetching nothing.
 
 The engine sits in `scripts/delivery/`, the release manifest in `version.json`, the seed templates in `templates/` and
 the full CI failure contract in `assets/full-ci-failure.md`.
