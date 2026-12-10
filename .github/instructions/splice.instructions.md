@@ -11,9 +11,10 @@ in `.splice/config.json`.
 
 SPLICE core is installed in this repository, byte for byte its pinned release: the `splice-*` skills under
 `.github/skills/` (all SPLICE code is `.github/skills/splice-cli/scripts/splice.py`, which SPLICE's reusable workflows
-also run), the SPLICE Factory Assistant agent, this file and the contract form. They always equal the release the
-pin names: only an upgrade contract (`splice.py upgrade`) changes them, and doctor, CI, `lead proof` and `lead queue`
-refuse any other difference. Improve the project instead: its own
+also run), SPLICE's reusable workflows `.github/workflows/splice-*.yml`, which the project's workflows call locally,
+the SPLICE Factory Assistant agent, this file and the contract form. They always equal the release the pin names: only
+an upgrade contract (`splice.py upgrade`) changes them, and doctor, CI, `lead proof`, `lead queue` and premerge refuse
+any other difference. Only `/splice-init` and the upgrade Lead reach SPLICE's repository. Improve the project instead: its own
 skills, instructions, tools, tests, config and CI jobs.
 
 ### Grounded engineering
@@ -42,9 +43,10 @@ skills, instructions, tools, tests, config and CI jobs.
 - Do not create standalone decision logs; update the authority the decision changes.
 - New fields, statuses, reason codes or transitions need an owning spec or fixture; remove a defect's cause instead
   of labeling it.
-- Never propose or make an in-place edit of SPLICE-owned files (`.github/skills/splice-*`, the SPLICE Factory
-  Assistant agent, this file, `.github/ISSUE_TEMPLATE/splice-contract.yml`) or of the logic of SPLICE's jobs in the
-  workflows; CI rejects such edits anyway. A fix only SPLICE can make is a learning with `fix_owner: splice`, which the
+- Never propose or make an in-place edit of SPLICE-owned files (`.github/skills/splice-*`,
+  `.github/workflows/splice-*.yml`, the SPLICE Factory Assistant agent, this file,
+  `.github/ISSUE_TEMPLATE/splice-contract.yml`) or of the logic of SPLICE's jobs in the workflows; CI rejects such
+  edits anyway. A fix only SPLICE can make is a learning with `fix_owner: splice`, which the
   Factory Assistant may propose to contribute as an issue on SPLICE's repository.
 
 ### Roles and ownership
@@ -117,6 +119,8 @@ skills, instructions, tools, tests, config and CI jobs.
 
 ### Safety and hygiene
 
+- Write text intended for files with the host's file tool, not shell heredocs or expansions.
+- Run each `splice.py` command as one plain call with literal arguments; read its JSON result before the next call. Never chain commands through shell variables, command substitution or pipelines.
 - Real user data and shared environments are read-only to agents without explicit, typed human confirmation.
   Use disposable resources for tests and synthetic data.
 - Never commit secrets or real customer/account identifiers, print credentials, widen permissions or bypass

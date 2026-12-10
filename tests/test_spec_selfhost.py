@@ -212,10 +212,20 @@ def test_an_upgrade_installs_splices_own_workflows_from_the_kit_and_makes_its_ca
     assert sources and all("workflow_call" in (REUSABLE / name).read_text() for name in sources)
     (repo / ".github/workflows").mkdir(parents=True)
     own = {path.name: path.read_text() for path in WORKFLOWS.glob("*.yml") if not path.name.startswith("splice-")}
+    own = {
+        name: re.sub(
+            r"uses: \./(\.github/workflows/splice-[\w-]+\.yml)",
+            r"uses: agdelarue/splice/\1@v0.33.0",
+            text,
+        )
+        for name, text in own.items()
+    }
     for name, text in own.items():
         (repo / ".github/workflows" / name).write_text(text)
     (repo / ".splice").mkdir()
-    (repo / ".splice/config.json").write_text((ROOT / ".splice/config.json").read_text())
+    previous = json.loads((ROOT / ".splice/config.json").read_text())
+    previous.update(spliceVersion="0.33.0", spliceCommit="d" * 40)
+    (repo / ".splice/config.json").write_text(json.dumps(previous) + "\n")
     run_git(repo, "add", "-A")
     run_git(repo, "commit", "-qm", "SPLICE's factory")
     # The configuration names SPLICE's real Project: its Tier migration on GitHub is not this test's subject.

@@ -38,7 +38,7 @@ jobs:
       contents: read
       # A run with nothing to test cancels itself instead of ending green with nothing tested.
       actions: write
-    uses: agdelarue/splice/.github/workflows/splice-full-select.yml@v0.33.0
+    uses: ./.github/workflows/splice-full-select.yml
     with:
       runs-on: "ubuntu-latest"
       ref: ${{ inputs.ref || github.sha }}
@@ -55,7 +55,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: agdelarue/splice/.github/workflows/splice-preview-tag.yml@v0.33.0
+    uses: ./.github/workflows/splice-preview-tag.yml
     with:
       runs-on: "ubuntu-latest"
       candidate: ${{ needs.select.outputs.candidate }}

@@ -21,7 +21,7 @@ jobs:
       contents: read
       actions: read
       issues: write
-    uses: agdelarue/splice/.github/workflows/splice-release-ready.yml@v0.33.0
+    uses: ./.github/workflows/splice-release-ready.yml
     with:
       runs-on: "ubuntu-latest"
       run: ${{ github.event.workflow_run.id }}
@@ -37,7 +37,7 @@ jobs:
       issues: write
       # Links candidate commits to their merged pull requests.
       pull-requests: read
-    uses: agdelarue/splice/.github/workflows/splice-full-failure.yml@v0.33.0
+    uses: ./.github/workflows/splice-full-failure.yml
     with:
       runs-on: "ubuntu-latest"
       head: ${{ github.event.workflow_run.head_sha }}

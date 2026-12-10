@@ -23,7 +23,7 @@ jobs:
       contents: read
       issues: write
       pull-requests: read
-    uses: agdelarue/splice/.github/workflows/splice-dependency-dashboard.yml@v0.33.0
+    uses: ./.github/workflows/splice-dependency-dashboard.yml
     with:
       runs-on: "ubuntu-latest"
     # Optional: Renovate runs with your GitHub App (its ID and private key, from which the job mints an installation

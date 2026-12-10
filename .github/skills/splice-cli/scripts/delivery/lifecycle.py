@@ -2132,7 +2132,7 @@ def _require_budget(ctx: Context, observed: Observed, owner: str) -> None:
 
 
 def _require_splice_core(ctx: Context) -> None:
-    """The early form of CI's hard gate: SPLICE's files and workflow tags equal the release the pin names."""
+    """SPLICE's files equal the release the pin names and every call of SPLICE's reusable workflows is local."""
     if ctx.splice_core is not None:
         problems = ctx.splice_core()
     else:
