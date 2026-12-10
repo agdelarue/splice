@@ -19,8 +19,8 @@ Usage: splice.py <command> [arguments]   (splice.py <command> --help for each)
   doctor        Readiness checks for this repository and clone; keeps this clone's post-checkout hook current
   setup         Seed the project-owned files (workflows, spec and research indexes, PR template, dependency
                 upkeep) from the pinned release's templates (previews unless --apply)
-  upgrade       Move this checkout to another SPLICE release: its files, workflow tags and pin (previews unless
-                --apply); the one command that runs another release
+  upgrade       Move this checkout to another SPLICE release or preview release: its files, workflow tags and pin
+                (previews unless --apply); the one command that runs another release
   install       Run by /splice-init and upgrade as the fetched release: write its SPLICE files and pin
   github-setup  Labels, the delivery Project, the default-branch ruleset and Dependabot alerts
 

@@ -304,6 +304,22 @@ def test_the_dashboard_tracks_the_splice_pin_as_one_grouped_update() -> None:
     assert rule == {**rule, "matchPackageNames": ["{{SPLICE_REPOSITORY}}"], "groupName": "SPLICE"}
 
 
+@pytest.mark.spec("DEP-DASH-6")
+def test_the_dashboard_lists_releases_newer_than_a_preview_release_pin() -> None:
+    config = renovate()
+    (manager,) = config["customManagers"]
+    (pattern,) = manager["matchStrings"]
+    python = re.compile(pattern.replace("(?<", "(?P<"))
+    for pin in ("1.3.0-preview.2", "1.2.0"):
+        found = python.search(json.dumps({"schemaVersion": 1, "spliceVersion": pin}, indent=2))
+        assert found is not None and found["currentValue"] == pin
+    assert manager["versioningTemplate"] == "semver"
+    (rule,) = config["packageRules"]
+    assert rule["allowedVersions"] == "!/-preview\\./"  # releases only: 1.3.0 is listed, never another preview
+    allowed = re.compile(rule["allowedVersions"][2:-1])
+    assert allowed.search("1.3.0-preview.3") and not allowed.search("1.3.0")
+
+
 # The learnings digest ----------------------------------------------------------------------------------------------
 
 
@@ -643,6 +659,19 @@ def test_the_assistant_upgrades_splice_on_the_humans_go_and_migrates_open_contra
     )
 
 
+@pytest.mark.spec("ASSIST-UPGRADE-3", "ASSIST-UPGRADE-4")
+def test_the_assistant_upgrades_to_a_preview_release_and_installs_nothing_else() -> None:
+    says(
+        (DEPENDENCIES,),
+        "When the human asks to upgrade SPLICE to a preview release `v<version>-preview.<n>`, file the same "
+        "whole-release contract from the upgrade template naming that preview release (its Lead runs `splice.py "
+        "upgrade <version>-preview.<n> --apply`), dispatched like any SPLICE upgrade.",
+        "when the human asks to install SPLICE from anything else, such as a branch, a commit or another tag, say "
+        "that only releases and preview releases can be installed and file no upgrade contract for it.",
+    )
+    says((UPGRADE,), "Target release [target] (a release `X.Y.Z` or a preview release `X.Y.Z-preview.N`)")
+
+
 # Instructions: the Delivery Lead -----------------------------------------------------------------------------------
 
 
@@ -933,6 +962,9 @@ def test_a_splice_upgrade_is_one_whole_release_contract() -> None:
         "Before merge, `splice.py doctor` runs the default branch's engine",
         "`release-tags` while immutable releases are off by decision",
         "`version-pin` for the worktree's target release against the default branch's pin",
+        "`upgrade-release`, whose target-release checks `lead proof` and `lead queue` themselves run and enforce",
+        "whether the upgrade's SPLICE files, pin and workflow calls are correct is decided by the target release's "
+        "own checks, never by criteria on the default branch engine's checks of them",
         "diagnostics caused by the upgrade's authorized configuration migrations that the old engine cannot "
         "recognize; each such diagnostic is explained with its migration and target-release evidence",
         "Every other check passes",
@@ -951,6 +983,7 @@ def test_a_splice_upgrade_is_one_whole_release_contract() -> None:
     assert "authorized configuration migrations that the old engine cannot recognize" in doctor.pass_rule
     assert "each such diagnostic is explained with its migration and target-release evidence" in doctor.pass_rule
     assert "Every other check passes" in doctor.pass_rule
+    assert "`upgrade-release`, whose target-release checks `lead proof` and `lead queue`" in doctor.pass_rule
 
 
 def test_upgrade_template_opens_with_title_introduction_and_intact_lane_guidance() -> None:

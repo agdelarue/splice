@@ -31,7 +31,7 @@ worktree, which runs the target release that the upgrade Lead's `lead proof` or 
 verified, and never fetches.
 
 ## The repository's one version
-Status: approved
+Status: implemented
 
 Outside GitHub Actions, `splice.py` compares the checkout's SPLICE with `spliceVersion` on
 `origin/<defaultBranch>:.splice/config.json`, falling back to the checkout's own pin when that is unreadable (before
@@ -165,7 +165,7 @@ When the scope job runs,
 Then the base's kit check runs, and fails naming both files.
 
 ## The pin in CI
-Status: approved
+Status: implemented
 
 ### PIN-CI-4: Actions refuse a pin of another release
 
@@ -281,7 +281,7 @@ When `splice.py doctor` runs,
 Then `splice-files` passes without reaching SPLICE's repository.
 
 ## Upgrading to a release or a preview release
-Status: approved
+Status: implemented
 
 ### PIN-INSTALL-3: Upgrade runs the target's install
 
@@ -354,7 +354,7 @@ When 1.5.0's `install --check` runs on it,
 Then the SPLICE files line has `ok` false naming that file, nothing is written, and it exits nonzero.
 
 ## Doctor's pin checks
-Status: approved
+Status: implemented
 
 ### PIN-DOCTOR-2: Version pin check
 
@@ -573,7 +573,7 @@ When it runs `lead proof`,
 Then the command refuses with `splice-core-edited`, naming that file, and records no proof.
 
 ## An upgrade is judged by its own release
-Status: approved
+Status: implemented
 
 While an upgrade is not merged, whether its SPLICE-owned files, pin and workflow calls are correct is decided by the
 target release's own checks, fetched at its tag and verified against its commit, never by the running release's

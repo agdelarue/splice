@@ -70,7 +70,7 @@ def test_a_newer_checkout_runs_the_default_branchs_splice_extracted_once_per_tre
 ) -> None:
     installed(repo)
     assert release.dispatch("status", ["--target", str(repo)]) is None  # equal: runs here
-    monkeypatch.setattr(release, "splice_version", lambda: "99.0.0")  # an upgrade Lead's newer checkout
+    monkeypatch.setattr(common, "splice_version", lambda: "99.0.0")  # an upgrade Lead's newer checkout
     entry = release.dispatch("status", ["--target", str(repo)])
     tree = run_git(repo, "rev-parse", "origin/main:.github/skills/splice-cli")
     assert entry == repo / ".git/splice/engines" / tree / release.ENTRY_PATH
@@ -90,7 +90,7 @@ def test_the_checkout_is_the_commands_target_else_the_current_directory(
     repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     installed(repo)
-    monkeypatch.setattr(release, "splice_version", lambda: "99.0.0")
+    monkeypatch.setattr(common, "splice_version", lambda: "99.0.0")
     outside = tmp_path / "outside"
     outside.mkdir()
     monkeypatch.chdir(outside)
@@ -108,7 +108,7 @@ def test_an_installed_factory_engine_is_not_exempt_because_its_source_kit_has_th
     installed(repo)
     shutil.copytree(KIT, repo / "kit")
     monkeypatch.setattr(common, "SKILL_ROOT", repo / ".github/skills/splice-cli")
-    monkeypatch.setattr(release, "splice_version", lambda: "99.0.0")
+    monkeypatch.setattr(common, "splice_version", lambda: "99.0.0")
     source_manifest = repo / "kit/.github/skills/splice-cli/version.json"
     source_manifest.write_text(source_manifest.read_text().replace(VERSION, "99.0.0"))
     monkeypatch.setattr(common, "splice_version", lambda: "99.0.0")
@@ -139,7 +139,7 @@ def test_ci_and_install_never_hand_over(
     repo: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     installed(repo)
-    monkeypatch.setattr(release, "splice_version", lambda: "99.0.0")
+    monkeypatch.setattr(common, "splice_version", lambda: "99.0.0")
     assert release.dispatch("install", ["--target", str(repo)]) is None
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     assert release.dispatch("ci", ["scope"]) is None
@@ -178,7 +178,7 @@ def test_a_fetched_release_must_be_its_tags_commit_and_hold_its_version(
     wrong, _ = release_source(tmp_path / "wrong", "1.2.3")
     run_git(wrong, "tag", "v1.2.4")
     monkeypatch.setenv(release.SOURCE, str(wrong))
-    with pytest.raises(BlockedError, match="tag v1.2.4 does not hold release 1.2.4"):
+    with pytest.raises(BlockedError, match="tag v1.2.4 does not hold version 1.2.4"):
         with release.release_checkout("1.2.4"):
             pass
     with pytest.raises(BlockedError, match="no release tag v9.9.9"):
@@ -406,10 +406,3 @@ def test_proof_and_queue_compare_locally_with_the_default_branch_or_the_pinned_r
         f"differs {install.CONTRACT_FORM}",
         "stale .github/skills/splice-extra/SKILL.md",
     ]
-    run_git(repo, "checkout", "-q", "--", ".")
-    run_git(repo, "clean", "-qfd")
-    source, _sha = upgraded(repo, tmp_path, monkeypatch)  # the branch moves the pin: compared with that release
-    assert kit.local_problems(repo) == []
-    lead = repo / ".github/skills/splice-next/SKILL.md"
-    lead.write_text(lead.read_text() + "A local tweak.\n")
-    assert kit.local_problems(repo) == ["differs .github/skills/splice-next/SKILL.md"]

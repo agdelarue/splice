@@ -463,7 +463,7 @@ When the Assistant next handles open contracts,
 Then the instructions tell it to amend each open contract into the new form with its usual approval.
 
 ## Preview release upgrades
-Status: approved
+Status: implemented
 
 ### ASSIST-UPGRADE-3: Upgrade to a preview release on request
 

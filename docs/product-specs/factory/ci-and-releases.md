@@ -542,7 +542,7 @@ When the upgrade is delivered,
 Then the root `.github/` SPLICE files, `.github/workflows/splice-*.yml` included, are `v0.34.0`'s `kit/.github/`, and `spliceVersion` and `spliceCommit` say `0.34.0` in the same change.
 
 ## Preview releases in SPLICE's own factory
-Status: approved
+Status: implemented
 
 ### CI-SELF-5: Trying a preview release in the factory
 

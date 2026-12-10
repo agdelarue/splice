@@ -22,7 +22,7 @@ from typing import Any
 from urllib.parse import quote
 from xml.etree import ElementTree
 
-from delivery.common import BlockedError, Gh, commit, git, load_config, repository, workflows
+from delivery.common import CONFIG_PATH, BlockedError, Gh, commit, git, load_config, repository, workflows
 from delivery.contract import (
     DEFAULT_TIERS,
     ContractError,
@@ -1464,6 +1464,25 @@ def _output(values: dict[str, str]) -> None:
             output.write("".join(f"{key}={value}\n" for key, value in values.items()))
 
 
+def _base_config(event: dict[str, Any]) -> dict[str, Any] | None:
+    """The SPLICE configuration at a pull request's base commit; None outside a pull request or when the base has
+    none (the PR installing SPLICE), so the head is checked against the release it calls."""
+    pr = event.get("pull_request")
+    if not isinstance(pr, dict):
+        return None
+    base = commit(str((pr.get("base") or {}).get("sha") or ""))
+    shown = subprocess.run(
+        ["git", "show", f"{base}:{CONFIG_PATH.as_posix()}"], capture_output=True, text=True, timeout=60, check=False
+    )
+    if shown.returncode:
+        return None
+    try:
+        data = json.loads(shown.stdout)
+    except ValueError as error:
+        raise BlockedError(f"The PR base's {CONFIG_PATH} is unreadable: {error}") from error
+    return data if isinstance(data, dict) else None
+
+
 def _event() -> dict[str, Any]:
     path = os.environ.get("GITHUB_EVENT_PATH")
     return dict(json.loads(Path(path).read_text(encoding="utf-8"))) if path else {}
@@ -1480,15 +1499,39 @@ def kit_commit(kit: Path) -> str:
     return result.stdout.strip()
 
 
-def kit_check(root: Path, kit: Path, commit: str | None, config: dict[str, Any]) -> dict[str, Any]:
-    """The scope job's hard gate: the repository's SPLICE is exactly the release its workflows call, which equals its
-    pin (version and commit). Its SPLICE-owned files equal that release's kit byte for byte, `spliceCommit` is that
-    release's commit and every SPLICE workflow call is at its tag. So an edit of a SPLICE file, an upgrade plus a
-    tweak and a pin bump without `upgrade` all fail, while an upgrade passes. The gate always runs the reusable
-    workflows' SPLICE, never the repository's copy."""
+def kit_check(
+    root: Path, kit: Path, commit: str | None, config: dict[str, Any], base: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """The scope job's check of SPLICE's files. A head keeping the base's pin (`base`, the PR base's configuration;
+    None outside a PR) must be exactly the release its workflows call, which equals its pin (version and commit): its
+    SPLICE-owned files equal that release's kit byte for byte, `spliceCommit` is that release's commit and every
+    SPLICE workflow call is at its tag, so an edit of a SPLICE file fails. A head moving the pin (an upgrade) is only
+    early feedback here: its installed `version.json` must name the release version of its `spliceVersion`, compared
+    as text, and its files, pin and workflow calls are left to the upgrade's verification by the target release's own
+    checks in `lead proof` and `lead queue`. The gate always runs the reusable workflows' SPLICE, never the
+    repository's copy."""
+    from delivery.common import COMMIT_KEY, PIN_KEY, manifest, moves_pin, release_version
     from delivery.kit import core_problems, kit_files
     from delivery.release import repository
 
+    if base is not None and moves_pin(config, base):
+        pin = config.get(PIN_KEY)
+        installed = manifest(root / ".github/skills/splice-cli").get("version")
+        wanted = release_version(pin) if isinstance(pin, str) else None
+        if wanted is None or installed != wanted:
+            raise BlockedError(
+                f"This upgrade pins SPLICE {pin or 'no version'} but its installed .github/skills/splice-cli/"
+                f"version.json names {installed or 'no version'}: move SPLICE only with `splice.py upgrade <version> "
+                "--apply`"
+            )
+        return {
+            "state": "passed",
+            "upgrade": {
+                "from": f"{base.get(PIN_KEY)} at {base.get(COMMIT_KEY)}",
+                "to": f"{pin} at {config.get(COMMIT_KEY)}",
+                "verification": "the upgrade Lead's lead proof and lead queue run the target release's own checks",
+            },
+        }
     problems = core_problems(root, kit, commit or kit_commit(kit), config, repository())
     if problems:
         shown = "; ".join(problems[:10]) + (f"; and {len(problems) - 10} more" if len(problems) > 10 else "")
@@ -1543,7 +1586,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.action == "kit-check":
             if args.kit is None:
                 raise BlockedError("kit-check requires --kit")
-            result = kit_check(Path.cwd(), args.kit, args.commit, config)
+            result = kit_check(Path.cwd(), args.kit, args.commit, config, _base_config(_event()))
         elif args.action == "aggregate":
             aggregate(json.loads(os.environ["CI_NEEDS"]), ci, os.environ.get("CI_SELF", ""))
             result = {"state": "passed"}
