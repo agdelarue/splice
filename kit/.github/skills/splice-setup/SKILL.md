@@ -124,7 +124,7 @@ The inventory uses static content inspection; inspect any indirect or dynamicall
 with the human too.
 
 For a foreign post-checkout hook that sweeps worktrees, ask whether to replace it or explicitly chain it.
-Until that choice is approved, leave both `post-checkout` and any `post-checkout.legacy` unchanged; doctor fails
+Until that choice is approved, leave `post-checkout` and any chained hook files unchanged; doctor fails
 `git-hook` rather than silently chaining the sweep. After approval, arrange the chosen chain by hand and rerun
 doctor. Setup reports the choice even with `--apply` and does not change either hook.
 
@@ -186,9 +186,12 @@ python3 .github/skills/splice-cli/scripts/splice.py doctor
 
 All checks should report `ok: true`; the last line, `{"finalize-setup": [...]}`, lists the failing checks the
 Finalize SPLICE setup contract completes. `doctor` writes only this clone's `.git/hooks/post-checkout`, never
-committed: it chains an existing non-sweeping hook as `post-checkout.legacy`, and on linked-worktree creation starts the primary
+committed: it chains an existing non-sweeping hook as `post-checkout.pre-splice`, and on linked-worktree creation starts the primary
 checkout's `splice.py clean --apply` in the background (resolved when it runs), so done deliveries' worktrees and
-branches are removed without agent action. Checks to read:
+branches are removed without agent action. The chained hook runs with an environment re-entry guard, so calling
+SPLICE's hook again cannot restart the chain. For a clone with SPLICE's hook and `post-checkout.legacy` but no
+`post-checkout.pre-splice`, doctor renames the earlier chained hook to `post-checkout.pre-splice` and reports
+`git-hook` as refreshed. Checks to read:
 
 | Check | Fails when |
 |---|---|
@@ -267,4 +270,4 @@ Removing SPLICE is a contract too, in this order, so no PR is ever blocked by a 
 3. Remove SPLICE's files (`.github/skills/splice-*`, the SPLICE agent, `.github/instructions/splice.instructions.md`,
    the contract form) and `.splice/`. Labels and the delivery Project may stay as history.
 4. Each clone's post-checkout hook goes quiet once the primary checkout has no `splice.py`; delete it from
-   `.git/hooks/` (restoring `post-checkout.legacy`) at leisure.
+   `.git/hooks/` (restoring `post-checkout.pre-splice`) at leisure.

@@ -255,7 +255,7 @@ Removing SPLICE is a contract too, in this order, so no pull request is ever blo
 3. Remove the SPLICE-owned files and `.splice/`. Labels and the Project may stay as history.
 
 Each clone's hook goes quiet once the primary checkout has no `splice.py`; delete `.git/hooks/post-checkout`
-(restoring `post-checkout.legacy` if present) at leisure.
+(restoring `post-checkout.pre-splice` if present) at leisure.
 
 ## Publishing SPLICE from a fork
 

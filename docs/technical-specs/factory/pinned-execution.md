@@ -403,13 +403,13 @@ Then the `git-hook` check reports the hook refreshed to resolve the primary chec
 
 ### PIN-HOOK-2: Existing hook without a worktree sweep chained
 
-WHEN `doctor` finds a `post-checkout` hook it did not write that does not sweep worktrees, it SHALL move it to `post-checkout.legacy`, which the SPLICE hook runs first and whose exit status it returns; when `post-checkout.legacy` already exists, the `git-hook` check fails instead and both hooks stay as they are.
+WHEN `doctor` finds a `post-checkout` hook it did not write that does not sweep worktrees, it SHALL move it to `post-checkout.pre-splice`, which the SPLICE hook runs first and whose exit status it returns; when `post-checkout.pre-splice` already exists, the `git-hook` check fails instead and both hooks stay as they are.
 
 #### Scenario: project hook kept
 
-Given a project `post-checkout` hook without a worktree sweep and no `post-checkout.legacy`,
+Given a project `post-checkout` hook without a worktree sweep and no `post-checkout.pre-splice`,
 When `splice.py doctor` runs,
-Then the project hook becomes `post-checkout.legacy` and still runs on every checkout.
+Then the project hook becomes `post-checkout.pre-splice` and still runs on every checkout.
 
 ### PIN-HOOK-3: Sweep on worktree creation
 

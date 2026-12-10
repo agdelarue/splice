@@ -271,6 +271,7 @@ def test_the_setup_skill_documents_the_uninstall_order() -> None:
         for part in ("required `gate / CI gate` check: remove it", "Remove the SPLICE jobs", "Remove SPLICE's files")
     ]
     assert order == sorted(order) and "Labels and the delivery Project may stay" in steps
+    assert steps.index("restoring `post-checkout.pre-splice`") > order[-1]
 
 
 @pytest.mark.spec("PIN-SELF-2")
