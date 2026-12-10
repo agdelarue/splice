@@ -7,8 +7,9 @@ variants, a prototype, measurements, a benchmark or a deck. An `afk-research` co
 never chooses between options; decisions are made with the human and recorded in a `hitl-decide` contract's decision
 record.
 
-Files under `research/` are never edited or deleted. A newer folder supersedes an older one; moving a file unchanged is
-allowed. Nothing other than this `README.md` sits directly in `research/`.
+Files under `research/` are never edited. An entire dated folder may be discarded, but deleting only part of an existing
+folder is not allowed. A newer folder supersedes an older one; moving a file unchanged is allowed. Nothing other than
+this `README.md` sits directly in `research/`.
 
 Agents read a research folder only when their contract names it.
 

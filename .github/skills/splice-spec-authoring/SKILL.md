@@ -131,7 +131,7 @@ criterion (`splice-github-issues` skill, Kinds):
 
 One folder per piece of research: `research/<date>-<slug>/` (report, mock variants, prototype, measurements,
 benchmark, deck). The root `research/README.md`, seeded by setup, states the rules: folders are dated and not
-authority; never edited or deleted (an unchanged move is allowed); read only when a contract names the folder;
+authority; never edited, discardable only as a whole folder (an unchanged move is allowed); read only when a contract names the folder;
 nothing loose directly in `research/` except `README.md` (loose files already in an older repository are
 tolerated; no new ones). The root comes from `"research": "research"` in `.splice/config.json`; `null` turns
 the rules off. Research-only PRs select the `docs` CI area. The spec check enforces these rules.

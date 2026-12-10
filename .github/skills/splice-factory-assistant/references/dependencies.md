@@ -9,7 +9,7 @@ issue `dependencies`, security issues also `security`. Never edit dependencies y
 
 | | Security | Upgrade |
 |---|---|---|
-| Trigger | An open Dependabot or malware alert | Release planning |
+| Trigger | An open Dependabot or malware alert | Dashboard detection automatically files Draft upgrade contracts for review |
 | Unit | Malware and KEV alerts: one issue per triage. Other fixable critical, high and medium alerts: one issue per triage. Low alerts join their ecosystem's next upgrade issue. A fix needing a major or a replacement gets its own issue | One issue and PR per ecosystem (one lockfile or manifest family) with pending updates, plus that ecosystem's held items |
 | Proof | Before merge: the advisory no longer applies to the PR head's locks (an audit or scanner the repository runs), or a recorded waiver | The ecosystem's tests pass on the updated lock; each major's upgrade-guide items are addressed in the PR; holds are recorded in the PR |
 | Contract approval | You alone for malware and KEV contracts (`--authority assistant`, citing the alert); the human for every other contract, replacement and waiver (`--authority human`) | The human (`--authority human`) |
@@ -36,13 +36,18 @@ branch:
 | Medium | 90 days |
 | Low | 180 days, normally the ecosystem's next upgrade issue |
 
-## Release planning: upgrades
+## Reviewing automatically filed upgrades
 
 | Order | Action |
 |---|---|
-| 1 | Read the Dependency Dashboard issue. If it was last updated more than 2 days ago, report that to the human before filing |
-| 2 | Collect the held items recorded in earlier upgrade PRs, nearest support end first |
-| 3 | File one upgrade issue per ecosystem with pending updates: every pending patch, minor, digest and major update in it, plus its held items |
+| 1 | Read the Dependency Dashboard issue. If it was last updated more than 2 days ago, report that to the human before reviewing upgrade contracts |
+| 2 | Review the automatically filed Draft contract per ecosystem: every pending patch, minor, digest and major update in it, plus its held items |
+| 3 | Check the held items recorded in earlier upgrade PRs, nearest support end first; keep them under `### Held items` as bullets with the reason and published support end date (`YYYY-MM-DD`), or `None.` |
+
+Detection files or refreshes Drafts, never approves or dispatches them. Review, approval and the human's explicit
+go are still required. Changed updates beyond Draft are proposed on the existing issue, not duplicated: follow the
+ordinary lifecycle's amendment rules, including the Lead's recorded human answer for a started delivery.
+Keep the ecosystem's issue title on its upgrade PR so its held items carry into the next contract.
 
 A major whose breaking changes need separate product or data work is held with the human's agreement: the PR
 records the item, its reason and, where published, the current version's support end date. Releases younger than

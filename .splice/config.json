@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "spliceVersion": "0.34.0",
-  "spliceCommit": "dce8e9d98a72a361f071e9e5b1bd367e232f788d",
+  "spliceVersion": "0.35.0",
+  "spliceCommit": "961fe2f4130825103b26c70d738abdd5cc6196d4",
   "defaultBranch": "main",
   "branchPrefix": "agents/",
   "issueBindingKey": "splice-issue",
