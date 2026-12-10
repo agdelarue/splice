@@ -232,6 +232,9 @@ Given project tests that read installed SPLICE files whose shape changes in the 
 When the Assistant frames the upgrade contract,
 Then its scope includes adapting those tests while preserving the requirements they prove.
 
+## SPLICE upgrade proof
+Status: approved
+
 ### DEP-SPLICE-2: Upgrade proof
 
 The system SHALL instruct the Factory Assistant to give a SPLICE upgrade contract pre-merge criteria requiring every local command of the project's test plan and the default branch engine's doctor checks to pass on the upgraded worktree, except `release-tags` while immutable releases are off by decision, `version-pin` for the target pin, `upgrade-release`, whose target-release checks `lead proof` and `lead queue` themselves run and enforce, and individually explained diagnostics caused by authorized configuration migrations the old engine cannot recognize, each backed by its migration and target-release evidence.
