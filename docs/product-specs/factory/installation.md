@@ -573,28 +573,6 @@ Given a repository without `.splice/config.json`,
 When doctor runs,
 Then it reports `installed` failing with `/splice-init` as the fix, and `gh-auth`.
 
-### INSTALL-DOCTOR-3: version-pin
-
-WHEN doctor runs, doctor SHALL fail `version-pin` when this checkout's SPLICE differs from the pin on the default branch or, in a checkout keeping that pin, when the configuration lacks a release or preview release `spliceVersion` or a 40-hex `spliceCommit`.
-
-#### Scenario: preview release pin
-
-Given a checkout keeping `origin/main`'s pin `2.3.0-preview.2` with that preview release's commit and SPLICE-owned files,
-When doctor runs,
-Then `version-pin` passes.
-
-#### Scenario: checkout behind the default branch
-
-Given a checkout holding SPLICE 2.2.0 while `origin/main` pins 2.3.0,
-When doctor runs,
-Then `version-pin` fails, telling the human to pull `main` and start a new chat.
-
-#### Scenario: pin without its commit
-
-Given a configuration pinning 2.3.0 without `spliceCommit`,
-When doctor runs,
-Then `version-pin` fails, naming `splice.py upgrade 2.3.0` as the fix.
-
 ### INSTALL-DOCTOR-4: workflow-calls
 
 WHEN doctor runs in a checkout keeping the default branch's pin, doctor SHALL fail `workflow-calls` when any call of SPLICE's reusable workflows names a repository or a tag instead of the installed `./.github/workflows/splice-<name>.yml`, or no workflow calls them.
@@ -709,22 +687,6 @@ Given a SPLICE skill with a line added by hand,
 When doctor runs,
 Then `splice-files` fails, naming that file as differing and `splice.py upgrade <pin> --apply` as the fix that restores it.
 
-### INSTALL-DOCTOR-20: upgrade-release
-
-WHEN doctor runs in a checkout whose pin differs from the default branch's, doctor SHALL decide its SPLICE-owned files, pin and workflow calls in one `upgrade-release` check with the target release's own checks, as fetched and verified by the upgrade Lead's `lead proof` or `lead queue`, failing it with `lead proof` as the fix when that release has not been verified yet, and without fetching anything.
-
-#### Scenario: a release that changes a doctor check
-
-Given an upgrade worktree from a default branch pinning 2.2.0, whose doctor has a check 2.3.0 replaces, after its Lead's `lead proof` verified 2.3.0,
-When doctor runs there,
-Then `upgrade-release` reports 2.3.0's own checks passing, 2.2.0's replaced check is not run, and only `version-pin` fails until the upgrade merges.
-
-#### Scenario: before the upgrade's proof
-
-Given an upgrade worktree after `splice.py upgrade 2.3.0 --apply` and before any `lead proof`,
-When doctor runs there,
-Then `upgrade-release` fails, naming `lead proof`, and doctor reaches nothing outside the repository.
-
 ### INSTALL-DOCTOR-13: Seeded pieces
 
 WHEN doctor runs, doctor SHALL fail `dependency-upkeep` when the dependency dashboard workflow or its settings are missing, and `specs` when a spec index or the PR workflow's Spec check job is missing.
@@ -812,6 +774,47 @@ WHEN doctor reports on a configured delivery Project, it SHALL identify that Pro
 Given the configuration records a newly created SPLICE Project or a SPLICE-shaped reinstall Project,
 When doctor runs,
 Then its `project` detail identifies the Project by name, number and URL.
+
+## Doctor's pin checks
+Status: approved
+
+### INSTALL-DOCTOR-3: version-pin
+
+WHEN doctor runs, doctor SHALL fail `version-pin` when this checkout's SPLICE differs from the pin on the default branch or, in a checkout keeping that pin, when the configuration lacks a release or preview release `spliceVersion` or a 40-hex `spliceCommit`.
+
+#### Scenario: preview release pin
+
+Given a checkout keeping `origin/main`'s pin `2.3.0-preview.2` with that preview release's commit and SPLICE-owned files,
+When doctor runs,
+Then `version-pin` passes.
+
+#### Scenario: checkout behind the default branch
+
+Given a checkout holding SPLICE 2.2.0 while `origin/main` pins 2.3.0,
+When doctor runs,
+Then `version-pin` fails, telling the human to pull `main` and start a new chat.
+
+#### Scenario: pin without its commit
+
+Given a configuration pinning 2.3.0 without `spliceCommit`,
+When doctor runs,
+Then `version-pin` fails, naming `splice.py upgrade 2.3.0` as the fix.
+
+### INSTALL-DOCTOR-20: upgrade-release
+
+WHEN doctor runs in a checkout whose pin differs from the default branch's, doctor SHALL decide its SPLICE-owned files, pin and workflow calls in one `upgrade-release` check with the target release's own checks, as fetched and verified by the upgrade Lead's `lead proof` or `lead queue`, failing it with `lead proof` as the fix when that release has not been verified yet, and without fetching anything.
+
+#### Scenario: a release that changes a doctor check
+
+Given an upgrade worktree from a default branch pinning 2.2.0, whose doctor has a check 2.3.0 replaces, after its Lead's `lead proof` verified 2.3.0,
+When doctor runs there,
+Then `upgrade-release` reports 2.3.0's own checks passing, 2.2.0's replaced check is not run, and only `version-pin` fails until the upgrade merges.
+
+#### Scenario: before the upgrade's proof
+
+Given an upgrade worktree after `splice.py upgrade 2.3.0 --apply` and before any `lead proof`,
+When doctor runs there,
+Then `upgrade-release` fails, naming `lead proof`, and doctor reaches nothing outside the repository.
 
 ## Per-clone hook
 Status: implemented
@@ -1112,6 +1115,9 @@ WHEN an upgrade applies to a repository whose thin workflows call SPLICE's reusa
 Given a repository whose `pr-merge.yml` calls `agdelarue/splice/.github/workflows/splice-gate.yml@v0.32.0` beside its own suite jobs, runner and permissions,
 When its upgrade to a release with installed reusable workflows applies,
 Then the gate call reads `./.github/workflows/splice-gate.yml`, its own jobs, runner and permissions are unchanged, and no `uses:` names SPLICE's repository or a version tag.
+
+## Verifying an upgrade
+Status: approved
 
 ### INSTALL-UPGRADE-11: An upgrade is verified against its release
 

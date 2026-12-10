@@ -462,6 +462,9 @@ Given a merged upgrade whose contract form adds a section,
 When the Assistant next handles open contracts,
 Then the instructions tell it to amend each open contract into the new form with its usual approval.
 
+## Preview release upgrades
+Status: approved
+
 ### ASSIST-UPGRADE-3: Upgrade to a preview release on request
 
 The system SHALL instruct the Factory Assistant, when the human asks to upgrade SPLICE to a preview release `v<version>-preview.<n>`, to file the same whole-release upgrade contract from its fixed template naming that preview release, dispatched like any SPLICE upgrade.
