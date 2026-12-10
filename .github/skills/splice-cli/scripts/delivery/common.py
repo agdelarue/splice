@@ -125,8 +125,38 @@ def splice_version() -> str:
     return str(manifest()["version"])
 
 
+# A release version and a preview release version: `<major>.<minor>.<patch>` and `<major>.<minor>.<patch>-preview.<n>`.
+RELEASE_VERSION = re.compile(r"\d+\.\d+\.\d+")
+PREVIEW_VERSION = re.compile(r"(\d+\.\d+\.\d+)-preview\.(\d+)")
+
+
+def release_version(version: str) -> str:
+    """The release version a pin names: the pin without a `-preview.<n>` suffix, what a `version.json` holding that
+    pin declares."""
+    match = PREVIEW_VERSION.fullmatch(version)
+    return match[1] if match else version
+
+
 def version_key(version: str) -> tuple[int, ...]:
-    return tuple(int(part) for part in re.findall(r"\d+", version)[:3])
+    """Ordering of versions: a preview release `<version>-preview.<n>` comes after every earlier release and every
+    preview release of `<version>` with a lower `<n>`, and before release `<version>`."""
+    match = PREVIEW_VERSION.fullmatch(version)
+    if match:
+        return (*(int(part) for part in match[1].split(".")), 0, int(match[2]))
+    parts = [int(part) for part in re.findall(r"\d+", version)[:3]]
+    return (*parts, *[0] * (3 - len(parts)), 1, 0)
+
+
+def running_version(pin: object, default: object = None) -> str:
+    """The SPLICE this code is, named as a pin: the default branch's pin when splice.py handed the command over to
+    the default branch's copy, else the checkout's own pin, when this code's `version.json` names that pin's release
+    version (so a preview release pin is told apart from its release), and otherwise its `version.json` version."""
+    version = splice_version()
+    if os.environ.get(DISPATCHED) and isinstance(default, str) and release_version(default) == version:
+        return default
+    if isinstance(pin, str) and release_version(pin) == version:
+        return pin
+    return version
 
 
 def owned(path: str) -> bool:
@@ -134,9 +164,9 @@ def owned(path: str) -> bool:
     return path.startswith(OWNED_PREFIXES)
 
 
-def default_pin(root: Path, config: dict[str, Any] | None = None) -> tuple[str | None, str]:
-    """(the pin on origin/<default branch>, the default branch): the one SPLICE version a repository runs (K1). None
-    when the default branch's configuration is unreadable, such as before SPLICE's setup PR merged."""
+def default_config(root: Path, config: dict[str, Any] | None = None) -> tuple[dict[str, Any] | None, str]:
+    """(the configuration on origin/<default branch>, the default branch); None when unreadable, such as before
+    SPLICE's setup PR merged."""
     branch = str((config or {}).get("defaultBranch") or DEFAULTS["defaultBranch"])
     result = subprocess.run(
         ["git", "-C", str(root), "show", f"origin/{branch}:{CONFIG_PATH.as_posix()}"],
@@ -149,8 +179,23 @@ def default_pin(root: Path, config: dict[str, Any] | None = None) -> tuple[str |
         data = json.loads(result.stdout) if result.returncode == 0 else None
     except ValueError:
         data = None
-    pin = data.get(PIN_KEY) if isinstance(data, dict) else None
+    return (data if isinstance(data, dict) else None), branch
+
+
+def default_pin(root: Path, config: dict[str, Any] | None = None) -> tuple[str | None, str]:
+    """(the pin on origin/<default branch>, the default branch): the one SPLICE version a repository runs (K1). None
+    when the default branch's configuration is unreadable, such as before SPLICE's setup PR merged."""
+    data, branch = default_config(root, config)
+    pin = (data or {}).get(PIN_KEY)
     return (pin if isinstance(pin, str) and pin else None), branch
+
+
+def moves_pin(config: dict[str, Any], default: dict[str, Any] | None) -> bool:
+    """Whether a checkout's pin (`spliceVersion` and `spliceCommit`) differs from the default branch's: an upgrade
+    not merged yet, decided only by its target release's own checks. False when the default branch's is unreadable."""
+    if default is None:
+        return False
+    return (config.get(PIN_KEY), config.get(COMMIT_KEY)) != (default.get(PIN_KEY), default.get(COMMIT_KEY))
 
 
 def pin_skew(
@@ -160,10 +205,11 @@ def pin_skew(
 
     A repository runs one SPLICE version, the pin on its default branch (`default`, else the checkout's own): a
     checkout whose SPLICE is older refuses until pulled, and splice.py runs a newer checkout's commands (an upgrade
-    Lead's worktree) with the default branch's SPLICE. In CI the workflow tag must equal the checkout's pin.
+    Lead's worktree) with the default branch's SPLICE. In CI the release version of the checkout's pin must equal the
+    version of the code running, the release the workflows call.
     """
     if ci:
-        if pinned == running:
+        if isinstance(pinned, str) and release_version(pinned) == running:
             return None
         return (
             f"this workflow runs SPLICE {running} but {CONFIG_PATH} pins {pinned or 'no version'}: the repository must "
@@ -222,7 +268,9 @@ def check_pin(config: dict[str, Any], root: Path | None = None) -> None:
     default, branch = (None, str(config.get("defaultBranch") or "main"))
     if not ci and root is not None:
         default, branch = default_pin(root, config)
-    problem = pin_skew(config.get(PIN_KEY), splice_version(), default=default, branch=branch, ci=ci)
+    pin = config.get(PIN_KEY)
+    running = splice_version() if ci else running_version(pin, default)
+    problem = pin_skew(pin, running, default=default, branch=branch, ci=ci)
     if problem:
         raise VersionSkewError(problem)
 

@@ -24,15 +24,18 @@ with its reason and source, removing its Project item, never claiming delivery.
 | 1 | `validate` (optionally `--body FILE` for a candidate body) | Nothing: prints the result and the exact revision |
 | 2 | Obtain approval per [Approval](#approval) | None |
 | 3 | `approve --contract REV --source LINK --authority human\|assistant` (or `--authority delegated-assistant --delegation LINK`); it re-runs every validate check | Approval checkpoint; lane Approved; `agent-ready` |
-| 4 | Only after the human's explicit go for this issue in the current conversation ([Confirmation](#confirmation)): `dispatch --assistant ASSISTANT_LINK` | Reservation with this Assistant chat and a token digest; `agent-taken`. The result prints the token once and, with execution profiles, the canonical tier and `model` to create the Lead with (it refuses a Tier with no model) |
-| 5 | Create one visible native Lead chat (`create_session` in the current session, `worktree: true`) with the prompt below, on the `model` dispatch printed when the repository configures execution profiles | None |
+| 4 | Only after the human's explicit go for this issue in the current conversation ([Confirmation](#confirmation)): `dispatch --assistant ASSISTANT_LINK` | Reservation with this Assistant chat and a token digest; `agent-taken`. The result returns `lead_chat_name` as `Working #N <full issue title>`, prints the token once and, with execution profiles, the canonical tier and `model` to create the Lead with (it refuses a Tier with no model) |
+| 5 | Create one visible native Lead chat (`create_session` in the current session, `worktree: true`) with the prompt below, on the `model` dispatch printed when the repository configures execution profiles. Use exactly the `lead_chat_name` returned by `dispatch --assistant` as the created chat's name | None |
 | 6 | `dispatch --lead LEAD_LINK` with the chat link the host returned | Lead-chat record that archiving targets; the Lead never waits for it |
 
 `REV` is the `contract` revision that `validate` reports. `LINK` is the exact chat message where the human gave
 their go, or, for a contract you approve yourself, the acceptance it traces to. `ASSISTANT_LINK` is this chat's exact link from `get_current_session`; Leads report to it.
 
 The Lead's `start --token` binds its own fresh worktree to the issue, checks only its model against the
-contract Tier's (when profiles are configured; `model-mismatch` otherwise) and moves the issue to Working. Parallel dispatches never
+contract Tier's (when profiles are configured; `model-mismatch` otherwise) and moves the issue to Working.
+The fresh worktree must start at the current remote default-branch commit, not a stale local copy. `start` refuses
+a worktree behind that commit without consuming its token; the Lead fast-forwards its fresh worktree and retries.
+Parallel dispatches never
 collide: each Lead binds itself. If a Lead was never created, lost its token, or `dispatch` failed before printing
 one, dispatch again: the new token voids the earlier one.
 
@@ -51,7 +54,7 @@ Originating Assistant: <exact Assistant link from get_current_session>
 |---|---|
 | Human starts discussing a dispatched, about-to-dispatch or amending issue | Message its running Lead to hold consequential action, or hold the dispatch or amendment; ask the human and act only on their explicit confirmation. No Input needed unless one of the five direct-human cases applies |
 | A Working Lead asks a clarification (an agent-to-agent message) | Answer from the contract and its References, approved specs or the human's recorded decisions, citing that source, with the native message tool; the contract does not change and the Lead stays Working. When no existing authority covers what it asks (changed intent, an expansion), say it needs the Lead's direct-human question; never authorize a contract change as a clarification |
-| A Lead notifies you before opening its direct-human form (the issue, its question summary and its chat link; it then shows `INPUT #N` and an input-needed badge) | Draw the human's attention only to that Lead and its question, with its link. Never re-ask its question in a form of yours, answer it for the human or collect the answer elsewhere |
+| A Lead notifies you before opening its direct-human form (only the issue and its chat link, with no question content) | Draw the human's attention only to that Lead, with its link. A notification carries no question to answer or relay. Never re-ask its question in a form of yours, answer it for the human or collect the answer elsewhere. Do not infer a blocking form or native input-needed badge from the notification: the host may make the form unavailable or auto-answer it |
 | A Lead in Input needed sends you its recorded human answer changing the contract (`amendment: required`) | Amend from that recorded answer while the issue stays in Input needed: `validate --body FILE` reflecting it, then `amend --body FILE --contract OLD --approval ANSWER_LINK`, ANSWER_LINK being the Lead's answer record (`amend` refuses any other source for a started delivery). Never ask the human the Lead's question again; the same Lead resumes on the amended revision |
 | A Lead needs more Budget | Only within an existing scoped delegation covering budgets and that limit: authorize the extension citing the delegation and tell the human in your next reply; the Lead records it while Working (`answer` with `"budget": {"limit": N, "authority": "delegated-assistant", "delegation": LINK}`), with no pause or form. Otherwise the extend-or-stop decision is the human's, in the Lead's own direct-human form: point to the waiting Lead, never re-ask it; amend the Budget from its recorded answer, or `shelve` on a recorded stop |
 | Human shelves paused, or Approved unstarted, work | `shelve --source LINK` (Input needed or Approved → Draft; voids the reservation, token and approval; branch, PR and evidence kept) |
@@ -62,6 +65,9 @@ Originating Assistant: <exact Assistant link from get_current_session>
 | `status` or `ack` returns `final_action: {"archive_chat": LEAD_LINK}` | Archive exactly that Lead chat with the host's native archive action; it appears in Done. Never delete it: the human does, from Done. Without an archive action, tell the human which chat to archive |
 | Issue found duplicate, or decided not planned | Close it now per [Close without delivery](../../splice-github-issues/SKILL.md#close-without-delivery); never complete it |
 | Grouping parent (an issue with sub-issues) | Never dispatch it (`dispatch` refuses `grouping-parent`). Once every sub-issue is closed as completed, `status` offers `close-parent`: run `close-parent --source LINK` (Done, closed as completed). A sub-issue closed as not planned or duplicate proves nothing (`children-unaccepted`): bring the parent to the human, to file a replacement sub-issue or close the parent as not planned |
+
+Send no message into a Lead chat waiting on the human, except a human-requested hold.
+Answers the Lead needs from the Assistant come only after the human's answer is recorded.
 
 ## Each turn
 
@@ -74,8 +80,8 @@ it would apply. Other repairs still follow the normal contract rules.
 | Check | Action |
 |---|---|
 | Start of a chat | Run the splice-setup doctor once: report and complete anything missing with the human; say nothing when every check passes |
-| Assigned issues | Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering. Flags never expire or clear silently |
-| Leads in Input needed | For each one waiting on a human criterion whose @login is not the human you work with, read new comments on its issue from that account; when one arrives, tell the Lead its link, never its meaning. Tell the human, as an FYI, who is holding what ("3 issues wait on @alice: #41, #44, #52, oldest asked 2 days ago"), so they can nudge that person |
+| Assigned issues | Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering or messaging a Lead waiting on the human. Flags never expire or clear silently |
+| Leads in Input needed | For each one waiting on a human criterion whose @login is not the human you work with, read new comments on its issue from that account; do not message the Lead before its human answer is recorded. Tell the human, as an FYI, who is holding what ("3 issues wait on @alice: #41, #44, #52, oldest asked 2 days ago"), so they can nudge that person |
 | Open learnings digest (`learnings-digest` label, a [notification](../../splice-github-issues/SKILL.md#notification-issues)) | Read it, with learnings recorded since on its not-captured issues. Propose to the human duplicate groupings, the fixes worth making with their owning source (a project skill, instruction, tool, test, config or workflow) and rough size, and an order. For each proposed fix, cite the recorded evidence it rests on and state how certain it is (measured, observed once or suspected). A fix owned by SPLICE core (`fix_owner: splice`, the digest's SPLICE core section) follows [Barrier](#barrier): each stays listed, marked not yet reported, in later digests until its SPLICE issue is filed or the human rejects it; record that with `learning-outcome --entry K --result reported --source SPLICE-ISSUE-LINK` or `--result rejected --source REASON` on its issue. Draft contracts only for the fixes the human chooses (validate, approval, per-issue go); close the digest once triage is decided. Never edit it |
 | Open `ci-runner-failure` issue | A repository cause becomes an ordinary contract you write; a runner or host cause goes to the human. Close it once no longer relevant |
 | Dependency upkeep, SPLICE upgrades included | Follow [dependencies.md](dependencies.md) |
@@ -96,9 +102,10 @@ dispatches: each dispatch still needs the human's explicit go ([Confirmation](#c
 ## Kinds
 
 At intake, classify each request first: a **decision** (something about what the product should do is still
-undecided), a **defect** (it does not do what was already decided) or a **new outcome** (something the human wants
-that is already decided in their request or an accepted source). The class picks the Kind: a decision is a
-`hitl-decide`, a defect an `afk-fix`, a new outcome an `afk-spec` (then `afk-deliver`), or an `afk-deliver` when it
+undecided), a **defect** (something broken needing a narrow fix or small behavior correction, whether or not a
+requirement already covers it) or a **redesign or new feature** (already decided in the human's request or an
+accepted source). The class picks the Kind: a decision is a `hitl-decide`, a defect an `afk-fix`, a redesign or
+new feature an `afk-spec` (then `afk-deliver`), or an `afk-deliver` when it
 touches no specified behavior; missing evidence first is an `afk-research`. Load the `splice-spec-authoring` skill
 before writing a contract that touches specified behavior, and pick the Kind from the work
 ([Kinds](../../splice-github-issues/SKILL.md#kinds)), never from prose:
@@ -109,7 +116,9 @@ before writing a contract that touches specified behavior, and pick the Kind fro
 | A decision with the human: anything undecided about what the product should do | `hitl-decide` (Tier `critical`), then `afk-spec`, then `afk-deliver` |
 | Writing into the specs a behavior the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record), or code truth | `afk-spec`, citing that source in References |
 | Building requirements approved or implemented on the default branch, or a change touching no specified behavior (refactor, tests, dependency, wording, other docs, structure-only conversion) | `afk-deliver` |
-| A bug or CI failure, with its reproduction | `afk-fix` |
+| Something broken needing a narrow fix or small behavior correction, with its reproduction and no undecided product choice | `afk-fix`, including requirements added and proven in the same pull request when the correction lacks one |
+
+When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered feature's approved-to-implemented status-line change in scope and keep requirement and scenario wording changes outside the default scope.
 
 - Draft the follow-on contracts when one completes: the `afk-spec` after a `hitl-decide`, then `afk-deliver`
   contracts building the approved requirement IDs.

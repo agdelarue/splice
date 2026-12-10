@@ -1,5 +1,14 @@
 # SPLICE upgrade: the contract template
 
+An upgrade moves the repository to another SPLICE release `X.Y.Z` or preview release `X.Y.Z-preview.N` (tagged
+`vX.Y.Z-preview.N`, the exact commit a full run validated), as one whole-release contract delivered by a Lead. The
+Dependency Dashboard lists a newer SPLICE release (its pin in `.splice/config.json`); when it does, or when the human
+asks to upgrade or roll back SPLICE, the Factory Assistant shows the release notes between the pinned and the target
+release (every breaking change to the project layer included) and, on the human's go, files this contract with the
+label `splice-upgrade`, adapting only the bracketed parts. The upgrade runs alone: `dispatch` refuses it while any
+other issue is reserved, Working, Input needed or Merging (`upgrade-not-idle`), and refuses every other dispatch while it is
+active (`upgrade-active`). Nothing else installs: no branch, commit or other tag (`upgrade` refuses them).
+
 For the Draft-to-Done lane migration, preview and obtain the human's go for the upgrade's additive configuration
 keys: current and earlier names retain identical Status option IDs so the old engine can prove, queue and merge.
 Do not rename the board or edit records before that merge. Afterwards run the new release's `lead close`:
@@ -7,15 +16,12 @@ it previews the deferred in-place Status renames and all historical record edits
 Show that preview to the human and apply only on their go, passing `--confirm <preview digest>` with the same
 closure files. Any other reserved or active issue blocks migration. Closure changes no tracked file.
 Earlier configuration keys remain ignored; doctor reports them for an ordinary cleanup contract through proof
-and queue. They are never aliases or a reason for a direct default-branch edit.: the contract template
+and queue. They are never aliases or a reason for a direct default-branch edit.
 
-An upgrade moves the repository to another SPLICE release, as one whole-release contract delivered by a Lead. The
-Dependency Dashboard lists a newer SPLICE release (its pin in `.splice/config.json`); when it does, or when the human
-asks to upgrade or roll back SPLICE, the Factory Assistant shows the release notes between the pinned and the target
-release (every breaking change to the project layer included) and, on the human's go, files this contract with the
-label `splice-upgrade`, adapting only the bracketed parts. The upgrade runs alone: `dispatch` refuses it while any
-other issue is reserved, Working, Input needed or Merging (`upgrade-not-idle`), and refuses every other dispatch while it is
-active (`upgrade-active`).
+The upgrade is judged by its own release: `lead proof` and `lead queue` fetch the target at its tag, verified against
+`spliceCommit`, and run its own `install --check` on the worktree, refusing `splice-core-edited` with its failing
+lines; the queue merges only the head that proof covers. Doctor's `upgrade-release` reports that same check once
+proof has kept the release, and `version-pin` fails until the upgrade merges.
 
 ```markdown
 ## Goal
@@ -31,7 +37,8 @@ afk-deliver
 
 **Decided**
 
-- Target release [target], approved by the human [link]. A rollback is this same contract with an older target.
+- Target release [target] (a release `X.Y.Z` or a preview release `X.Y.Z-preview.N`), approved by the human [link].
+  A rollback is this same contract with an older target.
 - `splice.py upgrade [target] --apply` in the Lead's worktree writes SPLICE's files, the pin, its commit and the
   workflow tags; nothing else edits SPLICE's files.
 
@@ -39,6 +46,9 @@ afk-deliver
 
 - Working the upgrade and the migrations it previews, and adapting the project layer to the breaking changes the
   release notes list.
+- Adapting project tests that read the installed SPLICE files while preserving the requirements they prove.
+- Before merge, commands other than `upgrade` keep running the default branch's engine; target-release setup and
+  doctor run only after merge and are not pre-merge criteria.
 
 **Out of scope**
 
@@ -49,7 +59,7 @@ afk-deliver
 | AC | Criterion | Judged by | Evidence |
 |---|---|---|---|
 | AC1 | `splice.py upgrade [target]` previews nothing left to change after `--apply` | hard: `python3 .github/skills/splice-cli/scripts/splice.py upgrade [target]` | the preview output |
-| AC2 | `splice.py doctor` reports every check ok on the upgraded worktree except `release-tags` while immutable releases are off by decision, and `version-pin` before the upgrade merges, when it reports the worktree's target release against the default branch's pin | hard: `python3 .github/skills/splice-cli/scripts/splice.py doctor` | the doctor output and the decision keeping immutable releases off, if applicable |
+| AC2 | Before merge, `splice.py doctor` runs the default branch's engine on the upgraded worktree: allowed failures are `release-tags` while immutable releases are off by decision, `version-pin` for the worktree's target release against the default branch's pin, `upgrade-release`, whose target-release checks `lead proof` and `lead queue` themselves run and enforce, and diagnostics caused by the upgrade's authorized configuration migrations that the old engine cannot recognize; each such diagnostic is explained with its migration and target-release evidence. Every other check passes | hard: `python3 .github/skills/splice-cli/scripts/splice.py doctor` | the doctor output, the decision keeping immutable releases off if applicable, and each migration diagnostic mapped to its authorized configuration change and target-release notes or source |
 | AC3 | The project's tests pass on the upgraded worktree: every local command of its test plan | hard: `python3 .github/skills/splice-cli/scripts/splice.py plan` and every local command it lists | each listed local command passing |
 | AC4 | No specified behavior changes | hard: review of the upgrade diff against the specs | the diff review |
 
