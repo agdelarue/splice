@@ -180,10 +180,23 @@ def plan_references(ci: CiConfig, text: str, root: Path) -> tuple[bool, str]:
 # The default-branch rules, read through gh.
 
 
+class RulesetPlanUnavailable(RuntimeError):
+    def __init__(self) -> None:
+        super().__init__(
+            "the GitHub plan does not offer rulesets on this private repository: upgrade the plan or make the "
+            "repository public; GitHub does not enforce the gate, so only SPLICE's queue does"
+        )
+
+
 def gh_json(*args: str, cwd: Path | None = None) -> Any:
-    """`gh api ...` as JSON; None when it fails (no access, or nothing configured)."""
+    """JSON or None on failure; GitHub's explicit ruleset plan-limit 403 is reported separately."""
     ran = subprocess.run(["gh", *args], cwd=cwd, capture_output=True, text=True, timeout=60, check=False)
     if ran.returncode:
+        if (
+            "HTTP 403" in ran.stderr
+            and "Upgrade to GitHub Pro or make this repository public to enable this feature" in ran.stderr
+        ):
+            raise RulesetPlanUnavailable
         return None
     return json.loads(ran.stdout) if ran.stdout.strip() else None
 

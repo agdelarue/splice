@@ -817,7 +817,13 @@ def ruleset(target: Path, *, apply: bool) -> int:
     gate = config.get("ci", {}).get("gateJob", splice_common.DEFAULTS["ci"]["gateJob"])
     branch = str(config.get("defaultBranch") or splice_common.DEFAULTS["defaultBranch"])
     gate_workflow_present(target, config, branch)
-    found = wiring.required_checks(repo, branch, cwd=target) or {"rulesets": [], "classic": []}
+    try:
+        found = wiring.required_checks(repo, branch, cwd=target)
+    except wiring.RulesetPlanUnavailable as error:
+        print(json.dumps({"ruleset": RULESET_NAME, "warning": True, "detail": str(error), "applied": False}))
+        return 0
+    if found is None:
+        raise SetupError(wiring.required_check(gate, found)[1])
     for other in found["rulesets"]:
         if other["source"] != "Repository" and set(other["contexts"]) != {gate}:
             note = "an organization ruleset: ask an organization admin to require only the gate"

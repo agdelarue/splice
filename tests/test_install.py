@@ -1228,6 +1228,43 @@ def doctor_checks(
     return checks
 
 
+@pytest.mark.spec("INSTALL-ADOPT-5")
+def test_doctor_warns_when_the_plan_does_not_support_rules(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run(repo, capsys, "--apply")
+    real = subprocess.run
+    requested: list[list[str]] = []
+
+    def command(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if args[0] != "gh":
+            return real(args, **kwargs)  # type: ignore[call-overload,no-any-return]
+        requested.append(args)
+        if args[1:3] == ["repo", "view"]:
+            return subprocess.CompletedProcess(args, 0, '{"nameWithOwner": "octo/app"}', "")
+        if args[1:3] == ["api", "repos/octo/app/rules/branches/main"]:
+            return subprocess.CompletedProcess(
+                args,
+                1,
+                "",
+                "gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)",
+            )
+        return subprocess.CompletedProcess(args, 0, "[]", "")
+
+    monkeypatch.setattr(install.subprocess, "run", command)
+    monkeypatch.setattr(github_setup, "project_status", lambda *_args: (True, "configured"))
+    monkeypatch.setattr(github_setup, "usage_field_status", lambda *_args: (True, "configured"))
+    install.doctor(repo)
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    check = next(record for record in records if record.get("check") == "required-check")
+    assert check["ok"] is True and check["warning"] is True
+    assert "plan" in check["detail"] and "private repository" in check["detail"]
+    assert "upgrade" in check["detail"] and "public" in check["detail"]
+    assert "GitHub does not enforce" in check["detail"] and "only SPLICE's queue" in check["detail"]
+    assert "required-check" not in records[-1]["finalize-setup"]
+    assert any("repos/octo/app/rules/branches/main" in args for args in requested)
+
+
 @pytest.mark.spec("INSTALL-DOCTOR-2")
 def test_doctor_on_a_bare_repository_reports_only_that_splice_is_missing(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
