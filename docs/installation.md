@@ -139,7 +139,7 @@ full list of checks is in [Installation and doctor](product-specs/factory/instal
 | PR Merge | The `gate / CI gate` required check, one PR at a time ([CI](ci.md)) |
 | Preview Release, Check, Manual Promote and Comment Promote | Full runs tag previews; Check reports failures or release-ready previews; you promote by comment or manual fallback |
 | Learnings Digest | Daily: gathers what each delivery learned into one issue for the Assistant to triage with you |
-| Dependency Dashboard | Daily: lists available upgrades of your dependencies and of SPLICE itself; Dependabot alerts cover security ([Dependency Upkeep](dependencies.md)) |
+| Dependency Dashboard | Daily: lists upgrades, SPLICE included, and files or refreshes Draft ecosystem upgrade contracts, except SPLICE's own upgrades; Dependabot alerts cover security ([Dependency Upkeep](dependencies.md)) |
 | Cleanup hook | Removes finished worktrees and branches, after your optional per-issue cleanup command succeeds ([Process](process.md#5-resource-cleanup)) |
 
 ## The rules SPLICE keeps
@@ -295,7 +295,7 @@ Leads use `rename_chat`.
   workflows/preview-release-check.yml # files the failure contract
   workflows/preview-release-manual-promote.yml # releases a qualifying preview
   workflows/learnings-digest.yml      # daily digest of closure learnings
-  workflows/dependency-dashboard.yml  # daily report-only dashboard of upgrades, SPLICE included
+  workflows/dependency-dashboard.yml  # daily dashboard; files Draft ecosystem upgrades, SPLICE's own upgrades separate
   renovate.json                       # dashboard settings; tracks the SPLICE pin
   pull_request_template.md
 docs/README.md, docs/product-specs/README.md, docs/technical-specs/README.md

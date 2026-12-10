@@ -32,15 +32,15 @@ the normal queue; see [Installation and doctor](product-specs/factory/installati
 ```mermaid
 flowchart LR
     A["Dependabot and<br/>malware alerts"] -->|"each Assistant turn"| S["Security issue"]
-    D["Renovate dashboard<br/>(report only)"] -->|"release planning"| U["One upgrade issue<br/>per ecosystem"]
+    D["Renovate dashboard"] -->|"pending updates detected"| U["One Draft upgrade contract<br/>per ecosystem"]
     S --> L["Lead delivers<br/>through the queue"]
     U --> L
 ```
 
 | | Security | Upgrade |
 |---|---|---|
-| Trigger | An open Dependabot or malware alert, read by the Assistant each turn | Release planning: the Assistant reads the Dependency Dashboard |
-| Unit | Security issues per triage; low alerts join the next upgrade | One issue and PR per ecosystem with pending updates |
+| Trigger | An open Dependabot or malware alert, read by the Assistant each turn | Dashboard detection automatically files Draft contracts for Assistant review, without waiting for release planning |
+| Unit | Security issues per triage; low alerts join the next upgrade | One open contract per ecosystem with pending updates, refreshed rather than duplicated |
 | Approval | The Assistant alone for malware and actively exploited (CISA KEV) fixes, dispatched on pickup and reported to you; you for everything else | You |
 | Proof | The advisory no longer applies to the PR's locks | The ecosystem's tests pass and each major's upgrade guide is addressed |
 
@@ -50,21 +50,28 @@ approval and handling times are in
 [Dependency upkeep](product-specs/factory/dependency-upkeep.md#dependency-contracts), followed there by security
 handling.
 
+Automatic filing changes neither approval nor dispatch: the Assistant reviews the Draft contracts, and work starts
+only under the existing approval and explicit-go rules. SPLICE's own whole-release upgrades keep their separate
+rules above.
+
 ## Detection
 
 Dependabot alerts are read by the Assistant once per turn, with Dependabot's own fix PRs turned off. The
-`dependency-dashboard.yml` workflow (daily, and on demand) runs Renovate in report-only mode: it lists available
-updates in one dashboard issue and never opens a branch or PR, and holds back very young releases so registries can
-withdraw compromised ones. By default it runs on the job's own `github.token`, with no GitHub App or extra secret.
+`dependency-dashboard.yml` workflow (daily, and on demand) lists available updates in one dashboard issue and
+automatically files or refreshes one Draft upgrade contract per ecosystem with pending updates, except SPLICE's own
+releases. It never opens a branch, PR or CI run, and holds back releases younger than 7 days, with the existing
+exception for SPLICE's own releases in its own repository, so registries can withdraw compromised ones.
+By default Renovate runs on the job's own `github.token`, with no GitHub App or extra secret.
 If your project already runs Renovate as a GitHub App, keep it: set the `SPLICE_RENOVATE_APP_ID` and
 `SPLICE_RENOVATE_APP_PRIVATE_KEY` repository secrets and the job mints the App's installation token, or set
-`SPLICE_RENOVATE_TOKEN` to a stored token. The job token can only edit the dashboard issue, so a stray tick fails; with
-your App or token, that guard is the permissions you gave it. The dashboard issue is a notification, not a contract:
-nobody ticks or edits it. See
+`SPLICE_RENOVATE_TOKEN` to a stored token. A stray dashboard tick never creates a branch or PR.
+The dashboard issue remains a notification, not a contract: it gets no delivery lane, approval or dispatch.
+The separate upgrade contracts appear in Draft on the board for review. See
 [Dependency upkeep](product-specs/factory/dependency-upkeep.md#detection) and the dashboard section after it.
 
 ## Holds
 
 A major update whose breaking changes need separate product or data work can be held with your agreement. The
-upgrade PR records each held item with its reason, and the next release planning carries it forward
+upgrade PR records each held item with its reason and, where published, its support end date; the ecosystem's next
+upgrade contract carries it forward, nearest support end first
 ([Dependency upkeep](product-specs/factory/dependency-upkeep.md#dependency-contracts)).
