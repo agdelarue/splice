@@ -155,6 +155,7 @@ def exercise_engine(stage: str, worktree: Path, state: Path, old_version: str) -
         primary.trees = [fakes.Worktree(primary.top, settings.default_branch)]
         gh.branches[settings.default_branch] = main
         assistant = lifecycle.Context(gh, primary, issue, "assistant", now=gh.tick, splice_core=lambda: [])
+        assistant.new_token = lambda: "-handoff-regression-token"
         revision = lifecycle.revision(body)
         assert lifecycle.validate(assistant, None)["ok"]
         assert lifecycle.approve(assistant, revision, "synthetic human go", "human", None)["ok"]
@@ -194,7 +195,7 @@ def exercise_engine(stage: str, worktree: Path, state: Path, old_version: str) -
         patch.setattr(lifecycle, "cli_context", lambda *_args: ctx)
         patch.setattr(queue_step, "local_step", step)
         if stage == "old-engine":
-            assert command("start", "--token", reserved["token"])["state"] == "Running"
+            assert command("start", f"--token={reserved['token']}")["state"] == "Running"
             assert command("status")["state"] == "Running"
             lead.edit(upgrade="synthetic\n")
             gh.push(lead.current_branch, lead.head)
