@@ -419,7 +419,7 @@ When `splice.py assistant --issue 4 status` runs,
 Then it refuses `version-skew`: this checkout has SPLICE 1.3.0 but main pins 1.4.0, pull main and start a new chat.
 
 ## Refusal codes
-Status: approved
+Status: implemented
 
 A lifecycle refusal carries one of these codes:
 

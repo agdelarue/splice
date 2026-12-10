@@ -130,7 +130,7 @@ When the Assistant runs `splice.py status`,
 Then `git status` still reports a clean working tree, with no `__pycache__` under `.github/skills/`.
 
 ## Installed SPLICE in CI
-Status: approved
+Status: implemented
 
 ### PIN-CI-1: Actions run the installed code
 
@@ -200,7 +200,7 @@ When the scope job runs,
 Then the kit check passes without judging those files by 1.4.0's owned paths.
 
 ## Install and upgrade
-Status: approved
+Status: implemented
 
 ### PIN-INSTALL-1: Install runs as a fetched release
 
@@ -438,7 +438,7 @@ When doctor or setup inspects the hooks without a human choice,
 Then both files remain unchanged.
 
 ## Repository contents
-Status: approved
+Status: implemented
 
 ### PIN-LAYOUT-1: Seeded files are the repository's
 
@@ -481,7 +481,7 @@ When `install --apply` runs,
 Then the folder is removed and `legacy-layout` passes once no workflow runs it.
 
 ## SPLICE checking itself
-Status: approved
+Status: implemented
 
 SPLICE's own repository is installed exactly like any other: its root `.github/skills/splice-*`,
 `.github/workflows/splice-*.yml`, agent, instructions and contract form are `kit/.github/` at its pinned release and
@@ -530,7 +530,7 @@ When a repository installs 0.34.0,
 Then its `.github/workflows/splice-*.yml` are 0.34.0's `kit/.github/workflows/splice-*.yml`, and SPLICE's own root copies stay 0.33.0's until its upgrade contract.
 
 ## SPLICE's files equal the pin
-Status: approved
+Status: implemented
 
 SPLICE's files never "never change": they always equal the release the pin names (`spliceVersion` and
 `spliceCommit`), so an upgrade, which writes the new release's files with the new pin, passes, and every other edit

@@ -43,7 +43,7 @@ OTHER_WORKFLOW = ".github/workflows/preview-release-check.yml"
 NOT_FOUND = "gh: Not Found (HTTP 404)"
 NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 WORKFLOWS = TEMPLATE / ".github/workflows"
-REUSABLE = ROOT / ".github/workflows"
+REUSABLE = ROOT / "kit/.github/workflows"
 SPLICE_REPOSITORY = "agdelarue/splice"
 
 
@@ -1591,17 +1591,16 @@ def workflow(name: str) -> dict[str, Any]:
 
 
 def reusable(name: str) -> dict[str, Any]:
-    """One of SPLICE's own reusable workflows, which seeded workflows call at the pinned tag."""
+    """One of SPLICE's reusable workflows, installed in a repository and called locally by its seeded workflows."""
     data = yaml.safe_load((REUSABLE / name).read_text())
     data["on"] = data.pop(True)
     return dict(data)
 
 
 def called(job: dict[str, Any]) -> str:
-    """The SPLICE reusable workflow a seeded job calls, checking it is SPLICE's, at the pinned tag."""
-    target, _, ref = job["uses"].partition("@")
-    assert target.startswith(f"{SPLICE_REPOSITORY}/.github/workflows/") and ref == f"v{VERSION}", job["uses"]
-    return target.rsplit("/", 1)[1]
+    """The SPLICE reusable workflow a seeded job calls, checking it is the installed one: no repository, no tag."""
+    assert re.fullmatch(r"\./\.github/workflows/splice-[\w-]+\.yml", job["uses"]), job["uses"]
+    return str(job["uses"]).rsplit("/", 1)[1]
 
 
 PERMISSION_RANK = {"none": 0, "read": 1, "write": 2}
@@ -1613,7 +1612,7 @@ def test_seeded_workflows_call_splice_only_through_existing_reusable_workflows_w
         data = workflow(path.name)
         top = data.get("permissions", {})
         for job in data["jobs"].values():
-            if not str(job.get("uses", "")).startswith(SPLICE_REPOSITORY):
+            if not str(job.get("uses", "")).startswith("./.github/workflows/splice-"):
                 assert "splice" not in json.dumps(job.get("steps", [])).lower(), path.name
                 continue
             name = called(job)
@@ -1644,7 +1643,7 @@ def test_every_reusable_job_runs_on_the_callers_runner() -> None:
 
 
 @pytest.mark.spec("WF-RUN-2")
-def test_reusable_workflows_run_splice_from_their_own_commit() -> None:
+def test_reusable_workflows_run_the_installed_splice_of_the_checked_out_commit() -> None:
     commands = {
         "ci": {
             "scope",
@@ -1666,21 +1665,25 @@ def test_reusable_workflows_run_splice_from_their_own_commit() -> None:
             runs = [step for step in job["steps"] if "run" in step]
             if not any("splice.py" in step["run"] for step in runs):
                 continue
+            # One checkout, the calling repository's, without persisted credentials: SPLICE's repository is never
+            # checked out or fetched.
             checkouts = [step["with"] for step in job["steps"] if step.get("uses") == "actions/checkout@v4"]
-            assert {"repository": "${{ job.workflow_repository }}", "ref": "${{ job.workflow_sha }}"}.items() <= next(
-                c for c in checkouts if c.get("path") == "splice"
-            ).items(), path.name
+            assert [c.get("path") for c in checkouts] == ["repo"], path.name
+            assert all(c.get("persist-credentials") is False and "repository" not in c for c in checkouts), path.name
             assert job["defaults"]["run"]["working-directory"] == "repo"
             for step in runs:
+                assert "workflow_sha" not in step["run"] and "workflow_repository" not in step["run"]
+                assert not re.search(r"git (?:clone|fetch|remote)|curl|wget|gh api", step["run"]), step
                 for command, action in re.findall(
-                    r"python3 \.\./splice/kit/\.github/skills/splice-cli/scripts/splice\.py ([a-z-]+) ?([a-z-]*)",
+                    r"python3 (?:\.\./base/)?\.github/skills/splice-cli/scripts/splice\.py ([a-z-]+) ?([a-z-]*)",
                     step["run"],
                 ):
                     assert command in commands and (not commands[command] or action in commands[command]), step
-                assert (
-                    "python3" not in step["run"]
-                    or "../splice/kit/.github/skills/splice-cli/scripts/splice.py" in step["run"]
-                )
+                for line in step["run"].splitlines():
+                    if line.strip().startswith(("python3", "PYTHONDONTWRITEBYTECODE=1 python3")) and "-c" not in line:
+                        assert ".github/skills/splice-cli/scripts/splice.py" in line, line
+        text = path.read_text()
+        assert "job.workflow_" not in text and "splice/kit/" not in text, path.name
 
 
 @pytest.mark.spec("CI-PROMOTE-1", "WF-PROMOTE-1", "WF-PROMOTE-3")
@@ -1779,7 +1782,7 @@ def test_template_full_ci_selects_validates_and_tags_only_untargeted_successes()
         called(jobs["select"]) == "splice-full-select.yml" and called(jobs["tag-preview"]) == "splice-preview-tag.yml"
     )
     for job in ("select", "tag-preview"):
-        assert jobs[job]["uses"] == f"{SPLICE_REPOSITORY}/.github/workflows/{called(jobs[job])}@v{VERSION}"
+        assert jobs[job]["uses"] == f"./.github/workflows/{called(jobs[job])}"
         assert jobs[job]["with"]["runs-on"] == "ubuntu-latest"
     assert "full-candidate" in reusable("splice-full-select.yml")["jobs"]["select"]["steps"][-1]["run"]
     assert "preview-tag" in reusable("splice-preview-tag.yml")["jobs"]["tag"]["steps"][-1]["run"]

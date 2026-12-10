@@ -29,7 +29,7 @@
   ],
   "packageRules": [
     {
-      "description": "SPLICE moves as one upgrade: the pin and every workflow calling SPLICE at its tag",
+      "description": "SPLICE moves as one upgrade: the pin and its installed files",
       "matchPackageNames": [
         "{{SPLICE_REPOSITORY}}"
       ],

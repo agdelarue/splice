@@ -13,7 +13,7 @@ import pytest
 from test_install import COMMIT, CONFIG, SPLICE, release_source
 
 from conftest import CLI, ENTRY, KIT, ROOT, VERSION, run_git
-from delivery import ci, common, install, release
+from delivery import common, install, release
 from delivery.common import BlockedError
 from delivery.kit import kit_files, owned_files
 
@@ -187,16 +187,19 @@ def test_a_fetched_release_must_be_its_tags_commit_and_hold_its_version(
 
 
 def newer_kit(kit: Path) -> None:
-    """Release 99.0.0's kit: one skill changed, one reference gone, a new skill."""
+    """Release 99.0.0's kit: one skill and one reusable workflow changed, one reference gone, a new skill."""
     lead = kit / ".github/skills/splice-delivery-lead/SKILL.md"
     lead.write_text(lead.read_text() + "\nA rule of 99.0.0.\n")
+    gate = kit / ".github/workflows/splice-gate.yml"
+    gate.write_text(gate.read_text() + "# The gate of 99.0.0.\n")
     (kit / ".github/skills/splice-delivery-lead/references/runtime.md").unlink()
     (kit / ".github/skills/splice-next").mkdir()
     (kit / ".github/skills/splice-next/SKILL.md").write_text("---\nname: splice-next\n---\n")
 
 
 @pytest.mark.spec("INSTALL-UPGRADE-2", "INSTALL-FILES-3", "INSTALL-FILES-4", "PIN-INSTALL-3", "PIN-DOCTOR-2")
-def test_upgrade_runs_the_target_releases_install_moving_files_pin_commit_and_tags_together(
+@pytest.mark.spec("INSTALL-FILES-8", "DEP-SPLICE-1", "CI-SELF-4")
+def test_upgrade_runs_the_target_releases_install_moving_files_workflows_pin_and_commit_together(
     repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     installed(repo)
@@ -213,8 +216,12 @@ def test_upgrade_runs_the_target_releases_install_moving_files_pin_commit_and_ta
     assert (config["spliceVersion"], config["spliceCommit"]) == ("99.0.0", sha)
     ok, detail = install.pin_status(repo, config)
     assert not ok and "expected until the upgrade merges" in detail
-    workflows = "".join(path.read_text() for path in (repo / ".github/workflows").glob("*.yml"))
-    assert f"{SPLICE}/.github/workflows/splice-scope.yml@v99.0.0" in workflows and f"@v{VERSION}" not in workflows
+    gate = (repo / ".github/workflows/splice-gate.yml").read_text()
+    assert gate == (source / "kit/.github/workflows/splice-gate.yml").read_text() and "The gate of 99.0.0" in gate
+    callers = "".join(
+        path.read_text() for path in (repo / ".github/workflows").glob("*.yml") if not path.name.startswith("splice-")
+    )
+    assert "uses: ./.github/workflows/splice-scope.yml\n" in callers and SPLICE not in callers
 
 
 @pytest.mark.spec("INSTALL-UPGRADE-4", "INSTALL-UPGRADE-5", "INSTALL-UPGRADE-8", "INSTALL-UPGRADE-9", "WF-PROMOTE-2")
@@ -284,7 +291,7 @@ def test_upgrade_previews_then_migrates_release_names_preserving_project_jobs_an
     manual = yaml.safe_load(moved)
     original = yaml.safe_load(text + custom)
     expected_release = original["jobs"]["bless"]
-    expected_release["uses"] = f"{SPLICE}/.github/workflows/splice-release-promote.yml@v99.0.0"
+    expected_release["uses"] = "./.github/workflows/splice-release-promote.yml"
     assert manual["jobs"]["promote"] == expected_release
     assert manual["jobs"]["announce"]["needs"] == ["promote"]
     assert (
@@ -321,35 +328,83 @@ def test_splice_runs_on_linux_macos_and_wsl2_only(
     assert "not Windows" in json.loads(capsys.readouterr().out)["error"]
 
 
-@pytest.mark.spec("PIN-CI-2")
-def test_the_scope_jobs_kit_check_refuses_files_or_a_commit_other_than_the_called_release(
+def kit_check_step(repo: Path, base: str) -> subprocess.CompletedProcess[str]:
+    """The scope job's kit check step, run as Actions runs it: its shell script in the PR's checkout."""
+    import yaml
+
+    scope = yaml.safe_load((repo / ".github/workflows/splice-scope.yml").read_text())
+    step = next(step for step in scope["jobs"]["scope"]["steps"] if "kit-check" in step.get("run", ""))
+    assert step["if"] == "inputs.check-kit && github.event_name == 'pull_request'"
+    environment = {key: value for key, value in os.environ.items() if not key.startswith(("SPLICE_", "GITHUB_"))}
+    environment.update(GITHUB_ACTIONS="true", CI_BASE=base, SPLICE_SOURCE=str(repo.parent / "unreachable"))
+    shutil.rmtree(repo.parent / "base", ignore_errors=True)
+    return subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", step["run"]],
+        cwd=repo,
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+
+@pytest.mark.spec("PIN-CI-2", "INSTALL-LOCAL-3")
+def test_the_scope_jobs_kit_check_runs_the_bases_splice_against_the_prs_files(
     repo: Path, quiet: pytest.CaptureFixture[str]
 ) -> None:
-    installed(repo, push=False)
-    config = json.loads((repo / CONFIG).read_text())
-    assert ci.kit_check(repo, KIT, COMMIT, config) == {"state": "passed", "files": len(kit_files(KIT))}
-    with pytest.raises(BlockedError, match=f"the pin records commit {COMMIT}, but the release is"):
-        ci.kit_check(repo, KIT, "d" * 40, config)
-    form = repo / install.CONTRACT_FORM
-    form.write_text(form.read_text() + "# edited\n")
-    with pytest.raises(BlockedError, match=f"differs {install.CONTRACT_FORM}.*splice.py upgrade"):
-        ci.kit_check(repo, KIT, COMMIT, config)
-    scope = (ROOT / ".github/workflows/splice-scope.yml").read_text()
-    assert "if: inputs.check-kit" in scope and "ci kit-check --kit ../splice/kit\n" in scope
-    assert "job.workflow_sha }}\n" not in scope.split("Check SPLICE's files", 1)[1].split("- name:", 1)[0]
+    installed(repo)
+    base = run_git(repo, "rev-parse", "HEAD")
+    passed = kit_check_step(repo, base)
+    assert passed.returncode == 0 and json.loads(passed.stdout)["state"] == "passed", passed.stderr
+    # A hand edit of a SPLICE skill.
+    lead = repo / ".github/skills/splice-delivery-lead/SKILL.md"
+    lead.write_text(lead.read_text() + "A hand edit.\n")
+    failed = kit_check_step(repo, base)
+    assert failed.returncode and "differs .github/skills/splice-delivery-lead/SKILL.md" in failed.stdout
+    run_git(repo, "checkout", "-q", "--", ".")
+    # An edited reusable workflow.
+    gate = repo / ".github/workflows/splice-gate.yml"
+    gate.write_text(gate.read_text().replace("ci aggregate", "ci aggregate || true"))
+    failed = kit_check_step(repo, base)
+    assert failed.returncode and "differs .github/workflows/splice-gate.yml" in failed.stdout
+    run_git(repo, "checkout", "-q", "--", ".")
+    # A skill and the installed kit check code edited together: the base's check runs, naming both.
+    code = repo / ".github/skills/splice-cli/scripts/delivery/kit.py"
+    edited = code.read_text().replace("    if not moves_pin(head, before):", "    if False:")
+    assert edited != code.read_text()
+    code.write_text(edited)
+    lead.write_text(lead.read_text() + "A hand edit.\n")
+    failed = kit_check_step(repo, base)
+    assert failed.returncode, failed.stdout
+    assert "differs .github/skills/splice-cli/scripts/delivery/kit.py" in failed.stdout
+    assert "differs .github/skills/splice-delivery-lead/SKILL.md" in failed.stdout
+    assert not list((repo / ".github/skills").rglob("__pycache__"))
 
 
-@pytest.mark.spec("PIN-CI-2")
-def test_the_kit_check_compares_the_pin_with_the_release_tags_commit_not_the_tag_object(
-    repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str]
+@pytest.mark.spec("PIN-CI-3", "INSTALL-LOCAL-3")
+def test_the_scope_jobs_kit_check_passes_an_upgrade_whose_files_name_its_pin(
+    repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    source, sha = release_source(tmp_path)  # tagged with an annotated tag, as promote tags releases
-    assert run_git(source, "rev-parse", f"v{VERSION}") != sha
-    installed(repo, sha, push=False)
-    config = json.loads((repo / CONFIG).read_text())
-    assert ci.kit_check(repo, source / "kit", None, config)["state"] == "passed"
-    with pytest.raises(BlockedError, match=f"but the release is {sha}"):
-        ci.kit_check(repo, source / "kit", None, {**config, "spliceCommit": "d" * 40})
+    installed(repo)
+    base = run_git(repo, "rev-parse", "HEAD")
+    source, sha = release_source(tmp_path, "99.0.0", newer_kit)
+    monkeypatch.setenv(release.SOURCE, str(source))
+    assert install.upgrade_main(["99.0.0", "--target", str(repo), "--apply"]) == 0
+    upgrade = kit_check_step(repo, base)
+    assert upgrade.returncode == 0, upgrade.stdout + upgrade.stderr
+    reported = json.loads(upgrade.stdout)
+    assert reported["upgrade"] == {"from": VERSION, "to": "99.0.0"} and "upgrade Lead's proof" in reported["detail"]
+    # A pin moved by hand, without the release's files.
+    run_git(repo, "checkout", "-q", "--", ".")
+    run_git(repo, "clean", "-qfd")
+    bumped = {**json.loads(run_git(repo, "show", f"HEAD:{CONFIG}")), "spliceVersion": "99.0.0", "spliceCommit": sha}
+    (repo / CONFIG).write_text(json.dumps(bumped))
+    failed = kit_check_step(repo, base)
+    assert failed.returncode and f"the installed SPLICE is {VERSION} but .splice/config.json pins 99.0.0" in (
+        failed.stdout
+    )
+    assert "splice.py upgrade 99.0.0 --apply" in failed.stdout
 
 
 # SPLICE's files always equal the release the pin names ---------------------------------------------------------
@@ -369,40 +424,69 @@ def upgraded(repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tup
     return source, sha
 
 
-@pytest.mark.spec("PIN-EQUAL-1")
-def test_the_ci_gate_passes_an_upgrade_and_fails_a_tweak_a_bare_pin_bump_and_a_stray_tag(
-    repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    source, sha = upgraded(repo, tmp_path, monkeypatch)
-    config = json.loads((repo / CONFIG).read_text())
-    assert ci.kit_check(repo, source / "kit", None, config)["state"] == "passed"  # the upgrade PR
-    lead = repo / ".github/skills/splice-next/SKILL.md"
-    lead.write_text(lead.read_text() + "A local tweak.\n")  # an upgrade plus a tweak
-    with pytest.raises(BlockedError, match="differs .github/skills/splice-next/SKILL.md"):
-        ci.kit_check(repo, source / "kit", None, config)
-    run_git(repo, "checkout", "-q", "--", ".")
-    run_git(repo, "clean", "-qfd")
-    bumped = {**json.loads(run_git(repo, "show", f"HEAD:{CONFIG}")), "spliceVersion": "99.0.0", "spliceCommit": sha}
-    (repo / CONFIG).write_text(json.dumps(bumped))  # a pin bump without `upgrade`: the old release's files stay
-    with pytest.raises(BlockedError, match="differs .github/skills/splice-delivery-lead/SKILL.md"):
-        ci.kit_check(repo, source / "kit", None, bumped)
-    with pytest.raises(BlockedError, match=f"tag pr-merge.yml calls splice-scope.yml@v{VERSION}, not v99.0.0"):
-        ci.kit_check(repo, source / "kit", None, bumped)
-
-
 @pytest.mark.spec("PIN-EQUAL-2")
-def test_proof_and_queue_compare_locally_with_the_default_branch_or_the_pinned_release(
+def test_proof_and_queue_compare_locally_with_the_default_branch_and_require_local_calls(
     repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from delivery import kit
 
     installed(repo)
+    assert install.setup_main(["--target", str(repo), "--apply"]) == 0
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-qm", "Finalize SPLICE setup")
+    run_git(repo, "push", "-q", "origin", "main")
     assert kit.local_problems(repo) == []  # same pin as main: compared with main's SPLICE files, offline
     form = repo / install.CONTRACT_FORM
     form.write_text(form.read_text() + "# a local edit\n")
     (repo / ".github/skills/splice-extra").mkdir()
     (repo / ".github/skills/splice-extra/SKILL.md").write_text("x\n")
+    merge = repo / ".github/workflows/pr-merge.yml"
+    merge.write_text(
+        merge.read_text().replace(
+            "uses: ./.github/workflows/splice-gate.yml", f"uses: {SPLICE}/.github/workflows/splice-gate.yml@v{VERSION}"
+        )
+    )
     assert kit.local_problems(repo) == [
         f"differs {install.CONTRACT_FORM}",
         "stale .github/skills/splice-extra/SKILL.md",
+        f"remote call: pr-merge.yml job gate calls {SPLICE}/.github/workflows/splice-gate.yml@v{VERSION}",
     ]
+
+
+@pytest.mark.spec("PIN-EQUAL-3", "INSTALL-UPGRADE-11", "INSTALL-LOCAL-2")
+def test_an_upgrade_lead_verifies_its_files_with_the_release_its_pin_names(
+    repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from delivery import kit
+
+    upgraded(repo, tmp_path, monkeypatch)  # the branch moves the pin: judged by that release's own install --check
+    assert kit.local_problems(repo) == []
+    lead = repo / ".github/skills/splice-next/SKILL.md"
+    lead.write_text(lead.read_text() + "A local tweak.\n")
+    problems = kit.local_problems(repo)
+    assert len(problems) == 1 and problems[0].startswith("splice-files:")
+    assert "differs .github/skills/splice-next/SKILL.md" in problems[0]
+    # SPLICE's repository unreachable: only this upgrade waits, naming the failed fetch.
+    monkeypatch.setenv(release.SOURCE, str(tmp_path / "unreachable"))
+    with pytest.raises(BlockedError, match="Cannot fetch SPLICE 99.0.0: SPLICE's repository is unreachable"):
+        kit.local_problems(repo)
+    assert install.upgrade_main(["99.0.0", "--target", str(repo)]) == 2
+    assert "Cannot fetch SPLICE 99.0.0" in quiet.readouterr().out
+    run_git(repo, "checkout", "-q", "--", ".")
+    run_git(repo, "clean", "-qfd")
+    assert kit.local_problems(repo) == []  # a change keeping main's pin needs nothing from SPLICE's repository
+
+
+@pytest.mark.spec("PIN-EQUAL-2", "INSTALL-LOCAL-3")
+def test_proof_and_queue_refuse_bytecode_committed_into_splices_files(
+    repo: Path, quiet: pytest.CaptureFixture[str]
+) -> None:
+    from delivery import kit
+
+    installed(repo)
+    pyc = repo / ".github/skills/splice-cli/scripts/delivery/__pycache__/common.cpython-312.pyc"
+    pyc.parent.mkdir()
+    pyc.write_bytes(b"bytecode")
+    assert kit.local_problems(repo) == []  # untracked, as running the tests leaves it
+    run_git(repo, "add", "-f", str(pyc))
+    assert kit.local_problems(repo) == [f"bytecode {pyc.relative_to(repo)}"]

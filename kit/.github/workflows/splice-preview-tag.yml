@@ -45,18 +45,12 @@ jobs:
           ref: ${{ github.sha }}
           path: repo
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: splice
-          persist-credentials: false
       - name: Tag the validated commit as the next preview
         env:
           GH_TOKEN: ${{ secrets.release_token || github.token }}
           CANDIDATE: ${{ inputs.candidate }}
           VALIDATED: ${{ inputs.validated }}
         run: >-
-          python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci preview-tag
+          python3 .github/skills/splice-cli/scripts/splice.py ci preview-tag
           --ref "$CANDIDATE" --validated-ref "$VALIDATED"
           --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"

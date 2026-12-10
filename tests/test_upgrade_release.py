@@ -22,7 +22,7 @@ from test_install import COMMIT, CONFIG, doctor_checks
 from test_release import installed, newer_kit, splice
 
 from conftest import KIT, ROOT, VERSION, run_git
-from delivery import ci, common, install, kit, release
+from delivery import common, install, kit, release
 from delivery.common import BlockedError
 from delivery.kit import kit_files, owned_files
 
@@ -54,23 +54,30 @@ def source(tmp_path: Path, version: str, *tags: str, change: Callable[[Path], No
     return folder, run_git(folder, "rev-parse", "HEAD")
 
 
+NEW_PATH = ".github/prompts/splice-review.prompt.md"
+
+
 def owns_workflows(kit_root: Path) -> None:
-    """A release that also owns `.github/workflows/splice-*.yml`, which this one does not own, and changes a skill."""
+    """A release that also owns `.github/prompts/splice-*`, which this one does not own, and changes a skill."""
     newer_kit(kit_root)
     scripts = kit_root / ".github/skills/splice-cli/scripts/delivery"
     owned = scripts / "common.py"
+    text = owned.read_text()
+    assert '    ".github/ISSUE_TEMPLATE/splice-",\n' in text
     owned.write_text(
-        owned.read_text().replace(
-            '    ".github/ISSUE_TEMPLATE/splice-",\n)',
-            '    ".github/ISSUE_TEMPLATE/splice-",\n    ".github/workflows/splice-",\n)',
+        text.replace(
+            '    ".github/ISSUE_TEMPLATE/splice-",\n',
+            '    ".github/ISSUE_TEMPLATE/splice-",\n    ".github/prompts/splice-",\n',
         )
     )
     folders = scripts / "kit.py"
+    text = folders.read_text()
+    assert '".github/ISSUE_TEMPLATE", WORKFLOWS)' in text
     folders.write_text(
-        folders.read_text().replace('".github/ISSUE_TEMPLATE")', '".github/ISSUE_TEMPLATE", ".github/workflows")')
+        text.replace('".github/ISSUE_TEMPLATE", WORKFLOWS)', '".github/ISSUE_TEMPLATE", WORKFLOWS, ".github/prompts")')
     )
-    (kit_root / ".github/workflows").mkdir()
-    (kit_root / ".github/workflows/splice-scope.yml").write_text("name: SPLICE scope\non: workflow_call\n")
+    (kit_root / ".github/prompts").mkdir()
+    (kit_root / NEW_PATH).write_text("Review the change.\n")
 
 
 def factory(repo: Path, tmp_path: Path) -> Path:
@@ -261,9 +268,9 @@ def test_upgrade_to_a_preview_release_runs_its_install_pinned_by_its_tag(
         if path.is_file()
     }
     assert {path: (worktree / path).read_bytes() for path in shipped} == shipped
-    assert set(owned_files(worktree)) == {path for path in shipped if not path.startswith(".github/workflows/")}
+    assert set(owned_files(worktree)) == set(shipped) - {NEW_PATH}  # a path only the target release owns
     workflows = (worktree / ".github/workflows/pr-merge.yml").read_text()
-    assert f"@v{PREVIEW}" in workflows and f"@v{VERSION}" not in workflows
+    assert "uses: ./.github/workflows/splice-scope.yml\n" in workflows and f"@v{PREVIEW}" not in workflows
     # Lifecycle commands there still run the default branch's SPLICE (in a repository other than SPLICE's own).
     shutil.rmtree(worktree / "kit")
     entry = release.dispatch("lead", ["--target", str(worktree), "--issue", "9", "status"])
@@ -362,9 +369,9 @@ def test_an_upgrade_owning_a_new_path_is_proven_and_doctored_by_its_own_release(
     newer, sha = source(tmp_path, NEW, f"v{NEW}", change=owns_workflows)
     monkeypatch.setenv(release.SOURCE, str(newer))
     assert upgrade(worktree, NEW) == 0
-    assert (worktree / ".github/workflows/splice-scope.yml").is_file()
+    assert (worktree / NEW_PATH).is_file()
     with pytest.raises(ValueError, match="outside SPLICE's owned paths"):  # this release's own rules would refuse
-        kit.core_problems(worktree, newer / "kit", sha, json.loads((worktree / CONFIG).read_text()), "o/r")
+        kit.differences(worktree, newer / "kit")
     # Before the upgrade's proof, doctor names `lead proof` and fetches nothing.
     capsys.readouterr()
     monkeypatch.setenv(release.SOURCE, str(tmp_path / "unreachable"))
@@ -373,14 +380,14 @@ def test_an_upgrade_owning_a_new_path_is_proven_and_doctored_by_its_own_release(
     monkeypatch.setenv(release.SOURCE, str(newer))
     assert kit.local_problems(worktree) == []  # lead proof: the target release's own checks pass
     assert kept(repo) == [sha]
-    assert (repo / ".git/splice/releases" / sha / "kit/.github/workflows/splice-scope.yml").is_file()
+    assert (repo / ".git/splice/releases" / sha / "kit" / NEW_PATH).is_file()
     # Doctor runs the kept release's own checks, without SPLICE's repository.
     monkeypatch.setenv(release.SOURCE, str(tmp_path / "unreachable"))
     no_fetch(monkeypatch)
     checks = doctor_checks(worktree, capsys, monkeypatch)
     assert checks["upgrade-release"]["ok"] is True, checks["upgrade-release"]
     assert "splice-files, pin, workflow-calls" in str(checks["upgrade-release"]["detail"])
-    assert "workflow-tags" not in checks and "splice-files" not in checks
+    assert "workflow-calls" not in checks and "splice-files" not in checks
     assert checks["version-pin"]["ok"] is False
     assert "expected until the upgrade merges" in str(checks["version-pin"]["detail"])
     for name in ("legacy-layout", "pr-workflow", "preview-release-workflow", "gate-needs", "specs"):
@@ -400,7 +407,8 @@ def test_an_upgrade_is_refused_for_a_tweak_a_bare_pin_bump_or_an_edited_check(
     manifest.write_text(manifest.read_text().replace(f'"version": "{VERSION}"', f'"version": "{NEW}"'))
     problems = kit.local_problems(worktree)
     assert problems[0].startswith("splice-files: not SPLICE 99.0.0's files")
-    assert any(problem.startswith("workflow-calls:") for problem in problems)
+    # The thin workflows call the installed reusable workflows, which name no release: only the files fail.
+    assert not any(problem.startswith("workflow-calls:") for problem in problems)
     for path in ("differs .github/skills/splice-delivery-lead/SKILL.md", "missing .github/skills/splice-next/SKILL.md"):
         assert path in problems[0]
     run_git(worktree, "checkout", "-q", "--", ".")
@@ -440,10 +448,14 @@ def test_a_preview_release_pin_is_read_as_text_and_judged_by_that_release(
     real = release.tag_commit
     monkeypatch.setattr(release, "tag_commit", lambda version, url: fetched.append(version) or real(version, url))
     assert kit.local_problems(worktree) == [] and fetched == [PREVIEW] and kept(repo) == [sha]
-    set_pin(worktree, f"{NEW}-preview.3", sha)  # a pin moved by hand: only the target release's own check decides
+    # A pin moved by hand: only the target release's own check decides. Another preview release of the same commit
+    # installs the same files and local calls, so its own check accepts it; another commit is refused by verification.
+    set_pin(worktree, f"{NEW}-preview.3", sha)
     run_git(preview, *GIT, "tag", "-a", f"v{NEW}-preview.3", "-m", "same commit")
-    problems = kit.local_problems(worktree)
-    assert problems and problems[0].startswith("workflow-calls: not what SPLICE 99.0.0 writes for v99.0.0-preview.3")
+    assert kit.local_problems(worktree) == []
+    set_pin(worktree, f"{NEW}-preview.3", "b" * 40)
+    with pytest.raises(BlockedError, match=f"points to {sha}, not the pinned commit"):
+        kit.local_problems(worktree)
 
 
 @pytest.mark.spec("PIN-EQUAL-3", "INSTALL-UPGRADE-20")
@@ -481,7 +493,7 @@ def test_an_upgrade_waits_when_its_release_cannot_be_fetched(
     monkeypatch.setenv(release.SOURCE, str(newer))
     assert upgrade(worktree, NEW) == 0
     monkeypatch.setenv(release.SOURCE, str(tmp_path / "unreachable"))
-    with pytest.raises(BlockedError, match=f"no release tag v{NEW}"):
+    with pytest.raises(BlockedError, match=f"Cannot fetch SPLICE {NEW}: SPLICE's repository is unreachable"):
         kit.local_problems(worktree)
 
     class Repo:
@@ -493,7 +505,7 @@ def test_an_upgrade_waits_when_its_release_cannot_be_fetched(
         splice_core = None
         repo = Repo()
 
-    with pytest.raises(UnavailableError, match=f"no release tag v{NEW}"):
+    with pytest.raises(UnavailableError, match=f"Cannot fetch SPLICE {NEW}"):
         lifecycle._require_splice_core(Context())  # type: ignore[arg-type]
     assert kit.local_problems(repo) == []  # no other checkout needs SPLICE's repository
 
@@ -506,36 +518,30 @@ def test_the_kit_check_leaves_a_pin_moving_head_to_the_upgrades_verification(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     worktree = factory(repo, tmp_path)
-    base = json.loads((repo / CONFIG).read_text())
+    base = run_git(repo, "rev-parse", "HEAD")
     for version, tags in ((NEW, (f"v{NEW}",)), (PREVIEW, (f"v{PREVIEW}",))):
-        target, sha = source(tmp_path, NEW, *tags, change=owns_workflows)
+        target, _sha = source(tmp_path, NEW, *tags, change=owns_workflows)
         monkeypatch.setenv(release.SOURCE, str(target))
         assert upgrade(worktree, version) == 0
-        head = json.loads((worktree / CONFIG).read_text())
-        result = ci.kit_check(worktree, target / "kit", None, head, base)
-        assert result["state"] == "passed"
-        assert (
-            result["upgrade"]["from"] == f"{VERSION} at {COMMIT}" and result["upgrade"]["to"] == f"{version} at {sha}"
-        )
+        result = kit.base_check(worktree, base)
+        assert result["state"] == "passed" and result["upgrade"] == {"from": VERSION, "to": version}
     manifest = worktree / ".github/skills/splice-cli/version.json"
     manifest.write_text(manifest.read_text().replace(f'"version": "{NEW}"', '"version": "98.0.0"'))
-    with pytest.raises(BlockedError, match="names 98.0.0"):
-        ci.kit_check(worktree, target / "kit", None, head, base)
+    with pytest.raises(BlockedError, match=f"the installed SPLICE is 98.0.0 but .* pins {PREVIEW}"):
+        kit.base_check(worktree, base)
     form = repo / install.CONTRACT_FORM
     form.write_text(form.read_text() + "# edited\n")
     with pytest.raises(BlockedError, match=f"differs {install.CONTRACT_FORM}"):
-        ci.kit_check(repo, KIT, COMMIT, base, base)  # keeping the pin: the full check of the called release
+        kit.base_check(repo, base)  # keeping the pin: compared with the base's files
 
 
 @pytest.mark.spec("PIN-CI-3")
-def test_the_kit_checks_base_is_the_pull_requests_base_commit(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_kit_checks_base_is_the_pull_requests_base_commit(repo: Path) -> None:
     installed(repo)
-    base = run_git(repo, "rev-parse", "HEAD")
-    monkeypatch.chdir(repo)
-    assert ci._base_config({}) is None
-    assert ci._base_config({"pull_request": {"base": {"sha": base}}}) == json.loads((repo / CONFIG).read_text())
     first = run_git(repo, "rev-list", "--max-parents=0", "HEAD")
-    assert ci._base_config({"pull_request": {"base": {"sha": first}}}) is None  # the PR installing SPLICE
+    with pytest.raises(BlockedError, match=f"the base {first} holds no readable"):
+        kit.base_check(repo, first)  # the PR installing SPLICE has no base SPLICE to compare with
+    assert kit.base_check(repo, run_git(repo, "rev-parse", "HEAD"))["state"] == "passed"
 
 
 @pytest.mark.spec("PIN-CI-4")
@@ -543,7 +549,7 @@ def test_actions_accept_a_preview_release_pin_of_the_running_release(monkeypatch
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     common.check_pin({"spliceVersion": f"{VERSION}-preview.2"})
     common.check_pin({"spliceVersion": VERSION})
-    with pytest.raises(common.VersionSkewError, match=f"runs SPLICE {VERSION} but .* pins {NEW}-preview.1"):
+    with pytest.raises(common.VersionSkewError, match=f"the installed SPLICE is {VERSION} but .* pins {NEW}-preview.1"):
         common.check_pin({"spliceVersion": f"{NEW}-preview.1"})
 
 
@@ -567,7 +573,7 @@ def test_doctor_passes_a_checkout_keeping_a_preview_release_pin(
         "ok": True,
         "detail": f"SPLICE {VERSION}-preview.2 at {sha[:12]}",
     }
-    assert checks["splice-files"]["ok"] is True and checks["workflow-tags"]["ok"] is True
+    assert checks["splice-files"]["ok"] is True and checks["workflow-calls"]["ok"] is True
     assert "upgrade-release" not in checks
     set_pin(repo, "next")  # keeping no release or preview release
     run_git(repo, "commit", "-qam", "Pin text")
@@ -577,6 +583,28 @@ def test_doctor_passes_a_checkout_keeping_a_preview_release_pin(
 
 
 # The bridge release, end to end ------------------------------------------------------------------------------------
+
+
+def released(tmp_path: Path, version: str) -> tuple[Path, str]:
+    """SPLICE `version` as released: its tag's tree from this repository's history, tagged in a local source."""
+    tagged = subprocess.run(
+        ["git", "-C", str(ROOT), "rev-parse", "-q", "--verify", f"v{version}^{{commit}}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert tagged.returncode == 0, f"the end-to-end bridge test needs SPLICE's tag v{version} (fetch tags)"
+    folder = tmp_path / f"source-{version}"
+    folder.mkdir()
+    archive = subprocess.run(
+        ["git", "-C", str(ROOT), "archive", "--format=tar", f"v{version}", "kit"], capture_output=True, check=True
+    )
+    subprocess.run(["tar", "-x", "-C", str(folder)], input=archive.stdout, check=True)
+    run_git(tmp_path, "init", "-q", "-b", "main", str(folder))
+    run_git(folder, "add", "-A")
+    run_git(folder, *GIT, "commit", "-qm", f"SPLICE {version}")
+    run_git(folder, *GIT, "tag", "-a", f"v{version}", "-m", version)
+    return folder, run_git(folder, "rev-parse", "HEAD")
 
 
 def release_032(tmp_path: Path) -> tuple[Path, str]:
@@ -632,7 +660,7 @@ def test_a_repository_on_0_32_0_upgrades_to_the_bridge_release_and_proves_it(
     run_git(repo, "add", "-A")
     run_git(repo, "commit", "-qm", "Finalize SPLICE setup")
     run_git(repo, "push", "-q", "origin", "main")
-    bridge, bridge_sha = source(tmp_path, "0.33.0", "v0.33.0")
+    bridge, bridge_sha = released(tmp_path, "0.33.0")
     worktree = tmp_path / "upgrade-worktree"
     run_git(repo, "worktree", "add", "-q", "-b", "upgrade", str(worktree))
     # The default branch's SPLICE, 0.32.0, runs the upgrade.
@@ -665,10 +693,12 @@ def test_a_repository_on_0_32_0_upgrades_to_the_bridge_release_and_proves_it(
     run_git(repo, "worktree", "add", "-q", "-b", "keeping", str(keeping))
     form = keeping / install.CONTRACT_FORM
     form.write_text(form.read_text() + "# edited\n")
-    assert kit.local_problems(keeping) == [f"differs {install.CONTRACT_FORM}"]
-    head = json.loads((keeping / CONFIG).read_text())
+    problems = kit.local_problems(keeping)
+    assert problems[0] == f"differs {install.CONTRACT_FORM}"
+    # 0.32.0's workflows still call SPLICE remotely: this release's proof asks for local calls too.
+    assert problems[1:] and all(problem.startswith("remote call: ") for problem in problems[1:])
     with pytest.raises(BlockedError, match=f"differs {install.CONTRACT_FORM}"):
-        ci.kit_check(keeping, old / "kit", old_sha, head, head)
+        kit.base_check(keeping, run_git(repo, "rev-parse", "HEAD"))
 
 
 @pytest.mark.spec("INSTALL-UPGRADE-14", "INSTALL-UPGRADE-15", "INSTALL-UPGRADE-17", "INSTALL-UPGRADE-20")

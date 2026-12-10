@@ -6,11 +6,10 @@ lint:
 	uv run --with ruff ruff check .
 	uv run --with ruff ruff format --check .
 
-# actionlint over SPLICE's own workflows (shell and Python linting off, for the same result everywhere). It does not
-# know the job.workflow_repository and job.workflow_sha contexts reusable workflows use, so those are ignored.
+# actionlint over this repository's workflows and the kit's reusable workflows (shell and Python linting off, for the
+# same result everywhere).
 workflows:
-	uv run --with actionlint-py==1.7.12.25 actionlint -shellcheck= -pyflakes= \
-		-ignore 'property "workflow_(repository|sha)" is not defined' .github/workflows/*.yml
+	uv run --with actionlint-py==1.7.12.25 actionlint -shellcheck= -pyflakes= .github/workflows/*.yml kit/.github/workflows/*.yml
 
 format:
 	uv run --with ruff ruff format .

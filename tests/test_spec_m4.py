@@ -267,8 +267,8 @@ def test_the_dashboard_runs_daily_and_on_demand_and_cannot_open_pull_requests() 
     assert caller["permissions"] == {"contents": "read"}
     job = caller["jobs"]["dashboard"]
     assert job["permissions"] == {"contents": "read", "issues": "write", "pull-requests": "read"}
-    assert job["uses"] == "octo/splice/.github/workflows/splice-dependency-dashboard.yml@v1.2.3"
-    reusable = yaml.safe_load((ROOT / ".github/workflows/splice-dependency-dashboard.yml").read_text())
+    assert job["uses"] == "./.github/workflows/splice-dependency-dashboard.yml"
+    reusable = yaml.safe_load((ROOT / "kit/.github/workflows/splice-dependency-dashboard.yml").read_text())
     assert reusable["permissions"] == {"contents": "read", "issues": "write", "pull-requests": "read"}
     assert reusable["jobs"]["dashboard"]["steps"][-1]["run"].startswith("npx --yes renovate@")
     config = renovate()
@@ -362,9 +362,9 @@ def test_the_digest_is_a_mechanical_notification_with_no_lane() -> None:
     ((_title, body, labels),) = source.created
     assert "A notification, not a contract: no lane, approval or dispatch." in " ".join(body.split())
     assert labels == ["learnings-digest", "learnings-collected"]
-    steps = yaml.safe_load((ROOT / ".github/workflows/splice-learnings.yml").read_text())["jobs"]["digest"]["steps"]
-    assert [step.get("uses", "").split("@")[0] for step in steps[:-1]] == ["actions/checkout", "actions/checkout"]
-    assert steps[-1]["run"] == "python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py learnings $DRY_RUN"
+    steps = yaml.safe_load((ROOT / "kit/.github/workflows/splice-learnings.yml").read_text())["jobs"]["digest"]["steps"]
+    assert [step.get("uses", "").split("@")[0] for step in steps[:-1]] == ["actions/checkout"]
+    assert steps[-1]["run"] == "python3 .github/skills/splice-cli/scripts/splice.py learnings $DRY_RUN"
 
 
 # Instructions: specs -----------------------------------------------------------------------------------------------
@@ -651,6 +651,9 @@ def test_the_assistant_upgrades_splice_on_the_humans_go_and_migrates_open_contra
     says(
         (DEPENDENCIES, DISPATCH),
         "show the release notes between the pinned and the target release",
+        # The notes come from SPLICE's repository: unreadable, they are said to be unavailable and the upgrade goes on.
+        "when you can read them; when you cannot (SPLICE's repository unreachable), say the notes are unavailable and "
+        "go on without them.",
         "On the human's go, file one whole-release contract (no partial adoption) from the",
         "labelled `splice-upgrade`",
         "tell the human which issues it waits for",
@@ -955,8 +958,8 @@ def test_security_handling_times_approval_and_malware() -> None:
 def test_a_splice_upgrade_is_one_whole_release_contract() -> None:
     says(
         (DEPENDENCIES, UPGRADE),
-        "`splice.py upgrade [target] --apply` in the Lead's worktree writes SPLICE's files, the pin, its commit "
-        "and the workflow tags",
+        "`splice.py upgrade [target] --apply` in the Lead's worktree writes SPLICE's files, its reusable workflows "
+        "included, the pin and its commit, and rewrites remote SPLICE workflow calls to local ones",
         "adapting the project layer to the breaking changes the release notes list",
         "adapting project tests that read the installed SPLICE files while preserving the requirements they prove",
         "Before merge, `splice.py doctor` runs the default branch's engine",

@@ -21,7 +21,7 @@ from delivery.clean import Issue, PullRequest, Sweep
 from delivery.common import DEFAULTS, BlockedError
 
 REPO = "octo/app"
-REUSABLE = ROOT / ".github/workflows"
+REUSABLE = ROOT / "kit/.github/workflows"
 CALLERS = TEMPLATE / ".github/workflows"
 
 
@@ -122,21 +122,20 @@ def test_each_reusable_workflow_and_its_caller_job_hold_exactly_the_declared_per
         assert load(REUSABLE / name)["permissions"] == permissions, name
         workflow = load(CALLERS / caller)
         call = workflow["jobs"][job]
-        assert call["uses"] == f"agdelarue/splice/.github/workflows/{name}@v{VERSION}"
+        assert call["uses"] == f"./.github/workflows/{name}"
         assert call["with"]["runs-on"] == "ubuntu-latest"
         assert call.get("permissions", workflow["permissions"]) == permissions, (caller, job)
 
 
 @pytest.mark.spec("WF-RUN-2")
-def test_every_splice_job_checks_out_both_repositories_without_persisted_credentials() -> None:
+def test_every_splice_job_checks_out_only_the_calling_repository_without_persisted_credentials() -> None:
     for path in REUSABLE.glob("splice-*.yml"):
         for job in load(path)["jobs"].values():
             if not any("splice.py" in step.get("run", "") for step in job["steps"]):
                 continue
             checkouts = {step["with"]["path"]: step["with"] for step in job["steps"] if "with" in step}
-            assert set(checkouts) == {"repo", "splice"}, path.name
-            assert all(checkout["persist-credentials"] is False for checkout in checkouts.values()), path.name
-            assert checkouts["splice"]["ref"] == "${{ job.workflow_sha }}"
+            assert set(checkouts) == {"repo"}, path.name
+            assert checkouts["repo"]["persist-credentials"] is False and "repository" not in checkouts["repo"]
             assert job["defaults"]["run"]["working-directory"] == "repo"
 
 

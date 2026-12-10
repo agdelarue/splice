@@ -797,7 +797,9 @@ def gate_workflow_present(target: Path, config: dict[str, Any], branch: str) -> 
         timeout=60,
         check=False,
     )
-    if shown.returncode or "/.github/workflows/splice-gate.yml@" not in shown.stdout:
+    from delivery.kit import splice_calls
+
+    if shown.returncode or not any(match["file"] == "splice-gate.yml" for match in splice_calls(shown.stdout)):
         raise SetupError(
             f"origin/{branch} has no {workflow} calling SPLICE's gate yet: merge the workflow wiring first (fetch "
             "origin if it already merged), then require the gate"

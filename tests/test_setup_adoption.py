@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -11,7 +12,7 @@ from typing import Any
 import pytest
 from test_install import COMMIT, RECORD_KEYS, release_source, setup_config
 
-from conftest import ROOT, run_git
+from conftest import ROOT, TEMPLATE, run_git
 from delivery import github_setup as setup
 from delivery import install
 
@@ -205,6 +206,7 @@ def test_setup_persists_approved_keys_only_on_apply(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     setup_config(repo)
+    shutil.copytree(TEMPLATE, repo / install.TEMPLATES_PATH)  # setup seeds from SPLICE's installed templates
     before = (repo / ".splice/config.json").read_text()
     args = ["--target", str(repo), "--status-prefix", "acme/delivery", "--issue-binding-key", "acme-issue"]
     assert install.setup_main(args) == 0

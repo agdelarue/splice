@@ -290,7 +290,7 @@ def test_seeded_callers_and_reusables_keep_manual_promote_and_minimum_permission
     assert caller["concurrency"] == workflow("preview-release-manual-promote.yml")["concurrency"]
     manual = workflow("preview-release-manual-promote.yml")
     assert set(manual["on"]["workflow_dispatch"]["inputs"]) == {"preview", "bump"}
-    assert "splice-release-promote.yml@" in manual["jobs"]["promote"]["uses"]
+    assert manual["jobs"]["promote"]["uses"] == "./.github/workflows/splice-release-promote.yml"
     notify = workflow("preview-release-check.yml")["jobs"]["notify"]
     assert notify["permissions"] == {"contents": "read", "actions": "read", "issues": "write"}
     assert "conclusion == 'success'" in notify["if"]

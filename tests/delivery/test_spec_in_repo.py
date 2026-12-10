@@ -289,7 +289,9 @@ def test_splice_runs_its_factory_from_root_github_and_never_the_kit_under_develo
     assert not settings.is_file() or "kit/.github" not in settings.read_text()
     tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     assert not [path for path in tracked.splitlines() if path.startswith(".claude/") or path.startswith(".agents/")]
-    assert (KIT / ".github/skills/splice-cli/version.json").is_file() and (KIT / "templates").is_dir()
+    assert (KIT / ".github/skills/splice-cli/version.json").is_file() and (
+        KIT / ".github/skills/splice-cli/templates"
+    ).is_dir()
 
 
 @pytest.mark.spec("INSTALL-INIT-6")

@@ -75,7 +75,7 @@ def test_a_full_failure_reporter_that_cannot_report_fails_its_run(
     assert set(json.loads(out.splitlines()[-1])) == {"blocked"} and gh.writes(refused) == []
     assert "Full CI run 7 failed and was not reported" in (tmp_path / "summary.md").read_text()
     # The reusable workflow runs the reporter as a plain step, so its nonzero exit fails the Report job and the run.
-    workflow = yaml.safe_load((ROOT / ".github/workflows/splice-full-failure.yml").read_text())
+    workflow = yaml.safe_load((ROOT / "kit/.github/workflows/splice-full-failure.yml").read_text())
     (job,) = [job for job in workflow["jobs"].values() if any(s.get("id") == "report" for s in job["steps"])]
     (step,) = [step for step in job["steps"] if step.get("id") == "report"]
     assert "ci full-failure" in step["run"] and "||" not in step["run"] and ";" not in step["run"]

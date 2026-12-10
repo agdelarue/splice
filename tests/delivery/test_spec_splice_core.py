@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
-from delivery_fakes import DEFAULT_BRANCH
-from delivery_world import RESULTS, World
+from delivery import release
+from delivery.queue_step import QueueStep
+from delivery_fakes import DEFAULT_BRANCH, PREMERGE_CONTEXT
+from delivery_world import RESULTS, Lead, World
 
 pytest_plugins = ["delivery_fixtures"]
 
@@ -37,6 +41,35 @@ def test_queue_refuses_an_edited_splice_file_before_entering_the_queue(world: Wo
     assert refused["refusal"]["code"] == "splice-core-edited" and world.gh.pulls == {}
     world.splice_core = []
     assert lead.run("queue")["ok"]
+
+
+def merged_or_released(world: World, lead: Lead) -> dict[str, Any]:
+    """Run the holder's CI to green and the next queue step; the Lead's latest record."""
+    world.step()
+    world.gh.finish(lead.pr)
+    world.step()
+    return world.gh.records(lead.issue)[-1]
+
+
+@pytest.mark.spec("PIN-EQUAL-1", "INSTALL-LOCAL-3")
+def test_premerge_refuses_a_head_keeping_the_pin_whose_splice_files_differ_from_main(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(release, "release_checkout", lambda *_args, **_kwargs: pytest.fail("premerge fetches nothing"))
+    edited = world.lead()
+    # A hand edit making the PR's CI skip the kit check, which passed CI and a defeated local check.
+    assert edited.deliver(**{".github/workflows/splice-scope.yml": "jobs: {}\n", "src/a.py": "a\n"})["ok"]
+    released = merged_or_released(world, edited)
+    assert released["kind"] == "release" and released["refusal"]["code"] == "splice-core-edited"
+    assert "missing .github/workflows/splice-scope.yml" not in released["refusal"]["reason"]
+    assert "stale .github/workflows/splice-scope.yml" in released["refusal"]["reason"]
+    head = world.gh.pulls[edited.pr].head_sha
+    assert world.gh.status_by_sha[head][PREMERGE_CONTEXT].state == "failure"
+    assert world.gh.pulls[edited.pr].state == "open" and world.gh.issues[edited.issue].lane == "Working"
+    ordinary = world.lead()
+    assert ordinary.deliver(**{"src/b.py": "b\n"})["ok"]
+    merged_or_released(world, ordinary)
+    assert world.gh.pulls[ordinary.pr].state == "merged"
 
 
 UPGRADE = {
@@ -72,8 +105,6 @@ def test_premerge_merges_a_proven_upgrade_owning_a_new_path_without_fetching(
 @pytest.mark.spec("PIN-EQUAL-4", "INSTALL-UPGRADE-12")
 def test_premerge_refuses_an_upgrade_edited_after_its_proof(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     import dataclasses
-
-    from delivery.queue_step import QueueStep
 
     no_fetch(monkeypatch)
     lead = world.lead()

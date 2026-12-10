@@ -35,7 +35,7 @@ GitHub names a called job `<caller job> / <job name>`: the CI gate check is `gat
 is `select / Select`.
 
 ## Common contract
-Status: approved
+Status: implemented
 
 ### WF-RUN-1: Runner input
 
@@ -223,7 +223,7 @@ When the dependency dashboard job runs with contents read and pull-requests read
 Then no branch or pull request is created.
 
 ## Seeded caller workflows
-Status: approved
+Status: implemented
 
 Setup seeds `pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-manual-promote.yml`, `preview-release-promote.yml`,
 `learnings-digest.yml` and `dependency-dashboard.yml` under `.github/workflows/`, rendered from the installed
@@ -437,7 +437,7 @@ When its full run produces a qualifying preview,
 Then it can publish a release-ready notification and handle a trusted `/promote` without a Project transition, contract approval or Delivery Lead.
 
 ## Release workflow names and compatibility
-Status: approved
+Status: implemented
 
 The canonical manual path is Preview Release Manual Promote in `preview-release-manual-promote.yml`, calling
 `splice-release-promote.yml` (Verify and Promote jobs). The comment path is Preview Release Comment Promote in
@@ -484,7 +484,7 @@ When setup seeds them,
 Then it writes `preview-release-manual-promote.yml` and `preview-release-promote.yml` with their distinct canonical display names and reusable calls, and no `preview-release-bless.yml`.
 
 ## SPLICE's own source and canary
-Status: approved
+Status: implemented
 
 SPLICE's own repository is installed like any other: its root `.github/workflows/splice-*.yml` are the installed
 copy of its pinned release, which its factory's thin workflows call locally, while their source, part of the product

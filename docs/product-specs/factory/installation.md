@@ -125,7 +125,7 @@ When `/splice-init` runs,
 Then the configuration's `defaultBranch` is `main`.
 
 ## What SPLICE writes
-Status: approved
+Status: implemented
 
 ### INSTALL-FILES-1: SPLICE-owned files are the release's
 
@@ -218,7 +218,7 @@ When the upgrade previews,
 Then it lists the configuration move, the block removal (the rest of the file kept), the old form's removal and the `.github/splice/` folder's removal.
 
 ## Installed, not used remotely
-Status: approved
+Status: implemented
 
 A repository with SPLICE installed functions without reaching SPLICE's repository: a private SPLICE, or a private
 repository without access to SPLICE's, works the same. `/splice-init` and the Lead delivering an upgrade are the only
@@ -277,7 +277,7 @@ When the queue's merge checks run,
 Then the merge is refused, naming each file that differs from the default branch's.
 
 ## Finishing setup
-Status: approved
+Status: implemented
 
 After the setup pull request merges, the first SPLICE Factory Assistant chat runs doctor. The remaining setup (seeded
 workflows, test plan, configuration, adopting existing CI and GitHub settings) is the "Finalize SPLICE setup" contract,
@@ -549,7 +549,7 @@ When doctor checks contract intake,
 Then the check fails explicitly as unreadable rather than reporting no missing contracts.
 
 ## Doctor
-Status: approved
+Status: implemented
 
 Doctor prints one JSON line per check and is the readiness report the Factory Assistant reads.
 
@@ -1070,7 +1070,7 @@ When the Assistant reads it,
 Then it tells the human to pull main and start a new chat, so the instructions and the code are 2.3.0's, and runs no other lifecycle command meanwhile.
 
 ## Upgrades
-Status: approved
+Status: implemented
 
 An upgrade is a contract like any change. Renovate's Dependency Dashboard lists a new SPLICE release; the Assistant
 files the upgrade contract from its fixed template on the human's request, and the human's go dispatches it when
@@ -1436,7 +1436,7 @@ When the upgrade Lead applies it,
 Then configuration and Project Tier selections use routine, standard and critical, no configuration effort remains, the chosen models, ranges, uses and unrelated data are unchanged, and another preview shows no remaining tier alias migration.
 
 ## Release workflow naming migration
-Status: approved
+Status: implemented
 
 The canonical paths are defined in [Reusable workflows](../../technical-specs/factory/reusable-workflows.md#release-workflow-names-and-compatibility).
 Legacy release names are rewritten by a previewed project-file migration, not retained as aliases.
@@ -1481,7 +1481,7 @@ When another upgrade preview inspects the same callers,
 Then it proposes no remaining legacy release-name migration.
 
 ## Release compatibility
-Status: approved
+Status: implemented
 
 These are rules for SPLICE's own releases, applied when a release is prepared and promoted. Each release keeps a
 fixture of the previous minor (its delivery records and its seeded workflow calls) that the tests read with the new

@@ -31,14 +31,8 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           path: repo
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: splice
-          persist-credentials: false
       - name: Verify the request and promote its exact preview
         env:
           GH_TOKEN: ${{ github.token }}
           SPLICE_RELEASE_TOKEN: ${{ secrets.release_token }}
-        run: python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci promote --run "$GITHUB_RUN_ID"
+        run: python3 .github/skills/splice-cli/scripts/splice.py ci promote --run "$GITHUB_RUN_ID"

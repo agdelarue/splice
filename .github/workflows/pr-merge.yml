@@ -79,38 +79,63 @@ jobs:
       ref: ${{ inputs.ref }}
       base: ${{ needs.scope.outputs.base }}
 
-  # Suite "canary" (SPLICE's own repository only): the PR's own reusable workflows and splice.py, called locally,
-  # since the jobs above call the pinned release and a changed workflow would otherwise first run after its release.
-  # Selected when .github/workflows/, .splice/ or kit/.github/skills/splice-cli/ change.
+  # Suite "canary" (SPLICE's own repository only): the scope, spec check and gate aggregation of the PR's own
+  # kit/.github/skills/splice-cli/scripts/splice.py, since the jobs above run the pinned release and GitHub calls only
+  # the installed reusable workflows, so a changed engine would otherwise first run after its release. The check suite
+  # lints the PR's kit/.github/workflows/. Selected when .github/workflows/, .splice/, kit/.github/workflows/ or
+  # kit/.github/skills/splice-cli/ change.
   canary-scope:
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.suites), 'canary')
-    uses: ./.github/workflows/splice-scope.yml
-    with:
-      runs-on: "ubuntu-latest"
-      ref: ${{ inputs.ref }}
-      suites: ${{ inputs.suites }}
-      # The PR's own kit is not a release yet: the identity of SPLICE's installed files is checked by the scope job
-      # above, against the pinned release.
-      check-kit: false
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 5
+    outputs:
+      base: ${{ steps.scope.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify with the PR's scope code
+        id: scope
+        env:
+          CI_REF: ${{ inputs.ref }}
+          CI_SUITES: ${{ inputs.suites }}
+        run: python3 kit/.github/skills/splice-cli/scripts/splice.py ci scope --ref "$CI_REF" --suites "$CI_SUITES"
 
   canary-specs:
     needs: [scope, canary-scope]
     if: contains(fromJSON(needs.scope.outputs.suites), 'canary')
-    uses: ./.github/workflows/splice-specs.yml
-    with:
-      runs-on: "ubuntu-latest"
-      ref: ${{ inputs.ref }}
-      base: ${{ needs.canary-scope.outputs.base }}
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check specs with the PR's spec check
+        env:
+          SPEC_BASE: ${{ needs.canary-scope.outputs.base }}
+        run: python3 kit/.github/skills/splice-cli/scripts/splice.py specs --base "$SPEC_BASE"
 
   canary-gate:
     needs: [scope, check, specs, canary-scope, canary-specs]
     if: contains(fromJSON(needs.scope.outputs.suites), 'canary')
-    uses: ./.github/workflows/splice-gate.yml
-    with:
-      runs-on: "ubuntu-latest"
-      needs: ${{ toJSON(needs) }}
-      job: canary-gate
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      # The canary gate is itself a configured canary job: named here, the aggregation counts it as running.
+      - name: Require every applicable check with the PR's gate
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+          CI_SELF: canary-gate
+        run: python3 kit/.github/skills/splice-cli/scripts/splice.py ci aggregate
 
   # GitHub names it `gate / CI gate` (ci.gateJob), the check the default-branch ruleset requires.
   gate:

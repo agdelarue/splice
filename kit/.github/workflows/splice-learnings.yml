@@ -36,14 +36,8 @@ jobs:
         with:
           path: repo
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: splice
-          persist-credentials: false
       - name: Aggregate uncollected closure learnings
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
-        run: python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py learnings $DRY_RUN
+        run: python3 .github/skills/splice-cli/scripts/splice.py learnings $DRY_RUN

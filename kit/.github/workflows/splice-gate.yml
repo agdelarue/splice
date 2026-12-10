@@ -48,14 +48,8 @@ jobs:
           ref: ${{ github.sha }}
           path: repo
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: splice
-          persist-credentials: false
       - name: Require every applicable check
         env:
           CI_NEEDS: ${{ inputs.needs }}
           CI_SELF: ${{ inputs.job }}
-        run: python3 ../splice/kit/.github/skills/splice-cli/scripts/splice.py ci aggregate
+        run: python3 .github/skills/splice-cli/scripts/splice.py ci aggregate
