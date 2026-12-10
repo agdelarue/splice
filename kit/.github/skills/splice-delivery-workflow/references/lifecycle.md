@@ -128,7 +128,7 @@ allows only `status` and the identified retry.
 | `grouping-parent` | `dispatch` or `start` on an issue with sub-issues; dispatch its sub-issues instead |
 | `children-unaccepted` | `close-parent` on an issue with no sub-issue, or with a sub-issue open or closed as not planned or duplicate (each named) |
 | `invalid-plan` | Proof results name a criterion outside the Acceptance criteria table, use a subject that differs from its Criterion text, or are malformed; or `complete --decision-record` on a contract that is not `hitl-decide` |
-| `fix-requirements-missing` | An `afk-fix` proof names neither restored requirement IDs (approved or implemented on the default branch, each marked on a test the fix adds or changes) nor `"no-behavior-change"`, or names `no-behavior-change` while its own diff changes spec text or a spec-marked test |
+| `fix-requirements-missing` | An `afk-fix` proof names neither eligible restored IDs nor approved or implemented candidate IDs added by its own PR, each marked on a test the fix adds or changes, nor `"no-behavior-change"`; or names `no-behavior-change` while its own diff changes spec text or a spec-marked test. Scenario-to-passing-test mappings are criterion evidence; failing required commands use the existing local-command refusal |
 | `decision-record-missing` | `complete` on a `hitl-decide` contract without a decision record: a comment on the issue cited as evidence by the passing `human:` criterion |
 | `dirty-worktree` | Uncommitted or unpushed changes |
 | `upgrade-not-idle` | `dispatch` or `start` of a SPLICE upgrade (`splice-upgrade` label) while another issue is reserved, Working, Input needed or Merging: wait for them |
@@ -182,8 +182,14 @@ readable passes for every criterion allow `queue` or `complete`.
 Specs: run `splice.py specs --contract FILE` on the exact issue body and cite it. A
 `hard: spec-conformance` criterion passes when that check passes and every delivered requirement maps to a named
 scenario and a passing test marked with its ID. An `afk-fix` adds `requirements` to the results (the template lists
-it): the restored IDs, each marked on a regression test in the fix, or `"no-behavior-change"` for a fix of tests, CI
+it): restored or added IDs, each mapped through every named scenario to a passing spec-marked regression test in
+the fix, or `"no-behavior-change"` for a fix of tests, CI
 or tooling, whose own diff then changes no spec text or spec-marked test.
+The requirement → named scenario → passing spec-marked test mapping is criterion `evidence`, citing the
+contract-aware spec check and test run, not a structured scenario field. For added IDs, proof checks candidate
+existence and approved or implemented status, addition by the fix's own PR and a marker on a changed test file;
+restored-ID checks stay unchanged. Failing required local commands are refused by the existing local-command
+check, under its existing code, before requirement checks apply.
 
 Proof binds to the acknowledged contract and the PR's own diff (proof base to own tip), not the default
 branch. Clean merges of the default branch keep it valid: the queue step merges and pushes, with no local re-test.
@@ -205,7 +211,7 @@ in your own chat; `afk-` (away from keyboard) works alone. A Kind change is an a
 | `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `critical` | One judged by `human: @login` accepting the decision record |
 | `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source its References cite (the human's request, an approved PRD, an accepted research recommendation, a decision record, or code truth), through a PR; nothing outside the specs root | One judged by `agentic:` that the spec matches its source (named in References) |
 | `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter) |
-| `afk-fix` | A bug or CI fix with its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof you name the restored requirement IDs (results key `requirements`), or `"no-behavior-change"` for a fix of tests, CI or tooling |
+| `afk-fix` | A narrow fix or small behavior correction with no undecided product choice, its missing requirements when authorized, and its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof you name restored or added requirement IDs (results key `requirements`) with every named scenario mapped to a passing spec-marked test added or changed by the fix, or `"no-behavior-change"` for a fix of tests, CI or tooling |
 
 | Mode | How you work |
 |---|---|

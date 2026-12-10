@@ -414,10 +414,14 @@ def test_the_assistant_classifies_each_request_to_pick_the_kind() -> None:
     says(
         (DISPATCH,),
         "At intake, classify each request first: a **decision**",
-        "a **defect** (it does not do what was already decided) or a **new outcome**",
-        "a decision is a `hitl-decide`, a defect an `afk-fix`, a new outcome an `afk-spec` (then `afk-deliver`), or an "
+        "a **defect** (something broken needing a narrow fix or small behavior correction, whether or not a "
+        "requirement already covers it) or a **redesign or new feature**",
+        "a decision is a `hitl-decide`, a defect an `afk-fix`, a redesign or new feature an `afk-spec` (then "
+        "`afk-deliver`), or an "
         "`afk-deliver` when it touches no specified behavior; missing evidence first is an `afk-research`",
-        "| A bug or CI failure, with its reproduction | `afk-fix` |",
+        "| Something broken needing a narrow fix or small behavior correction, with its reproduction and no undecided "
+        "product choice | `afk-fix`, including requirements added and proven in the same pull request when the "
+        "correction lacks one |",
     )
 
 
