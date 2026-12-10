@@ -201,7 +201,7 @@ def test_splice_releases_only_through_promote() -> None:
 
 @pytest.mark.spec("CI-SELF-4", "PIN-SELF-2", "PIN-SELF-3", "PIN-INSTALL-5")
 def test_an_upgrade_installs_splices_own_workflows_from_the_kit_and_makes_its_calls_local(
-    repo: Path, capsys: pytest.CaptureFixture[str]
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """SPLICE's own factory upgraded by this kit: the root's SPLICE files, reusable workflows included, become the
     kit's, the pin moves, every remote call becomes local and nothing else in its workflows changes."""
@@ -218,6 +218,8 @@ def test_an_upgrade_installs_splices_own_workflows_from_the_kit_and_makes_its_ca
     (repo / ".splice/config.json").write_text((ROOT / ".splice/config.json").read_text())
     run_git(repo, "add", "-A")
     run_git(repo, "commit", "-qm", "SPLICE's factory")
+    # The configuration names SPLICE's real Project: its Tier migration on GitHub is not this test's subject.
+    monkeypatch.setattr(install, "migrate_project_tiers", lambda *_args, **_kwargs: None)
     assert install.install_main(["--target", str(repo), "--commit", "e" * 40]) == 0
     preview = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     rewrites = {(r["path"], w["job"]) for r in preview for w in r.get("rewrites", [])}
