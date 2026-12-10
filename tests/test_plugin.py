@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import subprocess
@@ -8,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from github_text import forbidden_words
 
 from conftest import ENTRY, ROOT, VERSION
 
@@ -113,33 +113,9 @@ def tracked_files() -> list[Path]:
     return [ROOT / line for line in output.splitlines() if (ROOT / line).is_file()]
 
 
-# The source project's names never appear in this repository, this guard included: it holds only the SHA-256 digests
-# of the forbidden terms (lowercase), and flags any word or identifier part that starts with one of them.
-FORBIDDEN_DIGESTS = frozenset(
-    {
-        "7d50f20853334a3098a0e7389adfc0a56755c7df9606af98c97ccf7aad34ebaa",
-        "faa2a9bdcc837728fffdebbca0ada344aca67ebe6aa54836d298377820590de2",
-        "8368e1ace1f25a6c05d2b6929a0c4e66d66bb428c9b59a8a94cf39da653b25c3",
-        "dcfe74ebfe0df65745d83e179343c188faf2bf1b395d9bada5ba56e243fdddf5",
-        "8b3ed8af70bd3b1d283fdbd462a4bc22044c6d1877fac90ed56cf8d7e5c80423",
-    }
-)
-FORBIDDEN_LENGTHS = (4, 6, 9, 10)
-
-
-def forbidden_words(
-    text: str, digests: frozenset[str] = FORBIDDEN_DIGESTS, lengths: tuple[int, ...] = FORBIDDEN_LENGTHS
-) -> set[str]:
-    """The words of `text` (lowercased, split at every non-alphanumeric character, so identifiers split at `_`, `-`
-    and `.`) that start with a forbidden term."""
-    found = set()
-    for word in set(re.findall(r"[a-z0-9]+", text.lower())):
-        if any(hashlib.sha256(word[:n].encode()).hexdigest() in digests for n in lengths if len(word) >= n):
-            found.add(word)
-    return found
-
-
 def test_the_trace_guard_flags_words_and_identifier_parts_starting_with_a_forbidden_term() -> None:
+    import hashlib
+
     digests = frozenset({hashlib.sha256(b"zorblat").hexdigest()})
     text = "The Zorblat app, ZORBLAT_TOKEN, zorblatDB and docs/zorblat-specs; zorbla and xzorblat pass."
     assert forbidden_words(text, digests, (7,)) == {"zorblat", "zorblatdb"}
