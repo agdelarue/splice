@@ -148,6 +148,15 @@ Learn more:
 
 ## How it's built
 
+Before publication, run `python3 tools/github_text.py --repo agdelarue/splice` with authenticated `gh`.
+This read-only scan shares the codebase trace guard's digests and checks all issue and pull request titles,
+bodies, issue comments, reviews, review comments, release names and bodies, available content-edit revisions
+and title-renaming events. JSON output contains only item identifiers and per-field counts, never matched words.
+Exit status is 0 for a complete clean scan, 1 for findings, and 2 for an incomplete scan or API failure.
+Deleted revisions are skipped; GitHub exposes no release edit-history connection. Remove flagged historical
+revisions through GitHub's web UI, then rerun the scan: editing current text alone does not clear its history.
+Git history and tags are not scanned.
+
 Running a software factory with agents, at a high degree of automation and in parallel, takes more than a capable
 model. It needs human control points, memory that outlives a chat, isolated workspaces, gates that cannot be
 talked past, and clean-up of everything left behind. Nearly all of it already exists natively in the GitHub

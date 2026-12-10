@@ -18,6 +18,7 @@ VERSION = json.loads((CLI / "version.json").read_text())["version"]
 
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(ROOT / "tools"))
 
 
 def cli_module(script: str) -> Path:
