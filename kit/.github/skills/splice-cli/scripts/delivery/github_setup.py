@@ -528,11 +528,12 @@ def project(
     *,
     apply: bool,
     number: int | None,
-    title: str,
+    title: str | None,
     new: bool = False,
     config: dict[str, Any] | None = None,
 ) -> int:
     repo = repo_of(target)
+    title = title if title is not None else f"SPLICE - {repo.rsplit('/', 1)[-1]}"
     login = repo.split("/", 1)[0]
     owner = graphql(OWNER, login=login)["repositoryOwner"]
     repository_id = gh("api", f"repos/{repo}")["node_id"]
@@ -882,7 +883,7 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--proposed-config", help="Installation configuration JSON, for previews only")
         if name == "project":
             command.add_argument("--number", type=int, help="Reinstall onto an unchanged SPLICE-shaped Project")
-            command.add_argument("--title", default="SPLICE")
+            command.add_argument("--title")
             command.add_argument("--new", action="store_true", help="Create a new Project even if one is recorded")
     args = parser.parse_args(argv)
     try:

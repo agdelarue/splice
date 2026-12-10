@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import importlib.util
 import json
 import os
 import shutil
@@ -26,6 +27,7 @@ def records(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
     "CLI-SETUP-1",
     "INSTALL-START-4",
     "INSTALL-START-5",
+    "INSTALL-START-9",
     "CLI-SETUP-2",
     "INSTALL-PROJECT-3",
     "CLI-SETUP-7",
@@ -116,7 +118,7 @@ else:
     lines = [json.loads(line) for line in result.stdout.splitlines()]
     assert any(line.get("path") == ".splice/config.json" for line in lines)
     assert any(line.get("label") == "agent-intake" and line["action"] == "create" for line in lines)
-    assert any(line.get("project") == "SPLICE" and line["action"] == "create" for line in lines)
+    assert any(line.get("project") == "SPLICE - app" and line["action"] == "create" for line in lines)
     assert any(line.get("view") == "Board" and line["action"] == "create" for line in lines)
     assert all(not line.get("applied", False) for line in lines)
     assert run_git(repo, "status", "--porcelain") == before
@@ -421,7 +423,14 @@ def test_non_splice_numbered_project_is_refused_before_any_write(
     assert all("--method" not in args and "/issues" not in args[1] for args, _ in api.requests)
 
 
-@pytest.mark.spec("INSTALL-INIT-2", "INSTALL-PROJECT-1", "INSTALL-START-4", "INSTALL-START-5", "CLI-SETUP-2")
+@pytest.mark.spec(
+    "INSTALL-INIT-2",
+    "INSTALL-PROJECT-1",
+    "INSTALL-START-4",
+    "INSTALL-START-5",
+    "INSTALL-START-9",
+    "CLI-SETUP-2",
+)
 def test_new_project_apply_leaves_the_existing_board_and_history_uninspected(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -433,8 +442,9 @@ def test_new_project_apply_leaves_the_existing_board_and_history_uninspected(
     existing = api.current
     before = copy.deepcopy(existing)
     api.bind(monkeypatch)
-    assert setup.project(target, apply=True, number=None, title="SPLICE") == 0
-    records(capsys)
+    assert setup.main(["project", "--target", str(target), "--apply"]) == 0
+    result = records(capsys)
+    assert any(line.get("name") == "SPLICE - app" and line["action"] == "created" for line in result)
     assert existing == before
     assert api.selected == [5, 5]
     assert not any("projectsV2(first:" in query or "items(" in query for query, _ in api.queries)
@@ -519,7 +529,7 @@ def test_tier_migration_preview_reports_each_field_once(
     assert all("--method" not in args for args, _ in api.requests)
 
 
-@pytest.mark.spec("INSTALL-START-4", "CLI-SETUP-2")
+@pytest.mark.spec("INSTALL-START-4", "INSTALL-START-9", "CLI-SETUP-2")
 @pytest.mark.parametrize("explicit,recorded,expected", [(None, None, None), (7, None, 7), (None, 8, 8)])
 def test_new_project_is_proposed_without_overriding_explicit_or_recorded_selection(
     tmp_path: Path,
@@ -533,17 +543,84 @@ def test_new_project_is_proposed_without_overriding_explicit_or_recorded_selecti
     before = (target / ".splice/config.json").read_bytes()
     api = ProjectAPI()
     api.bind(monkeypatch)
-    assert setup.project(target, apply=False, number=explicit, title="SPLICE") == 0
+    assert (
+        setup.main(
+            [
+                "project",
+                "--target",
+                str(target),
+                *(["--number", str(explicit)] if explicit is not None else []),
+            ]
+        )
+        == 0
+    )
     assert api.selected == ([expected] if expected is not None else [])
     preview = records(capsys)
     if expected is None:
-        assert any(line.get("project") == "SPLICE" and line["action"] == "create" for line in preview)
+        assert any(line.get("project") == "SPLICE - app" and line["action"] == "create" for line in preview)
     else:
         assert any(line.get("name") == "Delivery" and line["number"] == 4 for line in preview)
     assert not any("projectsV2(first:" in query for query, _ in api.queries)
     assert not any("mutation" in query for query, _ in api.queries)
     assert all("--method" not in args for args, _ in api.requests)
     assert (target / ".splice/config.json").read_bytes() == before
+
+
+@pytest.mark.spec("INSTALL-START-9")
+def test_project_cli_preserves_an_explicit_title(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    api = ProjectAPI()
+    api.bind(monkeypatch)
+    assert (
+        setup.main(
+            [
+                "project",
+                "--target",
+                str(tmp_path),
+                "--title",
+                "Custom delivery board",
+                "--proposed-config",
+                '{"schemaVersion": 1}',
+            ]
+        )
+        == 0
+    )
+    preview = records(capsys)
+    assert any(line.get("project") == "Custom delivery board" and line["action"] == "create" for line in preview)
+
+
+@pytest.mark.spec("INSTALL-START-9")
+def test_installer_project_step_creates_the_repository_specific_title(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    installer_path = ROOT / "installer/skills/splice-init/scripts/splice_init.py"
+    module_spec = importlib.util.spec_from_file_location("splice_init", installer_path)
+    assert module_spec is not None and module_spec.loader is not None
+    installer = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(installer)
+    target = setup_config(tmp_path)
+    api = ProjectAPI()
+    api.bind(monkeypatch)
+    monkeypatch.setattr(setup, "labels", lambda *_args, **_kwargs: 0)
+    commands: list[list[str]] = []
+    real_run = subprocess.run
+
+    def run_setup(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if "github-setup" not in args:
+            return real_run(args, **_kwargs)
+        commands.append(args)
+        return subprocess.CompletedProcess(args, setup.main(args[3:]), "", "")
+
+    monkeypatch.setattr(installer.subprocess, "run", run_setup)
+    assert installer.github_steps(Path("splice.py"), target, apply=True, project_number=None) == 0
+    assert "--title" not in commands[0]
+    result = records(capsys)
+    assert any(line.get("name") == "SPLICE - app" and line["action"] == "created" for line in result)
 
 
 @pytest.mark.spec("INSTALL-START-5", "CLI-SETUP-3")

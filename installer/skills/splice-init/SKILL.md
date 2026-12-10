@@ -18,11 +18,13 @@ python3 <skill>/scripts/splice_init.py [--version X.Y.Z]
 1. If it prints `"installed": true`, SPLICE is already installed: tell the human to use the SPLICE Factory Assistant
    agent (upgrades and every other change are contracts it files), and stop.
 2. Otherwise it previews, as JSON lines, what the release (the latest unless the human named a version) would write,
-   and the two GitHub steps every issue read needs: the agent labels and the delivery Project (a new SPLICE Project,
+   and the two GitHub steps every issue read needs: the agent labels and the delivery Project (a new Project titled
+   `SPLICE - <repository name>`,
    regardless of existing linked Projects). A new Board with Status columns is part of that preview. `--project-number N` is
    only for reinstalling onto an already SPLICE-shaped Project: exactly the six delivery lanes and required fields.
    That Project is reused unchanged, including its views; any other shape is refused with guidance to omit the
-   number and create a new SPLICE Project. Existing boards, cards and delivery-record comments are never converted.
+   number and create a new Project titled `SPLICE - <repository name>`. Existing boards, cards and delivery-record
+   comments are never converted.
    The release infers the repository's own SPLICE history's existing
    `delivery.statusPrefix` from recent PR commit statuses and `issueBindingKey` from Git branch bindings.
    Show the proposed keys and any unresolved-key questions to the human; ask for unresolved values and pass

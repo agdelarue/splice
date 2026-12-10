@@ -473,6 +473,32 @@ Given a missing Board view and an unapproved repair preview,
 When the Assistant reports the proposed fix,
 Then no view is created.
 
+## Project titles
+Status: implemented
+
+### INSTALL-START-9: Name new Projects after their repository
+
+WHEN setup creates or previews a new Project, the system SHALL use the explicit `--title` value when provided
+and otherwise `SPLICE - <repository name>` as the title.
+
+#### Scenario: repository name supplies the default
+
+Given repository `octo/app` with no recorded Project,
+When `github-setup project` previews and creates a new Project without `--title`,
+Then the Project is titled `SPLICE - app` in both the preview and creation result.
+
+#### Scenario: explicit title overrides the default
+
+Given repository `octo/app` with no recorded Project,
+When `github-setup project` previews a new Project with `--title Custom delivery board`,
+Then the preview uses `Custom delivery board` as the Project title.
+
+#### Scenario: installer uses the repository-specific title
+
+Given repository `octo/app` without SPLICE,
+When `/splice-init` previews the new delivery Project,
+Then the preview uses the title `SPLICE - app`.
+
 ## Installation Project boundary
 Status: implemented
 

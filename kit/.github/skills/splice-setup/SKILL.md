@@ -141,12 +141,14 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--appl
   `agent-intake`, `agent-ready`, `agent-taken`, `queued-for-ci`, `ci-full-failure`,
   `ci-runner-failure`, `dependencies`, `security`, `learnings-digest`, `learnings-collected` and `splice-upgrade`.
 - `project` (required: the lifecycle reads and writes its Status lanes): maintains the SPLICE Project recorded in
-  `config.json`, or proposes a new SPLICE Project regardless of linked Projects (`--new` forces a new one).
+  `config.json`, or proposes a new Project titled `SPLICE - <repository name>` regardless of linked Projects
+  (`--new` forces a new one). `--title T` overrides that title for a new Project.
   New Projects are linked to the repository and have exactly
   `Draft | Approved | Working | Input needed | Merging | Done`; their IDs are recorded in `config.json`.
   `--number N` without that recorded SPLICE Project is for reinstall only: it accepts exactly those lanes and the
   required fields, records their existing IDs and changes no Project field, view, card or delivery-record comment.
-  An incompatible numbered Project is refused; omit the number to create a new SPLICE Project. No earlier boards
+  An incompatible numbered Project is refused; omit the number to create a new Project titled
+  `SPLICE - <repository name>`. No earlier boards
   or records are converted. SPLICE's own earlier lane names are handled only by the explicit lane naming upgrade.
   For a new Project or maintenance of the configured SPLICE Project, it creates the missing usage fields
   `Tier` (single select of the configured tiers, else `routine`,
