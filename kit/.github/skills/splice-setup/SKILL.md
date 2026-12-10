@@ -59,6 +59,14 @@ not a default observation. Ask the human for each unresolved value; preview with
 `--issue-binding-key VALUE`, then apply only on approval. Both approved keys are explicitly written to the
 configuration; previews never write them.
 
+**Automatic dependency contracts.** The daily or on-demand dashboard uses lookup-only Renovate and files or
+refreshes one Draft upgrade contract per ecosystem for Assistant review, excluding SPLICE's own releases.
+Pass `SPLICE_PROJECT_TOKEN` belonging to an account in `delivery.trustedAuthors`, with issues write and delivery
+Project write access. Renovate App credentials remain detection-only; publishing checks the trusted author before
+filing or amending contracts. The job token alone cannot write a user or organization Project;
+a missing grant fails explicitly, and the created issue is recovered by intake rather than filed again.
+Detection never approves, dispatches, creates a branch or pull request, or starts CI.
+
 **Execution profiles (recommended).** Ask the human which model each tier should run on (`routine` for low-complexity,
 low-risk wording, guidance and small changes, `standard` for usual features and fixes, `critical` for key decisions,
 hard problems, high stakes and every `hitl-` contract), then write

@@ -163,7 +163,7 @@ When the `specs` job runs,
 Then it checks schema, requirements, links and index coverage of that commit without conformance against a base.
 
 ## Full-run workflows
-Status: approved
+Status: implemented
 
 ### WF-SELECT-1: Selection job
 
@@ -541,7 +541,7 @@ When its canary jobs run,
 Then they run the PR's changed scope code, while `gate / CI gate` runs the installed pinned release.
 
 ## Dashboard token
-Status: approved
+Status: implemented
 
 A project that already runs Renovate with its own GitHub App or token keeps it for SPLICE's dependency dashboard.
 

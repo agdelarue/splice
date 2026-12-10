@@ -170,6 +170,9 @@ gh project item-delete NUMBER --owner OWNER --id ITEM_ID
 
 ## Notification issues
 
+The dashboard automatically files ecosystem upgrade contracts in Draft for review, excluding SPLICE's own releases.
+Those contracts still require the ordinary review, approval and explicit-go dispatch.
+
 `ci-runner-failure` issues, the learnings digest and the dependency dashboard are notifications, not contracts: no
 lane, no contract, no `agent-*` label; never approved or dispatched. The Factory Assistant triages them and writes an
 ordinary contract when a repository change is needed.

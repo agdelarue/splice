@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Report-only Dependency Dashboard for SPLICE dependency upkeep, SPLICE itself included: never opens a branch or PR",
+  "description": "Lookup-only Dependency Dashboard: SPLICE files Draft ecosystem contracts for review, never a branch or PR",
   "extends": [
     "config:recommended"
   ],
@@ -10,6 +10,7 @@
     "enabled": false
   },
   "minimumReleaseAge": "7 days",
+  "minimumReleaseAgeBehaviour": "timestamp-required",
   "customManagers": [
     {
       "customType": "regex",

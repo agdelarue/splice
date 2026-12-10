@@ -12,6 +12,7 @@ Usage: splice.py <command> [arguments]   (splice.py <command> --help for each)
                 failure reports
   clean         Preview (default) or remove done deliveries' worktrees and branches
   learnings     Aggregate closure learnings into the learnings digest issue
+  dependencies  Publish Renovate lookup results and maintain Draft ecosystem upgrade contracts
   usage         Export every recorded delivery usage record as CSV
   plan          The test plan for your diff: local commands to run before proof, PR checks CI will run;
                 --propose drafts a test plan from an existing repository's workflows
@@ -50,6 +51,7 @@ COMMANDS = {
     "ci": ("delivery.ci", "main"),
     "clean": ("delivery.clean", "main"),
     "learnings": ("delivery.digest", "main"),
+    "dependencies": ("delivery.dependencies", "main"),
     "usage": ("delivery.usage_cli", "main"),
     "specs": ("delivery.specs", "main"),
     "plan": ("delivery.plan", "main"),

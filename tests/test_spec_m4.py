@@ -287,7 +287,16 @@ def test_the_dashboard_runs_daily_and_on_demand_and_cannot_open_pull_requests() 
     assert job["uses"] == "./.github/workflows/splice-dependency-dashboard.yml"
     reusable = yaml.safe_load((ROOT / "kit/.github/workflows/splice-dependency-dashboard.yml").read_text())
     assert reusable["permissions"] == {"contents": "read", "issues": "write", "pull-requests": "read"}
-    assert reusable["jobs"]["dashboard"]["steps"][-1]["run"].startswith("npx --yes renovate@")
+    steps = reusable["jobs"]["dashboard"]["steps"]
+    run = next(step for step in steps if step.get("run", "").startswith("npx --yes renovate@"))
+    assert run["env"]["RENOVATE_DRY_RUN"] == "lookup"
+    assert json.loads(run["env"]["RENOVATE_FORCE"]) == {
+        "minimumReleaseAgeBehaviour": "timestamp-required",
+        "internalChecksFilter": "strict",
+    }
+    assert run["env"]["RENOVATE_MINIMUM_RELEASE_AGE"] == "7 days"
+    assert any(step.get("run", "").endswith('dependencies --renovate-log "$RENOVATE_LOG_FILE"') for step in steps)
+    assert steps[-1]["if"] == "always()" and steps[-1]["run"] == 'rm -f -- "$RENOVATE_LOG_FILE"'
     config = renovate()
     assert config["dependencyDashboard"] is True and config["dependencyDashboardApproval"] is True
 
@@ -944,13 +953,13 @@ def test_the_assistant_reads_alerts_each_turn_with_one_read_only_call() -> None:
 
 
 @pytest.mark.spec("DEP-DASH-3", "DEP-DASH-4")
-def test_the_dashboard_is_a_notification_read_fresh_at_release_planning() -> None:
+def test_the_dashboard_is_a_notification_read_fresh_before_upgrade_review() -> None:
     says(
         (ISSUES, DEPENDENCIES),
         "the learnings digest and the dependency dashboard are notifications, not contracts: no lane, no contract, no "
         "`agent-*` label; never approved or dispatched.",
         "Read the Dependency Dashboard issue. If it was last updated more than 2 days ago, report that to the human "
-        "before filing",
+        "before reviewing upgrade contracts",
     )
 
 
@@ -964,7 +973,7 @@ def test_every_dependency_change_is_an_ordinary_contract_in_its_unit() -> None:
         "Malware and KEV alerts: one issue per triage. Other fixable critical, high and medium alerts: one issue per "
         "triage. Low alerts join their ecosystem's next upgrade issue. A fix needing a major or a replacement gets its "
         "own issue",
-        "File one upgrade issue per ecosystem with pending updates: every pending patch, minor, digest and major "
+        "Review the automatically filed Draft contract per ecosystem: every pending patch, minor, digest and major "
         "update in it, plus its held items",
     )
 
@@ -979,7 +988,7 @@ def test_dependency_proof_and_holds() -> None:
         "holds are recorded in the PR",
         "A major whose breaking changes need separate product or data work is held with the human's agreement: the PR "
         "records the item, its reason and, where published, the current version's support end date.",
-        "Collect the held items recorded in earlier upgrade PRs, nearest support end first",
+        "Check the held items recorded in earlier upgrade PRs, nearest support end first",
     )
 
 
