@@ -31,7 +31,9 @@ def parser() -> argparse.ArgumentParser:
         "status", help="Read-only state, local-proof commands, results template, budget and PR head branch"
     )
     start = commands.add_parser(
-        "start", help="Approved to Working: bind this fresh worktree, check the model and acknowledge the revision"
+        "start",
+        help="Approved to Working: bind this fresh worktree, check the model and acknowledge the revision",
+        description="Start requires HEAD at the current remote default-branch commit.",
     )
     start.add_argument("--token", required=True, help="Literal dispatch token from your prompt")
     proof = commands.add_parser("proof", help="Record the criterion and local-proof command results for the own diff")
@@ -45,7 +47,13 @@ def parser() -> argparse.ArgumentParser:
             "Record each local-proof command you ran with passed, failed and duration_seconds."
         ),
     )
-    commands.add_parser("queue", help="Working to Merging: submit the proven, pushed head")
+    queue = commands.add_parser("queue", help="Working to Merging: submit the proven, pushed head")
+    queue.add_argument(
+        "--body-file",
+        type=Path,
+        help="File path to the UTF-8 Lead-authored PR body, following the repository template; "
+        "required when creating a PR with a template. Include Closes #N as the sole closing reference.",
+    )
     pause = commands.add_parser(
         "pause", help="Direct-human wait: Working to Input needed, or a durable pause request in Merging"
     )
@@ -143,7 +151,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "proof":
             return lifecycle.proof(ctx, read_json(args.results, "invalid-plan"))
         if args.command == "queue":
-            return lifecycle.queue(ctx)
+            body = None
+            if args.body_file is not None:
+                try:
+                    body = args.body_file.read_text(encoding="utf-8")
+                except (OSError, UnicodeError) as error:
+                    raise lifecycle.RefusalError("invalid-pr", f"{args.body_file} is unreadable: {error}") from error
+            return lifecycle.queue(ctx, body)
         if args.command == "pause":
             estimate = {"completion_pct": args.completion, "remaining_credits": args.remaining_credits}
             return lifecycle.pause(

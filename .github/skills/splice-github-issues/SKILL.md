@@ -97,11 +97,15 @@ human in the Lead's own chat; `afk-` (away from keyboard) works alone.
 | `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `critical` | One judged by `human: @login` accepting the decision record |
 | `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source (or from code truth), through a PR; nothing outside the specs root | One judged by `agentic:` that the spec matches its source (named in References) |
 | `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter) |
-| `afk-fix` | A bug or CI fix with its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof the Lead names the restored requirement IDs (results key `requirements`), or `"no-behavior-change"` for a fix of tests, CI or tooling |
+| `afk-fix` | A narrow fix or small behavior correction, with no undecided product choice, and its regression test, through a PR; it may add the correction's missing requirements in that PR | One requiring a regression test that fails before the fix and passes after; at proof the Lead names restored or added requirement IDs (results key `requirements`), mapping every named scenario to a passing spec-marked test added or changed by the fix, or `"no-behavior-change"` for a fix of tests, CI or tooling |
 
-- A behavior change goes `afk-spec` → `afk-deliver`, the `afk-spec` citing its accepted source in References (the
+When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered feature's approved-to-implemented status-line change in scope and keep requirement and scenario wording changes outside the default scope.
+
+- A redesign or new feature goes `afk-spec` → `afk-deliver`, the `afk-spec` citing its accepted source in References (the
   human's request, an approved PRD, an accepted research recommendation); only something undecided goes
   `hitl-decide` first. `validate` checks `afk-deliver` IDs against the default branch's specs.
+- A narrow fix or small behavior correction with no undecided product choice uses `afk-fix`, even when no
+  requirement covers it yet: include the missing requirement and its regression proof in the same PR.
 - A Lead that finds the spec wrong, missing or contradictory asks the Assistant for a cited clarification, and asks
   the human through Input needed when the fix needs an expanded contract; the Assistant amends its contract from that
   recorded answer to cover the spec fix, so the Lead fixes the spec in the same PR, filing a `hitl-decide` the work

@@ -51,11 +51,11 @@ cleanup sweep keeps a completed issue's worktree until its `close` or `ack` is r
 
 | Result | `final_action` |
 |---|---|
-| `start`, `resume`; observing your own queue release to Working | `{"rename_chat": "WORKING #N <title>"}` |
-| `queue` into Merging | `{"rename_chat": "MERGING #N <title>"}` |
-| `report` of a pause, or `status`, in Input needed before the human's answer is recorded | `{"rename_chat": "INPUT #N <title>", "open_form": {chat, case, question, record}}`: rename, then open the native question form in your own chat; it is not open yet |
+| `start`, `resume`; observing your own queue release to Working | `{"rename_chat": "Working #N <title>"}` |
+| `queue` into Merging | `{"rename_chat": "Merging #N <title>"}` |
+| `report` of a pause, or `status`, in Input needed before the human's answer is recorded | `{"rename_chat": "Input needed #N <title>", "open_form": {chat, case, question, record}}`: rename, then open the native question form in your own chat; it is not open yet |
 | Done, not closed | `close`: the command, a learnings template with its `categories`, and the report shape |
-| `close` | `{"rename_chat": "DONE #N <title>"}`, then `send_message` to the Assistant, last |
+| `close` | `{"rename_chat": "Done #N <title>"}`, then `send_message` to the Assistant, last |
 | Assistant `status`/`ack` after `close` or `ack` | `{"archive_chat": "<Lead chat recorded by dispatch --lead>"}` |
 
 **Closure learnings** (`close --learnings FILE`): `{"entries": [{category, what, evidence, cost, fix, fix_owner}]}`,
@@ -128,12 +128,12 @@ allows only `status` and the identified retry.
 | `grouping-parent` | `dispatch` or `start` on an issue with sub-issues; dispatch its sub-issues instead |
 | `children-unaccepted` | `close-parent` on an issue with no sub-issue, or with a sub-issue open or closed as not planned or duplicate (each named) |
 | `invalid-plan` | Proof results name a criterion outside the Acceptance criteria table, use a subject that differs from its Criterion text, or are malformed; or `complete --decision-record` on a contract that is not `hitl-decide` |
-| `fix-requirements-missing` | An `afk-fix` proof names neither restored requirement IDs (approved or implemented on the default branch, each marked on a test the fix adds or changes) nor `"no-behavior-change"`, or names `no-behavior-change` while its own diff changes spec text or a spec-marked test |
+| `fix-requirements-missing` | An `afk-fix` proof names neither eligible restored IDs nor approved or implemented candidate IDs added by its own PR, each marked on a test the fix adds or changes, nor `"no-behavior-change"`; or names `no-behavior-change` while its own diff changes spec text or a spec-marked test. Scenario-to-passing-test mappings are criterion evidence; failing required commands use the existing local-command refusal |
 | `decision-record-missing` | `complete` on a `hitl-decide` contract without a decision record: a comment on the issue cited as evidence by the passing `human:` criterion |
 | `dirty-worktree` | Uncommitted or unpushed changes |
 | `upgrade-not-idle` | `dispatch` or `start` of a SPLICE upgrade (`splice-upgrade` label) while another issue is reserved, Working, Input needed or Merging: wait for them |
 | `upgrade-active` | `dispatch` or `start` of another issue while a SPLICE upgrade is reserved, Working, Input needed or Merging: wait until it is Done |
-| `splice-core-edited` | `proof` or `queue`: SPLICE's files or workflow tags differ from the release the pin names. Restore them; only `splice.py upgrade` changes them, and a change SPLICE needs is a learning with `fix_owner: splice` |
+| `splice-core-edited` | `proof` or `queue`: SPLICE's files or workflow tags differ from the release the pin names (for an upgrade, the target release's own `install --check` fails, its lines relayed). Restore them; only `splice.py upgrade` changes them, and a change SPLICE needs is a learning with `fix_owner: splice` |
 | `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue (a missing `Closes #N` is named) |
 | `proof-missing` | No current passing proof for every criterion, or no passing result of a required local proof command |
 | `proof-stale` | Proof predates the contract revision, the PR's own diff changed, or a human sign-off is older than the latest review pause (`pause --review`) for its criterion on the current revision |
@@ -152,6 +152,14 @@ Queue step release codes: `ci-not-passed`, `proof-stale`, `revision-mismatch`, `
 `pause-requested`, `stamp-invalid`, `merge-conflict`, `wrong-head-branch`.
 
 ## Branch And CI Subject
+
+Before the first `queue`, inspect and fill the repository's pull request template from the diff and validation:
+check `.github/pull_request_template.md` and `.github/PULL_REQUEST_TEMPLATE/`, and root and `docs/` templates.
+Preserve its headings, comments, checklist items and ordering; pass the UTF-8 authored body with
+`queue --body-file FILE` with the file saved under `/tmp`, including `Closes #N` as its sole closing reference.
+A template without an authored body,
+an unreadable or empty body, or a PR closing any other issue is `invalid-pr`. Without a template an omitted body
+defaults to `Closes #N`; still prefer an authored change and validation description. Reused PRs keep their bodies.
 
 `queue` pushes `HEAD` to the remote branch named exactly after the issue number `N` and creates or reuses the draft
 PR from it; the local branch name and binding do not change, and the local branch tracks `origin/N` so `gh pr view`
@@ -174,8 +182,14 @@ readable passes for every criterion allow `queue` or `complete`.
 Specs: run `splice.py specs --contract FILE` on the exact issue body and cite it. A
 `hard: spec-conformance` criterion passes when that check passes and every delivered requirement maps to a named
 scenario and a passing test marked with its ID. An `afk-fix` adds `requirements` to the results (the template lists
-it): the restored IDs, each marked on a regression test in the fix, or `"no-behavior-change"` for a fix of tests, CI
+it): restored or added IDs, each mapped through every named scenario to a passing spec-marked regression test in
+the fix, or `"no-behavior-change"` for a fix of tests, CI
 or tooling, whose own diff then changes no spec text or spec-marked test.
+The requirement → named scenario → passing spec-marked test mapping is criterion `evidence`, citing the
+contract-aware spec check and test run, not a structured scenario field. For added IDs, proof checks candidate
+existence and approved or implemented status, addition by the fix's own PR and a marker on a changed test file;
+restored-ID checks stay unchanged. Failing required local commands are refused by the existing local-command
+check, under its existing code, before requirement checks apply.
 
 Proof binds to the acknowledged contract and the PR's own diff (proof base to own tip), not the default
 branch. Clean merges of the default branch keep it valid: the queue step merges and pushes, with no local re-test.
@@ -197,7 +211,7 @@ in your own chat; `afk-` (away from keyboard) works alone. A Kind change is an a
 | `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `critical` | One judged by `human: @login` accepting the decision record |
 | `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source its References cite (the human's request, an approved PRD, an accepted research recommendation, a decision record, or code truth), through a PR; nothing outside the specs root | One judged by `agentic:` that the spec matches its source (named in References) |
 | `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter) |
-| `afk-fix` | A bug or CI fix with its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof you name the restored requirement IDs (results key `requirements`), or `"no-behavior-change"` for a fix of tests, CI or tooling |
+| `afk-fix` | A narrow fix or small behavior correction with no undecided product choice, its missing requirements when authorized, and its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof you name restored or added requirement IDs (results key `requirements`) with every named scenario mapped to a passing spec-marked test added or changed by the fix, or `"no-behavior-change"` for a fix of tests, CI or tooling |
 
 | Mode | How you work |
 |---|---|
@@ -224,23 +238,33 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   its References, approved specs, the human's recorded decisions) is a clarification: ask your originating
   Assistant by agent-to-agent message and keep working Working, with no pause and no question form. Its cited
   answer never amends the contract; work inside the contract with it.
+  A question only the human can decide, including a choice between or a change of Decided points, goes straight to
+  the direct-human sequence, never first to the Assistant as a clarification.
 - **Input needed, only for the human.** In either mode, enter Input needed only for one of five direct-human cases:
   a clear need to change intent (`intent-change`), a boundary needing expansion (`boundary-expansion`), inability to
   converge on a solution after trials (`cannot-converge`), Budget beyond any existing delegation
   (`budget-beyond-delegation`) or a `human:` sign-off (`human-signoff`). Repeated failures with another defensible
   approach inside the contract are no case: keep diagnosing under the persistence rules.
-- Every pause report and every question for the human states the decision in the user's terms (what they would
+- The pause's decision record and every question for the human states the decision in the user's terms (what they would
   notice, not the mechanism), the real options, each with your view and a reason, and your recommendation, with no
   internal jargon. If one option is indefensible there is no decision: it is a defect to fix within the contract.
 - **The direct-human sequence**, in this order, never claiming a step not yet done:
   1. `pause --case CASE --question SUMMARY --reason TEXT --next-actor ASSISTANT_LINK` (adding `--review AC-n` for
      `human-signoff`, `--budget ...` for `budget-beyond-delegation`). Its `report_action` is the notification due.
-  2. Notify your originating Assistant with the native message tool: the issue, the question summary and your chat
-     link. Then record it: `report --body FILE --notification REF`, REF being the sent message's reference. If the
+  2. Notify your originating Assistant with the native message tool: only that you need the human's attention,
+     identifying the issue and your chat link. Do not send the question, summary, reason, options or recommendation.
+     Then record it: `report --body FILE --notification REF`, FILE containing that attention-only notification,
+     REF being the sent message's reference. If the
      message could not be sent, say so and stop there: never open the form or claim the Assistant was notified.
   3. When `report` or `status` offers `final_action.open_form` (Input needed observed; a pause requested in Merging
-     waits for the queue to release and apply it), rename to `INPUT #N <title>`, then open the blocking native
+     waits for the queue to release and apply it), rename to `Input needed #N <title>`, then open the blocking native
      question form in your own chat; its input-needed badge marks this waiting delivery.
+     If the form is unavailable or auto-answered by the host (including "The user is not available" in Autopilot or
+     auto-reply mode), that result is not a human answer: post the full question and its real options visibly in this
+     Lead chat, explain the host limitation and ask the human to use interactive mode with auto-reply disabled to
+     answer. Then stay in Input needed and end the turn without choosing, recording an answer or resuming.
+     Never claim a blocking form or input-needed badge that the host did not leave open.
+     Never say a question is open or pending unless the host shows it waiting for the human's input.
   4. The form states the problem with your contract and asks whether a contract update, a workaround inside the
      contract or a clarification applies, offering only real options consistent with named-human sign-off and
      safety.
@@ -257,17 +281,20 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   sequence (the recorded Assistant link is not a request to relay it). If @login is the account your `gh` runs as,
   they are the human in your chat: ask them in your native form with the criterion, the exact commit, PR, artifact or
   decision record and the judgment needed, then post their answer as a reply on the issue, quoting it and noting it
-  came from this chat. Otherwise post the question on the issue, mentioning @login, and end your turn; the
-  Assistant tells you when their comment arrives. Record the answer with the link to @login's own comment in
+  came from this chat. Otherwise post the question on the issue, mentioning @login, and end your turn with the
+  question addressed to the human. Record the answer with the link to @login's own comment in
   `evidence` (`answer` refuses any other account's comment, and no proxy answer counts as their sign-off), resume,
   and cite that link as the criterion's evidence: `proof` refuses anything else, including a sign-off with no review
   pause for that criterion on the current contract revision or older than the latest one, and `queue` and
   `complete` refuse such a sign-off until it is proven again. Never post an answer for anyone else. The Assistant
   never relays or answers a human criterion, even with delegated authority. A rejection means rework and a new
   review.
+- While waiting on the human, end every turn, including agent-started turns, with the question addressed to the
+  human as "you", never a report to the Assistant.
 - A spec defect (wrong, missing or contradictory), in any Kind: never fix it on your own authority. Ask the
-  Assistant for a cited clarification while Working; when the correction needs changed intent or expanded
-  boundaries, run the direct-human sequence. The Assistant amends the contract from your recorded answer to cover
+  Assistant for a cited clarification while Working only when existing authority can settle it; when the correction
+  needs changed intent, expanded boundaries or a choice between Decided points, go straight to the direct-human
+  sequence without asking the Assistant first. The Assistant amends the contract from your recorded answer to cover
   the spec fix, then fix the spec in the same PR. A `hitl-decide` comes first only when the fix needs an undecided
   product decision.
 - Budget reached: when an existing scoped budget delegation covers the extension, ask the Assistant, which
