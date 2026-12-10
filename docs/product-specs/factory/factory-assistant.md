@@ -97,7 +97,7 @@ When the Assistant reports the problem,
 Then the guidance tells it to report the filing failure rather than show the draft as a proposal or review card.
 
 ## Intake
-Status: approved
+Status: implemented
 
 ### ASSIST-INTAKE-1: The class picks the Kind
 
