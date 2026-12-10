@@ -2006,12 +2006,6 @@ def start(ctx: Context, token: str | None) -> dict[str, Any]:
             "wrong-context",
             f"{branch} has commits not on origin/{settings.default_branch}; start needs a fresh worktree",
         )
-    if head != main:
-        raise RefusalError(
-            "wrong-context",
-            f"{branch} is behind origin/{settings.default_branch}; fast-forward this fresh worktree "
-            f"to {main} and retry start with the same token",
-        )
     if not matches or started is not None:
         raise RefusalError("wrong-context", "The token is not this issue's current unused reservation token")
     assert reservation is not None
@@ -2025,6 +2019,10 @@ def start(ctx: Context, token: str | None) -> dict[str, Any]:
         raise RefusalError("state-unavailable", "The issue is inconsistent; start writes nothing until it is resolved")
     _require_upgrade_window(ctx, observed)
     _require_model(ctx, observed.contract)
+    if head != main:
+        ctx.repo.fast_forward(main)
+        if ctx.repo.rev_parse("HEAD") != main:
+            raise UnavailableError(f"start fast-forwarded {branch} to an unexpected commit")
     data = _record(
         ctx,
         observed,

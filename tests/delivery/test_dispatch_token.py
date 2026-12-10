@@ -118,7 +118,7 @@ def test_a_partial_start_retry_finishes_only_the_remaining_writes(world: World) 
 
 
 @pytest.mark.parametrize("context", ["primary", "main", "bound", "dirty", "stale"])
-@pytest.mark.spec("LIFE-START-2")
+@pytest.mark.spec("LIFE-START-5")
 def test_start_refuses_a_context_that_is_not_a_fresh_linked_worktree(world: World, context: str) -> None:
     """A primary checkout, the default branch, a bound branch, uncommitted changes or unpublished commits."""
     issue, token = reserved(world)
@@ -134,34 +134,37 @@ def test_start_refuses_a_context_that_is_not_a_fresh_linked_worktree(world: Worl
         repo.is_dirty = True
     else:
         lead.commit(src__old_py="old = 1\n")
+    head = lead.repo.head
+    reservation = lifecycle.observe(world.gh, issue).reservation
+    assert reservation is not None
+    token_digest = reservation.data["dispatch"]["token"]
     config = copy.deepcopy(world.objects.config)
     mark = len(world.gh.log)
     assert refusal(lead.run("start")) == "wrong-context"
     assert writes(world, mark) == [] and world.objects.config == config
+    assert lead.repo.head == head
+    after = lifecycle.observe(world.gh, issue).reservation
+    assert after is not None and after.data["dispatch"]["token"] == token_digest
     assert world.gh.issues[issue].lane == "Approved"
 
 
-@pytest.mark.spec("LIFE-START-2", "CLI-RESULT-4", "CLI-RESULT-7")
-def test_start_refuses_a_fresh_worktree_behind_the_remote_default_branch(world: World) -> None:
+@pytest.mark.spec("LIFE-START-2")
+def test_start_fast_forwards_a_fresh_worktree_behind_the_remote_default_branch(world: World) -> None:
     issue, token = reserved(world)
     lead = fresh_lead(world, issue, token)
     stale = lead.repo.head
-    world.gh.branches[DEFAULT_BRANCH] = world.objects.commit(
+    main = world.objects.commit(
         (stale,), {**world.objects.files(stale), "new.py": "new = 1\n"}
     )
+    world.gh.branches[DEFAULT_BRANCH] = main
     mark = len(world.gh.log)
 
     outcome = lead.cli("start")
 
-    assert refusal(outcome) == "wrong-context"
-    assert "behind" in outcome["refusal"]["reason"]
-    assert outcome["queue_step"]["ok"] and "final_action" not in outcome
-    assert writes(world, mark) == [] and binding(world, lead) == []
-    assert lead.repo.head == stale and world.gh.issues[issue].lane == "Approved"
-    lead.repo.head = world.gh.branches[DEFAULT_BRANCH]
-    started = lead.cli("start")
-    assert started["ok"] and started["queue_step"]["ok"]
-    assert started["final_action"] == {"rename_chat": f"Working #{issue} {world.gh.issues[issue].title}"}
+    assert outcome["ok"] and outcome["state"] == "Working" and outcome["queue_step"]["ok"]
+    assert lead.repo.head == main and lead.repo.head != stale
+    assert writes(world, mark) == ["comment", "lane"] and binding(world, lead) == [str(issue)]
+    assert outcome["final_action"] == {"rename_chat": f"Working #{issue} {world.gh.issues[issue].title}"}
 
 
 @pytest.mark.spec("LIFE-START-3")

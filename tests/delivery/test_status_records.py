@@ -505,6 +505,24 @@ def test_status_selects_only_committed_changes_without_writing(
     assert repo.rev_parse("HEAD") == head
 
 
+def test_fast_forward_moves_a_clean_branch_to_the_given_commit(real: tuple[Path, GitRepo]) -> None:
+    root, repo = real
+    git(root, "switch", "-qc", "agents/start")
+    stale = repo.rev_parse("HEAD")
+    git(root, "switch", "main")
+    (root / "main.txt").write_text("current\n")
+    git(root, "add", "main.txt")
+    git(root, "commit", "-qm", "advance default branch")
+    main = repo.rev_parse("HEAD")
+    git(root, "switch", "agents/start")
+
+    repo.fast_forward(main)
+
+    assert repo.rev_parse("HEAD") == main
+    assert repo.parents(main) == (stale,)
+    assert not repo.dirty()
+
+
 @pytest.mark.parametrize("history", ["unfetched", "fetched", "unrelated", "fetch-failed", "moved-during-fetch"])
 @pytest.mark.spec("LIFE-STATUS-1", "LIFE-STATUS-3", "CLI-RESULT-5", "CLI-COMPARE-1")
 def test_status_distinguishes_unfetched_commits_from_unrelated_history_without_writing(
