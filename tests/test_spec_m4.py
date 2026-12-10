@@ -28,7 +28,23 @@ LEAD_SPECS = "kit/.github/skills/splice-delivery-lead/references/specs.md"
 RUNTIME = "kit/.github/skills/splice-delivery-lead/references/runtime.md"
 UPGRADE = "kit/.github/skills/splice-setup/references/upgrade.md"
 LIFECYCLE = "kit/.github/skills/splice-delivery-workflow/references/lifecycle.md"
+WORKFLOW = "kit/.github/skills/splice-delivery-workflow/SKILL.md"
+CLI = "kit/.github/skills/splice-cli/SKILL.md"
 BLOCK = "kit/.github/instructions/splice.instructions.md"
+COMMAND_GUIDANCE = (
+    ASSISTANT,
+    DISPATCH,
+    CARD,
+    DEPENDENCIES,
+    LEAD,
+    LEAD_SPECS,
+    RUNTIME,
+    WORKFLOW,
+    LIFECYCLE,
+    ISSUES,
+    CLI,
+    BLOCK,
+)
 
 
 def says(paths: tuple[str, ...], *phrases: str) -> None:
@@ -406,6 +422,35 @@ def test_the_lead_reads_named_research_only_and_checks_unproven_features_and_dri
 @pytest.mark.spec("ASSIST-ROLE-1")
 def test_the_assistant_never_steers_a_delivery() -> None:
     says((ASSISTANT,), "never steer delivery or touch its code, branches, PRs, CI or queue")
+
+
+@pytest.mark.spec("ASSIST-ROLE-2")
+def test_agent_guidance_uses_the_host_file_tool_for_file_text() -> None:
+    says(
+        (BLOCK, ASSISTANT, ISSUES),
+        "Write text intended for files with the host's file tool, not shell heredocs or expansions.",
+    )
+
+
+@pytest.mark.spec("ASSIST-ROLE-3")
+def test_agent_guidance_runs_splice_commands_as_plain_calls() -> None:
+    says(
+        (BLOCK, ASSISTANT, DISPATCH, LEAD, WORKFLOW, CLI),
+        "Run each `splice.py` command as one plain call with literal arguments; read its JSON result before the next "
+        "call. Never chain commands through shell variables, command substitution or pipelines.",
+    )
+
+
+@pytest.mark.spec("ASSIST-ROLE-3")
+def test_splice_command_examples_do_not_use_shell_composition() -> None:
+    unsafe_shell = re.compile(r"\$\(|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|<<|\s\|\s")
+    for path in COMMAND_GUIDANCE:
+        text = (ROOT / path).read_text(encoding="utf-8")
+        examples = re.findall(r"```[^\n]*\n(.*?)```", text, re.DOTALL)
+        examples.extend(re.findall(r"`[^`\n]*splice\.py[^`\n]*`", text))
+        for example in examples:
+            if "splice.py" in example:
+                assert unsafe_shell.search(example) is None, (path, example)
 
 
 @pytest.mark.spec("ASSIST-DOCTOR-1", "ASSIST-DOCTOR-2")
