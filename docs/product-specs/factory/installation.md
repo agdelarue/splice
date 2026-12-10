@@ -860,19 +860,51 @@ Then the hook resolves the primary checkout's `splice.py` at run time and `git-h
 
 ### INSTALL-HOOK-2: An existing hook without a worktree sweep is chained
 
-IF the clone already has a post-checkout hook SPLICE did not write and it does not sweep worktrees, THEN doctor SHALL move it to `post-checkout.legacy`, which the SPLICE hook runs first, and fail `git-hook` when both files already exist.
+IF the clone already has a post-checkout hook SPLICE did not write and it does not sweep worktrees, THEN doctor SHALL move it to `post-checkout.pre-splice`, which the SPLICE hook runs first, and fail `git-hook` when both files already exist.
 
 #### Scenario: project hook
 
 Given a clone with its own post-checkout hook that does not sweep worktrees,
 When doctor runs,
-Then that hook is `post-checkout.legacy`, still runs on every checkout, and its exit status is the hook's.
+Then that hook is `post-checkout.pre-splice`, still runs on every checkout, and its exit status is the hook's.
+
+#### Scenario: project hook chains its own legacy hook
+
+Given a project post-checkout launcher whose script runs `post-checkout.legacy` next to its own path,
+When doctor installs the SPLICE hook and Git creates a worktree,
+Then the project hook runs exactly once and worktree creation finishes.
 
 #### Scenario: both exist
 
-Given a clone with a foreign `post-checkout` that does not sweep worktrees and a `post-checkout.legacy`,
+Given a clone with a foreign `post-checkout` that does not sweep worktrees and a `post-checkout.pre-splice`,
 When doctor runs,
 Then `git-hook` fails, asking the human to chain them by hand.
+
+### INSTALL-HOOK-6: Doctor repairs the earlier chain name
+
+IF the clone has a SPLICE post-checkout hook and `post-checkout.legacy` but no `post-checkout.pre-splice`, THEN doctor SHALL rename `post-checkout.legacy` to `post-checkout.pre-splice` and report `git-hook` as refreshed.
+
+#### Scenario: earlier chain repaired
+
+Given a clone with a SPLICE post-checkout hook and an executable `post-checkout.legacy` but no `post-checkout.pre-splice`,
+When doctor runs,
+Then the project hook becomes `post-checkout.pre-splice` with its contents and permissions preserved, SPLICE runs it and preserves its exit status, and `git-hook` reports refreshed.
+
+#### Scenario: both chained names already exist
+
+Given a clone with a current SPLICE post-checkout hook and both `post-checkout.legacy` and `post-checkout.pre-splice`,
+When doctor runs,
+Then both chained files remain unchanged.
+
+### INSTALL-HOOK-7: A chained hook cannot re-enter the chain
+
+WHILE the SPLICE hook is running its chained project hook, the SPLICE hook SHALL use an environment re-entry guard to prevent a nested invocation from starting another chain.
+
+#### Scenario: project hook invokes SPLICE again
+
+Given a chained project hook that invokes `post-checkout` next to its own path,
+When the SPLICE hook runs,
+Then the project hook runs once, the nested SPLICE hook returns without chaining, and the outer hook preserves the project hook's exit status.
 
 ### INSTALL-HOOK-3: Only worktree creation starts a sweep
 
@@ -908,7 +940,7 @@ WHILE the human has not chosen how to resolve an existing worktree-sweeping post
 
 Given a foreign post-checkout hook that sweeps worktrees and no human choice,
 When doctor or setup runs,
-Then the existing hook stays in place and is not silently moved to `post-checkout.legacy`.
+Then the existing hook stays in place and is not silently moved to `post-checkout.pre-splice`.
 
 #### Scenario: an existing legacy hook is preserved
 
@@ -949,7 +981,7 @@ Then the guidance explains the replace-or-keep alternatives for each rather than
 
 Given a project post-checkout hook that already sweeps worktrees,
 When doctor or setup reports it,
-Then the guidance presents replacement or explicit chaining for the human's choice, not silent chaining as `post-checkout.legacy`.
+Then the guidance presents replacement or explicit chaining for the human's choice, not silent chaining as `post-checkout.pre-splice`.
 
 ## Adopting a repository with existing CI
 Status: implemented
@@ -1609,7 +1641,7 @@ required check first keeps pull requests mergeable once the gate no longer repor
 
 ### INSTALL-REMOVE-1: The hook goes quiet without SPLICE
 
-IF the primary checkout no longer holds `.github/skills/splice-cli/scripts/splice.py`, THEN the hook SHALL still run a chained `post-checkout.legacy` and start no sweep.
+IF the primary checkout no longer holds `.github/skills/splice-cli/scripts/splice.py`, THEN the hook SHALL still run a chained `post-checkout.pre-splice` and start no sweep.
 
 #### Scenario: SPLICE removed
 

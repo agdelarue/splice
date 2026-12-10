@@ -565,7 +565,7 @@ def test_doctor_writes_this_clones_hook_chaining_an_existing_one_resolving_splic
     run(repo, capsys, "--apply")
     first = doctor_checks(repo, capsys, monkeypatch)["git-hook"]
     assert first["ok"] is True and first["detail"] == "written"
-    assert (hooks / "post-checkout.legacy").read_text() == "#!/bin/sh\necho mine\n"
+    assert (hooks / "post-checkout.pre-splice").read_text() == "#!/bin/sh\necho mine\n"
     text = (hooks / "post-checkout").read_text()
     assert text == install.hook_wrapper() and str(repo) not in text and str(ROOT) not in text
     assert 'entry="$primary/.github/skills/splice-cli/scripts/splice.py"' in text
@@ -573,7 +573,7 @@ def test_doctor_writes_this_clones_hook_chaining_an_existing_one_resolving_splic
     assert doctor_checks(repo, capsys, monkeypatch)["git-hook"]["detail"] == "current"
     (hooks / "post-checkout").write_text(text.replace("splice-clean-hook:", "splice-clean-hook: (older)"))
     assert doctor_checks(repo, capsys, monkeypatch)["git-hook"]["detail"] == "refreshed"
-    assert (hooks / "post-checkout.legacy").read_text() == "#!/bin/sh\necho mine\n"
+    assert (hooks / "post-checkout.pre-splice").read_text() == "#!/bin/sh\necho mine\n"
     assert not run_git(repo, "status", "--porcelain", "--ignored", ".git")
 
 
@@ -583,11 +583,12 @@ def test_doctor_will_not_overwrite_an_unchained_hook(
 ) -> None:
     hooks = repo / ".git/hooks"
     (hooks / "post-checkout").write_text("#!/bin/sh\necho mine\n")
-    (hooks / "post-checkout.legacy").write_text("#!/bin/sh\necho older\n")
+    (hooks / "post-checkout.pre-splice").write_text("#!/bin/sh\necho older\n")
     run(repo, capsys, "--apply")
     check = doctor_checks(repo, capsys, monkeypatch)["git-hook"]
     assert check["ok"] is False and "chain them by hand" in str(check["detail"])
     assert (hooks / "post-checkout").read_text() == "#!/bin/sh\necho mine\n"
+    assert (hooks / "post-checkout.pre-splice").read_text() == "#!/bin/sh\necho older\n"
 
 
 @pytest.mark.parametrize(
@@ -609,7 +610,7 @@ def test_worktree_inspection_and_unrelated_cleanup_are_not_a_sweep(
     assert str(hook) not in {asset["path"] for asset in install.competing_assets(repo)}
     assert doctor_checks(repo, capsys, monkeypatch)["git-hook"]["ok"] is True
     assert hook.read_text() == install.hook_wrapper()
-    assert hook.with_suffix(".legacy").read_text() == original
+    assert hook.with_suffix(".pre-splice").read_text() == original
 
 
 @pytest.mark.spec("INSTALL-ADOPT-10", "INSTALL-ADOPT-11")
@@ -733,8 +734,95 @@ def test_hook_keeps_the_legacy_hooks_status(
     assert seen.read_text() == f"{head} {head} 1\n"
     assert hook(repo, "x", "y", "0").returncode == 3
     assert seen.read_text().splitlines()[-1] == "x y 0"
-    (hooks / "post-checkout.legacy").unlink()
+    (hooks / "post-checkout.pre-splice").unlink()
     assert hook(repo, "0" * 40, head, "1").returncode == 0
+
+
+@pytest.mark.spec("INSTALL-HOOK-2", "INSTALL-REMOVE-1")
+def test_project_hook_chaining_legacy_finishes_worktree_creation_once(repo: Path) -> None:
+    hooks = repo / ".git/hooks"
+    script = repo / "project-hook"
+    seen = repo / ".git/project-hook-seen"
+    script.write_text(
+        f'printf "run\\n" >> "{seen}"\n'
+        # Stop on re-entry even with the broken wrapper, without exhausting the host's processes.
+        f'[ "$(wc -l < "{seen}")" -lt 2 ] || exit 97\n'
+        'legacy="$(dirname "$0")/post-checkout.legacy"\n'
+        '[ ! -x "$legacy" ] || "$legacy" "$@"\n'
+    )
+    launcher = hooks / "post-checkout"
+    launcher.write_text(f'#!/bin/sh\n. "{script}"\n')
+    launcher.chmod(0o755)
+    assert install.git_hook(repo) == (True, "written")
+    result = subprocess.run(
+        ["git", "worktree", "add", "-b", "project-chain", str(repo.parent / "project-chain")],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert seen.read_text() == "run\n"
+    assert not (repo / ".git/splice-clean.log").exists()
+
+
+@pytest.mark.parametrize("current", [False, True])
+@pytest.mark.spec("INSTALL-HOOK-6")
+def test_doctor_repairs_the_earlier_hook_chain(repo: Path, current: bool) -> None:
+    hooks = repo / ".git/hooks"
+    wrapper = hooks / "post-checkout"
+    text = install.hook_wrapper()
+    wrapper.write_text(text if current else text.replace("post-checkout.pre-splice", "post-checkout.legacy"))
+    legacy = hooks / "post-checkout.legacy"
+    legacy.write_text("#!/bin/sh\nexit 3\n")
+    legacy.chmod(0o751)
+    mode = legacy.stat().st_mode
+    assert install.git_hook(repo) == (True, "refreshed")
+    chained = hooks / "post-checkout.pre-splice"
+    assert not legacy.exists()
+    assert chained.read_text() == "#!/bin/sh\nexit 3\n"
+    assert chained.stat().st_mode == mode
+    assert wrapper.read_text() == text
+    assert hook(repo, "x", "y", "0").returncode == 3
+    assert install.git_hook(repo) == (True, "current")
+
+
+@pytest.mark.spec("INSTALL-HOOK-6")
+def test_doctor_keeps_both_chained_files_when_pre_splice_already_exists(repo: Path) -> None:
+    hooks = repo / ".git/hooks"
+    (hooks / "post-checkout").write_text(install.hook_wrapper())
+    for name in ("post-checkout.legacy", "post-checkout.pre-splice"):
+        (hooks / name).write_text(f"#!/bin/sh\n# {name}\n")
+    before = {path.name: path.read_bytes() for path in hooks.iterdir()}
+    assert install.git_hook(repo) == (True, "current")
+    assert {path.name: path.read_bytes() for path in hooks.iterdir()} == before
+
+
+@pytest.mark.spec("INSTALL-HOOK-7")
+def test_chained_hook_reentering_splice_stops_after_one_chain(repo: Path) -> None:
+    hooks = repo / ".git/hooks"
+    seen = repo / ".git/reentry-seen"
+    project = hooks / "post-checkout"
+    project.write_text(
+        f'#!/bin/sh\nprintf "run\\n" >> "{seen}"\n'
+        f'[ "$(wc -l < "{seen}")" -lt 2 ] || exit 97\n'
+        '"$(dirname "$0")/post-checkout" "$@"\nexit 3\n'
+    )
+    project.chmod(0o755)
+    assert install.git_hook(repo) == (True, "written")
+    for _ in range(2):
+        seen.unlink(missing_ok=True)
+        result = subprocess.run(
+            [str(project), "0" * 40, "a" * 40, "1"],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        assert result.returncode == 3
+        assert seen.read_text() == "run\n"
 
 
 @pytest.mark.spec("INSTALL-HOOK-3", "PIN-HOOK-3", "INSTALL-REMOVE-1")
