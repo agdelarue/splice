@@ -14,8 +14,8 @@ import pytest
 from test_install import RECORD_KEYS, release_source
 
 from conftest import KIT, ROOT, VERSION, run_git
+from delivery import common, release
 from delivery import github as delivery_github
-from delivery import release
 from delivery.kit import kit_files, owned_files
 from delivery_fakes import SETTINGS
 
@@ -237,7 +237,7 @@ def test_a_default_branch_splice_that_cannot_be_extracted_stops_the_command(
     run_git(repo, "push", "-q", "origin", "main")
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.chdir(repo)
-    monkeypatch.setattr(release, "splice_version", lambda: "99.0.0")
+    monkeypatch.setattr(common, "splice_version", lambda: "99.0.0")
     import splice as entry
 
     assert entry.main(["lead", "--issue", "7", "status"]) == 3

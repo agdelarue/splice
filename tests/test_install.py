@@ -440,7 +440,7 @@ def commit_config(repo: Path, config: dict[str, object]) -> None:
         (None, "0.0.1", True, "call SPLICE's workflows at the tag v0.0.1"),
     ],
 )
-@pytest.mark.spec("PIN-RUN-5", "PIN-RUN-6", "PIN-CI-1", "INSTALL-TEAM-3")
+@pytest.mark.spec("PIN-RUN-5", "PIN-RUN-6", "PIN-CI-4", "INSTALL-TEAM-3")
 @pytest.mark.spec("CLI-CONTEXT-4")
 def test_every_command_refuses_another_splice_than_the_default_branchs_pin(
     repo: Path, monkeypatch: pytest.MonkeyPatch, default: str | None, pinned: str | None, ci: bool, advice: str

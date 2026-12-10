@@ -61,7 +61,18 @@ other issue is reserved, Working, Input needed or Merging (`upgrade-not-idle`), 
 default branch and start a new chat (an older checkout is refused), and rewrite every open contract into the
 release's contract form through a normal amendment, when the release changes it.
 
+SPLICE also publishes preview releases, tagged `v<version>-preview.<n>`, each the exact commit a full run validated,
+which the human may promote into release `<version>`. When the human asks to upgrade SPLICE to a preview release
+`v<version>-preview.<n>`, file the same whole-release contract from the upgrade template naming that preview release
+(its Lead runs `splice.py upgrade <version>-preview.<n> --apply`), dispatched like any SPLICE upgrade. Only releases
+and preview releases can be installed: when the human asks to install SPLICE from anything else, such as a branch, a
+commit or another tag, say that only releases and preview releases can be installed and file no upgrade contract for
+it. While a preview release is pinned, the Dependency Dashboard lists the releases newer than it, the release promoted
+from it included.
+
 Keep the template's scope for adapting project tests that read the installed SPLICE files while preserving the
-requirements they prove. Its pre-merge doctor criterion uses the default branch's engine, with each allowed
-old-engine migration diagnostic justified by the authorized configuration change and target-release evidence;
-target-release setup and doctor are not pre-merge gates.
+requirements they prove. Its pre-merge doctor criterion uses the default branch's engine, allowing `upgrade-release`,
+whose target-release checks `lead proof` and `lead queue` themselves run and enforce, with each allowed old-engine
+migration diagnostic justified by the authorized configuration change and target-release evidence; whether the
+upgrade's SPLICE files, pin and workflow calls are correct is decided by the target release's own checks, never by
+criteria on the default branch engine's checks of them. Target-release setup and doctor are not pre-merge gates.

@@ -776,7 +776,7 @@ When doctor runs,
 Then its `project` detail identifies the Project by name, number and URL.
 
 ## Doctor's pin checks
-Status: approved
+Status: implemented
 
 ### INSTALL-DOCTOR-3: version-pin
 
@@ -1117,7 +1117,7 @@ When its upgrade to a release with installed reusable workflows applies,
 Then the gate call reads `./.github/workflows/splice-gate.yml`, its own jobs, runner and permissions are unchanged, and no `uses:` names SPLICE's repository or a version tag.
 
 ## Verifying an upgrade
-Status: approved
+Status: implemented
 
 ### INSTALL-UPGRADE-11: An upgrade is verified against its release
 
@@ -1168,7 +1168,7 @@ When the queue's merge checks run,
 Then 2.2.0's rules about its own files do not refuse it, and it merges once its other checks pass.
 
 ## Upgrading to a preview release
-Status: approved
+Status: implemented
 
 SPLICE publishes releases, tagged `v<version>` (for example `v2.3.0`), and preview releases, tagged
 `v<version>-preview.<n>` (for example `v2.3.0-preview.2`), each the exact commit a full run validated, whose version

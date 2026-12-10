@@ -116,29 +116,30 @@ def _tree_owned_files(root: Path, ref: str) -> dict[str, bytes]:
 def local_problems(root: Path) -> list[str]:
     """`lead proof` and `lead queue`'s early form of the CI gate: how this worktree's SPLICE differs from the release
     its pin names. When the pin equals the default branch's, that branch's SPLICE files (which CI verified) are the
-    reference, read with git; when the branch moves the pin (an upgrade), the pinned release is fetched at its tag
-    and commit. Raises BlockedError when the reference cannot be read."""
+    reference, read with git. When the worktree moves the pin (an upgrade), its pin is taken as text and the target
+    release decides: fetched at its tag, verified against `spliceCommit`, kept for doctor, and its own
+    `install --check` run on the worktree, never the worktree's installed copy or this release's rules. Raises
+    BlockedError when the reference cannot be read."""
     from delivery import release
-    from delivery.common import COMMIT_KEY, CONFIG_PATH, PIN_KEY, BlockedError
+    from delivery.common import COMMIT_KEY, CONFIG_PATH, PIN_KEY, BlockedError, default_config, moves_pin
 
     try:
         config = json.loads((root / CONFIG_PATH).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise BlockedError(f"{CONFIG_PATH} is unreadable: {error}") from error
-    pin, commit, repository = config.get(PIN_KEY), config.get(COMMIT_KEY), release.repository()
-    branch = str(config.get("defaultBranch") or "main")
-    shown = _git(root, "show", f"origin/{branch}:{CONFIG_PATH.as_posix()}")
-    try:
-        default = json.loads(shown.stdout) if shown.returncode == 0 else {}
-    except ValueError:
-        default = {}
-    if isinstance(default, dict) and (default.get(PIN_KEY), default.get(COMMIT_KEY)) == (pin, commit):
+    if not isinstance(config, dict):
+        raise BlockedError(f"{CONFIG_PATH} is not a JSON object")
+    pin, commit = config.get(PIN_KEY), config.get(COMMIT_KEY)
+    default, branch = default_config(root, config)
+    if not moves_pin(config, default if default is not None else {}):
         wanted, present = _tree_owned_files(root, f"origin/{branch}"), owned_files(root)
         problems = [f"missing {path}" for path in sorted(set(wanted) - set(present))]
         problems += [f"differs {path}" for path in sorted(set(wanted) & set(present)) if wanted[path] != present[path]]
         problems += [f"stale {path}" for path in sorted(set(present) - set(wanted))]
-        return problems + workflow_tag_problems(root, repository, pin)
+        return problems + workflow_tag_problems(root, release.repository(), pin)
     if not isinstance(pin, str) or not isinstance(commit, str):
         return [f"{CONFIG_PATH} pins no SPLICE release (spliceVersion and spliceCommit)"]
     with release.release_checkout(pin, commit) as (source, sha):
-        return core_problems(root, source / "kit", sha, config, repository)
+        release.keep_release(root, source, sha)
+        _passed, lines = release.install_check(source, root, sha)
+    return release.failing(lines)

@@ -96,7 +96,7 @@ When the dashboard workflow runs,
 Then the dashboard lists a SPLICE update to `1.3.0`.
 
 ## SPLICE preview release pins on the dashboard
-Status: approved
+Status: implemented
 
 A repository may pin a SPLICE preview release, `<version>-preview.<n>`, to try it before it is promoted
 ([Installation and doctor](installation.md#upgrading-to-a-preview-release)).
@@ -233,7 +233,7 @@ When the Assistant frames the upgrade contract,
 Then its scope includes adapting those tests while preserving the requirements they prove.
 
 ## SPLICE upgrade proof
-Status: approved
+Status: implemented
 
 ### DEP-SPLICE-2: Upgrade proof
 

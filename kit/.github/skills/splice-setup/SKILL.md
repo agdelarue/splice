@@ -179,9 +179,10 @@ branches are removed without agent action. Checks to read:
 | Check | Fails when |
 |---|---|
 | `platform` | Not Linux, macOS or WSL2. |
-| `version-pin` | The pin lacks `spliceVersion` or its release commit `spliceCommit`, or this checkout's SPLICE is not the default branch's pin (pull it and start a new chat). |
-| `splice-files` | SPLICE's files differ from the pinned release's, fetched at the pinned tag and commit (a missing, edited or stale file): `upgrade <pin> --apply` restores them. |
-| `workflow-tags` | A call of SPLICE's reusable workflows is not at `v<pin>`, or no workflow calls them. |
+| `version-pin` | The pin lacks a release or preview release `spliceVersion` or its release commit `spliceCommit`, or this checkout's SPLICE is not the default branch's pin (pull it and start a new chat; an upgrade worktree fails until the upgrade merges). |
+| `splice-files` | SPLICE's files differ from the pinned release's, fetched at the pinned tag and commit (a missing, edited or stale file): `upgrade <pin> --apply` restores them. Not run in an upgrade worktree. |
+| `workflow-tags` | A call of SPLICE's reusable workflows is not at `v<pin>`, or no workflow calls them. Not run in an upgrade worktree. |
+| `upgrade-release` | Only in a worktree whose pin differs from the default branch's (an upgrade): the target release kept by the upgrade Lead's `lead proof` or `lead queue` fails its own `install --check` (its failing lines relayed), or no such release is kept yet (run `lead proof`). Fetches nothing. |
 | `legacy-layout` | An earlier SPLICE layout remains (`.github/splice/`, the SPLICE block in `.github/copilot-instructions.md`, `contract.yml`, the SPLICE plugin in `.github/copilot/settings.json`, a workflow running `.github/splice/scripts/`): `upgrade <pin> --apply` migrates it. |
 | `pr-workflow`, `preview-release-workflow` | `pr-merge.yml` or `preview-release.yml` lacks a SPLICE job, the run-name, the `suites` input, `actions: write` on select, or `ci.gateJob` naming its gate. |
 | `workflow-runners` | A call of SPLICE's reusable workflows does not pass the configured runner (`ci.runsOn`) as `runs-on`, or `ci.runsOn` is not a label or a list of labels. |
@@ -211,19 +212,24 @@ Done.
 ## Upgrade
 
 SPLICE is a dependency of the repository: the Dependency Dashboard lists newer releases of its pin. An upgrade (or a
-rollback) is one whole-release contract ([template](references/upgrade.md)), dispatched only when no other issue is
-Working, Input needed or Merging, and alone while it runs. Its Lead, in a worktree from the default branch, runs:
+rollback) to a release `X.Y.Z` or a preview release `X.Y.Z-preview.N` is one whole-release contract
+([template](references/upgrade.md)), dispatched only when no other issue is Working, Input needed or Merging, and
+alone while it runs. Its Lead, in a worktree from the default branch, runs:
 
 ```bash
 python3 .github/skills/splice-cli/scripts/splice.py upgrade <version>            # preview
 python3 .github/skills/splice-cli/scripts/splice.py upgrade <version> --apply
 ```
 
-`upgrade` is the one command that runs another release: it fetches the target, verifies its tag and commit, and runs
-its `install`, which writes exactly its SPLICE files (deleting stale ones), the workflow tags, the pin and its commit,
-and the migrations it previews. Every other command keeps running the default branch's SPLICE until the upgrade
-merges; the PR's CI runs the target's reusable workflows and checks SPLICE's files are the target's. After the merge,
-other checkouts refuse until pulled. The preview also flags:
+`upgrade` is the one command that runs another release: it refuses any other form than a release or a preview
+release before fetching, fetches the target's tag, verifies its commit and that it holds the release version, and
+runs its `install`, which writes exactly its SPLICE files (deleting stale ones), the workflow tags, the pin and its
+commit, and the migrations it previews; a preview release is pinned as `X.Y.Z-preview.N` at its tag's commit, and the
+release promoted from it later moves only `spliceVersion` and the tags. Every other command keeps running the default
+branch's SPLICE until the upgrade merges. The upgrade is judged by its own release: `lead proof` and `lead queue`
+fetch and verify the target and run its own `install --check`, and doctor's `upgrade-release` reruns it from the
+release they kept; the PR's CI runs the target's reusable workflows and checks only that the installed `version.json`
+names the pin's release version. After the merge, other checkouts refuse until pulled. The preview also flags:
 
 - An earlier layout (SPLICE 0.27 and before, a user-level plugin): `.github/splice/config.json` moves to
   `.splice/config.json`, `.github/splice/` is removed, the SPLICE block leaves `.github/copilot-instructions.md`
