@@ -42,15 +42,16 @@ run it; you talk to the Assistant. SPLICE adds no Makefile targets or wrappers: 
   `gh auth refresh -s project`.
 - A GitHub repository with an `origin` remote, and a clean working tree.
 
-## 1. Install the installer plugin (once per person)
+## 1. Install the installer plugin (once per machine)
 
 | Where | How |
 |---|---|
-| Copilot CLI | `copilot plugin install agdelarue/splice` |
-| VS Code | Command Palette → **Chat: Install Plugin from Source** → `https://github.com/agdelarue/splice` |
+| Copilot CLI | From any directory, run `copilot plugin marketplace add agdelarue/splice`, then `copilot plugin install splice@splice`. |
+| VS Code | Use [this marketplace install link](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dagdelarue%252Fsplice%26plugin%3Dsplice) and confirm the marketplace and plugin. |
 
-The plugin holds only `plugin.json` and the `splice-init` skill. Its own version never matters to a repository after
-`/splice-init`.
+Install the plugin once per machine. The CLI commands install it into your user profile, not a repository. Then run
+`/splice-init` in each repository. The plugin holds only `plugin.json` and the `splice-init` skill. Its own version
+never matters to a repository after `/splice-init`.
 
 ## 2. Run `/splice-init` in your repository
 
