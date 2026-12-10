@@ -37,6 +37,11 @@ previews. Moving SPLICE's own factory to the new release is then an ordinary upg
 preserving project jobs and settings without retaining aliases; new setup files use only
 canonical promotion names ([Installation and doctor](product-specs/factory/installation.md#release-workflow-naming-migration)).
 
+## Verify a release
+
+A release is verified by installing it from another project and running that project's workflows with the installed
+release. This checks that the published release is accessible and usable outside SPLICE's own repository.
+
 ## Protections
 
 SPLICE's repository has both rulesets and immutable releases enabled:
