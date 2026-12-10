@@ -572,7 +572,8 @@ Then it publishes the release version on the preview's exact commit without test
 ## Installation setup previews
 Status: implemented
 
-Installation creates a new SPLICE Project; an explicit number is only a reinstall onto an already SPLICE-shaped
+Installation creates a new Project titled `SPLICE - <repository name>`; `github-setup project --title T` overrides
+that default. An explicit number is only a reinstall onto an already SPLICE-shaped
 Project. Maintenance of the configured SPLICE Project remains available for setup and repair, not adoption of
 another board. The installer exposes the number as `--project-number`; `github-setup project` uses `--number`.
 Neither installation entry point accepts the adoption options `--lane-map` or `--confirm`.
