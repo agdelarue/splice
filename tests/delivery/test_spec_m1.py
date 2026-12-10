@@ -435,15 +435,16 @@ def required(rulesets: list[dict[str, Any]], classic: list[str]) -> Any:
 
 
 @pytest.mark.spec("INSTALL-ADOPT-7")
+@pytest.mark.parametrize("apply", [False, True])
 def test_organization_rulesets_and_classic_protection_are_reported_never_changed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], apply: bool
 ) -> None:
     from delivery import wiring
 
     target, sent = setup_target(tmp_path, monkeypatch)
     organization = {"id": 3, "source": "Organization", "contexts": ["security-scan"]}
     monkeypatch.setattr(wiring, "required_checks", required([organization], ["build"]))
-    assert github_setup.ruleset(target, apply=True) == 0
+    assert github_setup.ruleset(target, apply=apply) == 0
     reported = [line for line in lines(capsys) if line["action"] == "report"]
     assert reported[0]["ruleset"] == 3 and "organization admin" in reported[0]["note"]
     assert reported[1]["requires"] == ["build"] and "classic branch protection" in reported[1]["note"]
@@ -575,6 +576,7 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "under scope control",
             "Set `ci.runsOn` to the repository's runner labels",
             "`github-setup ruleset`: the preview updates the existing ruleset",
+            "On GitHub's explicit plan-limit 403, keep the warning: setup remains supported without a ruleset.",
             "`splice.py plan --explain` (or `--explain PATH ...`): review with the human",
             "`doctor` until every check passes; then the wiring PR's own CI run, through `gate / CI gate`, is the "
             "end-to-end proof",
