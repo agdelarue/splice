@@ -808,20 +808,40 @@ FOLDER = "research/2026-11-20-export-benchmarks/"
 
 @pytest.mark.spec("SPEC-RES-1", "SPEC-RES-2", "SPEC-RES-3", "CHECK-RES-1")
 @pytest.mark.spec("CONFIG-SPECS-3")
-def test_research_is_never_edited_or_deleted_and_holds_only_folders() -> None:
-    before = {"research/README.md": "rules\n", FOLDER + "report.md": "r\n", "research/old-notes.md": "legacy\n"}
+def test_research_rules_reject_edits_and_partial_deletions_and_hold_only_folders() -> None:
+    before = {
+        "research/README.md": "rules\n",
+        FOLDER + "report.md": "r\n",
+        FOLDER + "data.csv": "1\n",
+        "research/old-notes.md": "legacy\n",
+    }
     assert specs.research_errors({**before, FOLDER + "data.csv": "1\n"}, before) == []
     assert specs.research_errors({**before, "research/README.md": "new rules\n"}, before) == []
     edited = specs.research_errors({**before, FOLDER + "report.md": "changed\n"}, before)
     assert edited == [f"{FOLDER}report.md: existing research is never edited"]
     deleted = {k: v for k, v in before.items() if k != FOLDER + "report.md"}
-    assert specs.research_errors(deleted, before) == [f"{FOLDER}report.md: existing research is never deleted"]
+    assert specs.research_errors(deleted, before) == [
+        f"{FOLDER}report.md: partial research folder deletion is not allowed"
+    ]
     moved = {**deleted, "research/2026-11-21-moved/report.md": "r\n"}
     assert specs.research_errors(moved, before) == []
     loose = specs.research_errors({**before, "research/notes.md": "n\n"}, before)
     assert loose == ["research/notes.md: research/ holds only README.md and research/<date>-<slug>/ folders"]
     off = specs.Layout("docs", "acme", None)
     assert specs.research_errors({**before, FOLDER + "report.md": "changed\n"}, before, off) == []
+
+
+@pytest.mark.spec("SPEC-RES-2", "CHECK-RES-1")
+def test_research_errors_allow_discarding_a_whole_folder() -> None:
+    before = {
+        "research/README.md": "rules\n",
+        FOLDER + "report.md": "r\n",
+        FOLDER + "data.csv": "1\n",
+    }
+
+    after = {"research/README.md": "rules\n"}
+
+    assert specs.research_errors(after, before) == []
 
 
 def kind_errors(kind: str, files: dict[str, str], before: dict[str, str], ids: tuple[str, ...] = ()) -> list[str]:
