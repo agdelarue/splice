@@ -13,27 +13,29 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "SPLICE itself: the version this repository pins (spliceVersion in .splice/config.json)",
+      "description": "SPLICE itself: the release or preview release this repository pins (spliceVersion in .splice/config.json)",
       "managerFilePatterns": [
         "/^\\.splice/config\\.json$/"
       ],
       "matchStrings": [
-        "\"spliceVersion\":\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+        "\"spliceVersion\":\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+(?:-preview\\.\\d+)?)\""
       ],
       "depNameTemplate": "agdelarue/splice",
       "packageNameTemplate": "agdelarue/splice",
       "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver",
       "extractVersionTemplate": "^v?(?<version>.+)$"
     }
   ],
   "packageRules": [
     {
-      "description": "SPLICE moves as one upgrade: the pin and every workflow calling SPLICE at its tag",
+      "description": "SPLICE moves as one upgrade: the pin and its installed files",
       "matchPackageNames": [
         "agdelarue/splice"
       ],
       "groupName": "SPLICE",
-      "minimumReleaseAge": "0 days"
+      "minimumReleaseAge": "0 days",
+      "allowedVersions": "!/-preview\\./"
     }
   ]
 }
