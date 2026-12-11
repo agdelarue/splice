@@ -362,7 +362,7 @@ Status: approved
 ### CHECK-KIND-1: Change against the Kind
 
 WHERE `--contract FILE` is given, the spec check SHALL report a change that its contract's Kind does not allow: any
-change for `hitl-decide`; a change outside the docs root other than the declared root README overview entry for `afk-spec`; anything but exactly one new
+change for `hitl-decide`; a change outside the docs root other than the declared root README overview entry for `afk-spec` and `hitl-spec`; anything but exactly one new
 `<research root>/<YYYY-MM-DD>-<slug>/` folder for `afk-research`; for `afk-deliver` with requirement IDs, a delivered
 requirement not finishing `implemented`; and for `afk-deliver` without them, spec text beyond headings, status lines
 and added frontmatter or any changed spec-marked test.
@@ -378,6 +378,12 @@ Then it reports the source file as outside the specs root and the declared root 
 Given an `afk-spec` contract and a change to the root README declared as the overview entry in the overview index,
 When the spec check runs with that contract,
 Then it permits that overview entry change while still rejecting unrelated paths outside the specs root.
+
+#### Scenario: hitl-spec touching code
+
+Given a `hitl-spec` contract and a change to `src/app.py` and `docs/product-specs/app/a.md`,
+When `splice.py specs --contract issue.md` runs,
+Then it reports the source file as outside the specs root and the declared root README overview entry.
 
 ## Report
 Status: implemented

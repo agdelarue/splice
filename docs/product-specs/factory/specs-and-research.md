@@ -302,7 +302,7 @@ Then the report includes the classification and any change outside the specs roo
 
 ### SPEC-RUN-3: In every Lead's proof
 
-The system SHALL instruct a Lead whose Kind is `afk-research`, `afk-spec`, `afk-deliver` or `afk-fix` to run the spec check with `--contract` on the exact issue body before `proof` and cite its output.
+The system SHALL instruct a Lead whose Kind is `afk-research`, `afk-spec`, `hitl-spec`, `afk-deliver` or `afk-fix` to run the spec check with `--contract` on the exact issue body before `proof` and cite its output.
 
 #### Scenario: deliver proof
 
