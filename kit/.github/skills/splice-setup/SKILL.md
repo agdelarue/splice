@@ -87,7 +87,7 @@ listed in the `gate` job's `needs`. The gate passes `toJSON(needs)` to SPLICE, w
 gate does not depend on and requires every applicable one to succeed. `scope` also outputs `areas`, `base` and
 `candidate`. A `pr-merge.yml` that already exists is kept; the preview says what it lacks.
 
-**The test plan.** `ci.suites` is the project's test plan (SPLICE's `docs/overview-specs/ci.md`, Test plan): each suite's CI jobs,
+**The test plan.** `ci.suites` is the project's test plan (SPLICE's `docs/ci.md`, Test plan): each suite's CI jobs,
 its local command and the stages where it must pass (`local` before the Lead's proof, `pr` in the fast gate, `full`
 in full runs), with `areas` and `areaRules` selecting suites by changed files (a rule's `add` adds suites, for
 example a dependency audit on lock-file changes). Setup seeds `checks` (the detected test command, also local) and

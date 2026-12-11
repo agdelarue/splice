@@ -65,8 +65,8 @@ def test_the_installer_plugin_holds_only_its_manifest_and_the_init_skill() -> No
 def test_installation_docs_do_not_use_the_deprecated_direct_install_form() -> None:
     docs = (
         ROOT / "README.md",
-        ROOT / "docs/overview-specs/installation.md",
-        ROOT / "docs/overview-specs/deck.md",
+        ROOT / "docs/installation.md",
+        ROOT / "DECK.md",
     )
     for path in docs:
         if path.is_file():
@@ -181,11 +181,10 @@ def test_work_contract_doc_examples_validate() -> None:
     from delivery.contract import classification, declared_kind, validate_contract
     from delivery.specs import catalog
 
-    doc = (ROOT / "docs/overview-specs/work-contract.md").read_text()
+    doc = (ROOT / "docs/work-contract.md").read_text()
     full = re.search(r"### A feature, in full\n\n```markdown\n(.*?)```", doc, flags=re.DOTALL)[1]
     assert len(validate_contract(full).gates) == 5
-    guide = (ROOT / "docs/overview-specs/specs.md").read_text()
-    feature = re.search(r"```markdown\n(## CSV export\n.*?)```", guide, re.DOTALL)[1]
+    feature = re.search(r"```markdown\n(## CSV export\n.*?)```", (ROOT / "docs/specs.md").read_text(), re.DOTALL)[1]
     header = 'type: product-spec\ndomain: reports\nsummary: "Report export."\nimplements: []\ndepends_on: []'
     specs = catalog({"docs/product-specs/reports/export.md": f"---\n{header}\n---\n\n# Export\n\n{feature}"})
     assert specs.errors == []
@@ -239,8 +238,7 @@ def test_every_splice_command_named_in_skills_and_docs_exists() -> None:
 
     skills = ROOT / "kit/.github/skills"
     texts = [path.read_text() for path in (*skills.glob("*/SKILL.md"), *skills.glob("*/references/*.md"))]
-    guides = (*ROOT.glob("docs/*.md"), *ROOT.glob("docs/overview-specs/*.md"), ROOT / "README.md")
-    texts += [path.read_text() for path in guides]
+    texts += [path.read_text() for path in (*ROOT.glob("docs/*.md"), ROOT / "README.md", ROOT / "DECK.md")]
     texts += [(ROOT / "kit/.github/instructions/splice.instructions.md").read_text()]
     named = {match for text in texts for match in re.findall(r"splice\.py ([a-z][a-z-]*)", text)}
     assert named and named <= set(COMMANDS), named - set(COMMANDS)

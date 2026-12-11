@@ -1,10 +1,4 @@
 ---
-type: overview-spec
-summary: "The whole SPLICE solution as Marp presentation slides."
-covers: ["docs/constitution.md", "docs/product-specs/factory/budget-and-usage.md", "docs/product-specs/factory/ci-and-releases.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/dependency-upkeep.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/learnings.md", "docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/specs-and-research.md", "docs/product-specs/factory/test-plan.md"]
----
-
-<!--
 marp: true
 title: SPLICE
 description: A software factory to build code you can trust. Review proofs, not code.
@@ -55,7 +49,7 @@ style: |
   .uses { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 12px 0 22px; }
   .uses div { background: #f4f6fb; border-radius: 10px; padding: 12px 14px; font-size: 18px; color: #3a4252; }
   .uses strong { display: block; font-size: 21px; color: #1d2433; margin-bottom: 6px; }
--->
+---
 
 <!-- _class: lead -->
 <!-- _paginate: false -->

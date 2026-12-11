@@ -23,13 +23,13 @@ test:
 specs:
 	PYTHONPATH=kit/.github/skills/splice-cli/scripts python3 -c 'import sys; from delivery import specs; sys.exit(specs.main(sys.argv[1:]))'
 
-# Re-render deck diagrams (docs/overview-specs/deck/diagrams/*.mmd -> .svg); needs Node.js for npx.
+# Re-render deck diagrams (deck/diagrams/*.mmd -> .svg); needs Node.js for npx.
 deck-diagrams:
-	for f in docs/overview-specs/deck/diagrams/*.mmd; do \
-		npx -y @mermaid-js/mermaid-cli@11 -c docs/overview-specs/deck/mermaid.json -b white -i "$$f" -o "$${f%.mmd}.svg" || exit 1; \
+	for f in deck/diagrams/*.mmd; do \
+		npx -y @mermaid-js/mermaid-cli@11 -c deck/mermaid.json -b white -i "$$f" -o "$${f%.mmd}.svg" || exit 1; \
 		printf '\n' >> "$${f%.mmd}.svg"; \
 	done
 
 # Export the Marp deck to /tmp/splice-deck.html.
 deck:
-	npx -y @marp-team/marp-cli@latest docs/overview-specs/deck.md --allow-local-files -o /tmp/splice-deck.html
+	npx -y @marp-team/marp-cli@latest DECK.md --allow-local-files -o /tmp/splice-deck.html

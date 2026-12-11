@@ -1,15 +1,9 @@
----
-type: overview-spec
-summary: "What a SPLICE work contract looks like and how to read one: its six sections, the five Kinds, acceptance criteria and the optional execution profile."
-covers: ["docs/product-specs/factory/budget-and-usage.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/specs-and-research.md", "docs/technical-specs/factory/delivery-records.md"]
----
-
 # Work Contract
 
 Every delivered issue is a contract created from `.github/ISSUE_TEMPLATE/splice-contract.yml`. The Factory Assistant
 writes every contract (you never write one) and validates the exact body before approval; validation writes nothing
 and grants no approval. This guide shows what a contract looks like and how to read one; the rules are in
-[Contracts and kinds](../product-specs/factory/contracts.md) and [Human gates](../product-specs/factory/human-gates.md).
+[Contracts and kinds](product-specs/factory/contracts.md) and [Human gates](product-specs/factory/human-gates.md).
 
 A contract states **what** and **why**: the goal, its boundaries, acceptance criteria, references and execution
 profile. It never tells the Lead **how** to work; the Lead's skills own that. Inside the boundaries the Lead acts on
@@ -22,14 +16,14 @@ reproduction), **Kind**, **Boundaries** (**Decided**, **In scope**, **Out of sco
 table), **References** (inputs, related issues and blockers, or "none") and **Tier and Budget**. There is no PR
 target, Model or Mode section: the Tier sets the model and the Kind's prefix sets the mode.
 [A feature, in full](#a-feature-in-full) shows every section; the form and its checks are in
-[Contracts and kinds](../product-specs/factory/contracts.md#contract-form).
+[Contracts and kinds](product-specs/factory/contracts.md#contract-form).
 
 ### Boundaries
 
 **Decided** lists your decisions, each with its source; the Lead builds on them and never reopens them unless you do.
 **In scope** and **Out of scope** say what the work may and may not touch. Boundaries are also the escalation rule:
 anything outside them pauses the Lead for a decision, and issue text cannot grant authority
-([Contracts and kinds](../product-specs/factory/contracts.md#boundaries)).
+([Contracts and kinds](product-specs/factory/contracts.md#boundaries)).
 
 ### Kinds
 
@@ -40,7 +34,7 @@ topic at a time, with every decision coming from you; `afk-` (away from keyboard
 |---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` (report, mock variants, prototype, measurements, benchmark, deck) through a PR. It presents options without choosing |
 | `hitl-decide` | A decision record agreed with you, as one comment on the issue. No PR |
-| `afk-spec` | Spec changes under the specs root and to the root README overview entry from an accepted source its References cite, through a PR |
+| `afk-spec` | Spec changes under the specs root from an accepted source its References cite, through a PR |
 | `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR |
 | `afk-fix` | A narrow fix or small behavior correction with its regression test, including requirements it adds, through a PR |
 
@@ -54,11 +48,11 @@ the Assistant amends the contract to cover the spec
 fix, and the Lead fixes the spec in the same PR, with a `hitl-decide` first only when the fix needs an undecided
 product decision.
 
-Each Kind's required criterion is in [Contracts and kinds](../product-specs/factory/contracts.md#kinds), followed there
+Each Kind's required criterion is in [Contracts and kinds](product-specs/factory/contracts.md#kinds), followed there
 by what each Kind may change and how it completes. How each mode pauses is in
-[Delivery Lead](../product-specs/factory/delivery-lead.md#at-the-contracts-edge); what a decision record holds is in
-[Human gates](../product-specs/factory/human-gates.md#decision-records); research folder rules are in
-[Specs and research](../product-specs/factory/specs-and-research.md#research-folders).
+[Delivery Lead](product-specs/factory/delivery-lead.md#at-the-contracts-edge); what a decision record holds is in
+[Human gates](product-specs/factory/human-gates.md#decision-records); research folder rules are in
+[Specs and research](product-specs/factory/specs-and-research.md#research-folders).
 
 ### Approval
 
@@ -75,7 +69,7 @@ never counting as delivery. Research and decision contracts require your approva
 trace to something you already accepted (a decision record, approved requirements, a reproduced symptom), so the
 Assistant approves them itself, citing that acceptance. You can also delegate approval for a scoped set of work.
 Filing and displaying a card grant neither approval nor dispatch; every dispatch still needs your explicit go.
-See [Contracts and kinds](../product-specs/factory/contracts.md#contract-proposal-review).
+See [Contracts and kinds](product-specs/factory/contracts.md#contract-proposal-review).
 
 ### From the work form
 
@@ -123,8 +117,8 @@ pauses for the human's extend-or-stop decision. Every closure records its usage 
 the Project without writing an Effort field, so costs can be compared across deliveries. Renaming tiers changes
 neither spend accounting nor approved budget extensions, and a model mapping never replaces the human's explicit
 go to dispatch an issue. See
-[Contracts and kinds](../product-specs/factory/contracts.md#tier-and-budget) and
-[Budget and usage](../product-specs/factory/budget-and-usage.md).
+[Contracts and kinds](product-specs/factory/contracts.md#tier-and-budget) and
+[Budget and usage](product-specs/factory/budget-and-usage.md).
 
 ## Acceptance criteria
 
@@ -155,8 +149,8 @@ commit with and without it.
 
 A human criterion names an account, never a role (`human: @alice`): when the Lead reaches it, it asks @alice directly,
 and the criterion passes only on her own comment on the issue. CI, the fast gate, premerge and the merged state are
-never criteria: the workflows own them ([Contracts and kinds](../product-specs/factory/contracts.md#contract-form)). The
-rules for judges, evidence and sign-off are in [Human gates](../product-specs/factory/human-gates.md#three-judges).
+never criteria: the workflows own them ([Contracts and kinds](product-specs/factory/contracts.md#contract-form)). The
+rules for judges, evidence and sign-off are in [Human gates](product-specs/factory/human-gates.md#three-judges).
 
 ## Examples
 
@@ -258,15 +252,15 @@ to a passing spec-marked test added or changed by the fix. Missing or failing ma
 spec-text changes beyond structure and no spec-marked test changes.
 
 The Lead records a verdict for every criterion with `proof`, starting from the template `status` prints
-([Delivery lifecycle](../product-specs/factory/lifecycle.md#proof-and-queue)).
+([Delivery lifecycle](product-specs/factory/lifecycle.md#proof-and-queue)).
 
 ## Revision and Approved
 
 Each contract revision is the digest of its exact body. Approval, the Lead's acknowledgement, proof and premerge all
 cite it, so an unapproved edit stops the lifecycle until it is amended
-([Delivery records](../technical-specs/factory/delivery-records.md#revisions-and-proof-identity)).
+([Delivery records](technical-specs/factory/delivery-records.md#revisions-and-proof-identity)).
 
 Approved means defined, approved and selected, not started: each dispatch still needs your explicit go for that issue,
 blocked issues wait for their blockers to be accepted (current evidence for every criterion and, for an `afk-` Kind,
 a merged PR; an issue closed as duplicate or not planned satisfies nothing), and grouping parents never dispatch
-([Delivery lifecycle](../product-specs/factory/lifecycle.md#dispatch)).
+([Delivery lifecycle](product-specs/factory/lifecycle.md#dispatch)).

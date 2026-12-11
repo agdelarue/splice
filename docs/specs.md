@@ -1,9 +1,3 @@
----
-type: overview-spec
-summary: "How to write and adopt specs: the constitution, product and technical specs, requirement IDs, spec-marked tests and research folders."
-covers: ["docs/product-specs/factory/contracts.md", "docs/product-specs/factory/specs-and-research.md", "docs/technical-specs/factory/spec-check.md"]
----
-
 # Specs
 
 Intent has a home ([principle 8](principles.md#8-intent-has-a-home)): the repository's constitution and specs are
@@ -11,7 +5,7 @@ the single source of the **current desired behavior**; code is implementation ev
 execution; research folders and decision records are dated inputs, never authority. SPLICE ships the convention (the
 `splice-spec-authoring` skill), seeds the indexes, and checks every change with `splice.py specs` in CI and in each
 Lead's proof. This guide shows how to write and adopt specs; the rules are in
-[Specs and research](../product-specs/factory/specs-and-research.md) and [Spec check](../technical-specs/factory/spec-check.md).
+[Specs and research](product-specs/factory/specs-and-research.md) and [Spec check](technical-specs/factory/spec-check.md).
 
 | Document | Owns | Location |
 |---|---|---|
@@ -29,7 +23,7 @@ writes it into the spec it changes; there are no decision logs.
 
 ## Format
 
-Every product or technical spec document and index starts with five frontmatter keys:
+Every spec document starts with five frontmatter keys:
 
 ```markdown
 ---
@@ -81,7 +75,7 @@ Then reading the file back yields "Smith, Jane" in that cell.
 | Optional feature | `WHERE <feature is included>, the system SHALL ...` |
 
 Each requirement states one testable behavior, and IDs are never reused. Every format rule the check enforces is in
-[Spec check](../technical-specs/factory/spec-check.md#documents), followed there by features and requirements.
+[Spec check](technical-specs/factory/spec-check.md#documents), followed there by features and requirements.
 
 ## Test markers
 
@@ -93,7 +87,7 @@ A test proves a requirement by naming its ID:
 
 A delivered requirement is proven when each of its scenarios has a passing marked test: requirement → named
 scenario → passing test. What counts as a marker and when a feature needs tests are in
-[Specs and research](../product-specs/factory/specs-and-research.md#test-markers-and-conformance).
+[Specs and research](product-specs/factory/specs-and-research.md#test-markers-and-conformance).
 
 ## The spec check
 
@@ -107,7 +101,7 @@ python3 .github/skills/splice-cli/scripts/splice.py specs --contract issue.md   
 It checks the documents, their links and indexes, the research folders and, against the default branch, that
 implemented features keep their marked tests. It prints the feature counts, the **implemented, unproven** backlog and
 the legacy documents, and fails on any error. With `--contract` it also checks the change against the contract's
-Kind. See [Specs and research](../product-specs/factory/specs-and-research.md#the-spec-check-in-proof-and-ci) and the
+Kind. See [Specs and research](product-specs/factory/specs-and-research.md#the-spec-check-in-proof-and-ci) and the
 [test plan](ci.md#test-plan).
 
 ## Specs and contracts
@@ -120,7 +114,7 @@ correction can instead use one `afk-fix`, including the requirements it adds:
 | Kind | What it does to the specs |
 |---|---|
 | `hitl-decide` | Nothing yet: you and its Lead agree a decision record on the issue (desired behavior, what not how) |
-| `afk-spec` | Writes its accepted source (or code truth) into the specs; changes nothing outside the specs root but the root README overview entry |
+| `afk-spec` | Writes its accepted source (or code truth) into the specs; changes nothing outside the specs root |
 | `afk-deliver` | Builds approved requirements and flips their features to `implemented`, or changes no specified behavior |
 | `afk-fix` | Proves requirements it restores or adds for a narrow fix or small behavior correction in the same PR |
 | `afk-research` | Nothing: one research folder, never authority |
@@ -134,7 +128,7 @@ The content of a spec is decided by you, in its accepted source. A spec found wr
 the delivery's authorized scope pauses the Lead; the Assistant amends the contract to cover the spec fix, and the
 Lead fixes the spec in the same PR. Only when the fix needs a product decision you have not made yet does the Assistant file a `hitl-decide`
 contract the work waits on. The rules are in
-[Contracts and kinds](../product-specs/factory/contracts.md#spec-defects).
+[Contracts and kinds](product-specs/factory/contracts.md#spec-defects).
 
 ## Research
 
@@ -143,21 +137,21 @@ benchmark or a deck, delivered by an `afk-research` contract. Folders are dated 
 never edited, may be discarded only as a whole folder, and are read only when a contract names them. The root
 `research/README.md`, seeded by setup,
 states the rules, and the spec check enforces them
-([Specs and research](../product-specs/factory/specs-and-research.md#research-folders)). Research-only PRs run no CI
+([Specs and research](product-specs/factory/specs-and-research.md#research-folders)). Research-only PRs run no CI
 suites.
 
 ## Adopting specs
 
 The convention fits new projects best: write the constitution with the Factory Assistant, then specify features
-before delivering them. Setup seeds `docs/README.md`, `docs/overview-specs/README.md`, `docs/product-specs/README.md` and
+before delivering them. Setup seeds `docs/README.md`, `docs/product-specs/README.md` and
 `docs/technical-specs/README.md` when they are absent; the constitution is yours to write.
 
 On an existing project, adopt it as you go: **touch it, convert it.** A spec document without the frontmatter is
 **legacy**: the check lists it and never fails it while it is unchanged. The first change to it converts it, adding
 frontmatter, status lines and requirements for every feature the change adds or changes; converting existing wording
-verbatim needs no new tests. New specs follow the format from the start. Other Markdown under `docs/` outside the spec
-trees (notes, site pages) is outside the spec system. See
-[Specs and research](../product-specs/factory/specs-and-research.md#adopting-specs).
+verbatim needs no new tests. New specs follow the format from the start. Other Markdown under `docs/` (guides like
+this one, notes, site pages) is outside the spec system. See
+[Specs and research](product-specs/factory/specs-and-research.md#adopting-specs).
 
 ## Configuration
 
@@ -175,4 +169,4 @@ the repository name in kebab-case.
 ```
 
 `research` is the research root; `null` turns the research rules off. See
-[Specs and research](../product-specs/factory/specs-and-research.md#configuration).
+[Specs and research](product-specs/factory/specs-and-research.md#configuration).
