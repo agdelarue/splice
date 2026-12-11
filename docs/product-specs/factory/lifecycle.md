@@ -236,6 +236,16 @@ Given issue 900 is titled "Fix quotes" and is Approved,
 When the Assistant dispatches issue 900,
 Then the result includes `lead_chat_name` set to `Working #900 Fix quotes`.
 
+### LIFE-DISPATCH-6: Start tokens never begin with a dash
+
+WHEN the Assistant CLI issues a start token, it SHALL draw fresh tokens of the same length and source of randomness until one does not begin with `-`, so no command line reads the token as an option.
+
+#### Scenario: drawn token begins with a dash
+
+Given the token source first draws two tokens beginning with `-`, then one that does not,
+When the Assistant dispatches an Approved issue,
+Then the result prints the third token, of the same length, and the reservation records only its digest.
+
 ## SPLICE upgrades run alone
 Status: implemented
 
@@ -288,7 +298,7 @@ With execution profiles, `start` also checks the Lead's model against the contra
 
 ### LIFE-START-1: The Lead binds its own worktree
 
-WHEN a Lead runs `start --token T` with its issue's current unused token in a fresh linked worktree, the Lead CLI SHALL bind that worktree's branch to the issue, acknowledge the exact contract revision and move the issue to Working in one start checkpoint.
+WHEN a Lead runs `start --token=T` with its issue's current unused token in a fresh linked worktree, the Lead CLI SHALL bind that worktree's branch to the issue, acknowledge the exact contract revision and move the issue to Working in one start checkpoint.
 
 #### Scenario: starting a reserved issue
 
@@ -353,6 +363,16 @@ Then the command refuses with `wrong-context`, leaves HEAD unchanged and keeps t
 Given a Lead runs `start` in the primary checkout or on the default branch,
 When the Lead runs `start` with a valid token,
 Then the command refuses with `wrong-context` and does not consume the token.
+
+### LIFE-START-6: The start command passes its token attached
+
+WHEN the dispatch prompt renders the Lead's start command, it SHALL pass the token attached to its flag as `start --token=<token>`, which `start` accepts for any token, including one issued earlier that begins with `-`.
+
+#### Scenario: earlier token beginning with a dash
+
+Given an issue reserved with a token beginning with `-`,
+When the Lead runs the start command exactly as the dispatch prompt renders it with that token,
+Then the Lead starts: the branch is bound to the issue and the issue is Working.
 
 ## Planning parents
 Status: implemented

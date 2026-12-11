@@ -28,7 +28,7 @@ python3 <skill>/scripts/splice_init.py [--version X.Y.Z]
    The release infers the repository's own SPLICE history's existing
    `delivery.statusPrefix` from recent PR commit statuses and `issueBindingKey` from Git branch bindings.
    Show the proposed keys and any unresolved-key questions to the human; ask for unresolved values and pass
-   `--status-prefix VALUE` and `--issue-binding-key VALUE`. Defaults are possible human choices, not observations.
+   `--status-prefix=VALUE` and `--issue-binding-key VALUE`. Defaults are possible human choices, not observations.
    Rerun the preview with those choices, then show the human the files, keys and GitHub changes and ask for approval.
 3. On approval, rerun with `--apply` (and the same options): it sets up the labels and the new Project
    (or records the unchanged numbered reinstall Project),

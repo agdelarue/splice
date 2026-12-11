@@ -35,7 +35,7 @@ Only the Factory Assistant writes contracts; the human never writes one. The ful
 the sole automated exception: one `ci-full-failure` contract at a time.
 
 File every contract from the primary checkout with
-`python3 .github/skills/splice-cli/scripts/splice.py assistant file --title TITLE --body FILE`.
+`python3 .github/skills/splice-cli/scripts/splice.py assistant file --title=TITLE --body FILE`.
 The explicit title is required and used exactly; the body keeps its six sections, without a title field.
 Filing validates before creation and places the new issue in the configured Project's Draft lane; it is not
 approval. If creation succeeds but boarding fails, use the returned issue number with

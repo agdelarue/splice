@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install SPLICE into this repository: fetch a SPLICE release, verify its commit, run that release's install.
 
-Usage: splice_init.py [--version X.Y.Z] [--target DIR] [--apply] [--no-pr] [--test-command CMD]
+Usage: splice_init.py [--version X.Y.Z] [--target DIR] [--apply] [--no-pr] [--test-command=CMD]
                       [--execution-profiles routine=MODEL,standard=MODEL,critical=MODEL]
 
 Without --apply it previews what the release would write. With --apply it writes only what the factory needs (SPLICE's
@@ -206,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
             command = [sys.executable, str(clone / ENTRY), "install", "--target", str(root), "--commit", sha]
             command += ["--default-branch", branch, *(["--apply"] if args.apply else [])]
             if args.test_command:
-                command += ["--test-command", args.test_command]
+                command += [f"--test-command={args.test_command}"]
             if args.execution_profiles:
                 command += ["--execution-profiles", args.execution_profiles]
             for option, value in (
@@ -214,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
                 ("--issue-binding-key", args.issue_binding_key),
             ):
                 if value is not None:
-                    command += [option, value]
+                    command += [f"{option}={value}"]
             environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
             if pr and args.project_number is not None:
                 preview = subprocess.run(
