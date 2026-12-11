@@ -772,6 +772,16 @@ def _changed_implemented(current: Catalog, previous: Catalog) -> list[tuple[Feat
                 continue
             origin = _origin(feature, previous)
             implemented = [source for source in origin.sources if source.status == "implemented"]
+            if not origin.sources:
+                # A feature defining its first requirement IDs keeps its place in its schema-following base document.
+                base = previous.documents.get(feature.path)
+                same = [f for f in base.features if f.anchor == feature.anchor] if base and not base.legacy else []
+                implemented = [
+                    f for f in same if f.status == "implemented" and _normalized(f.text) != _normalized(feature.text)
+                ]
+                if implemented:
+                    result.append((feature, implemented))
+                continue
             if origin.changed and implemented:
                 result.append((feature, implemented))
     return result

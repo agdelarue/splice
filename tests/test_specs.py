@@ -537,6 +537,8 @@ def test_a_changed_implemented_feature_is_listed_for_review_without_requiring_ch
         {**listed, "status": "approved"}
     ]
     assert specs.changed_implemented_features(specs.catalog(before), specs.catalog(before)) == []
+    grandfathered = {PRODUCT: spec(status="implemented", requirement="Legacy contract prose.\n")}
+    assert specs.changed_implemented_features(specs.catalog(before), specs.catalog(grandfathered)) == [listed]
     added = "\n### RPT-EXAMPLE-2: Export\n\nThe system SHALL export it.\n\n#### Scenario: export\n\nGiven a report,\n"
     after[PRODUCT] = before[PRODUCT] + added + "When exported,\nThen a file exists.\n"
     errors = specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before)

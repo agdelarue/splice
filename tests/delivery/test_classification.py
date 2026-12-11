@@ -345,7 +345,7 @@ def review(verdict: str) -> list[dict[str, object]]:
     return [{"feature": FEATURE, "verdict": verdict, "evidence": ["review://independent"]}]
 
 
-@pytest.mark.spec("SPEC-RUN-5")
+@pytest.mark.spec("SPEC-RUN-5", "REC-FORMAT-3")
 def test_a_changed_implemented_feature_keeps_its_status_only_on_a_mirrors_review_verdict(world: World) -> None:
     world.gh.advance_main(**BUILT)
     lead = world.lead()
@@ -356,8 +356,14 @@ def test_a_changed_implemented_feature_keeps_its_status_only_on_a_mirrors_review
     assert differs["refusal"]["code"] == "spec-review-missing" and "must not stay implemented" in str(differs)
     malformed = lead.run("proof", {**RESULTS, "spec_reviews": [{"feature": FEATURE, "verdict": "mirrors"}]})
     assert malformed["refusal"]["code"] == "spec-review-missing"
+    unhashable = [{"feature": FEATURE, "verdict": [], "evidence": ["review://independent"]}]
+    assert lead.run("proof", {**RESULTS, "spec_reviews": unhashable})["refusal"]["code"] == "spec-review-missing"
     lead.prove({**RESULTS, "spec_reviews": review("mirrors")})
-    assert world.gh.records(lead.issue)[-1]["spec_reviews"] == review("mirrors")
+    recorded = world.gh.records(lead.issue)[-1]
+    assert recorded["spec_reviews"] == review("mirrors")
+    lifecycle.check_record(recorded, lead.issue)
+    with pytest.raises(ValueError, match="malformed"):
+        lifecycle.check_record({**recorded, "spec_reviews": "not a list"}, lead.issue)
     lead.commit(**{PRODUCT: REWORDED.replace("Status: implemented", "Status: approved")})
     lead.prove({**RESULTS, "spec_reviews": review("differs")})
     unlisted = [{"feature": PRODUCT + "#other", "verdict": "mirrors", "evidence": ["review://independent"]}]

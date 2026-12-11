@@ -339,6 +339,21 @@ def _check_extension(data: dict[str, Any]) -> None:
         _require(isinstance(data["criteria"], list) and isinstance(data["commands"], list))
         proof = data["proof"]
         _require(isinstance(proof, dict) and set(proof) == {"base", "tip", "diff"})
+        if "spec_reviews" in data:
+            _require(
+                isinstance(data["spec_reviews"], list)
+                and all(
+                    isinstance(entry, dict)
+                    and set(entry) == {"feature", "verdict", "evidence"}
+                    and _strings(entry["feature"])
+                    and isinstance(entry["verdict"], str)
+                    and entry["verdict"] in SPEC_REVIEW_VERDICTS
+                    and isinstance(entry["evidence"], list)
+                    and bool(entry["evidence"])
+                    and all(_strings(item) for item in entry["evidence"])
+                    for entry in data["spec_reviews"]
+                )
+            )
     elif kind == "pause":
         _require(_strings(data["reason"]) and _strings(data["next_actor"]))
         # A legacy pause (written before direct-human intervention records) carries no `intervention`.
@@ -2246,6 +2261,7 @@ def _spec_reviews(ctx: Context, results: dict[str, Any], base: str, tip: str) ->
         isinstance(entry, dict)
         and set(entry) == entry_keys
         and _strings(entry["feature"])
+        and isinstance(entry["verdict"], str)
         and entry["verdict"] in SPEC_REVIEW_VERDICTS
         and isinstance(entry["evidence"], list)
         and entry["evidence"]
