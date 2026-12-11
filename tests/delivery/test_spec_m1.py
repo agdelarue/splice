@@ -210,7 +210,7 @@ def online_doctor(repo: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, 
     return code, {record["check"]: record for record in records if "check" in record}
 
 
-@pytest.mark.spec("INSTALL-DOCTOR-1", "INSTALL-DOCTOR-14", "INSTALL-INTAKE-1")
+@pytest.mark.spec("INSTALL-DOCTOR-1", "INSTALL-DOCTOR-14", "INSTALL-INTAKE-1", "CLI-TOOL-2")
 def test_doctor_reports_one_line_per_check_and_exits_1_on_a_missing_label(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -243,9 +243,9 @@ def test_doctor_reports_one_line_per_check_and_exits_1_on_a_missing_label(
             "detail": "#7: run assistant intake --issue 7",
         }
         assert [name for name, check in checks.items() if not check["ok"]] == ["contract-intake"]
-    gh_online(monkeypatch, [name for name in all_labels if name != "agent-ready"])
+    gh_online(monkeypatch, [name for name in all_labels if name != "queued-for-ci"])
     code, checks = online_doctor(repo, capsys)
-    assert code == 1 and checks["labels"] == {"check": "labels", "ok": False, "detail": "missing: agent-ready"}
+    assert code == 1 and checks["labels"] == {"check": "labels", "ok": False, "detail": "missing: queued-for-ci"}
     assert [name for name, check in checks.items() if not check["ok"]] == ["labels"]
     assert all(set(check) == {"check", "ok", "detail"} for check in checks.values())
     assert run_git(repo, "status", "--porcelain") == ""
@@ -609,7 +609,8 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "INSTALL-TOOL-1": (
         (SETUP,),
         (
-            "`splice.py` is run only by the SPLICE framework (the Factory Assistant, Leads, the per-clone Git hook and "
+            "`splice.py` is run only by the SPLICE framework (the installer, Factory Assistant, Leads, "
+            "the per-clone Git hook and "
             "the reusable workflows), never by the human: never ask them to run it",
         ),
     ),

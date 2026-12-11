@@ -47,7 +47,7 @@ When it follows the shipped guidance,
 Then it reads the JSON and makes a separate plain call with the literal value, without shell variables, command substitution or pipelines.
 
 ## Doctor at chat start
-Status: approved
+Status: implemented
 
 ### ASSIST-DOCTOR-1: Silent when ready
 

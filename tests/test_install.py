@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import time
@@ -527,10 +528,12 @@ def test_the_earlier_block_is_removed_keeping_the_rest_and_an_unbalanced_one_ref
     [
         ({"package.json": '{"scripts": {"test": "vitest"}}', "pnpm-lock.yaml": ""}, "pnpm", "pnpm test"),
         ({"package.json": '{"scripts": {"test": "jest"}}', "package-lock.json": "{}"}, "npm", "npm test"),
+        ({"package.json": '{"scripts": {"test": "jest"}}', "yarn.lock": ""}, "yarn", "yarn test"),
         ({"package.json": '{"scripts": {"test": "echo \\"Error: no test specified\\" && exit 1"}}'}, "none", None),
         ({"uv.lock": ""}, "uv", "uv run pytest"),
         ({"go.mod": "module x\n"}, "go", "go test ./..."),
         ({"Cargo.toml": ""}, "cargo", "cargo test --all-targets"),
+        ({"Makefile": "test:\n\techo ok\n"}, "make", "make test"),
         ({}, "none", None),
     ],
 )
@@ -543,7 +546,73 @@ def test_test_command_detection(tmp_path: Path, files: dict[str, str], kind: str
     if command:
         assert cmd == command
     else:
-        assert cmd.endswith("exit 1")
+        assert cmd == 'python3 .github/skills/splice-cli/scripts/splice.py specs --base ""'
+
+
+@pytest.mark.spec("INSTALL-TOOL-3")
+def test_unknown_existing_tests_need_a_command_before_install_writes(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (repo / "tests").mkdir()
+    (repo / "tests/check.py").write_text("assert True\n")
+    args = ["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS]
+    for mode in ([], ["--apply"]):
+        assert install.install_main([*args, *mode]) == 2
+        assert "step 2.1 needs their command" in capsys.readouterr().out
+        assert not (repo / ".splice").exists()
+    run(repo, capsys, "--apply", "--test-command", "python3 tests/check.py")
+    config = json.loads((repo / CONFIG).read_text())
+    assert config["ci"]["suites"]["checks"]["local"] == "python3 tests/check.py"
+
+
+@pytest.mark.spec("INSTALL-FILES-2", "INSTALL-FILES-3", "INSTALL-TOOL-3")
+@pytest.mark.parametrize("workflow", ["pr-merge.yml", "custom-ci.yml"])
+@pytest.mark.parametrize("legacy", [False, True])
+def test_existing_custom_test_plan_needs_no_command_question_on_reinstall(
+    repo: Path, capsys: pytest.CaptureFixture[str], workflow: str, legacy: bool
+) -> None:
+    (repo / "tests").mkdir()
+    (repo / "tests/check.py").write_text("assert True\n")
+    run(repo, capsys, "--apply", "--test-command", "python3 tests/check.py")
+    path = repo / ".github/workflows" / workflow
+    if workflow != "pr-merge.yml":
+        (repo / ".github/workflows/pr-merge.yml").rename(path)
+        config = json.loads((repo / CONFIG).read_text())
+        config["ci"]["workflow"] = path.relative_to(repo).as_posix()
+        (repo / CONFIG).write_text(json.dumps(config) + "\n")
+    before = json.loads((repo / CONFIG).read_text())
+    workflow_bytes = path.read_bytes()
+    if legacy:
+        old = repo / install.LEGACY_CONFIG
+        old.parent.mkdir(parents=True)
+        (repo / CONFIG).rename(old)
+    assert install.install_main(["--target", str(repo), "--commit", COMMIT, "--apply", *RECORD_KEYS]) == 0
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert not any("question" in record for record in records)
+    assert json.loads((repo / CONFIG).read_text()) == before
+    assert path.read_bytes() == workflow_bytes
+
+
+@pytest.mark.spec("INSTALL-TOOL-3")
+def test_new_repository_default_check_passes_in_a_shallow_ci_checkout(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run(repo, capsys, "--apply")
+    run_git(repo, "checkout", "-b", "setup")
+    run_git(repo, "add", ".")
+    run_git(repo, "commit", "-m", "setup")
+    shallow = repo.parent / "shallow"
+    run_git(repo, "clone", "--depth", "1", "--branch", "setup", repo.as_uri(), str(shallow))
+    assert run_git(shallow, "rev-parse", "--is-shallow-repository") == "true"
+    assert not run_git(shallow, "branch", "-r", "--list", "origin/main")
+    config = json.loads((shallow / CONFIG).read_text())
+    workflow = yaml.safe_load((shallow / ".github/workflows/pr-merge.yml").read_text())
+    command = workflow["jobs"]["test"]["steps"][-1]["run"]
+    assert command == config["ci"]["suites"]["checks"]["local"]
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    result = subprocess.run(shlex.split(command), cwd=shallow, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(result.stdout)["errors"] == []
 
 
 @pytest.mark.spec("PIN-INSTALL-4")
@@ -578,17 +647,28 @@ def test_doctor_writes_this_clones_hook_chaining_an_existing_one_resolving_splic
 
 
 @pytest.mark.spec("INSTALL-HOOK-2", "PIN-HOOK-2")
+@pytest.mark.parametrize("body", ["echo mine", "git worktree prune"])
+@pytest.mark.parametrize("dangling", [False, True])
 def test_doctor_will_not_overwrite_an_unchained_hook(
-    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, body: str, dangling: bool
 ) -> None:
     hooks = repo / ".git/hooks"
-    (hooks / "post-checkout").write_text("#!/bin/sh\necho mine\n")
-    (hooks / "post-checkout.pre-splice").write_text("#!/bin/sh\necho older\n")
+    original = f"#!/bin/sh\n{body}\n"
+    (hooks / "post-checkout").write_text(original)
+    chained = hooks / "post-checkout.pre-splice"
+    if dangling:
+        chained.symlink_to(hooks / "missing")
+    else:
+        chained.write_text("#!/bin/sh\necho older\n")
     run(repo, capsys, "--apply")
     check = doctor_checks(repo, capsys, monkeypatch)["git-hook"]
     assert check["ok"] is False and "chain them by hand" in str(check["detail"])
-    assert (hooks / "post-checkout").read_text() == "#!/bin/sh\necho mine\n"
-    assert (hooks / "post-checkout.pre-splice").read_text() == "#!/bin/sh\necho older\n"
+    assert (hooks / "post-checkout").read_text() == original
+    if dangling:
+        assert chained.is_symlink() and chained.readlink() == hooks / "missing"
+        assert not (hooks / "missing").exists()
+    else:
+        assert chained.read_text() == "#!/bin/sh\necho older\n"
 
 
 @pytest.mark.parametrize(
@@ -654,10 +734,8 @@ def test_doctor_and_setup_inventory_competing_delivery_assets_without_changing_t
     assert {asset["path"] for asset in assets} == expected
     for asset in assets:
         assert asset["responsibility"]
-        assert "replace" in asset["guidance"] and "keep" in asset["guidance"]
-    detail = str(doctor_checks(repo, capsys, monkeypatch)["competing-delivery-assets"]["detail"])
-    for location in expected:
-        assert location in detail
+        assert "preserving default" in asset["guidance"].lower()
+        assert "keep" in asset["guidance"]
     for apply in (False, True):
         assert install.setup_main(["--target", str(repo), *(["--apply"] if apply else [])]) == 0
         records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
@@ -665,13 +743,18 @@ def test_doctor_and_setup_inventory_competing_delivery_assets_without_changing_t
         assert {record["path"] for record in inventory} == expected
         assert all(record["action"] == "keep" and not record["applied"] for record in inventory)
     assert {name: (repo / name).read_bytes() for name in before} == before
+    detail = str(doctor_checks(repo, capsys, monkeypatch)["competing-delivery-assets"]["detail"])
+    for location in expected:
+        assert location in detail
+    assert (repo / ".git/hooks/post-checkout.pre-splice").read_bytes() == before.pop(".git/hooks/post-checkout")
+    assert {name: (repo / name).read_bytes() for name in before} == before
     assert not (repo / ".git/hooks/post-checkout.legacy").exists()
 
 
 @pytest.mark.parametrize("legacy", [False, True])
 @pytest.mark.parametrize("sweep_kind", ["direct", "python-helper", "extensionless-helper", "directory-removal"])
 @pytest.mark.spec("INSTALL-HOOK-4", "INSTALL-HOOK-5", "PIN-HOOK-4", "INSTALL-ADOPT-11")
-def test_sweeping_hook_awaits_human_choice_preserving_both_hook_files(
+def test_sweeping_hook_is_chained_by_default_preserving_both_hook_files(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, legacy: bool, sweep_kind: str
 ) -> None:
     run(repo, capsys, "--apply")
@@ -701,11 +784,16 @@ def test_sweeping_hook_awaits_human_choice_preserving_both_hook_files(
         assert install.setup_main(["--target", str(repo), *(["--apply"] if apply else [])]) == 0
         records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
         note = next(record["note"] for record in records if record.get("path") == str(hook))
-        assert "replace" in note and "explicitly chaining" in note and "human" in note
+        assert "preserving default" in note and "post-checkout.pre-splice" in note
+        assert "No integration question" in note
     check = doctor_checks(repo, capsys, monkeypatch)["git-hook"]
-    assert check["ok"] is False
-    assert "replace" in str(check["detail"]) and "explicitly chaining" in str(check["detail"])
-    assert {path: (path.read_bytes(), path.stat().st_mode) for path in before} == before
+    assert check["ok"] is True
+    assert "preserved" in str(check["detail"]) and "running before SPLICE" in str(check["detail"])
+    chained = hooks / "post-checkout.pre-splice"
+    assert (chained.read_bytes(), chained.stat().st_mode) == before[hook]
+    if legacy:
+        assert (old.read_bytes(), old.stat().st_mode) == before[old]
+    assert hook.read_text() == install.hook_wrapper()
     assert old.exists() is legacy
 
 
@@ -872,7 +960,7 @@ def test_rendered_yaml_templates_parse_for_any_command(
     run(repo, capsys, "--apply", *extra)
     workflow = yaml.safe_load((repo / ".github/workflows/pr-merge.yml").read_text())
     step = workflow["jobs"]["test"]["steps"][-1]["run"]
-    assert step == (command or 'echo "Set the test command in .github/workflows/pr-merge.yml (job: test)" && exit 1')
+    assert step == (command or 'python3 .github/skills/splice-cli/scripts/splice.py specs --base ""')
     for path in (*(repo / ".github/workflows").glob("*.yml"), repo / install.CONTRACT_FORM):
         assert yaml.safe_load(path.read_text())
 
@@ -1310,9 +1398,7 @@ def doctor_checks(
     install.doctor(repo)
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     checks = {record["check"]: record for record in records if "check" in record}
-    for record in records:
-        if "finalize-setup" in record:
-            checks["finalize-setup"] = record
+    assert not any("finalize-setup" in record for record in records)
     return checks
 
 
@@ -1349,7 +1435,7 @@ def test_doctor_warns_when_the_plan_does_not_support_rules(
     assert "plan" in check["detail"] and "private repository" in check["detail"]
     assert "upgrade" in check["detail"] and "public" in check["detail"]
     assert "GitHub does not enforce" in check["detail"] and "only SPLICE's queue" in check["detail"]
-    assert "required-check" not in records[-1]["finalize-setup"]
+    assert not any("finalize-setup" in record for record in records)
     assert any("repos/octo/app/rules/branches/main" in args for args in requested)
 
 
@@ -1426,7 +1512,7 @@ def test_doctor_requires_every_splice_workflow_call_to_be_the_installed_local_wo
     )
     calls = doctor_checks(repo, capsys, monkeypatch)
     detail = str(calls["workflow-calls"]["detail"])
-    assert calls["workflow-calls"]["ok"] is False and "workflow-calls" in calls["finalize-setup"]["finalize-setup"]
+    assert calls["workflow-calls"]["ok"] is False
     assert (
         "preview-release.yml job select calls agdelarue/splice/.github/workflows/splice-full-select.yml@v1.4.0"
         in detail
@@ -1446,8 +1532,8 @@ def test_doctor_requires_every_splice_workflow_call_to_be_the_installed_local_wo
     assert none["ok"] is False and "no workflow calls SPLICE's installed reusable workflows" in str(none["detail"])
 
 
-@pytest.mark.spec("INSTALL-DOCTOR-18", "INSTALL-SETUP-2")
-def test_doctor_just_after_the_setup_pull_request_lists_what_finalizing_setup_completes(
+@pytest.mark.spec("INSTALL-DOCTOR-18", "CLI-TOOL-2")
+def test_doctor_reports_missing_setup_as_ordinary_failed_checks(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     assert install.install_main(["--target", str(repo), "--commit", COMMIT, "--apply", *RECORD_KEYS]) == 0
@@ -1457,7 +1543,7 @@ def test_doctor_just_after_the_setup_pull_request_lists_what_finalizing_setup_co
     capsys.readouterr()
     monkeypatch.setenv(release.SOURCE, str(tmp_path / "unreachable"))
     checks = doctor_checks(repo, capsys, monkeypatch)
-    unfinished = checks["finalize-setup"]["finalize-setup"]
+    unfinished = {name for name, check in checks.items() if not check["ok"]}
     assert {"workflow-calls", "pr-workflow"} <= set(unfinished)
     assert "splice-files" not in unfinished and "version-pin" not in unfinished
     assert checks["splice-files"]["ok"] is True and checks["version-pin"]["ok"] is True
@@ -1474,7 +1560,6 @@ def test_doctor_flags_an_earlier_layout_left_in_the_repository(
     legacy = checks["legacy-layout"]
     assert legacy["ok"] is False and ".github/splice/" in str(legacy["detail"])
     assert "the SPLICE block in .github/copilot-instructions.md" in str(legacy["detail"])
-    assert "legacy-layout" in checks["finalize-setup"]["finalize-setup"]
 
 
 @pytest.mark.parametrize(
@@ -1616,17 +1701,21 @@ def test_research_off_seeds_no_research_readme(repo: Path, capsys: pytest.Captur
     assert not (repo / "research").exists()
 
 
-@pytest.mark.spec("INSTALL-DOCTOR-8")
+@pytest.mark.spec("INSTALL-DOCTOR-8", "INSTALL-TOOL-3")
 def test_setup_seeds_a_test_plan_and_doctor_checks_it(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run(repo, capsys, "--apply")
     config_path = repo / ".splice/config.json"
     config = json.loads(config_path.read_text())
-    assert config["ci"]["suites"]["checks"] == {"jobs": ["test"], "stages": ["pr", "full"]}
+    assert config["ci"]["suites"]["checks"] == {
+        "jobs": ["test"],
+        "stages": ["local", "pr", "full"],
+        "local": 'python3 .github/skills/splice-cli/scripts/splice.py specs --base ""',
+    }
     checks = doctor_checks(repo, capsys, monkeypatch)
     plan = checks["test-plan"]
-    assert plan["ok"] is False and "no suite runs locally" in str(plan["detail"])
+    assert plan["ok"] is True
     # The seeded workflow is wired: the gate needs every suite job, scope controls each, each tests the candidate.
     wired = ("gate-needs", "scope-control", "candidate-checkout", "plan-references")
     assert all(checks[name]["ok"] for name in wired), [checks[name] for name in wired]
