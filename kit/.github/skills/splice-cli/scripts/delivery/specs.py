@@ -172,6 +172,8 @@ class Feature:
     status: str
     text: str = ""
     requirements: list[Requirement] = field(default_factory=list)
+    # The section as written, fenced examples included (`text` blanks them).
+    source: str = ""
 
 
 @dataclass
@@ -408,6 +410,7 @@ def document(path: str, text: str, layout: Layout = LAYOUT) -> Document:
     owner = layout.tree_domain(path)
     if owner is not None and meta.domain != owner:
         raise SpecError(f"documents under the {owner}/ domain directory declare domain {owner}")
+    raw_lines = body.splitlines()
     body = unfenced(body)
     titles = re.findall(r"^# (.+)$", body, re.MULTILINE)
     if len(titles) != 1 or titles[0].startswith(("PRD:", "Spec:")):
@@ -417,14 +420,17 @@ def document(path: str, text: str, layout: Layout = LAYOUT) -> Document:
     feature: Feature | None = None
     requirement: Requirement | None = None
     sections = re.split(r"(?m)^(## .+)$", body)
-    for heading, content in zip(sections[1::2], sections[2::2], strict=True):
+    # `unfenced` keeps line positions, so each section's written lines sit between the same headings.
+    heads = [i for i, line in enumerate(body.split("\n")) if re.fullmatch(r"## .+", line)]
+    written = ["\n".join(raw_lines[s + 1 : e]) for s, e in zip(heads, [*heads[1:], len(raw_lines)], strict=False)]
+    for index, (heading, content) in enumerate(zip(sections[1::2], sections[2::2], strict=True)):
         title = heading[3:]
         first = content.splitlines()[1:2]
         status = re.fullmatch(r"Status: (\S+)", first[0]) if first else None
         if status:
             if status[1] not in STATES or meta.type == "index":
                 raise SpecError(f"invalid feature status: {status[1]}")
-            feature = Feature(path, title, anchor(title), status[1], content)
+            feature = Feature(path, title, anchor(title), status[1], content, source=written[index])
             features.append(feature)
         else:
             feature = None
@@ -763,6 +769,12 @@ def _origin(feature: Feature, previous: Catalog) -> Origin:
     return Origin(list(old_features.values()), old, changed, preserved_conversion)
 
 
+def _rewritten(old: Feature, new: Feature) -> bool:
+    """The feature's written text differs, fenced examples and link targets included, its Status line and trailing
+    whitespace aside."""
+    return _feature_body(old.source) != _feature_body(new.source)
+
+
 def _changed_implemented(current: Catalog, previous: Catalog) -> list[tuple[Feature, list[Feature]]]:
     """Candidate features whose text changed from a base feature that was `implemented`, with those base features."""
     result = []
@@ -776,13 +788,15 @@ def _changed_implemented(current: Catalog, previous: Catalog) -> list[tuple[Feat
                 # A feature defining its first requirement IDs keeps its place in its schema-following base document.
                 base = previous.documents.get(feature.path)
                 same = [f for f in base.features if f.anchor == feature.anchor] if base and not base.legacy else []
-                implemented = [
-                    f for f in same if f.status == "implemented" and _normalized(f.text) != _normalized(feature.text)
-                ]
+                implemented = [f for f in same if f.status == "implemented" and _rewritten(f, feature)]
                 if implemented:
                     result.append((feature, implemented))
                 continue
-            if origin.changed and implemented:
+            if any(previous.documents[source.path].legacy for source in origin.sources):
+                changed = origin.changed
+            else:
+                changed = len(origin.sources) > 1 or _rewritten(origin.sources[0], feature)
+            if changed and implemented:
                 result.append((feature, implemented))
     return result
 

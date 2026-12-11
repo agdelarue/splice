@@ -254,9 +254,10 @@ Then it reports `PLAN-SELECT-1` as a newly implemented requirement without a tes
 
 ### CHECK-CONF-2: Changed implemented features are listed
 
-WHEN a candidate feature defining requirements changes text from a base feature that was `implemented`, the spec
-check SHALL list it under `changed implemented features` with its `<path>#<anchor>`, candidate status and requirement
-IDs, reporting no error because its marking tests are unchanged.
+WHEN a candidate feature defining requirements changes text from a base feature that was `implemented` (its written
+text, fenced examples and link targets included, its `Status:` line and trailing whitespace aside), the spec check
+SHALL list it under `changed implemented features` with its `<path>#<anchor>`, candidate status and requirement IDs,
+reporting no error because its marking tests are unchanged.
 
 #### Scenario: wording change only
 
@@ -270,6 +271,12 @@ no error for it.
 Given the same change also setting the feature `approved`,
 When the spec check runs,
 Then it lists the feature with status `approved`.
+
+#### Scenario: literal example changed
+
+Given an implemented feature whose fenced example or link target changes while its prose stays identical,
+When the spec check runs,
+Then it lists the feature under `changed implemented features`.
 
 ### CHECK-CONF-3: New features define requirements
 
