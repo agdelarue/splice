@@ -15,7 +15,7 @@ Merging is the queue step's ([CI and releases](ci-and-releases.md)). The rules e
 in [Test plan](test-plan.md).
 
 ## Lanes
-Status: approved
+Status: implemented
 
 The six lanes and who moves work between them: the Assistant owns Draft and Approved, the Lead owns Working and
 Input needed, the queue step owns Merging and merges into Done; a `hitl-decide` Lead completes from Working.
@@ -178,7 +178,7 @@ When the Assistant reads status,
 Then only the unboarded contract appears in `unboarded_contracts` and no writes occur.
 
 ## Contract review cards
-Status: approved
+Status: implemented
 
 Filing returns the first card; later reads use `assistant --issue N card`. The card's contract rows follow
 [Contracts and kinds](contracts.md#contract-proposal-review); its delivery rows come from the recorded facts in
@@ -843,7 +843,7 @@ When the Assistant runs `ack` with the explanation,
 Then `completion-unreported` clears and the archive action is offered.
 
 ## Status guidance
-Status: approved
+Status: implemented
 
 `status` leaves delivery state and checked-out content unchanged: it tells each role what it may do now and what
 proof will require, fetching comparison commits locally when needed.

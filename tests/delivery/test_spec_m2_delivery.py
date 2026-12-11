@@ -314,7 +314,7 @@ def test_a_record_naming_another_issue_is_malformed(world: World) -> None:
     comments = world.gh.comments_by_issue[lead.issue]
     comments[-1] = replace(comments[-1], body=lifecycle.format_record({**record, "issue": lead.issue + 1}))
     outcome = world.assistant("status", lead.issue)
-    assert not outcome["consistent"] and outcome["allowed_commands"] == ["status"]
+    assert not outcome["consistent"] and outcome["allowed_commands"] == ["status", "card"]
     assert any("malformed delivery record" in item for item in outcome["discrepancies"])
 
 

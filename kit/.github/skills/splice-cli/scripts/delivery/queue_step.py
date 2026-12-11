@@ -814,10 +814,12 @@ def run_command(
     body: Callable[[], dict[str, Any]],
     step: Callable[[Context], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Role CLI entry: `status` and `validate` are read-only and `watch` runs its own steps; every
+    """Role CLI entry: `status`, `validate` and `card` are read-only and `watch` runs its own steps; every
     other command proves its role context, runs exactly one queue step, then performs its action and reports the
     step. A Lead result observing Done carries `final_action`; an Assistant result carries `archive_chat` once
     reported."""
+    if command == "card":
+        return execute(ctx, command, body)
     if command in {"status", "validate", "watch"}:
         return with_final_action(execute(ctx, command, body), ctx.role)
     try:

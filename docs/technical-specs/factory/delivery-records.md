@@ -210,7 +210,7 @@ When `status`, the queue step, the sweep, usage reporting or any other record re
 Then the record is malformed through that reader's existing error path and is not accepted under an alias.
 
 ## Review-card projection
-Status: approved
+Status: implemented
 
 The review card in [Command line](command-line.md#review-card-output) is a read-only projection of the current
 filed contract and these existing records, not another record kind or a second lifecycle store.
@@ -556,7 +556,7 @@ When the next queue step releases the same PR at the same head,
 Then no second release record is written.
 
 ## State derivation
-Status: approved
+Status: implemented
 
 `status` joins the issue's lane, open or closed state, records, the associated open default-branch PR (one closing
 the issue), its draft bit and queue label, the commit statuses of its head and its CI runs. The lane is the declared

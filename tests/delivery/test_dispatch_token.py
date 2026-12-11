@@ -68,7 +68,7 @@ def test_dispatch_records_a_token_digest_and_prints_the_token_once(world: World)
     assert lifecycle.parse_record(copy, issue, world.gh.settings.trusted_authors) is None
     assert reservation["phase"] == "reservation" and reservation["token"] == lifecycle.token_digest(token)
     assert all(token not in comment.body for comment in world.gh.comments_by_issue[issue])
-    assert world.assistant("status", issue)["allowed_commands"] == ["status", "validate", "dispatch", "shelve"]
+    assert world.assistant("status", issue)["allowed_commands"] == ["status", "validate", "dispatch", "shelve", "card"]
 
 
 def with_token_source(world: World, monkeypatch: pytest.MonkeyPatch, new_token: Callable[[], str]) -> None:
@@ -274,14 +274,14 @@ def test_the_assistant_records_the_lead_chat_after_start_without_changing_the_la
     lead = fresh_lead(world, issue, token)
     assert lead.run("start")["ok"]
     status = world.assistant("status", issue)
-    assert status["allowed_commands"] == ["status", "dispatch"] and status["facts"]["lead_chat"] is None
+    assert status["allowed_commands"] == ["status", "dispatch", "card"] and status["facts"]["lead_chat"] is None
     mark = len(world.gh.log)
     outcome = world.assistant("dispatch", issue, LEAD_CHAT)
     assert outcome["ok"] and outcome["state"] == "Working" and writes(world, mark) == ["comment"]
     record = world.gh.records(issue)[-1]
     assert record["dispatch"]["lead"] == LEAD_CHAT and record["owner"] == lead.identity
     status = world.assistant("status", issue)
-    assert status["facts"]["lead_chat"] == LEAD_CHAT and status["allowed_commands"] == ["status"]
+    assert status["facts"]["lead_chat"] == LEAD_CHAT and status["allowed_commands"] == ["status", "card"]
     again = world.assistant("dispatch", issue, LEAD_CHAT)
     assert again["ok"] and not again["changed"]
     assert refusal(world.assistant("dispatch", issue, "agent-host-session://lead/other")) == "owner-conflict"
