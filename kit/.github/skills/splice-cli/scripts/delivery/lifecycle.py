@@ -339,21 +339,6 @@ def _check_extension(data: dict[str, Any]) -> None:
         _require(isinstance(data["criteria"], list) and isinstance(data["commands"], list))
         proof = data["proof"]
         _require(isinstance(proof, dict) and set(proof) == {"base", "tip", "diff"})
-        if "spec_reviews" in data:
-            _require(
-                isinstance(data["spec_reviews"], list)
-                and all(
-                    isinstance(entry, dict)
-                    and set(entry) == {"feature", "verdict", "evidence"}
-                    and _strings(entry["feature"])
-                    and isinstance(entry["verdict"], str)
-                    and entry["verdict"] in SPEC_REVIEW_VERDICTS
-                    and isinstance(entry["evidence"], list)
-                    and bool(entry["evidence"])
-                    and all(_strings(item) for item in entry["evidence"])
-                    for entry in data["spec_reviews"]
-                )
-            )
     elif kind == "pause":
         _require(_strings(data["reason"]) and _strings(data["next_actor"]))
         # A legacy pause (written before direct-human intervention records) carries no `intervention`.
@@ -2206,7 +2191,7 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
     if problems:
         raise RefusalError("invalid-plan", "; ".join(problems))
     restored = _restored_requirements(ctx, contract, results, base, tip)
-    reviews = _spec_reviews(ctx, results, base, tip)
+    _require_spec_reviews(ctx, results, base, tip)
     data = _record(
         ctx,
         observed,
@@ -2219,7 +2204,6 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
         commands=commands,
         proof={"base": base, "tip": tip, "diff": diff},
         **({"requirements": restored} if restored is not None else {}),
-        **({"spec_reviews": reviews} if reviews else {}),
     )
     holder: list[Record] = []
     changed = run_steps([record_step(ctx.gh, ctx.issue, data, holder)])
@@ -2251,7 +2235,7 @@ def _spec_catalogs(ctx: Context, base: str, tip: str) -> tuple[Catalog, Catalog]
     )
 
 
-def _spec_reviews(ctx: Context, results: dict[str, Any], base: str, tip: str) -> list[dict[str, Any]]:
+def _require_spec_reviews(ctx: Context, results: dict[str, Any], base: str, tip: str) -> None:
     """Each feature `implemented` on the base whose text this diff changes needs the verdict of an independent
     read-only review of its new text against the code and its marked tests: `mirrors` (it may stay `implemented`)
     or `differs` (it must not be `implemented`)."""
@@ -2293,7 +2277,6 @@ def _spec_reviews(ctx: Context, results: dict[str, Any], base: str, tip: str) ->
             problems.append(f"{feature} describes different behavior than the code, so it must not stay implemented")
     if problems:
         raise RefusalError("spec-review-missing", "; ".join(problems))
-    return reviews
 
 
 def _restored_requirements(
