@@ -1,8 +1,8 @@
 # Dependency Upkeep
 
 Keeps every dependency supported and free of known high and critical vulnerabilities, SPLICE itself included, using
-the same contracts, Leads and queue as any other work. It is part of every SPLICE setup: the Finalize SPLICE setup
-contract seeds the dashboard workflow and `renovate.json`, and turns on Dependabot alerts with your approval. The rules are in
+the same contracts, Leads and queue as any other work. It is part of every SPLICE setup: `/splice-init`
+seeds the dashboard workflow and `renovate.json`, and turns on Dependabot alerts. The rules are in
 [Dependency upkeep](product-specs/factory/dependency-upkeep.md).
 
 **Why it matters:** dependency bots open PRs on their own schedule, outside your priorities, and each one competes

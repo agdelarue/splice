@@ -539,8 +539,8 @@ def test_the_kit_check_leaves_a_pin_moving_head_to_the_upgrades_verification(
 def test_the_kit_checks_base_is_the_pull_requests_base_commit(repo: Path) -> None:
     installed(repo)
     first = run_git(repo, "rev-list", "--max-parents=0", "HEAD")
-    with pytest.raises(BlockedError, match=f"the base {first} holds no readable"):
-        kit.base_check(repo, first)  # the PR installing SPLICE has no base SPLICE to compare with
+    # The PR installing SPLICE moves the pin from none: its files only need to name that release.
+    assert kit.base_check(repo, first)["install"] == VERSION
     assert kit.base_check(repo, run_git(repo, "rev-parse", "HEAD"))["state"] == "passed"
 
 

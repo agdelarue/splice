@@ -65,10 +65,10 @@ The full definition, including what belongs in SPLICE and what does not: [Consti
    link](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dagdelarue%252Fsplice%26plugin%3Dsplice)
    and confirm the marketplace and plugin.
    ([details](docs/installation.md#1-install-the-installer-plugin-once-per-machine)).
-2. **Run `/splice-init`** in your repository. It previews the latest SPLICE release's files and, on your approval,
-   opens a setup PR holding only SPLICE's files and `.splice/config.json`, pinned to that release. Merge it.
-3. **Chat with the SPLICE Factory Assistant.** It files the Finalize SPLICE setup contract (workflows, test plan,
-   GitHub settings) for a Lead to deliver on your go; then ask for your first change.
+2. **Run `/splice-init`** in your repository. In the same chat it checks your tools and repository, installs the
+   latest SPLICE release on a setup branch, sets up labels, the delivery Project and security settings, and on your
+   approval opens and merges the setup PR, requires the gate and runs doctor, showing every numbered step.
+3. **Chat with the SPLICE Factory Assistant** in a new chat and ask for your first change.
 
 Step by step, with requirements and what gets installed: **[Installation](docs/installation.md)**.
 
@@ -125,7 +125,7 @@ Learn more:
 - [Specs index](docs/README.md): SPLICE's own product and technical specs, the authoritative statement of its
   behavior, each requirement proven by a marked test. The guides below explain and link to them.
 - [Constitution](docs/constitution.md): what SPLICE is and is not, and what belongs in it.
-- [Installation](docs/installation.md): requirements, `/splice-init`, finishing the setup, teammates, upgrading, uninstalling.
+- [Installation](docs/installation.md): requirements, `/splice-init` step by step, teammates, upgrading, uninstalling.
 - [Principles](docs/principles.md): ownership, authority, evidence and safety rules.
 - [Process](docs/process.md): lanes and commands, intake, dispatch, delivery, the queue step, cleanup and rework.
 - [Specs](docs/specs.md): product and technical specs, requirement IDs and spec-marked tests.
