@@ -334,10 +334,16 @@ class Init:
             self.git("commit", "--quiet", "-m", message)
 
     def on_setup_branch(self) -> None:
+        """Switch to the setup branch, creating it from the remote default branch, never from the local checkout, so
+        the setup PR holds only the installation."""
         if self.git("branch", "--show-current") == SETUP_BRANCH:
             return
-        exists = self.git("branch", "--list", SETUP_BRANCH)
-        self.git("switch", "--quiet", *([] if exists else ["-c"]), SETUP_BRANCH)
+        if self.git("branch", "--list", SETUP_BRANCH):
+            self.git("switch", "--quiet", SETUP_BRANCH)
+            return
+        branch = self.state["defaultBranch"]
+        self.git("fetch", "--quiet", "origin", branch)
+        self.git("switch", "--quiet", "--no-track", "-c", SETUP_BRANCH, f"origin/{branch}")
 
     def config(self) -> dict[str, Any]:
         return dict(json.loads((self.root / CONFIG).read_text(encoding="utf-8")))
@@ -514,13 +520,9 @@ def ask_record_keys(init: Init, keys: list[dict[str, Any]]) -> Stop:
     return Stop(2)
 
 
-def splice_files(init: Init) -> None:
+def preview_install(init: Init, entry: Path, command: list[str]) -> list[dict[str, Any]]:
+    """Step 2.1's preview on the new setup branch: its questions and a numbered Project's check, before any write."""
     step = "2.1"
-    try:
-        entry = ensure_release(init)
-    except InitError as error:
-        raise init.fail(step, str(error), "check access to SPLICE's repository") from error
-    command = install_command(init)
     code, out = init.splice(*command, entry=entry)
     lines = json_lines(out)
     error = next((line["error"] for line in lines if "error" in line), None)
@@ -555,7 +557,30 @@ def splice_files(init: Init) -> None:
                 refusal or f"Project #{number} cannot be checked",
                 "omit the Project number so installation creates a new complete SPLICE Project",
             )
-    init.on_setup_branch()
+    return keys
+
+
+def splice_files(init: Init) -> None:
+    step = "2.1"
+    try:
+        entry = ensure_release(init)
+    except InitError as error:
+        raise init.fail(step, str(error), "check access to SPLICE's repository") from error
+    command = install_command(init)
+    original = init.git("branch", "--show-current")
+    created = not init.git("branch", "--list", SETUP_BRANCH)
+    try:
+        init.on_setup_branch()
+    except InitError as error:
+        raise init.fail(step, str(error), f"make sure origin/{init.state['defaultBranch']} can be fetched") from error
+    try:
+        keys = preview_install(init, entry, command)
+    except Stop:
+        if created:
+            # Nothing was written: the checkout returns to its branch, without an empty setup branch.
+            init.git("switch", "--quiet", original or init.state["defaultBranch"], check=False)
+            init.git("branch", "--quiet", "-D", SETUP_BRANCH, check=False)
+        raise
     code, out = init.splice(*command, "--apply", entry=entry)
     applied = json_lines(out)
     error = next((line["error"] for line in applied if "error" in line), None)

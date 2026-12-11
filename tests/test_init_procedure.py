@@ -440,6 +440,23 @@ def test_the_default_branch_is_read_from_the_remote_never_guessed(
         module.default_branch(repo)
 
 
+@pytest.mark.spec("INSTALL-INIT-8", "INSTALL-INIT-2")
+def test_a_checkout_on_another_branch_installs_on_the_remote_default_branch_only(
+    repo: Path, github: GitHub, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_git(repo, "switch", "-q", "-c", "feature")
+    (repo / "feature.txt").write_text("unreviewed work\n")
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-qm", "feature work")
+    assert installer(monkeypatch).main(["--target", str(repo)]) == 2
+    output = capsys.readouterr().out
+    assert "default branch main (read from origin)" in results(output, "1.3")[0]
+    assert run_git(repo, "merge-base", "splice/setup", "origin/main") == run_git(repo, "rev-parse", "origin/main")
+    changed = run_git(repo, "diff", "--name-only", "origin/main...splice/setup").splitlines()
+    assert "feature.txt" not in changed and "feature.txt" not in output
+    assert json.loads(run_git(repo, "show", "splice/setup:.splice/config.json"))["defaultBranch"] == "main"
+
+
 @pytest.mark.spec("INSTALL-INIT-8")
 def test_an_unreadable_default_branch_stops_step_1_3_with_its_fix(
     repo: Path, github: GitHub, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -604,7 +621,7 @@ def test_a_numbered_project_is_checked_before_anything_is_written(
     def refuse(self: Any, *args: str, entry: Path | None = None) -> tuple[int, str]:
         if args[:2] == ("github-setup", "project"):
             assert "--proposed-config" in args and args[args.index("--number") + 1] == "4"
-            assert not (self.root / ".splice").exists() and run_git(self.root, "branch", "--show-current") == "main"
+            assert not (self.root / ".splice").exists()
             refusal = "The numbered Project must already have a Board grouped by Status; omit the Project number"
             return 2, json.dumps({"error": refusal})
         return tuple(real(self, *args, entry=entry))
@@ -616,7 +633,7 @@ def test_a_numbered_project_is_checked_before_anything_is_written(
     assert shown[0].startswith("✗ 2.1 SPLICE files: The numbered Project must already have a Board grouped by Status")
     assert "omit the Project number so installation creates a new complete SPLICE Project" in shown[0]
     assert not (repo / ".splice").exists() and run_git(repo, "status", "--porcelain") == ""
-    assert run_git(repo, "show-ref") == before
+    assert run_git(repo, "show-ref") == before and run_git(repo, "branch", "--show-current") == "main"
 
 
 @pytest.mark.spec("INSTALL-INIT-4")
