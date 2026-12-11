@@ -313,9 +313,9 @@ Then the PR is merged, the issue is closed in Done with an acceptance record, an
 
 WHEN the queue step finalizes a merged PR, it SHALL identify the delivered head only by the PR's head SHA from GitHub,
 fetched from `refs/pull/<number>/head`, and the merge commit verified on the default branch against that head, never
-by the PR's head branch, so a delivery finishes whether or not GitHub deleted that branch at merge; before the merge it
-SHALL still refuse a head that is no longer the queued, stamped head.
+by the PR's head branch, so a delivery finishes whether or not GitHub deleted that branch at merge.
 
+Before the merge the head check keeps its meaning: a head that is no longer the queued, stamped head is refused.
 Repositories with GitHub's "Automatically delete head branches" on lose the head branch at merge; GitHub keeps
 `refs/pull/<number>/head`. A delivery left in phase `finalizing` by an earlier release finishes on the next queue step
 from these identities, writing its missing records.
