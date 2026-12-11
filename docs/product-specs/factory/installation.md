@@ -276,6 +276,25 @@ Given a pull request keeping the pin at 2.2.0 that copies 2.3.0's SPLICE files i
 When the queue's merge checks run,
 Then the merge is refused, naming each file that differs from the default branch's.
 
+## Overview index setup
+Status: approved
+
+### INSTALL-OVERVIEW-1: Every repository gets the overview level
+
+WHEN setup seeds spec indexes, setup SHALL include the overview tree's index under the configured specs root when absent, preserving an existing overview index.
+
+#### Scenario: fresh repository
+
+Given a repository without spec indexes,
+When setup applies,
+Then the seeded indexes include `<specs root>/overview-specs/README.md` linked from the seeded root index.
+
+#### Scenario: existing overview index
+
+Given a repository with an overview index containing its own pages and root README covers,
+When setup applies,
+Then that index is kept unchanged.
+
 ## Finishing setup
 Status: implemented
 

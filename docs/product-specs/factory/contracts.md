@@ -116,7 +116,7 @@ When the Assistant validates it with `--body`,
 Then the result carries the candidate's revision and the issue, its labels and its lane are unchanged.
 
 ## Kinds
-Status: implemented
+Status: approved
 
 Each contract declares one Kind; the prefix is the mode (`hitl-` works with the human in the Lead's own chat,
 `afk-` works alone). Each Kind requires one acceptance criterion.
@@ -125,7 +125,7 @@ Each contract declares one Kind; the prefix is the mode (`hitl-` works with the 
 |---|---|---|
 | `afk-research` | One new research folder, through a PR | One naming the folder |
 | `hitl-decide` | A decision record, one comment on the issue; no PR | One judged by `human: @login` accepting the decision record |
-| `afk-spec` | Spec changes under the specs root, through a PR | One judged by `agentic:` that the spec matches its source |
+| `afk-spec` | Spec changes under the specs root and to the declared root README overview entry, through a PR | One judged by `agentic:` that the spec matches its source |
 | `afk-deliver` | Code for approved requirements, or a change touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming requirement IDs, or one stating that no specified behavior changes |
 | `afk-fix` | A fix and its regression test, through a PR | One requiring a regression test that fails before the fix and passes after |
 
@@ -172,7 +172,7 @@ When the Assistant validates it,
 Then validation refuses it, naming that requirement ID.
 
 ## What each Kind may change
-Status: implemented
+Status: approved
 
 The Lead's spec check with `--contract` and the lifecycle commands hold each Kind to its output.
 
@@ -196,15 +196,21 @@ Given a Working `afk-deliver` contract,
 When its Lead runs `complete`,
 Then the command refuses with `not-evidence-only`, stating that the contract merges a pull request.
 
-### CONTRACT-CHANGE-3: Spec contracts change only the specs root
+### CONTRACT-CHANGE-3: Spec contracts change the specs and overview entry page
 
-IF an `afk-spec` contract's change touches a path outside the specs root, THEN the spec check with `--contract` SHALL fail, naming the paths.
+IF an `afk-spec` contract's change touches a path outside the specs root other than the root README declared as the overview entry page, THEN the spec check with `--contract` SHALL fail, naming the paths.
 
 #### Scenario: code in a spec change
 
 Given an `afk-spec` contract whose branch also edits a source file,
 When the Lead runs the spec check with `--contract`,
 Then it fails, naming the source file.
+
+#### Scenario: overview entry page stays aligned
+
+Given an `afk-spec` contract whose overview part includes updating the root README declared in the overview index,
+When the Lead runs the spec check with `--contract` after updating that entry page,
+Then the root README change is permitted without permitting unrelated files outside the specs root.
 
 ### CONTRACT-CHANGE-4: Research adds one new folder
 
@@ -303,6 +309,34 @@ Then proof accepts it.
 Given an `afk-fix` naming `no-behavior-change` whose diff edits a spec-marked test,
 When the Lead records proof,
 Then proof refuses with `fix-requirements-missing`.
+
+## Overview scope in spec contracts
+Status: approved
+
+Overview pages and the root README entry page are specs, not a new output Kind. The existing Kind restrictions
+apply to them: `hitl-decide` records decisions without editing pages, `afk-spec` authors them, `afk-deliver` keeps
+them aligned while delivering approved behavior, and `afk-fix` corrects them within its authorized narrow fix;
+`afk-research` still changes only its new research folder.
+
+### CONTRACT-OVERVIEW-1: State the overview's part
+
+The system SHALL instruct the Factory Assistant to state each spec contract's overview part in its existing Boundaries, defaulting to `none` when the human chooses no new overview material.
+
+#### Scenario: new feature without overview material
+
+Given a human-approved new feature whose spec contract adds no overview material,
+When the Assistant writes the contract,
+Then its Boundaries state the overview part as `none`, without adding a contract section or Kind.
+
+### CONTRACT-OVERVIEW-2: None does not waive alignment
+
+The system SHALL instruct authors that an overview part of `none` excludes new overview material but never waives updating or confirming pages already covering a changed product or technical spec.
+
+#### Scenario: existing description changes
+
+Given a spec contract with overview part `none` changing behavior already described by an overview page,
+When its Lead performs the spec work,
+Then the existing description is updated or confirmed in proof rather than left unchecked.
 
 ## Contract proposal review
 Status: implemented

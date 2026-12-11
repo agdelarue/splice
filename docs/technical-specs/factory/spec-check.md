@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The spec check: document schema, requirement grammar, test markers, conformance, links, index coverage, research and Kind checks."
-implements: ["SPEC-DOC-1", "SPEC-DOC-2", "SPEC-DOC-3", "SPEC-DOC-4", "SPEC-DOC-5", "SPEC-DOC-6", "SPEC-DOC-7", "SPEC-DOC-8", "SPEC-MARK-1", "SPEC-MARK-2", "SPEC-MARK-3", "SPEC-CONF-1", "SPEC-CONF-2", "SPEC-CONF-3", "SPEC-CONF-4", "SPEC-RUN-1", "SPEC-RUN-2", "SPEC-ADOPT-1", "SPEC-ADOPT-2", "SPEC-ADOPT-3", "SPEC-ADOPT-4", "SPEC-RES-1", "SPEC-RES-2", "SPEC-RES-3", "CONTRACT-CHANGE-3", "CONTRACT-CHANGE-4", "CONTRACT-CHANGE-5", "CONTRACT-CHANGE-6"]
+implements: ["SPEC-DOC-1", "SPEC-DOC-2", "SPEC-DOC-3", "SPEC-DOC-4", "SPEC-DOC-5", "SPEC-DOC-6", "SPEC-DOC-7", "SPEC-DOC-8", "SPEC-OVERVIEW-1", "SPEC-OVERVIEW-2", "SPEC-OVERVIEW-4", "SPEC-MARK-1", "SPEC-MARK-2", "SPEC-MARK-3", "SPEC-CONF-1", "SPEC-CONF-2", "SPEC-CONF-3", "SPEC-CONF-4", "SPEC-RUN-1", "SPEC-RUN-2", "SPEC-ADOPT-1", "SPEC-ADOPT-2", "SPEC-ADOPT-3", "SPEC-ADOPT-4", "SPEC-RES-1", "SPEC-RES-2", "SPEC-RES-3", "CONTRACT-CHANGE-3", "CONTRACT-CHANGE-4", "CONTRACT-CHANGE-5", "CONTRACT-CHANGE-6"]
 depends_on: ["docs/product-specs/factory/specs-and-research.md", "docs/technical-specs/factory/configuration.md"]
 ---
 
@@ -19,15 +19,16 @@ marked test per requirement), `unread markers`, `legacy documents`, `classificat
 `errors`.
 
 ## Documents
-Status: implemented
+Status: approved
 
 A document takes part in the spec system when it is a Markdown file under the docs root that sits in
-`<root>/product-specs/` or `<root>/technical-specs/`, is the root index `<root>/README.md` or the constitution
-`<root>/constitution.md`, or declares a `type` in its frontmatter. Other Markdown under the root is outside it.
+`<root>/overview-specs/`, `<root>/product-specs/` or `<root>/technical-specs/`, is the root index `<root>/README.md` or
+the constitution `<root>/constitution.md`, or declares a `type` in its frontmatter. The repository's root README
+also participates through its declaration in the overview index. Other Markdown under the root is outside it.
 
 ### CHECK-DOC-1: Frontmatter
 
-IF a changed managed document's frontmatter is not exactly the keys `type` (`product-spec`, `technical-spec` or
+IF a changed managed document other than an overview page or its root README entry has frontmatter other than the keys `type` (`product-spec`, `technical-spec` or
 `index`), `domain` (lowercase kebab-case), `summary` (one nonempty line), `implements` and `depends_on` (JSON lists of
 distinct nonempty strings), THEN the spec check SHALL report an error for that document.
 
@@ -50,14 +51,87 @@ Then it reports that documents under the `factory/` domain directory declare dom
 
 ### CHECK-DOC-3: One title, no lifecycle headers
 
-IF a managed document has other than one H1, an H1 starting `PRD:` or `Spec:`, a `> Status:` header or a
-`## Specification Coverage` section, THEN the spec check SHALL report an error.
+IF a managed document has a `> Status:` header or a `## Specification Coverage` section, or a document other than a
+freeform overview page or its root README entry has other than one H1 or an H1 starting `PRD:` or `Spec:`, THEN the
+spec check SHALL report an error.
 
 #### Scenario: coverage table
 
 Given a changed spec with a `## Specification Coverage` section,
 When the spec check runs,
 Then it reports that coverage tables are forbidden.
+
+## Overview documents and coverage
+Status: approved
+
+Overview pages use their own three-key schema rather than the product and technical document schema.
+Overview indexes retain the index convention; the overview index also declares the root README entry's `covers`.
+The root README itself requires no frontmatter. Freeform page bodies are not parsed as requirements, features or
+scenarios and need no test markers; presentation slides and diagrams are valid overview content.
+
+### CHECK-OVERVIEW-1: Overview frontmatter
+
+IF an overview page's frontmatter is not exactly `type: overview-spec`, `summary` (one nonempty line) and `covers` (a list of repository-relative product or technical spec document paths), THEN the spec check SHALL report an error for that page.
+
+#### Scenario: missing covers
+
+Given an overview page with a type and summary but no covers,
+When the spec check runs,
+Then it reports the missing covers for that page.
+
+#### Scenario: freeform slide deck
+
+Given a deck with the three overview frontmatter keys and slides without feature statuses or requirement headings,
+When the spec check runs,
+Then it checks its overview metadata without requiring the product or technical body format.
+
+### CHECK-OVERVIEW-2: Coverage targets exist
+
+IF a `covers` entry on an overview page or the root README entry declared in the overview index does not resolve to an existing product or technical spec document, THEN the spec check SHALL report the covering page and invalid target.
+
+#### Scenario: deleted detailed spec
+
+Given an overview page covering a product spec deleted by the candidate,
+When the spec check runs,
+Then it reports that overview page and the missing product spec path.
+
+#### Scenario: README covers an invalid target
+
+Given an overview index declaring a root README covers entry pointing to another overview page,
+When the spec check runs,
+Then it reports the root README entry and that target as not a product or technical spec document.
+
+### CHECK-OVERVIEW-3: Report affected covering pages
+
+WHEN a change modifies a product or technical spec document, the spec check SHALL list in its JSON report every overview page covering that document in the base or candidate, identifying the changed spec and its covering pages including the root README entry.
+
+#### Scenario: product and technical coverage
+
+Given a change modifying a product spec and a technical spec covered by different overview pages,
+When the spec check runs,
+Then the report associates each changed spec with all its covering pages.
+
+#### Scenario: coverage removed in the same change
+
+Given a base overview page covering a product spec and a candidate changing that spec while removing its covers entry,
+When the spec check runs,
+Then the report still lists the base covering page for alignment review.
+
+#### Scenario: no overview coverage
+
+Given a changed product spec with no covering overview page in the base or candidate,
+When the spec check runs,
+Then the report lists no covering page for it and does not require adding one.
+
+### CHECK-OVERVIEW-4: Index the README without frontmatter
+
+The spec check SHALL use the overview index's link to the repository's root README and its declared `covers` as that entry page's index registration, without requiring a frontmatter summary to copy.
+
+#### Scenario: root README is reachable
+
+Given a schema-following root specs index linking the overview index, whose root README entry links to that file and declares its covers,
+When the spec check runs,
+Then the root README is reachable through the indexes without a summary-copy error or a frontmatter requirement.
 
 ## Features and requirements
 Status: implemented
@@ -224,7 +298,7 @@ When the spec check runs,
 Then it reports no conformance error.
 
 ## Links and indexes
-Status: implemented
+Status: approved
 
 ### CHECK-LINK-1: Links
 
@@ -241,7 +315,7 @@ Then it reports that code and test links are forbidden.
 ### CHECK-LINK-2: Index entries and coverage
 
 WHILE the root index follows the schema, the spec check SHALL report every managed document not reachable from it
-through index links, every index line linking a document without copying its summary, and every spec tree or domain
+through index links, every index line linking a document other than the root README overview entry without copying its summary, and every spec tree or domain
 directory without its `README.md` index.
 
 #### Scenario: unlisted spec
@@ -283,12 +357,12 @@ When the spec check runs,
 Then it reports that the research root holds only `README.md` and dated folders.
 
 ## Contract checks
-Status: implemented
+Status: approved
 
 ### CHECK-KIND-1: Change against the Kind
 
 WHERE `--contract FILE` is given, the spec check SHALL report a change that its contract's Kind does not allow: any
-change for `hitl-decide`; a change outside the docs root for `afk-spec`; anything but exactly one new
+change for `hitl-decide`; a change outside the docs root other than the declared root README overview entry for `afk-spec`; anything but exactly one new
 `<research root>/<YYYY-MM-DD>-<slug>/` folder for `afk-research`; for `afk-deliver` with requirement IDs, a delivered
 requirement not finishing `implemented`; and for `afk-deliver` without them, spec text beyond headings, status lines
 and added frontmatter or any changed spec-marked test.
@@ -297,7 +371,13 @@ and added frontmatter or any changed spec-marked test.
 
 Given an `afk-spec` contract and a change to `src/app.py` and `docs/product-specs/app/a.md`,
 When `splice.py specs --contract issue.md` runs,
-Then it reports that `afk-spec` may change only `docs/**`.
+Then it reports the source file as outside the specs root and the declared root README overview entry.
+
+#### Scenario: root overview entry changed by spec work
+
+Given an `afk-spec` contract and a change to the root README declared as the overview entry in the overview index,
+When the spec check runs with that contract,
+Then it permits that overview entry change while still rejecting unrelated paths outside the specs root.
 
 ## Report
 Status: implemented

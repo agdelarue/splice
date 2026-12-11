@@ -20,5 +20,5 @@ Product specs of the factory: what the human and its agents observe.
 - [Installation and doctor](installation.md): Installing SPLICE into a repository with /splice-init, what SPLICE owns there, finalizing setup through a contract, every doctor check, the per-clone hook, adopting existing CI, teammates, upgrades, uninstalling and supported platforms.
 - [Learnings](learnings.md): Closure learnings every Lead records, and the daily digest that gathers them into one notification issue for triage.
 - [Delivery lifecycle](lifecycle.md): How a delivery moves through its six lanes, from dispatch to closure, through lifecycle commands that check the facts and refuse otherwise.
-- [Specs and research](specs-and-research.md): The spec convention SPLICE ships and checks: the constitution, product and technical specs, requirements, scenarios and test markers, conformance, gradual adoption, research folders and their configuration.
+- [Specs and research](specs-and-research.md): The spec convention SPLICE ships and checks: the constitution, overview, product and technical specs, alignment, requirements, scenarios and test markers, conformance, gradual adoption, research folders and their configuration.
 - [Test plan](test-plan.md): The test plan: which suites a diff selects, what each stage enforces from the same plan, and how Leads and humans see it before any PR.
