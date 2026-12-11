@@ -389,11 +389,11 @@ When `doctor` runs there,
 Then `upgrade-release` fails, naming `lead proof` as what verifies the target release, and nothing is fetched.
 
 ## Per-clone hook
-Status: implemented
+Status: approved
 
 ### PIN-HOOK-1: Hook written by doctor
 
-WHEN `doctor` runs without an unresolved choice about an existing worktree-sweeping hook, it SHALL write the clone's `post-checkout` hook in Git's hooks path, marked `splice-clean-hook`, resolving at run time the primary checkout (the parent of the Git common directory) and its `.github/skills/splice-cli/scripts/splice.py`, rewriting a SPLICE hook of other content and never committing it.
+WHEN `doctor` runs, it SHALL write the clone's `post-checkout` hook in Git's hooks path, marked `splice-clean-hook`, resolving at run time the primary checkout (the parent of the Git common directory) and its `.github/skills/splice-cli/scripts/splice.py`, rewriting a SPLICE hook of other content and never committing it, subject to preserving existing chained files.
 
 #### Scenario: hook with an embedded path
 
@@ -401,9 +401,9 @@ Given a SPLICE hook naming a plugin path,
 When `splice.py doctor` runs,
 Then the `git-hook` check reports the hook refreshed to resolve the primary checkout's `splice.py`.
 
-### PIN-HOOK-2: Existing hook without a worktree sweep chained
+### PIN-HOOK-2: Existing hook chained
 
-WHEN `doctor` finds a `post-checkout` hook it did not write that does not sweep worktrees, it SHALL move it to `post-checkout.pre-splice`, which the SPLICE hook runs first and whose exit status it returns; when `post-checkout.pre-splice` already exists, the `git-hook` check fails instead and both hooks stay as they are.
+WHEN `doctor` finds a `post-checkout` hook it did not write, it SHALL preserve its contents and permissions at `post-checkout.pre-splice`, which the SPLICE hook runs first and whose exit status it returns; when `post-checkout.pre-splice` already exists, the `git-hook` check fails with a preserving fix instead and both hooks stay as they are.
 
 #### Scenario: project hook kept
 
@@ -421,21 +421,21 @@ Given a clone with the SPLICE hook,
 When the Factory Assistant creates a Lead worktree,
 Then `git worktree add` returns at once and a sweep appends to `.git/splice-clean.log`.
 
-### PIN-HOOK-4: Competing cleanup hook files await consent
+### PIN-HOOK-4: Competing cleanup is chained visibly
 
-WHILE the human has not chosen replacement or explicit chaining for a foreign worktree-sweeping `post-checkout` hook, doctor and setup SHALL preserve the hook files in Git's hooks path.
+WHEN doctor or setup finds a foreign worktree-sweeping `post-checkout` hook, it SHALL report its overlap and the preserving chaining default without a replace-or-chain question, with doctor applying the chain only when no file would be overwritten.
 
 #### Scenario: sweeping hook without a legacy file
 
 Given a foreign worktree-sweeping `post-checkout` hook and no `post-checkout.legacy`,
 When doctor or setup inspects the hooks,
-Then `post-checkout` is unchanged and no `post-checkout.legacy` is created.
+Then setup reports the preserving chain and doctor keeps the hook at `post-checkout.pre-splice` with its contents and permissions and installs the SPLICE wrapper, without creating a legacy file or asking a question.
 
 #### Scenario: sweeping hook with a legacy file
 
 Given a foreign worktree-sweeping `post-checkout` hook and an existing `post-checkout.legacy`,
-When doctor or setup inspects the hooks without a human choice,
-Then both files remain unchanged.
+When doctor inspects and chains the hook,
+Then the original hook's contents and permissions and `post-checkout.legacy` are preserved, with any unsafe file collision failing explicitly instead of overwriting either.
 
 ## Repository contents
 Status: implemented

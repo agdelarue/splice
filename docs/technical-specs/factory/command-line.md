@@ -27,11 +27,11 @@ repository's one SPLICE, the release the default branch pins ([One SPLICE per re
 | `usage [--since DATE] [--output FILE]` | Factory Assistant | Every recorded usage record as CSV |
 | `specs [--base REV] [--contract FILE]` | Lead, reusable workflow | The [Spec check](spec-check.md) |
 | `plan [--base REV] [--issue N]`, `plan --propose`, `plan --explain [PATH ...]` | Lead, Factory Assistant | The test plan for a diff, a drafted test plan, a dry run of path selection |
-| `doctor [--target DIR]` | Factory Assistant, Lead | Readiness checks and the `finalize-setup` line; keeps this clone's hook current |
-| `setup [--target DIR] [--apply] [--test-command CMD]` | Lead | Seed the project-owned files from the installed templates |
+| `doctor [--target DIR]` | Installer, Factory Assistant, Lead | Readiness checks; keeps this clone's hook current |
+| `setup [--target DIR] [--apply] [--test-command CMD]` | Installer, Lead | Seed the project-owned files from the installed templates |
 | `upgrade VERSION [--target DIR] [--apply]` | Lead | Move the checkout to another SPLICE release: run that release's `install` |
 | `install --commit SHA [--target DIR] [--apply] ...` | `/splice-init`, `upgrade` | Run as a fetched release: write its SPLICE-owned files and pin, and make remote SPLICE workflow calls local |
-| `github-setup labels\|project\|ruleset\|alerts [--apply]` | Lead; Factory Assistant for an approved missing-Board repair | Labels, the delivery Project and its Status board, the default-branch ruleset, Dependabot alerts |
+| `github-setup labels\|project\|ruleset\|alerts [--apply]` | Installer, Lead; Factory Assistant for an approved missing-Board repair | Labels, the delivery Project and its Status board, the default-branch ruleset, Dependabot alerts |
 
 On a successful Assistant `dispatch --assistant`, `lead_chat_name` in the JSON result is `Working #N <full issue title>`.
 
@@ -475,7 +475,7 @@ When the Lead runs `status`,
 Then `consistent` is false and `allowed_commands` is `["status", "queue"]`.
 
 ## Tool commands
-Status: implemented
+Status: approved
 
 ### CLI-TOOL-1: CI actions
 
@@ -492,7 +492,7 @@ Then it prints `{"blocked": ...}`, annotates `Preview cannot be promoted` and ex
 ### CLI-TOOL-2: Doctor lines
 
 WHEN `doctor` runs in an installed repository, it SHALL print one JSON line `{"check", "ok", "detail"}` per readiness
-check, one `recommendation` line and a last `{"finalize-setup": [...]}` line, and exit 1 when any check fails, else 0.
+check, any applicable advisory `recommendation` lines and no `finalize-setup` line, and exit 1 when any check fails, else 0.
 
 #### Scenario: missing labels
 
@@ -571,11 +571,10 @@ When the caller runs `ci promote` with the same arguments,
 Then it publishes the release version on the preview's exact commit without tests, version-file edits, tag moves or acceptance of the earlier action name.
 
 ## Installation setup previews
-Status: implemented
+Status: approved
 
-Installation creates a new Project titled `SPLICE - <repository name>`; `github-setup project --title T` overrides
-that default. An explicit number is only a reinstall onto an already SPLICE-shaped
-Project. Maintenance of the configured SPLICE Project remains available for setup and repair, not adoption of
+Installation creates a new Project titled `SPLICE - <repository name>` without a title question. An explicit number is only a reinstall onto an already SPLICE-shaped
+Project with its Status-grouped Board already present. Maintenance of the configured SPLICE Project remains available for setup and repair, not adoption of
 another board. The installer exposes the number as `--project-number`; `github-setup project` uses `--number`.
 Neither installation entry point accepts the adoption options `--lane-map` or `--confirm`.
 
@@ -613,7 +612,7 @@ Then it previews maintenance of that recorded Project rather than creating a dup
 
 ### CLI-SETUP-3: Board creation uses the Status field as columns
 
-WHEN approved Project setup creates a missing Status board on a new SPLICE Project or during maintenance of the configured SPLICE Project, it SHALL use the GitHub Project views REST API with `name: "Board"`, `layout: "board"` and `vertical_group_by` containing that Project's numeric Status field ID.
+WHEN Project setup at installation step 2.4 or approved maintenance of the configured SPLICE Project creates a missing Status board, it SHALL use the GitHub Project views REST API with `name: "Board"`, `layout: "board"` and `vertical_group_by` containing that Project's numeric Status field ID.
 
 #### Scenario: board columns set explicitly
 
@@ -643,23 +642,23 @@ Then it reports `unchanged` for each setting rather than unconditional enable an
 
 ### CLI-SETUP-6: Reinstall selection is read-only
 
-WHEN `/splice-init --project-number N` or an explicit `github-setup project --number N` installation step selects an existing Project, setup SHALL validate its exact six SPLICE Status lanes and required field definitions before accepting it unchanged as a reinstall target.
+WHEN `/splice-init --project-number N` or an explicit `github-setup project --number N` installation step selects an existing Project, setup SHALL validate its exact six SPLICE Status lanes, required field definitions and existing Status-grouped Board before accepting it unchanged as a reinstall target.
 
 #### Scenario: valid numbered reinstall
 
-Given a numbered Project with exactly the six SPLICE Status options and required fields with their required types and options,
+Given a numbered Project with exactly the six SPLICE Status options, required fields with their required types and options, and a Status-grouped Board,
 When the installation previews and applies that selection,
 Then the configuration records its existing Project, field and option IDs without modifying its fields, views, cards or delivery records.
 
-#### Scenario: reinstall needs no Board conversion
+#### Scenario: table-only reinstall is refused
 
 Given a numbered Project with exactly SPLICE's six lanes and required fields but only a table view,
-When installation previews and applies that selection,
-Then the reinstall succeeds without adding or changing views, leaving Board repair to later maintenance of the configured SPLICE Project.
+When installation validates that selection,
+Then it refuses without changing any view and guides the caller to omit the number for a complete new Project, rather than leaving Board repair to later maintenance.
 
 ### CLI-SETUP-7: Non-SPLICE reinstall refusal
 
-IF an explicitly numbered installation Project does not already satisfy the SPLICE lane and field contract, THEN setup SHALL refuse before any installation write with guidance to omit the number and create a new SPLICE Project.
+IF an explicitly numbered installation Project does not already satisfy the SPLICE lane, field and Status-grouped Board contract, THEN setup SHALL refuse before any installation write with guidance to omit the number and create a new SPLICE Project.
 
 #### Scenario: refuse lane conversion
 

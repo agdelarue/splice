@@ -172,7 +172,7 @@ ordinary cleanup contract to remove through its own proven PR in the normal queu
 keys as aliases, either before or after that cleanup.
 
 ## Existing SPLICE record keys
-Status: implemented
+Status: approved
 
 The defaults of `delivery.statusPrefix` and `issueBindingKey` apply when loading omitted configuration values and
 when setup observes no history candidates for a key; they are not observations of existing history. Inference preserves that SPLICE history,
@@ -196,7 +196,7 @@ IF the repository's own observed SPLICE records hold several candidates for a re
 
 Given recent SPLICE PRs whose delivery contexts use different prefixes and one unambiguous SPLICE branch-binding key,
 When setup previews the configuration,
-Then it asks which status prefix to retain and presents the inferred branch-binding key rather than silently selecting a prefix.
+Then step 2.1 asks which conflicting status prefix to retain with a recommended answer and displays the inferred branch-binding key without a separate key question.
 
 #### Scenario: competing branch-binding keys
 
@@ -226,15 +226,15 @@ Given one SPLICE branch-binding Git configuration key but no SPLICE PR status co
 When setup previews and applies the configuration,
 Then it proposes the observed binding key and writes `delivery.statusPrefix = splice/delivery` without a question.
 
-### CONFIG-ADOPT-3: Persist the approved record keys explicitly
+### CONFIG-ADOPT-3: Persist the resolved record keys explicitly
 
-WHEN the human approves applying setup's resolved record keys, setup SHALL write both `delivery.statusPrefix` and `issueBindingKey` explicitly into `.splice/config.json`.
+WHEN installation writes its configuration at step 2.1, setup SHALL write both resolved record keys explicitly into `.splice/config.json`, preserving a single history candidate, defaulting an absent candidate and using the human's answer only when candidates conflict.
 
 #### Scenario: approved existing keys
 
-Given approval of `acme/delivery` and `acme-issue` as the repository's existing SPLICE keys,
+Given single history candidates `acme/delivery` and `acme-issue`,
 When setup applies,
-Then `.splice/config.json` explicitly contains both values, preserving the identity of existing status contexts and branch bindings.
+Then `.splice/config.json` explicitly contains both values without a key-selection question, preserving the identity of existing status contexts and branch bindings and displaying them in step 2.6's summary.
 
 ## CI keys
 Status: implemented

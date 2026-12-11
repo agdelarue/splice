@@ -744,8 +744,8 @@ Each command prints **one JSON result**: exit 0 done, 2 **refused with a reason 
 ## Running on your repository in minutes
 
 1. **Install the plugin once per machine, from any directory**: run `copilot plugin marketplace add agdelarue/splice`, then `copilot plugin install splice@splice`; or in VS Code use [this marketplace install link](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dagdelarue%252Fsplice%26plugin%3Dsplice) and confirm the marketplace and plugin.
-2. **Run `/splice-init` in each repository**. It previews everything, then opens a setup PR holding only what the factory needs.
-3. **Chat with the SPLICE Factory Assistant** in your repository: it checks what is in place and files the Finalize SPLICE setup contract for a Lead to complete.
+2. **Run `/splice-init` in each repository**. Today it previews files and opens the setup PR; a Lead then completes setup through a contract.
+3. **Planned: one visible install through step 4.4.** Check → install → merge → gate: `/splice-init` shows each numbered step, preserves existing assets, asks only unresolved integration questions and your summary approval, then merges its setup PR and completes doctor. No follow-on setup contract; only then a new Factory Assistant chat.
 4. **Ask for your first change**: approve the contract, say go, follow the Lead link, read the report.
 
 <div class="why">
