@@ -247,6 +247,16 @@ reusable workflow inputs compatible, with any required file renames previewed an
 records or lists those to re-approve, and its migrations come through `upgrade` in the same pull request
 ([Installation and doctor](product-specs/factory/installation.md#release-compatibility)).
 
+**A delivery stuck after merge.** SPLICE 0.35.0 and earlier finalize a merged delivery by fetching its head branch, so
+in a repository with GitHub's "Automatically delete head branches" on, a merged issue stays in Merging, phase
+`finalizing`, and `lead watch` reports `state-unavailable` (`couldn't find remote ref refs/heads/<N>`) on every retry.
+Later releases finalize from `refs/pull/<PR>/head`, which GitHub keeps
+([CI queue](technical-specs/factory/ci-queue.md#queue-merge-2-post-merge-identity)), but the stuck issue blocks the
+upgrade (`upgrade-not-idle`). Recover on the affected release, editing no record by hand: recreate the deleted branch at
+the PR's recorded head, `git push origin <head SHA>:refs/heads/<head branch>` (`gh pr view <PR> --json
+headRefOid,headRefName` reports both), run `splice.py lead --issue N watch` until the issue is Done, then upgrade. SPLICE
+neither requires nor changes the auto-delete setting.
+
 **From SPLICE 0.27 or earlier** (the user-level plugin layout), the upgrade migrates the repository, previewed:
 `.github/splice/config.json` moves to `.splice/config.json` with the pin and commit, `.github/splice/` goes, the SPLICE
 block leaves `.github/copilot-instructions.md` (the file goes only when nothing else remains), `contract.yml` gives way
