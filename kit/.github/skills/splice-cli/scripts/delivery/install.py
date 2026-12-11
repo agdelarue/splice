@@ -1175,8 +1175,8 @@ def install(
             "spliceCommit": commit,
             "defaultBranch": values["DEFAULT_BRANCH"],
             **({"configuration": configuration} if configuration is not None else {}),
-            "next": "merge these files in one PR; the first SPLICE Factory Assistant chat then files the Finalize "
-            "SPLICE setup contract"
+            "next": "/splice-init merges these files in its setup PR, then requires the gate and runs doctor; no "
+            "follow-on setup contract"
             if fresh
             else "commit these files with the change that moves the pin",
         },
