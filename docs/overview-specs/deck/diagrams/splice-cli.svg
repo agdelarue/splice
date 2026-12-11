@@ -1,0 +1,85 @@
+<svg viewBox="0 0 1136 330" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d2433"/></marker></defs>
+<text x="77.0" y="20" font-size="11.5" fill="#3b6fd8" text-anchor="middle" font-weight="700">Assistant</text>
+<rect x="10.0" y="30" width="134" height="40" rx="8" fill="#ffffff" stroke="#3b6fd8" stroke-width="2"/>
+<text x="77.0" y="55" font-size="14" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">approve</text>
+<path d="M146.0,50 L170.66666666666666,50" stroke="#1d2433" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="77.0" y="94" font-size="10.5" fill="#c0392b" text-anchor="middle" font-weight="700">refuses unless</text>
+<text x="77.0" y="111" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">contract valid;</text>
+<text x="77.0" y="126" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">the approval of</text>
+<text x="77.0" y="141" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">this exact revision</text>
+<path d="M77.0,160 L77.0,236" stroke="#8a919c" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#ar)"/>
+<rect x="47.0" y="190" width="60" height="18" rx="9" fill="#ffffff" stroke="#8a919c" stroke-width="1"/>
+<text x="77.0" y="203" font-size="10.5" fill="#5b6578" text-anchor="middle" font-weight="600">record</text>
+<text x="240.66666666666666" y="20" font-size="11.5" fill="#3b6fd8" text-anchor="middle" font-weight="700">Assistant</text>
+<rect x="173.66666666666666" y="30" width="134" height="40" rx="8" fill="#ffffff" stroke="#3b6fd8" stroke-width="2"/>
+<text x="240.66666666666666" y="55" font-size="14" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">dispatch</text>
+<path d="M309.66666666666663,50 L334.3333333333333,50" stroke="#1d2433" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="240.66666666666666" y="94" font-size="10.5" fill="#c0392b" text-anchor="middle" font-weight="700">refuses unless</text>
+<text x="240.66666666666666" y="111" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">an approval of the</text>
+<text x="240.66666666666666" y="126" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">current contract;</text>
+<text x="240.66666666666666" y="141" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">no open blocker</text>
+<path d="M240.66666666666666,160 L240.66666666666666,236" stroke="#8a919c" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#ar)"/>
+<rect x="210.66666666666666" y="190" width="60" height="18" rx="9" fill="#ffffff" stroke="#8a919c" stroke-width="1"/>
+<text x="240.66666666666666" y="203" font-size="10.5" fill="#5b6578" text-anchor="middle" font-weight="600">record</text>
+<text x="404.3333333333333" y="20" font-size="11.5" fill="#12867f" text-anchor="middle" font-weight="700">Lead</text>
+<rect x="337.3333333333333" y="30" width="134" height="40" rx="8" fill="#ffffff" stroke="#12867f" stroke-width="2"/>
+<text x="404.3333333333333" y="55" font-size="14" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">start</text>
+<path d="M473.3333333333333,50 L498.0,50" stroke="#1d2433" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="404.3333333333333" y="94" font-size="10.5" fill="#c0392b" text-anchor="middle" font-weight="700">refuses unless</text>
+<text x="404.3333333333333" y="111" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">holds the one-time</text>
+<text x="404.3333333333333" y="126" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">token, in a fresh</text>
+<text x="404.3333333333333" y="141" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">worktree it binds</text>
+<path d="M404.3333333333333,160 L404.3333333333333,236" stroke="#8a919c" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#ar)"/>
+<rect x="374.3333333333333" y="190" width="60" height="18" rx="9" fill="#ffffff" stroke="#8a919c" stroke-width="1"/>
+<text x="404.3333333333333" y="203" font-size="10.5" fill="#5b6578" text-anchor="middle" font-weight="600">record</text>
+<text x="568.0" y="20" font-size="11.5" fill="#12867f" text-anchor="middle" font-weight="700">Lead</text>
+<rect x="501.0" y="30" width="134" height="40" rx="8" fill="#ffffff" stroke="#12867f" stroke-width="2"/>
+<text x="568.0" y="55" font-size="14" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">proof</text>
+<path d="M637.0,50 L661.6666666666666,50" stroke="#1d2433" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="568.0" y="94" font-size="10.5" fill="#c0392b" text-anchor="middle" font-weight="700">refuses unless</text>
+<text x="568.0" y="111" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">results name the</text>
+<text x="568.0" y="126" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">criteria verbatim,</text>
+<text x="568.0" y="141" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">local proof included</text>
+<path d="M568.0,160 L568.0,236" stroke="#8a919c" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#ar)"/>
+<rect x="538.0" y="190" width="60" height="18" rx="9" fill="#ffffff" stroke="#8a919c" stroke-width="1"/>
+<text x="568.0" y="203" font-size="10.5" fill="#5b6578" text-anchor="middle" font-weight="600">record</text>
+<text x="731.6666666666666" y="20" font-size="11.5" fill="#12867f" text-anchor="middle" font-weight="700">Lead</text>
+<rect x="664.6666666666666" y="30" width="134" height="40" rx="8" fill="#ffffff" stroke="#12867f" stroke-width="2"/>
+<text x="731.6666666666666" y="55" font-size="14" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">queue</text>
+<path d="M800.6666666666666,50 L825.3333333333333,50" stroke="#1d2433" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="731.6666666666666" y="94" font-size="10.5" fill="#c0392b" text-anchor="middle" font-weight="700">refuses unless</text>
+<text x="731.6666666666666" y="111" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">clean head; all</text>
+<text x="731.6666666666666" y="126" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">required proof</text>
+<text x="731.6666666666666" y="141" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">still current</text>
+<path d="M731.6666666666666,160 L731.6666666666666,236" stroke="#8a919c" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#ar)"/>
+<rect x="701.6666666666666" y="190" width="60" height="18" rx="9" fill="#ffffff" stroke="#8a919c" stroke-width="1"/>
+<text x="731.6666666666666" y="203" font-size="10.5" fill="#5b6578" text-anchor="middle" font-weight="600">record</text>
+<text x="895.3333333333333" y="20" font-size="11.5" fill="#7a5bc7" text-anchor="middle" font-weight="700">code (queue step)</text>
+<rect x="828.3333333333333" y="30" width="134" height="40" rx="8" fill="#efe9fb" stroke="#7a5bc7" stroke-width="2"/>
+<text x="895.3333333333333" y="55" font-size="14" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">CI · merge</text>
+<path d="M964.3333333333333,50 L988.9999999999999,50" stroke="#1d2433" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="895.3333333333333" y="94" font-size="10.5" fill="#c0392b" text-anchor="middle" font-weight="700">refuses unless</text>
+<text x="895.3333333333333" y="111" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">CI gate green with</text>
+<text x="895.3333333333333" y="126" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">current main merged;</text>
+<text x="895.3333333333333" y="141" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">premerge passes</text>
+<path d="M895.3333333333333,160 L895.3333333333333,236" stroke="#8a919c" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#ar)"/>
+<rect x="865.3333333333333" y="190" width="60" height="18" rx="9" fill="#ffffff" stroke="#8a919c" stroke-width="1"/>
+<text x="895.3333333333333" y="203" font-size="10.5" fill="#5b6578" text-anchor="middle" font-weight="600">record</text>
+<text x="1059.0" y="20" font-size="11.5" fill="#12867f" text-anchor="middle" font-weight="700">Lead</text>
+<rect x="992.0" y="30" width="134" height="40" rx="8" fill="#ffffff" stroke="#12867f" stroke-width="2"/>
+<text x="1059.0" y="55" font-size="14" fill="#1d2433" text-anchor="middle" font-weight="700" font-family="Menlo, Consolas, monospace">close</text>
+<text x="1059.0" y="94" font-size="10.5" fill="#c0392b" text-anchor="middle" font-weight="700">refuses unless</text>
+<text x="1059.0" y="111" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">issue Done;</text>
+<text x="1059.0" y="126" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">learnings and</text>
+<text x="1059.0" y="141" font-size="11.5" fill="#3a4252" text-anchor="middle" font-weight="400">report recorded</text>
+<path d="M1059.0,160 L1059.0,236" stroke="#8a919c" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#ar)"/>
+<rect x="1029.0" y="190" width="60" height="18" rx="9" fill="#ffffff" stroke="#8a919c" stroke-width="1"/>
+<text x="1059.0" y="203" font-size="10.5" fill="#5b6578" text-anchor="middle" font-weight="600">record</text>
+<rect x="10" y="240" width="1116" height="36" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.4"/>
+<text x="568" y="263" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">GitHub issue #42: contract, approval, start, proof, queue stamp, merge, learnings and report, each a checkpoint the next command re-reads</text>
+<path d="M404.3333333333333,30 C444.3333333333333,-2 691.6666666666666,-2 719.6666666666666,26" stroke="#c0392b" stroke-width="1.8" stroke-dasharray="5 4" fill="none"/>
+<text x="568.0" y="300" font-size="1" fill="#5b6578" text-anchor="middle" font-weight="400"></text>
+<path d="M713.6666666666666,20 L723.6666666666666,30 M723.6666666666666,20 L713.6666666666666,30" stroke="#c0392b" stroke-width="2.4"/>
+<text x="568.0" y="318" font-size="12.5" fill="#c0392b" text-anchor="middle" font-weight="700">An agent that forgets a step can't skip it: queue without proof returns proof-missing, and nothing moves.</text>
+</svg>
