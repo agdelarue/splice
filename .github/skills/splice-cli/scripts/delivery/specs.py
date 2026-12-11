@@ -3,9 +3,10 @@ diff-sensitive requirement/test conformance against a baseline; with --contract,
 that work contract's Spec relation. Prints one JSON report; exit 1 on any error.
 
 Documents under the configured docs root (config `specs.root`, default `docs`) follow the spec schema when they sit
-in the product-specs/ or technical-specs/ trees, are the root index or constitution, or declare a `type` in their
-frontmatter. Such a document without the schema is legacy: reported, never failed while unchanged; touching it
-converts it."""
+in the overview-specs/, product-specs/ or technical-specs/ trees, are the root index or constitution, or declare a
+`type` in their frontmatter. Such a document without the schema is legacy: reported, never failed while unchanged;
+touching it converts it. Overview pages carry only `type: overview-spec`, `summary` and `covers`; the repository's root
+README is the overview's entry page, its covers declared on its line in the overview index."""
 
 from __future__ import annotations
 
@@ -31,6 +32,11 @@ DOMAIN = r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
 STATES = {"proposed", "approved", "implemented"}
 KINDS = {"product-spec", "technical-spec", "index"}
 KEYS = {"type", "domain", "summary", "implements", "depends_on"}
+OVERVIEW = "overview-spec"
+OVERVIEW_KEYS = {"type", "summary", "covers"}
+DETAILED = {"product-spec", "technical-spec"}
+# The repository's root README: the overview's entry page, registered by its line in the overview index.
+ROOT_README = "README.md"
 LINK = re.compile(r"\[([^\]\n]+)\]\(([^)\n]+)\)")
 JS_TEST = re.compile(r"\.(?:test|spec)\.[cm]?[jt]sx?$")
 
@@ -68,7 +74,16 @@ class Layout:
 
     @property
     def trees(self) -> tuple[str, str]:
+        """The detailed spec trees, each holding one directory per domain."""
         return f"{self.root}/product-specs/", f"{self.root}/technical-specs/"
+
+    @property
+    def overview(self) -> str:
+        return f"{self.root}/overview-specs/"
+
+    @property
+    def spec_trees(self) -> tuple[str, str, str]:
+        return self.overview, *self.trees
 
     def contains(self, path: str) -> bool:
         return path.startswith(self.root + "/")
@@ -78,14 +93,21 @@ class Layout:
         another document whose frontmatter declares a `type` (other site frontmatter stays outside)."""
         if not (self.contains(path) and path.endswith(".md")):
             return False
-        if path.startswith(self.trees) or path in {self.index, self.constitution}:
+        if path.startswith(self.spec_trees) or path in {self.index, self.constitution}:
             return True
-        head = text.split("\n---", 1)[0] if text.startswith("---\n") else ""
-        return re.search(r"(?m)^type:", head) is not None
+        return _declared_type(text) is not None
+
+    def overview_page(self, path: str, text: str) -> bool:
+        """A managed overview page: in the overview tree other than its index, or declaring `type: overview-spec`."""
+        if not self.managed(path, text):
+            return False
+        if path.startswith(self.overview):
+            return path != self.overview + "README.md"
+        return _declared_type(text) == OVERVIEW
 
     def cross_domain(self, path: str) -> bool:
         """Documents directly under the root and the tree indexes declare the root domain."""
-        return posixpath.dirname(path) == self.root or path in {tree + "README.md" for tree in self.trees}
+        return posixpath.dirname(path) == self.root or path in {tree + "README.md" for tree in self.spec_trees}
 
     def tree_domain(self, path: str) -> str | None:
         """The domain directory of a document below a spec tree's domain directory."""
@@ -94,6 +116,12 @@ class Layout:
             if rest != path and "/" in rest:
                 return rest.split("/", 1)[0]
         return None
+
+
+def _declared_type(text: str) -> str | None:
+    head = text.split("\n---", 1)[0] if text.startswith("---\n") else ""
+    found = re.search(r"(?m)^type:[ \t]*(.*?)[ \t]*$", head)
+    return found[1].strip("'\"") if found else None
 
 
 def kebab(name: str) -> str:
@@ -124,6 +152,8 @@ class Metadata:
     summary: str
     implements: tuple[str, ...]
     depends_on: tuple[str, ...]
+    # Overview pages and the root README entry: the product and technical spec documents they describe.
+    covers: tuple[str, ...] = ()
 
 
 @dataclass
@@ -142,6 +172,8 @@ class Feature:
     status: str
     text: str = ""
     requirements: list[Requirement] = field(default_factory=list)
+    # The section as written, fenced examples included (`text` blanks them).
+    source: str = ""
 
 
 @dataclass
@@ -152,6 +184,8 @@ class Document:
     text: str
     features: list[Feature]
     legacy: bool = False
+    # The repository's root README, registered as the overview's entry page by the overview index.
+    entry: bool = False
 
 
 @dataclass
@@ -163,6 +197,14 @@ class Catalog:
     def current(self) -> list[Document]:
         """Documents that follow the spec schema, by path."""
         return sorted((d for d in self.documents.values() if not d.legacy), key=lambda d: d.path)
+
+    def coverage(self) -> dict[str, set[str]]:
+        """Covered spec document -> the overview pages (and root README entry) whose `covers` name it."""
+        result: dict[str, set[str]] = {}
+        for doc in self.current():
+            for target in doc.metadata.covers:
+                result.setdefault(target, set()).add(doc.path)
+        return result
 
     def legacy(self) -> list[str]:
         return sorted(path for path, doc in self.documents.items() if doc.legacy)
@@ -217,7 +259,8 @@ def _scalar(value: str) -> str:
     return value
 
 
-def metadata(text: str) -> tuple[Metadata, str]:
+def _frontmatter(text: str, keys: set[str], lists: set[str]) -> tuple[dict[str, str | list[str]], str]:
+    """The frontmatter values of `keys` (`lists` as string lists) and the body after it."""
     lines = text.splitlines()
     if not lines or lines[0] != "---" or "---" not in lines[1:]:
         raise SpecError("missing YAML frontmatter")
@@ -234,10 +277,10 @@ def metadata(text: str) -> tuple[Metadata, str]:
             items.append(_scalar(item[1].strip()))
             continue
         match = re.fullmatch(r"([a-z_]+):(?:\s+(.*))?", line)
-        if not match or match[1] not in KEYS or match[1] in values:
+        if not match or match[1] not in keys or match[1] in values:
             raise SpecError("unknown, duplicate or malformed frontmatter key")
         active, raw = match[1], (match[2] or "").strip()
-        if active in {"implements", "depends_on"}:
+        if active in lists:
             try:
                 parsed = json.loads(raw) if raw else []
             except json.JSONDecodeError as error:
@@ -247,6 +290,11 @@ def metadata(text: str) -> tuple[Metadata, str]:
             values[active] = parsed
         else:
             values[active] = _scalar(raw)
+    return values, "\n".join(lines[end + 1 :])
+
+
+def metadata(text: str) -> tuple[Metadata, str]:
+    values, body = _frontmatter(text, KEYS, {"implements", "depends_on"})
     if set(values) != KEYS:
         raise SpecError("frontmatter needs exactly type, domain, summary, implements, depends_on")
     kind, domain, summary = (values[k] for k in ("type", "domain", "summary"))
@@ -261,7 +309,60 @@ def metadata(text: str) -> tuple[Metadata, str]:
         raise SpecError("frontmatter lists contain duplicates")
     if (kind != "technical-spec" and implements) or any(not re.fullmatch(ID, r) for r in implements):
         raise SpecError("implements must list explicit product requirement IDs on technical specs only")
-    return Metadata(kind, domain, summary, tuple(implements), tuple(dependencies)), "\n".join(lines[end + 1 :])
+    return Metadata(kind, domain, summary, tuple(implements), tuple(dependencies)), body
+
+
+def overview_metadata(text: str, domain: str) -> tuple[Metadata, str]:
+    """An overview page's frontmatter: exactly `type: overview-spec`, a one-line `summary` and `covers`."""
+    values, body = _frontmatter(text, OVERVIEW_KEYS, {"covers"})
+    missing = sorted(OVERVIEW_KEYS - set(values))
+    if missing:
+        raise SpecError("overview frontmatter misses " + ", ".join(missing) + " (needs type, summary, covers)")
+    kind, summary, covers = values["type"], values["summary"], values["covers"]
+    assert isinstance(kind, str) and isinstance(summary, str) and isinstance(covers, list)
+    if kind != OVERVIEW:
+        raise SpecError(f"overview pages declare type: {OVERVIEW}")
+    if not summary.strip() or "\n" in summary:
+        raise SpecError("summary must be one nonempty single-line sentence")
+    if len(covers) != len(set(covers)):
+        raise SpecError("covers contains duplicates")
+    return Metadata(OVERVIEW, domain, summary, (), (), tuple(covers)), body
+
+
+def _lifecycle_errors(body: str) -> None:
+    if re.search(r"^>\s*(?:\*\*)?Status:|^## Specification Coverage\b", body, re.MULTILINE):
+        raise SpecError("document lifecycle headers and coverage tables are forbidden")
+
+
+def overview_document(path: str, text: str, layout: Layout = LAYOUT) -> Document:
+    """A freeform overview page: its metadata is checked, its body is never parsed as features or requirements."""
+    meta, body = overview_metadata(text, layout.domain)
+    body = unfenced(body)
+    _lifecycle_errors(body)
+    titles = re.findall(r"^# (.+)$", body, re.MULTILINE)
+    return Document(path, meta, titles[0] if len(titles) == 1 else path, body, [])
+
+
+def overview_entry(files: Mapping[str, str], layout: Layout = LAYOUT) -> tuple[str, ...] | None:
+    """The root README's covers as the overview index declares them: the backticked `.md` paths on the index line
+    linking the repository's root README; None when the index declares no root README entry."""
+    index = layout.overview + "README.md"
+    text = files.get(index)
+    if text is None or ROOT_README not in files:
+        return None
+    try:
+        _values, body = _frontmatter(text, KEYS, {"implements", "depends_on"})
+        body = unfenced(body)
+    except SpecError:
+        return None
+    for line in body.splitlines():
+        for _label, raw in LINK.findall(line):
+            target = urlsplit(raw.strip("<>"))
+            if target.scheme or target.netloc or not target.path:
+                continue
+            if posixpath.normpath(posixpath.join(posixpath.dirname(index), unquote(target.path))) == ROOT_README:
+                return tuple(dict.fromkeys(re.findall(r"`([^`\s]+\.md)`", line)))
+    return None
 
 
 def anchor(title: str) -> str:
@@ -309,24 +410,27 @@ def document(path: str, text: str, layout: Layout = LAYOUT) -> Document:
     owner = layout.tree_domain(path)
     if owner is not None and meta.domain != owner:
         raise SpecError(f"documents under the {owner}/ domain directory declare domain {owner}")
+    raw_lines = body.splitlines()
     body = unfenced(body)
     titles = re.findall(r"^# (.+)$", body, re.MULTILINE)
     if len(titles) != 1 or titles[0].startswith(("PRD:", "Spec:")):
         raise SpecError("one H1 without PRD:/Spec: prefix is required")
-    if re.search(r"^>\s*(?:\*\*)?Status:|^## Specification Coverage\b", body, re.MULTILINE):
-        raise SpecError("document lifecycle headers and coverage tables are forbidden")
+    _lifecycle_errors(body)
     features: list[Feature] = []
     feature: Feature | None = None
     requirement: Requirement | None = None
     sections = re.split(r"(?m)^(## .+)$", body)
-    for heading, content in zip(sections[1::2], sections[2::2], strict=True):
+    # `unfenced` keeps line positions, so each section's written lines sit between the same headings.
+    heads = [i for i, line in enumerate(body.split("\n")) if re.fullmatch(r"## .+", line)]
+    written = ["\n".join(raw_lines[s + 1 : e]) for s, e in zip(heads, [*heads[1:], len(raw_lines)], strict=False)]
+    for index, (heading, content) in enumerate(zip(sections[1::2], sections[2::2], strict=True)):
         title = heading[3:]
         first = content.splitlines()[1:2]
         status = re.fullmatch(r"Status: (\S+)", first[0]) if first else None
         if status:
             if status[1] not in STATES or meta.type == "index":
                 raise SpecError(f"invalid feature status: {status[1]}")
-            feature = Feature(path, title, anchor(title), status[1], content)
+            feature = Feature(path, title, anchor(title), status[1], content, source=written[index])
             features.append(feature)
         else:
             feature = None
@@ -405,13 +509,19 @@ def catalog(files: Mapping[str, str], layout: Layout = LAYOUT, *, changed: Itera
     for path, text in sorted(files.items()):
         if not layout.managed(path, text):
             continue
+        overview = layout.overview_page(path, text)
         try:
-            doc = document(path, text, layout)
+            doc = overview_document(path, text, layout) if overview else document(path, text, layout)
         except SpecError as error:
             if touched is not None and path in touched:
-                result.errors.append(f"{path}: {error} (a changed document follows the spec schema)")
+                schema = "the overview page schema" if overview else "the spec schema"
+                result.errors.append(f"{path}: {error} (a changed document follows {schema})")
                 continue
-            doc = legacy_document(path, text, layout)
+            if overview:
+                meta = Metadata(OVERVIEW, layout.domain, "Legacy document.", (), ())
+                doc = Document(path, meta, path, text, [], legacy=True)
+            else:
+                doc = legacy_document(path, text, layout)
         result.documents[path] = doc
         for feature in doc.features:
             for requirement in feature.requirements:
@@ -423,7 +533,22 @@ def catalog(files: Mapping[str, str], layout: Layout = LAYOUT, *, changed: Itera
                     result.errors.extend(
                         f"{path}: {requirement.id}: {error}" for error in _requirement_errors(requirement)
                     )
+    covers = overview_entry(files, layout)
+    if covers is not None:
+        text = files[ROOT_README]
+        titles = re.findall(r"^# (.+)$", text, re.MULTILINE)
+        meta = Metadata(OVERVIEW, layout.domain, "The overview's entry page.", (), (), covers)
+        result.documents[ROOT_README] = Document(
+            ROOT_README, meta, titles[0] if titles else ROOT_README, text, [], entry=True
+        )
     for doc in result.current():
+        for target in doc.metadata.covers:
+            covered = result.documents.get(target)
+            if covered is None or covered.metadata.type not in DETAILED:
+                page = "root README overview entry" if doc.entry else "overview page"
+                result.errors.append(
+                    f"{doc.path}: {page} covers {target}, which is not an existing product or technical spec document"
+                )
         for rid in doc.metadata.implements:
             definition = result.requirements.get(rid)
             if definition is None or definition[0].metadata.type != "product-spec":
@@ -607,6 +732,92 @@ def _preserved_parts(text: str, sources: list[str]) -> bool:
     return all(not (part := structural_text(raw)) or any(part in source for source in originals) for raw in parts)
 
 
+@dataclass
+class Origin:
+    """A candidate feature defining requirements, against the base features defining the same requirement IDs."""
+
+    sources: list[Feature]
+    old: Feature | None
+    changed: bool
+    preserved_conversion: bool
+
+
+def _origin(feature: Feature, previous: Catalog) -> Origin:
+    old_features = {
+        (found[0].path, found[1].anchor): found[1]
+        for requirement in feature.requirements
+        if (found := previous.requirements.get(requirement.id))
+    }
+    old = next(iter(old_features.values())) if len(old_features) == 1 else None
+    unchanged_requirements = all(
+        (found := previous.requirements.get(r.id)) is not None and _normalized(found[2].text) == _normalized(r.text)
+        for r in feature.requirements
+    )
+    source_documents = {
+        found[0].path: found[0]
+        for requirement in feature.requirements
+        if (found := previous.requirements.get(requirement.id))
+    }
+    preserved_conversion = (
+        unchanged_requirements
+        and any(source.legacy for source in source_documents.values())
+        and _preserved_parts(feature.text, [source.text for source in source_documents.values()])
+    )
+    changed = not preserved_conversion and (
+        not unchanged_requirements or old is None or _normalized(old.text) != _normalized(feature.text)
+    )
+    return Origin(list(old_features.values()), old, changed, preserved_conversion)
+
+
+def _rewritten(old: Feature, new: Feature) -> bool:
+    """The feature's written text differs, fenced examples and link targets included, its Status line and trailing
+    whitespace aside."""
+    return _feature_body(old.source) != _feature_body(new.source)
+
+
+def _feature_changed(feature: Feature, origin: Origin, previous: Catalog) -> bool:
+    """A feature changed from its base features: by written text for schema-following sources, by normalized text for
+    a legacy source (a conversion), always without a single source."""
+    if not origin.sources or any(previous.documents[source.path].legacy for source in origin.sources):
+        return origin.changed
+    return len(origin.sources) > 1 or _rewritten(origin.sources[0], feature)
+
+
+def _changed_implemented(current: Catalog, previous: Catalog) -> list[tuple[Feature, list[Feature]]]:
+    """Candidate features whose text changed from a base feature that was `implemented`, with those base features."""
+    result = []
+    for doc in current.current():
+        for feature in doc.features:
+            if not feature.requirements:
+                continue
+            origin = _origin(feature, previous)
+            implemented = [source for source in origin.sources if source.status == "implemented"]
+            if not origin.sources:
+                # A feature defining its first requirement IDs keeps its place in its schema-following base document.
+                base = previous.documents.get(feature.path)
+                same = [f for f in base.features if f.anchor == feature.anchor] if base and not base.legacy else []
+                implemented = [f for f in same if f.status == "implemented" and _rewritten(f, feature)]
+                if implemented:
+                    result.append((feature, implemented))
+                continue
+            if _feature_changed(feature, origin, previous) and implemented:
+                result.append((feature, implemented))
+    return result
+
+
+def changed_implemented_features(current: Catalog, previous: Catalog) -> list[dict[str, object]]:
+    """Each feature `implemented` on the base whose text the candidate changes: the features whose proof needs an
+    independent review verdict on whether the new text still mirrors the code."""
+    return [
+        {
+            "feature": f"{feature.path}#{feature.anchor}",
+            "status": feature.status,
+            "requirements": [requirement.id for requirement in feature.requirements],
+        }
+        for feature, _sources in _changed_implemented(current, previous)
+    ]
+
+
 def conformance_errors(
     current: Catalog,
     previous: Catalog,
@@ -616,20 +827,14 @@ def conformance_errors(
     structure_only: bool = False,
 ) -> list[str]:
     """Requirement/test conformance. Features preserved from a legacy document (a conversion) need no new proof;
-    structure-only exempts ID-less features preserved from their base document."""
+    structure-only exempts ID-less features preserved from their base document. A changed implemented feature is
+    listed for review (`changed_implemented_features`), not failed for unchanged tests."""
     errors = []
     markers = test_markers(files)
-    test_paths = {path for paths in markers.values() for path in paths}
-    changed_tests = {p for p in test_paths if _test_signature(p, files[p]) != _test_signature(p, before.get(p, ""))}
-    legacy_sources = [doc for doc in previous.documents.values() if doc.legacy]
+    legacy_sources = [doc for doc in previous.documents.values() if doc.legacy and doc.metadata.type != OVERVIEW]
     for doc in current.current():
         for feature in doc.features:
-            old_features = {
-                (found[0].path, found[1].anchor): found[1]
-                for requirement in feature.requirements
-                if (found := previous.requirements.get(requirement.id))
-            }
-            old = next(iter(old_features.values())) if len(old_features) == 1 else None
+            old: Feature | None = None
             if not feature.requirements:
                 matches = [
                     f
@@ -654,38 +859,21 @@ def conformance_errors(
                 if old is None:
                     errors.append(f"{doc.path}#{feature.anchor}: new or changed feature must define requirement IDs")
                 continue
-            unchanged_requirements = all(
-                (found := previous.requirements.get(r.id)) is not None
-                and _normalized(found[2].text) == _normalized(r.text)
-                for r in feature.requirements
-            )
-            source_documents = {
-                found[0].path: found[0]
-                for requirement in feature.requirements
-                if (found := previous.requirements.get(requirement.id))
-            }
-            preserved_conversion = (
-                unchanged_requirements
-                and any(source.legacy for source in source_documents.values())
-                and _preserved_parts(feature.text, [source.text for source in source_documents.values()])
-            )
-            changed = not preserved_conversion and (
-                not unchanged_requirements or old is None or _normalized(old.text) != _normalized(feature.text)
-            )
-            if changed and any(not r.converted for r in feature.requirements):
+            origin = _origin(feature, previous)
+            if origin.changed and any(not r.converted for r in feature.requirements):
                 errors.append(f"{doc.path}#{feature.anchor}: changed legacy feature must be converted")
             if feature.status != "implemented":
                 continue
-            if not changed and (preserved_conversion or (old is not None and old.status == "implemented")):
+            old = origin.old
+            if not _feature_changed(feature, origin, previous) and (
+                origin.preserved_conversion or (old is not None and old.status == "implemented")
+            ):
                 continue
-            for requirement in feature.requirements:
-                paths = markers.get(requirement.id, set())
-                if not paths:
-                    errors.append(
-                        f"{doc.path}: {requirement.id} newly/changed implemented requirement has no test marker"
-                    )
-                elif old is not None and old.status == "implemented" and changed and not paths & changed_tests:
-                    errors.append(f"{doc.path}: {requirement.id} changed implemented feature needs updated tests")
+            errors.extend(
+                f"{doc.path}: {requirement.id} newly/changed implemented requirement has no test marker"
+                for requirement in feature.requirements
+                if not markers.get(requirement.id)
+            )
     return errors
 
 
@@ -706,6 +894,8 @@ def link_errors(current: Catalog, files: Mapping[str, str], layout: Layout = LAY
     edges: dict[str, set[str]] = {}
     documents = {doc.path: doc for doc in current.current()}
     for doc in documents.values():
+        if doc.entry:
+            continue
         index_targets: dict[str, set[str]] = {}
         for label, raw in LINK.findall(doc.text):
             target = urlsplit(raw.strip("<>"))
@@ -722,12 +912,14 @@ def link_errors(current: Catalog, files: Mapping[str, str], layout: Layout = LAY
             destination = documents.get(path)
             if target.fragment and unquote(target.fragment) not in heading_anchors(files.get(path, "")):
                 errors.append(f"{doc.path}: unresolved anchor {raw}")
-            if destination and label != destination.title:
+            if destination and destination.metadata.type != OVERVIEW and label != destination.title:
                 errors.append(f"{doc.path}: link label must match H1 of {path}")
             if doc.metadata.type == "index" and destination and path != doc.path:
                 index_targets.setdefault(path, set()).add(raw)
                 edges.setdefault(doc.path, set()).add(path)
         for path, targets in index_targets.items():
+            if documents[path].entry:
+                continue
             summary = documents[path].metadata.summary
             if not any(
                 summary in line and any(f"]({raw})" in line for raw in targets) for line in doc.text.splitlines()
@@ -744,10 +936,12 @@ def link_errors(current: Catalog, files: Mapping[str, str], layout: Layout = LAY
                 indexed.add(path)
                 pending.extend(edges.get(path, set()) - indexed)
         errors.extend(f"{path}: missing index coverage" for path in documents if path not in indexed)
-    for root in layout.trees:
+    for root in layout.spec_trees:
         if any(p.startswith(root) for p in documents):
             if root + "README.md" not in documents:
                 errors.append(f"{root}: missing tree index")
+            if root == layout.overview:
+                continue
             domains = {p[len(root) :].split("/")[0] for p in documents if p.startswith(root) and "/" in p[len(root) :]}
             for domain in sorted(domains):
                 if root + domain + "/README.md" not in documents:
@@ -826,6 +1020,25 @@ def _structure_free_text(text: str) -> list[str]:
     return kept
 
 
+def _without_sections(text: str, anchors: set[str]) -> str:
+    """`text` without the level-two sections whose heading anchors are in `anchors`, up to the next heading of level
+    one or two outside fenced code."""
+    if not anchors:
+        return text
+    kept, fence, dropping = [], None, False
+    for line in text.splitlines():
+        marker = re.match(r"\s{0,3}(`{3,}|~{3,})", line)
+        if fence is None and marker:
+            fence = marker.group(1)
+        elif fence is not None and marker and line.strip().startswith(fence) and not line.strip().strip(fence[0]):
+            fence = None
+        elif fence is None and (heading := re.match(r"(#{1,2}) (.+)$", line)):
+            dropping = heading[1] == "##" and anchor(heading[2]) in anchors
+        if not dropping:
+            kept.append(line)
+    return "\n".join(kept)
+
+
 def _conversion_only(path: str, feature: Feature | None, previous: Catalog) -> bool:
     """A feature change that only converts a legacy document: a pseudo-feature of the legacy document that the
     conversion removed, or a converted feature whose text the legacy document already held."""
@@ -863,7 +1076,7 @@ def classification_change_errors(
             if found is None or found[0].legacy or found[1].status != "implemented":
                 errors.append(f"{rid}: delivered feature must finish implemented")
     if relation == "specifies":
-        outside = [path for path in paths if not layout.contains(path)]
+        outside = outside_specs(paths, current, previous, layout)
         if outside:
             errors.append(f"specifies may change only {layout.root}/**: " + ", ".join(outside))
         for path, _old, feature in _changed_features(current, previous, exact=False):
@@ -903,13 +1116,26 @@ def classification_change_errors(
     elif relation == "no-spec":
         specs_changed = [path for path in paths if path.startswith(layout.trees)]
         if no_spec_reason == "structure-only":
+            # A reworded feature that stays implemented is no behavior change once its review says it mirrors the code.
+            masked: dict[str, tuple[set[str], set[str]]] = {}
+            for feature, sources in _changed_implemented(current, previous):
+                if feature.status == "implemented" and not any(
+                    previous.documents[source.path].legacy for source in sources
+                ):
+                    masked.setdefault(feature.path, (set(), set()))[0].add(feature.anchor)
+                    for source in sources:
+                        masked.setdefault(source.path, (set(), set()))[1].add(source.anchor)
+
+            def structure(text: str, path: str, side: int) -> list[str]:
+                return _structure_free_text(_without_sections(text, masked.get(path, (set(), set()))[side]))
+
             reworded = [
                 path
                 for path in specs_changed
                 if path not in files
                 or path not in before
-                or _structure_free_text(_without_added_frontmatter(files[path], before[path]))
-                != _structure_free_text(before[path])
+                or structure(_without_added_frontmatter(files[path], before[path]), path, 0)
+                != structure(before[path], path, 1)
             ]
             if reworded:
                 errors.append(
@@ -923,6 +1149,25 @@ def classification_change_errors(
         if tests_changed:
             errors.append("no-spec must not change spec-marked tests: " + ", ".join(tests_changed))
     return errors
+
+
+def outside_specs(paths: Iterable[str], current: Catalog, previous: Catalog, layout: Layout = LAYOUT) -> list[str]:
+    """Changed paths outside the specs root other than the root README the overview index declares as its entry."""
+    entry = any(found.entry for c in (current, previous) if (found := c.documents.get(ROOT_README)))
+    return [path for path in paths if not layout.contains(path) and not (entry and path == ROOT_README)]
+
+
+def overview_alignment(current: Catalog, previous: Catalog, paths: Iterable[str]) -> list[dict[str, object]]:
+    """Each changed product or technical spec document with every overview page covering it in the base or the
+    candidate, the root README entry included: the pages its proof reviews for alignment."""
+    covered = [current.coverage(), previous.coverage()]
+    result: list[dict[str, object]] = []
+    for path in sorted(paths):
+        docs = [found for c in (current, previous) if (found := c.documents.get(path))]
+        if docs and any(doc.metadata.type in DETAILED for doc in docs):
+            pages = sorted(set().union(*(coverage.get(path, set()) for coverage in covered)))
+            result.append({"spec": path, "covering pages": pages})
+    return result
 
 
 def research_errors(files: Mapping[str, str], before: Mapping[str, str], layout: Layout = LAYOUT) -> list[str]:
@@ -971,9 +1216,11 @@ def kind_change_errors(
     paths = changed_paths(files, before)
     if kind == "hitl-decide":
         return ["hitl-decide produces no PR: " + ", ".join(paths)] if paths else []
-    if kind == "afk-spec":
-        outside = [path for path in paths if not layout.contains(path)]
-        return [f"afk-spec may change only {layout.root}/**: " + ", ".join(outside)] if outside else []
+    if kind in {"afk-spec", "hitl-spec"}:
+        outside = outside_specs(paths, current, previous, layout)
+        if not outside:
+            return []
+        return [f"{kind} may change only {layout.root}/** and the root README overview entry: " + ", ".join(outside)]
     if kind == "afk-research":
         pattern = research_folder(layout.research)
         if pattern is None:
@@ -1102,6 +1349,8 @@ def report(
         "implemented, unproven": current.unproven(test_markers(files)),
         "unread markers": unread_test_markers(files),
         "legacy documents": current.legacy(),
+        "overview alignment": overview_alignment(current, previous, changed_paths(files, before)),
+        "changed implemented features": changed_implemented_features(current, previous),
         **({"classification": kind.summary} if kind is not None else {}),
         "errors": errors,
     }

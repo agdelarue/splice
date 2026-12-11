@@ -72,7 +72,14 @@ from delivery.github import (
     remote_matches,
     utc_now,
 )
-from delivery.specs import Catalog, SpecError, catalog, classification_change_errors, test_markers
+from delivery.specs import (
+    Catalog,
+    SpecError,
+    catalog,
+    changed_implemented_features,
+    classification_change_errors,
+    test_markers,
+)
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
@@ -131,6 +138,7 @@ AMENDMENT_NEEDS = ("required", "none")
 APPROVAL_AUTHORITIES = frozenset({"human", "delegated-assistant", "assistant", "full-failure-reporter"})
 # What an afk-fix of tests, CI or tooling records instead of restored requirement IDs.
 NO_BEHAVIOR_CHANGE = "no-behavior-change"
+SPEC_REVIEW_VERDICTS = frozenset({"mirrors", "differs"})
 ACTORS = frozenset({"lead", "assistant", "workflow"})
 PHASES = ("none", "queued", "ci", "premerge", "finalizing")
 # Terminal laneless state of an issue closed as duplicate or not planned with no item in the configured Project.
@@ -1488,6 +1496,13 @@ def _merging_phase(observed: Observed, problems: list[str], stamped: bool, reser
 Step = tuple[str, Callable[[], bool]]
 
 
+def start_token() -> str:
+    """A new single-use start token that never begins with `-`, so no command line reads it as an option."""
+    while (token := secrets.token_urlsafe(32)).startswith("-"):
+        pass
+    return token
+
+
 @dataclass
 class Context:
     """One CLI invocation: its GitHub and Git access, assigned issue and role, and injectable clock/ids."""
@@ -1511,7 +1526,7 @@ class Context:
     # The running Lead's own session usage; None reads nothing, as for the Assistant.
     usage: Callable[[], session_usage.SessionUsage] | None = None
     # A new single-use dispatch token; only its digest is recorded.
-    new_token: Callable[[], str] = field(default=lambda: secrets.token_urlsafe(32))
+    new_token: Callable[[], str] = start_token
     # The clock and sleep of bounded readback re-reads.
     clock: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
@@ -2160,12 +2175,13 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
     _require_lane(observed, WORKING, command="proof")
     contract = _require_acknowledged(observed)
     _require_budget(ctx, observed, owner)
-    if not isinstance(results, dict) or not set(results) <= {"criteria", "commands", "requirements"}:
+    if not isinstance(results, dict) or not set(results) <= {"criteria", "commands", "requirements", "spec_reviews"}:
         raise RefusalError(
-            "invalid-plan", "The results file must be a JSON object with criteria, commands and requirements only"
+            "invalid-plan",
+            "The results file must be a JSON object with criteria, commands, requirements and spec_reviews only",
         )
     problems = [p for p in proof_problems(contract, results) if not _verdict_problem(p, contract)]
-    problems += _human_gate_problems(ctx, contract, results, observed)
+    problems += _human_gate_problems(ctx, contract, results, observed, ctx.repo.rev_parse("HEAD"))
     commands = results.get("commands", [])
     if problems or not isinstance(commands, list):
         raise RefusalError("invalid-plan", "; ".join(problems) or "commands must be a list of results")
@@ -2175,6 +2191,7 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
     if problems:
         raise RefusalError("invalid-plan", "; ".join(problems))
     restored = _restored_requirements(ctx, contract, results, base, tip)
+    _require_spec_reviews(ctx, results, base, tip)
     data = _record(
         ctx,
         observed,
@@ -2210,6 +2227,58 @@ def _main_catalog(ctx: Context) -> Catalog:
         raise UnavailableError(f"Cannot read the specs of {ctx.settings.default_branch} at {main}: {error}") from error
 
 
+def _spec_catalogs(ctx: Context, base: str, tip: str) -> tuple[Catalog, Catalog]:
+    """The spec catalogs of the proven tip and its proof base."""
+    root = (ctx.settings.specs.root,)
+    return catalog(ctx.repo.files(tip, root), ctx.settings.specs), catalog(
+        ctx.repo.files(base, root), ctx.settings.specs
+    )
+
+
+def _require_spec_reviews(ctx: Context, results: dict[str, Any], base: str, tip: str) -> None:
+    """Each feature `implemented` on the base whose text this diff changes needs the verdict of an independent
+    read-only review of its new text against the code and its marked tests: `mirrors` (it may stay `implemented`)
+    or `differs` (it must not be `implemented`)."""
+    reviews = results.get("spec_reviews", [])
+    entry_keys = {"feature", "verdict", "evidence"}
+    if not isinstance(reviews, list) or not all(
+        isinstance(entry, dict)
+        and set(entry) == entry_keys
+        and _strings(entry["feature"])
+        and isinstance(entry["verdict"], str)
+        and entry["verdict"] in SPEC_REVIEW_VERDICTS
+        and isinstance(entry["evidence"], list)
+        and entry["evidence"]
+        and all(_strings(item) for item in entry["evidence"])
+        for entry in reviews
+    ):
+        raise RefusalError(
+            "spec-review-missing",
+            'spec_reviews must be a list of {"feature": "<path>#<anchor>", "verdict": "mirrors" or "differs", '
+            '"evidence": [the independent review]}',
+        )
+    try:
+        listed = changed_implemented_features(*_spec_catalogs(ctx, base, tip))
+    except (SpecError, UnicodeError) as error:
+        raise UnavailableError(f"Cannot read the specs of {base}..{tip}: {error}") from error
+    verdicts: dict[str, str] = {}
+    problems = []
+    for entry in reviews:
+        if entry["feature"] in verdicts:
+            problems.append(f"{entry['feature']} has duplicate review verdicts")
+        verdicts[entry["feature"]] = entry["verdict"]
+    statuses = {str(item["feature"]): item["status"] for item in listed}
+    problems += [f"{feature} is not a changed implemented feature" for feature in verdicts if feature not in statuses]
+    for feature, status in statuses.items():
+        verdict = verdicts.get(feature)
+        if verdict is None:
+            problems.append(f"{feature} was implemented and its text changed: it needs a review verdict")
+        elif verdict == "differs" and status == "implemented":
+            problems.append(f"{feature} describes different behavior than the code, so it must not stay implemented")
+    if problems:
+        raise RefusalError("spec-review-missing", "; ".join(problems))
+
+
 def _restored_requirements(
     ctx: Context, contract: WorkContract, results: dict[str, Any], base: str, tip: str
 ) -> list[str] | str | None:
@@ -2226,11 +2295,11 @@ def _restored_requirements(
         changed = tuple(ctx.repo.changed_paths(base, tip))
         try:
             after, before = (ctx.repo.files(tip, changed), ctx.repo.files(base, changed)) if changed else ({}, {})
-            empty = catalog({}, ctx.settings.specs)
+            candidate, previous = _spec_catalogs(ctx, base, tip)
             errors = classification_change_errors(
-                "no-spec", (), None, empty, empty, after, before, "structure-only", ctx.settings.specs
+                "no-spec", (), None, candidate, previous, after, before, "structure-only", ctx.settings.specs
             )
-        except SpecError as error:
+        except (SpecError, UnicodeError) as error:
             raise RefusalError("fix-requirements-missing", str(error)) from error
         if errors:
             raise RefusalError("fix-requirements-missing", "; ".join(errors))
@@ -2269,12 +2338,18 @@ def _restored_requirements(
     return list(ids)
 
 
+def _names_commit(text: str, head: str) -> bool:
+    """The text cites the commit: its full SHA or an abbreviation of at least seven hex digits."""
+    return any(head.startswith(token.lower()) for token in re.findall(r"\b[0-9a-fA-F]{7,40}\b", text))
+
+
 def _human_gate_problems(
-    ctx: Context, contract: WorkContract, results: dict[str, Any], observed: Observed
+    ctx: Context, contract: WorkContract, results: dict[str, Any], observed: Observed, head: str | None = None
 ) -> list[str]:
     """A required human gate passes only when its evidence links a comment on this issue by the account it names,
     newer than a pause recorded for that criterion (`pause --review`) on the current contract revision: the
-    sign-off answers the review the Lead waited for in Input needed, on this revision."""
+    sign-off answers the review the Lead waited for in Input needed, on this revision. A `hitl-spec` acceptance
+    also cites `head`, the commit being proven: specs changed after it need a new acceptance."""
     gates = [(gate, handle) for gate in contract.gates if gate.required and (handle := human_handle(gate))]
     passed = {
         str(entry["id"]): [str(item) for item in entry.get("evidence") or []]
@@ -2313,6 +2388,15 @@ def _human_gate_problems(
             )
         elif not any(comment.id > waits[-1].id for comment in signed):
             problems.append(f"{gate.criterion}: @{handle}'s comment must be newer than the latest review pause for it")
+        elif (
+            declared_kind(contract) == "hitl-spec"
+            and head is not None
+            and not any(comment.id > waits[-1].id and _names_commit(comment.body, head) for comment in signed)
+        ):
+            problems.append(
+                f"{gate.criterion}: @{handle}'s acceptance must cite the proven head {head}; a spec diff changed "
+                "after the acceptance needs a new one"
+            )
     return problems
 
 
@@ -2331,6 +2415,8 @@ def human_review(
     pr = observed.pr.url if observed.pr is not None else None
     # The pause names the originating Assistant, which the report reaches; the Lead asks @login directly.
     assistant = shlex.quote(assistant_for(observed.records) or "ASSISTANT_LINK")
+    # A hitl-spec acceptance cites the proven head, so the question names it.
+    candidate = f"commit {commit}" if declared_kind(contract) == "hitl-spec" else "this candidate"
     return [
         {
             "criterion": gate.criterion,
@@ -2339,7 +2425,7 @@ def human_review(
             "review": {"commit": commit, "pr": pr, "evidence": gate.evidence},
             "next": f"splice.py lead --issue {ctx.issue} pause --review {gate.criterion} --reason 'Human review of "
             f"{gate.criterion} by @{handle}' --next-actor {assistant} --case human-signoff --question 'Does @{handle} "
-            f"sign off {gate.criterion} on this candidate?'",
+            f"sign off {gate.criterion} on {candidate}?'",
         }
         for gate, handle in pending
     ] or None
@@ -2439,7 +2525,7 @@ def queue(ctx: Context, body: str | None = None) -> dict[str, Any]:
         problems = _command_problems(ctx, list(proof.data["commands"]), base, tip)
         if problems:
             raise RefusalError("proof-missing", "; ".join(problems))
-        problems = _human_gate_problems(ctx, contract, proof.data, observed)
+        problems = _human_gate_problems(ctx, contract, proof.data, observed, tip)
         if problems:
             raise RefusalError("proof-stale", "; ".join(problems))
         if pr is not None and not pr.draft:

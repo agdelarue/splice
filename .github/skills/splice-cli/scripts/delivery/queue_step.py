@@ -179,13 +179,19 @@ class QueueStep:
         return View(pull, self.gh.statuses(pull.head_sha), None, self.settings)
 
     def fetch_head(self, pull: Pull, head: str | None = None) -> None:
-        expected = pull.head_sha if head is None else head
-        self.repo.fetch(f"refs/heads/{pull.head_ref}")
+        """Before merge: the PR's head branch still holds the expected head."""
+        self.fetch_verified(pull, f"refs/heads/{pull.head_ref}", pull.head_sha if head is None else head)
+
+    def fetch_merged_head(self, pull: Pull) -> None:
+        """After merge: the head GitHub reports, from `refs/pull/<number>/head`, which GitHub keeps when it deletes
+        the head branch at merge."""
+        self.fetch_verified(pull, f"refs/pull/{pull.number}/head", pull.head_sha)
+
+    def fetch_verified(self, pull: Pull, ref: str, expected: str) -> None:
+        self.repo.fetch(ref)
         fetched = self.repo.rev_parse("FETCH_HEAD")
         if fetched != expected:
-            raise UnavailableError(
-                f"PR #{pull.number} branch {pull.head_ref} fetched {fetched}, expected head {expected}"
-            )
+            raise UnavailableError(f"PR #{pull.number} {ref} fetched {fetched}, expected head {expected}")
 
     def authorized(self, view: View, main: str) -> bool:
         """A validated current-head stamp, refreshed onto main-only merges of the stamped head."""
@@ -499,7 +505,7 @@ class QueueStep:
         main = self.gh.main_sha()
         if pull.state != "merged" or pull.merge_commit is None:
             raise UnavailableError(f"PR #{pull.number} merge is not confirmed")
-        self.fetch_head(pull)
+        self.fetch_merged_head(pull)
         self.repo.fetch(self.settings.default_branch)
         parents = self.repo.parents(pull.merge_commit)
         if (

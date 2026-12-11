@@ -62,15 +62,16 @@ LEGACY_SCRIPTS = ".github/splice/scripts/"
 
 
 def hook_wrapper() -> str:
-    """This clone's .git/hooks/post-checkout (never committed): chains post-checkout.legacy, then on linked-worktree
+    """This clone's .git/hooks/post-checkout (never committed): chains post-checkout.pre-splice, then on linked-worktree
     creation starts the primary checkout's delivery sweep (`splice.py clean --apply`) detached in the background, with
     the primary checkout's own splice.py resolved when it runs. It never fails or delays the checkout."""
     return f"""#!/bin/sh
 # {HOOK_MARKER}: written for this clone by SPLICE's `splice.py doctor`; it runs the primary checkout's SPLICE.
+[ "$SPLICE_POST_CHECKOUT_ACTIVE" != 1 ] || exit 0
 status=0
-legacy="$(dirname "$0")/post-checkout.legacy"
-if [ -x "$legacy" ]; then
-    "$legacy" "$@"
+chained="$(dirname "$0")/post-checkout.pre-splice"
+if [ -x "$chained" ]; then
+    SPLICE_POST_CHECKOUT_ACTIVE=1 "$chained" "$@"
     status=$?
 fi
 
@@ -112,6 +113,7 @@ exit "$status"
 # The spec indexes setup seeds under the configured docs root (`specs.root`, written here as `docs/`).
 SPEC_INDEXES = (
     Path("docs/README.md"),
+    Path("docs/overview-specs/README.md"),
     Path("docs/product-specs/README.md"),
     Path("docs/technical-specs/README.md"),
 )
@@ -283,7 +285,7 @@ def cleanup_hook(root: Path) -> Path | None:
 def cleanup_hook_choice(hook: Path) -> str:
     return (
         f"{hook} already sweeps worktrees; ask the human to choose: replace it with SPLICE's hook, or keep it "
-        "by explicitly chaining it. Leave post-checkout and post-checkout.legacy unchanged pending that choice; "
+        "by explicitly chaining it. Leave post-checkout and any chained hook files unchanged pending that choice; "
         "after approval, arrange the chosen hook chain by hand, then rerun doctor"
     )
 
@@ -446,11 +448,16 @@ def detect_tests(target: Path) -> tuple[str, str, str]:
     if package.is_file():
         scripts = json.loads(package.read_text(encoding="utf-8")).get("scripts", {})
         if "test" in scripts and "no test specified" not in scripts["test"]:
-            node = ("- uses: actions/setup-node@v4", "  with:", "    node-version: lts/*")
+            node = (
+                "- uses: actions/setup-node@v7",
+                "  with:",
+                "    node-version: lts/*",
+                "    package-manager-cache: false",
+            )
             if (target / "pnpm-lock.yaml").is_file():
                 return (
                     "pnpm",
-                    _steps("- uses: pnpm/action-setup@v4", *node, "- run: pnpm install --frozen-lockfile"),
+                    _steps("- uses: pnpm/action-setup@v6", *node, "- run: pnpm install --frozen-lockfile"),
                     "pnpm test",
                 )
             if (target / "yarn.lock").is_file():
@@ -458,9 +465,19 @@ def detect_tests(target: Path) -> tuple[str, str, str]:
             install = "npm ci" if (target / "package-lock.json").is_file() else "npm install"
             return "npm", _steps(*node, f"- run: {install}"), "npm test"
     if (target / "uv.lock").is_file():
-        return "uv", _steps("- uses: astral-sh/setup-uv@v6", "- run: uv sync --all-extras --dev"), "uv run pytest"
+        return (
+            "uv",
+            _steps(
+                "- uses: astral-sh/setup-uv@v10.4.2",
+                "  with:",
+                "    prune-cache: true",
+                "    save-cache: true",
+                "- run: uv sync --all-extras --dev",
+            ),
+            "uv run pytest",
+        )
     if (target / "go.mod").is_file():
-        return "go", _steps("- uses: actions/setup-go@v5", "  with:", "    go-version-file: go.mod"), "go test ./..."
+        return "go", _steps("- uses: actions/setup-go@v7", "  with:", "    go-version-file: go.mod"), "go test ./..."
     if (target / "Cargo.toml").is_file():
         return "cargo", "", "cargo test --all-targets"
     makefile = target / "Makefile"
@@ -1330,7 +1347,7 @@ def record_keys(
                     "candidates": sorted(candidates[key]),
                     "applied": False,
                     **(
-                        {"question": f"Which {key} should be retained? Rerun with {option} VALUE."}
+                        {"question": f"Which {key} should be retained? Rerun with {option}=VALUE."}
                         if value is None
                         else {}
                     ),
@@ -1620,18 +1637,22 @@ def splice_files_status(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
 def git_hook(root: Path) -> tuple[bool, str]:
     """Write or refresh this clone's post-checkout hook (it runs the primary checkout's splice.py); (ok, detail)."""
     hooks = Path(git(root, "rev-parse", "--path-format=absolute", "--git-path", "hooks"))
-    hook, legacy = hooks / "post-checkout", hooks / "post-checkout.legacy"
+    hook, chained = hooks / "post-checkout", hooks / "post-checkout.pre-splice"
+    legacy = hooks / "post-checkout.legacy"
     wanted = hook_wrapper()
     current = read(hook)
-    if current == wanted:
+    repaired = HOOK_MARKER in current and legacy.exists() and not chained.exists()
+    if repaired:
+        shutil.move(legacy, chained)
+    if current == wanted and not repaired:
         return True, "current"
     if hook.exists() and HOOK_MARKER not in current:
         competing = cleanup_hook(root)
         if competing is not None:
             return False, cleanup_hook_choice(competing)
-        if legacy.exists():
-            return False, f"{hook} and {legacy} both exist; chain them by hand, then rerun doctor"
-        shutil.move(hook, legacy)
+        if chained.exists():
+            return False, f"{hook} and {chained} both exist; chain them by hand, then rerun doctor"
+        shutil.move(hook, chained)
     state = "refreshed" if HOOK_MARKER in current else "written"
     hooks.mkdir(parents=True, exist_ok=True)
     hook.write_text(wanted, encoding="utf-8")
@@ -1832,11 +1853,14 @@ def doctor(target: Path) -> int:
         except RulesetPlanUnavailable as error:
             checks.append(("required-check", True, str(error)))
             warnings.add("required-check")
-        from delivery.github_setup import project_status, usage_field_status
+        from delivery.github_setup import auto_add_subissues_guidance, project_status, usage_field_status
 
         checks.append(("project", *project_status(config)))
         checks.append(("usage-fields", *usage_field_status(config)))
         if has_project:
+            guidance = auto_add_subissues_guidance(project)
+            if guidance is not None:
+                print(json.dumps(guidance))
             checks.append(("contract-intake", *contract_intake_status(root, config)))
         if splice_common.splice_source(root):
             from delivery.github_setup import SetupError, release_tag_status, repo_of

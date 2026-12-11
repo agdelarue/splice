@@ -8,11 +8,11 @@ The six lanes of the GitHub Project Status field are the lifecycle. PR existence
 
 | Transition | Command | Actor |
 |---|---|---|
-| New contract → Draft | `assistant file --title TITLE --body FILE` (creates the issue and Project item) | Assistant |
+| New contract → Draft | `assistant file --title=TITLE --body FILE` (creates the issue and Project item) | Assistant |
 | Externally filed contract → Draft | `assistant intake --issue N` (adds the Project item; retries reuse it) | Assistant |
 | Draft → Approved | `approve` | Assistant |
 | Approved → Approved (no prior approval, owner or reservation) | `approve` | Assistant |
-| Approved → Working | `start --token T` (binds the Lead's worktree, acknowledges the revision) | Lead |
+| Approved → Working | `start --token=T` (binds the Lead's worktree, acknowledges the revision) | Lead |
 | Working → Merging | `queue` | Lead |
 | Merging → Working | `release` | Queue step |
 | Merging → Done | `merge` | Queue step |
@@ -20,10 +20,10 @@ The six lanes of the GitHub Project Status field are the lifecycle. PR existence
 | Working → Input needed | `pause` | Lead |
 | Input needed → Working | `resume` | Same Lead |
 | Input needed or Approved (unstarted) → Draft | `shelve` (voids reservation, token and approval) | Assistant |
-| Draft or Approved → Done (grouping parent, every sub-issue closed as completed) | `close-parent --source TEXT` (closes it as completed; no acceptance checkpoint) | Assistant |
+| Draft or Approved → Done (grouping parent, every sub-issue closed as completed) | `close-parent --source=TEXT` (closes it as completed; no acceptance checkpoint) | Assistant |
 
 No-transition commands: Assistant `validate` (writes nothing), `dispatch --assistant LINK` / `--lead LINK`, `amend`,
-`ack --source EXPLANATION`, `learning-outcome --entry K --result reported|rejected --source SPLICE-ISSUE-LINK-OR-REASON`; Lead `proof --results FILE`, `report --body FILE --notification REF`,
+`ack --source=EXPLANATION`, `learning-outcome --entry K --result reported|rejected --source=SPLICE-ISSUE-LINK-OR-REASON`; Lead `proof --results FILE`, `report --body FILE --notification REF`,
 `answer --answer FILE`, `close --learnings FILE --report FILE` and `watch`; both `status`; queue step `promote`.
 `pause` in Merging records a request: the next queue step releases the PR to Working, then applies Input needed.
 Contracts change only in Draft or Input needed; a started delivery's contract changes only from the human answer
@@ -118,7 +118,7 @@ allows only `status` and the identified retry.
 | `owner-conflict` | Another owner, reservation or binding exists |
 | `state-unavailable` | A read or write failed or is ambiguous; nothing is assumed |
 | `revision-mismatch` | The exact contract digest differs from the acknowledged or named revision, or `resume` while the recorded answer's required amendment is missing |
-| `approval-missing` | No recorded approval source for this digest or decision, `--authority assistant` on an `afk-research` or `hitl-decide` contract, `--authority full-failure-reporter` on anything but the `afk-fix` failure contract the reporter filed, `amend` of a started delivery not citing its Lead's recorded human answer, or `resume` on an amendment not citing it |
+| `approval-missing` | No recorded approval source for this digest or decision, `--authority assistant` on an `afk-research`, `hitl-decide` or `hitl-spec` contract, `--authority full-failure-reporter` on anything but the `afk-fix` failure contract the reporter filed, `amend` of a started delivery not citing its Lead's recorded human answer, or `resume` on an amendment not citing it |
 | `invalid-contract` | The body fails contract validation (its sections, its Kind's required criterion, `afk-deliver` requirement IDs not approved or implemented on the default branch, or the old work form), or a criterion is workflow-owned |
 | `kind-change` | `approve` refuses a Kind that differs from the previously approved revision without an approved amendment |
 | `no-pr-kind` | `queue` refuses a `hitl-decide` contract; it completes with its decision record instead |
@@ -128,7 +128,8 @@ allows only `status` and the identified retry.
 | `grouping-parent` | `dispatch` or `start` on an issue with sub-issues; dispatch its sub-issues instead |
 | `children-unaccepted` | `close-parent` on an issue with no sub-issue, or with a sub-issue open or closed as not planned or duplicate (each named) |
 | `invalid-plan` | Proof results name a criterion outside the Acceptance criteria table, use a subject that differs from its Criterion text, or are malformed; or `complete --decision-record` on a contract that is not `hitl-decide` |
-| `fix-requirements-missing` | An `afk-fix` proof names neither eligible restored IDs nor approved or implemented candidate IDs added by its own PR, each marked on a test the fix adds or changes, nor `"no-behavior-change"`; or names `no-behavior-change` while its own diff changes spec text or a spec-marked test. Scenario-to-passing-test mappings are criterion evidence; failing required commands use the existing local-command refusal |
+| `fix-requirements-missing` | An `afk-fix` proof names neither eligible restored IDs nor approved or implemented candidate IDs added by its own PR, each marked on a test the fix adds or changes, nor `"no-behavior-change"`; or names `no-behavior-change` while its own diff changes a spec-marked test or spec text beyond structure and rewording features that stay `implemented` on a `mirrors` review verdict. Scenario-to-passing-test mappings are criterion evidence; failing required commands use the existing local-command refusal |
+| `spec-review-missing` | A proof's `spec_reviews` lack a `mirrors` or `differs` verdict for a feature the spec check lists under `changed implemented features`, name a feature it does not list, are malformed, or keep a `differs` feature `implemented` |
 | `decision-record-missing` | `complete` on a `hitl-decide` contract without a decision record: a comment on the issue cited as evidence by the passing `human:` criterion |
 | `dirty-worktree` | Uncommitted or unpushed changes |
 | `upgrade-not-idle` | `dispatch` or `start` of a SPLICE upgrade (`splice-upgrade` label) while another issue is reserved, Working, Input needed or Merging: wait for them |
@@ -139,7 +140,7 @@ allows only `status` and the identified retry.
 | `proof-stale` | Proof predates the contract revision, the PR's own diff changed, or a human sign-off is older than the latest review pause (`pause --review`) for its criterion on the current revision |
 | `reason-missing` | `pause` needs a reason, the originating Assistant as next actor, the question summary and one of the five direct-human cases (`--case`), with `--review` exactly for `human-signoff` and `--budget` exactly for `budget-beyond-delegation` |
 | `answer-missing` | `answer` or `resume` without the human's quoted answer, its source (this Lead chat), its `amendment` need or, for a sign-off, @login's own issue comment; `resume` before the answer is recorded with `answer` |
-| `not-evidence-only` | `complete` on a contract that is not `hitl-decide`, or a PR or own diff exists; every `afk-` kind merges a PR through the queue |
+| `not-evidence-only` | `complete` on a contract that is not `hitl-decide`, or a PR or own diff exists; `hitl-spec` and every `afk-` kind merge a PR through the queue |
 | `unresolved-wait` | An unsettled pause blocks the command |
 | `queue-active` | A queue entry, slot or PR run is still active |
 | `invalid-report` | The report body is empty, unreadable or malformed; a pause report without `--notification` (the notification already sent); no Assistant destination recorded; or `answer` or `resume` before the pause's notification report |
@@ -209,17 +210,24 @@ in your own chat; `afk-` (away from keyboard) works alone. A Kind change is an a
 |---|---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` (report, mock variants, prototype, measurements, benchmark, deck) through a PR; it never chooses between options | One naming the folder |
 | `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `critical` | One judged by `human: @login` accepting the decision record |
-| `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source its References cite (the human's request, an approved PRD, an accepted research recommendation, a decision record, or code truth), through a PR; nothing outside the specs root | One judged by `agentic:` that the spec matches its source (named in References) |
-| `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter) |
+| `hitl-spec` | Spec changes under the specs root (`docs/`) shaped with the human in your chat, their direction being the source, through a PR; nothing outside the specs root except the root README its overview index declares as the overview's entry page; Tier `critical` | One judged by `human: @login` accepting the final spec diff on the proven head: proof refuses it unless it cites that account's own comment naming the head commit being proven |
+| `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source its References cite (the human's request, an approved PRD, an accepted research recommendation, a decision record, or code truth), through a PR; nothing outside the specs root except the root README its overview index declares as the overview's entry page | One judged by `agentic:` that the spec matches its source (named in References) |
+| `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter; and rewording features that stay `implemented` on a `mirrors` review verdict) |
 | `afk-fix` | A narrow fix or small behavior correction with no undecided product choice, its missing requirements when authorized, and its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof you name restored or added requirement IDs (results key `requirements`) with every named scenario mapped to a passing spec-marked test added or changed by the fix, or `"no-behavior-change"` for a fix of tests, CI or tooling |
+
+A change altering the text of a feature `implemented` on the base, in any Kind, keeps it `implemented` only on an
+independent read-only review's `mirrors` verdict (the new text still mirrors the code); on a `differs` verdict (it
+describes different behavior) the feature must not be `implemented`. The spec check lists those features under
+`changed implemented features` and `proof` requires their verdicts (results key `spec_reviews`); nothing in the
+contract declares a rewording, and the Assistant never asks the human about it.
 
 | Mode | How you work |
 |---|---|
-| `hitl-` | In plain chat: a conversation, one topic at a time, each with your view and reason. Every decision comes from the human, never from your own answer or a sub-agent review; never reopen a Decided boundary unless the human does. Use native question forms only for the five direct-human cases in Input needed, whatever the choice's complexity. Decisions land in the decision record, not in issue comments. Clarifications, notifications and your completion report reach the Assistant as for `afk-` |
+| `hitl-` | In plain chat: a conversation, one topic at a time, each with your view and reason. Every decision comes from the human, never from your own answer or a sub-agent review; never reopen a Decided boundary unless the human does. Use native question forms only for the five direct-human cases in Input needed, whatever the choice's complexity. Decisions land in the decision record (`hitl-decide`) or the shaped specs (`hitl-spec`), not in issue comments. Clarifications, notifications and your completion report reach the Assistant as for `afk-` |
 | `afk-` | Alone. Ask the Assistant clarifications while Working; enter Input needed only for the five direct-human cases ([Pausing](#pausing-and-escalation)) |
 
 Both modes ask the person a `human:` criterion names directly (below) and report completion to the Assistant.
-`complete` is for `hitl-decide` only; every `afk-` kind merges a PR through the queue.
+`complete` is for `hitl-decide` only; `hitl-spec` and every `afk-` kind merge a PR through the queue.
 
 **Decision record** (`hitl-decide`): one comment on the issue, never edited; a newer record supersedes it. It holds
 the topic and goal; numbered decisions (desired behavior, what not how, each with its reason); rejected options
@@ -249,7 +257,7 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   notice, not the mechanism), the real options, each with your view and a reason, and your recommendation, with no
   internal jargon. If one option is indefensible there is no decision: it is a defect to fix within the contract.
 - **The direct-human sequence**, in this order, never claiming a step not yet done:
-  1. `pause --case CASE --question SUMMARY --reason TEXT --next-actor ASSISTANT_LINK` (adding `--review AC-n` for
+  1. `pause --case CASE --question=SUMMARY --reason=TEXT --next-actor ASSISTANT_LINK` (adding `--review AC-n` for
      `human-signoff`, `--budget ...` for `budget-beyond-delegation`). Its `report_action` is the notification due.
   2. Notify your originating Assistant with the native message tool: only that you need the human's attention,
      identifying the issue and your chat link. Do not send the question, summary, reason, options or recommendation.
@@ -302,7 +310,7 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   "event": "<your Budget request>", "budget": {"limit": N, "authority": "delegated-assistant", "delegation":
   LINK}}`, N the new total limit in AI credits above the spend. No pause, no form; that limit is the effective
   Budget for this contract revision. Otherwise `pause --budget --completion PCT --remaining-credits N --case
-  budget-beyond-delegation --question SUMMARY --reason TEXT --next-actor ASSISTANT_LINK` with your best estimates,
+  budget-beyond-delegation --question=SUMMARY --reason=TEXT --next-actor ASSISTANT_LINK` with your best estimates,
   then the direct-human sequence; resume only on an approved amended Budget above the spend. Unreadable usage stays
   null; never estimate spend.
 - A hold request (the human re-discussing your issue, relayed by the Assistant): hold the consequential actions it

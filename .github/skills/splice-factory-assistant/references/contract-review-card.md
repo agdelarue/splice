@@ -21,7 +21,7 @@ proposal. Filing is neither approval nor dispatch; approval authority still foll
   an issue must name and link that issue.
 - Record every approval, requested change, hold, rejection and dispatch go with its native chat source on the
   same issue, through the applicable lifecycle checkpoint or an issue decision comment quoting the reply.
-- For `afk-research` and `hitl-decide`, require the human's approving chat reply for the exact validated revision.
+- For `afk-research`, `hitl-decide` and `hitl-spec`, require the human's approving chat reply for the exact validated revision.
   On a go, `approve --contract REV --source LINK --authority human`, LINK being the human's message.
   Approval alone never authorizes dispatch; require an explicit go for that issue in the current conversation.
 - A requested change means fixing the contract, validating again and showing the card again: record the request

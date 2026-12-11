@@ -1,6 +1,6 @@
 ---
 name: splice-github-issues
-description: "Read and write GitHub issue contracts: their six sections, the five Kinds, acceptance criteria judged hard, agentic or human, decision records, hierarchy, dependencies and release membership. Use when listing, searching, viewing or writing issue contracts."
+description: "Read and write GitHub issue contracts: their six sections, the six Kinds, acceptance criteria judged hard, agentic or human, decision records, hierarchy, dependencies and release membership. Use when listing, searching, viewing or writing issue contracts."
 ---
 
 # GitHub Issues
@@ -35,7 +35,7 @@ Only the Factory Assistant writes contracts; the human never writes one. The ful
 the sole automated exception: one `ci-full-failure` contract at a time.
 
 File every contract from the primary checkout with
-`python3 .github/skills/splice-cli/scripts/splice.py assistant file --title TITLE --body FILE`.
+`python3 .github/skills/splice-cli/scripts/splice.py assistant file --title=TITLE --body FILE`.
 The explicit title is required and used exactly; the body keeps its six sections, without a title field.
 Filing validates before creation and places the new issue in the configured Project's Draft lane; it is not
 approval. If creation succeeds but boarding fails, use the returned issue number with
@@ -51,7 +51,7 @@ Never write a lane by hand or rely on GitHub Project auto-add workflows.
    | Section | Content |
    |---|---|
    | Goal | What will be true, and why it matters (for `afk-fix`: the symptom and its reproduction) |
-   | Kind | `afk-research`, `hitl-decide`, `afk-spec`, `afk-deliver` or `afk-fix` ([Kinds](#kinds)) |
+   | Kind | `afk-research`, `hitl-decide`, `hitl-spec`, `afk-spec`, `afk-deliver` or `afk-fix` ([Kinds](#kinds)) |
    | Boundaries | **Decided** (the human's decisions, with their source; the Lead builds on them and never reopens them unless the human does), **In scope**, **Out of scope** |
    | Acceptance criteria | One table `\| AC \| Criterion \| Judged by \| Evidence \|` ([Acceptance criteria](#acceptance-criteria)) |
    | References | Inputs (decision records, research folders, specs), related issues and blockers (technical prerequisite or deliberate sequencing, and why; also set native blocked-by), or "none" |
@@ -97,15 +97,31 @@ human in the Lead's own chat; `afk-` (away from keyboard) works alone.
 |---|---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` (report, mock variants, prototype, measurements, benchmark, deck) through a PR; it never chooses between options | One naming the folder |
 | `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `critical` | One judged by `human: @login` accepting the decision record |
-| `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source (or from code truth), through a PR; nothing outside the specs root | One judged by `agentic:` that the spec matches its source (named in References) |
-| `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter) |
+| `hitl-spec` | Spec changes under the specs root (`docs/`) shaped with the human in the Lead's own chat, the human's direction being the source, through a PR; nothing outside the specs root except the root README its overview index declares as the overview's entry page; Tier `critical` | One judged by `human: @login` accepting the final spec diff on the proven head |
+| `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source (or from code truth), through a PR; nothing outside the specs root except the root README its overview index declares as the overview's entry page | One judged by `agentic:` that the spec matches its source (named in References) |
+| `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter; and rewording features that stay `implemented` on a `mirrors` review verdict) |
 | `afk-fix` | A narrow fix or small behavior correction, with no undecided product choice, and its regression test, through a PR; it may add the correction's missing requirements in that PR | One requiring a regression test that fails before the fix and passes after; at proof the Lead names restored or added requirement IDs (results key `requirements`), mapping every named scenario to a passing spec-marked test added or changed by the fix, or `"no-behavior-change"` for a fix of tests, CI or tooling |
+
+A change altering the text of a feature `implemented` on the base, in any Kind, keeps it `implemented` only on an
+independent read-only review's `mirrors` verdict (the new text still mirrors the code); on a `differs` verdict (it
+describes different behavior) the feature must not be `implemented`. The spec check lists those features under
+`changed implemented features` and `proof` requires their verdicts (results key `spec_reviews`); nothing in the
+contract declares a rewording, and the Assistant never asks the human about it.
 
 When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered feature's approved-to-implemented status-line change in scope and keep requirement and scenario wording changes outside the default scope.
 
 - A redesign or new feature goes `afk-spec` → `afk-deliver`, the `afk-spec` citing its accepted source in References (the
   human's request, an approved PRD, an accepted research recommendation); only something undecided goes
   `hitl-decide` first. `validate` checks `afk-deliver` IDs against the default branch's specs.
+- When the human wants to shape the spec text themselves, file a `hitl-spec`, with no `hitl-decide` first, whatever
+  is still undecided: its contract states the area (the spec documents or features in play) and the goal, never the
+  spec content, which is shaped in the Lead's chat. Its code follows in `afk-deliver` or `afk-fix` contracts for the
+  approved requirements it leaves.
+- **Overview part.** Every spec contract states its overview part in its existing Boundaries: the overview pages or
+  root README content the human chose to add, or `none` when the human chooses no new overview material; it never
+  adds a contract section or Kind. Overview pages are specs, so the existing Kinds govern them. `none` excludes new
+  overview material but never waives updating or confirming pages already covering a changed product or technical
+  spec.
 - A narrow fix or small behavior correction with no undecided product choice uses `afk-fix`, even when no
   requirement covers it yet: include the missing requirement and its regression proof in the same PR.
 - A Lead that finds the spec wrong, missing or contradictory asks the Assistant for a cited clarification, and asks
@@ -113,6 +129,7 @@ When drafting or reviewing an `afk-deliver` contract naming requirement IDs, inc
   recorded answer to cover the spec fix, so the Lead fixes the spec in the same PR, filing a `hitl-decide` the work
   waits on only when the fix needs an undecided product decision.
 - `queue` refuses a `hitl-decide` (`no-pr-kind`); `complete` is for `hitl-decide` only, with its decision record.
+  A `hitl-spec` merges its PR through the queue like every PR Kind.
 - Only the person a `human:` criterion names passes it, by their own comment; the Lead asks them directly, and the
   Assistant never relays or answers it.
 
