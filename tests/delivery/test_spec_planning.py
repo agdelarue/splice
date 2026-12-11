@@ -70,7 +70,7 @@ def test_a_parent_whose_children_are_all_completed_closes_as_completed(world: Wo
     closed = world.gh.issues[number]
     assert (closed.state, closed.reason, closed.lane) == ("closed", "completed", "Done")
     status = world.assistant("status", number)
-    assert status["consistent"] and status["discrepancies"] == [] and status["allowed_commands"] == ["status"]
+    assert status["consistent"] and status["discrepancies"] == [] and status["allowed_commands"] == ["status", "card"]
     again = close_parent(world, number)
     assert again["ok"] and not again["changed"]
     assert refusal(close_parent(world, parent(world, ("closed", "completed"))[0], " ")) == "approval-missing"
@@ -106,10 +106,16 @@ def test_status_offers_the_parent_closure_once_every_child_is_accepted(world: Wo
     number, children = parent(world, ("closed", "completed"), ("open", None))
     assert "close-parent" not in world.assistant("status", number)["allowed_commands"]
     world.gh.issues[children[1]].state, world.gh.issues[children[1]].reason = "closed", "completed"
-    assert world.assistant("status", number)["allowed_commands"] == ["status", "validate", "shelve", "close-parent"]
+    assert world.assistant("status", number)["allowed_commands"] == [
+        "status",
+        "validate",
+        "shelve",
+        "close-parent",
+        "card",
+    ]
     world.gh.issues[number].state, world.gh.issues[number].reason = "closed", "completed"
     status = world.assistant("status", number)
-    assert not status["consistent"] and status["allowed_commands"] == ["status"]
+    assert not status["consistent"] and status["allowed_commands"] == ["status", "card"]
     assert refusal(close_parent(world, number)) == "state-unavailable"
 
 

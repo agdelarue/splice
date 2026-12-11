@@ -208,6 +208,7 @@ def _resume(ctx: lifecycle.Context, contract: str | None, answer: dict[str, Any]
 
 LEAD_COMMANDS: dict[str, Callable[..., dict[str, Any]]] = {
     "status": lifecycle.status,
+    "card": lifecycle.card,
     "start": lifecycle.start,
     "proof": lifecycle.proof,
     "queue": lifecycle.queue,

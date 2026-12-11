@@ -656,7 +656,7 @@ def test_shelve_returns_unstarted_ready_work_to_not_ready(world: World, reserved
     assert observed.reservation is None and observed.approved(observed.revision) is None
     assert (record["shelve"]["reservation"] is not None) == reserved
     status = world.assistant("status", issue)
-    assert status["consistent"] and status["allowed_commands"] == ["status", "validate", "approve", "amend"]
+    assert status["consistent"] and status["allowed_commands"] == ["status", "validate", "approve", "amend", "card"]
     again = world.assistant("shelve", issue, "agent-host-session://human/shelve")
     assert again["ok"] and not again["changed"] and again["operation"] == outcome["operation"]
     if token is not None:
@@ -689,7 +689,7 @@ def test_shelving_voids_the_approval_until_the_contract_is_approved_again(world:
     approved = world.assistant("approve", issue, revision, "agent-host-session://human/again", "human", None)
     assert approved["ok"] and approved["state"] == "Approved" and READY_LABEL in world.gh.issues[issue].labels
     status = world.assistant("status", issue)
-    assert status["consistent"] and status["allowed_commands"] == ["status", "validate", "dispatch", "shelve"]
+    assert status["consistent"] and status["allowed_commands"] == ["status", "validate", "dispatch", "shelve", "card"]
     lead = world.dispatch(issue)
     assert lead.run("start")["state"] == "Working"
 
@@ -699,7 +699,7 @@ def test_ready_lane_after_shelving_offers_only_the_shelve_retry(world: World) ->
     world.approve(issue)
     assert world.assistant("shelve", issue, "agent-host-session://human/shelve")["ok"]
     world.gh.issues[issue].lane = "Approved"
-    assert world.assistant("status", issue)["allowed_commands"] == ["status", "shelve"]
+    assert world.assistant("status", issue)["allowed_commands"] == ["status", "shelve", "card"]
     revision = lifecycle.revision(world.gh.issues[issue].body)
     assert refusal(world.assistant("approve", issue, revision, APPROVAL, "human", None)) == "owner-conflict"
     assert world.assistant("shelve", issue, "agent-host-session://human/shelve")["state"] == "Draft"

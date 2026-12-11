@@ -22,7 +22,7 @@ The six lanes of the GitHub Project Status field are the lifecycle. PR existence
 | Input needed or Approved (unstarted) → Draft | `shelve` (voids reservation, token and approval) | Assistant |
 | Draft or Approved → Done (grouping parent, every sub-issue closed as completed) | `close-parent --source=TEXT` (closes it as completed; no acceptance checkpoint) | Assistant |
 
-No-transition commands: Assistant `validate` (writes nothing), `dispatch --assistant LINK` / `--lead LINK`, `amend`,
+No-transition commands: Assistant `validate` and `card` (write nothing), `dispatch --assistant LINK` / `--lead LINK`, `amend`,
 `ack --source=EXPLANATION`, `learning-outcome --entry K --result reported|rejected --source=SPLICE-ISSUE-LINK-OR-REASON`; Lead `proof --results FILE`, `report --body FILE --notification REF`,
 `answer --answer FILE`, `close --learnings FILE --report FILE` and `watch`; both `status`; queue step `promote`.
 `pause` in Merging records a request: the next queue step releases the PR to Working, then applies Input needed.
@@ -30,8 +30,13 @@ Contracts change only in Draft or Input needed; a started delivery's contract ch
 its Lead recorded in Input needed (`amend --approval` that answer record's link).
 
 An issue closed as duplicate or not planned with no item in the delivery Project is `Closed, not delivered`: a
-terminal state that allows only `status` and is never completion. Closed that way but still carrying a card outside
+terminal state that allows only `status`, plus `card` for the Assistant, and is never completion. Closed that way but still carrying a card outside
 Done, it is inconsistent with `undelivered-card`; the repair is removing the item from the Project.
+
+`assistant --issue N card` reads the exact filed contract in every lane, after closure or in inconsistent state,
+without writes or a queue step. Its contract summary is followed by one sourced row per recorded delivery
+checkpoint, including closure, learnings, usage and learning outcomes only when recorded. Malformed trusted records
+or an unavailable read refuse without a card. Assistant guidance always includes `card`; this authorizes no repair.
 
 ## Reporting, Chat Names And Closure
 
@@ -106,7 +111,7 @@ also gives `proof_template` (each criterion's exact id and subject),
 `local_proof` (the local commands the test plan requires for its diff; `splice.py plan` shows them with the PR checks, and `proof`, `queue` and `complete` refuse without a passing result of each for the exact head and base), the PR number and remote
 branch once queued, and `budget` (spend against the contract's Budget). Exit 0 = verified success, 2 = refusal,
 3 = partial or unavailable (`remaining` lists unfinished writes; retry the same command). Inconsistent state
-allows only `status` and the identified retry.
+allows only `status` and the identified retry, plus `card` for the Assistant.
 
 ## Refusals
 

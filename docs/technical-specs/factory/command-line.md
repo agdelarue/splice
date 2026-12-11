@@ -280,7 +280,7 @@ When it submits `answer` or `resume`,
 Then it refuses with `invalid-report`, preserving Input needed, ownership, the unresolved pause and reporting flag without writing an answer.
 
 ## Review-card output
-Status: approved
+Status: implemented
 
 Filing returns the initial generated card; `assistant --issue N card` reads it again at any stage. The Assistant
 presents its summary as plain chat text under
@@ -468,7 +468,7 @@ When `splice.py assistant --issue 4 status` runs,
 Then it refuses `version-skew`: this checkout has SPLICE 1.3.0 but main pins 1.4.0, pull main and start a new chat.
 
 ## Refusal codes
-Status: approved
+Status: implemented
 
 A lifecycle refusal carries one of these codes:
 

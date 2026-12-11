@@ -1,8 +1,9 @@
 # Contract Review Card
 
 For every Kind, show the CLI-generated issue-linked review card: the contract in summarized form, on one screen.
-Present the `review_card` returned by successful `assistant file` as plain chat text, not an Assistant-authored
-proposal. Filing is neither approval nor dispatch; approval authority still follows [Approval](dispatch.md#approval).
+Present the `review_card` returned by successful `assistant file` or `assistant --issue N card` as plain chat text,
+not an Assistant-authored proposal. Filing is neither approval nor dispatch; approval authority still follows
+[Approval](dispatch.md#approval).
 
 ## Rules
 
@@ -11,9 +12,15 @@ proposal. Filing is neither approval nor dispatch; approval authority still foll
 - Write the contract first and validate it; the card summarizes that exact revision. File before review and
   verify the exact body and Draft lane. Never present an unfiled contract as a proposal or review card.
   If filing refuses or is partial, report that failure rather than show a draft; recover a known created issue
-  with `assistant intake --issue N`, then `assistant --issue N validate` for its generated card.
+  with `assistant intake --issue N`, then `assistant --issue N card` for its generated card.
+- To show an existing filed contract, use `assistant --issue N card` in any lane or after closure, including
+  Closed, not delivered or inconsistent state. Never shelve, amend, approve or dispatch merely to obtain a card.
+  The command reads the current filed body, not a candidate. Report a failed read instead of inventing a card.
 - One row per contract section, in contract order, in plain words; add nothing the contract does not say beyond the
-  tier's model and the Budget's basis.
+  tier's model, the Budget's basis and recorded delivery rows.
+- Keep each recorded delivery checkpoint's sourced row after the contract summary, including closure, learnings,
+  usage and learning outcomes when recorded. Repeated kinds retain separate rows in recorded order and revision
+  context; old approval or reservation rows are history, not current authority. Absent facts stay absent.
 - Chat output only, never an issue comment.
 - Never use question or user-input forms for contract review, approval, requested changes or dispatch go.
   Discuss the human's replies in their own words. Forms are permitted only for quick, small decisions outside
@@ -26,7 +33,7 @@ proposal. Filing is neither approval nor dispatch; approval authority still foll
   Approval alone never authorizes dispatch; require an explicit go for that issue in the current conversation.
 - A requested change means fixing the contract, validating again and showing the card again: record the request
   and source, use `amend` on the same issue under the existing amendment safeguards, then validate the revised
-  exact body and present its updated generated card. Keep its issue number and link; an earlier reply does not
+  exact body and present its updated generated card with `assistant --issue N card`. Keep its issue number and link; an earlier reply does not
   approve a revised contract.
 - A hold keeps a newly filed proposal in Draft, without approval or dispatch; record the hold and source.
 - A rejection closes that same issue as not planned with the reason and source and removes its delivery Project
@@ -48,6 +55,7 @@ proposal. Filing is neither approval nor dispatch; approval authority still foll
 | Acceptance criteria | Each criterion in plain words, with who judges it |
 | References | The inputs that matter |
 | Tier and Budget | The tier, its model, the budget and its basis |
+| Recorded delivery fact (one row per checkpoint) | Its kind, source comment, revision and recorded content; no inferred outcomes |
 
 ## Example
 

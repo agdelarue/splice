@@ -474,6 +474,7 @@ Then the name field reads "Doe, Jane" in quotes.
 | `status` | State, and the commands allowed now |
 | `validate` | Checks a contract; writes nothing |
 | `file` · `intake` | Files a contract in Draft with its review card, or boards one filed elsewhere |
+| `card` | Reads the filed contract's card at any stage or after closure, with recorded delivery facts, learnings and usage; changes nothing |
 | `approve` | Records the approval of the exact revision: yours, or its own for traced Kinds |
 | `dispatch` | Reserves the issue with a one-time start token, then records the Lead chat |
 | `amend` | Replaces the contract with an approved revision |

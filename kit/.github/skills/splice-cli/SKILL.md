@@ -24,8 +24,9 @@ Lead's `lead proof` and `lead queue` reaches SPLICE's repository. Requires Linux
 |---|---|
 | `assistant file --title=TITLE --body FILE` | Create a validated contract with the exact explicit title and body, then place it in the configured delivery Project's Draft lane. No `--issue`. If boarding fails after creation, recover the returned issue with intake rather than filing again. |
 | `assistant intake --issue N` | Add a contract filed another way to the delivery Project in Draft; idempotent and never resets an existing delivery. |
+| `assistant --issue N card` | Read-only generated review card for the exact filed contract in every lane or after closure, with one sourced row per recorded delivery fact. No candidate body, writes or queue step. |
 | `lead --issue N <command>` | Delivery Lead, in its own worktree: `status`, `start`, `proof`, `queue`, `pause`, `report`, `answer`, `resume`, `complete`, `watch`, `close`. |
-| `assistant --issue N <command>` | SPLICE Factory Assistant, in the primary checkout: `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`. |
+| `assistant --issue N <command>` | SPLICE Factory Assistant, in the primary checkout: `status`, `card`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`. |
 | `status --issue N --role lead\|assistant` | Read-only state, consistency and the commands that role may run now. |
 | `ci <action>` | Run by SPLICE's reusable workflows: `scope`, `aggregate`, `full-candidate`, `preview-tag`, `promote-candidate`, `promote`, `release-ready`, `full-failure`, `failure-ready`, `kit-check --base SHA` (a PR keeps its base's SPLICE files unless it moves the pin). `promote --tag` publishes manually; without `--tag`, it handles the exact `/promote` comment event. Earlier names are migrated by `upgrade`, not accepted as aliases. |
 | `clean [--apply] [--issue N]` | Preview (default) or remove done deliveries' worktrees and branches, first running the project's optional cleanup command (`cleanup.command`) for each done issue; a failing command keeps that target. |

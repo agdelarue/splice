@@ -419,7 +419,7 @@ When its Lead performs the spec work,
 Then the existing description is updated or confirmed in proof rather than left unchecked.
 
 ## Contract proposal review
-Status: approved
+Status: implemented
 
 Review concerns a durable issue, not a detached chat draft. The Assistant's presentation rules are in
 [Factory Assistant](factory-assistant.md#contracts-and-approval); filing is defined in
