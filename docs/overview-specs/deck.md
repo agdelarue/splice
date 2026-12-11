@@ -404,13 +404,16 @@ Then the name field reads "Doe, Jane" in quotes.
 
 <style scoped>
   .roles { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 8px; }
-  .roles > div { border-radius: 12px; padding: 12px 20px; font-size: 17.5px; line-height: 1.36; color: #3a4252; }
+  .roles > div { position: relative; border-radius: 12px; padding: 12px 20px; font-size: 17.5px; line-height: 1.36; color: #3a4252; }
   .roles .as { background: #f3f7ff; border-top: 6px solid #3b6fd8; }
   .roles .ld { background: #f3f7ff; border-top: 6px solid #0f8b8d; }
   .roles h3 { margin: 0 0 2px; font-size: 24px; color: #1d2433; }
   .roles .sub { font-size: 15.5px; color: #5b6578; margin-bottom: 6px; }
   .roles ul { margin: 0; padding-left: 20px; }
   .roles code { font-size: 0.82em; }
+  .roles .note { position: absolute; right: 20px; bottom: 4px; font-size: 12px; font-weight: 700; text-align: right; }
+  .roles .as .note { color: #8053a6; }
+  .roles .ld .note { color: #0f8b8d; }
   .why { font-size: 19px; margin-top: 16px; }
 </style>
 
@@ -428,6 +431,7 @@ Then the name field reads "Doe, Jane" in quotes.
 <li>Answers Leads from existing authority; points you to a Lead waiting on you</li>
 <li>Uses no sub-agents, so it is always free to listen; never steers a delivery</li>
 </ul>
+<div class="note">custom agent + <code>splice-factory-assistant</code> skill</div>
 </div>
 <div class="ld">
 <h3>Delivery Lead</h3>
@@ -440,6 +444,7 @@ Then the name field reads "Doe, Jane" in quotes.
 <li>Asks you only in five cases: changed intent, wider boundaries, no convergence, more Budget, a <code>human:</code> sign-off</li>
 <li>Done: <code>close</code> with learnings and a report, then <code>Done #N &lt;title&gt;</code></li>
 </ul>
+<div class="note">generic agent + <code>splice-delivery-lead</code> skill</div>
 </div>
 </div>
 
