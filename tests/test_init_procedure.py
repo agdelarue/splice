@@ -321,6 +321,7 @@ def test_a_new_repository_installs_in_one_chat_through_every_numbered_step(
     assert any(
         line.startswith("✓ 2.2 Project files: wrote .github/workflows/pr-merge.yml") for line in results(first, "2.2")
     )
+    assert not [line for line in results(first, "2.2") if "splice-" in line]
     assert "✓ 2.3 Labels: created agent-ready" in results(first, "2.3")
     assert results(first, "2.4")[:2] == [
         "✓ 2.4 Project: previewed a new Project SPLICE - app with the six delivery lanes, usage fields and a Board "

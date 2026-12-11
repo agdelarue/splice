@@ -382,6 +382,27 @@ def test_the_scope_jobs_kit_check_runs_the_bases_splice_against_the_prs_files(
     assert not list((repo / ".github/skills").rglob("__pycache__"))
 
 
+@pytest.mark.spec("PIN-CI-3", "INSTALL-FLOW-4")
+def test_the_scope_jobs_kit_check_passes_the_setup_pull_request_installing_splice(
+    repo: Path, quiet: pytest.CaptureFixture[str]
+) -> None:
+    base = run_git(repo, "rev-parse", "HEAD")
+    installed(repo, push=False)
+    passed = kit_check_step(repo, base)
+    assert passed.returncode == 0, passed.stdout + passed.stderr
+    assert json.loads(passed.stdout.splitlines()[-1]) == {
+        "state": "passed",
+        "install": VERSION,
+        "detail": f"installs SPLICE {VERSION}, its files naming that release",
+    }
+    # A base already holding SPLICE's files without a readable configuration is still refused.
+    run_git(repo, "rm", "-q", "--cached", CONFIG)
+    run_git(repo, "commit", "-qm", "SPLICE's files without configuration")
+    broken = run_git(repo, "rev-parse", "HEAD")
+    failed = kit_check_step(repo, broken)
+    assert failed.returncode and f"the base {broken} holds no readable {CONFIG}" in failed.stdout
+
+
 @pytest.mark.spec("PIN-CI-3", "INSTALL-LOCAL-3")
 def test_the_scope_jobs_kit_check_passes_an_upgrade_whose_files_name_its_pin(
     repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch

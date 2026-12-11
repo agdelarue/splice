@@ -620,7 +620,14 @@ def project_files(init: Init) -> None:
     if wiring and wiring.get("status") == "pending":
         verify_wiring(init)
         return
-    code, out = init.splice("plan", "--propose", "--target", str(init.root))
+    # The draft reads only the project's own workflows, not SPLICE's installed reusable ones.
+    own = Path(tempfile.mkdtemp(prefix="splice-init-workflows-"))
+    init.scratch.append(own)
+    (own / ".github/workflows").mkdir(parents=True)
+    for path in sorted((init.root / ".github/workflows").glob("*.y*ml")):
+        if not owned(f".github/workflows/{path.name}"):
+            shutil.copy2(path, own / ".github/workflows" / path.name)
+    code, out = init.splice("plan", "--propose", "--target", str(own))
     try:
         proposal = json.loads(out) if code == 0 else {}
     except ValueError:
