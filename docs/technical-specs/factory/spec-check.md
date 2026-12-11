@@ -357,7 +357,7 @@ When the spec check runs,
 Then it reports that the research root holds only `README.md` and dated folders.
 
 ## Contract checks
-Status: implemented
+Status: approved
 
 ### CHECK-KIND-1: Change against the Kind
 
