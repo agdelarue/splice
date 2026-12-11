@@ -170,7 +170,7 @@ Add its job to `pr-merge.yml` beside SPLICE's jobs, then list it in the gate's `
     if: contains(fromJSON(needs.scope.outputs.suites), 'lint')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.sha }}
       - run: npm run lint

@@ -44,7 +44,7 @@ jobs:
       run:
         working-directory: repo
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           path: repo
@@ -63,7 +63,7 @@ jobs:
       run:
         working-directory: repo
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           path: repo

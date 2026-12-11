@@ -447,11 +447,16 @@ def detect_tests(target: Path) -> tuple[str, str, str]:
     if package.is_file():
         scripts = json.loads(package.read_text(encoding="utf-8")).get("scripts", {})
         if "test" in scripts and "no test specified" not in scripts["test"]:
-            node = ("- uses: actions/setup-node@v4", "  with:", "    node-version: lts/*")
+            node = (
+                "- uses: actions/setup-node@v7",
+                "  with:",
+                "    node-version: lts/*",
+                "    package-manager-cache: false",
+            )
             if (target / "pnpm-lock.yaml").is_file():
                 return (
                     "pnpm",
-                    _steps("- uses: pnpm/action-setup@v4", *node, "- run: pnpm install --frozen-lockfile"),
+                    _steps("- uses: pnpm/action-setup@v6", *node, "- run: pnpm install --frozen-lockfile"),
                     "pnpm test",
                 )
             if (target / "yarn.lock").is_file():
@@ -459,9 +464,19 @@ def detect_tests(target: Path) -> tuple[str, str, str]:
             install = "npm ci" if (target / "package-lock.json").is_file() else "npm install"
             return "npm", _steps(*node, f"- run: {install}"), "npm test"
     if (target / "uv.lock").is_file():
-        return "uv", _steps("- uses: astral-sh/setup-uv@v6", "- run: uv sync --all-extras --dev"), "uv run pytest"
+        return (
+            "uv",
+            _steps(
+                "- uses: astral-sh/setup-uv@v10.4.2",
+                "  with:",
+                "    prune-cache: true",
+                "    save-cache: true",
+                "- run: uv sync --all-extras --dev",
+            ),
+            "uv run pytest",
+        )
     if (target / "go.mod").is_file():
-        return "go", _steps("- uses: actions/setup-go@v5", "  with:", "    go-version-file: go.mod"), "go test ./..."
+        return "go", _steps("- uses: actions/setup-go@v7", "  with:", "    go-version-file: go.mod"), "go test ./..."
     if (target / "Cargo.toml").is_file():
         return "cargo", "", "cargo test --all-targets"
     makefile = target / "Makefile"
