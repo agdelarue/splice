@@ -1,11 +1,11 @@
 ---
+marp: true
 type: overview-spec
 summary: "The whole SPLICE solution as Marp presentation slides."
 covers: ["docs/constitution.md", "docs/product-specs/factory/budget-and-usage.md", "docs/product-specs/factory/ci-and-releases.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/dependency-upkeep.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/learnings.md", "docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/specs-and-research.md", "docs/product-specs/factory/test-plan.md", "docs/technical-specs/factory/ci-queue.md", "docs/technical-specs/factory/cleanup-sweep.md", "docs/technical-specs/factory/command-line.md", "docs/technical-specs/factory/delivery-records.md"]
 ---
 
 <!--
-marp: true
 title: SPLICE
 description: A software factory to build code you can trust. Review proofs, not code.
 paginate: true
