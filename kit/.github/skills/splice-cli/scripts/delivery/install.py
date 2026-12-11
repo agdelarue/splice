@@ -113,6 +113,7 @@ exit "$status"
 # The spec indexes setup seeds under the configured docs root (`specs.root`, written here as `docs/`).
 SPEC_INDEXES = (
     Path("docs/README.md"),
+    Path("docs/overview-specs/README.md"),
     Path("docs/product-specs/README.md"),
     Path("docs/technical-specs/README.md"),
 )

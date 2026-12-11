@@ -124,6 +124,11 @@ before writing a contract that touches specified behavior, and pick the Kind fro
 
 When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered feature's approved-to-implemented status-line change in scope and keep requirement and scenario wording changes outside the default scope.
 
+- When framing a `hitl-decide` or drafting an `afk-spec`, discuss with the human what, if anything, belongs in the
+  overview (the overview pages and the root README entry page); generally only big changes do. Add a new feature to
+  the overview only when the human chooses to include it. State the contract's overview part in its existing
+  Boundaries, `none` when the human chooses no new overview material, never as a new section or Kind
+  ([Kinds](../../splice-github-issues/SKILL.md#kinds)).
 - Draft the follow-on contracts when one completes: the `afk-spec` after a `hitl-decide`, then `afk-deliver`
   contracts building the approved requirement IDs.
 - A `hitl-decide` contract needs a required `human: @login` criterion accepting the decision record, naming the

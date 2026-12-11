@@ -136,7 +136,14 @@ def test_the_report_lists_an_unchanged_unproven_backlog_without_failing() -> Non
         PRODUCT: spec(status="implemented"),
     }
     report = specs.report(files, files, specs.Layout("docs", "project"))
-    assert list(report) == ["counts", "implemented, unproven", "unread markers", "legacy documents", "errors"]
+    assert list(report) == [
+        "counts",
+        "implemented, unproven",
+        "unread markers",
+        "legacy documents",
+        "overview alignment",
+        "errors",
+    ]
     assert report["errors"] == [] and report["counts"]["implemented"] == 1
     assert report["implemented, unproven"] == [
         {"document": PRODUCT, "feature": "Reporting", "requirements": ["RPT-EXAMPLE-1"]}
@@ -160,7 +167,7 @@ def test_a_contract_check_reports_the_kind_and_changes_it_does_not_allow() -> No
     body = contract_body("afk-spec", "The spec matches its source", "agentic: review")
     report = specs.report(files, before, specs.Layout("docs", "acme"), body)
     assert report["classification"] == {"kind": "afk-spec"}
-    assert report["errors"] == ["afk-spec may change only docs/**: src/app.py"]
+    assert report["errors"] == ["afk-spec may change only docs/** and the root README overview entry: src/app.py"]
 
 
 @pytest.mark.spec("CHECK-KIND-1")
@@ -1068,3 +1075,67 @@ def test_filling_only_the_upgrade_templates_brackets_yields_a_valid_contract() -
     parsed = contract.validate_contract(filled)
     assert parsed.fields["kind"] == "afk-deliver"
     assert len(parsed.gates) == 4
+
+
+LIFECYCLE_KINDS = "kit/.github/skills/splice-delivery-workflow/references/lifecycle.md"
+FORM = "kit/.github/ISSUE_TEMPLATE/splice-contract.yml"
+
+
+@pytest.mark.spec("CONTRACT-OVERVIEW-1")
+def test_spec_contracts_state_their_overview_part_in_boundaries() -> None:
+    says(
+        (ISSUES,),
+        "Every spec contract states its overview part in its existing Boundaries",
+        "or `none` when the human chooses no new overview material; it never adds a contract section or Kind",
+    )
+    says((DISPATCH,), "State the contract's overview part in its existing Boundaries, `none` when the human chooses")
+    says((FORM,), "A spec contract states its overview part here")
+
+
+@pytest.mark.spec("CONTRACT-OVERVIEW-2")
+def test_an_overview_part_of_none_never_waives_alignment() -> None:
+    says(
+        (ISSUES, SPEC_AUTHORING),
+        "`none` excludes new overview material but never waives updating or confirming pages already covering a "
+        "changed product or technical spec",
+    )
+    says((FORM,), "none never waives aligning pages covering a changed spec")
+
+
+@pytest.mark.spec("LEAD-OVERVIEW-1")
+def test_the_lead_reviews_every_covering_page_in_proof() -> None:
+    says(
+        (LEAD_SPECS,),
+        "for any change touching product or technical specs, validate every covering overview page the spec check "
+        "lists under `overview alignment` (the root README entry page included)",
+        "update it in the same PR, or state in proof that it still holds, citing the page",
+        "a feature no overview page describes needs no new page",
+    )
+
+
+@pytest.mark.spec("ASSIST-OVERVIEW-1", "ASSIST-OVERVIEW-2")
+def test_the_assistant_discusses_the_overview_and_the_human_chooses_new_material() -> None:
+    says(
+        (DISPATCH,),
+        "When framing a `hitl-decide` or drafting an `afk-spec`, discuss with the human what, if anything, belongs in "
+        "the overview",
+        "generally only big changes do",
+        "Add a new feature to the overview only when the human chooses to include it",
+    )
+
+
+@pytest.mark.spec("SPEC-OVERVIEW-3", "SPEC-OVERVIEW-5")
+def test_overview_authors_describe_today_and_correct_the_overview_in_the_same_pr() -> None:
+    says(
+        (SPEC_AUTHORING,),
+        "Describe how the software works today; label anything not yet built as planned, never as available.",
+        "keep each affected spec level consistent in the same pull request, correcting the overview where it "
+        "disagrees with a product or technical spec",
+    )
+
+
+@pytest.mark.spec("CONTRACT-CHANGE-3")
+def test_every_kind_table_allows_afk_spec_the_root_readme_entry() -> None:
+    says((ISSUES, LIFECYCLE_KINDS), "except the root README its overview index declares as the overview's entry page")
+    says((LEAD_SPECS,), "and the root README its overview index declares as the overview's entry page")
+    says((SPEC_AUTHORING,), "`afk-spec`: changes only the specs root and the root README overview entry")

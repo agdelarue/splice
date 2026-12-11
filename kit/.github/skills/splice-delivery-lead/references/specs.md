@@ -8,13 +8,17 @@ Kind, Boundaries and References (the `splice-github-issues` skill, Kinds), and s
 |---|---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` and nothing else; it never chooses between options | The criterion naming the folder; the spec check with `--contract` |
 | `hitl-decide` | No repository change: the decision record, one comment on the issue | The `human:` criterion accepting the record, then `complete --contract REV --decision-record URL` (no PR) |
-| `afk-spec` | Only the specs root (`docs/`), from the source named in References (one the human accepted: their request, an approved PRD, an accepted research recommendation or a decision record; or code truth); authored or changed features `proposed` or `approved` | The `agentic:` criterion that the spec matches its source; the spec check with `--contract` |
+| `afk-spec` | Only the specs root (`docs/`) and the root README its overview index declares as the overview's entry page, from the source named in References (one the human accepted: their request, an approved PRD, an accepted research recommendation or a decision record; or code truth); authored or changed features `proposed` or `approved` | The `agentic:` criterion that the spec matches its source; the spec check with `--contract` |
 | `afk-deliver` | Code for the named requirement IDs; their features flip to `implemented`. When its criterion states no specified behavior changes: no spec text or spec-marked test changes beyond structure-only conversion (headings, status lines, frontmatter) | The `hard: spec-conformance` criterion: every requirement → named scenario → passing marked test; otherwise the spec check with `--contract` |
 | `afk-fix` | A narrow fix or small behavior correction with no undecided product choice, its missing requirements when authorized by the contract, and a regression test that fails before the fix and passes after | `requirements` in the proof results: restored IDs approved or implemented on the default branch, or IDs added by the fix's own PR, each mapped through every named scenario to a passing spec-marked test this fix adds or changes; or `"no-behavior-change"` for a fix of tests, CI or tooling, whose own diff changes no spec text or spec-marked test. Otherwise `proof` refuses with `fix-requirements-missing` |
 
 - Run `python3 .github/skills/splice-cli/scripts/splice.py specs --contract FILE` (FILE: the exact issue body) before proof
   and cite its output: it checks the spec schema, links, conformance, the research rules and your change against
   the Kind.
+- Overview alignment: for any change touching product or technical specs, validate every covering overview page the
+  spec check lists under `overview alignment` (the root README entry page included): update it in the same PR, or
+  state in proof that it still holds, citing the page. A contract's overview part of `none` never waives this; a
+  feature no overview page describes needs no new page.
 - For an `afk-fix`, `requirements` stays a list of restored or added IDs. Put each requirement → named scenario →
   passing spec-marked test mapping in the criterion's `evidence`, citing the contract-aware spec check and test
   run. No structured scenario field is added. Added IDs must exist in approved or implemented candidate features,

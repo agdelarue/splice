@@ -14,7 +14,7 @@ authority. SPLICE ships the convention, seeds the indexes and runs the spec chec
 PR fast gate. What each contract Kind may change in the specs is in [Contracts and kinds](contracts.md).
 
 ## Spec documents
-Status: approved
+Status: implemented
 
 Under the specs root (`docs` by default) live the constitution (`constitution.md`), the root index
 (`README.md`), overview specs under `overview-specs/` (a human-readable high-level description), product specs under
@@ -139,7 +139,7 @@ When the human asks the Assistant for the first feature,
 Then the instructions tell the Assistant to offer to draft the constitution first through a `hitl-decide` and an `afk-spec` contract.
 
 ## Overview specs
-Status: approved
+Status: implemented
 
 The overview explains the software to a person through prose, diagrams, examples, tables or presentation slides.
 It is a third spec level, governed by the existing Kinds, lifecycle and spec check, not a separate process.
@@ -327,7 +327,7 @@ When CI selects suites,
 Then the docs area selects no suite, and the research rules were checked in the Lead's proof.
 
 ## Adopting specs
-Status: approved
+Status: implemented
 
 Existing projects adopt the convention as they go: touch it, convert it.
 
@@ -456,7 +456,7 @@ When the Lead works on that contract,
 Then the instructions tell it not to consult the folder.
 
 ## Configuration
-Status: approved
+Status: implemented
 
 ### SPEC-CONFIG-1: Specs root and root domain
 

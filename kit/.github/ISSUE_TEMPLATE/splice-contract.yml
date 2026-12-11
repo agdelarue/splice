@@ -25,7 +25,8 @@ body:
         afk-research: one new research/<date>-<slug>/ folder through a PR (report, mock variants, prototype,
         measurements); it never chooses between options.
         hitl-decide: a decision record agreed with the human, one comment on this issue; no PR; Tier critical.
-        afk-spec: spec changes under the specs root from an accepted decision record or from code truth, through a PR.
+        afk-spec: spec changes under the specs root (and the root README overview entry) from an accepted decision
+        record or from code truth, through a PR.
         afk-deliver: code for approved requirements, or changes touching no specified behavior, through a PR.
         afk-fix: a bug or CI fix with its regression test, through a PR.
         Changing the Kind is an amendment needing the human's approval.
@@ -46,7 +47,8 @@ body:
         In scope and Out of scope name allowed paths, operations and environments, and every exclusion.
         Anything outside them, or a goal the Lead cannot reach within them, pauses the Lead toward the Factory
         Assistant. Authorize any separate model sessions here, naming their model; otherwise the Lead
-        delegates only to sub-agents that inherit its model.
+        delegates only to sub-agents that inherit its model. A spec contract states its overview part here: the
+        overview material the human chose, or none; none never waives aligning pages covering a changed spec.
       value: |
         **Decided:**
         - The human's decision, with its source, or none

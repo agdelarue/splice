@@ -1525,6 +1525,22 @@ def test_spec_indexes_are_seeded_once_under_the_configured_root(
     assert "domain: acme\n" in (repo / "spec/product-specs/README.md").read_text()
 
 
+@pytest.mark.spec("INSTALL-OVERVIEW-1", "SPEC-ADOPT-5")
+def test_setup_seeds_the_overview_index_once_and_keeps_an_existing_one(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(repo, capsys, "--apply")
+    overview = repo / "docs/overview-specs/README.md"
+    assert "type: index\n" in overview.read_text() and "domain: origin\n" in overview.read_text()
+    assert "- [Overview specs](overview-specs/README.md): " in (repo / "docs/README.md").read_text()
+    assert not (repo / "docs/constitution.md").exists()
+    ours = overview.read_text() + "- [App](../../README.md): Entry. Covers: `docs/product-specs/app/a.md`.\n"
+    overview.write_text(ours)
+    records = run(repo, capsys, "--apply")
+    assert next(r for r in records if r.get("path") == "docs/overview-specs/README.md")["action"] == "keep"
+    assert overview.read_text() == ours
+
+
 @pytest.mark.spec("SPEC-ADOPT-5")
 def test_upgrade_seeds_the_contract_form_and_flags_the_superseded_work_form(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
