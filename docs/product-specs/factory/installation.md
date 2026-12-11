@@ -305,7 +305,7 @@ When installation ends at 4.4,
 Then the final banner states DONE 4.4 / 4.4 and the next instruction opens the Assistant in a new chat.
 
 ## What SPLICE writes
-Status: approved
+Status: implemented
 
 ### INSTALL-FILES-1: SPLICE-owned files are the release's
 
@@ -1115,7 +1115,7 @@ When doctor runs there,
 Then `upgrade-release` fails, naming `lead proof`, and doctor reaches nothing outside the repository.
 
 ## Per-clone hook
-Status: approved
+Status: implemented
 
 Doctor keeps a post-checkout hook in each clone that starts the cleanup sweep whenever a Lead's worktree is
 created. It is never committed.
@@ -1221,7 +1221,7 @@ When doctor installs the chaining wrapper,
 Then the original hook's contents and permissions and the legacy file are preserved, and any unsafe file collision fails with its fix.
 
 ## Adopting a repository with an existing delivery process
-Status: approved
+Status: implemented
 
 ### INSTALL-ADOPT-10: Inventory competing delivery assets
 
@@ -1866,7 +1866,7 @@ When the upgrade Lead previews `splice.py upgrade 3.0.0`,
 Then the preview shows every project file change together with the pin and the installed reusable workflows, either the two contracts keep working or they are listed for re-approval, and no legacy alias is needed.
 
 ## No human entry point and no build tool
-Status: approved
+Status: implemented
 
 ### INSTALL-TOOL-1: The human never runs splice.py
 

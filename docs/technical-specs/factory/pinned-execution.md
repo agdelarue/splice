@@ -389,7 +389,7 @@ When `doctor` runs there,
 Then `upgrade-release` fails, naming `lead proof` as what verifies the target release, and nothing is fetched.
 
 ## Per-clone hook
-Status: approved
+Status: implemented
 
 ### PIN-HOOK-1: Hook written by doctor
 

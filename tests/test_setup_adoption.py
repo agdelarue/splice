@@ -428,10 +428,16 @@ def test_project_apply_advises_without_writing_workflows(
     api = ProjectAPI(board=board)
     api.workflow_enabled = enabled
     api.bind(monkeypatch)
-    assert (
-        setup.main(["project", "--target", str(target), "--apply", *(["--number", "4"] if mode == "reinstall" else [])])
-        == 0
+    code = setup.main(
+        ["project", "--target", str(target), "--apply", *(["--number", "4"] if mode == "reinstall" else [])]
     )
+    if mode == "reinstall" and not board:
+        assert code == 2
+        assert "omit the Project number" in records(capsys)[-1]["error"]
+        assert not any("mutation" in query for query, _ in api.queries)
+        assert all("--method" not in args for args, _ in api.requests)
+        return
+    assert code == 0
     assert api.board is (board or mode != "reinstall")
     suffix = "/workflows" if enabled is None else "/workflows/4"
     assert_workflow_guidance(records(capsys), api.current["url"] + suffix, api.board and enabled is not False)
@@ -533,17 +539,24 @@ def test_numbered_reinstall_records_existing_ids_without_project_or_record_write
     api.bind(monkeypatch)
     before = copy.deepcopy(api.current)
     for apply in (False, True):
-        assert setup.main(["project", "--number", "4", "--target", str(target), *(["--apply"] if apply else [])]) == 0
+        code = setup.main(["project", "--number", "4", "--target", str(target), *(["--apply"] if apply else [])])
         shown = records(capsys)
-        assert any(line.get("project") == before["url"] and line["action"] == "use" for line in shown)
+        if not board:
+            assert code == 2
+            assert "omit the Project number" in shown[-1]["error"]
+            assert (target / ".splice/config.json").read_bytes() == original_config
+        else:
+            assert code == 0
+            assert any(line.get("project") == before["url"] and line["action"] == "use" for line in shown)
         assert not any("view" in line for line in shown)
         assert api.current == before
         assert not any("mutation" in query or "items(" in query for query, _ in api.queries)
-        if not apply:
-            assert not any("views(" in query for query, _ in api.queries)
+        assert any("views(" in query for query, _ in api.queries)
         assert all("--method" not in args and "/issues" not in args[1] for args, _ in api.requests)
         if not apply:
             assert (target / ".splice/config.json").read_bytes() == original_config
+    if not board:
+        return
     configured = json.loads((target / ".splice/config.json").read_text())["project"]
     assert configured == {
         "owner": "octo",
@@ -707,7 +720,7 @@ def test_new_project_is_proposed_without_overriding_explicit_or_recorded_selecti
 ) -> None:
     target = setup_config(tmp_path, project={"number": recorded} if recorded else None)
     before = (target / ".splice/config.json").read_bytes()
-    api = ProjectAPI()
+    api = ProjectAPI(board=True)
     api.bind(monkeypatch)
     assert (
         setup.main(

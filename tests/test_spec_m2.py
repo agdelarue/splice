@@ -91,17 +91,13 @@ def doctor_lines(repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Cap
 
 
 @pytest.mark.spec("CLI-TOOL-2", "INSTALL-DOCTOR-18")
-def test_doctor_prints_one_line_per_check_one_recommendation_and_the_unfinished_setup_and_fails_on_a_failed_check(
+def test_doctor_prints_only_checks_and_recommendations_and_fails_on_a_failed_check(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     code, lines = doctor_lines(repo, monkeypatch, capsys)
     checks = [line for line in lines if "check" in line]
     recommendation = next(line for line in lines if "recommendation" in line)
-    assert [line for line in lines if "check" not in line] == [recommendation, lines[-1]]
-    failing = {line["check"] for line in checks if not line["ok"]}
-    assert set(lines[-1]) == {"finalize-setup"} and set(lines[-1]["finalize-setup"]) == failing & set(
-        install.FINALIZE_CHECKS
-    )
+    assert [line for line in lines if "check" not in line] == [recommendation]
     assert all(set(line) == {"check", "ok", "detail"} for line in checks)
     assert any(line["check"] == "gh-auth" and line["ok"] is False for line in checks)
     assert code == 1

@@ -1,14 +1,14 @@
 ---
 name: splice-setup
-description: "Finalize, fix, upgrade or remove SPLICE in this repository: the thin workflows calling SPLICE's reusable workflows, the test plan and configuration, research and spec indexes, agent labels, the delivery-lane Project, the default-branch ruleset, this clone's cleanup hook, SPLICE upgrades and uninstalling. Use when doctor reports a failing check, for the Finalize SPLICE setup and SPLICE upgrade contracts, or when asked to remove SPLICE."
+description: "Fix, upgrade or remove SPLICE in this repository: the thin workflows calling SPLICE's reusable workflows, the test plan and configuration, research and spec indexes, agent labels, the delivery-lane Project, the default-branch ruleset, this clone's cleanup hook, SPLICE upgrades and uninstalling. Use when doctor reports a failing check, for SPLICE upgrade contracts, or when asked to remove SPLICE."
 ---
 
 # SPLICE Setup
 
 SPLICE is installed in the repository by `/splice-init` (the SPLICE installer plugin), through a setup PR holding only
-SPLICE's files and `.splice/config.json`. Everything after that is a contract a Lead delivers: the Finalize SPLICE
-setup contract ([template](references/finalize-setup.md)) completes the setup, an upgrade contract
-([template](references/upgrade.md)) moves SPLICE to another release, and any fix doctor asks for is an ordinary
+SPLICE's files, project-owned setup files and `.splice/config.json`. The installer completes setup in its own chat,
+through merge, ruleset and passing doctor checks; no follow-on Finalize contract is filed. An upgrade contract
+([template](references/upgrade.md)) moves SPLICE to another release, and any later fix doctor asks for is an ordinary
 contract, except the Assistant's previewed, human-approved missing-Board repair below. All commands are the one
 SPLICE command line from the `splice-cli` skill, run from the checkout's root:
 
@@ -16,7 +16,7 @@ SPLICE command line from the `splice-cli` skill, run from the checkout's root:
 python3 .github/skills/splice-cli/scripts/splice.py <command> ...
 ```
 
-`splice.py` is run only by the SPLICE framework (the Factory Assistant, Leads, the per-clone Git hook and the
+`splice.py` is run only by the SPLICE framework (the installer, Factory Assistant, Leads, the per-clone Git hook and the
 reusable workflows), never by the human: never ask them to run it, and never add a Makefile target, script or other
 wrapper for it. SPLICE assumes no build tool. The project commands in `config.json` (suite `local` commands,
 `narrow`, `cleanup.command`, `ci.scopeCommand`) are any shell command the project chooses; a Makefile `test` target
@@ -38,7 +38,7 @@ affect everyone on the repository.
 
 SPLICE never touches `.github/copilot-instructions.md`: it is the project's.
 
-## 1. Finalize setup
+## 1. Setup and repair
 
 ```bash
 python3 .github/skills/splice-cli/scripts/splice.py setup            # preview
@@ -48,14 +48,19 @@ python3 .github/skills/splice-cli/scripts/splice.py setup --apply
 `setup` renders the installed templates (`.github/skills/splice-cli/templates/`, reading nothing from SPLICE's
 repository) with the repository's default
 branch, runner and test command. The test command is inferred from `package.json`, `uv.lock`, `go.mod`,
-`Cargo.toml` or a Makefile `test` target (override `--test-command`). With no match the test job fails with a
-message until configured: CI must never pass silently. `delivery.trustedAuthors` holds the GitHub logins whose
+`Cargo.toml` or a Makefile `test` target (override `--test-command`). When existing tests have no inferable command,
+step 2.1 asks for it before writing the test plan. A brand-new repository without tests uses SPLICE's spec check
+of structure, links and coverage (`specs --base ""`) as its default check, without requiring checkout history,
+a test-command question or a knowingly failing job. The separate specs suite still checks the complete diff.
+`delivery.trustedAuthors` holds the GitHub logins whose
 delivery records count (the setup PR's author by default): add teammates' logins if several people run the commands.
 
 **Existing delivery identity.** Installation and setup preserve explicitly selected keys. When keys are absent,
 they propose `delivery.statusPrefix` from commit statuses on the 100 most recent PRs (the API's maximum page size),
-and `issueBindingKey` from numeric Git branch bindings. Multiple candidates or no observations produce a question,
-not a default observation. Ask the human for each unresolved value; preview with `--status-prefix=VALUE` and
+and `issueBindingKey` from numeric Git branch bindings. One candidate is preserved; no candidates resolves to
+`splice/delivery` or `splice-issue` without a question. Only conflicting candidates produce a question.
+Ask the human for each unresolved value in step 2.1, recommending an observed candidate with its history evidence;
+preview with `--status-prefix=VALUE` and
 `--issue-binding-key VALUE`, then apply only on approval. Both approved keys are explicitly written to the
 configuration; previews never write them.
 
@@ -117,16 +122,17 @@ Review the rendered `pr-merge.yml` and `config.json` with the human; they merge 
 
 **Adopting an existing delivery process.** Doctor's `competing-delivery-assets` inventory and setup's `adoption`
 notes identify overlapping lifecycle CLIs, process skills and agents, contract forms, delivery configuration,
-cleanup hooks and instructions. They inspect files, never run foreign code or remove competing assets. Review
-each location and responsibility with the human: replace it with SPLICE's equivalent, or keep it with explicitly
-separated responsibilities. A second contract form or delivery instructions are not an earlier SPLICE layout.
+cleanup hooks and instructions. They inspect files, never run foreign code or remove competing assets. Show
+each location and overlapping responsibility with its preserving default: keep it alongside SPLICE without an
+integration question. A second contract form or delivery instructions are not an earlier SPLICE layout.
 The inventory uses static content inspection; inspect any indirect or dynamically constructed cleanup commands
 with the human too.
 
-For a foreign post-checkout hook that sweeps worktrees, ask whether to replace it or explicitly chain it.
-Until that choice is approved, leave `post-checkout` and any chained hook files unchanged; doctor fails
-`git-hook` rather than silently chaining the sweep. After approval, arrange the chosen chain by hand and rerun
-doctor. Setup reports the choice even with `--apply` and does not change either hook.
+For a foreign post-checkout hook that sweeps worktrees, show the preserving chain without a replace-or-chain
+question. Doctor preserves it at `post-checkout.pre-splice`, running before SPLICE's hook with its exit status
+preserved. Existing `post-checkout.legacy` files stay intact. If `post-checkout.pre-splice` already exists,
+doctor fails `git-hook` with a preserving fix rather than overwriting either file. Setup reports the default,
+even with `--apply`, and does not change hooks.
 
 ## 2. GitHub
 
@@ -146,7 +152,8 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--appl
   New Projects are linked to the repository and have exactly
   `Draft | Approved | Working | Input needed | Merging | Done`; their IDs are recorded in `config.json`.
   `--number N` without that recorded SPLICE Project is for reinstall only: it accepts exactly those lanes and the
-  required fields, records their existing IDs and changes no Project field, view, card or delivery-record comment.
+  required fields and an existing Status-grouped Board, records their existing IDs and changes no Project field,
+  view, card or delivery-record comment. A table-only numbered Project is refused without Board creation.
   An incompatible numbered Project is refused; omit the number to create a new Project titled
   `SPLICE - <repository name>`. No earlier boards
   or records are converted. SPLICE's own earlier lane names are handled only by the explicit lane naming upgrade.
@@ -188,9 +195,9 @@ Project in the setup PR; rerun them only to repair or extend. Commit the updated
 python3 .github/skills/splice-cli/scripts/splice.py doctor
 ```
 
-All checks should report `ok: true`; the last line, `{"finalize-setup": [...]}`, lists the failing checks the
-Finalize SPLICE setup contract completes. `doctor` writes only this clone's `.git/hooks/post-checkout`, never
-committed: it chains an existing non-sweeping hook as `post-checkout.pre-splice`, and on linked-worktree creation starts the primary
+All checks should report `ok: true`; doctor prints checks and applicable advisory recommendations, with no
+`finalize-setup` line. `doctor` writes only this clone's `.git/hooks/post-checkout`, never
+committed: it chains an existing hook as `post-checkout.pre-splice`, including a worktree-sweeping hook, and on linked-worktree creation starts the primary
 checkout's `splice.py clean --apply` in the background (resolved when it runs), so done deliveries' worktrees and
 branches are removed without agent action. The chained hook runs with an environment re-entry guard, so calling
 SPLICE's hook again cannot restart the chain. For a clone with SPLICE's hook and `post-checkout.legacy` but no
@@ -220,7 +227,7 @@ Checks to read:
 | `scope-control` | A suite job does not need `scope`, its `if:` does not test its suite in `needs.scope.outputs.suites` (it runs on every PR; declared `skippable`/`exemptWhenTargeted` jobs may use their own condition), or it tests an unknown suite (it never runs). |
 | `candidate-checkout` | A suite job checks out the event's commit instead of `${{ inputs.ref \|\| github.sha }}` or scope's `candidate`, so full runs would not test the commit they tag. |
 | `plan-references` | `skippable` or `exemptWhenTargeted` names a job missing from the workflow, or `ci.scopeCommand`'s program is missing. |
-| `required-check` | The default branch (its rulesets and classic protection, read through `gh`) does not require exactly `ci.gateJob`: a missing requirement leaves merges unprotected, and another required check, such as an old gate name, blocks every PR. `github-setup ruleset` previews the fix. GitHub's explicit plan-limit 403 is instead `ok: true`, `warning: true`, absent from `finalize-setup`: setup may complete, but only SPLICE's queue enforces the gate. |
+| `required-check` | The default branch (its rulesets and classic protection, read through `gh`) does not require exactly `ci.gateJob`: a missing requirement leaves merges unprotected, and another required check, such as an old gate name, blocks every PR. `github-setup ruleset` previews the fix. GitHub's explicit plan-limit 403 is instead `ok: true`, `warning: true`: setup may complete, but only SPLICE's queue enforces the gate. |
 | `release-tags` | Only in a repository holding SPLICE's source: no active tag ruleset refusing update and deletion of `v*` tags, or immutable releases off. |
 | `usage-fields` | The Project lacks a usage field, or one has another type or lacks options: usage records skip them. `github-setup project --apply` creates missing ones. |
 | `tiers` | `executionProfiles.tiers` is set without `critical` after resolving legacy aliases, the Tier of every `hitl-` contract. |
@@ -228,8 +235,9 @@ Checks to read:
 | `project`, `labels`, `trusted-authors`, `gh-auth`, `git-hook` | GitHub or this clone is not ready. |
 
 The SPLICE Factory Assistant runs `doctor` silently at the start of every chat: it says nothing when every check
-passes, files the Finalize SPLICE setup contract when the `finalize-setup` line lists checks, and otherwise says
-what is missing. When `project` names "no Board view grouped by Status", the Assistant previews
+passes, and otherwise says what is missing and files its fix as an ordinary repair contract for a Lead.
+When `version-pin` says this checkout's SPLICE is older than the default branch's pin, it asks the human to pull
+the default branch and start a new chat, filing nothing. When `project` names "no Board view grouped by Status", the Assistant previews
 `github-setup project`, obtains explicit human approval for all proposed changes, then runs that same step with
 `--apply` itself; it never requires manual view creation and never applies an unapproved repair.
 Other fixes are contracts. Then confirm with a real but small issue: the Assistant

@@ -478,12 +478,13 @@ def test_the_assistant_runs_doctor_silently_and_walks_failures_one_step_at_a_tim
         "At the start of every chat, silently run `python3 .github/skills/splice-cli/scripts/splice.py doctor` from "
         "the primary checkout",
         "if all checks pass, say nothing about it",
-        "if its `finalize-setup` line lists checks and no open contract finalizes setup, file the Finalize SPLICE "
-        "setup contract from splice-setup's template",
         "when a check fails, load splice-setup and say what is missing in plain words",
         "For a missing Board grouped by Status, preview `github-setup project` and apply it yourself only on the "
         "human's explicit approval of all proposed changes",
         "every other fix is a contract a Lead delivers",
+        "File it as an ordinary repair contract; never file a Finalize SPLICE setup contract after installation",
+        "If `version-pin` says this checkout's SPLICE is older than the default branch's pin, ask the human to "
+        "pull the default branch and start a new chat, filing nothing",
     )
     says((ASSISTANT,), "on `version-skew`, tell the human to pull the default branch and start a new chat")
 
