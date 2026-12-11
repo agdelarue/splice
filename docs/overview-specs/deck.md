@@ -732,7 +732,7 @@ Each command prints **one JSON result**: exit 0 done, 2 **refused with a reason 
 | Every push, hourly | Full runs | Every suite on `main`; green commits become previews; red files a fix contract |
 | Daily | Learnings Digest | What each delivery taught, gathered for you to pick fixes |
 | Daily | Dependency Dashboard | Upgrades filed as Draft contracts; **SPLICE's own releases** listed for your go |
-| Every Assistant turn | Dependabot alerts | Vulnerabilities become security contracts with fix deadlines |
+| Every Assistant turn | Dependabot alerts | Vulnerabilities become security contracts, low ones join the next upgrade |
 | Every new worktree | Cleanup hook | Done worktrees, branches and project resources removed; nothing in progress is touched |
 | Every chat | `doctor` | The factory checks itself; anything missing becomes a contract |
 | Always | Ruleset | No direct push, no force push, no way around the gate |
