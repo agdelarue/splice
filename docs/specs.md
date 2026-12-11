@@ -99,8 +99,8 @@ python3 .github/skills/splice-cli/scripts/splice.py specs --contract issue.md   
 ```
 
 It checks the documents, their links and indexes, the research folders and, against the default branch, that
-implemented features keep their marked tests. It prints the feature counts, the **implemented, unproven** backlog and
-the legacy documents, and fails on any error. With `--contract` it also checks the change against the contract's
+implemented features keep their marked tests. It prints the feature counts, the **implemented, unproven** backlog,
+the **changed implemented features** whose proof needs a review verdict and the legacy documents, and fails on any error. With `--contract` it also checks the change against the contract's
 Kind. See [Specs and research](product-specs/factory/specs-and-research.md#the-spec-check-in-proof-and-ci) and the
 [test plan](ci.md#test-plan).
 
@@ -115,7 +115,7 @@ the requirements it adds:
 | Kind | What it does to the specs |
 |---|---|
 | `hitl-decide` | Nothing yet: you and its Lead agree a decision record on the issue (desired behavior, what not how) |
-| `hitl-spec` | Writes the specs as you shape them live in its Lead's chat; new or changed features end `approved`, and you accept the final spec diff before it merges |
+| `hitl-spec` | Writes the specs as you shape them live in its Lead's chat; new features end `approved` (changed implemented features follow their review verdict, below), and you accept the final spec diff before it merges |
 | `afk-spec` | Writes its accepted source (or code truth) into the specs; changes nothing outside the specs root |
 | `afk-deliver` | Builds approved requirements and flips their features to `implemented`, or changes no specified behavior |
 | `afk-fix` | Proves requirements it restores or adds for a narrow fix or small behavior correction in the same PR |
@@ -125,6 +125,12 @@ At proof, an `afk-fix` names its restored or pull-request-added requirement IDs 
 named scenario to a passing spec-marked test added or changed by the fix. Restored requirements are approved or
 implemented on the default branch; added requirements need not already exist there. A marker without a passing
 scenario run is not proof.
+
+A change to the text of an `implemented` feature, in any Kind, is decided per feature at proof by an independent
+read-only review comparing the new text with the code and its marked tests. If the text still mirrors the code
+(`mirrors`), the feature stays `implemented` with its tests untouched; if it describes different behavior
+(`differs`), it must not be `implemented`, and its code follows in a delivery. The spec check lists these features
+under `changed implemented features`; nothing in the contract declares a rewording, and you are never asked about it.
 
 The content of a spec is decided by you, in its accepted source or live in a `hitl-spec` Lead's chat. A spec found
 wrong, missing or contradictory outside the delivery's authorized scope pauses the Lead; the Assistant amends the

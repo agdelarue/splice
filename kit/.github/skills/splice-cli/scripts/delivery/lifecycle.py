@@ -72,7 +72,14 @@ from delivery.github import (
     remote_matches,
     utc_now,
 )
-from delivery.specs import Catalog, SpecError, catalog, classification_change_errors, test_markers
+from delivery.specs import (
+    Catalog,
+    SpecError,
+    catalog,
+    changed_implemented_features,
+    classification_change_errors,
+    test_markers,
+)
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
@@ -131,6 +138,7 @@ AMENDMENT_NEEDS = ("required", "none")
 APPROVAL_AUTHORITIES = frozenset({"human", "delegated-assistant", "assistant", "full-failure-reporter"})
 # What an afk-fix of tests, CI or tooling records instead of restored requirement IDs.
 NO_BEHAVIOR_CHANGE = "no-behavior-change"
+SPEC_REVIEW_VERDICTS = frozenset({"mirrors", "differs"})
 ACTORS = frozenset({"lead", "assistant", "workflow"})
 PHASES = ("none", "queued", "ci", "premerge", "finalizing")
 # Terminal laneless state of an issue closed as duplicate or not planned with no item in the configured Project.
@@ -2167,9 +2175,10 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
     _require_lane(observed, WORKING, command="proof")
     contract = _require_acknowledged(observed)
     _require_budget(ctx, observed, owner)
-    if not isinstance(results, dict) or not set(results) <= {"criteria", "commands", "requirements"}:
+    if not isinstance(results, dict) or not set(results) <= {"criteria", "commands", "requirements", "spec_reviews"}:
         raise RefusalError(
-            "invalid-plan", "The results file must be a JSON object with criteria, commands and requirements only"
+            "invalid-plan",
+            "The results file must be a JSON object with criteria, commands, requirements and spec_reviews only",
         )
     problems = [p for p in proof_problems(contract, results) if not _verdict_problem(p, contract)]
     problems += _human_gate_problems(ctx, contract, results, observed, ctx.repo.rev_parse("HEAD"))
@@ -2182,6 +2191,7 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
     if problems:
         raise RefusalError("invalid-plan", "; ".join(problems))
     restored = _restored_requirements(ctx, contract, results, base, tip)
+    reviews = _spec_reviews(ctx, results, base, tip)
     data = _record(
         ctx,
         observed,
@@ -2194,6 +2204,7 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
         commands=commands,
         proof={"base": base, "tip": tip, "diff": diff},
         **({"requirements": restored} if restored is not None else {}),
+        **({"spec_reviews": reviews} if reviews else {}),
     )
     holder: list[Record] = []
     changed = run_steps([record_step(ctx.gh, ctx.issue, data, holder)])
@@ -2217,6 +2228,58 @@ def _main_catalog(ctx: Context) -> Catalog:
         raise UnavailableError(f"Cannot read the specs of {ctx.settings.default_branch} at {main}: {error}") from error
 
 
+def _spec_catalogs(ctx: Context, base: str, tip: str) -> tuple[Catalog, Catalog]:
+    """The spec catalogs of the proven tip and its proof base."""
+    root = (ctx.settings.specs.root,)
+    return catalog(ctx.repo.files(tip, root), ctx.settings.specs), catalog(
+        ctx.repo.files(base, root), ctx.settings.specs
+    )
+
+
+def _spec_reviews(ctx: Context, results: dict[str, Any], base: str, tip: str) -> list[dict[str, Any]]:
+    """Each feature `implemented` on the base whose text this diff changes needs the verdict of an independent
+    read-only review of its new text against the code and its marked tests: `mirrors` (it may stay `implemented`)
+    or `differs` (it must not be `implemented`)."""
+    reviews = results.get("spec_reviews", [])
+    entry_keys = {"feature", "verdict", "evidence"}
+    if not isinstance(reviews, list) or not all(
+        isinstance(entry, dict)
+        and set(entry) == entry_keys
+        and _strings(entry["feature"])
+        and entry["verdict"] in SPEC_REVIEW_VERDICTS
+        and isinstance(entry["evidence"], list)
+        and entry["evidence"]
+        and all(_strings(item) for item in entry["evidence"])
+        for entry in reviews
+    ):
+        raise RefusalError(
+            "spec-review-missing",
+            'spec_reviews must be a list of {"feature": "<path>#<anchor>", "verdict": "mirrors" or "differs", '
+            '"evidence": [the independent review]}',
+        )
+    try:
+        listed = changed_implemented_features(*_spec_catalogs(ctx, base, tip))
+    except (SpecError, UnicodeError) as error:
+        raise UnavailableError(f"Cannot read the specs of {base}..{tip}: {error}") from error
+    verdicts: dict[str, str] = {}
+    problems = []
+    for entry in reviews:
+        if entry["feature"] in verdicts:
+            problems.append(f"{entry['feature']} has duplicate review verdicts")
+        verdicts[entry["feature"]] = entry["verdict"]
+    statuses = {str(item["feature"]): item["status"] for item in listed}
+    problems += [f"{feature} is not a changed implemented feature" for feature in verdicts if feature not in statuses]
+    for feature, status in statuses.items():
+        verdict = verdicts.get(feature)
+        if verdict is None:
+            problems.append(f"{feature} was implemented and its text changed: it needs a review verdict")
+        elif verdict == "differs" and status == "implemented":
+            problems.append(f"{feature} describes different behavior than the code, so it must not stay implemented")
+    if problems:
+        raise RefusalError("spec-review-missing", "; ".join(problems))
+    return reviews
+
+
 def _restored_requirements(
     ctx: Context, contract: WorkContract, results: dict[str, Any], base: str, tip: str
 ) -> list[str] | str | None:
@@ -2233,11 +2296,11 @@ def _restored_requirements(
         changed = tuple(ctx.repo.changed_paths(base, tip))
         try:
             after, before = (ctx.repo.files(tip, changed), ctx.repo.files(base, changed)) if changed else ({}, {})
-            empty = catalog({}, ctx.settings.specs)
+            candidate, previous = _spec_catalogs(ctx, base, tip)
             errors = classification_change_errors(
-                "no-spec", (), None, empty, empty, after, before, "structure-only", ctx.settings.specs
+                "no-spec", (), None, candidate, previous, after, before, "structure-only", ctx.settings.specs
             )
-        except SpecError as error:
+        except (SpecError, UnicodeError) as error:
             raise RefusalError("fix-requirements-missing", str(error)) from error
         if errors:
             raise RefusalError("fix-requirements-missing", "; ".join(errors))

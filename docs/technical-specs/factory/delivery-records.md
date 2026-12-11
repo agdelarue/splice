@@ -46,7 +46,7 @@ Its JSON object is compact with sorted keys. Every record carries exactly these 
 | `dispatch` | `dispatch: {phase: reservation \| lead, revision, assistant: <chat link>}`; a reservation adds `token` (the digest) and `supersedes`; a Lead chat record adds `lead: <chat link>` |
 | `acknowledgement` | `acknowledgement: {revision, assignment: <reservation URL>, binding: {branch, worktree}}` |
 | `amendment` | `previous_contract`, `approval: {new, previous, budget_reason?}`, `affected` (criterion ids) |
-| `proof` | `criteria`, `commands`, `proof: {base, tip, diff}`, `requirements?` |
+| `proof` | `criteria`, `commands`, `proof: {base, tip, diff}`, `requirements?`, `spec_reviews?: [{feature, verdict: mirrors \| differs, evidence}]` |
 | `pause` | `reason`, `next_actor`, `intervention: {case, lead_chat, question, notification_required: true}`, `review?: {criterion, login}`, `budget?: {spent, session_spent, budget, completion_pct, remaining_credits}`, `pending?` |
 | `answer` | `answer: {revision, source, quote, event, response?, amendment?, budget?: {limit, authority, delegation}}`, `affected`; `response` links the earlier human answer on resume; an intervention answer records the human response without resuming, stating `amendment: required` or `none`, or resolves an already-recorded response on resume; a delegated extension preserves Working |
 | `shelve` | `shelve: {source, ...}` |

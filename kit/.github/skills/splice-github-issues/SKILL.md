@@ -99,8 +99,14 @@ human in the Lead's own chat; `afk-` (away from keyboard) works alone.
 | `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `critical` | One judged by `human: @login` accepting the decision record |
 | `hitl-spec` | Spec changes under the specs root (`docs/`) shaped with the human in the Lead's own chat, the human's direction being the source, through a PR; nothing outside the specs root except the root README its overview index declares as the overview's entry page; Tier `critical` | One judged by `human: @login` accepting the final spec diff on the proven head |
 | `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source (or from code truth), through a PR; nothing outside the specs root except the root README its overview index declares as the overview's entry page | One judged by `agentic:` that the spec matches its source (named in References) |
-| `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter) |
+| `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter; and rewording features that stay `implemented` on a `mirrors` review verdict) |
 | `afk-fix` | A narrow fix or small behavior correction, with no undecided product choice, and its regression test, through a PR; it may add the correction's missing requirements in that PR | One requiring a regression test that fails before the fix and passes after; at proof the Lead names restored or added requirement IDs (results key `requirements`), mapping every named scenario to a passing spec-marked test added or changed by the fix, or `"no-behavior-change"` for a fix of tests, CI or tooling |
+
+A change altering the text of a feature `implemented` on the base, in any Kind, keeps it `implemented` only on an
+independent read-only review's `mirrors` verdict (the new text still mirrors the code); on a `differs` verdict (it
+describes different behavior) the feature must not be `implemented`. The spec check lists those features under
+`changed implemented features` and `proof` requires their verdicts (results key `spec_reviews`); nothing in the
+contract declares a rewording, and the Assistant never asks the human about it.
 
 When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered feature's approved-to-implemented status-line change in scope and keep requirement and scenario wording changes outside the default scope.
 

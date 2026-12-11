@@ -522,20 +522,25 @@ def test_new_implemented_feature_requires_markers_but_approved_and_historical_do
     ]
 
 
-@pytest.mark.spec("SPEC-CONF-2", "CHECK-CONF-2")
-def test_changed_implemented_feature_requires_updated_tests_or_reset_to_approved() -> None:
+@pytest.mark.spec("SPEC-CONF-2", "CHECK-CONF-2", "SPEC-CONF-1", "CHECK-CONF-1")
+def test_a_changed_implemented_feature_is_listed_for_review_without_requiring_changed_tests() -> None:
     test = "tests/unit/test_outcome.py"
     before = {PRODUCT: spec(status="implemented"), test: python_test("RPT-EXAMPLE-1")}
     after = {**before, PRODUCT: before[PRODUCT].replace("report its outcome", "publish its outcome")}
-    errors = specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before)
-    assert any("updated tests" in error for error in errors)
-    after[test] += "\n# A comment is not an updated test.\n"
-    errors = specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before)
-    assert any("updated tests" in e for e in errors)
-    after[test] = after[test].replace("== expected", "== published")
+    listed = {"feature": f"{PRODUCT}#reporting", "status": "implemented", "requirements": ["RPT-EXAMPLE-1"]}
+    report = specs.report(after, before, specs.LAYOUT)
+    assert report["changed implemented features"] == [listed]
     assert specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before) == []
     after[PRODUCT] = after[PRODUCT].replace("Status: implemented", "Status: approved")
     assert specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before) == []
+    assert specs.changed_implemented_features(specs.catalog(after), specs.catalog(before)) == [
+        {**listed, "status": "approved"}
+    ]
+    assert specs.changed_implemented_features(specs.catalog(before), specs.catalog(before)) == []
+    added = "\n### RPT-EXAMPLE-2: Export\n\nThe system SHALL export it.\n\n#### Scenario: export\n\nGiven a report,\n"
+    after[PRODUCT] = before[PRODUCT] + added + "When exported,\nThen a file exists.\n"
+    errors = specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before)
+    assert errors == [f"{PRODUCT}: RPT-EXAMPLE-2 newly/changed implemented requirement has no test marker"]
 
 
 def test_unchanged_legacy_rows_move_and_semantic_edit_requires_conversion() -> None:

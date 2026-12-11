@@ -123,30 +123,40 @@ skill, Kinds):
   `human: @login` criterion. It states desired behavior, what not how; it is an input, not a spec.
 - `hitl-spec`: the Lead edits the specs as the human directs in its chat, the human's direction being the source
   (no prior `hitl-decide`); it changes only the specs root and the root README overview entry, within the area its
-  contract states. New or changed features are `approved` unless the human marks them `proposed`; a changed
-  `implemented` feature returns to `approved`. A required `human: @login` criterion accepts the final spec diff on
+  contract states. New features, and changed features that were not `implemented`, are `approved` unless the human
+  marks them `proposed`; a changed `implemented` feature follows its review verdict (below). A required `human: @login` criterion accepts the final spec diff on
   the proven head.
 - `afk-spec`: changes only the specs root and the root README overview entry, from the accepted source (or code truth) named in References; authored
-  or changed features are `proposed` or `approved`. A required `agentic:` criterion judges that the spec matches
+  or changed features are `proposed` or `approved`, except a changed `implemented` feature, which follows its review
+  verdict (below). A required `agentic:` criterion judges that the spec matches
   that source; the content was decided there.
 - `afk-deliver`: a required `hard: spec-conformance` criterion names requirement IDs approved or implemented on the
   default branch; the delivered features end `implemented`. Or its criterion states that no specified behavior
   changes: then no spec text or spec-marked test changes beyond structure-only conversion (headings, status lines,
-  frontmatter). Never a waiver for a behavior change.
+  frontmatter) and rewording features that stay `implemented` on a `mirrors` verdict. Never a waiver for a behavior
+  change.
   When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered feature's
   approved-to-implemented status-line change in scope and keep requirement and scenario wording changes outside the
   default scope.
 - `afk-fix`: a narrow fix or small behavior correction with no undecided product choice may add its missing
   requirements and prove them in the same PR. At proof the Lead names restored or added requirement IDs, each
   mapped through every named scenario to a passing spec-marked test added or changed by the fix, or
-  `"no-behavior-change"` for a fix of tests, CI or tooling. A spec found wrong or missing goes to the Assistant
+  `"no-behavior-change"` for a fix of tests, CI or tooling, which may reword features that stay `implemented` on a
+  `mirrors` verdict and nothing more. A spec found wrong or missing goes to the Assistant
   as a clarification only when existing authority can settle it; a human-only choice, including conflicting Decided
   points or an expanded contract, goes straight to the Lead's direct-human sequence without asking the Assistant first; the
   Assistant amends the contract to cover the spec fix, made in the same PR (a `hitl-decide` first only when
   undecided).
 - `afk-research`: one new folder under the research root; never a spec change, never a choice between options.
 - Proof maps **every requirement → named scenario → passing test**. Static markers are a floor, not proof: record
-  the passing scenario runs. A changed implemented feature needs updated tests in the PR, or returns to `approved`.
+  the passing scenario runs.
+- A changed implemented feature's status is decided per feature by an independent read-only review, in every Kind:
+  the spec check lists under `changed implemented features` each feature `implemented` on the base whose text the
+  change alters, and proof needs a verdict for each comparing its new text with the code and its marked tests.
+  `mirrors`: the text still mirrors the code, and the feature may stay `implemented`, its tests untouched.
+  `differs`: it describes different behavior, and the feature must not be `implemented` (`approved`, its code
+  following in a delivery). Nothing declares a rewording, and nobody asks the human; an `implemented` feature still
+  needs a passing marked test for every requirement.
 - Before changing an implemented feature whose requirements are unproven, verify it against code and tests; a
   disagreement goes to the Assistant as a clarification only when existing authority can settle it (a needed intent
   change goes straight to the human through the Lead's Input needed). A spec defect is never fixed on the Lead's own authority: it is fixed in the same PR once the

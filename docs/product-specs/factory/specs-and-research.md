@@ -247,15 +247,15 @@ Given a change that flips a feature to `implemented` while REPORT-EXPORT-2 has n
 When the spec check runs against the default branch,
 Then it fails, naming REPORT-EXPORT-2.
 
-### SPEC-CONF-2: Changed implemented features need updated tests
+### SPEC-CONF-2: Changed implemented features are listed for review
 
-IF an `implemented` feature's text changes and no test marking its requirements changes in the same change, THEN the spec check SHALL fail, naming the requirements.
+WHEN a change alters the text of a feature that was `implemented` on the base, the spec check SHALL list that feature under `changed implemented features` in its report instead of failing because none of its marked tests changed.
 
 #### Scenario: reworded behavior
 
 Given a change that rewords an implemented requirement and leaves its marked tests untouched,
 When the spec check runs against the default branch,
-Then it fails, stating that the changed implemented feature needs updated tests.
+Then it lists that feature under `changed implemented features` and reports no error for it.
 
 ### SPEC-CONF-3: New features define requirements
 
@@ -325,6 +325,28 @@ Then the Spec check job runs and the gate requires it.
 Given a pull request that adds only a research folder,
 When CI selects suites,
 Then the docs area selects no suite, and the research rules were checked in the Lead's proof.
+
+### SPEC-RUN-5: A review decides a changed implemented feature's status
+
+IF a Lead records proof while a feature the spec check lists under `changed implemented features` lacks an independent review verdict, or stays `implemented` with the verdict `differs` (its new text describes different behavior than the code), THEN `proof` SHALL refuse with `spec-review-missing`.
+
+#### Scenario: reworded feature mirrors the code
+
+Given a change rewording an implemented feature with its marked tests untouched, and the review verdict `mirrors` (its new text still mirrors the code) for it,
+When the Lead records proof with the feature still `implemented`,
+Then proof accepts it.
+
+#### Scenario: changed behavior kept implemented
+
+Given a change to an implemented feature's text, the feature still `implemented` and the review verdict `differs` for it,
+When the Lead records proof,
+Then proof refuses with `spec-review-missing`.
+
+#### Scenario: review missing
+
+Given a change to an implemented feature's text and no review verdict for it,
+When the Lead records proof,
+Then proof refuses with `spec-review-missing`, naming the feature.
 
 ## Adopting specs
 Status: implemented

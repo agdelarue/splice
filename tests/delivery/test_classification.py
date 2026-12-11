@@ -21,6 +21,7 @@ from delivery_world import (
     LEGACY_RESULTS,
     PROFILE,
     PROFILES,
+    RESULTS,
     contract_body,
     legacy_body,
 )
@@ -333,6 +334,48 @@ def test_a_tooling_fix_records_no_behavior_change_and_keeps_it(world: World) -> 
     lead.commit(**{"tests/test_fix.py": python_test("RPT-EXAMPLE-1")})
     refused = lead.run("proof", {**FIX_RESULTS, "requirements": "no-behavior-change"})
     assert refused["refusal"]["code"] == "fix-requirements-missing" and "spec-marked" in refused["refusal"]["reason"]
+
+
+BUILT = {PRODUCT: spec(status="implemented"), "tests/test_outcome.py": python_test("RPT-EXAMPLE-1")}
+REWORDED = BUILT[PRODUCT].replace("report its outcome", "publish its outcome")
+FEATURE = PRODUCT + "#reporting"
+
+
+def review(verdict: str) -> list[dict[str, object]]:
+    return [{"feature": FEATURE, "verdict": verdict, "evidence": ["review://independent"]}]
+
+
+@pytest.mark.spec("SPEC-RUN-5")
+def test_a_changed_implemented_feature_keeps_its_status_only_on_a_mirrors_review_verdict(world: World) -> None:
+    world.gh.advance_main(**BUILT)
+    lead = world.lead()
+    lead.commit(**{PRODUCT: REWORDED})
+    missing = lead.run("proof", RESULTS)
+    assert missing["refusal"]["code"] == "spec-review-missing" and FEATURE in missing["refusal"]["reason"]
+    differs = lead.run("proof", {**RESULTS, "spec_reviews": review("differs")})
+    assert differs["refusal"]["code"] == "spec-review-missing" and "must not stay implemented" in str(differs)
+    malformed = lead.run("proof", {**RESULTS, "spec_reviews": [{"feature": FEATURE, "verdict": "mirrors"}]})
+    assert malformed["refusal"]["code"] == "spec-review-missing"
+    lead.prove({**RESULTS, "spec_reviews": review("mirrors")})
+    assert world.gh.records(lead.issue)[-1]["spec_reviews"] == review("mirrors")
+    lead.commit(**{PRODUCT: REWORDED.replace("Status: implemented", "Status: approved")})
+    lead.prove({**RESULTS, "spec_reviews": review("differs")})
+    unlisted = [{"feature": PRODUCT + "#other", "verdict": "mirrors", "evidence": ["review://independent"]}]
+    stray = lead.run("proof", {**RESULTS, "spec_reviews": review("differs") + unlisted})
+    assert stray["refusal"]["code"] == "spec-review-missing" and "not a changed implemented" in str(stray)
+
+
+@pytest.mark.spec("CONTRACT-CHANGE-8")
+def test_a_no_behavior_change_fix_may_reword_a_feature_that_stays_implemented(world: World) -> None:
+    world.gh.advance_main(**BUILT)
+    lead = world.lead(contract_body(kind="afk-fix", criteria=HEADER + FIX))
+    lead.commit(**{PRODUCT: REWORDED, "tests/test_flaky.py": "def test_stable() -> None:\n    assert True\n"})
+    lead.prove({**FIX_RESULTS, "requirements": "no-behavior-change", "spec_reviews": review("mirrors")})
+    lead.commit(**{PRODUCT: REWORDED.replace("Status: implemented", "Status: approved")})
+    refused = lead.run(
+        "proof", {**FIX_RESULTS, "requirements": "no-behavior-change", "spec_reviews": review("differs")}
+    )
+    assert refused["refusal"]["code"] == "fix-requirements-missing", refused
 
 
 def test_other_kinds_record_no_restored_requirements(world: World) -> None:

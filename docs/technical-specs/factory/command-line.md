@@ -445,6 +445,7 @@ A lifecycle refusal carries one of these codes:
 | `children-unaccepted` | `close-parent` on an issue with no sub-issue, or with one open or closed as not planned or duplicate |
 | `invalid-plan` | Proof results are malformed or name criteria or subjects outside the contract |
 | `fix-requirements-missing` | An `afk-fix` proof names no valid restored or pull-request-added requirements, lacks a named-scenario-to-passing-marked-test mapping for any named requirement, or breaks `no-behavior-change` |
+| `spec-review-missing` | A proof's `spec_reviews` are malformed, name a feature the spec check does not list under `changed implemented features`, lack a `mirrors` or `differs` verdict for a listed feature, or keep a `differs` feature `implemented` |
 | `decision-record-missing` | `complete` of a `hitl-decide` contract without a decision record its passing human criterion cites |
 | `dirty-worktree` | Uncommitted changes |
 | `splice-core-edited` | `proof`, `queue` or premerge on a head keeping the default branch's pin whose SPLICE-owned files differ from the default branch's; `proof` or `queue` keeping the pin with a thin workflow calling SPLICE's reusable workflows remotely; `proof` or `queue` moving the pin when the target release's own `install --check` fails |
