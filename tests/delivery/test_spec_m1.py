@@ -833,7 +833,6 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 }
 
 
-@pytest.mark.spec("INSTALL-ADOPT-9")
 def test_the_setup_skill_walks_adoption_one_previewed_step_at_a_time() -> None:
     paths, rules = RULES["INSTALL-ADOPT-9"]
     text = skill(*paths)

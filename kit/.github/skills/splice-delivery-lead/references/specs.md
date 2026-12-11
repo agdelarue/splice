@@ -4,6 +4,22 @@ Load the `splice-spec-authoring` skill whenever your Kind is `hitl-spec`, `afk-s
 touches `docs/` or a spec-marked test. Specs state the desired behavior; code is evidence. Read the contract's Goal,
 Kind, Boundaries and References (the `splice-github-issues` skill, Kinds), and stay inside them.
 
+**Unnumbered cleanup exception to the Kind status rules below:** an existing schema-following feature without
+requirement IDs may take a prose fix, broken-link fix or removal of obsolete text only when every described
+behavior's meaning stays unchanged. Keep its Status line and status, adding no requirement IDs, tests or
+implementation-status assessment. For each feature listed under `changed unnumbered features`, get an independent
+read-only comparison of old and new meaning and record
+`"spec_reviews": [{"feature": "<path>#<anchor>", "verdict": "cleanup", "evidence": ["<the review>"]}]`.
+`proof` refuses with `spec-review-missing` without that verdict or if its status changes. Do not use `mirrors` or
+`differs` for an unnumbered cleanup. A new feature still needs IDs; a legacy document still needs structure
+conversion first.
+
+An edit changing a behavior's meaning converts the feature to numbered requirements, one SHALL sentence each,
+and named scenarios matched to existing tests by marking them. Keep it `implemented` only with a passing marked
+test for every requirement and a `mirrors` verdict comparing its text with the code; otherwise leave it `approved`.
+In your completion report, name every converted feature left `approved`, every requirement without a passing
+marked test and any code or spec misalignment found (or explicitly none).
+
 | Kind | Your change | Your proof |
 |---|---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` and nothing else; it never chooses between options | The criterion naming the folder; the spec check with `--contract` |
@@ -28,7 +44,7 @@ Kind, Boundaries and References (the `splice-github-issues` skill, Kinds), and s
   requirement checks apply.
 - Mark real tests that exercise each named scenario: `@pytest.mark.spec("ID")`, or `[spec:ID]` in a JavaScript or
   TypeScript test title. Record the passing runs; a marker alone proves nothing.
-- Changed implemented features: the spec check lists under `changed implemented features` every feature that was
+- Changed implemented features defining requirement IDs: the spec check lists under `changed implemented features` every feature that was
   `implemented` on the base and whose text your change alters, in any Kind. For each, get the verdict of an
   independent read-only review (a reviewer that did not write the change) comparing its new text with the
   candidate's code and its existing marked tests: `mirrors` (the text still mirrors the code: the feature may stay

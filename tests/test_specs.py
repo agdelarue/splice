@@ -579,12 +579,68 @@ class TestOutcome:
 
 
 @pytest.mark.spec("SPEC-CONF-3", "CHECK-CONF-3")
-def test_new_features_cannot_evade_proof_by_omitting_ids() -> None:
-    files = {PRODUCT: spec(status="implemented", requirement="An unstructured new behavior.")}
+@pytest.mark.parametrize("status", ["implemented", "approved", "proposed"])
+def test_new_features_cannot_evade_proof_by_omitting_ids(status: str) -> None:
+    files = {PRODUCT: spec(status=status, requirement="An unstructured new behavior.")}
     current = specs.catalog(files)
     errors = specs.conformance_errors(current, specs.Catalog(), files, {})
     assert any("must define requirement IDs" in e for e in errors)
     assert specs.conformance_errors(current, current, files, files) == []
+
+
+@pytest.mark.spec("SPEC-CONF-3", "CHECK-CONF-3", "SPEC-CONF-5", "CHECK-CONF-4")
+@pytest.mark.parametrize("status", ["implemented", "approved", "proposed"])
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("The report report stays available.\n", "The report stays available.\n"),
+        ("See [Reports](missing.md).\n", "See [Reports](reports.md).\n"),
+        ("Reports stay available.\n\nObsolete commentary.\n", "Reports stay available.\n"),
+    ],
+)
+def test_existing_unnumbered_features_allow_cleanup_pending_review(status: str, old: str, new: str) -> None:
+    before = {PRODUCT: spec(status=status, requirement=old)}
+    after = {PRODUCT: spec(status=status, requirement=new)}
+    report = specs.report(after, before, specs.LAYOUT)
+    assert specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before) == []
+    assert report["changed unnumbered features"] == [{"feature": PRODUCT + "#reporting", "status": status}]
+    assert report["changed implemented features"] == []
+    assert changes("no-spec", (), after, before, no_spec_reason="structure-only") == []
+    assert specs.catalog(after).requirements == {}
+    assert specs.test_markers(after) == {}
+    assert specs.changed_unnumbered_features(specs.catalog(before), specs.catalog(before)) == []
+
+
+@pytest.mark.spec("SPEC-CONF-3", "CHECK-CONF-3", "SPEC-CONF-5", "CHECK-CONF-4")
+def test_unnumbered_cleanup_cannot_change_status_or_remove_requirement_ids() -> None:
+    before = {PRODUCT: spec(status="implemented", requirement="Historical prose.\n")}
+    after = {PRODUCT: spec(status="approved", requirement="Historical prose corrected.\n")}
+    errors = specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before)
+    assert any("cleanup must keep its status" in error for error in errors)
+    assert specs.changed_unnumbered_features(specs.catalog(after), specs.catalog(before)) == [
+        {"feature": PRODUCT + "#reporting", "status": "approved"}
+    ]
+    numbered = {PRODUCT: spec(status="implemented")}
+    errors = specs.conformance_errors(specs.catalog(after), specs.catalog(numbered), after, numbered)
+    assert any("must define requirement IDs" in error for error in errors)
+
+
+@pytest.mark.spec("SPEC-RUN-6")
+def test_converted_unnumbered_feature_is_implemented_only_with_markers_for_all_requirements() -> None:
+    before = {PRODUCT: spec(status="implemented", requirement="Reports stay available.\n")}
+    converted = spec(status="implemented") + "\n### " + spec(rid="RPT-EXAMPLE-2").split("### ", 1)[1]
+    after = {PRODUCT: converted, "tests/test_outcome.py": python_test("RPT-EXAMPLE-1")}
+    candidate, previous = specs.catalog(after), specs.catalog(before)
+    assert candidate.errors == []
+    assert specs.conformance_errors(candidate, previous, after, before) == [
+        f"{PRODUCT}: RPT-EXAMPLE-2 newly/changed implemented requirement has no test marker"
+    ]
+    after[PRODUCT] = converted.replace("Status: implemented", "Status: approved")
+    assert specs.conformance_errors(specs.catalog(after), previous, after, before) == []
+    after[PRODUCT] = converted
+    after["tests/test_outcome.py"] = python_test("RPT-EXAMPLE-1", "RPT-EXAMPLE-2")
+    assert specs.conformance_errors(specs.catalog(after), previous, after, before) == []
+    assert specs.changed_unnumbered_features(specs.catalog(after), previous) == []
 
 
 @pytest.mark.spec("SPEC-DOC-6", "CHECK-LINK-2")

@@ -59,7 +59,7 @@ def test_the_installer_plugin_holds_only_its_manifest_and_the_init_skill() -> No
     marketplace = json.loads((ROOT / ".github/plugin/marketplace.json").read_text())
     assert marketplace["plugins"][0]["source"] == "./installer"
     skill = (ROOT / "installer/skills/splice-init/SKILL.md").read_text()
-    assert "--project-number N" in skill and "the agent labels and the delivery Project" in skill
+    assert "--project-number N" in skill and "python3 <skill>/scripts/splice_init.py" in skill
 
 
 def test_installation_docs_do_not_use_the_deprecated_direct_install_form() -> None:

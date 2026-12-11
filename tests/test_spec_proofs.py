@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 import yaml
 from test_ci import REPO, failure_gh
-from test_spec_m4 import DISPATCH, says
+from test_spec_m4 import DISPATCH, LEAD, LEAD_SPECS, SPEC_AUTHORING, says
 
 from conftest import ROOT, VERSION, run_git
 from delivery import ci as splice_ci
@@ -89,4 +89,35 @@ def test_the_assistant_cites_evidence_and_uncertainty_for_each_proposed_fix() ->
         "For each proposed fix, cite the recorded evidence it rests on and state how certain it is (measured, "
         "observed once or suspected).",
         "Draft contracts only for the fixes the human chooses",
+    )
+
+
+@pytest.mark.spec("LEAD-CLOSE-4", "ASSIST-SUPERVISE-8", "SPEC-RUN-6")
+def test_unnumbered_cleanup_guidance_and_conversion_gaps_reach_the_human() -> None:
+    says(
+        (SPEC_AUTHORING,),
+        "Keep its Status line and status: add no requirement IDs, tests or implementation-status assessment.",
+        "the independent read-only reviewer compares old and new meaning",
+        "Any edit changing a behavior's meaning converts that feature to numbered requirements, "
+        "one SHALL sentence each",
+        "with named scenarios matched to existing tests by marking them",
+        "It stays `implemented` only when every requirement has a passing marked test and its text mirrors the code",
+        "otherwise it is `approved`",
+        "A new feature still needs requirement IDs; a legacy document still needs structure conversion first",
+    )
+    says(
+        (LEAD_SPECS,),
+        '"verdict": "cleanup"',
+        "adding no requirement IDs, tests or implementation-status assessment",
+        "otherwise leave it `approved`",
+    )
+    says(
+        (LEAD,),
+        "The completion report names every formerly unnumbered feature converted and left `approved`, "
+        "every requirement without a passing marked test and any code or spec misalignment found (or explicitly none)",
+    )
+    says(
+        (DISPATCH,),
+        "relay the named features, requirements without a passing marked test and any code or spec misalignment",
+        "offer follow-up work bringing them to `implemented`, filing that contract only on the human's go",
     )

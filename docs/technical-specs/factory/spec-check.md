@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The spec check: document schema, requirement grammar, test markers, conformance, links, index coverage, research and Kind checks."
-implements: ["SPEC-DOC-1", "SPEC-DOC-2", "SPEC-DOC-3", "SPEC-DOC-4", "SPEC-DOC-5", "SPEC-DOC-6", "SPEC-DOC-7", "SPEC-DOC-8", "SPEC-OVERVIEW-1", "SPEC-OVERVIEW-2", "SPEC-OVERVIEW-4", "SPEC-MARK-1", "SPEC-MARK-2", "SPEC-MARK-3", "SPEC-CONF-1", "SPEC-CONF-2", "SPEC-CONF-3", "SPEC-CONF-4", "SPEC-RUN-1", "SPEC-RUN-2", "SPEC-RUN-5", "SPEC-ADOPT-1", "SPEC-ADOPT-2", "SPEC-ADOPT-3", "SPEC-ADOPT-4", "SPEC-RES-1", "SPEC-RES-2", "SPEC-RES-3", "CONTRACT-CHANGE-3", "CONTRACT-CHANGE-4", "CONTRACT-CHANGE-5", "CONTRACT-CHANGE-6"]
+implements: ["SPEC-DOC-1", "SPEC-DOC-2", "SPEC-DOC-3", "SPEC-DOC-4", "SPEC-DOC-5", "SPEC-DOC-6", "SPEC-DOC-7", "SPEC-DOC-8", "SPEC-OVERVIEW-1", "SPEC-OVERVIEW-2", "SPEC-OVERVIEW-4", "SPEC-MARK-1", "SPEC-MARK-2", "SPEC-MARK-3", "SPEC-CONF-1", "SPEC-CONF-2", "SPEC-CONF-3", "SPEC-CONF-4", "SPEC-CONF-5", "SPEC-RUN-1", "SPEC-RUN-2", "SPEC-RUN-5", "SPEC-RUN-6", "SPEC-ADOPT-1", "SPEC-ADOPT-2", "SPEC-ADOPT-3", "SPEC-ADOPT-4", "SPEC-RES-1", "SPEC-RES-2", "SPEC-RES-3", "CONTRACT-CHANGE-3", "CONTRACT-CHANGE-4", "CONTRACT-CHANGE-5", "CONTRACT-CHANGE-6"]
 depends_on: ["docs/product-specs/factory/specs-and-research.md", "docs/technical-specs/factory/configuration.md"]
 ---
 
@@ -15,7 +15,7 @@ working tree, every other file as the base holds it. An empty `--base` checks th
 structure, links and coverage only. With `--contract`, it also checks the change against that issue body's Kind.
 
 It prints one JSON report: `counts` (features per status), `implemented, unproven` (implemented features lacking a
-marked test per requirement), `unread markers`, `legacy documents`, `overview alignment`, `changed implemented features`, `classification`
+marked test per requirement), `unread markers`, `legacy documents`, `overview alignment`, `changed implemented features`, `changed unnumbered features`, `classification`
 (with `--contract`) and `errors`.
 
 ## Documents
@@ -298,14 +298,35 @@ Then it lists the feature under `changed implemented features`.
 
 ### CHECK-CONF-3: New features define requirements
 
-IF a new or changed feature defines no requirement ID, and is neither text preserved from a legacy document nor, under
-a structure-only change, text preserved from its base document, THEN the spec check SHALL report an error.
+IF a new or changed feature defines no requirement ID, and is neither an existing unnumbered feature at the same path and anchor in a schema-following base document, text preserved from a legacy document nor, under a structure-only change, text preserved from its base document, THEN the spec check SHALL report an error.
 
 #### Scenario: prose-only feature
 
 Given a new `## Export` feature with `Status: approved` and only a paragraph,
 When the spec check runs,
 Then it reports that the new feature must define requirement IDs.
+
+#### Scenario: numbered feature stripped
+
+Given a numbered base feature whose candidate removes all requirement IDs,
+When the spec check runs,
+Then it reports that the changed feature must define requirement IDs.
+
+### CHECK-CONF-4: Unnumbered changes await cleanup review
+
+WHEN an existing schema-following unnumbered feature changes its written text or status at the same path and anchor, the spec check SHALL list its `<path>#<anchor>` and candidate `status` under `changed unnumbered features`, reporting an error if its status changed and otherwise deferring meaning comparison to proof's independent `cleanup` review.
+
+#### Scenario: cleanup candidate
+
+Given an existing unnumbered feature with a prose correction, fixed link or deletion of obsolete commentary,
+When the spec check runs with its status unchanged,
+Then it lists the feature for cleanup review without requiring IDs, tests or a status assessment.
+
+#### Scenario: changed status
+
+Given an existing unnumbered feature whose status changes,
+When the spec check runs,
+Then it lists the feature and reports that cleanup must keep its status.
 
 ### CHECK-LEGACY-1: Legacy documents
 

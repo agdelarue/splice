@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import contextlib
 import copy
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -23,7 +25,6 @@ def records(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
 
 
 @pytest.mark.spec(
-    "INSTALL-INIT-1",
     "CLI-SETUP-1",
     "INSTALL-START-4",
     "INSTALL-START-5",
@@ -35,7 +36,7 @@ def records(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
 @pytest.mark.parametrize(
     "linked_count,number,apply", [(0, None, False), (1, None, False), (3, None, False), (1, 4, False), (1, 4, True)]
 )
-def test_installer_previews_files_labels_new_project_and_board_before_configuration_exists(
+def test_release_previews_labels_new_project_and_board_before_configuration_exists(
     repo: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -43,7 +44,7 @@ def test_installer_previews_files_labels_new_project_and_board_before_configurat
     number: int | None,
     apply: bool,
 ) -> None:
-    source, _sha = release_source(tmp_path)
+    source, sha = release_source(tmp_path)
     monkeypatch.setenv("SPLICE_SOURCE", str(source))
     binary = tmp_path / "bin"
     binary.mkdir()
@@ -92,22 +93,38 @@ else:
     shim.chmod(0o755)
     monkeypatch.setenv("PATH", str(binary) + os.pathsep + os.environ["PATH"])
     before = run_git(repo, "status", "--porcelain")
-    result = subprocess.run(
-        [
-            sys.executable,
-            str(ROOT / "installer/skills/splice-init/scripts/splice_init.py"),
-            "--target",
-            str(repo),
-            *(["--project-number", str(number)] if number is not None else []),
-            *(["--apply"] if apply else []),
-        ],
+    # The fetched release's previews before any configuration exists, as /splice-init runs them for a numbered
+    # reinstall at step 2.1 and as `github-setup` previews a new Project.
+    entry = source / "kit/.github/skills/splice-cli/scripts/splice.py"
+    environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    preview = subprocess.run(
+        [sys.executable, str(entry), "install", "--target", str(repo), "--commit", sha],
         capture_output=True,
         text=True,
+        env=environment,
         check=False,
     )
+    assert preview.returncode == 0, preview.stdout + preview.stderr
+    configuration = next(
+        json.loads(line)["configuration"] for line in preview.stdout.splitlines() if '"configuration"' in line
+    )
+    stdout, code = preview.stdout, 0
+    for step in (["project", *(["--number", str(number)] if number is not None else [])], ["labels"]):
+        result = subprocess.run(
+            [sys.executable, str(entry), "github-setup", *step, "--target", str(repo)]
+            + ["--proposed-config", json.dumps(configuration), *(["--apply"] if apply else [])],
+            capture_output=True,
+            text=True,
+            env=environment,
+            check=False,
+        )
+        stdout, code = stdout + result.stdout, result.returncode
+        if code:
+            break
+    result = subprocess.CompletedProcess([], code, stdout, "")
     if number is not None:
         assert result.returncode == 2, result.stdout + result.stderr
-        assert "omit the Project number" in result.stdout
+        assert "omit the Project number" in result.stdout or "only for a preview" in result.stdout
         assert run_git(repo, "status", "--porcelain") == before
         assert not (repo / ".splice").exists()
         assert run_git(repo, "branch", "--show-current") == "main"
@@ -781,25 +798,31 @@ def test_installer_project_step_creates_the_repository_specific_title(
     module_spec = importlib.util.spec_from_file_location("splice_init", installer_path)
     assert module_spec is not None and module_spec.loader is not None
     installer = importlib.util.module_from_spec(module_spec)
+    monkeypatch.setitem(sys.modules, "splice_init", installer)
     module_spec.loader.exec_module(installer)
     target = setup_config(tmp_path)
     api = ProjectAPI()
     api.bind(monkeypatch)
-    monkeypatch.setattr(setup, "labels", lambda *_args, **_kwargs: 0)
-    commands: list[list[str]] = []
-    real_run = subprocess.run
+    commands: list[tuple[str, ...]] = []
 
-    def run_setup(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if "github-setup" not in args:
-            return real_run(args, **_kwargs)
+    def release(_self: Any, *args: str, entry: Path | None = None) -> tuple[int, str]:
         commands.append(args)
-        return subprocess.CompletedProcess(args, setup.main(args[3:]), "", "")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = setup.main(list(args[1:]))
+        return code, out.getvalue()
 
-    monkeypatch.setattr(installer.subprocess, "run", run_setup)
-    assert installer.github_steps(Path("splice.py"), target, apply=True, project_number=None) == 0
-    assert "--title" not in commands[0]
-    result = records(capsys)
-    assert any(line.get("name") == "SPLICE - app" and line["action"] == "created" for line in result)
+    monkeypatch.setattr(installer.Init, "splice", release)
+    monkeypatch.setattr(installer.Init, "commit", lambda *_args: None)
+    monkeypatch.setattr(installer.Init, "on_setup_branch", lambda *_args: None)
+    init = installer.Init(root=target, args=None, state={"version": "1.0.0", "options": {}})
+    installer.project(init)
+    assert all("--title" not in command for command in commands)
+    shown = capsys.readouterr().out.splitlines()
+    assert shown[0] == (
+        "✓ 2.4 Project: previewed a new Project SPLICE - app with the six delivery lanes, usage fields and a Board "
+        "with Status columns"
+    )
+    assert shown[1].startswith("✓ 2.4 Project: created SPLICE - app (#")
 
 
 @pytest.mark.spec("INSTALL-START-5", "CLI-SETUP-3")

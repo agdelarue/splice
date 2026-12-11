@@ -1,9 +1,9 @@
 # Installation
 
 SPLICE is installed **into your repository** and versioned with it. You install one small thing once, the SPLICE
-installer plugin, and run `/splice-init` in a repository: it opens a setup pull request with SPLICE's files. After it
-merges, you talk to the **SPLICE Factory Assistant**, and everything else (finishing the setup, every upgrade, every
-change) is a contract a Delivery Lead delivers. The rules behind every step are in
+installer plugin, and run `/splice-init` in a repository: in that one chat it installs SPLICE through a setup pull
+request it merges, turns on the gate and checks the factory is ready. Then you talk to the **SPLICE Factory
+Assistant**, and everything else (every upgrade, every change) is a contract a Delivery Lead delivers. The rules behind every step are in
 [Installation and doctor](product-specs/factory/installation.md); this guide shows how to go through them.
 
 ## What lands in your repository
@@ -21,14 +21,14 @@ in CI, even if SPLICE's repository is private or unreachable.
 | `.github/instructions/splice.instructions.md` | SPLICE's always-on rules (`applyTo: "**"`) | Only an upgrade |
 | `.github/ISSUE_TEMPLATE/splice-contract.yml` | The contract form | Only an upgrade |
 | `.splice/config.json` | Your settings, and the pin: `spliceVersion` and `spliceCommit` (the release's exact commit) | You; the pin only through an upgrade |
-| Thin workflows, `renovate.json`, PR template, spec and research indexes | Seeded by the Finalize SPLICE setup contract; SPLICE jobs call the installed reusable workflows locally (`uses: ./.github/workflows/splice-<name>.yml`) | You |
+| Thin workflows, `renovate.json`, PR template, spec and research indexes | Seeded by `/splice-init` (step 2.2); SPLICE jobs call the installed reusable workflows locally (`uses: ./.github/workflows/splice-<name>.yml`) | You |
 
 The first five rows are **SPLICE-owned**: byte for byte the pinned release's files. `doctor`, every pull request's
 CI and the queue's merge checks refuse any difference, so a hand edit, or a pin moved without its files, fails. Everything else is your **project
 layer**, where the factory's learnings land. SPLICE never touches `.github/copilot-instructions.md`: it is yours.
 `.splice/` holds configuration only, never code.
 
-**You never run `splice.py`.** The Factory Assistant, the Leads, the per-clone Git hook and the reusable workflows
+**You never run `splice.py`.** The installer, the Factory Assistant, the Leads, the per-clone Git hook and the reusable workflows
 run it; you talk to the Assistant. SPLICE adds no Makefile targets or wrappers: the project commands in
 `config.json` are any shell command your project chooses
 ([Installation and doctor](product-specs/factory/installation.md#no-human-entry-point-and-no-build-tool)).
@@ -56,81 +56,70 @@ never matters to a repository after `/splice-init`.
 ## 2. Run `/splice-init` in your repository
 
 In the repository's main folder, run `/splice-init` (or `/splice-init 0.28.0` for a given release; the default is
-the latest release). It:
+the latest release). The chat starts with the whole route, then shows each numbered step as it runs, with a bold
+`STEP x.y / 4.4` banner and its results: `✓` done, `↷` skipped, `…` waiting, `✗` failed (with its fix) and `?` a
+question with its recommended answer.
 
-1. Fetches that release by its tag, checks that the tag points to the commit it cloned and that the release's
-   `version.json` holds that version, and runs **that release's** `splice.py install` as a preview, with the two
-   GitHub steps every issue read needs: the agent labels and a new SPLICE delivery Project titled
-   `SPLICE - <repository name>`, even if the repository already has linked Projects. Existing Projects are left
-   untouched. Nothing is written. Releases before 0.28.0
-   are refused; the default branch is read from the remote, never guessed.
-2. On your approval, sets up the labels and creates the new SPLICE Project titled `SPLICE - <repository name>`,
-   then writes only SPLICE's files and
-   `.splice/config.json` (pin, commit and the Project) on the branch `splice/setup`, pushes it and opens the setup
-   pull request. If a step fails, nothing is written and your checkout returns to its branch.
+```text
+=== SPLICE INSTALL · 4 phases · steps 1.1 → 4.4 ===
+1 Check    1.1 Earlier install · 1.2 Tools · 1.3 Repository · 1.4 Release
+2 Install  2.1 SPLICE files · 2.2 Project files · 2.3 Labels · 2.4 Project
+           2.5 Security · 2.6 Your approval · 2.7 Setup PR
+3 Merge    3.1 Checks · 3.2 Review · 3.3 Merge · 3.4 Pull
+4 Gate     4.1 Ruleset · 4.2 Doctor · 4.3 Project setting · 4.4 Open the Assistant
+```
 
-Review and merge the setup pull request through your repository's existing checks. If the repository already has
-`.splice/`, `/splice-init` says SPLICE is installed and changes nothing: use the Factory Assistant.
+| Phase | What happens |
+|---|---|
+| 1 Check | A completed installation stops here and changes nothing (use the Factory Assistant); an unfinished run resumes. Then your tools (platform, Python 3.11+, git, gh with `repo` and `project`), the repository (default branch read from the remote, clean checkout, admin rights) and the release: its tag must point to the commit fetched and its `version.json` must hold that version. Releases before 0.28.0 are refused. |
+| 2 Install | On the branch `splice/setup`: SPLICE's files and `.splice/config.json`, then the project files from the installed templates (existing files are kept), your existing CI wired under SPLICE's scope and gate, the labels, a new delivery Project titled `SPLICE - <repository name>` with its six lanes, usage fields and Board (existing Projects are left untouched), and Dependabot alerts on with automatic fix PRs off. Step 2.6 shows you the summary; your approval authorizes opening and merging the setup PR and requiring the gate. |
+| 3 Merge | Each check of the setup PR as it passes, SPLICE's gate included; any required review, naming whom it waits on; the installer's merge; and a pull of the default branch. |
+| 4 Gate | The default-branch ruleset requiring `gate / CI gate` (an existing ruleset is updated, never duplicated; rules SPLICE cannot change are reported with their fix), every doctor check until all pass, including this clone's cleanup hook, and guidance to turn off **Auto-add sub-issues to project** in the Project's **Workflows** settings. It ends with `DONE 4.4 / 4.4`: open a new chat with the SPLICE Factory Assistant. |
 
-Once the Board is in place, turn off **Auto-add sub-issues to project** in the Project's **Workflows** settings:
-it creates cards that aren't contracts, outside the delivery lanes. The Project setup result and `/splice-init`'s
-final report guide you there, linking `<Project URL>/workflows/<number>` when the workflow number is known,
-otherwise `<Project URL>/workflows`. Setup still guides you if it cannot read the workflow state; when the
-workflow is disabled it says nothing about it. SPLICE never disables, deletes or edits the workflow itself.
-Doctor prints the same non-failing recommendation only while it can read the workflow as enabled; disabled or
-unreadable workflows produce no recommendation and do not fail doctor.
+Questions come only where no safe default exists: the command of existing tests that cannot be inferred, and which
+of several conflicting earlier SPLICE record keys to keep. Everything else keeps what already works and removes
+nothing, and each overlap is shown with that default. If a step fails, it stops there with its fix; rerun
+`/splice-init` to resume at that step, without rolling back what was done or creating anything twice. There is no
+follow-on setup contract.
 
-`--project-number N` is only for a reinstall onto a Project that already has exactly SPLICE's six lanes and required
-fields; it reuses that Project unchanged. Any other numbered Project is refused with guidance to omit the number
-and create a new SPLICE Project. SPLICE does not adopt or map earlier boards, move their cards or migrate another
-process's records. Migration from earlier boards or records is out of SPLICE's scope: you may drive an agent,
-even inside SPLICE as ordinary project work, to read previous boards and convert them.
+`--project-number N` is only for a reinstall onto a Project that already has exactly SPLICE's six lanes, required
+fields and a Board grouped by Status; it reuses that Project unchanged. Any other numbered Project is refused before
+anything is written, with guidance to omit the number and create a new SPLICE Project. SPLICE does not adopt or map
+earlier boards, move their cards or migrate another process's records. Migration from earlier boards or records is
+out of SPLICE's scope: you may drive an agent, even inside SPLICE as ordinary project work, to read previous boards
+and convert them.
 
 This leaves SPLICE's own upgrade-time lane and record migration intact, as well as inference of
 `delivery.statusPrefix` and `issueBindingKey` from your repository's own SPLICE history
 ([Configuration](technical-specs/factory/configuration.md#existing-splice-record-keys)). Installing SPLICE does not
 perform that upgrade migration.
 
-## 3. Finish the setup through a contract
-
-Open a chat with the **SPLICE Factory Assistant** agent (pick it in the agent picker). Its first step in every chat is
-a silent `splice.py doctor`; when everything is in place it says nothing. Right after the setup pull request, the
-last doctor line, `{"finalize-setup": [...]}`, lists what is still missing, and the Assistant files the **Finalize
-SPLICE setup** contract from its fixed template. On your go, a Lead delivers it:
-
-| Step | What you get |
-|---|---|
-| `splice.py setup` | The thin workflows, `renovate.json`, PR template, spec and research indexes, from the installed templates; an existing file is kept, with notes on what it lacks |
-| Test plan and configuration | `ci.suites`, `ci.runsOn`, trusted authors, execution profiles (recommended: a model per tier, see [execution profile](work-contract.md#execution-profile)) |
-| Alerts and usage fields | `github-setup alerts`: Dependabot alerts on with automatic fix PRs off; `github-setup project` again only to add missing usage fields (the labels and Project came with `/splice-init`, so this contract can be read, approved and dispatched) |
-| Ruleset | `github-setup ruleset`: the default branch ideally requires exactly `gate / CI gate`. It refuses until the default branch holds the PR workflow calling SPLICE's gate, so the Lead merges the workflows first. A plan-limit 403 is a warning, not a setup blocker |
-
-Every step previews before it applies. `doctor` also writes this clone's cleanup hook (`.git/hooks/post-checkout`,
-never committed), which runs the primary checkout's `splice.py`
-([Installation and doctor](product-specs/factory/installation.md#per-clone-hook)).
-
-Private repositories whose GitHub plan lacks rulesets remain supported without a configuration opt-out. Doctor
-reports `required-check` with `ok: true` and `warning: true`, outside `finalize-setup`; `github-setup ruleset`
-reports the same limitation without changing settings. Upgrade the plan or make the repository public to enable
-GitHub enforcement. Until then GitHub does not enforce the gate, so only SPLICE's queue does. Other unreadable
-rules still fail and require checking authentication or repository access.
+Private repositories whose GitHub plan lacks rulesets remain supported without a configuration opt-out: step 4.1
+reports the limitation without changing settings, and doctor reports `required-check` with `ok: true` and
+`warning: true`. Upgrade the plan or make the repository public to enable GitHub enforcement. Until then GitHub does
+not enforce the gate, so only SPLICE's queue does.
 
 ### Adopting a repository with existing CI
 
-Your jobs keep running; they move under SPLICE's scope and gate. The Finalize SPLICE setup Lead
-([Installation and doctor](product-specs/factory/installation.md#adopting-a-repository-with-existing-ci)):
+Your jobs keep running; they move under SPLICE's scope and gate inside the setup pull request
+([Installation and doctor](product-specs/factory/installation.md#adopting-a-repository-with-existing-ci)). At step
+2.2 the installer:
 
-1. **Inventories** the existing workflows and jobs: what each runs, when, and on which runners.
+1. **Inventories** the existing workflows and jobs, and keeps their runner as `ci.runsOn`.
 2. **Drafts the test plan** (`splice.py plan --propose`: suites, stages and path rules from your workflows).
 3. **Wires each job** into `pr-merge.yml` beside SPLICE's `scope`, `specs` and `gate`: it needs `scope`, runs only
    when scope selects its suite, checks out the candidate and is listed in the gate's `needs` (the snippet is in
    [CI](ci.md#adding-a-suite)).
-4. **Sets `ci.runsOn`** to your runner labels.
-5. **Shows you the plan** from `splice.py plan --explain`: for sample paths, which suites, PR jobs, full jobs and
-   local commands each selects.
-6. **Merges the workflows, then updates the ruleset** so it requires exactly `gate / CI gate` (an old required check
-   name would block every PR), never adding a second ruleset.
-7. **Reruns `doctor`** until every check passes; the contract's own pull request CI run is the end-to-end proof.
+4. **Checks the wiring** with doctor's checks and shows `splice.py plan --explain`: for sample paths, which suites
+   run.
+
+Steps 3.1 to 3.4 then check, merge and pull the setup PR before step 4.1 requires the gate.
+
+## 3. Later fixes
+
+Every chat with the SPLICE Factory Assistant starts with a silent `splice.py doctor`; when everything is in place
+it says nothing. If a check fails later, the Assistant files an ordinary contract for a Lead to deliver, except a
+missing Board, which it repairs itself through the previewed `github-setup project` step on your approval.
 
 ## 4. Deliver your first change
 

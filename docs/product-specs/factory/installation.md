@@ -33,7 +33,7 @@ SPLICE never modifies `.github/copilot-instructions.md`, which belongs to the pr
 lists the installing person's `gh` login in `delivery.trustedAuthors`.
 
 ## Installing SPLICE
-Status: approved
+Status: implemented
 
 ### INSTALL-INIT-1: /splice-init shows the whole route first
 
@@ -92,7 +92,7 @@ When a person lists its files,
 Then they are `plugin.json` and `skills/splice-init/` (its `SKILL.md` and `scripts/splice_init.py`), and the installer's version never matters to a repository after `/splice-init`.
 
 ## Installer safeguards
-Status: approved
+Status: implemented
 
 ### INSTALL-INIT-6: Earlier releases are refused
 
@@ -157,7 +157,7 @@ When step 1.3 runs,
 Then it stops with guidance to make the checkout clean before rerunning, leaving those changes intact.
 
 ## Installation procedure
-Status: approved
+Status: implemented
 
 ### INSTALL-FLOW-1: One chat follows four phases
 
@@ -250,7 +250,7 @@ When step 3.1 observes the result,
 Then it reports the failing check with its fix and resumable rerun and does not proceed to review or merge.
 
 ## Installation display
-Status: approved
+Status: implemented
 
 The start summary is exactly this code block, with completed steps marked `✓` on a resumed run:
 
@@ -476,7 +476,7 @@ When setup applies,
 Then that index is kept unchanged.
 
 ## Completing installation
-Status: approved
+Status: implemented
 
 The installer completes setup in the same chat. The Factory Assistant starts only after the setup PR is merged,
 the default branch is pulled, the ruleset is configured and every doctor check passes.
@@ -741,7 +741,7 @@ When doctor runs,
 Then it neither recommends nor fails a check because of the workflow read and changes no workflow.
 
 ## Project titles
-Status: approved
+Status: implemented
 
 ### INSTALL-START-9: Name new Projects after their repository
 
@@ -766,7 +766,7 @@ When `/splice-init` previews the new delivery Project,
 Then the preview uses the title `SPLICE - app`.
 
 ## Installation Project boundary
-Status: approved
+Status: implemented
 
 Migration from earlier boards or another process's records is outside SPLICE's scope. The user may drive an
 agent, even inside SPLICE as ordinary project work, to read previous boards and convert them. This does not
@@ -847,7 +847,7 @@ When doctor checks contract intake,
 Then the check fails explicitly as unreadable rather than reporting no missing contracts.
 
 ## Doctor
-Status: approved
+Status: implemented
 
 Doctor prints one JSON line per check and is the readiness report the Factory Assistant reads.
 
@@ -1256,7 +1256,7 @@ When doctor or setup reports it,
 Then the guidance shows the existing cleanup and its preserving chain as `post-checkout.pre-splice`, without asking the human to choose replacement or chaining.
 
 ## Adopting a repository with existing CI
-Status: approved
+Status: implemented
 
 The repository's own CI jobs keep running; the installer wires them under SPLICE's scope and gate in step 2.2,
 and doctor checks the wiring in step 4.2.

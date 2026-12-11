@@ -189,7 +189,7 @@ running again. Only committed changes are in the plan
 
 ### Adopting on an existing repository
 
-The Finalize SPLICE setup Lead follows the [adoption procedure](installation.md#adopting-a-repository-with-existing-ci). Two
+`/splice-init` follows the [adoption procedure](installation.md#adopting-a-repository-with-existing-ci). Two
 views help you review it: `splice.py plan --propose` drafts a plan from your existing workflows, and
 `splice.py plan --explain [PATH ...]` shows, for sample paths, the area and the suites, PR jobs, full jobs and local
 commands each selects ([Test plan](product-specs/factory/test-plan.md#seeing-the-plan)). `doctor` checks the plan and

@@ -359,7 +359,7 @@ Then the name field reads "Doe, Jane" in quotes.
 
 <div class="rot">
 <div><strong>Every behavior change carries its spec</strong><ul><li>Specified, then built: <code>afk-spec</code> or <code>hitl-spec</code> → <code>afk-deliver</code>, after <code>hitl-decide</code> only when something is undecided</li><li>A spec contract touches only the specs and the README entry page</li><li>A feature turns <code>implemented</code> only with its marked tests passing</li><li>Leads resolve or record any drift in the area they touch</li></ul></div>
-<div><strong>Code checks it, every time</strong><ul><li>The spec check runs in the Lead's proof and in CI whenever a PR touches the specs</li><li>Schema, links, index coverage, requirement-to-test conformance</li><li>A delivery naming no requirement IDs changes no specified behavior</li><li>A reworded <code>implemented</code> feature stays <code>implemented</code> only on an independent review saying it still mirrors the code</li></ul></div>
+<div><strong>Code checks it, every time</strong><ul><li>The spec check runs in the Lead's proof and in CI whenever a PR touches the specs</li><li>Schema, links, index coverage, requirement-to-test conformance</li><li>A delivery naming no requirement IDs changes no specified behavior</li><li>A reworded numbered <code>implemented</code> feature needs an independent review saying it still mirrors the code</li><li>An existing unnumbered feature may keep its status without IDs or tests only on an independent cleanup review: every behavior's meaning stays unchanged</li></ul></div>
 <div class="adopt"><strong>Works on existing repositories</strong><ul><li>Touch it, convert it: legacy docs are listed, never failed</li><li>The first change to a document brings it to the spec format</li><li>Specs grow where the work happens, and get better the more areas you touch</li></ul></div>
 </div>
 
@@ -750,8 +750,8 @@ Each command prints **one JSON result**: exit 0 done, 2 **refused with a reason 
 ## Running on your repository in minutes
 
 1. **Install the plugin once per machine, from any directory**: run `copilot plugin marketplace add agdelarue/splice`, then `copilot plugin install splice@splice`; or in VS Code use [this marketplace install link](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dagdelarue%252Fsplice%26plugin%3Dsplice) and confirm the marketplace and plugin.
-2. **Run `/splice-init` in each repository**. Today it previews files and opens the setup PR. The engine can seed project files, preserve existing hooks and validate a reinstall Project; the complete installer procedure is not yet available.
-3. **Planned: one visible install through step 4.4.** Check → install → merge → gate: `/splice-init` shows each numbered step, preserves existing assets, asks only unresolved integration questions and your summary approval, then merges its setup PR and completes doctor. No follow-on setup contract; only then a new Factory Assistant chat.
+2. **Run `/splice-init` in each repository**: one visible install through step 4.4. Check → install → merge → gate: it shows each numbered step and its results, preserves existing assets, asks only unresolved integration questions and your summary approval, then merges its setup PR, requires the gate and completes doctor. No follow-on setup contract.
+3. **Open a new chat with the SPLICE Factory Assistant** once installation says DONE 4.4 / 4.4.
 4. **Ask for your first change**: approve the contract, say go, follow the Lead link, read the report.
 
 <div class="why">

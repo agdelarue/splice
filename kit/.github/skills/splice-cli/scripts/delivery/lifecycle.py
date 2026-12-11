@@ -77,6 +77,7 @@ from delivery.specs import (
     SpecError,
     catalog,
     changed_implemented_features,
+    changed_unnumbered_features,
     classification_change_errors,
     test_markers,
 )
@@ -138,7 +139,7 @@ AMENDMENT_NEEDS = ("required", "none")
 APPROVAL_AUTHORITIES = frozenset({"human", "delegated-assistant", "assistant", "full-failure-reporter"})
 # What an afk-fix of tests, CI or tooling records instead of restored requirement IDs.
 NO_BEHAVIOR_CHANGE = "no-behavior-change"
-SPEC_REVIEW_VERDICTS = frozenset({"mirrors", "differs"})
+SPEC_REVIEW_VERDICTS = frozenset({"mirrors", "differs", "cleanup"})
 ACTORS = frozenset({"lead", "assistant", "workflow"})
 PHASES = ("none", "queued", "ci", "premerge", "finalizing")
 # Terminal laneless state of an issue closed as duplicate or not planned with no item in the configured Project.
@@ -2256,11 +2257,14 @@ def _require_spec_reviews(ctx: Context, results: dict[str, Any], base: str, tip:
     ):
         raise RefusalError(
             "spec-review-missing",
-            'spec_reviews must be a list of {"feature": "<path>#<anchor>", "verdict": "mirrors" or "differs", '
+            'spec_reviews must be a list of {"feature": "<path>#<anchor>", '
+            '"verdict": "mirrors", "differs" or "cleanup", '
             '"evidence": [the independent review]}',
         )
     try:
-        listed = changed_implemented_features(*_spec_catalogs(ctx, base, tip))
+        candidate, previous = _spec_catalogs(ctx, base, tip)
+        listed = changed_implemented_features(candidate, previous)
+        unnumbered = changed_unnumbered_features(candidate, previous)
     except (SpecError, UnicodeError) as error:
         raise UnavailableError(f"Cannot read the specs of {base}..{tip}: {error}") from error
     verdicts: dict[str, str] = {}
@@ -2270,13 +2274,36 @@ def _require_spec_reviews(ctx: Context, results: dict[str, Any], base: str, tip:
             problems.append(f"{entry['feature']} has duplicate review verdicts")
         verdicts[entry["feature"]] = entry["verdict"]
     statuses = {str(item["feature"]): item["status"] for item in listed}
-    problems += [f"{feature} is not a changed implemented feature" for feature in verdicts if feature not in statuses]
+    cleanups = {str(item["feature"]) for item in unnumbered}
+    problems += [
+        f"{feature} is not a changed implemented or unnumbered feature"
+        for feature in verdicts
+        if feature not in statuses and feature not in cleanups
+    ]
     for feature, status in statuses.items():
         verdict = verdicts.get(feature)
         if verdict is None:
             problems.append(f"{feature} was implemented and its text changed: it needs a review verdict")
+        elif verdict == "cleanup":
+            problems.append(f"{feature} defines requirements: it needs a mirrors or differs verdict")
         elif verdict == "differs" and status == "implemented":
             problems.append(f"{feature} describes different behavior than the code, so it must not stay implemented")
+    for feature in cleanups:
+        if verdicts.get(feature) != "cleanup":
+            problems.append(
+                f"{feature} needs an independent cleanup verdict that every behavior's meaning is unchanged; "
+                "otherwise convert it to numbered requirements and scenarios matched to tests"
+            )
+    for doc in candidate.current():
+        old_doc = previous.documents.get(doc.path)
+        if old_doc is None or old_doc.legacy:
+            continue
+        for feature in doc.features:
+            if f"{feature.path}#{feature.anchor}" not in cleanups:
+                continue
+            old = next(f for f in old_doc.features if f.anchor == feature.anchor)
+            if old.status != feature.status:
+                problems.append(f"{feature.path}#{feature.anchor}: an unnumbered cleanup must keep its status")
     if problems:
         raise RefusalError("spec-review-missing", "; ".join(problems))
 

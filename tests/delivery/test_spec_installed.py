@@ -13,8 +13,9 @@ from pathlib import Path
 
 import pytest
 import yaml
-from test_install import RECORD_KEYS, release_source
-from test_spec_in_repo import installer
+from test_init_procedure import GitHub
+from test_init_procedure import installer as init_installer
+from test_install import release_source
 
 from conftest import ROOT, VERSION, run_git
 from delivery import install, release
@@ -68,16 +69,14 @@ def test_a_repository_installed_by_splice_init_runs_its_pr_checks_with_splice_un
 ) -> None:
     source, _sha = release_source(tmp_path)
     monkeypatch.setenv(release.SOURCE, str(source))
-    module = installer()
-    real = module.run
-    monkeypatch.setattr(
-        module,
-        "run",
-        lambda *args, cwd=None, check=True: (
-            "https://github.com/octo/app/pull/1" if args[0] == "gh" else str(real(*args, cwd=cwd, check=check))
-        ),
-    )
-    assert module.main(["--target", str(repo), "--version", VERSION, "--apply", *RECORD_KEYS]) == 0
+    GitHub(tmp_path, monkeypatch)
+    (repo / "Makefile").write_text("test:\n\techo ok\n")
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-qm", "project tests")
+    run_git(repo, "push", "-q", "origin", "main")
+    # /splice-init writes SPLICE's files (2.1) and seeds the project's from the installed templates (2.2), then stops
+    # for the summary approval.
+    assert init_installer(monkeypatch).main(["--target", str(repo), "--version", VERSION]) == 2
     capfd.readouterr()
     # The setup pull request merges: SPLICE, its reusable workflows and seed templates included, is in the repository.
     run_git(repo, "switch", "-q", "main")
@@ -87,23 +86,15 @@ def test_a_repository_installed_by_splice_init_runs_its_pr_checks_with_splice_un
     assert (repo / ".github/workflows/splice-scope.yml").is_file()
     assert (repo / install.TEMPLATES_PATH / ".github/workflows/pr-merge.yml").is_file()
 
-    # From now on SPLICE's repository is unreachable. The Finalize setup seeds the thin workflows from the installed
-    # templates, calling the installed reusable workflows locally.
+    # From now on SPLICE's repository is unreachable. The seeded thin workflows call the installed reusable workflows
+    # locally.
     monkeypatch.setenv(release.SOURCE, str(tmp_path / "unreachable-splice"))
-    monkeypatch.setattr(install, "trusted_author", lambda: json.dumps("octo"))
-    monkeypatch.setattr(install, "migrate_project_tiers", lambda *_args, **_kwargs: None)  # GitHub's Project
-    (repo / "Makefile").write_text("test:\n\techo ok\n")
-    assert install.setup_main(["--target", str(repo), "--apply", *RECORD_KEYS]) == 0
-    capfd.readouterr()
     merge = (repo / ".github/workflows/pr-merge.yml").read_text()
     jobs = yaml.safe_load(merge)["jobs"]
     assert {jobs[job]["uses"] for job in ("scope", "specs", "gate")} == {
         f"./.github/workflows/splice-{name}.yml" for name in ("scope", "specs", "gate")
     }
     assert remote_calls(repo) == [] and "agdelarue/splice" not in merge
-    run_git(repo, "add", "-A")
-    run_git(repo, "commit", "-qm", "Finalize SPLICE setup")
-    run_git(repo, "push", "-q", "origin", "main")
 
     # A pull request changing project code, checked out by Actions as its merge commit.
     run_git(repo, "switch", "-q", "-c", "7")
