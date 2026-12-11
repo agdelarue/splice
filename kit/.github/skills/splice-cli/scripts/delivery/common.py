@@ -65,7 +65,7 @@ DEFAULTS: dict[str, Any] = {
     # AI credits. None disables only the model check; Tier and Budget still apply. Shape:
     # {"tiers": {"routine": {"model": "...", "budget": {"minimum": 25, "maximum": 200}, "use": "..."}}}
     "executionProfiles": None,
-    # Product and technical specs (splice.py specs): the docs root holding the constitution, the root index and the
+    # Specs (splice.py specs): the docs root holding the constitution, the root index and the overview-specs/,
     # product-specs/ and technical-specs/ trees, and the root domain cross-domain documents declare. A null domain
     # is the repository name in kebab-case.
     "specs": {"root": "docs", "domain": None},

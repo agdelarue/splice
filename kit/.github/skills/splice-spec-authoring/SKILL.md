@@ -33,7 +33,7 @@ have their own three, [Overview Specs](#overview-specs)):
 | Key | Value |
 |---|---|
 | `type` | `product-spec`, `technical-spec` or `index` |
-| `domain` | Lowercase kebab-case: the domain directory's name; the root domain for documents directly under `docs/` and the two tree indexes |
+| `domain` | Lowercase kebab-case: the domain directory's name; the root domain for documents directly under `docs/` and the three tree indexes |
 | `summary` | One single-line sentence; indexes copy it verbatim |
 | `implements` | Distinct product requirement IDs; empty except on technical specs |
 | `depends_on` | Distinct repository-relative `.md` paths under `docs/`, existing, not the document itself, no anchor |
