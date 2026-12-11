@@ -239,8 +239,7 @@ def test_every_splice_command_named_in_skills_and_docs_exists() -> None:
     skills = ROOT / "kit/.github/skills"
     texts = [path.read_text() for path in (*skills.glob("*/SKILL.md"), *skills.glob("*/references/*.md"))]
     texts += [
-        path.read_text()
-        for path in (*ROOT.glob("docs/*.md"), ROOT / "README.md", ROOT / "docs/overview-specs/deck.md")
+        path.read_text() for path in (*ROOT.glob("docs/*.md"), ROOT / "README.md", ROOT / "docs/overview-specs/deck.md")
     ]
     texts += [(ROOT / "kit/.github/instructions/splice.instructions.md").read_text()]
     named = {match for text in texts for match in re.findall(r"splice\.py ([a-z][a-z-]*)", text)}
