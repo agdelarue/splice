@@ -293,6 +293,18 @@ def test_merged_pr_head_ahead_of_local_tip_after_default_branch_merge_is_removed
     assert not path.exists() and "agents/issue-7" not in branches(repo)
 
 
+def test_merged_delivery_whose_head_branch_github_deleted_is_removed(repo: Path) -> None:
+    path, tip = worktree(repo, push=False)
+    run_git(path, "push", "origin", "HEAD:refs/heads/7")
+    run_git(path, "push", "origin", ":refs/heads/7")  # GitHub deleted the head branch at merge
+    run_git(repo, "config", "branch.agents/issue-7.splice-issue", "7")
+    github = FakeGitHub({"7": [PullRequest(5, tip, (issue(),))]}, {7: issue()})
+    code, records = sweep(repo, github, apply=True)
+    record = by_branch(records, "agents/issue-7")
+    assert code == 0 and record["result"] == "removed" and record["pr"] == 5 and record["remote"] is None
+    assert not path.exists() and "agents/issue-7" not in branches(repo)
+
+
 @pytest.mark.spec("CLEAN-MAP-4")
 def test_local_commits_not_in_the_merged_pr_are_retained(repo: Path) -> None:
     path, tip = worktree(repo, push=False)

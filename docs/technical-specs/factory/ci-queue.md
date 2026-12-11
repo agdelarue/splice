@@ -309,6 +309,36 @@ Given a holder whose run passed with every premerge check,
 When a queue step runs,
 Then the PR is merged, the issue is closed in Done with an acceptance record, and the next PR is promoted.
 
+### QUEUE-MERGE-2: Post-merge identity
+
+WHEN the queue step finalizes a merged PR, it SHALL identify the delivered head only by the PR's head SHA from GitHub,
+fetched from `refs/pull/<number>/head`, and the merge commit verified on the default branch against that head, never
+by the PR's head branch, so a delivery finishes whether or not GitHub deleted that branch at merge; before the merge it
+SHALL still refuse a head that is no longer the queued, stamped head.
+
+Repositories with GitHub's "Automatically delete head branches" on lose the head branch at merge; GitHub keeps
+`refs/pull/<number>/head`. A delivery left in phase `finalizing` by an earlier release finishes on the next queue step
+from these identities, writing its missing records.
+
+#### Scenario: head branch deleted at merge
+
+Given a repository that deletes head branches at merge and a holder whose run passed with every premerge check,
+When a queue step merges it,
+Then the issue is closed in Done with an acceptance record citing the merged head and merge commit.
+
+#### Scenario: delivery stuck in finalizing
+
+Given a merged PR whose head branch was deleted at merge and whose issue is still in Merging, phase `finalizing`,
+without an acceptance record,
+When the next queue step runs,
+Then it writes the acceptance record and closes the issue in Done.
+
+#### Scenario: head moved before merge
+
+Given a queued PR whose head branch received a commit its proof does not cover,
+When a queue step runs,
+Then the PR is not merged and is released with `stamp-invalid`.
+
 ### QUEUE-RELEASE-1: Release sequence
 
 WHEN the queue step releases a PR, it SHALL, in order, set the queue status to `failure`, cancel the PR's unfinished

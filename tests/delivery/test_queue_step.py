@@ -111,6 +111,21 @@ def test_updated_head_is_fetched_and_verified_without_pull_ref(
     assert run_git(repo, "rev-parse", f"{new}^2") == main
 
 
+@pytest.mark.spec("QUEUE-MERGE-2")
+def test_merged_head_is_fetched_from_the_pull_ref_without_its_branch(world: World, repo: Path) -> None:
+    lead = queued(world, 1)[0]
+    head = run_git(repo, "rev-parse", "HEAD")
+    run_git(repo, "push", "origin", f"HEAD:refs/pull/{lead.pr}/head")
+    assert not run_git(repo, "ls-remote", "origin", f"refs/heads/{lead.issue}")
+    engine = queue_step.QueueStep(world.gh, GitRepo(str(repo)))
+    pull = dataclasses.replace(world.gh.pull(lead.pr), head_sha=head, state="merged")
+    engine.fetch_merged_head(pull)
+    assert engine.repo.rev_parse("FETCH_HEAD") == head
+    run_git(repo, "commit", "--allow-empty", "-m", "another head")
+    with pytest.raises(UnavailableError, match=f"refs/pull/{lead.pr}/head fetched {head}"):
+        engine.fetch_merged_head(dataclasses.replace(pull, head_sha=run_git(repo, "rev-parse", "HEAD")))
+
+
 @pytest.mark.parametrize("branch_state", ["mismatch", "missing"])
 @pytest.mark.spec("QUEUE-PROMOTE-1")
 def test_unavailable_head_branch_is_retryable(
@@ -351,6 +366,7 @@ def test_q4_forged_stamp_is_revoked_without_ci(world: World) -> None:
 
 
 @pytest.mark.parametrize("phase", ["queued", "ci"])
+@pytest.mark.spec("QUEUE-MERGE-2")
 def test_q4_head_edit_after_queue_revokes_and_releases(world: World, phase: str) -> None:
     first, second = queued(world)
     if phase == "ci":
@@ -359,6 +375,7 @@ def test_q4_head_edit_after_queue_revokes_and_releases(world: World, phase: str)
     first.push()
     world.step()
     assert lane(world, first) == "Working" and last_release(world, first)["refusal"]["code"] == "stamp-invalid"
+    assert world.gh.pulls[first.pr].state == "open"
     assert first.pr not in in_ci(world) and in_ci(world) == {second.pr}
 
 
@@ -507,6 +524,45 @@ def test_pause_after_github_merged_finishes_verified_acceptance(world: World) ->
     world.step()
     assert lane(world, lead) == "Done" and world.gh.issues[lead.issue].state == "closed"
     assert lead.run("status")["state"] == "Done"
+
+
+def assert_finalized_without_head_branch(world: World, lead: Lead) -> None:
+    pull = world.gh.pulls[lead.pr]
+    assert pull.state == "merged" and pull.head_ref not in world.gh.branches
+    assert lane(world, lead) == "Done" and world.gh.issues[lead.issue].state == "closed"
+    (acceptance,) = [r for r in world.gh.records(lead.issue) if r["kind"] == "acceptance"]
+    assert acceptance["subject"]["head"] == pull.head_sha
+    assert acceptance["integration"].endswith(f"/commit/{pull.merge_commit}")
+    assert QUEUE_LABEL not in pull.labels
+    assert world.gh.status_by_sha[pull.head_sha][SLOT_CONTEXT].state == "success"
+    status = lead.run("status")
+    assert status["state"] == "Done" and status["consistent"]
+
+
+@pytest.mark.spec("QUEUE-MERGE-2")
+def test_head_branch_deleted_at_merge_finalizes_to_done(world: World) -> None:
+    world.gh.delete_branch_on_merge = True
+    (lead,) = queued(world, 1)
+    world.step()
+    world.gh.finish(lead.pr)
+    world.step()
+    assert_finalized_without_head_branch(world, lead)
+
+
+@pytest.mark.spec("QUEUE-MERGE-2")
+def test_delivery_stuck_finalizing_with_its_branch_deleted_completes_on_the_next_step(world: World) -> None:
+    world.gh.delete_branch_on_merge = True
+    (lead,) = queued(world, 1)
+    world.step()
+    world.gh.finish(lead.pr)
+    world.gh.crash_after = 1  # premerge status lands, the merge deletes the head branch, then the step dies
+    with pytest.raises(UnavailableError):
+        world.step()
+    assert world.gh.pulls[lead.pr].state == "merged" and lane(world, lead) == "Merging"
+    assert not [r for r in world.gh.records(lead.issue) if r["kind"] == "acceptance"]
+    assert lead.run("status")["phase"] == "finalizing"
+    world.step()
+    assert_finalized_without_head_branch(world, lead)
 
 
 @pytest.mark.spec("QUEUE-SETTLE-3")
