@@ -126,6 +126,7 @@ def test_malformed_trusted_record_fails_instead_of_hiding_history(world: World) 
 @pytest.mark.spec("REC-CARD-1", "REC-CARD-2", "LIFE-CARD-3")
 def test_history_survives_shelving_and_amendment_with_order_deduplication_and_token_redaction(world: World) -> None:
     issue = world.issue()
+    assert len(read_card(world, issue)["review_card"].splitlines()) == 13
     world.approve(issue)
     assert world.assistant("dispatch", issue)["ok"]
     reservation = world.gh.records(issue)[-1]["dispatch"]["token"]
@@ -154,7 +155,13 @@ def test_history_survives_shelving_and_amendment_with_order_deduplication_and_to
 @pytest.mark.parametrize("entries", [[], [{**LEARNING, "fix_owner": "splice", "what": "Preserve pipes | and quotes"}]])
 def test_closure_rows_appear_only_when_recorded(world: World, entries: list[dict[str, str]]) -> None:
     lead = world.lead(DECIDE)
-    assert lead.complete()["ok"]
+    decision = lead.decide()
+    card = read_card(world, lead.issue)["review_card"]
+    for kind in ("approval", "dispatch", "acknowledgement", "proof", "pause"):
+        assert f"| {kind} |" in card
+    for kind in ("acceptance", "learnings", "usage"):
+        assert f"| {kind} |" not in card
+    assert lead.run("complete", lifecycle.revision(world.gh.issue(lead.issue).body), decision)["ok"]
     card = read_card(world, lead.issue)["review_card"]
     for kind in ("approval", "dispatch", "acknowledgement", "pause", "answer", "proof", "acceptance", "report"):
         assert f"| {kind} |" in card  # the only report so far is the pause notification
