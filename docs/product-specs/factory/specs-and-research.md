@@ -1,7 +1,7 @@
 ---
 type: product-spec
 domain: factory
-summary: "The spec convention SPLICE ships and checks: the constitution, product and technical specs, requirements, scenarios and test markers, conformance, gradual adoption, research folders and their configuration."
+summary: "The spec convention SPLICE ships and checks: the constitution, overview, product and technical specs, alignment, requirements, scenarios and test markers, conformance, gradual adoption, research folders and their configuration."
 implements: []
 depends_on: ["docs/product-specs/factory/contracts.md"]
 ---
@@ -14,24 +14,31 @@ authority. SPLICE ships the convention, seeds the indexes and runs the spec chec
 PR fast gate. What each contract Kind may change in the specs is in [Contracts and kinds](contracts.md).
 
 ## Spec documents
-Status: implemented
+Status: approved
 
 Under the specs root (`docs` by default) live the constitution (`constitution.md`), the root index
-(`README.md`), product specs under `product-specs/<domain>/` (what a user observes) and technical specs under
-`technical-specs/<domain>/` (contracts, data and invariants). Each starts with five frontmatter keys: `type`,
-`domain`, `summary`, `implements` and `depends_on`. A feature is a level-two section with a status line directly
+(`README.md`), overview specs under `overview-specs/` (a human-readable high-level description), product specs under
+`product-specs/<domain>/` (what a user observes) and technical specs under `technical-specs/<domain>/` (contracts,
+data and invariants). The overview's format is defined below; product and technical specs and indexes start with
+five frontmatter keys: `type`, `domain`, `summary`, `implements` and `depends_on`. A product or technical feature is a level-two section with a status line directly
 below its heading: `proposed`, `approved` or `implemented`. A requirement has a stable ID heading, one SHALL
 sentence in an EARS form and at least one named Given/When/Then scenario.
 
 ### SPEC-DOC-1: Which documents take part
 
-The spec check SHALL treat as specs the documents in the product and technical spec trees, the root index, the constitution, and any other Markdown under the specs root whose frontmatter declares a `type`, leaving other Markdown under the specs root outside the spec system.
+The spec check SHALL treat as specs the documents in the overview, product and technical spec trees, the root index, the constitution, the repository's root README entry declared in the overview index, and any other Markdown under the specs root whose frontmatter declares a `type`, leaving other Markdown under the specs root outside the spec system.
 
 #### Scenario: a guide without type
 
 Given `docs/guide.md` with no frontmatter,
 When the spec check runs,
 Then the guide is neither checked nor listed.
+
+#### Scenario: overview and its entry page
+
+Given an overview tree with an index declaring the repository's root README entry,
+When the spec check runs,
+Then the overview pages and the root README entry take part in the spec system.
 
 ### SPEC-DOC-2: Convention errors fail the check
 
@@ -97,7 +104,7 @@ Then it fails, reporting missing index coverage for that spec.
 
 ### SPEC-DOC-7: Indexes copy summaries
 
-The spec check SHALL fail an index entry that does not copy its target's summary, and a spec tree or domain directory holding specs without its own index.
+The spec check SHALL fail an index entry other than the root README overview entry that does not copy its target's summary, and a spec tree or domain directory holding specs without its own index.
 
 #### Scenario: edited summary
 
@@ -130,6 +137,63 @@ The system SHALL instruct the Factory Assistant, when the repository has no cons
 Given a repository whose specs root has no `constitution.md`,
 When the human asks the Assistant for the first feature,
 Then the instructions tell the Assistant to offer to draft the constitution first through a `hitl-decide` and an `afk-spec` contract.
+
+## Overview specs
+Status: approved
+
+The overview explains the software to a person through prose, diagrams, examples, tables or presentation slides.
+It is a third spec level, governed by the existing Kinds, lifecycle and spec check, not a separate process.
+Its `README.md` index follows the index convention and is linked from the specs root index.
+
+### SPEC-OVERVIEW-1: Freeform pages
+
+The system SHALL accept overview pages with exactly the frontmatter keys `type: overview-spec`, `summary` and `covers`, without requirement IDs, normative requirement sentences, scenarios or feature status lines.
+
+#### Scenario: presentation deck
+
+Given a Markdown presentation deck under `docs/overview-specs/` with an overview summary and covers list,
+When the spec check runs,
+Then it accepts the slides without requiring product or technical spec structure.
+
+### SPEC-OVERVIEW-2: Coverage points to detailed specs
+
+The system SHALL use each overview page's `covers` as the repository-relative paths of the product and technical spec documents it describes, without requiring those documents to link back.
+
+#### Scenario: no reverse references
+
+Given an overview page covering a product spec and a technical spec that contain no overview links,
+When the spec check runs,
+Then coverage is recognized without changes to either detailed spec.
+
+### SPEC-OVERVIEW-3: Current behavior and labeled plans
+
+The system SHALL instruct overview authors to describe how the software works today and label anything not yet built as planned.
+
+#### Scenario: approved but unbuilt feature
+
+Given an approved product feature that is not implemented and the human wants it in the overview,
+When its overview page is written,
+Then the instructions require labeling that description as planned, not describing it as available.
+
+### SPEC-OVERVIEW-4: README is the entry page
+
+The system SHALL treat the repository's root `README.md` as the overview's brief entry page linking into overview pages, linked from the overview index with its `covers` declared there instead of adding spec frontmatter to the root README.
+
+#### Scenario: rendered repository entry point
+
+Given a root README containing a brief summary and links to overview pages, with its covers declared in the overview index,
+When the overview is checked,
+Then its entry page participates without visible spec frontmatter in the rendered root README.
+
+### SPEC-OVERVIEW-5: Detailed specs take precedence
+
+The system SHALL instruct spec authors to keep all affected spec levels consistent in the same pull request, correcting the overview where it disagrees with a more detailed level.
+
+#### Scenario: overview contradicts a technical invariant
+
+Given an overview page and a technical spec describing the same behavior differently,
+When a spec change touches that behavior,
+Then the instructions require correcting the overview to match the technical spec in that pull request.
 
 ## Test markers and conformance
 Status: implemented
@@ -214,7 +278,7 @@ When the spec check runs,
 Then it exits 0 and lists that feature under `implemented, unproven`.
 
 ## The spec check in proof and CI
-Status: implemented
+Status: approved
 
 ### SPEC-RUN-1: Against the default branch
 
@@ -234,7 +298,7 @@ WHEN the spec check runs with `--contract FILE`, it SHALL also check the candida
 
 Given an `afk-spec` contract body saved to a file,
 When the Lead runs the spec check with `--contract` on its branch,
-Then the report includes the classification and any change outside the specs root as an error.
+Then the report includes the classification and any change outside the specs root other than the declared root README overview entry as an error.
 
 ### SPEC-RUN-3: In every Lead's proof
 
@@ -263,7 +327,7 @@ When CI selects suites,
 Then the docs area selects no suite, and the research rules were checked in the Lead's proof.
 
 ## Adopting specs
-Status: implemented
+Status: approved
 
 Existing projects adopt the convention as they go: touch it, convert it.
 
@@ -309,13 +373,13 @@ Then it reports no missing index coverage.
 
 ### SPEC-ADOPT-5: Seeded indexes
 
-WHEN setup runs, setup SHALL seed the root index and the product and technical spec tree indexes under the specs root when they are absent, keeping an existing root index and noting when it is not yet a spec index, and never writing a constitution.
+WHEN setup runs, setup SHALL seed the root index and the overview, product and technical spec tree indexes under the specs root when they are absent, keeping an existing root index and noting when it is not yet a spec index, and never writing a constitution.
 
 #### Scenario: new repository
 
 Given a repository without a `docs/` directory,
 When setup applies,
-Then `docs/README.md`, `docs/product-specs/README.md` and `docs/technical-specs/README.md` exist and `docs/constitution.md` does not.
+Then `docs/README.md`, `docs/overview-specs/README.md`, `docs/product-specs/README.md` and `docs/technical-specs/README.md` exist and `docs/constitution.md` does not.
 
 #### Scenario: existing docs readme
 
@@ -392,17 +456,17 @@ When the Lead works on that contract,
 Then the instructions tell it not to consult the folder.
 
 ## Configuration
-Status: implemented
+Status: approved
 
 ### SPEC-CONFIG-1: Specs root and root domain
 
-WHERE `.splice/config.json` sets `specs.root` or `specs.domain`, the spec check SHALL look for the constitution, the root index and both spec trees under that root, and require that root domain of the documents directly under it and of the tree indexes, the domain defaulting to the repository name in kebab-case.
+WHERE `.splice/config.json` sets `specs.root` or `specs.domain`, the spec check SHALL look for the constitution, the root index and all three spec trees under that root, and require that root domain of the documents directly under it and of the tree indexes, the domain defaulting to the repository name in kebab-case.
 
 #### Scenario: moved specs root
 
 Given `"specs": {"root": "handbook", "domain": "my-app"}`,
 When the spec check runs,
-Then it checks `handbook/README.md`, `handbook/constitution.md` and the trees under `handbook/`, requiring domain my-app of the root documents.
+Then it checks `handbook/README.md`, `handbook/constitution.md` and the overview, product and technical trees under `handbook/`, requiring domain my-app of the root documents and tree indexes.
 
 ### SPEC-CONFIG-2: Research root
 

@@ -37,6 +37,34 @@ Given a host permission prompt for a command the Lead started,
 When the prompt appears,
 Then the instructions tell the Lead to leave it for the human to answer.
 
+## Overview alignment in proof
+Status: approved
+
+The covering pages listed by the spec check include the root README entry page when its declared `covers` is
+affected, as defined in [Specs and research](specs-and-research.md#overview-specs).
+
+### LEAD-OVERVIEW-1: Review every affected covering page
+
+The system SHALL instruct the Delivery Lead, for any change touching product or technical specs, to validate alignment of every covering overview page listed by the spec check, updating it in the same pull request or stating in proof that the page still holds.
+
+#### Scenario: multiple covering pages
+
+Given a change to a product spec covered by a guide, a deck and the root README entry page,
+When the Lead prepares proof,
+Then the instructions require an update or a still-holds statement for each of those three covering pages.
+
+#### Scenario: unchanged explanation
+
+Given a changed technical spec whose covering overview page remains correct,
+When the Lead prepares proof,
+Then it cites that page and states that it still holds instead of making a needless edit.
+
+#### Scenario: new feature with no covering page
+
+Given a spec contract with overview part `none` adding a feature no overview page describes,
+When the Lead prepares proof,
+Then alignment review requires no new overview page.
+
 ## Persistence
 Status: implemented
 

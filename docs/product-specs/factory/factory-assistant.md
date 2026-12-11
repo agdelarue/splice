@@ -116,6 +116,35 @@ Given a contract body is drafted but filing has not succeeded,
 When the Assistant reports the problem,
 Then the guidance tells it to report the filing failure rather than show the draft as a proposal or review card.
 
+## Overview selection
+Status: approved
+
+### ASSIST-OVERVIEW-1: Discuss what belongs in the overview
+
+The system SHALL instruct the Factory Assistant, when framing a `hitl-decide` or drafting an `afk-spec`, to discuss with the human what, if anything, belongs in the overview, generally only big changes.
+
+#### Scenario: decision includes overview scope
+
+Given a human and Assistant framing a decision about a large product change,
+When the Assistant writes the `hitl-decide` contract,
+Then its instructions require discussing what should be materialized in the overview as part of the decision.
+
+#### Scenario: already decided feature
+
+Given an already decided new feature ready for an `afk-spec` contract,
+When the Assistant drafts the contract,
+Then its instructions require discussing the overview's part with the human.
+
+### ASSIST-OVERVIEW-2: New material is the human's choice
+
+The system SHALL instruct the Factory Assistant not to add a new feature to the overview unless the human chooses to include it.
+
+#### Scenario: no new overview coverage chosen
+
+Given a human who wants a new feature specified but chooses no overview material,
+When the Assistant writes the spec contract,
+Then it records the overview part as `none` instead of automatically requiring a new page or deck slides.
+
 ## Intake
 Status: implemented
 
