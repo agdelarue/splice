@@ -402,6 +402,16 @@ Given a Lead that ran `close`, renamed its chat `Done #41 <title>` and messaged 
 When the Assistant's turn reads issue 41's `status`,
 Then `status` offers `archive_chat` for that Lead chat, and the instructions tell the Assistant to relay the outcome and archive exactly that chat, leaving its deletion to the human.
 
+### ASSIST-SUPERVISE-8: Offer follow-up for converted features
+
+WHEN a Lead reports converted features left `approved`, the system SHALL instruct the Factory Assistant to relay their untested requirements and code or spec misalignments to the human and offer follow-up work bringing the features to `implemented`, filing a follow-up contract only on the human's go.
+
+#### Scenario: gaps reported
+
+Given a completion report naming a converted feature left `approved` with coverage gaps or misalignment,
+When the Assistant relays the completion,
+Then it names those gaps and offers a follow-up contract without filing until the human gives the go.
+
 ### ASSIST-SUPERVISE-3: Runner failures triaged
 
 The system SHALL instruct the Factory Assistant, for an open `ci-runner-failure` notification issue, to write an ordinary contract for a repository cause, bring a runner or host cause to the human, and close the issue once it is no longer relevant.

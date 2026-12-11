@@ -823,6 +823,32 @@ def changed_implemented_features(current: Catalog, previous: Catalog) -> list[di
     ]
 
 
+def _unnumbered_source(feature: Feature, previous: Catalog) -> Feature | None:
+    base = previous.documents.get(feature.path)
+    if base is None or base.legacy:
+        return None
+    return next((f for f in base.features if f.anchor == feature.anchor and not f.requirements), None)
+
+
+def _changed_unnumbered(current: Catalog, previous: Catalog) -> list[tuple[Feature, Feature]]:
+    return [
+        (feature, old)
+        for doc in current.current()
+        for feature in doc.features
+        if not feature.requirements
+        and (old := _unnumbered_source(feature, previous)) is not None
+        and (_rewritten(old, feature) or old.status != feature.status)
+    ]
+
+
+def changed_unnumbered_features(current: Catalog, previous: Catalog) -> list[dict[str, object]]:
+    """Existing ID-less features needing a cleanup review, not an assessment of implementation status."""
+    return [
+        {"feature": f"{feature.path}#{feature.anchor}", "status": feature.status}
+        for feature, _old in _changed_unnumbered(current, previous)
+    ]
+
+
 def conformance_errors(
     current: Catalog,
     previous: Catalog,
@@ -841,6 +867,11 @@ def conformance_errors(
         for feature in doc.features:
             old: Feature | None = None
             if not feature.requirements:
+                old = _unnumbered_source(feature, previous)
+                if old is not None:
+                    if feature.status != old.status:
+                        errors.append(f"{doc.path}#{feature.anchor}: an unnumbered cleanup must keep its status")
+                    continue
                 matches = [
                     f
                     for d in previous.documents.values()
@@ -1123,6 +1154,10 @@ def classification_change_errors(
         if no_spec_reason == "structure-only":
             # A reworded feature that stays implemented is no behavior change once its review says it mirrors the code.
             masked: dict[str, tuple[set[str], set[str]]] = {}
+            for feature, old in _changed_unnumbered(current, previous):
+                if feature.status == old.status:
+                    masked.setdefault(feature.path, (set(), set()))[0].add(feature.anchor)
+                    masked.setdefault(old.path, (set(), set()))[1].add(old.anchor)
             for feature, sources in _changed_implemented(current, previous):
                 if feature.status == "implemented" and not any(
                     previous.documents[source.path].legacy for source in sources
@@ -1356,6 +1391,7 @@ def report(
         "legacy documents": current.legacy(),
         "overview alignment": overview_alignment(current, previous, changed_paths(files, before)),
         "changed implemented features": changed_implemented_features(current, previous),
+        "changed unnumbered features": changed_unnumbered_features(current, previous),
         **({"classification": kind.summary} if kind is not None else {}),
         "errors": errors,
     }

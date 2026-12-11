@@ -271,13 +271,19 @@ Then it lists that feature under `changed implemented features` and reports no e
 
 ### SPEC-CONF-3: New features define requirements
 
-IF a new or changed feature under the spec schema defines no requirement IDs, THEN the spec check SHALL fail, naming the feature.
+IF a new or changed feature under the spec schema defines no requirement IDs and is neither preserved adoption text nor an existing unnumbered feature eligible for cleanup review, THEN the spec check SHALL fail, naming the feature.
 
 #### Scenario: prose-only feature
 
 Given a new `approved` feature with only an explanatory paragraph,
 When the spec check runs,
 Then it fails, stating that the feature must define requirement IDs.
+
+#### Scenario: removing requirement IDs
+
+Given a numbered feature whose changed text removes all its requirement IDs,
+When the spec check runs,
+Then it fails rather than treating the feature as an unnumbered cleanup.
 
 ### SPEC-CONF-4: The report
 
@@ -288,6 +294,22 @@ WHEN the spec check runs, it SHALL print one JSON report with the feature counts
 Given an implemented feature whose requirements have no markers and is unchanged by the candidate,
 When the spec check runs,
 Then it exits 0 and lists that feature under `implemented, unproven`.
+
+### SPEC-CONF-5: Unnumbered cleanup candidates
+
+WHEN an existing schema-following feature without requirement IDs changes, the spec check SHALL accept it as a cleanup candidate with its status unchanged, listing it under `changed unnumbered features` for independent review without requiring requirement IDs, tests or an implementation-status assessment.
+
+#### Scenario: prose or link cleanup
+
+Given an existing unnumbered feature with a prose error, broken link or obsolete commentary,
+When the change corrects it without changing its status,
+Then the spec check lists it for cleanup review without requiring numbered requirements or tests.
+
+#### Scenario: cleanup changes status
+
+Given an existing unnumbered feature whose status changes,
+When the spec check runs,
+Then it fails, stating that a cleanup keeps its status.
 
 ## The spec check in proof and CI
 Status: implemented
@@ -359,6 +381,40 @@ Then proof refuses with `spec-review-missing`.
 Given a change to an implemented feature's text and no review verdict for it,
 When the Lead records proof,
 Then proof refuses with `spec-review-missing`, naming the feature.
+
+### SPEC-RUN-6: Cleanup reviews preserve meaning
+
+IF proof includes a changed existing unnumbered feature without an independent `cleanup` verdict that every described behavior's meaning is unchanged, or changes its status, THEN `proof` SHALL refuse with `spec-review-missing`, requiring a meaning-changing edit to convert the feature to numbered requirements, one normative sentence each and named scenarios matched to existing tests, staying `implemented` only with passing marked tests for every requirement and a `mirrors` verdict, and `approved` otherwise.
+
+#### Scenario: cleanup without status assessment
+
+Given an existing unnumbered feature with a prose or broken-link fix, its status unchanged and an independent `cleanup` verdict comparing the old and new meaning,
+When the Lead records proof,
+Then proof accepts without requirement IDs, added tests or a status assessment.
+
+#### Scenario: missing cleanup verdict
+
+Given a changed existing unnumbered feature without a cleanup verdict,
+When the Lead records proof,
+Then proof refuses, requiring cleanup review or conversion.
+
+#### Scenario: meaning change
+
+Given an edit changing a behavior described by an existing unnumbered feature and a `differs` verdict,
+When the Lead records proof without converting it,
+Then proof refuses until numbered requirements and scenarios matched to tests replace the unnumbered behavior.
+
+#### Scenario: converted feature with a coverage gap
+
+Given a meaning-changing edit converted into requirements and scenarios, with a requirement lacking a passing marked test or text not mirroring the code,
+When the converted feature is proven,
+Then it is `approved`, not `implemented`, and its gaps are reported at completion.
+
+#### Scenario: converted feature fully proven
+
+Given a converted feature whose requirements all have passing marked tests and whose review verdict is `mirrors`,
+When proof is recorded,
+Then it may stay `implemented`.
 
 ## Adopting specs
 Status: implemented

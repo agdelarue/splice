@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from delivery import github, lead_cli, lifecycle, queue_step
+from delivery import github, lead_cli, lifecycle, queue_step, specs
 from delivery.github import Worktree
 from delivery_fakes import (
     BINDING_KEY,
@@ -38,7 +38,7 @@ from delivery_world import (
     contract_body,
     legacy_body,
 )
-from test_specs import PRODUCT, python_test, spec
+from test_specs import PRODUCT, index_doc, python_test, spec
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -85,6 +85,67 @@ def test_a_changed_implemented_feature_keeps_its_status_only_on_a_mirrors_review
     unlisted = [{"feature": PRODUCT + "#other", "verdict": "mirrors", "evidence": ["review://independent"]}]
     stray = lead.run("proof", {**RESULTS, "spec_reviews": review("differs") + unlisted})
     assert stray["refusal"]["code"] == "spec-review-missing" and "not a changed implemented" in str(stray)
+
+
+@pytest.mark.spec("SPEC-RUN-6", "SPEC-CONF-5", "CHECK-CONF-4")
+@pytest.mark.parametrize("kind", ["afk-deliver", "afk-fix"])
+@pytest.mark.parametrize("status", ["implemented", "approved", "proposed"])
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("The report report stays available.\n", "The report stays available.\n"),
+        ("See [Reports](missing.md).\n", "See [Reports](reports.md).\n"),
+    ],
+)
+def test_unnumbered_cleanup_passes_check_and_proof_without_status_assessment(
+    world: World, kind: str, status: str, old: str, new: str
+) -> None:
+    before = {
+        PRODUCT: spec(status=status, requirement=old),
+        "docs/README.md": index_doc("Documentation", "project", ("Product specs", "product-specs/README.md", "Tree.")),
+        "docs/product-specs/README.md": index_doc(
+            "Product specs", "project", ("Export", "export/README.md", "Domain.")
+        ),
+        "docs/product-specs/export/README.md": index_doc(
+            "Export", "export", ("Reports", "reports.md", "The documented behavior.")
+        ),
+    }
+    after = {**before, PRODUCT: spec(status=status, requirement=new)}
+    world.gh.advance_main(**before)
+    subject = "A regression test fails before the fix and passes after; no specified behavior changes"
+    lead = world.lead(contract_body(kind=kind, criteria=table(f"AC-1 | {subject} | hard: tests | run link")))
+    lead.commit(**after)
+    assert specs.report(after, before, specs.LAYOUT)["errors"] == []
+    results = {
+        "criteria": [{"id": "AC-1", "verdict": "pass", "subject": subject, "evidence": ["log://cleanup"]}],
+        **({"requirements": "no-behavior-change"} if kind == "afk-fix" else {}),
+    }
+    missing = lead.run("proof", results)
+    assert missing["refusal"]["code"] == "spec-review-missing"
+    for verdict in ("mirrors", "differs"):
+        refused = lead.run("proof", {**results, "spec_reviews": review(verdict)})
+        assert refused["refusal"]["code"] == "spec-review-missing"
+    lead.prove({**results, "spec_reviews": review("cleanup")})
+    assert specs.catalog(after).requirements == {} and specs.test_markers(after) == {}
+
+
+@pytest.mark.spec("SPEC-RUN-6")
+def test_a_meaning_change_needs_conversion_and_a_cleanup_cannot_change_status(world: World) -> None:
+    before = {PRODUCT: spec(status="implemented", requirement="Reports stay available.\n")}
+    world.gh.advance_main(**before)
+    lead = world.lead()
+    lead.commit(**{PRODUCT: spec(status="implemented", requirement="Reports are deleted.\n")})
+    refused = lead.run("proof", {**RESULTS, "spec_reviews": review("differs")})
+    assert refused["refusal"]["code"] == "spec-review-missing" and "convert" in str(refused)
+    lead.commit(**{PRODUCT: spec(status="approved", requirement="Reports are deleted.\n")})
+    refused = lead.run("proof", {**RESULTS, "spec_reviews": review("cleanup")})
+    assert refused["refusal"]["code"] == "spec-review-missing" and "status" in str(refused)
+    lead.commit(**{PRODUCT: spec(status="approved")})
+    lead.prove({**RESULTS, "spec_reviews": review("differs")})
+    lead.commit(**{PRODUCT: spec(status="implemented")})
+    refused = lead.run("proof", {**RESULTS, "spec_reviews": review("cleanup")})
+    assert refused["refusal"]["code"] == "spec-review-missing"
+    lead.prove({**RESULTS, "spec_reviews": review("mirrors")})
 
 
 def writes(world: World, start: int = 0) -> list[str]:

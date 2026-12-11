@@ -134,7 +134,7 @@ allows only `status` and the identified retry, plus `card` for the Assistant.
 | `children-unaccepted` | `close-parent` on an issue with no sub-issue, or with a sub-issue open or closed as not planned or duplicate (each named) |
 | `invalid-plan` | Proof results name a criterion outside the Acceptance criteria table, use a subject that differs from its Criterion text, or are malformed; or `complete --decision-record` on a contract that is not `hitl-decide` |
 | `fix-requirements-missing` | An `afk-fix` proof names neither eligible restored IDs nor approved or implemented candidate IDs added by its own PR, each marked on a test the fix adds or changes, nor `"no-behavior-change"`; or names `no-behavior-change` while its own diff changes a spec-marked test or spec text beyond structure and rewording features that stay `implemented` on a `mirrors` review verdict. Scenario-to-passing-test mappings are criterion evidence; failing required commands use the existing local-command refusal |
-| `spec-review-missing` | A proof's `spec_reviews` lack a `mirrors` or `differs` verdict for a feature the spec check lists under `changed implemented features`, name a feature it does not list, are malformed, or keep a `differs` feature `implemented` |
+| `spec-review-missing` | A proof's `spec_reviews` lack a `mirrors` or `differs` verdict for a feature the spec check lists under `changed implemented features`, lack a `cleanup` verdict for `changed unnumbered features`, change an unnumbered cleanup's status, name an unlisted feature, are malformed, or keep a `differs` feature `implemented` |
 | `decision-record-missing` | `complete` on a `hitl-decide` contract without a decision record: a comment on the issue cited as evidence by the passing `human:` criterion |
 | `dirty-worktree` | Uncommitted or unpushed changes |
 | `upgrade-not-idle` | `dispatch` or `start` of a SPLICE upgrade (`splice-upgrade` label) while another issue is reserved, Working, Input needed or Merging: wait for them |
@@ -175,6 +175,16 @@ verifies the remote branch before reporting. PR CI run names are
 subject.
 
 ## Proof
+
+Existing unnumbered features listed under `changed unnumbered features` need an independent read-only `cleanup`
+verdict comparing old and new text: every described behavior's meaning is unchanged. Keep the Status line and
+status without adding requirement IDs, tests or a status assessment; this exception applies to every Kind.
+A new feature still needs IDs, and a legacy document still converts its structure first. A meaning change
+converts the feature to numbered requirements, one SHALL sentence each and named scenarios matched to existing
+tests by marking them. It stays `implemented` only with passing marked tests for every requirement and a `mirrors`
+verdict; otherwise it is `approved`. The Lead reports converted features left `approved`, their untested
+requirements and code or spec misalignments at completion; the Assistant relays them and offers a follow-up,
+filing only on the human's go.
 
 Before `proof`, commit, then run `splice.py plan`: the test plan for your diff (the local commands to run, narrowed
 by the project's selectors, and the PR checks CI will run). Run every local command it lists. `proof --results FILE`
