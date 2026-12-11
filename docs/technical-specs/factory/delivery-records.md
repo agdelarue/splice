@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The delivery records SPLICE writes as issue comments, the commit statuses it sets, and how state derives from them."
-implements: ["LIFE-LANE-1", "LIFE-LANE-3", "LIFE-LANE-4", "LIFE-DISPATCH-1", "LIFE-PROOF-1", "LIFE-PROOF-2", "LIFE-PAUSE-1", "LIFE-PAUSE-3", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-CLOSE-2", "LIFE-STATUS-2", "LEAD-EDGE-8", "ASSIST-SUPERVISE-6", "CI-LANE-2", "BUDGET-PAUSE-6", "BUDGET-PAUSE-7", "BUDGET-USAGE-9", "BUDGET-USAGE-11", "CONTRACT-TIER-8", "INSTALL-LANES-4", "INSTALL-LANES-5", "INSTALL-LANES-6"]
+implements: ["LIFE-LANE-1", "LIFE-LANE-3", "LIFE-LANE-4", "LIFE-DISPATCH-1", "LIFE-PROOF-1", "LIFE-PROOF-2", "LIFE-PAUSE-1", "LIFE-PAUSE-3", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-CLOSE-2", "LIFE-STATUS-2", "LEAD-EDGE-8", "ASSIST-SUPERVISE-6", "CI-LANE-2", "BUDGET-PAUSE-6", "BUDGET-PAUSE-7", "BUDGET-USAGE-9", "BUDGET-USAGE-11", "CONTRACT-TIER-8", "INSTALL-LANES-4", "INSTALL-LANES-5", "INSTALL-LANES-6", "LIFE-CARD-3"]
 depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/budget-and-usage.md", "docs/technical-specs/factory/configuration.md", "docs/technical-specs/factory/command-line.md"]
 ---
 
@@ -208,6 +208,86 @@ IF any lane-valued field of a delivery record uses a name outside the six curren
 Given a trusted delivery record whose `from` or `to` still holds an earlier lane name after migration,
 When `status`, the queue step, the sweep, usage reporting or any other record reader reads it,
 Then the record is malformed through that reader's existing error path and is not accepted under an alias.
+
+## Review-card projection
+Status: approved
+
+The review card in [Command line](command-line.md#review-card-output) is a read-only projection of the current
+filed contract and these existing records, not another record kind or a second lifecycle store.
+
+### REC-CARD-1: One sourced row per recorded delivery fact
+
+The card SHALL append one row per trusted, well-formed delivery checkpoint in comment-id order after the unchanged contract-row layout, identifying its kind, source comment, contract revision and recorded content using the projection below.
+
+Each checkpoint is one delivery fact; repeated kinds have separate rows rather than overwriting earlier events.
+Common recorded context (actor, owner, transition, subject, evidence and reason) accompanies the kind-specific
+content when present. Optional fields absent from a checkpoint add no invented value. Dispatch token digests
+are not card content.
+
+| Record kind | Delivery row content, only when recorded |
+|---|---|
+| `approval` | Approved revision, authority, source, classification, delegation and Budget reason if present |
+| `dispatch` | Reservation or Lead-chat phase, revision, originating Assistant, Lead chat and superseded reservation if present |
+| `acknowledgement` | Acknowledged revision, assignment and branch/worktree binding |
+| `amendment` | Previous and new contract approval and affected criteria |
+| `proof` | Criterion verdicts and evidence, command results, base/tip/diff and requirement or spec-review evidence if present |
+| `pause` | Reason, next actor, question and intervention case, human review or Budget details, and pending request if present |
+| `answer` | Answered event, quote and source, revision, affected criteria, amendment need, prior response or delegated Budget extension if present |
+| `shelve` | Shelving source and recorded shelving details |
+| `queue` | PR, queue time and proof |
+| `release` | PR and refusal code and reason |
+| `acceptance` | Accepted criteria and recorded PR, CI, premerge, integration or decision record |
+| `report` | Event, reporting obligation, Assistant destination and report content, including a completion summary for closure or notification evidence for a pause |
+| `ack` | Acknowledged completion event and source explaining why the Lead could not close |
+| `learnings` | Acceptance event and each entry's category, what, evidence, cost, fix and fix owner; an empty entries list explicitly means no learnings |
+| `learning-outcome` | Referenced learnings checkpoint, entry number, reported or rejected result and recorded source (reported issue link or rejection reason) |
+| `usage` | Acceptance event, tier, Budget, model and models used, recorded credits, calls, tokens, active and elapsed minutes, rework cycles, Budget pauses and coverage |
+
+#### Scenario: delivery history survives amendment and shelving
+
+Given trusted approval, dispatch, shelving, amendment and new approval checkpoints,
+When the card is generated,
+Then each checkpoint has its own sourced row in recorded order and revision context, without presenting the old approval or reservation as current authority.
+
+#### Scenario: duplicate rendering of the same checkpoint
+
+Given a delivery checkpoint is already returned as part of the issue's record history,
+When the card is generated,
+Then that source checkpoint appears exactly once, while distinct checkpoints of the same kind each appear.
+
+#### Scenario: outsider comment is not a delivery fact
+
+Given an untrusted comment imitates a learnings record,
+When the card is generated,
+Then it adds no row from that comment.
+
+#### Scenario: learning triage after closure
+
+Given a closed delivery has recorded learnings but no outcomes for those entries,
+When a reported or rejected learning outcome is recorded and the card is read again,
+Then a new outcome row identifies its learnings checkpoint and entry, result and recorded issue link or rejection reason, without inventing outcomes for other entries.
+
+### REC-CARD-2: Absent facts stay absent
+
+The card SHALL include delivery rows only from recorded checkpoints, without inferring proof, acceptance, closure, usage or learnings from the lane, issue closure, PR state, chat transcript or configured defaults.
+
+#### Scenario: new Draft contract
+
+Given a newly filed contract with no delivery checkpoints,
+When its card is generated,
+Then it contains only the existing contract rows.
+
+#### Scenario: close partially recorded
+
+Given acceptance and learnings are recorded but close stopped before writing usage and its completion report,
+When the card is generated,
+Then acceptance and learnings appear but usage and closure report rows do not.
+
+#### Scenario: closure acknowledgement is not captured learnings
+
+Given the Assistant recorded ack because the Lead could not close and no learnings or usage checkpoint exists,
+When the card is generated,
+Then it shows the acknowledgement and its reason without inventing learnings, usage or a Lead completion report.
 
 ## Lane field migration
 Status: implemented
@@ -476,7 +556,7 @@ When the next queue step releases the same PR at the same head,
 Then no second release record is written.
 
 ## State derivation
-Status: implemented
+Status: approved
 
 `status` joins the issue's lane, open or closed state, records, the associated open default-branch PR (one closing
 the issue), its draft bit and queue label, the commit statuses of its head and its CI runs. The lane is the declared
@@ -544,7 +624,7 @@ Done.
 #### Scenario: run outside Merging
 
 Given an issue in Working whose PR has an unfinished CI run,
-When `status` runs,
+When the Lead runs `status`,
 Then `discrepancies` includes `unauthorized-run` and `allowed_commands` holds only `status`.
 
 ### REC-STATE-6: Merging phase
@@ -562,13 +642,13 @@ Then `phase` is `queued`.
 ### REC-STATE-7: Closed, not delivered
 
 WHEN an issue closed as duplicate or not planned has no item in the configured Project, `status` SHALL report state
-`Closed, not delivered`, phase `none`, consistent, with only `status` allowed, and never as completion.
+`Closed, not delivered`, phase `none`, consistent, with only `status` allowed for the Lead and `status` plus `card` for the Assistant, and never as completion.
 
 #### Scenario: duplicate removed from the board
 
 Given an issue closed as duplicate and not on the Project,
-When `status` runs,
-Then `state` is `Closed, not delivered` and `allowed_commands` is `["status"]`.
+When the Assistant runs `status`,
+Then `state` is `Closed, not delivered` and `allowed_commands` is `["status", "card"]`.
 
 ### REC-STATE-8: Undelivered card
 
