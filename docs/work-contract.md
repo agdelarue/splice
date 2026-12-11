@@ -59,7 +59,7 @@ by what each Kind may change and how it completes. How each mode pauses is in
 
 ### Approval
 
-Every proposed contract is filed in **Draft** before review. `assistant file --title TITLE --body FILE`
+Every proposed contract is filed in **Draft** before review. `assistant file --title=TITLE --body FILE`
 generates and returns its one-screen **contract review card** (Issue, Goal, Kind, Decided, In scope, Out of scope,
 Acceptance criteria, References, Tier and Budget), naming and linking that GitHub issue. The Assistant shows the
 generated summary as plain chat text, never an unfiled draft or a review form. Discuss it conversationally and

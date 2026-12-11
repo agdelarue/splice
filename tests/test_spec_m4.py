@@ -613,7 +613,7 @@ def test_the_assistant_creates_one_visible_lead_chat_and_records_it() -> None:
         "Use exactly the `lead_chat_name` returned by `dispatch --assistant` as the created chat's name",
         "`dispatch --lead LEAD_LINK` with the chat link the host returned",
         "Deliver <GitHub issue URL> (contract revision <revision>)",
-        "start --token <token>",
+        "start --token=<token>",
         "Originating Assistant: <exact Assistant link from get_current_session>",
     )
     for path in (ROOT / "kit/.github").rglob("*.md"):

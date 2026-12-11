@@ -5,18 +5,23 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import json
+import shlex
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from delivery import lifecycle
+from delivery import lead_cli, lifecycle, queue_step
 from delivery.github import Comment, Worktree
 from delivery_fakes import BINDING_KEY, DEFAULT_BRANCH, TAKEN_LABEL, lead_checkout
-from delivery_world import DECIDE, Lead, World
+from delivery_world import DECIDE, RESULTS, Lead, World
 
 pytest_plugins = ["delivery_fixtures"]
 
 LEAD_CHAT = "agent-host-session://lead/chat"
+KIT = Path(__file__).resolve().parents[2] / "kit/.github"
 
 
 def writes(world: World, start: int = 0) -> list[str]:
@@ -64,6 +69,69 @@ def test_dispatch_records_a_token_digest_and_prints_the_token_once(world: World)
     assert reservation["phase"] == "reservation" and reservation["token"] == lifecycle.token_digest(token)
     assert all(token not in comment.body for comment in world.gh.comments_by_issue[issue])
     assert world.assistant("status", issue)["allowed_commands"] == ["status", "validate", "dispatch", "shelve"]
+
+
+def with_token_source(world: World, monkeypatch: pytest.MonkeyPatch, new_token: Callable[[], str]) -> None:
+    context = world.context
+    monkeypatch.setattr(world, "context", lambda *args: dataclasses.replace(context(*args), new_token=new_token))
+
+
+@pytest.mark.spec("LIFE-DISPATCH-6")
+def test_dispatch_redraws_a_token_beginning_with_a_dash(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    draws = iter(["-" + "a" * 42, "-" + "b" * 42, "c" * 43])
+    monkeypatch.setattr(lifecycle.secrets, "token_urlsafe", lambda size: next(draws))
+    with_token_source(world, monkeypatch, lifecycle.start_token)
+    issue = world.issue()
+    world.approve(issue)
+    outcome = world.assistant("dispatch", issue)
+    assert outcome["ok"] and outcome["token"] == "c" * 43
+    reservation = world.gh.records(issue)[-1]["dispatch"]
+    assert reservation["token"] == lifecycle.token_digest("c" * 43)
+    monkeypatch.undo()
+    token = lifecycle.start_token()
+    assert len(token) == 43 and not token.startswith("-")
+
+
+def prompt_start_command(issue: int, token: str) -> list[str]:
+    """The Lead's start command exactly as the dispatch prompt renders it, as argv after `splice.py`."""
+    text = (KIT / "skills/splice-factory-assistant/references/dispatch.md").read_text(encoding="utf-8")
+    prompt = text.split("Prompt for step 5:", 1)[1].split("```text\n", 1)[1].split("```", 1)[0]
+    line = next(line for line in prompt.splitlines() if line.startswith("Start, from your worktree's root"))
+    command = line.split("`")[1].replace("<issue number>", str(issue)).replace("<token>", token)
+    argv = shlex.split(command)
+    assert argv[:2] == ["python3", ".github/skills/splice-cli/scripts/splice.py"]
+    return argv[2:]
+
+
+@pytest.mark.spec("LIFE-START-6")
+def test_the_dispatch_prompt_start_command_starts_with_a_token_beginning_with_a_dash(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A token issued before dispatch stopped drawing dash-leading tokens still starts its Lead."""
+    token = "-" + "x" * 42
+    with_token_source(world, monkeypatch, lambda: token)
+    issue, issued = reserved(world)
+    assert issued == token
+    lead = fresh_lead(world, issue, token)
+    monkeypatch.setattr(lifecycle, "cli_context", lambda *_args: lead.ctx)
+    monkeypatch.setattr(queue_step, "local_step", lambda *_args: {"ok": True})
+    role, *argv = prompt_start_command(issue, token)
+    assert role == "lead"
+    code = lead_cli.main(argv)
+    outcome = json.loads(capsys.readouterr().out)
+    assert code == 0 and outcome["ok"] and outcome["state"] == "Working", outcome
+    assert binding(world, lead) == [str(issue)]
+
+
+@pytest.mark.spec("LIFE-START-4")
+def test_proof_from_another_worktree_refuses(world: World) -> None:
+    issue, token = reserved(world)
+    lead = fresh_lead(world, issue, token)
+    assert lead.run("start")["ok"]
+    other = fresh_lead(world, issue, token, "other")
+    mark = len(world.gh.log)
+    assert refusal(other.run("proof", RESULTS)) == "wrong-context"
+    assert writes(world, mark) == [] and binding(world, other) == []
 
 
 @pytest.mark.spec("LIFE-DISPATCH-3")

@@ -1347,7 +1347,7 @@ def record_keys(
                     "candidates": sorted(candidates[key]),
                     "applied": False,
                     **(
-                        {"question": f"Which {key} should be retained? Rerun with {option} VALUE."}
+                        {"question": f"Which {key} should be retained? Rerun with {option}=VALUE."}
                         if value is None
                         else {}
                     ),

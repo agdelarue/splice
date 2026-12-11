@@ -1,5 +1,5 @@
 """Factory Assistant CLI: `splice.py assistant --issue N <command>` or
-`splice.py assistant file --title TITLE --body FILE`; prints one JSON result (exit 0, 2 refusal, 3 partial).
+`splice.py assistant file --title=TITLE --body FILE`; prints one JSON result (exit 0, 2 refusal, 3 partial).
 
 Every mutating command first runs one local queue step with your `gh`; `status` and `validate` are read-only.
 """
