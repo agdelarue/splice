@@ -23,7 +23,8 @@ The codebase is implementation evidence, not the source of desired behavior, and
   - Major mismatch, a product change, an ownership boundary crossed, or a spec that looks wrong or incomplete:
     stop and ask the Factory Assistant (a clarification, or the human through Input needed when the contract must
     change) with the decision in the user's terms and the real options; material intent changes go to
-    the human through a `hitl-decide` contract. The owning spec changes, through `afk-spec`, before the
+    the human through a `hitl-decide` contract, or a `hitl-spec` when the human shapes the spec text themselves.
+    The owning spec changes, through `afk-spec` or `hitl-spec`, before the
     implementation does for redesigns and new features; an authorized `afk-fix` may specify and prove a narrow
     correction in the same pull request when no product choice is undecided.
 - Reviewers treat unaddressed code/spec drift as a finding, not a matter of taste.

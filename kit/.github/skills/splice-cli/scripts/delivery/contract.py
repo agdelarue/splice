@@ -50,7 +50,7 @@ FORM_SECTIONS = (
 )
 FORM_NAME = "the contract form: " + ", ".join(label for _key, label in FORM_SECTIONS)
 # The Kind's prefix is the mode: `hitl-` works with the human in the Lead's chat, `afk-` works alone.
-KINDS = ("afk-research", "hitl-decide", "afk-spec", "afk-deliver", "afk-fix")
+KINDS = ("afk-research", "hitl-decide", "hitl-spec", "afk-spec", "afk-deliver", "afk-fix")
 # Kinds whose contract traces to something the human already accepted: the Factory Assistant approves them itself.
 TRACED_KINDS = frozenset({"afk-spec", "afk-deliver", "afk-fix"})
 BOUNDARY_PARTS = ("Decided", "In scope", "Out of scope")
@@ -466,6 +466,10 @@ def _kind_problems(kind: str, gates: Sequence[Gate], research_root: str | None) 
         judge(g) == "human" and re.search(r"decision record", g.inputs, re.IGNORECASE) for g in gates
     ):
         return ["hitl-decide needs a criterion judged by human: @login accepting the decision record"]
+    if kind == "hitl-spec" and not any(
+        judge(g) == "human" and re.search(r"\bspec diff\b", g.inputs, re.IGNORECASE) for g in gates
+    ):
+        return ["hitl-spec needs a criterion judged by human: @login accepting the final spec diff on the proven head"]
     if kind == "afk-spec" and not any(
         judge(g) == "agentic" and re.search(r"\bspecs?\b", g.inputs, re.IGNORECASE) for g in gates
     ):

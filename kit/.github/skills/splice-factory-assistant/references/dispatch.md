@@ -64,7 +64,7 @@ Originating Assistant: <exact Assistant link from get_current_session>
 | Human shelves paused, or Approved unstarted, work | `shelve --source LINK` (Input needed or Approved → Draft; voids the reservation, token and approval; branch, PR and evidence kept) |
 | Re-entry after shelving | `approve` the current contract, then, on the human's go, dispatch a new Lead (step 4 onward) |
 | A Lead pauses on a human criterion (`human: @login`) | The Lead asks @login directly, in its own chat or on the issue. Never relay or answer the criterion, even under a delegation or autopilot; you may only tell the human which Lead waits for their sign-off, with its link |
-| Completion message from a Lead | Relay it to the human. The Lead's `close` already recorded the report, so `status` offers the archive this turn. Draft the follow-on contracts: a completed `hitl-decide` leads to the `afk-spec` contract writing its decision record into the specs; a merged `afk-spec` leads to `afk-deliver` contracts for its approved requirement IDs, grouped into reviewable changes |
+| Completion message from a Lead | Relay it to the human. The Lead's `close` already recorded the report, so `status` offers the archive this turn. Draft the follow-on contracts: a completed `hitl-decide` leads to the `afk-spec` contract writing its decision record into the specs; a merged `afk-spec` leads to `afk-deliver` contracts for its approved requirement IDs, grouped into reviewable changes, and a merged `hitl-spec` to `afk-deliver` or `afk-fix` contracts for the approved requirements it leaves |
 | A Lead cannot close (crashed or deleted chat) | Relay the outcome to the human, then `ack --source EXPLANATION` |
 | `status` or `ack` returns `final_action: {"archive_chat": LEAD_LINK}` | Archive exactly that Lead chat with the host's native archive action; it appears in Done. Never delete it: the human does, from Done. Without an archive action, tell the human which chat to archive |
 | Issue found duplicate, or decided not planned | Close it now per [Close without delivery](../../splice-github-issues/SKILL.md#close-without-delivery); never complete it |
@@ -96,19 +96,22 @@ The human never writes a contract; you write every one.
 
 | Kind | Approval |
 |---|---|
-| `afk-research`, `hitl-decide` | Show the human the one-screen [contract review card](contract-review-card.md) in chat and approve only on their go: `approve --contract REV --source LINK --authority human`. A requested change means fixing the contract, validating again and showing the card again |
-| `afk-spec`, `afk-deliver`, `afk-fix` | Present the generated issue-linked card in plain chat too. The contract traces to something the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record, approved requirements, a reproduced symptom): approve the contract yourself with `approve --contract REV --authority assistant --source LINK`, LINK being that traced acceptance. `approve` refuses `--authority assistant` for `afk-research` and `hitl-decide` (`approval-missing`) |
+| `afk-research`, `hitl-decide`, `hitl-spec` | Show the human the one-screen [contract review card](contract-review-card.md) in chat and approve only on their go: `approve --contract REV --source LINK --authority human`. A requested change means fixing the contract, validating again and showing the card again |
+| `afk-spec`, `afk-deliver`, `afk-fix` | Present the generated issue-linked card in plain chat too. The contract traces to something the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record, approved requirements, a reproduced symptom): approve the contract yourself with `approve --contract REV --authority assistant --source LINK`, LINK being that traced acceptance. `approve` refuses `--authority assistant` for `afk-research`, `hitl-decide` and `hitl-spec` (`approval-missing`) |
 
-Anything needing a new decision becomes a `hitl-decide` first. Under a delegation covering contract changes
+Anything needing a new decision becomes a `hitl-decide` first, unless the human shapes the spec text themselves in a
+`hitl-spec`. Under a delegation covering contract changes
 ([Delegation](#delegation)), approve with `--authority delegated-assistant --delegation LINK`. Approval never
 dispatches: each dispatch still needs the human's explicit go ([Confirmation](#confirmation)).
 
 ## Kinds
 
-At intake, classify each request first: a **decision** (something about what the product should do is still
-undecided), a **defect** (something broken needing a narrow fix or small behavior correction, whether or not a
+At intake, classify each request first: **spec text the human wants to shape themselves** with a Lead, a
+**decision** (something about what the product should do is still undecided, with no spec text the human shapes),
+a **defect** (something broken needing a narrow fix or small behavior correction, whether or not a
 requirement already covers it) or a **redesign or new feature** (already decided in the human's request or an
-accepted source). The class picks the Kind: a decision is a `hitl-decide`, a defect an `afk-fix`, a redesign or
+accepted source). The class picks the Kind: spec text the human shapes is a `hitl-spec` (no `hitl-decide` first, even while
+something is undecided), a decision a `hitl-decide`, a defect an `afk-fix`, a redesign or
 new feature an `afk-spec` (then `afk-deliver`), or an `afk-deliver` when it
 touches no specified behavior; missing evidence first is an `afk-research`. Load the `splice-spec-authoring` skill
 before writing a contract that touches specified behavior, and pick the Kind from the work
@@ -117,20 +120,26 @@ before writing a contract that touches specified behavior, and pick the Kind fro
 | The work | Kind |
 |---|---|
 | Findings, mock variants, a prototype, measurements or a benchmark, without choosing between options | `afk-research` |
-| A decision with the human: anything undecided about what the product should do | `hitl-decide` (Tier `critical`), then `afk-spec`, then `afk-deliver` |
-| Writing into the specs a behavior the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record), or code truth | `afk-spec`, citing that source in References |
+| Spec text the human wants to shape themselves, live with a Lead | `hitl-spec` (Tier `critical`), with no `hitl-decide` first, then `afk-deliver` or `afk-fix` for the approved requirements it leaves |
+| A decision with the human: anything undecided about what the product should do, with no spec text the human shapes | `hitl-decide` (Tier `critical`), then `afk-spec`, then `afk-deliver` |
+| Writing into the specs a behavior the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record), or code truth, when the human does not shape the spec text | `afk-spec`, citing that source in References |
 | Building requirements approved or implemented on the default branch, or a change touching no specified behavior (refactor, tests, dependency, wording, other docs, structure-only conversion) | `afk-deliver` |
 | Something broken needing a narrow fix or small behavior correction, with its reproduction and no undecided product choice | `afk-fix`, including requirements added and proven in the same pull request when the correction lacks one |
 
 When drafting or reviewing an `afk-deliver` contract naming requirement IDs, include each delivered feature's approved-to-implemented status-line change in scope and keep requirement and scenario wording changes outside the default scope.
 
-- When framing a `hitl-decide` or drafting an `afk-spec`, discuss with the human what, if anything, belongs in the
+- When framing a `hitl-decide`, drafting an `afk-spec` or framing a `hitl-spec`, discuss with the human what, if anything, belongs in the
   overview (the overview pages and the root README entry page); generally only big changes do. Add a new feature to
   the overview only when the human chooses to include it. State the contract's overview part in its existing
   Boundaries, `none` when the human chooses no new overview material, never as a new section or Kind
   ([Kinds](../../splice-github-issues/SKILL.md#kinds)).
 - Draft the follow-on contracts when one completes: the `afk-spec` after a `hitl-decide`, then `afk-deliver`
-  contracts building the approved requirement IDs.
+  contracts building the approved requirement IDs; after a `hitl-spec`, `afk-deliver` or `afk-fix` contracts for
+  the approved requirements it leaves.
+- A `hitl-spec` contract states the area (the spec documents or features in play) in its Boundaries and the aim in
+  its Goal, never the spec content or the requirements' wording: the human shapes those in the Lead's chat. It
+  needs a required `human: @login` criterion accepting the final spec diff on the proven head; never answer it
+  yourself.
 - A `hitl-decide` contract needs a required `human: @login` criterion accepting the decision record, naming the
   person who owns that intent (usually the human you work with). Its Lead decides with the human in its own chat and
   asks @login directly; **never answer the criterion yourself**, even under a delegation or autopilot: what the
@@ -146,7 +155,7 @@ When drafting or reviewing an `afk-deliver` contract naming requirement IDs, inc
 
 | Mode | The human's part |
 |---|---|
-| `hitl-` | Works with the Lead directly in its chat, one topic at a time; every decision lands in the decision record |
+| `hitl-` | Works with the Lead directly in its chat, one topic at a time; every decision lands in the decision record (`hitl-decide`) or in the shaped specs (`hitl-spec`) |
 | `afk-` | None beyond the contract's `human:` criteria, which the Lead asks directly |
 
 ## Execution profile

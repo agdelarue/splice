@@ -34,13 +34,16 @@ topic at a time, with every decision coming from you; `afk-` (away from keyboard
 |---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` (report, mock variants, prototype, measurements, benchmark, deck) through a PR. It presents options without choosing |
 | `hitl-decide` | A decision record agreed with you, as one comment on the issue. No PR |
+| `hitl-spec` | Spec changes you shape live with the Lead in its chat, through a PR you accept at its proven head |
 | `afk-spec` | Spec changes under the specs root from an accepted source its References cite, through a PR |
 | `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR |
 | `afk-fix` | A narrow fix or small behavior correction with its regression test, including requirements it adds, through a PR |
 
 The usual path: an `afk-spec` contract writes into the [specs](specs.md) what you already accepted;
 `afk-deliver` contracts build the approved requirements. Only when something is undecided does a `hitl-decide`
-contract shape the what with you first. For something broken needing a narrow fix or small, decided behavior
+contract shape the what with you first. When you want to shape the spec text yourself, a `hitl-spec` contract
+states only the area and goal: its Lead edits the specs as you direct in its chat, with no `hitl-decide` first, and
+you accept the final spec diff before it merges. For something broken needing a narrow fix or small, decided behavior
 correction, the Assistant can choose one `afk-fix` that adds and proves the needed requirements alongside the fix.
 Redesigns and new features still go spec first, then deliver. The Assistant drafts the follow-on contracts when one
 completes. A spec found wrong, missing or contradictory outside the delivery's authorized scope pauses the Lead;
@@ -65,9 +68,10 @@ on that same issue.
 
 A requested change means revising and validating the same issue and showing its updated card; holding a new
 proposal leaves it in Draft; rejection closes it as not planned with the reason and removes its Project item,
-never counting as delivery. Research and decision contracts require your approval. Spec, deliver and fix contracts
-trace to something you already accepted (a decision record, approved requirements, a reproduced symptom), so the
-Assistant approves them itself, citing that acceptance. You can also delegate approval for a scoped set of work.
+never counting as delivery. Research, decision and spec shaping contracts require your approval. Spec, deliver and
+fix contracts trace to something you already accepted (a decision record, approved requirements, a reproduced
+symptom), so the Assistant approves them itself, citing that acceptance. You can also delegate approval for a scoped
+set of work.
 Filing and displaying a card grant neither approval nor dispatch; every dispatch still needs your explicit go.
 See [Contracts and kinds](product-specs/factory/contracts.md#contract-proposal-review).
 
@@ -79,9 +83,9 @@ are never changed.
 
 | Old Spec relation or Outcome | New Kind |
 |---|---|
-| `specifies` | `afk-spec` (with a `hitl-decide` first if anything is undecided) |
+| `specifies` | `afk-spec` (with a `hitl-decide` first if anything is undecided), or `hitl-spec` when you shape the spec text yourself |
 | `delivers`, `no-spec` | `afk-deliver` |
-| `changes` | `afk-spec`, then `afk-deliver` (with a `hitl-decide` first if anything is undecided) |
+| `changes` | `afk-spec`, then `afk-deliver` (with a `hitl-decide` first if anything is undecided), or `hitl-spec` then `afk-deliver` when you shape the spec text yourself |
 | `fixes` | `afk-fix` |
 | `evidence` / `none` investigation | `afk-research` (a findings folder) or `hitl-decide` (a discussion) |
 
@@ -261,6 +265,6 @@ cite it, so an unapproved edit stops the lifecycle until it is amended
 ([Delivery records](technical-specs/factory/delivery-records.md#revisions-and-proof-identity)).
 
 Approved means defined, approved and selected, not started: each dispatch still needs your explicit go for that issue,
-blocked issues wait for their blockers to be accepted (current evidence for every criterion and, for an `afk-` Kind,
-a merged PR; an issue closed as duplicate or not planned satisfies nothing), and grouping parents never dispatch
-([Delivery lifecycle](product-specs/factory/lifecycle.md#dispatch)).
+blocked issues wait for their blockers to be accepted (current evidence for every criterion and, for `hitl-spec` and
+every `afk-` Kind, a merged PR; an issue closed as duplicate or not planned satisfies nothing), and grouping parents
+never dispatch ([Delivery lifecycle](product-specs/factory/lifecycle.md#dispatch)).

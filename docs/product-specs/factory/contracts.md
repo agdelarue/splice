@@ -116,7 +116,7 @@ When the Assistant validates it with `--body`,
 Then the result carries the candidate's revision and the issue, its labels and its lane are unchanged.
 
 ## Kinds
-Status: approved
+Status: implemented
 
 Each contract declares one Kind; the prefix is the mode (`hitl-` works with the human in the Lead's own chat,
 `afk-` works alone). Each Kind requires one acceptance criterion.
@@ -195,7 +195,7 @@ When the Assistant writes the `hitl-spec` contract,
 Then its Boundaries name the export spec documents as the area and its Goal states the aim, without prescribing the requirements' wording.
 
 ## What each Kind may change
-Status: approved
+Status: implemented
 
 The Lead's spec check with `--contract` and the lifecycle commands hold each Kind to its output.
 
@@ -356,7 +356,7 @@ When the Lead records proof,
 Then proof refuses with `fix-requirements-missing`.
 
 ## Overview scope in spec contracts
-Status: approved
+Status: implemented
 
 Overview pages and the root README entry page are specs, not a new output Kind. The existing Kind restrictions
 apply to them: `hitl-decide` records decisions without editing pages, `afk-spec` authors them, `hitl-spec` shapes
@@ -391,7 +391,7 @@ When its Lead performs the spec work,
 Then the existing description is updated or confirmed in proof rather than left unchecked.
 
 ## Contract proposal review
-Status: approved
+Status: implemented
 
 Review concerns a durable issue, not a detached chat draft. The Assistant's presentation rules are in
 [Factory Assistant](factory-assistant.md#contracts-and-approval); filing is defined in
@@ -444,7 +444,7 @@ When the Assistant records the rejection and its chat source,
 Then the issue is closed as not planned with that reason, its Project item is removed and it is Closed, not delivered rather than Done.
 
 ## Approval and amendment
-Status: approved
+Status: implemented
 
 `approve` re-runs every validation check and records who approved the exact revision and on what source. The
 human never writes a contract; the Assistant writes every one.
@@ -683,7 +683,7 @@ When the Assistant validates it,
 Then validation refuses the unknown resolved tier standard rather than using a default model or range.
 
 ## Behavior change route
-Status: approved
+Status: implemented
 
 The Assistant classifies each request by what is broken or newly wanted, not merely by whether a requirement
 already exists. Narrow fixes and small behavior corrections can add requirements in the same pull request;

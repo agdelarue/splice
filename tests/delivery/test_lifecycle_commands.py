@@ -1260,6 +1260,54 @@ def test_a_human_gate_passes_only_with_a_comment_by_the_named_account(world: Wor
     assert prove(hers.url)["ok"]
 
 
+SHAPE_CRITERIA = (
+    "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
+    "| AC-1 | @alice accepts the final spec diff on the proven head | human: @alice | acceptance comment |"
+)
+
+
+@pytest.mark.spec("LEAD-SHAPE-6")
+def test_a_spec_shaping_acceptance_is_the_named_humans_own_comment_on_the_proven_head(world: World) -> None:
+    """A `hitl-spec` acceptance passes only by @alice's own comment citing the head being proven; a spec change
+    committed after it needs a new acceptance, and queue merges the accepted head as a pull request."""
+    lead = world.lead(body=contract_body(kind="hitl-spec", criteria=SHAPE_CRITERIA))
+    revision = lifecycle.revision(world.gh.issues[lead.issue].body)
+    lead.commit(**{"docs/product-specs/app/export.md": "Shaped.\n"})
+    head = lead.repo.head
+
+    def prove(*links: str) -> dict[str, Any]:
+        verdict = "pass" if links else "inconclusive"
+        subject = "@alice accepts the final spec diff on the proven head"
+        entry = {"id": "AC-1", "verdict": verdict, "subject": subject, "evidence": [*links]}
+        return lead.run("proof", {"criteria": [entry]})
+
+    (review,) = prove()["human_review"]
+    assert review["review"]["commit"] == head
+    assert review["next"].endswith(f"--question 'Does @alice sign off AC-1 on commit {head}?'")
+    assert lead.run("pause", "Human review of AC-1 by @alice", ASSISTANT_LINK, None, "AC-1")["ok"]
+    mine = world.gh.comment(lead.issue, f"Accepted at {head}.")
+    with world.gh.acting("alice"):
+        unpinned = world.gh.comment(lead.issue, "Accepted.")
+        accepted = world.gh.comment(lead.issue, f"I accept the spec diff at {head[:12]}.")
+    assert lead.run("resume", revision, ANSWER)["ok"]
+    own = prove(mine.url)
+    assert refusal(own) == "invalid-plan" and "a comment by @alice" in own["refusal"]["reason"]
+    loose = prove(unpinned.url)
+    assert refusal(loose) == "invalid-plan" and f"must cite the proven head {head}" in loose["refusal"]["reason"]
+    assert prove(accepted.url)["ok"]
+
+    lead.commit(**{"docs/product-specs/app/export.md": "Shaped again.\n"})
+    moved = prove(accepted.url)
+    assert refusal(moved) == "invalid-plan"
+    assert f"must cite the proven head {lead.repo.head}" in moved["refusal"]["reason"]
+    assert lead.run("pause", "Human review of AC-1 by @alice", ASSISTANT_LINK, None, "AC-1")["ok"]
+    with world.gh.acting("alice"):
+        again = world.gh.comment(lead.issue, f"Accepted at {lead.repo.head}.")
+    assert lead.run("resume", revision, ANSWER)["ok"]
+    assert prove(again.url)["ok"]
+    assert lead.run("queue")["state"] == "Merging"
+
+
 @pytest.mark.spec("GATE-HUMAN-1", "GATE-HUMAN-2", "GATE-HUMAN-3", "GATE-HUMAN-5", "GATE-HUMAN-6", "GATE-HUMAN-7")
 def test_a_pending_human_criterion_asks_for_review_and_waits_for_a_fresh_sign_off(world: World) -> None:
     """Once every other criterion passes, proof and status name the review (who, the exact commit, PR and evidence,

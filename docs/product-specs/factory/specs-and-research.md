@@ -278,7 +278,7 @@ When the spec check runs,
 Then it exits 0 and lists that feature under `implemented, unproven`.
 
 ## The spec check in proof and CI
-Status: approved
+Status: implemented
 
 ### SPEC-RUN-1: Against the default branch
 

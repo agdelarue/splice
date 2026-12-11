@@ -1050,6 +1050,40 @@ def test_afk_spec_may_update_the_declared_root_readme_entry_only() -> None:
     ]
 
 
+HITL_SPEC_CONTRACT = (
+    "### Goal\nShape the export specs.\n\n### Kind\nhitl-spec\n\n### Boundaries\n**Decided:**\n- None\n\n"
+    "**In scope:**\n- The export specs\n\n**Out of scope:**\n- Code\n\n### Acceptance criteria\n"
+    "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
+    "| AC-1 | @alice accepts the final spec diff on the proven head | human: @alice | comment |\n\n"
+    "### References\nNone.\n"
+)
+
+
+@pytest.mark.spec("CONTRACT-CHANGE-9", "CHECK-KIND-1")
+def test_hitl_spec_changes_only_the_specs_root_and_the_declared_root_readme_entry() -> None:
+    before = {**overview_repository(), "src/app.py": "a = 1\n"}
+    code = {**before, "src/app.py": "a = 2\n", PRODUCT: before[PRODUCT] + "\nShaped.\n"}
+    errors = specs.report(code, before, specs.Layout(), HITL_SPEC_CONTRACT)["errors"]
+    assert errors == ["hitl-spec may change only docs/** and the root README overview entry: src/app.py"]
+    constitution = "docs/constitution.md"
+    shaped = {
+        **before,
+        constitution: before.get(constitution, "") + "# Constitution\n\nShaped.\n",
+        DECK: before[DECK] + "\nShaped.\n",
+        PRODUCT: before[PRODUCT] + "\nShaped.\n",
+        TECHNICAL: before[TECHNICAL] + "\nShaped.\n",
+        INDEX: before[INDEX] + "\nShaped.\n",
+        "docs/product-specs/README.md": before["docs/product-specs/README.md"] + "\nShaped.\n",
+        "docs/technical-specs/README.md": before["docs/technical-specs/README.md"] + "\nShaped.\n",
+    }
+    assert kind_errors("hitl-spec", shaped, before) == []
+    readme = {**before, "README.md": before["README.md"] + "\nShaped with the human.\n"}
+    assert kind_errors("hitl-spec", readme, before) == []
+    assert kind_errors("hitl-spec", {**readme, "Makefile": "all:\n"}, before) == [
+        "hitl-spec may change only docs/** and the root README overview entry: Makefile"
+    ]
+
+
 @pytest.mark.spec("SPEC-CONFIG-1", "CHECK-DOC-2")
 def test_a_moved_specs_root_holds_the_overview_tree_with_the_root_domain() -> None:
     layout = specs.Layout("handbook", "my-app")
