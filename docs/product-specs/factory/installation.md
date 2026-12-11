@@ -473,6 +473,49 @@ Given a missing Board view and an unapproved repair preview,
 When the Assistant reports the proposed fix,
 Then no view is created.
 
+## Project workflow guidance
+Status: implemented
+
+### INSTALL-START-10: Guide the human to turn off automatic sub-issue cards
+
+The system SHALL offer advisory-only guidance to turn off `Auto-add sub-issues to project` in the Project's Workflows settings (linking `<Project URL>/workflows/<number>` when known, otherwise `<Project URL>/workflows`) because it creates cards that aren't contracts outside the delivery lanes, after `github-setup project --apply` leaves a Board with an enabled or unreadable workflow (relayed in `/splice-init`'s final report), and by a non-failing doctor `recommendation` only when the configured Project's workflow reads as enabled, without ever writing to any Project workflow.
+
+#### Scenario: setup finds the workflow enabled
+
+Given a SPLICE Project whose automatic sub-issue workflow is enabled with a known number,
+When `github-setup project --apply` creates or retains its Board,
+Then its result guides the human to turn the workflow off with the workflow's settings link and reason, without changing any workflow.
+
+#### Scenario: setup finds the workflow disabled
+
+Given a SPLICE Project whose automatic sub-issue workflow is disabled,
+When `github-setup project --apply` creates or retains its Board,
+Then its result says nothing about that workflow and changes no workflow.
+
+#### Scenario: setup cannot read the workflows
+
+Given a SPLICE Project whose workflows cannot be read,
+When `github-setup project --apply` creates or retains its Board,
+Then its result still guides the human with the Project's Workflows page and reason, without failing or changing any workflow.
+
+#### Scenario: doctor finds the workflow enabled
+
+Given a configured SPLICE Project whose automatic sub-issue workflow is enabled with a known number,
+When doctor runs,
+Then it prints a non-failing recommendation with the workflow's settings link and reason, without changing any workflow.
+
+#### Scenario: doctor finds the workflow disabled
+
+Given a configured SPLICE Project whose automatic sub-issue workflow is disabled,
+When doctor runs,
+Then it says nothing about that workflow and changes no workflow.
+
+#### Scenario: doctor cannot read the workflows
+
+Given a configured SPLICE Project whose workflows cannot be read,
+When doctor runs,
+Then it neither recommends nor fails a check because of the workflow read and changes no workflow.
+
 ## Project titles
 Status: implemented
 
