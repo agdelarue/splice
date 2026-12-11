@@ -35,6 +35,11 @@ python3 <skill>/scripts/splice_init.py [--version X.Y.Z]
    records the Project in `.splice/config.json`, writes the files on the branch `splice/setup` and opens the setup
    PR. Give the human the PR link. It merges through the repository's existing checks and review. If a step fails,
    nothing is written and the checkout returns to its branch.
+   In the final report, relay any `auto-add-sub-issues` recommendation from the Project step: once the Board is
+   in place, tell the human to turn off **Auto-add sub-issues to project** in the Project's **Workflows** settings,
+   using the workflow's settings link from the result (or the Project's Workflows page if its number is unreadable).
+   It creates cards that aren't contracts, outside the delivery lanes. This is guidance only: never disable,
+   delete or edit the workflow yourself, and do not block installation on its state.
 4. After the merge, the human opens a new chat with the SPLICE Factory Assistant agent, which runs doctor and files
    the Finalize SPLICE setup contract (workflows, test plan, GitHub settings) for a Lead to deliver.
 

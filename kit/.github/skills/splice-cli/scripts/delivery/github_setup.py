@@ -430,6 +430,50 @@ def has_status_board(project_id: str, status_id: str) -> bool:
             raise SetupError("Project views pagination returned no cursor")
 
 
+def auto_add_subissues_guidance(project: dict[str, Any], *, setup: bool = False) -> dict[str, str] | None:
+    url = project.get("url", "")
+    cursor = None
+    note = ""
+    try:
+        while True:
+            current = graphql(
+                """query($project:ID!,$cursor:String){node(id:$project){... on ProjectV2{url
+                workflows(first:100,after:$cursor){nodes{name enabled number}
+                pageInfo{hasNextPage endCursor}}}}}""",
+                project=project["id"],
+                cursor=cursor,
+            )["node"]
+            url = current["url"]
+            workflows = current["workflows"]
+            workflow = next(
+                (item for item in workflows["nodes"] if item["name"] == "Auto-add sub-issues to project"), None
+            )
+            if workflow is not None:
+                if workflow["enabled"] is False:
+                    return None
+                if workflow["enabled"] is not True:
+                    raise SetupError("workflow enabled state is unreadable")
+                number = workflow.get("number")
+                url += f"/workflows/{number}" if type(number) is int else "/workflows"
+                break
+            if not workflows["pageInfo"]["hasNextPage"]:
+                return None
+            cursor = workflows["pageInfo"]["endCursor"]
+            if not cursor:
+                raise SetupError("Project workflows pagination returned no cursor")
+    except (SetupError, KeyError, TypeError, json.JSONDecodeError, subprocess.TimeoutExpired) as error:
+        # Workflow visibility is advisory, never a readiness check.
+        if not setup:
+            return None
+        url += "/workflows"
+        note = f"Workflow state unreadable ({error}); check it manually. "
+    return {
+        "recommendation": "auto-add-sub-issues",
+        "detail": note + 'In the Project\'s Workflows settings, turn off "Auto-add sub-issues to project": '
+        f"it creates cards that aren't contracts, outside the delivery lanes. {url}",
+    }
+
+
 def ensure_board(current: dict[str, Any], login: str, kind: str, *, apply: bool) -> None:
     found = has_status_board(current["id"], current["field"]["id"])
     print(
@@ -657,6 +701,10 @@ def project(
     ensure_fields(current["id"], field_plan, apply=True)
     if not reinstall:
         ensure_board(current, login, owner["__typename"], apply=True)
+    if not reinstall or has_status_board(current["id"], current["field"]["id"]):
+        guidance = auto_add_subissues_guidance(current, setup=True)
+        if guidance is not None:
+            print(json.dumps(guidance))
     return 0
 
 

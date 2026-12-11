@@ -255,6 +255,7 @@ class ProjectAPI:
         self.queries: list[tuple[str, dict[str, Any]]] = []
         self.requests: list[tuple[tuple[str, ...], dict[str, Any] | None]] = []
         self.selected: list[int] = []
+        self.workflow_enabled: bool | None = False
         self.current = {
             "id": "P_4",
             "title": "Delivery",
@@ -290,6 +291,24 @@ class ProjectAPI:
             return {"node": {"items": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
         if "projectsV2(first:2)" in query:
             return {"repository": {"projectsV2": {"nodes": [{"number": 4, "owner": {"login": "octo"}}]}}}
+        if "workflows(first:100" in query:
+            if self.workflow_enabled is None:
+                raise setup.SetupError("Project workflows unreadable")
+            return {
+                "node": {
+                    "url": self.current["url"],
+                    "workflows": {
+                        "nodes": [
+                            {
+                                "name": "Auto-add sub-issues to project",
+                                "enabled": self.workflow_enabled,
+                                "number": 4,
+                            }
+                        ],
+                        "pageInfo": {"hasNextPage": False},
+                    },
+                }
+            }
         if "views(first:100" in query:
             return {
                 "node": {"views": {"nodes": [self.view()] if self.board else [], "pageInfo": {"hasNextPage": False}}}
@@ -355,6 +374,126 @@ class ProjectAPI:
         monkeypatch.setattr(setup, "gh", self.gh)
 
 
+def assert_workflow_guidance(lines: list[dict[str, Any]], url: str, expected: bool) -> None:
+    guidance = [line for line in lines if line.get("recommendation") == "auto-add-sub-issues"]
+    assert bool(guidance) is expected
+    if not expected:
+        assert "Auto-add sub-issues to project" not in json.dumps(lines)
+    if expected:
+        assert len(guidance) == 1
+        detail = guidance[0]["detail"]
+        assert "Auto-add sub-issues to project" in detail
+        assert "turn off" in detail and "Workflows" in detail and url in detail
+        assert "aren't contracts" in detail and "outside the delivery lanes" in detail
+
+
+@pytest.mark.spec("INSTALL-START-10")
+@pytest.mark.parametrize("enabled", [True, False, None], ids=["enabled", "disabled", "unreadable"])
+@pytest.mark.parametrize("board", [False, True], ids=["created-board", "existing-board"])
+@pytest.mark.parametrize("mode", ["new", "maintenance", "reinstall"])
+def test_project_apply_advises_without_writing_workflows(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    enabled: bool | None,
+    board: bool,
+    mode: str,
+) -> None:
+    target = setup_config(tmp_path, project={"number": 4} if mode == "maintenance" else None)
+    api = ProjectAPI(board=board)
+    api.workflow_enabled = enabled
+    api.bind(monkeypatch)
+    assert (
+        setup.main(["project", "--target", str(target), "--apply", *(["--number", "4"] if mode == "reinstall" else [])])
+        == 0
+    )
+    assert api.board is (board or mode != "reinstall")
+    suffix = "/workflows" if enabled is None else "/workflows/4"
+    assert_workflow_guidance(records(capsys), api.current["url"] + suffix, api.board and enabled is not False)
+    assert not any("mutation" in query and "Workflow" in query for query, _ in api.queries)
+    assert not any("/workflows" in args[1] and "--method" in args for args, _ in api.requests)
+
+
+@pytest.mark.spec("INSTALL-START-10")
+@pytest.mark.parametrize("enabled", [True, False, None], ids=["enabled", "disabled", "unreadable"])
+def test_doctor_workflow_recommendation_never_changes_readiness(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    enabled: bool | None,
+) -> None:
+    api = ProjectAPI(board=True)
+    setup_config(
+        repo,
+        project={
+            "id": "P_4",
+            "url": api.current["url"],
+            "statusField": {
+                "id": "F",
+                "options": {option["name"]: option["id"] for option in api.current["field"]["options"]},
+            },
+        },
+    )
+    api.bind(monkeypatch)
+    real = subprocess.run
+
+    def command(args: list[str], **kwargs: Any) -> Any:
+        if args[:3] == ["gh", "auth", "status"]:
+            return subprocess.CompletedProcess(args, 0, "", "")
+        if args[:3] == ["gh", "label", "list"]:
+            labels = [{"name": name} for name in install.DEFAULT_LABELS.values()]
+            return subprocess.CompletedProcess(args, 0, json.dumps(labels), "")
+        return real(args, **kwargs)
+
+    monkeypatch.setattr(install.subprocess, "run", command)
+    monkeypatch.setattr(install, "required_check_status", lambda *_args: (True, "configured"))
+    monkeypatch.setattr(install, "contract_intake_status", lambda *_args: (True, "none"))
+    monkeypatch.setattr(setup, "usage_field_status", lambda *_args: (True, "configured"))
+    install.git_hook(repo)
+    baseline_code = install.doctor(repo)
+    baseline = records(capsys)
+    api.queries.clear()
+    api.requests.clear()
+    api.workflow_enabled = enabled
+    assert install.doctor(repo) == baseline_code
+    shown = records(capsys)
+    assert_workflow_guidance(shown, api.current["url"] + "/workflows/4", enabled is True)
+    assert [line for line in shown if "check" in line or "finalize-setup" in line] == [
+        line for line in baseline if "check" in line or "finalize-setup" in line
+    ]
+    assert not any("mutation" in query for query, _ in api.queries)
+    assert all("--method" not in args for args, _ in api.requests)
+    assert any("workflows(first:100" in query for query, _ in api.queries)
+
+
+@pytest.mark.spec("INSTALL-START-10")
+def test_workflow_guidance_paginates_and_links_the_workflows_page_without_a_number(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cursors = []
+
+    def graphql(query: str, **variables: Any) -> dict[str, Any]:
+        assert "mutation" not in query
+        cursors.append(variables["cursor"])
+        return {
+            "node": {
+                "url": "https://example.test/4",
+                "workflows": {
+                    "nodes": []
+                    if variables["cursor"] is None
+                    else [{"name": "Auto-add sub-issues to project", "enabled": True}],
+                    "pageInfo": {"hasNextPage": variables["cursor"] is None, "endCursor": "next"},
+                },
+            }
+        }
+
+    monkeypatch.setattr(setup, "graphql", graphql)
+    guidance = setup.auto_add_subissues_guidance({"id": "P_4"}, setup=True)
+    assert guidance is not None
+    assert_workflow_guidance([guidance], "https://example.test/4/workflows", True)
+    assert cursors == [None, "next"]
+
+
 @pytest.mark.spec("INSTALL-PROJECT-1", "INSTALL-PROJECT-2", "INSTALL-START-5", "CLI-SETUP-6")
 @pytest.mark.parametrize("board", [False, True])
 def test_numbered_reinstall_records_existing_ids_without_project_or_record_writes(
@@ -374,7 +513,9 @@ def test_numbered_reinstall_records_existing_ids_without_project_or_record_write
         assert any(line.get("project") == before["url"] and line["action"] == "use" for line in shown)
         assert not any("view" in line for line in shown)
         assert api.current == before
-        assert not any("mutation" in query or "items(" in query or "views(" in query for query, _ in api.queries)
+        assert not any("mutation" in query or "items(" in query for query, _ in api.queries)
+        if not apply:
+            assert not any("views(" in query for query, _ in api.queries)
         assert all("--method" not in args and "/issues" not in args[1] for args, _ in api.requests)
         if not apply:
             assert (target / ".splice/config.json").read_bytes() == original_config
