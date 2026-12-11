@@ -12,5 +12,7 @@ How SPLICE works today, explained for people in prose, diagrams, examples and sl
 the product and technical specs it describes; those specs are authoritative and take precedence where a page
 disagrees with them. The repository's root README is the overview's entry page, registered here with its covers.
 
-SPLICE's guides, presentation deck and root README have not yet been migrated to this level; they still live
-directly under `docs/` and at the repository root.
+- [Presentation deck](deck.md): The whole SPLICE solution as Marp presentation slides.
+
+SPLICE's guides and root README have not yet been migrated to this level; they still live directly under `docs/`
+and at the repository root.
