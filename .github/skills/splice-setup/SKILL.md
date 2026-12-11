@@ -34,7 +34,7 @@ affect everyone on the repository.
 | SPLICE | `.github/skills/splice-*/` (all SPLICE code is `splice-cli/scripts/`, the seed templates `splice-cli/templates/`), the reusable workflows `.github/workflows/splice-*.yml`, `.github/agents/splice-factory-assistant.agent.md`, `.github/instructions/splice.instructions.md`, `.github/ISSUE_TEMPLATE/splice-contract.yml` | Byte for byte the pinned release's. Only `splice.py upgrade` changes them; `doctor` (`splice-files`), every PR's CI scope job, `lead proof`, `lead queue` and premerge refuse any other difference. Project rules go in the project's own instructions. |
 | config | `.splice/config.json`: the project's settings and the pin (`spliceVersion`, `spliceCommit`) | Yours, except the pin, which only `upgrade` moves. `.splice/` holds SPLICE configuration only. |
 | thin workflows | `workflows/pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-manual-promote.yml`, `preview-release-promote.yml`, `learnings-digest.yml`, `dependency-dashboard.yml` | Seeded by `setup`, then yours. Their SPLICE jobs call the installed reusable workflows locally (`./.github/workflows/splice-*.yml`, no repository and no tag); your jobs sit beside them. `upgrade` rewrites any remote SPLICE call to the local one and previews required release-name migrations, preserving your jobs and settings. |
-| seeded | `renovate.json`, `pull_request_template.md`, the spec indexes `docs/README.md`, `docs/product-specs/README.md`, `docs/technical-specs/README.md`, and `research/README.md` | Created by `setup` only when absent; existing files are kept. |
+| seeded | `renovate.json`, `pull_request_template.md`, the spec indexes `docs/README.md`, `docs/overview-specs/README.md`, `docs/product-specs/README.md`, `docs/technical-specs/README.md`, and `research/README.md` | Created by `setup` only when absent; existing files are kept. |
 
 SPLICE never touches `.github/copilot-instructions.md`: it is the project's.
 
@@ -55,7 +55,7 @@ delivery records count (the setup PR's author by default): add teammates' logins
 **Existing delivery identity.** Installation and setup preserve explicitly selected keys. When keys are absent,
 they propose `delivery.statusPrefix` from commit statuses on the 100 most recent PRs (the API's maximum page size),
 and `issueBindingKey` from numeric Git branch bindings. Multiple candidates or no observations produce a question,
-not a default observation. Ask the human for each unresolved value; preview with `--status-prefix VALUE` and
+not a default observation. Ask the human for each unresolved value; preview with `--status-prefix=VALUE` and
 `--issue-binding-key VALUE`, then apply only on approval. Both approved keys are explicitly written to the
 configuration; previews never write them.
 
@@ -124,7 +124,7 @@ The inventory uses static content inspection; inspect any indirect or dynamicall
 with the human too.
 
 For a foreign post-checkout hook that sweeps worktrees, ask whether to replace it or explicitly chain it.
-Until that choice is approved, leave both `post-checkout` and any `post-checkout.legacy` unchanged; doctor fails
+Until that choice is approved, leave `post-checkout` and any chained hook files unchanged; doctor fails
 `git-hook` rather than silently chaining the sweep. After approval, arrange the chosen chain by hand and rerun
 doctor. Setup reports the choice even with `--apply` and does not change either hook.
 
@@ -132,7 +132,7 @@ doctor. Setup reports the choice even with `--apply` and does not change either 
 
 ```bash
 python3 .github/skills/splice-cli/scripts/splice.py github-setup labels  [--apply]
-python3 .github/skills/splice-cli/scripts/splice.py github-setup project [--number N | --new] [--title T] [--apply]
+python3 .github/skills/splice-cli/scripts/splice.py github-setup project [--number N | --new] [--title=T] [--apply]
 python3 .github/skills/splice-cli/scripts/splice.py github-setup ruleset [--apply]
 python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--apply]
 ```
@@ -142,7 +142,7 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--appl
   `ci-runner-failure`, `dependencies`, `security`, `learnings-digest`, `learnings-collected` and `splice-upgrade`.
 - `project` (required: the lifecycle reads and writes its Status lanes): maintains the SPLICE Project recorded in
   `config.json`, or proposes a new Project titled `SPLICE - <repository name>` regardless of linked Projects
-  (`--new` forces a new one). `--title T` overrides that title for a new Project.
+  (`--new` forces a new one). `--title=T` overrides that title for a new Project.
   New Projects are linked to the repository and have exactly
   `Draft | Approved | Working | Input needed | Merging | Done`; their IDs are recorded in `config.json`.
   `--number N` without that recorded SPLICE Project is for reinstall only: it accepts exactly those lanes and the
@@ -158,6 +158,10 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--appl
   `--apply`, keeping any existing suitable board. Creation uses the REST views API with the numeric Status field
   ID; GraphQL saved-view readback verifies the layout and grouping, not browser rendering. No REST view-listing
   endpoint or organization-owned experimental coverage is assumed.
+  Once the Board exists, `--apply` recommends turning off **Auto-add sub-issues to project** when enabled or
+  unreadable: it creates cards that aren't contracts, outside the delivery lanes. Relay the guidance and its link
+  to the human: the Project's **Workflows** settings, at `<Project URL>/workflows/<number>` when known, otherwise
+  `<Project URL>/workflows`. Only the human turns it off; SPLICE never edits, disables or deletes the workflow.
 - `ruleset`: refuses until the default branch holds the PR workflow calling SPLICE's gate (requiring the gate before
   it runs would block every merge, the wiring's own included), then requires a PR, the `gate / CI gate` check (`ci.gateJob`, branch up to date) and squash merges on the
   default branch, and blocks deletion and force pushes. When a repository ruleset already requires status checks,
@@ -186,9 +190,19 @@ python3 .github/skills/splice-cli/scripts/splice.py doctor
 
 All checks should report `ok: true`; the last line, `{"finalize-setup": [...]}`, lists the failing checks the
 Finalize SPLICE setup contract completes. `doctor` writes only this clone's `.git/hooks/post-checkout`, never
-committed: it chains an existing non-sweeping hook as `post-checkout.legacy`, and on linked-worktree creation starts the primary
+committed: it chains an existing non-sweeping hook as `post-checkout.pre-splice`, and on linked-worktree creation starts the primary
 checkout's `splice.py clean --apply` in the background (resolved when it runs), so done deliveries' worktrees and
-branches are removed without agent action. Checks to read:
+branches are removed without agent action. The chained hook runs with an environment re-entry guard, so calling
+SPLICE's hook again cannot restart the chain. For a clone with SPLICE's hook and `post-checkout.legacy` but no
+`post-checkout.pre-splice`, doctor renames the earlier chained hook to `post-checkout.pre-splice` and reports
+`git-hook` as refreshed.
+
+Doctor's non-failing `auto-add-sub-issues` recommendation asks the human to turn off **Auto-add sub-issues to
+project** in the Project's **Workflows** settings, linking its own settings page when the number is known:
+it creates cards that aren't contracts, outside the delivery lanes. Relay it when printed. Disabled or unreadable
+workflows produce no recommendation and never fail doctor; SPLICE never changes the workflow.
+
+Checks to read:
 
 | Check | Fails when |
 |---|---|
@@ -267,4 +281,4 @@ Removing SPLICE is a contract too, in this order, so no PR is ever blocked by a 
 3. Remove SPLICE's files (`.github/skills/splice-*`, the SPLICE agent, `.github/instructions/splice.instructions.md`,
    the contract form) and `.splice/`. Labels and the delivery Project may stay as history.
 4. Each clone's post-checkout hook goes quiet once the primary checkout has no `splice.py`; delete it from
-   `.git/hooks/` (restoring `post-checkout.legacy`) at leisure.
+   `.git/hooks/` (restoring `post-checkout.pre-splice`) at leisure.

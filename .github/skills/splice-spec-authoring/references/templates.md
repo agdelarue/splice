@@ -64,6 +64,28 @@ being the target's exact H1 and the text its exact summary:
 
 Domain indexes may also cover deeper directories of the same domain.
 
+## Overview page
+
+A freeform page under `docs/overview-specs/`: prose, diagrams, tables or slides, with no requirements or status
+lines. Its index line copies its summary like any other entry.
+
+```markdown
+---
+type: overview-spec
+summary: "One sentence describing what the page explains."
+covers: ["docs/product-specs/example-domain/feature-area.md", "docs/technical-specs/example-domain/contract.md"]
+---
+
+# How the feature area works
+```
+
+The overview index (`docs/overview-specs/README.md`, `type: index`) registers the repository's root `README.md`, the
+entry page, on one line: a link to it, then `Covers:` and its covered paths in backticks.
+
+```markdown
+- [{Root README H1}]({relative path to the root README.md}): The repository's entry page. Covers: `docs/product-specs/example-domain/feature-area.md`.
+```
+
 ## Constitution
 
 `docs/constitution.md` has `type: product-spec`, the root domain and no requirements. The human owns its content:

@@ -76,3 +76,9 @@ standard, [credits]
 After the upgrade merges, every other checkout refuses until pulled: tell everyone working here to pull the default
 branch and start a new chat. When the release changes the contract form, rewrite every open contract into it through
 a normal amendment.
+
+A delivery stuck in Merging, phase `finalizing`, after its PR merged, with `lead watch` reporting `state-unavailable`
+for its deleted head branch (SPLICE 0.35.0 and earlier with GitHub's "Automatically delete head branches" on), blocks
+the upgrade that fixes it (`upgrade-not-idle`). Tell the human the recovery, editing no record by hand: recreate the
+branch at the PR's recorded head, `git push origin <head SHA>:refs/heads/<head branch>` (`gh pr view <PR> --json
+headRefOid,headRefName`), run `splice.py lead --issue N watch` until the issue is Done, then dispatch the upgrade.

@@ -25,13 +25,17 @@ body:
         afk-research: one new research/<date>-<slug>/ folder through a PR (report, mock variants, prototype,
         measurements); it never chooses between options.
         hitl-decide: a decision record agreed with the human, one comment on this issue; no PR; Tier critical.
-        afk-spec: spec changes under the specs root from an accepted decision record or from code truth, through a PR.
+        hitl-spec: spec changes under the specs root (and the root README overview entry) shaped with the human in
+        the Lead's chat, through a PR; the contract states the area and goal, not the spec content; Tier critical.
+        afk-spec: spec changes under the specs root (and the root README overview entry) from an accepted decision
+        record or from code truth, through a PR.
         afk-deliver: code for approved requirements, or changes touching no specified behavior, through a PR.
         afk-fix: a bug or CI fix with its regression test, through a PR.
         Changing the Kind is an amendment needing the human's approval.
       options:
         - afk-research
         - hitl-decide
+        - hitl-spec
         - afk-spec
         - afk-deliver
         - afk-fix
@@ -46,7 +50,8 @@ body:
         In scope and Out of scope name allowed paths, operations and environments, and every exclusion.
         Anything outside them, or a goal the Lead cannot reach within them, pauses the Lead toward the Factory
         Assistant. Authorize any separate model sessions here, naming their model; otherwise the Lead
-        delegates only to sub-agents that inherit its model.
+        delegates only to sub-agents that inherit its model. A spec contract states its overview part here: the
+        overview material the human chose, or none; none never waives aligning pages covering a changed spec.
       value: |
         **Decided:**
         - The human's decision, with its source, or none
@@ -66,7 +71,8 @@ body:
         One row per criterion; every criterion is required. Judged by starts with hard: (a tool or test),
         agentic: (an independent review) or human: @login (that GitHub account's sign-off, asked last).
         afk-research names its research/<date>-<slug>/ folder; hitl-decide has a human: criterion accepting the
-        decision record; afk-spec has an agentic: criterion that the spec matches its source; afk-deliver has a
+        decision record; hitl-spec has a human: criterion accepting the final spec diff on the proven head;
+        afk-spec has an agentic: criterion that the spec matches its source; afk-deliver has a
         hard: spec-conformance criterion naming the requirement IDs, or one stating that no specified behavior
         changes; afk-fix requires a regression test that fails before the fix and passes after.
         Every criterion of a PR is provable before merge. CI, premerge and merge are workflow-owned; never add
