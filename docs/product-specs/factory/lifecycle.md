@@ -15,7 +15,7 @@ Merging is the queue step's ([CI and releases](ci-and-releases.md)). The rules e
 in [Test plan](test-plan.md).
 
 ## Lanes
-Status: implemented
+Status: approved
 
 The six lanes and who moves work between them: the Assistant owns Draft and Approved, the Lead owns Working and
 Input needed, the queue step owns Merging and merges into Done; a `hitl-decide` Lead completes from Working.
@@ -42,13 +42,13 @@ Then the command refuses with `illegal-transition` and the issue stays Input nee
 
 ### LIFE-LANE-3: Closed, not delivered
 
-WHEN an issue is closed as a duplicate or not planned and has no item in the delivery Project, `status` SHALL report the terminal state `Closed, not delivered` and allow only `status`.
+WHEN an issue is closed as a duplicate or not planned and has no item in the delivery Project, `status` SHALL report the terminal state `Closed, not delivered` and allow only `status`, plus `card` for the Assistant.
 
 #### Scenario: duplicate removed from the board
 
 Given an issue closed as a duplicate whose Project item was removed,
 When either role runs `status`,
-Then the state is `Closed, not delivered`, it is never counted as completion and the only allowed command is `status`.
+Then the state is `Closed, not delivered`, it is never counted as completion and the allowed commands are `status` plus `card` for the Assistant, or only `status` for the Lead.
 
 ### LIFE-LANE-4: No lane aliases
 
@@ -107,7 +107,7 @@ Given a valid body file but no `--title`,
 When the Assistant invokes `assistant file --body FILE`,
 Then argument validation fails before issue creation.
 
-### LIFE-FILE-3: Filing owns the review card
+### LIFE-FILE-3: Filing returns the review card
 
 WHEN `assistant file --title TITLE --body FILE` verifies the created issue in Draft, the CLI SHALL generate and output that issue's linked contract review card.
 
@@ -176,6 +176,79 @@ WHEN either role runs `status`, the CLI SHALL list open valid contracts missing 
 Given an open unboarded contract, an unboarded notification and a contract already on the board,
 When the Assistant reads status,
 Then only the unboarded contract appears in `unboarded_contracts` and no writes occur.
+
+## Contract review cards
+Status: approved
+
+Filing returns the first card; later reads use `assistant --issue N card`. The card's contract rows follow
+[Contracts and kinds](contracts.md#contract-proposal-review); its delivery rows come from the recorded facts in
+[Delivery records](../../technical-specs/factory/delivery-records.md#review-card-projection).
+
+### LIFE-CARD-1: A filed contract's card is always available
+
+WHEN the Assistant requests a filed contract's review card with `assistant --issue N card`, the system SHALL return it in Draft, Approved, Working, Input needed, Merging or Done, and after the issue closes, without requiring a lane transition.
+
+#### Scenario: every delivery lane
+
+Given a filed contract in each of Draft, Approved, Working, Input needed, Merging and Done,
+When the Assistant requests its card,
+Then the CLI returns the card for that issue's current contract in each lane.
+
+#### Scenario: completed and closed
+
+Given a Done contract whose issue is closed as completed,
+When the Assistant requests its card,
+Then it returns the card including the delivery facts already recorded.
+
+#### Scenario: closed without delivery
+
+Given a filed contract closed as duplicate or not planned and removed from the Project,
+When the Assistant requests its card,
+Then it returns the card without treating that issue as delivered or requiring a Project item.
+
+### LIFE-CARD-2: Showing a card is read-only
+
+The card command SHALL leave the issue, lane, approval, reservation, start token, ownership, branch bindings, delivery records, pull request and queue unchanged.
+
+#### Scenario: approval survives a card read
+
+Given an Approved contract with approval and a dispatch reservation,
+When the Assistant requests its card repeatedly,
+Then those facts are unchanged, no issue comment is posted and no shelving, reapproval or queue step occurs.
+
+#### Scenario: reading active work
+
+Given a Working, Input needed or Merging contract with a Lead and, where applicable, a pause or active queue entry,
+When the Assistant requests its card,
+Then delivery continues with the same owner, pause and queue state and no lifecycle action is performed.
+
+### LIFE-CARD-3: Delivery facts accumulate on the card
+
+The review card SHALL retain its contract rows and append a row for each recorded delivery fact as it becomes available, including closure and learnings, without adding rows for absent facts or inventing outcomes.
+
+#### Scenario: facts appear as recorded
+
+Given a contract whose delivery has recorded approval, dispatch, start, proof and a pause,
+When the Assistant requests its card,
+Then it retains the contract summary and adds those facts with their evidence, without acceptance, closure, usage or learnings rows.
+
+#### Scenario: acceptance precedes closure
+
+Given acceptance is recorded but the Lead has not run close,
+When the Assistant requests the card,
+Then acceptance appears but closure, usage and learnings do not.
+
+#### Scenario: closure adds its facts
+
+Given close has recorded learnings, usage and the completion report,
+When the Assistant requests the card,
+Then each recorded fact appears, including the report and every learning's recorded content.
+
+#### Scenario: no learnings is itself recorded
+
+Given close recorded an empty learnings list,
+When the card is requested,
+Then the learnings row states that no learnings were recorded, rather than omitting that explicit result.
 
 ## Dispatch
 Status: implemented
@@ -770,7 +843,7 @@ When the Assistant runs `ack` with the explanation,
 Then `completion-unreported` clears and the archive action is offered.
 
 ## Status guidance
-Status: implemented
+Status: approved
 
 `status` leaves delivery state and checked-out content unchanged: it tells each role what it may do now and what
 proof will require, fetching comparison commits locally when needed.
@@ -787,13 +860,13 @@ Then the result lists `dispatch` among the allowed commands and the issue is unc
 
 ### LIFE-STATUS-2: Discrepancies
 
-IF the observed state is inconsistent with the lane, THEN `status` SHALL list each discrepancy by name and allow only `status` and the identified retry, except validation and intake for an open contract without a lane, delivery history or a pull request.
+IF the observed state is inconsistent with the lane, THEN `status` SHALL list each discrepancy by name and allow only `status` and the identified retry, plus the Assistant's read-only `card` command and validation and intake for an open contract without a lane, delivery history or a pull request.
 
 #### Scenario: card left on a duplicate
 
 Given an issue closed as a duplicate whose Project item remains outside Done,
 When either role runs `status`,
-Then the discrepancies include `undelivered-card` and only `status` is allowed.
+Then the discrepancies include `undelivered-card` and only `status` is allowed for the Lead, with `card` also allowed for the Assistant.
 
 #### Scenario: contract not on the board
 

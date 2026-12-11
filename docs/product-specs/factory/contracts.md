@@ -419,7 +419,7 @@ When its Lead performs the spec work,
 Then the existing description is updated or confirmed in proof rather than left unchecked.
 
 ## Contract proposal review
-Status: implemented
+Status: approved
 
 Review concerns a durable issue, not a detached chat draft. The Assistant's presentation rules are in
 [Factory Assistant](factory-assistant.md#contracts-and-approval); filing is defined in
@@ -427,13 +427,19 @@ Review concerns a durable issue, not a detached chat draft. The Assistant's pres
 
 ### CONTRACT-REVIEW-1: Every proposal has an issue-linked card
 
-WHEN a contract of any Kind is presented for review, the system SHALL identify its already-filed Draft issue by number and link on a one-screen summary card.
+WHEN a contract of any Kind is presented for review, the system SHALL identify its already-filed issue by number and link on a summary card retaining the one-screen contract summary ahead of any recorded delivery rows.
 
 #### Scenario: successful proposal
 
 Given a valid contract of any Kind has been filed in Draft,
 When its review card is presented,
 Then the card names and links that issue, rather than an unfiled draft.
+
+#### Scenario: reviewing an existing delivery
+
+Given a filed contract beyond Draft or whose issue has closed,
+When its review card is presented,
+Then the card identifies that same issue and summarizes its current contract before its recorded delivery facts, without requiring a move back to Draft.
 
 ### CONTRACT-REVIEW-2: Human replies retain their source
 

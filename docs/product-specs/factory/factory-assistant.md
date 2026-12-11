@@ -116,6 +116,25 @@ Given a contract body is drafted but filing has not succeeded,
 When the Assistant reports the problem,
 Then the guidance tells it to report the filing failure rather than show the draft as a proposal or review card.
 
+## Reading contract cards
+Status: approved
+
+### ASSIST-CARD-1: Show an existing card without changing delivery
+
+The Factory Assistant's instructions SHALL require `assistant --issue N card` to show an existing filed contract's CLI-generated card as plain chat text at any delivery stage or after issue closure, without shelving, amending, approving or dispatching it merely to obtain the card.
+
+#### Scenario: Approved contract requested again
+
+Given the human asks to see an Approved contract's card,
+When the Assistant follows its instructions,
+Then it runs the read-only card command and shows its output, preserving approval and any reservation.
+
+#### Scenario: completed delivery requested
+
+Given the human asks for a closed contract's card,
+When the Assistant follows its instructions,
+Then it presents the generated contract summary and recorded delivery rows, including closure and learnings when recorded, without recreating the issue or changing its lane.
+
 ## Overview selection
 Status: implemented
 
