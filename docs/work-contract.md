@@ -115,7 +115,7 @@ contracts, records and configurations read low, medium and high as routine, stan
 stored effort. Upgrade previews and applies the configuration and Project Tier migrations; Project setup also
 previews its Tier option and selection migration before apply. Models, budget ranges and uses stay unchanged.
 
-The Finalize SPLICE setup Lead runs `splice.py github-setup project --apply`, which creates the Project's usage fields. When spend
+`/splice-init` runs `splice.py github-setup project --apply`, which creates the Project's usage fields. When spend
 needs an extension, an existing scoped budget delegation can authorize it while Working; otherwise the Lead
 pauses for the human's extend-or-stop decision. Every closure records its usage on
 the Project without writing an Effort field, so costs can be compared across deliveries. Renaming tiers changes
