@@ -187,7 +187,7 @@ Then its entry page participates without visible spec frontmatter in the rendere
 
 ### SPEC-OVERVIEW-5: Detailed specs take precedence
 
-The system SHALL instruct spec authors to keep all affected spec levels consistent in the same pull request, correcting the overview where it disagrees with a more detailed level.
+The system SHALL instruct spec authors to keep each affected spec level consistent in the same pull request, correcting the overview where it disagrees with a more detailed level.
 
 #### Scenario: overview contradicts a technical invariant
 

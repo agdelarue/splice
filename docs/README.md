@@ -15,7 +15,7 @@ delivery.
 The approved overview level extends the factory's spec convention.
 It is planned as `overview-specs/`, beside the product and technical trees: freeform explanations, diagrams and
 presentation pages, entered through the repository's root README. Product and technical specs take precedence
-where levels disagree. This repository's guides, deck and root README have not yet been migrated to that level.
+where descriptions disagree. This repository's guides, deck and root README have not yet been migrated to that level.
 
 - [SPLICE constitution](constitution.md): What SPLICE is, who it serves and the principles that guide its decisions.
 - [Product specs](product-specs/README.md): Observable behavior of the SPLICE factory and its installer, one directory per domain.
