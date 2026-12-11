@@ -15,8 +15,9 @@ the board; select one before intaking it, leaving unplanned backlog unchanged.
 For every Kind, verify filing succeeded in Draft before review and show its CLI-generated `review_card` as
 plain chat text per [Contract Review Card](contract-review-card.md). Never propose an unfiled draft or use a
 question or user-input form for contract review, approval, changes or dispatch go. After an intake recovery or
-an amendment, `assistant --issue N validate` returns the updated generated card only for that issue's exact
-current body in Draft. Record every human approval, change request, hold, rejection and dispatch go with its
+an amendment, use `assistant --issue N card` for that issue's exact current body and recorded delivery facts.
+It is read-only in every lane and after closure; never shelve, amend, approve or dispatch merely to obtain a card.
+Record every human approval, change request, hold, rejection and dispatch go with its
 native chat source on the same issue through the applicable lifecycle checkpoint or an issue decision comment.
 Keep a held new proposal in Draft without approving or dispatching it. Reject on the same issue as not planned
 with its reason and source, removing its Project item, never claiming delivery.

@@ -56,12 +56,12 @@ def status(world: World, issue: int, role: str = "assistant") -> dict[str, Any]:
 def test_not_ready_consistent_and_with_queue_artifacts(world: World) -> None:
     issue = world.issue()
     outcome = status(world, issue)
-    assert outcome["consistent"] and outcome["allowed_commands"] == ["status", "validate", "approve", "amend"]
+    assert outcome["consistent"] and outcome["allowed_commands"] == ["status", "validate", "approve", "amend", "card"]
     world.gh.create_pull(DEFAULT_BRANCH, "t", f"Closes #{issue}\n")
     pr = max(world.gh.pulls)
     world.gh.add_label(pr, QUEUE_LABEL)
     outcome = status(world, issue)
-    assert not outcome["consistent"] and outcome["allowed_commands"] == ["status"]
+    assert not outcome["consistent"] and outcome["allowed_commands"] == ["status", "card"]
     assert any(item.startswith("queue-label") for item in outcome["discrepancies"])
 
 
@@ -69,7 +69,7 @@ def test_not_ready_consistent_and_with_queue_artifacts(world: World) -> None:
 def test_ready_needs_an_approval_of_the_current_revision(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
-    assert status(world, issue)["allowed_commands"] == ["status", "validate", "dispatch", "shelve"]
+    assert status(world, issue)["allowed_commands"] == ["status", "validate", "dispatch", "shelve", "card"]
     world.gh.issues[issue].body += "edit\n"
     outcome = status(world, issue)
     assert not outcome["consistent"] and "approval-missing" in outcome["discrepancies"][0]
@@ -78,7 +78,7 @@ def test_ready_needs_an_approval_of_the_current_revision(world: World) -> None:
 def test_unapproved_ready_status_offers_approval_repair_not_dispatch(world: World) -> None:
     issue = world.issue(lane="Approved")
     result = status(world, issue)
-    assert not result["consistent"] and result["allowed_commands"] == ["status", "validate", "approve"]
+    assert not result["consistent"] and result["allowed_commands"] == ["status", "validate", "approve", "card"]
     assert not result["changed"]
     assert not world.gh.records(issue)
 
@@ -110,7 +110,13 @@ def test_needs_input_consistent_and_without_a_pause_checkpoint(world: World) -> 
     lead = world.lead()
     lead.run("pause", "q", ASSISTANT_LINK)
     assert lead.run("status")["consistent"]
-    assert world.assistant("status", lead.issue)["allowed_commands"] == ["status", "validate", "amend", "shelve"]
+    assert world.assistant("status", lead.issue)["allowed_commands"] == [
+        "status",
+        "validate",
+        "amend",
+        "shelve",
+        "card",
+    ]
     other = world.lead()
     world.gh.issues[other.issue].lane = "Input needed"
     outcome = other.run("status")
@@ -188,7 +194,7 @@ def test_incomplete_operation_allows_only_status_and_the_identified_retry(world:
     assert lifecycle.exit_code(lead.run("queue")) == 3
     outcome = lead.run("status")
     assert not outcome["consistent"] and outcome["allowed_commands"] == ["status", "queue"]
-    assert world.assistant("status", lead.issue)["allowed_commands"] == ["status"]
+    assert world.assistant("status", lead.issue)["allowed_commands"] == ["status", "card"]
     assert lead.run("queue")["ok"] and lead.run("status")["consistent"]
 
 
@@ -210,7 +216,9 @@ def test_undelivered_closure_without_a_project_item_is_terminal_and_consistent(w
     issue = world.issue(lane=None, state="closed", reason=reason, has_item=False)
     outcome = status(world, issue)
     assert outcome["state"] == lifecycle.CLOSED_NOT_DELIVERED and outcome["phase"] == "none"
-    assert outcome["consistent"] and outcome["discrepancies"] == [] and outcome["allowed_commands"] == ["status"]
+    assert (
+        outcome["consistent"] and outcome["discrepancies"] == [] and outcome["allowed_commands"] == ["status", "card"]
+    )
     assert "final_action" not in outcome
 
 
@@ -219,7 +227,7 @@ def test_undelivered_closure_without_a_project_item_is_terminal_and_consistent(w
 def test_undelivered_closure_with_a_board_card_names_its_removal(world: World, lane: str | None) -> None:
     issue = world.issue(lane=lane, state="closed", reason="duplicate")
     outcome = status(world, issue)
-    assert outcome["state"] == lane and not outcome["consistent"] and outcome["allowed_commands"] == ["status"]
+    assert outcome["state"] == lane and not outcome["consistent"] and outcome["allowed_commands"] == ["status", "card"]
     assert outcome["discrepancies"] == [
         "undelivered-card: closed as duplicate but on the board; remove it from the Project"
     ]
@@ -228,7 +236,7 @@ def test_undelivered_closure_with_a_board_card_names_its_removal(world: World, l
 def test_completed_closure_without_a_project_item_stays_unavailable(world: World) -> None:
     issue = world.issue(lane=None, state="closed", reason="completed", has_item=False)
     outcome = status(world, issue)
-    assert outcome["state"] is None and not outcome["consistent"] and outcome["allowed_commands"] == ["status"]
+    assert outcome["state"] is None and not outcome["consistent"] and outcome["allowed_commands"] == ["status", "card"]
     assert outcome["discrepancies"] == ["lane-unavailable: None"]
 
 

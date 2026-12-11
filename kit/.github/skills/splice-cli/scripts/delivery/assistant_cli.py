@@ -1,7 +1,7 @@
 """Factory Assistant CLI: `splice.py assistant --issue N <command>` or
 `splice.py assistant file --title=TITLE --body FILE`; prints one JSON result (exit 0, 2 refusal, 3 partial).
 
-Every mutating command first runs one local queue step with your `gh`; `status` and `validate` are read-only.
+Every mutating command first runs one local queue step with your `gh`; `status`, `validate` and `card` are read-only.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ def parser() -> argparse.ArgumentParser:
     intake = commands.add_parser("intake", help="Place an externally filed contract in Draft")
     intake.add_argument("--issue", type=int, default=argparse.SUPPRESS)
     commands.add_parser("status", help="Read-only state and the commands allowed now")
+    commands.add_parser("card", help="Read the filed contract's review card at any stage; writes nothing")
     validate = commands.add_parser("validate", help="Validate the current or a candidate body; writes nothing")
     validate.add_argument("--body", type=Path, help="File path to a candidate UTF-8 body; defaults to the native body")
     approve = commands.add_parser(
@@ -96,6 +97,8 @@ def main(argv: list[str] | None = None) -> int:
             return lifecycle.intake(ctx)
         if args.command == "status":
             return lifecycle.status(ctx)
+        if args.command == "card":
+            return lifecycle.card(ctx)
         if args.command == "validate":
             return lifecycle.validate(ctx, body(args.body) if args.body else None)
         if args.command == "approve":

@@ -117,7 +117,7 @@ When the Assistant reports the problem,
 Then the guidance tells it to report the filing failure rather than show the draft as a proposal or review card.
 
 ## Reading contract cards
-Status: approved
+Status: implemented
 
 ### ASSIST-CARD-1: Show an existing card without changing delivery
 
