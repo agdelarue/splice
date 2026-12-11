@@ -23,7 +23,7 @@ writes it into the spec it changes; there are no decision logs.
 
 ## Format
 
-Every spec document starts with five frontmatter keys:
+Every product spec, technical spec and index starts with five frontmatter keys:
 
 ```markdown
 ---
@@ -34,6 +34,11 @@ implements: []                # technical specs only: the product requirement ID
 depends_on: []                # other documents under docs/, as repository-relative paths
 ---
 ```
+
+Overview pages instead require `type: overview-spec`, a one-line `summary` and `covers` (the repository-relative
+paths of the product and technical spec documents they describe). Their body is freeform, including slides.
+Only overview pages may add the optional `marp: true` to enable Marp preview; every other extra key or `marp`
+value is an error. Product specs, technical specs and indexes still accept only the five keys above.
 
 A **feature** is a level-two section with a status line below its heading (`proposed`, `approved` or
 `implemented`); it is the unit one issue delivers. Requirements follow the

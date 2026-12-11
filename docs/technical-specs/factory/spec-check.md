@@ -64,14 +64,14 @@ Then it reports that coverage tables are forbidden.
 ## Overview documents and coverage
 Status: implemented
 
-Overview pages use their own three-key schema rather than the product and technical document schema.
+Overview pages use their own schema with three required keys and optional `marp: true` rather than the product and technical document schema.
 Overview indexes retain the index convention; the overview index also declares the root README entry's `covers`.
 The root README itself requires no frontmatter. Freeform page bodies are not parsed as requirements, features or
 scenarios and need no test markers; presentation slides and diagrams are valid overview content.
 
 ### CHECK-OVERVIEW-1: Overview frontmatter
 
-IF an overview page's frontmatter is not exactly `type: overview-spec`, `summary` (one nonempty line) and `covers` (a list of repository-relative product or technical spec document paths), THEN the spec check SHALL report an error for that page.
+IF an overview page's frontmatter is not `type: overview-spec`, `summary` (one nonempty line) and `covers` (a list of repository-relative product or technical spec document paths), with only the optional extra key `marp: true`, THEN the spec check SHALL report an error for that page.
 
 #### Scenario: missing covers
 
@@ -84,6 +84,24 @@ Then it reports the missing covers for that page.
 Given a deck with the three overview frontmatter keys and slides without feature statuses or requirement headings,
 When the spec check runs,
 Then it checks its overview metadata without requiring the product or technical body format.
+
+#### Scenario: Marp deck
+
+Given an overview deck with the three required keys and `marp: true`,
+When the spec check runs,
+Then it accepts the overview metadata.
+
+#### Scenario: unsupported overview key or Marp value
+
+Given an overview page with any other extra key, a duplicate `marp` key or a `marp` value other than literal `true`,
+When the spec check runs,
+Then it reports an error for that page.
+
+#### Scenario: Marp on another spec type
+
+Given a product spec, technical spec or index with `marp: true`,
+When the spec check runs,
+Then it reports an unknown frontmatter key.
 
 ### CHECK-OVERVIEW-2: Coverage targets exist
 
