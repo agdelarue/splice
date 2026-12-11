@@ -475,7 +475,7 @@ When the Lead runs `status`,
 Then `consistent` is false and `allowed_commands` is `["status", "queue"]`.
 
 ## Tool commands
-Status: approved
+Status: implemented
 
 ### CLI-TOOL-1: CI actions
 
@@ -571,7 +571,7 @@ When the caller runs `ci promote` with the same arguments,
 Then it publishes the release version on the preview's exact commit without tests, version-file edits, tag moves or acceptance of the earlier action name.
 
 ## Installation setup previews
-Status: approved
+Status: implemented
 
 Installation creates a new Project titled `SPLICE - <repository name>` without a title question. An explicit number is only a reinstall onto an already SPLICE-shaped
 Project with its Status-grouped Board already present. Maintenance of the configured SPLICE Project remains available for setup and repair, not adoption of

@@ -249,17 +249,13 @@ def text(path: str) -> str:
     return " ".join((ROOT / path).read_text().split())
 
 
-@pytest.mark.spec("INSTALL-SETUP-2")
-def test_the_first_assistant_chat_files_the_finalize_setup_contract_from_its_template() -> None:
+@pytest.mark.spec("ASSIST-DOCTOR-2")
+def test_the_first_assistant_chat_files_ordinary_repairs_only_when_needed() -> None:
     agent = text("kit/.github/agents/splice-factory-assistant.agent.md")
-    assert "if its `finalize-setup` line lists checks and no open contract finalizes setup, file the Finalize" in agent
-    template = text("kit/.github/skills/splice-setup/references/finalize-setup.md")
-    assert (
-        "the Assistant files this contract (adapting only the bracketed parts), validates it and, on the human's go"
-        in (template)
-    )
-    for section in ("## Goal", "## Kind afk-deliver", "## Boundaries", "## Acceptance criteria", "## Tier and Budget"):
-        assert section in template
+    assert "if all checks pass, say nothing about it" in agent
+    assert "File it as an ordinary repair contract" in agent
+    assert "never file a Finalize SPLICE setup contract after installation" in agent
+    assert not (ROOT / "kit/.github/skills/splice-setup/references/finalize-setup.md").exists()
 
 
 @pytest.mark.spec("INSTALL-REMOVE-2")

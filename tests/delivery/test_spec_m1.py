@@ -609,7 +609,8 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "INSTALL-TOOL-1": (
         (SETUP,),
         (
-            "`splice.py` is run only by the SPLICE framework (the Factory Assistant, Leads, the per-clone Git hook and "
+            "`splice.py` is run only by the SPLICE framework (the installer, Factory Assistant, Leads, "
+            "the per-clone Git hook and "
             "the reusable workflows), never by the human: never ask them to run it",
         ),
     ),
