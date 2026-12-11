@@ -142,6 +142,7 @@ def test_the_report_lists_an_unchanged_unproven_backlog_without_failing() -> Non
         "unread markers",
         "legacy documents",
         "overview alignment",
+        "changed implemented features",
         "errors",
     ]
     assert report["errors"] == [] and report["counts"]["implemented"] == 1
@@ -1180,13 +1181,29 @@ def test_the_spec_shaping_lead_pauses_before_editing_outside_its_area() -> None:
 
 
 @pytest.mark.spec("LEAD-SHAPE-3", "LEAD-SHAPE-4")
-def test_shaped_features_are_approved_and_reshaped_built_features_return_to_approved() -> None:
+def test_shaped_features_are_approved_and_changed_built_features_follow_their_review_verdict() -> None:
     says(
         (LEAD_SPECS,),
-        "Author each new or changed feature `approved`, the human's acceptance being its approval, unless the human "
-        "marks it `proposed`.",
-        "A changed feature that was `implemented` returns to `approved`: its code follows in an `afk-deliver` or "
-        "`afk-fix` contract.",
+        "Author each new feature, and each changed feature that was not `implemented`, `approved`, the human's "
+        "acceptance being its approval, unless the human marks it `proposed`.",
+        "A changed feature that was `implemented` stays `implemented` on a `mirrors` review verdict and returns to "
+        "`approved` on a `differs` verdict: its code follows in an `afk-deliver` or `afk-fix` contract.",
+    )
+
+
+@pytest.mark.spec("CONTRACT-CHANGE-10")
+def test_spec_contracts_keep_mirrored_features_implemented_and_set_differing_ones_approved() -> None:
+    says(
+        (LEAD_SPECS,),
+        "authored or changed features `proposed` or `approved`, except that a changed `implemented` feature stays "
+        "`implemented` on a `mirrors` review verdict",
+        "`mirrors` (the text still mirrors the code: the feature may stay `implemented`) or `differs` (it describes "
+        "different behavior: it must not be `implemented`)",
+    )
+    says(
+        (SPEC_AUTHORING,),
+        "`differs`: it describes different behavior, and the feature must not be `implemented` (`approved`, its code "
+        "following in a delivery)",
     )
 
 

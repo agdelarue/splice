@@ -527,6 +527,13 @@ def test_a_no_behavior_change_delivery_may_only_add_spec_structure() -> None:
     reworded = {TECHNICAL: structured(OLD_SPEC).replace("escapes delimiters", "quotes delimiters")}
     (error,) = kind_errors("afk-deliver", (), reworded, before)
     assert error.endswith(TECHNICAL) and "only headings, Status lines and added frontmatter" in error
+    built = {PRODUCT: spec(status="implemented")}
+    mirrored = {PRODUCT: built[PRODUCT].replace("report its outcome", "publish its outcome")}
+    assert kind_errors("afk-deliver", (), mirrored, built) == []
+    assert specs.changed_implemented_features(specs.catalog(mirrored), specs.catalog(built))
+    demoted = {PRODUCT: mirrored[PRODUCT].replace("Status: implemented", "Status: approved")}
+    (error,) = kind_errors("afk-deliver", (), demoted, built)
+    assert error.endswith(PRODUCT)
 
 
 # Human gates.

@@ -285,7 +285,7 @@ Then it fails, stating that the delivered feature must finish implemented.
 
 ### CONTRACT-CHANGE-6: No-behavior-change deliveries leave specs alone
 
-WHERE an `afk-deliver` contract names no requirement IDs, the spec check with `--contract` SHALL fail its change if it changes a spec-marked test or any spec text beyond headings, `Status:` lines and added frontmatter.
+WHERE an `afk-deliver` contract names no requirement IDs, the spec check with `--contract` SHALL fail its change if it changes a spec-marked test or any spec text beyond headings, `Status:` lines, added frontmatter and the text of features `implemented` both in their schema-following base document and in the candidate.
 
 #### Scenario: structure added
 
@@ -295,9 +295,15 @@ Then it passes.
 
 #### Scenario: wording changed
 
-Given the same change also rewording one sentence of the spec,
+Given the same change also rewording one sentence of the legacy spec it converts,
 When the Lead runs the spec check with `--contract`,
 Then it fails, naming the file.
+
+#### Scenario: implemented feature reworded
+
+Given such a change rewording a feature `implemented` in a spec that already followed the schema, the feature staying `implemented`,
+When the Lead runs the spec check with `--contract`,
+Then it passes and lists the feature under `changed implemented features` for proof's review verdict.
 
 ### CONTRACT-CHANGE-7: Fixes name what they restore or add
 
@@ -341,7 +347,7 @@ Then the existing failed-local-command check refuses proof under its existing re
 
 ### CONTRACT-CHANGE-8: No-behavior-change fixes leave specs alone
 
-IF an `afk-fix` proof names `no-behavior-change` while the fix's own diff changes spec text beyond structure or a spec-marked test, THEN the system SHALL refuse it with `fix-requirements-missing`.
+IF an `afk-fix` proof names `no-behavior-change` while the fix's own diff changes a spec-marked test or spec text beyond structure and the text of features `implemented` both in their schema-following base document and in the candidate, THEN the system SHALL refuse it with `fix-requirements-missing`.
 
 #### Scenario: CI fix
 
@@ -354,6 +360,28 @@ Then proof accepts it.
 Given an `afk-fix` naming `no-behavior-change` whose diff edits a spec-marked test,
 When the Lead records proof,
 Then proof refuses with `fix-requirements-missing`.
+
+#### Scenario: implemented feature reworded
+
+Given an `afk-fix` naming `no-behavior-change` whose diff rewords a feature that stays `implemented`, with the review verdict `mirrors` for it,
+When the Lead records proof,
+Then proof accepts it.
+
+### CONTRACT-CHANGE-10: Spec contracts keep mirrored features implemented
+
+WHEN an `afk-spec` change alters the text of a feature that was `implemented`, the system SHALL instruct its Lead to keep the feature `implemented` on an independent review's `mirrors` verdict and to set it `approved` or `proposed` on a `differs` verdict.
+
+#### Scenario: rewrite of built behavior
+
+Given an `afk-spec` rewriting an implemented spec to describe the behavior the code already has,
+When its Lead prepares proof,
+Then the instructions tell it to keep the rewritten features `implemented` on their `mirrors` verdicts.
+
+#### Scenario: spec of new behavior
+
+Given an `afk-spec` changing an implemented feature to describe behavior the code does not have,
+When its Lead prepares proof,
+Then the instructions tell it to set that feature `approved` or `proposed` on its `differs` verdict.
 
 ## Overview scope in spec contracts
 Status: implemented

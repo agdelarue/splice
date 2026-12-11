@@ -8,10 +8,10 @@ Kind, Boundaries and References (the `splice-github-issues` skill, Kinds), and s
 |---|---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` and nothing else; it never chooses between options | The criterion naming the folder; the spec check with `--contract` |
 | `hitl-decide` | No repository change: the decision record, one comment on the issue | The `human:` criterion accepting the record, then `complete --contract REV --decision-record URL` (no PR) |
-| `hitl-spec` | Only the specs root (`docs/`) and the root README its overview index declares as the overview's entry page, shaped with the human in your chat, their direction being the source; new or changed features `approved` unless the human marks them `proposed`, changed `implemented` features `approved` | The other criteria and the spec check with `--contract` on a committed head, then the `human:` criterion accepting the final spec diff on that proven head |
-| `afk-spec` | Only the specs root (`docs/`) and the root README its overview index declares as the overview's entry page, from the source named in References (one the human accepted: their request, an approved PRD, an accepted research recommendation or a decision record; or code truth); authored or changed features `proposed` or `approved` | The `agentic:` criterion that the spec matches its source; the spec check with `--contract` |
-| `afk-deliver` | Code for the named requirement IDs; their features flip to `implemented`. When its criterion states no specified behavior changes: no spec text or spec-marked test changes beyond structure-only conversion (headings, status lines, frontmatter) | The `hard: spec-conformance` criterion: every requirement → named scenario → passing marked test; otherwise the spec check with `--contract` |
-| `afk-fix` | A narrow fix or small behavior correction with no undecided product choice, its missing requirements when authorized by the contract, and a regression test that fails before the fix and passes after | `requirements` in the proof results: restored IDs approved or implemented on the default branch, or IDs added by the fix's own PR, each mapped through every named scenario to a passing spec-marked test this fix adds or changes; or `"no-behavior-change"` for a fix of tests, CI or tooling, whose own diff changes no spec text or spec-marked test. Otherwise `proof` refuses with `fix-requirements-missing` |
+| `hitl-spec` | Only the specs root (`docs/`) and the root README its overview index declares as the overview's entry page, shaped with the human in your chat, their direction being the source; new features, and changed features that were not `implemented`, `approved` unless the human marks them `proposed`; a changed `implemented` feature stays `implemented` on a `mirrors` review verdict, else `approved` | The other criteria and the spec check with `--contract` on a committed head, then the `human:` criterion accepting the final spec diff on that proven head |
+| `afk-spec` | Only the specs root (`docs/`) and the root README its overview index declares as the overview's entry page, from the source named in References (one the human accepted: their request, an approved PRD, an accepted research recommendation or a decision record; or code truth); authored or changed features `proposed` or `approved`, except that a changed `implemented` feature stays `implemented` on a `mirrors` review verdict | The `agentic:` criterion that the spec matches its source; the spec check with `--contract` |
+| `afk-deliver` | Code for the named requirement IDs; their features flip to `implemented`. When its criterion states no specified behavior changes: no spec text or spec-marked test changes beyond structure-only conversion (headings, status lines, frontmatter) and rewording features that stay `implemented` on a `mirrors` review verdict | The `hard: spec-conformance` criterion: every requirement → named scenario → passing marked test; otherwise the spec check with `--contract` |
+| `afk-fix` | A narrow fix or small behavior correction with no undecided product choice, its missing requirements when authorized by the contract, and a regression test that fails before the fix and passes after | `requirements` in the proof results: restored IDs approved or implemented on the default branch, or IDs added by the fix's own PR, each mapped through every named scenario to a passing spec-marked test this fix adds or changes; or `"no-behavior-change"` for a fix of tests, CI or tooling, whose own diff changes no spec-marked test and no spec text beyond structure and rewording features that stay `implemented` on a `mirrors` review verdict. Otherwise `proof` refuses with `fix-requirements-missing` |
 
 - Run `python3 .github/skills/splice-cli/scripts/splice.py specs --contract FILE` (FILE: the exact issue body) before proof
   and cite its output: it checks the spec schema, links, conformance, the research rules and your change against
@@ -27,8 +27,17 @@ Kind, Boundaries and References (the `splice-github-issues` skill, Kinds), and s
   stay unchanged. A failing required local command is refused by the existing local-command check before
   requirement checks apply.
 - Mark real tests that exercise each named scenario: `@pytest.mark.spec("ID")`, or `[spec:ID]` in a JavaScript or
-  TypeScript test title. Record the passing runs; a marker alone proves nothing. A changed implemented feature
-  needs updated tests in the PR, or returns to `approved`.
+  TypeScript test title. Record the passing runs; a marker alone proves nothing.
+- Changed implemented features: the spec check lists under `changed implemented features` every feature that was
+  `implemented` on the base and whose text your change alters, in any Kind. For each, get the verdict of an
+  independent read-only review (a reviewer that did not write the change) comparing its new text with the
+  candidate's code and its existing marked tests: `mirrors` (the text still mirrors the code: the feature may stay
+  `implemented`) or `differs` (it describes different behavior: it must not be `implemented`). Record each in the
+  proof results as `"spec_reviews": [{"feature": "<path>#<anchor>", "verdict": "mirrors", "evidence": ["<the
+  review>"]}]`; `proof` refuses with `spec-review-missing` while a listed feature lacks a verdict or a `differs`
+  feature stays `implemented`. Nothing declares a rewording: no contract field, criterion or marker, and no
+  question to the human; the review decides at proof. An `implemented` feature still needs a passing marked test
+  for every requirement, whatever the verdict.
 - Research folders and decision records are dated inputs, never authority: only specs state desired behavior. Read
   a research folder only when your contract names it.
 - Before changing an implemented feature with unproven requirements, verify it against code and tests. If they
@@ -45,9 +54,10 @@ Kind, Boundaries and References (the `splice-github-issues` skill, Kinds), and s
   `splice-spec-authoring` conventions.
   - The contract's area bounds the edits: if the human's direction reaches specs outside the area it states, leave
     them unchanged and use the direct-human Input needed sequence so the Assistant amends the contract first.
-  - Author each new or changed feature `approved`, the human's acceptance being its approval, unless the human
-    marks it `proposed`. A changed feature that was `implemented` returns to `approved`: its code follows in an
-    `afk-deliver` or `afk-fix` contract.
+  - Author each new feature, and each changed feature that was not `implemented`, `approved`, the human's
+    acceptance being its approval, unless the human marks it `proposed`. A changed feature that was `implemented`
+    stays `implemented` on a `mirrors` review verdict and returns to `approved` on a `differs` verdict: its code
+    follows in an `afk-deliver` or `afk-fix` contract.
   - When the human ends the shaping, commit the spec changes, prove every other criterion on that head (the spec
     check with `--contract` included), then ask the account the `human:` criterion names to accept the final spec
     diff on that proven head, citing the commit. Queue only once proof cites that account's own acceptance of

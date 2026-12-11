@@ -8,6 +8,7 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
+from test_lifecycle_commands import BUILT, REWORDED, review
 
 from delivery import lifecycle
 from delivery.contract import ContractError, classification, execution_profile, parse_contract, tiers
@@ -333,6 +334,19 @@ def test_a_tooling_fix_records_no_behavior_change_and_keeps_it(world: World) -> 
     lead.commit(**{"tests/test_fix.py": python_test("RPT-EXAMPLE-1")})
     refused = lead.run("proof", {**FIX_RESULTS, "requirements": "no-behavior-change"})
     assert refused["refusal"]["code"] == "fix-requirements-missing" and "spec-marked" in refused["refusal"]["reason"]
+
+
+@pytest.mark.spec("CONTRACT-CHANGE-8")
+def test_a_no_behavior_change_fix_may_reword_a_feature_that_stays_implemented(world: World) -> None:
+    world.gh.advance_main(**BUILT)
+    lead = world.lead(contract_body(kind="afk-fix", criteria=HEADER + FIX))
+    lead.commit(**{PRODUCT: REWORDED, "tests/test_flaky.py": "def test_stable() -> None:\n    assert True\n"})
+    lead.prove({**FIX_RESULTS, "requirements": "no-behavior-change", "spec_reviews": review("mirrors")})
+    lead.commit(**{PRODUCT: REWORDED.replace("Status: implemented", "Status: approved")})
+    refused = lead.run(
+        "proof", {**FIX_RESULTS, "requirements": "no-behavior-change", "spec_reviews": review("differs")}
+    )
+    assert refused["refusal"]["code"] == "fix-requirements-missing", refused
 
 
 def test_other_kinds_record_no_restored_requirements(world: World) -> None:

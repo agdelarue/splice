@@ -253,7 +253,8 @@ IDs, the IDs its own pull request adds, or both in `requirements`. Restored IDs 
 features on the default branch; added IDs need not exist there. Each requirement maps through every named scenario
 to a passing spec-marked test added or changed by the fix. Missing or failing marked tests refuse proof with
 `fix-requirements-missing`. A tests, CI or tooling fix may instead name `no-behavior-change`, which permits no
-spec-text changes beyond structure and no spec-marked test changes.
+spec-marked test changes and no spec-text changes beyond structure and rewording features that stay `implemented` on
+an independent review's `mirrors` verdict.
 
 The Lead records a verdict for every criterion with `proof`, starting from the template `status` prints
 ([Delivery lifecycle](product-specs/factory/lifecycle.md#proof-and-queue)).

@@ -172,6 +172,8 @@ class Feature:
     status: str
     text: str = ""
     requirements: list[Requirement] = field(default_factory=list)
+    # The section as written, fenced examples included (`text` blanks them).
+    source: str = ""
 
 
 @dataclass
@@ -408,6 +410,7 @@ def document(path: str, text: str, layout: Layout = LAYOUT) -> Document:
     owner = layout.tree_domain(path)
     if owner is not None and meta.domain != owner:
         raise SpecError(f"documents under the {owner}/ domain directory declare domain {owner}")
+    raw_lines = body.splitlines()
     body = unfenced(body)
     titles = re.findall(r"^# (.+)$", body, re.MULTILINE)
     if len(titles) != 1 or titles[0].startswith(("PRD:", "Spec:")):
@@ -417,14 +420,17 @@ def document(path: str, text: str, layout: Layout = LAYOUT) -> Document:
     feature: Feature | None = None
     requirement: Requirement | None = None
     sections = re.split(r"(?m)^(## .+)$", body)
-    for heading, content in zip(sections[1::2], sections[2::2], strict=True):
+    # `unfenced` keeps line positions, so each section's written lines sit between the same headings.
+    heads = [i for i, line in enumerate(body.split("\n")) if re.fullmatch(r"## .+", line)]
+    written = ["\n".join(raw_lines[s + 1 : e]) for s, e in zip(heads, [*heads[1:], len(raw_lines)], strict=False)]
+    for index, (heading, content) in enumerate(zip(sections[1::2], sections[2::2], strict=True)):
         title = heading[3:]
         first = content.splitlines()[1:2]
         status = re.fullmatch(r"Status: (\S+)", first[0]) if first else None
         if status:
             if status[1] not in STATES or meta.type == "index":
                 raise SpecError(f"invalid feature status: {status[1]}")
-            feature = Feature(path, title, anchor(title), status[1], content)
+            feature = Feature(path, title, anchor(title), status[1], content, source=written[index])
             features.append(feature)
         else:
             feature = None
@@ -726,6 +732,92 @@ def _preserved_parts(text: str, sources: list[str]) -> bool:
     return all(not (part := structural_text(raw)) or any(part in source for source in originals) for raw in parts)
 
 
+@dataclass
+class Origin:
+    """A candidate feature defining requirements, against the base features defining the same requirement IDs."""
+
+    sources: list[Feature]
+    old: Feature | None
+    changed: bool
+    preserved_conversion: bool
+
+
+def _origin(feature: Feature, previous: Catalog) -> Origin:
+    old_features = {
+        (found[0].path, found[1].anchor): found[1]
+        for requirement in feature.requirements
+        if (found := previous.requirements.get(requirement.id))
+    }
+    old = next(iter(old_features.values())) if len(old_features) == 1 else None
+    unchanged_requirements = all(
+        (found := previous.requirements.get(r.id)) is not None and _normalized(found[2].text) == _normalized(r.text)
+        for r in feature.requirements
+    )
+    source_documents = {
+        found[0].path: found[0]
+        for requirement in feature.requirements
+        if (found := previous.requirements.get(requirement.id))
+    }
+    preserved_conversion = (
+        unchanged_requirements
+        and any(source.legacy for source in source_documents.values())
+        and _preserved_parts(feature.text, [source.text for source in source_documents.values()])
+    )
+    changed = not preserved_conversion and (
+        not unchanged_requirements or old is None or _normalized(old.text) != _normalized(feature.text)
+    )
+    return Origin(list(old_features.values()), old, changed, preserved_conversion)
+
+
+def _rewritten(old: Feature, new: Feature) -> bool:
+    """The feature's written text differs, fenced examples and link targets included, its Status line and trailing
+    whitespace aside."""
+    return _feature_body(old.source) != _feature_body(new.source)
+
+
+def _feature_changed(feature: Feature, origin: Origin, previous: Catalog) -> bool:
+    """A feature changed from its base features: by written text for schema-following sources, by normalized text for
+    a legacy source (a conversion), always without a single source."""
+    if not origin.sources or any(previous.documents[source.path].legacy for source in origin.sources):
+        return origin.changed
+    return len(origin.sources) > 1 or _rewritten(origin.sources[0], feature)
+
+
+def _changed_implemented(current: Catalog, previous: Catalog) -> list[tuple[Feature, list[Feature]]]:
+    """Candidate features whose text changed from a base feature that was `implemented`, with those base features."""
+    result = []
+    for doc in current.current():
+        for feature in doc.features:
+            if not feature.requirements:
+                continue
+            origin = _origin(feature, previous)
+            implemented = [source for source in origin.sources if source.status == "implemented"]
+            if not origin.sources:
+                # A feature defining its first requirement IDs keeps its place in its schema-following base document.
+                base = previous.documents.get(feature.path)
+                same = [f for f in base.features if f.anchor == feature.anchor] if base and not base.legacy else []
+                implemented = [f for f in same if f.status == "implemented" and _rewritten(f, feature)]
+                if implemented:
+                    result.append((feature, implemented))
+                continue
+            if _feature_changed(feature, origin, previous) and implemented:
+                result.append((feature, implemented))
+    return result
+
+
+def changed_implemented_features(current: Catalog, previous: Catalog) -> list[dict[str, object]]:
+    """Each feature `implemented` on the base whose text the candidate changes: the features whose proof needs an
+    independent review verdict on whether the new text still mirrors the code."""
+    return [
+        {
+            "feature": f"{feature.path}#{feature.anchor}",
+            "status": feature.status,
+            "requirements": [requirement.id for requirement in feature.requirements],
+        }
+        for feature, _sources in _changed_implemented(current, previous)
+    ]
+
+
 def conformance_errors(
     current: Catalog,
     previous: Catalog,
@@ -735,20 +827,14 @@ def conformance_errors(
     structure_only: bool = False,
 ) -> list[str]:
     """Requirement/test conformance. Features preserved from a legacy document (a conversion) need no new proof;
-    structure-only exempts ID-less features preserved from their base document."""
+    structure-only exempts ID-less features preserved from their base document. A changed implemented feature is
+    listed for review (`changed_implemented_features`), not failed for unchanged tests."""
     errors = []
     markers = test_markers(files)
-    test_paths = {path for paths in markers.values() for path in paths}
-    changed_tests = {p for p in test_paths if _test_signature(p, files[p]) != _test_signature(p, before.get(p, ""))}
     legacy_sources = [doc for doc in previous.documents.values() if doc.legacy and doc.metadata.type != OVERVIEW]
     for doc in current.current():
         for feature in doc.features:
-            old_features = {
-                (found[0].path, found[1].anchor): found[1]
-                for requirement in feature.requirements
-                if (found := previous.requirements.get(requirement.id))
-            }
-            old = next(iter(old_features.values())) if len(old_features) == 1 else None
+            old: Feature | None = None
             if not feature.requirements:
                 matches = [
                     f
@@ -773,38 +859,21 @@ def conformance_errors(
                 if old is None:
                     errors.append(f"{doc.path}#{feature.anchor}: new or changed feature must define requirement IDs")
                 continue
-            unchanged_requirements = all(
-                (found := previous.requirements.get(r.id)) is not None
-                and _normalized(found[2].text) == _normalized(r.text)
-                for r in feature.requirements
-            )
-            source_documents = {
-                found[0].path: found[0]
-                for requirement in feature.requirements
-                if (found := previous.requirements.get(requirement.id))
-            }
-            preserved_conversion = (
-                unchanged_requirements
-                and any(source.legacy for source in source_documents.values())
-                and _preserved_parts(feature.text, [source.text for source in source_documents.values()])
-            )
-            changed = not preserved_conversion and (
-                not unchanged_requirements or old is None or _normalized(old.text) != _normalized(feature.text)
-            )
-            if changed and any(not r.converted for r in feature.requirements):
+            origin = _origin(feature, previous)
+            if origin.changed and any(not r.converted for r in feature.requirements):
                 errors.append(f"{doc.path}#{feature.anchor}: changed legacy feature must be converted")
             if feature.status != "implemented":
                 continue
-            if not changed and (preserved_conversion or (old is not None and old.status == "implemented")):
+            old = origin.old
+            if not _feature_changed(feature, origin, previous) and (
+                origin.preserved_conversion or (old is not None and old.status == "implemented")
+            ):
                 continue
-            for requirement in feature.requirements:
-                paths = markers.get(requirement.id, set())
-                if not paths:
-                    errors.append(
-                        f"{doc.path}: {requirement.id} newly/changed implemented requirement has no test marker"
-                    )
-                elif old is not None and old.status == "implemented" and changed and not paths & changed_tests:
-                    errors.append(f"{doc.path}: {requirement.id} changed implemented feature needs updated tests")
+            errors.extend(
+                f"{doc.path}: {requirement.id} newly/changed implemented requirement has no test marker"
+                for requirement in feature.requirements
+                if not markers.get(requirement.id)
+            )
     return errors
 
 
@@ -951,6 +1020,25 @@ def _structure_free_text(text: str) -> list[str]:
     return kept
 
 
+def _without_sections(text: str, anchors: set[str]) -> str:
+    """`text` without the level-two sections whose heading anchors are in `anchors`, up to the next heading of level
+    one or two outside fenced code."""
+    if not anchors:
+        return text
+    kept, fence, dropping = [], None, False
+    for line in text.splitlines():
+        marker = re.match(r"\s{0,3}(`{3,}|~{3,})", line)
+        if fence is None and marker:
+            fence = marker.group(1)
+        elif fence is not None and marker and line.strip().startswith(fence) and not line.strip().strip(fence[0]):
+            fence = None
+        elif fence is None and (heading := re.match(r"(#{1,2}) (.+)$", line)):
+            dropping = heading[1] == "##" and anchor(heading[2]) in anchors
+        if not dropping:
+            kept.append(line)
+    return "\n".join(kept)
+
+
 def _conversion_only(path: str, feature: Feature | None, previous: Catalog) -> bool:
     """A feature change that only converts a legacy document: a pseudo-feature of the legacy document that the
     conversion removed, or a converted feature whose text the legacy document already held."""
@@ -1028,13 +1116,26 @@ def classification_change_errors(
     elif relation == "no-spec":
         specs_changed = [path for path in paths if path.startswith(layout.trees)]
         if no_spec_reason == "structure-only":
+            # A reworded feature that stays implemented is no behavior change once its review says it mirrors the code.
+            masked: dict[str, tuple[set[str], set[str]]] = {}
+            for feature, sources in _changed_implemented(current, previous):
+                if feature.status == "implemented" and not any(
+                    previous.documents[source.path].legacy for source in sources
+                ):
+                    masked.setdefault(feature.path, (set(), set()))[0].add(feature.anchor)
+                    for source in sources:
+                        masked.setdefault(source.path, (set(), set()))[1].add(source.anchor)
+
+            def structure(text: str, path: str, side: int) -> list[str]:
+                return _structure_free_text(_without_sections(text, masked.get(path, (set(), set()))[side]))
+
             reworded = [
                 path
                 for path in specs_changed
                 if path not in files
                 or path not in before
-                or _structure_free_text(_without_added_frontmatter(files[path], before[path]))
-                != _structure_free_text(before[path])
+                or structure(_without_added_frontmatter(files[path], before[path]), path, 0)
+                != structure(before[path], path, 1)
             ]
             if reworded:
                 errors.append(
@@ -1249,6 +1350,7 @@ def report(
         "unread markers": unread_test_markers(files),
         "legacy documents": current.legacy(),
         "overview alignment": overview_alignment(current, previous, changed_paths(files, before)),
+        "changed implemented features": changed_implemented_features(current, previous),
         **({"classification": kind.summary} if kind is not None else {}),
         "errors": errors,
     }

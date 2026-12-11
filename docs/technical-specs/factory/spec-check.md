@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The spec check: document schema, requirement grammar, test markers, conformance, links, index coverage, research and Kind checks."
-implements: ["SPEC-DOC-1", "SPEC-DOC-2", "SPEC-DOC-3", "SPEC-DOC-4", "SPEC-DOC-5", "SPEC-DOC-6", "SPEC-DOC-7", "SPEC-DOC-8", "SPEC-OVERVIEW-1", "SPEC-OVERVIEW-2", "SPEC-OVERVIEW-4", "SPEC-MARK-1", "SPEC-MARK-2", "SPEC-MARK-3", "SPEC-CONF-1", "SPEC-CONF-2", "SPEC-CONF-3", "SPEC-CONF-4", "SPEC-RUN-1", "SPEC-RUN-2", "SPEC-ADOPT-1", "SPEC-ADOPT-2", "SPEC-ADOPT-3", "SPEC-ADOPT-4", "SPEC-RES-1", "SPEC-RES-2", "SPEC-RES-3", "CONTRACT-CHANGE-3", "CONTRACT-CHANGE-4", "CONTRACT-CHANGE-5", "CONTRACT-CHANGE-6"]
+implements: ["SPEC-DOC-1", "SPEC-DOC-2", "SPEC-DOC-3", "SPEC-DOC-4", "SPEC-DOC-5", "SPEC-DOC-6", "SPEC-DOC-7", "SPEC-DOC-8", "SPEC-OVERVIEW-1", "SPEC-OVERVIEW-2", "SPEC-OVERVIEW-4", "SPEC-MARK-1", "SPEC-MARK-2", "SPEC-MARK-3", "SPEC-CONF-1", "SPEC-CONF-2", "SPEC-CONF-3", "SPEC-CONF-4", "SPEC-RUN-1", "SPEC-RUN-2", "SPEC-RUN-5", "SPEC-ADOPT-1", "SPEC-ADOPT-2", "SPEC-ADOPT-3", "SPEC-ADOPT-4", "SPEC-RES-1", "SPEC-RES-2", "SPEC-RES-3", "CONTRACT-CHANGE-3", "CONTRACT-CHANGE-4", "CONTRACT-CHANGE-5", "CONTRACT-CHANGE-6"]
 depends_on: ["docs/product-specs/factory/specs-and-research.md", "docs/technical-specs/factory/configuration.md"]
 ---
 
@@ -15,8 +15,8 @@ working tree, every other file as the base holds it. An empty `--base` checks th
 structure, links and coverage only. With `--contract`, it also checks the change against that issue body's Kind.
 
 It prints one JSON report: `counts` (features per status), `implemented, unproven` (implemented features lacking a
-marked test per requirement), `unread markers`, `legacy documents`, `classification` (with `--contract`) and
-`errors`.
+marked test per requirement), `unread markers`, `legacy documents`, `overview alignment`, `changed implemented features`, `classification`
+(with `--contract`) and `errors`.
 
 ## Documents
 Status: implemented
@@ -252,16 +252,31 @@ Given a feature changed from `approved` to `implemented` whose requirement `PLAN
 When the spec check runs against the base,
 Then it reports `PLAN-SELECT-1` as a newly implemented requirement without a test marker.
 
-### CHECK-CONF-2: Changed implemented features need changed tests
+### CHECK-CONF-2: Changed implemented features are listed
 
-IF a feature that was already `implemented` changes, and none of a requirement's marking tests changed, THEN the
-spec check SHALL report that the changed implemented feature needs updated tests.
+WHEN a candidate feature defining requirements changes text from a base feature that was `implemented` (its written
+text, fenced examples and link targets included, its `Status:` line and trailing whitespace aside), the spec check
+SHALL list it under `changed implemented features` with its `<path>#<anchor>`, candidate status and requirement IDs,
+reporting no error because its marking tests are unchanged.
 
 #### Scenario: wording change only
 
 Given an implemented feature whose requirement text changes while its marked tests stay identical,
 When the spec check runs,
-Then it reports that the feature needs updated tests.
+Then it lists the feature as `implemented` with its requirement IDs under `changed implemented features` and reports
+no error for it.
+
+#### Scenario: changed feature returned to approved
+
+Given the same change also setting the feature `approved`,
+When the spec check runs,
+Then it lists the feature with status `approved`.
+
+#### Scenario: literal example changed
+
+Given an implemented feature whose fenced example or link target changes while its prose stays identical,
+When the spec check runs,
+Then it lists the feature under `changed implemented features`.
 
 ### CHECK-CONF-3: New features define requirements
 

@@ -509,7 +509,7 @@ Then the instructions tell the Lead to leave the import spec unchanged and pause
 
 ### LEAD-SHAPE-3: Shaped features are approved
 
-The system SHALL instruct a `hitl-spec` Delivery Lead to author each new or changed feature `approved`, the human's acceptance being its approval, unless the human marks it `proposed`.
+The system SHALL instruct a `hitl-spec` Delivery Lead to author each new feature, and each changed feature that was not `implemented`, `approved`, the human's acceptance being its approval, unless the human marks it `proposed`.
 
 #### Scenario: human keeps a feature as a draft
 
@@ -517,15 +517,21 @@ Given a `hitl-spec` Lead shaping two new features with the human,
 When the human marks one of them `proposed`,
 Then the instructions tell the Lead to leave that feature `proposed` and the other `approved`.
 
-### LEAD-SHAPE-4: Changed implemented features return to approved
+### LEAD-SHAPE-4: A review decides a changed implemented feature's status
 
-WHEN a `hitl-spec` change alters a feature that was `implemented`, the system SHALL instruct the Lead to leave it `approved` so its code follows in an `afk-deliver` or `afk-fix` contract.
+WHEN a `hitl-spec` change alters the text of a feature that was `implemented`, the system SHALL instruct the Lead to keep it `implemented` on an independent review's `mirrors` verdict and to set it `approved` on a `differs` verdict, so its code follows in an `afk-deliver` or `afk-fix` contract.
 
 #### Scenario: built behavior reshaped
 
-Given an `implemented` feature the human rewords in a `hitl-spec` Lead's chat,
+Given an `implemented` feature the human reshapes in a `hitl-spec` Lead's chat to describe behavior the code does not have,
 When the Lead prepares the change for proof,
-Then the instructions tell it to set the feature `approved`, leaving its code to a later delivery.
+Then the instructions tell it to set the feature `approved` on its `differs` verdict, leaving its code to a later delivery.
+
+#### Scenario: built behavior reworded
+
+Given an `implemented` feature the human rewords in a `hitl-spec` Lead's chat while it still describes the code's behavior,
+When the Lead prepares the change for proof,
+Then the instructions tell it to keep the feature `implemented` on its `mirrors` verdict.
 
 ### LEAD-SHAPE-5: Prove, then ask for acceptance, then queue
 
