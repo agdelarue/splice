@@ -121,7 +121,7 @@ Status: approved
 
 ### ASSIST-OVERVIEW-1: Discuss what belongs in the overview
 
-The system SHALL instruct the Factory Assistant, when framing a `hitl-decide` or drafting an `afk-spec`, to discuss with the human what, if anything, belongs in the overview, generally only big changes.
+The system SHALL instruct the Factory Assistant, when framing a `hitl-decide`, drafting an `afk-spec` or framing a `hitl-spec`, to discuss with the human what, if anything, belongs in the overview, generally only big changes.
 
 #### Scenario: decision includes overview scope
 
@@ -135,6 +135,12 @@ Given an already decided new feature ready for an `afk-spec` contract,
 When the Assistant drafts the contract,
 Then its instructions require discussing the overview's part with the human.
 
+#### Scenario: spec shaping framed
+
+Given a human who wants to shape a spec live with a Lead,
+When the Assistant frames the `hitl-spec` contract,
+Then its instructions require discussing the overview's part with the human.
+
 ### ASSIST-OVERVIEW-2: New material is the human's choice
 
 The system SHALL instruct the Factory Assistant not to add a new feature to the overview unless the human chooses to include it.
@@ -146,11 +152,11 @@ When the Assistant writes the spec contract,
 Then it records the overview part as `none` instead of automatically requiring a new page or deck slides.
 
 ## Intake
-Status: implemented
+Status: approved
 
 ### ASSIST-INTAKE-1: The class picks the Kind
 
-The system SHALL instruct the Factory Assistant to classify each request for work as a decision (still undecided), something broken needing a narrow fix or small behavior correction (whether or not a requirement already covers it), or a redesign or new feature (already decided), and pick `hitl-decide`, `afk-fix`, or `afk-spec` then `afk-deliver` accordingly, `afk-deliver` alone when no specified behavior changes and `afk-research` when evidence is missing first.
+The system SHALL instruct the Factory Assistant to classify each request for work as spec text the human wants to shape themselves, a decision (still undecided, with no spec text the human shapes), something broken needing a narrow fix or small behavior correction (whether or not a requirement already covers it), or a redesign or new feature (already decided), and pick `hitl-spec`, `hitl-decide`, `afk-fix`, or `afk-spec` then `afk-deliver` accordingly, `afk-deliver` alone when no specified behavior changes and `afk-research` when evidence is missing first.
 
 #### Scenario: reported defect
 
@@ -187,6 +193,18 @@ Then the instructions require `hitl-decide` first rather than treating `afk-fix`
 Given the human asks which of two caching approaches is faster before deciding,
 When the Assistant writes the contract,
 Then the instructions make its Kind `afk-research`.
+
+#### Scenario: human shapes the spec text
+
+Given the human wants to fine-tune the export spec's wording themselves with a Lead,
+When the Assistant writes the contract,
+Then the instructions make its Kind `hitl-spec`, with no `hitl-decide` filed first.
+
+#### Scenario: decision without spec text
+
+Given the human must choose between two export formats and does not want to shape spec text,
+When the Assistant writes the contracts,
+Then the instructions require `hitl-decide` first, and `afk-spec` writes the decided format.
 
 ### ASSIST-INTAKE-2: No duplicate issues
 
