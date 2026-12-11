@@ -244,7 +244,7 @@ def render(
             "files here. When one is sound, generic and consistent with SPLICE's constitution, the Factory Assistant "
             "drafts an issue for SPLICE's repository and files it on your go. Each stays listed in later digests until "
             "that issue is filed or you reject it, and the Factory Assistant records that outcome (`splice.py "
-            "assistant --issue N learning-outcome --entry K --result reported|rejected --source "
+            "assistant --issue N learning-outcome --entry K --result reported|rejected --source="
             "SPLICE-ISSUE-LINK-OR-REASON`)."
             "\n\n" + "\n".join(core)
         )

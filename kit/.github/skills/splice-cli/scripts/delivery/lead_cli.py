@@ -35,7 +35,9 @@ def parser() -> argparse.ArgumentParser:
         help="Approved to Working: bind this fresh worktree, check the model and acknowledge the revision",
         description="Start requires HEAD at the current remote default-branch commit.",
     )
-    start.add_argument("--token", required=True, help="Literal dispatch token from your prompt")
+    start.add_argument(
+        "--token", required=True, help="Literal dispatch token from your prompt, attached as --token=TOKEN"
+    )
     proof = commands.add_parser("proof", help="Record the criterion and local-proof command results for the own diff")
     proof.add_argument(
         "--results",

@@ -55,7 +55,7 @@ delivery records count (the setup PR's author by default): add teammates' logins
 **Existing delivery identity.** Installation and setup preserve explicitly selected keys. When keys are absent,
 they propose `delivery.statusPrefix` from commit statuses on the 100 most recent PRs (the API's maximum page size),
 and `issueBindingKey` from numeric Git branch bindings. Multiple candidates or no observations produce a question,
-not a default observation. Ask the human for each unresolved value; preview with `--status-prefix VALUE` and
+not a default observation. Ask the human for each unresolved value; preview with `--status-prefix=VALUE` and
 `--issue-binding-key VALUE`, then apply only on approval. Both approved keys are explicitly written to the
 configuration; previews never write them.
 
@@ -132,7 +132,7 @@ doctor. Setup reports the choice even with `--apply` and does not change either 
 
 ```bash
 python3 .github/skills/splice-cli/scripts/splice.py github-setup labels  [--apply]
-python3 .github/skills/splice-cli/scripts/splice.py github-setup project [--number N | --new] [--title T] [--apply]
+python3 .github/skills/splice-cli/scripts/splice.py github-setup project [--number N | --new] [--title=T] [--apply]
 python3 .github/skills/splice-cli/scripts/splice.py github-setup ruleset [--apply]
 python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--apply]
 ```
@@ -142,7 +142,7 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--appl
   `ci-runner-failure`, `dependencies`, `security`, `learnings-digest`, `learnings-collected` and `splice-upgrade`.
 - `project` (required: the lifecycle reads and writes its Status lanes): maintains the SPLICE Project recorded in
   `config.json`, or proposes a new Project titled `SPLICE - <repository name>` regardless of linked Projects
-  (`--new` forces a new one). `--title T` overrides that title for a new Project.
+  (`--new` forces a new one). `--title=T` overrides that title for a new Project.
   New Projects are linked to the repository and have exactly
   `Draft | Approved | Working | Input needed | Merging | Done`; their IDs are recorded in `config.json`.
   `--number N` without that recorded SPLICE Project is for reinstall only: it accepts exactly those lanes and the

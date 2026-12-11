@@ -1488,6 +1488,13 @@ def _merging_phase(observed: Observed, problems: list[str], stamped: bool, reser
 Step = tuple[str, Callable[[], bool]]
 
 
+def start_token() -> str:
+    """A new single-use start token that never begins with `-`, so no command line reads it as an option."""
+    while (token := secrets.token_urlsafe(32)).startswith("-"):
+        pass
+    return token
+
+
 @dataclass
 class Context:
     """One CLI invocation: its GitHub and Git access, assigned issue and role, and injectable clock/ids."""
@@ -1511,7 +1518,7 @@ class Context:
     # The running Lead's own session usage; None reads nothing, as for the Assistant.
     usage: Callable[[], session_usage.SessionUsage] | None = None
     # A new single-use dispatch token; only its digest is recorded.
-    new_token: Callable[[], str] = field(default=lambda: secrets.token_urlsafe(32))
+    new_token: Callable[[], str] = start_token
     # The clock and sleep of bounded readback re-reads.
     clock: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep

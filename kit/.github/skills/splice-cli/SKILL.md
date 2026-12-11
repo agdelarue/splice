@@ -22,7 +22,7 @@ Lead's `lead proof` and `lead queue` reaches SPLICE's repository. Requires Linux
 
 | Command | Use |
 |---|---|
-| `assistant file --title TITLE --body FILE` | Create a validated contract with the exact explicit title and body, then place it in the configured delivery Project's Draft lane. No `--issue`. If boarding fails after creation, recover the returned issue with intake rather than filing again. |
+| `assistant file --title=TITLE --body FILE` | Create a validated contract with the exact explicit title and body, then place it in the configured delivery Project's Draft lane. No `--issue`. If boarding fails after creation, recover the returned issue with intake rather than filing again. |
 | `assistant intake --issue N` | Add a contract filed another way to the delivery Project in Draft; idempotent and never resets an existing delivery. |
 | `lead --issue N <command>` | Delivery Lead, in its own worktree: `status`, `start`, `proof`, `queue`, `pause`, `report`, `answer`, `resume`, `complete`, `watch`, `close`. |
 | `assistant --issue N <command>` | SPLICE Factory Assistant, in the primary checkout: `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`. |
@@ -42,7 +42,7 @@ Lead's `lead proof` and `lead queue` reaches SPLICE's repository. Requires Linux
 
 Lifecycle commands print one JSON result: exit 0 success, 2 refusal, 3 partial or unavailable.
 
-Installation and `setup` accept `--status-prefix VALUE` and `--issue-binding-key VALUE` for human-resolved record
+Installation and `setup` accept `--status-prefix=VALUE` and `--issue-binding-key VALUE` for human-resolved record
 keys; otherwise missing keys are inferred from existing records or reported as unresolved questions.
 `github-setup labels|project --proposed-config JSON` is a read-only installer preview before configuration exists;
 it cannot be combined with `--apply` or replace an installed configuration. Project setup proposes the sole linked

@@ -377,6 +377,6 @@ def test_assistant_instructions_file_contracts_through_splice() -> None:
         "splice-github-issues/SKILL.md",
     ):
         text = (skills / path).read_text()
-        assert "assistant file --title TITLE --body FILE" in text
+        assert "assistant file --title=TITLE --body FILE" in text
         assert "assistant intake --issue N" in text
         assert "auto-add" in text or "lane manually" in text

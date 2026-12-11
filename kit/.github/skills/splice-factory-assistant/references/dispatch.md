@@ -7,7 +7,7 @@ between commands through shell variables, command substitution, heredocs or pipe
 exit 0 success, 2 refusal (read `refusal.code`), 3 partial or unavailable (retry the same command).
 
 Before step 1, write each contract body with the host's file tool and file it with
-`splice.py assistant file --title TITLE --body FILE` (no `--issue`).
+`splice.py assistant file --title=TITLE --body FILE` (no `--issue`).
 The title is explicit and required; the engine creates the issue in Draft. For a contract filed outside SPLICE,
 or a filing result that identifies a created issue but failed to board it, run `splice.py assistant intake --issue N`.
 Do not retry `file` after creation or write a lane manually. `status` and `doctor` list open contracts missing from
@@ -48,7 +48,7 @@ Prompt for step 5:
 ```text
 Deliver <GitHub issue URL> (contract revision <revision>)
 Read `.github/instructions/splice.instructions.md`, then load the `splice-delivery-lead` skill and follow it.
-Start, from your worktree's root, with `python3 .github/skills/splice-cli/scripts/splice.py lead --issue <issue number> start --token <token>`.
+Start, from your worktree's root, with `python3 .github/skills/splice-cli/scripts/splice.py lead --issue <issue number> start --token=<token>`.
 Reload the `splice-delivery-lead` skill after any context summary or after loading another skill, before further delivery actions.
 Never start another Delivery Lead.
 Originating Assistant: <exact Assistant link from get_current_session>
@@ -65,7 +65,7 @@ Originating Assistant: <exact Assistant link from get_current_session>
 | Re-entry after shelving | `approve` the current contract, then, on the human's go, dispatch a new Lead (step 4 onward) |
 | A Lead pauses on a human criterion (`human: @login`) | The Lead asks @login directly, in its own chat or on the issue. Never relay or answer the criterion, even under a delegation or autopilot; you may only tell the human which Lead waits for their sign-off, with its link |
 | Completion message from a Lead | Relay it to the human. The Lead's `close` already recorded the report, so `status` offers the archive this turn. Draft the follow-on contracts: a completed `hitl-decide` leads to the `afk-spec` contract writing its decision record into the specs; a merged `afk-spec` leads to `afk-deliver` contracts for its approved requirement IDs, grouped into reviewable changes |
-| A Lead cannot close (crashed or deleted chat) | Relay the outcome to the human, then `ack --source EXPLANATION` |
+| A Lead cannot close (crashed or deleted chat) | Relay the outcome to the human, then `ack --source=EXPLANATION` |
 | `status` or `ack` returns `final_action: {"archive_chat": LEAD_LINK}` | Archive exactly that Lead chat with the host's native archive action; it appears in Done. Never delete it: the human does, from Done. Without an archive action, tell the human which chat to archive |
 | Issue found duplicate, or decided not planned | Close it now per [Close without delivery](../../splice-github-issues/SKILL.md#close-without-delivery); never complete it |
 | Grouping parent (an issue with sub-issues) | Never dispatch it (`dispatch` refuses `grouping-parent`). Once every sub-issue is closed as completed, `status` offers `close-parent`: run `close-parent --source LINK` (Done, closed as completed). A sub-issue closed as not planned or duplicate proves nothing (`children-unaccepted`): bring the parent to the human, to file a replacement sub-issue or close the parent as not planned |
@@ -86,7 +86,7 @@ it would apply. Other repairs still follow the normal contract rules.
 | Start of a chat | Run the splice-setup doctor once: report and complete anything missing with the human; say nothing when every check passes |
 | Assigned issues | Read `status` for `pause-unreported` and `completion-unreported`; chase missing reports without steering or messaging a Lead waiting on the human. Flags never expire or clear silently |
 | Leads in Input needed | For each one waiting on a human criterion whose @login is not the human you work with, read new comments on its issue from that account; do not message the Lead before its human answer is recorded. Tell the human, as an FYI, who is holding what ("3 issues wait on @alice: #41, #44, #52, oldest asked 2 days ago"), so they can nudge that person |
-| Open learnings digest (`learnings-digest` label, a [notification](../../splice-github-issues/SKILL.md#notification-issues)) | Read it, with learnings recorded since on its not-captured issues. Propose to the human duplicate groupings, the fixes worth making with their owning source (a project skill, instruction, tool, test, config or workflow) and rough size, and an order. For each proposed fix, cite the recorded evidence it rests on and state how certain it is (measured, observed once or suspected). A fix owned by SPLICE core (`fix_owner: splice`, the digest's SPLICE core section) follows [Barrier](#barrier): each stays listed, marked not yet reported, in later digests until its SPLICE issue is filed or the human rejects it; record that with `learning-outcome --entry K --result reported --source SPLICE-ISSUE-LINK` or `--result rejected --source REASON` on its issue. Draft contracts only for the fixes the human chooses (validate, approval, per-issue go); close the digest once triage is decided. Never edit it |
+| Open learnings digest (`learnings-digest` label, a [notification](../../splice-github-issues/SKILL.md#notification-issues)) | Read it, with learnings recorded since on its not-captured issues. Propose to the human duplicate groupings, the fixes worth making with their owning source (a project skill, instruction, tool, test, config or workflow) and rough size, and an order. For each proposed fix, cite the recorded evidence it rests on and state how certain it is (measured, observed once or suspected). A fix owned by SPLICE core (`fix_owner: splice`, the digest's SPLICE core section) follows [Barrier](#barrier): each stays listed, marked not yet reported, in later digests until its SPLICE issue is filed or the human rejects it; record that with `learning-outcome --entry K --result reported --source SPLICE-ISSUE-LINK` or `--result rejected --source=REASON` on its issue. Draft contracts only for the fixes the human chooses (validate, approval, per-issue go); close the digest once triage is decided. Never edit it |
 | Open `ci-runner-failure` issue | A repository cause becomes an ordinary contract you write; a runner or host cause goes to the human. Close it once no longer relevant |
 | Dependency upkeep, SPLICE upgrades included | Follow [dependencies.md](dependencies.md) |
 
@@ -160,7 +160,7 @@ model follows the Tier from the config. `validate`, `approve` and `amend` refuse
 the recorded `usage` of comparable deliveries (`splice.py usage` exports every issue's records as CSV, open or
 closed). Explain the Budget, and any value outside the range, in the review
 card or your message; keep that rationale out of the contract, where it would only distract the Lead. For a Budget
-outside its Tier's range, `approve` and `amend` require `--budget-reason TEXT`, recorded with the approval. A separate
+outside its Tier's range, `approve` and `amend` require `--budget-reason=TEXT`, recorded with the approval. A separate
 model session (naming its model) is a permission: write it in Boundaries. Never change the Tier-to-model
 mapping (`executionProfiles`) without the human.
 
@@ -213,7 +213,7 @@ Draft the issue: the problem, its evidence, the proposed change and the constitu
 project-specific names, data or private details. Show the draft; file it with `gh issue create --repo` only on the
 human's explicit go for it, then record its link on the learning (`learning-outcome --entry K --result reported
 --source SPLICE-ISSUE-LINK`) so it stops reappearing. When it fails a criterion, say which and let the human reject it
-(`--result rejected --source REASON`) or keep it listed. An `afk-research` contract studies it first only when the
+(`--result rejected --source=REASON`) or keep it listed. An `afk-research` contract studies it first only when the
 human asks for deeper study.
 
 ## Confirmation

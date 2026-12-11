@@ -8,11 +8,11 @@ The six lanes of the GitHub Project Status field are the lifecycle. PR existence
 
 | Transition | Command | Actor |
 |---|---|---|
-| New contract → Draft | `assistant file --title TITLE --body FILE` (creates the issue and Project item) | Assistant |
+| New contract → Draft | `assistant file --title=TITLE --body FILE` (creates the issue and Project item) | Assistant |
 | Externally filed contract → Draft | `assistant intake --issue N` (adds the Project item; retries reuse it) | Assistant |
 | Draft → Approved | `approve` | Assistant |
 | Approved → Approved (no prior approval, owner or reservation) | `approve` | Assistant |
-| Approved → Working | `start --token T` (binds the Lead's worktree, acknowledges the revision) | Lead |
+| Approved → Working | `start --token=T` (binds the Lead's worktree, acknowledges the revision) | Lead |
 | Working → Merging | `queue` | Lead |
 | Merging → Working | `release` | Queue step |
 | Merging → Done | `merge` | Queue step |
@@ -20,10 +20,10 @@ The six lanes of the GitHub Project Status field are the lifecycle. PR existence
 | Working → Input needed | `pause` | Lead |
 | Input needed → Working | `resume` | Same Lead |
 | Input needed or Approved (unstarted) → Draft | `shelve` (voids reservation, token and approval) | Assistant |
-| Draft or Approved → Done (grouping parent, every sub-issue closed as completed) | `close-parent --source TEXT` (closes it as completed; no acceptance checkpoint) | Assistant |
+| Draft or Approved → Done (grouping parent, every sub-issue closed as completed) | `close-parent --source=TEXT` (closes it as completed; no acceptance checkpoint) | Assistant |
 
 No-transition commands: Assistant `validate` (writes nothing), `dispatch --assistant LINK` / `--lead LINK`, `amend`,
-`ack --source EXPLANATION`, `learning-outcome --entry K --result reported|rejected --source SPLICE-ISSUE-LINK-OR-REASON`; Lead `proof --results FILE`, `report --body FILE --notification REF`,
+`ack --source=EXPLANATION`, `learning-outcome --entry K --result reported|rejected --source=SPLICE-ISSUE-LINK-OR-REASON`; Lead `proof --results FILE`, `report --body FILE --notification REF`,
 `answer --answer FILE`, `close --learnings FILE --report FILE` and `watch`; both `status`; queue step `promote`.
 `pause` in Merging records a request: the next queue step releases the PR to Working, then applies Input needed.
 Contracts change only in Draft or Input needed; a started delivery's contract changes only from the human answer
@@ -249,7 +249,7 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   notice, not the mechanism), the real options, each with your view and a reason, and your recommendation, with no
   internal jargon. If one option is indefensible there is no decision: it is a defect to fix within the contract.
 - **The direct-human sequence**, in this order, never claiming a step not yet done:
-  1. `pause --case CASE --question SUMMARY --reason TEXT --next-actor ASSISTANT_LINK` (adding `--review AC-n` for
+  1. `pause --case CASE --question=SUMMARY --reason=TEXT --next-actor ASSISTANT_LINK` (adding `--review AC-n` for
      `human-signoff`, `--budget ...` for `budget-beyond-delegation`). Its `report_action` is the notification due.
   2. Notify your originating Assistant with the native message tool: only that you need the human's attention,
      identifying the issue and your chat link. Do not send the question, summary, reason, options or recommendation.
@@ -302,7 +302,7 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   "event": "<your Budget request>", "budget": {"limit": N, "authority": "delegated-assistant", "delegation":
   LINK}}`, N the new total limit in AI credits above the spend. No pause, no form; that limit is the effective
   Budget for this contract revision. Otherwise `pause --budget --completion PCT --remaining-credits N --case
-  budget-beyond-delegation --question SUMMARY --reason TEXT --next-actor ASSISTANT_LINK` with your best estimates,
+  budget-beyond-delegation --question=SUMMARY --reason=TEXT --next-actor ASSISTANT_LINK` with your best estimates,
   then the direct-human sequence; resume only on an approved amended Budget above the spend. Unreadable usage stays
   null; never estimate spend.
 - A hold request (the human re-discussing your issue, relayed by the Assistant): hold the consequential actions it

@@ -83,7 +83,7 @@ counted as completion.
    closes it as completed. A sub-issue closed as not planned or duplicate proves nothing
    ([Delivery lifecycle](product-specs/factory/lifecycle.md#planning-parents)).
 5. Before presenting any proposed contract, it files the issue in **Draft** with
-   `assistant file --title TITLE --body FILE`. The CLI generates and returns the one-screen review card, including
+   `assistant file --title=TITLE --body FILE`. The CLI generates and returns the one-screen review card, including
    the issue number and link; the Assistant shows that summary as plain chat text, never a review form or an
    unfiled proposal. You discuss it and give approval, changes, hold, rejection or dispatch go in your own words;
    your replies and their chat sources are recorded on that same issue. Changes produce a validated revision and
@@ -116,7 +116,7 @@ longer blocks):
    ```text
    Deliver <issue URL> (contract revision <revision>)
    Read `.github/instructions/splice.instructions.md`, then load the `splice-delivery-lead` skill and follow it.
-   Start, from your worktree's root, with `python3 .github/skills/splice-cli/scripts/splice.py lead --issue <N> start --token <token>`.
+   Start, from your worktree's root, with `python3 .github/skills/splice-cli/scripts/splice.py lead --issue <N> start --token=<token>`.
    Reload the `splice-delivery-lead` skill after any context summary or after loading another skill, before further delivery actions.
    Never start another Delivery Lead.
    Originating Assistant: <exact Assistant link>
@@ -136,7 +136,7 @@ wait; grouping parents never dispatch. The dispatch and start rules are in
 
 ## 3. Delivery (Delivery Lead)
 
-1. `start --token T` binds the worktree and acknowledges the exact contract revision: **Working**. The chat is
+1. `start --token=T` binds the worktree and acknowledges the exact contract revision: **Working**. The chat is
    renamed `Working #N <title>`.
 2. The Lead produces the Kind's output within the contract, runs the local commands the
    [test plan](ci.md#test-plan) selects, and records a verdict for every criterion with `proof`.
