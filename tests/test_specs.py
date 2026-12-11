@@ -579,8 +579,9 @@ class TestOutcome:
 
 
 @pytest.mark.spec("SPEC-CONF-3", "CHECK-CONF-3")
-def test_new_features_cannot_evade_proof_by_omitting_ids() -> None:
-    files = {PRODUCT: spec(status="implemented", requirement="An unstructured new behavior.")}
+@pytest.mark.parametrize("status", ["implemented", "approved", "proposed"])
+def test_new_features_cannot_evade_proof_by_omitting_ids(status: str) -> None:
+    files = {PRODUCT: spec(status=status, requirement="An unstructured new behavior.")}
     current = specs.catalog(files)
     errors = specs.conformance_errors(current, specs.Catalog(), files, {})
     assert any("must define requirement IDs" in e for e in errors)
@@ -610,12 +611,15 @@ def test_existing_unnumbered_features_allow_cleanup_pending_review(status: str, 
     assert specs.changed_unnumbered_features(specs.catalog(before), specs.catalog(before)) == []
 
 
-@pytest.mark.spec("SPEC-CONF-3", "CHECK-CONF-3")
+@pytest.mark.spec("SPEC-CONF-3", "CHECK-CONF-3", "SPEC-CONF-5", "CHECK-CONF-4")
 def test_unnumbered_cleanup_cannot_change_status_or_remove_requirement_ids() -> None:
     before = {PRODUCT: spec(status="implemented", requirement="Historical prose.\n")}
     after = {PRODUCT: spec(status="approved", requirement="Historical prose corrected.\n")}
     errors = specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before)
     assert any("cleanup must keep its status" in error for error in errors)
+    assert specs.changed_unnumbered_features(specs.catalog(after), specs.catalog(before)) == [
+        {"feature": PRODUCT + "#reporting", "status": "approved"}
+    ]
     numbered = {PRODUCT: spec(status="implemented")}
     errors = specs.conformance_errors(specs.catalog(after), specs.catalog(numbered), after, numbered)
     assert any("must define requirement IDs" in error for error in errors)

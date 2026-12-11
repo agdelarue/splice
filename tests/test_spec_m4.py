@@ -143,6 +143,7 @@ def test_the_report_lists_an_unchanged_unproven_backlog_without_failing() -> Non
         "legacy documents",
         "overview alignment",
         "changed implemented features",
+        "changed unnumbered features",
         "errors",
     ]
     assert report["errors"] == [] and report["counts"]["implemented"] == 1
