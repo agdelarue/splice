@@ -543,6 +543,8 @@ def test_a_changed_implemented_feature_is_listed_for_review_without_requiring_ch
     for old, new in (("a b", "a  b"), ("guide.md", "other.md")):
         changed = {PRODUCT: fenced.replace(old, new)}
         assert specs.changed_implemented_features(specs.catalog(changed), specs.catalog({PRODUCT: fenced})) == [listed]
+        unmarked = specs.conformance_errors(specs.catalog(changed), specs.catalog({PRODUCT: fenced}), changed, {})
+        assert unmarked == [f"{PRODUCT}: RPT-EXAMPLE-1 newly/changed implemented requirement has no test marker"]
     added = "\n### RPT-EXAMPLE-2: Export\n\nThe system SHALL export it.\n\n#### Scenario: export\n\nGiven a report,\n"
     after[PRODUCT] = before[PRODUCT] + added + "When exported,\nThen a file exists.\n"
     errors = specs.conformance_errors(specs.catalog(after), specs.catalog(before), after, before)

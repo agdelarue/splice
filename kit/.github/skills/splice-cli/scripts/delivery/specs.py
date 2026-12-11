@@ -775,6 +775,14 @@ def _rewritten(old: Feature, new: Feature) -> bool:
     return _feature_body(old.source) != _feature_body(new.source)
 
 
+def _feature_changed(feature: Feature, origin: Origin, previous: Catalog) -> bool:
+    """A feature changed from its base features: by written text for schema-following sources, by normalized text for
+    a legacy source (a conversion), always without a single source."""
+    if not origin.sources or any(previous.documents[source.path].legacy for source in origin.sources):
+        return origin.changed
+    return len(origin.sources) > 1 or _rewritten(origin.sources[0], feature)
+
+
 def _changed_implemented(current: Catalog, previous: Catalog) -> list[tuple[Feature, list[Feature]]]:
     """Candidate features whose text changed from a base feature that was `implemented`, with those base features."""
     result = []
@@ -792,11 +800,7 @@ def _changed_implemented(current: Catalog, previous: Catalog) -> list[tuple[Feat
                 if implemented:
                     result.append((feature, implemented))
                 continue
-            if any(previous.documents[source.path].legacy for source in origin.sources):
-                changed = origin.changed
-            else:
-                changed = len(origin.sources) > 1 or _rewritten(origin.sources[0], feature)
-            if changed and implemented:
+            if _feature_changed(feature, origin, previous) and implemented:
                 result.append((feature, implemented))
     return result
 
@@ -861,7 +865,7 @@ def conformance_errors(
             if feature.status != "implemented":
                 continue
             old = origin.old
-            if not origin.changed and (
+            if not _feature_changed(feature, origin, previous) and (
                 origin.preserved_conversion or (old is not None and old.status == "implemented")
             ):
                 continue
