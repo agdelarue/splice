@@ -1668,7 +1668,7 @@ def test_reusable_workflows_run_the_installed_splice_of_the_checked_out_commit()
                 continue
             # One checkout, the calling repository's, without persisted credentials: SPLICE's repository is never
             # checked out or fetched.
-            checkouts = [step["with"] for step in job["steps"] if step.get("uses") == "actions/checkout@v4"]
+            checkouts = [step["with"] for step in job["steps"] if step.get("uses", "").startswith("actions/checkout@")]
             assert [c.get("path") for c in checkouts] == ["repo"], path.name
             assert all(c.get("persist-credentials") is False and "repository" not in c for c in checkouts), path.name
             assert job["defaults"]["run"]["working-directory"] == "repo"
