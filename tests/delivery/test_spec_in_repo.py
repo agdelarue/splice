@@ -280,7 +280,7 @@ def test_splice_runs_its_factory_from_root_github_and_never_the_kit_under_develo
     installed = ROOT / ".github/skills/splice-cli/version.json"
     # SPLICE is installed in itself: the factory runs the pinned release from the root .github, while kit/ (the
     # product under development) holds the next version.
-    assert json.loads(installed.read_text())["version"] == config["spliceVersion"]
+    assert json.loads(installed.read_text())["version"] == common.release_version(config["spliceVersion"])
     assert len(config["spliceCommit"]) == 40
     factory = {path.relative_to(ROOT / ".github").as_posix() for path in (ROOT / ".github/skills").iterdir()}
     assert factory == {path.relative_to(KIT / ".github").as_posix() for path in (KIT / ".github/skills").iterdir()}
