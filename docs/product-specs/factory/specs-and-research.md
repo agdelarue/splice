@@ -147,13 +147,25 @@ Its `README.md` index follows the index convention and is linked from the specs 
 
 ### SPEC-OVERVIEW-1: Freeform pages
 
-The system SHALL accept overview pages with exactly the frontmatter keys `type: overview-spec`, `summary` and `covers`, without requirement IDs, normative requirement sentences, scenarios or feature status lines.
+The system SHALL accept overview pages with required frontmatter keys `type: overview-spec`, `summary` and `covers` and only the optional extra key `marp: true`, without requirement IDs, normative requirement sentences, scenarios or feature status lines.
 
 #### Scenario: presentation deck
 
 Given a Markdown presentation deck under `docs/overview-specs/` with an overview summary and covers list,
 When the spec check runs,
 Then it accepts the slides without requiring product or technical spec structure.
+
+#### Scenario: Marp preview
+
+Given an overview deck with the required frontmatter and `marp: true`,
+When the spec check runs,
+Then it accepts the deck with its Marp preview enabled.
+
+#### Scenario: unsupported frontmatter
+
+Given an overview page with another extra key or a `marp` value other than literal `true`, or a product or technical spec or index with `marp`,
+When the spec check runs,
+Then it rejects the unsupported frontmatter.
 
 ### SPEC-OVERVIEW-2: Coverage points to detailed specs
 

@@ -949,7 +949,7 @@ def overview_repository(*, deck: str | None = None, readme_covers: tuple[str, ..
 
 
 @pytest.mark.spec("SPEC-OVERVIEW-1", "CHECK-OVERVIEW-1", "CHECK-DOC-1", "CHECK-DOC-3", "SPEC-DOC-1")
-def test_overview_pages_are_freeform_with_exactly_three_frontmatter_keys() -> None:
+def test_overview_pages_are_freeform_with_three_required_frontmatter_keys() -> None:
     files = overview_repository()
     report = specs.report(files, files, specs.Layout())
     assert report["errors"] == [] and report["legacy documents"] == []
@@ -978,6 +978,47 @@ def test_overview_pages_are_freeform_with_exactly_three_frontmatter_keys() -> No
     assert "lifecycle headers" in specs.catalog({DECK: lifecycle}, changed=[DECK]).errors[0]
     elsewhere = {"docs/notes/tour.md": overview_page(PRODUCT), PRODUCT: spec()}
     assert specs.catalog(elsewhere).documents["docs/notes/tour.md"].metadata.type == "overview-spec"
+
+
+@pytest.mark.spec("SPEC-OVERVIEW-1", "CHECK-OVERVIEW-1")
+def test_overview_pages_accept_optional_marp_true() -> None:
+    files = overview_repository()
+    files[DECK] = files[DECK].replace("type: overview-spec", "type: overview-spec\nmarp: true")
+    report = specs.report(files, overview_repository(), specs.Layout())
+    assert report["errors"] == [] and report["legacy documents"] == []
+
+
+@pytest.mark.spec("SPEC-OVERVIEW-1", "CHECK-OVERVIEW-1")
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "theme: default",
+        "marp: false",
+        'marp: "true"',
+        "marp: True",
+        "marp: 1",
+        "marp: null",
+        "marp:",
+        "marp: []",
+        "marp:\n  - true",
+        "marp: true\nmarp: true",
+        "marp: true\ntheme: default",
+    ],
+)
+def test_overview_pages_reject_other_extra_frontmatter(extra: str) -> None:
+    files = overview_repository()
+    files[DECK] = files[DECK].replace("type: overview-spec", f"type: overview-spec\n{extra}")
+    errors = specs.report(files, overview_repository(), specs.Layout())["errors"]
+    assert any(error.startswith(f"{DECK}:") for error in errors)
+
+
+@pytest.mark.spec("SPEC-OVERVIEW-1", "CHECK-OVERVIEW-1", "CHECK-DOC-1")
+@pytest.mark.parametrize("path", [PRODUCT, TECHNICAL, OVERVIEW_INDEX])
+def test_marp_is_not_allowed_on_other_spec_types(path: str) -> None:
+    files = overview_repository()
+    files[path] = files[path].replace("summary:", "marp: true\nsummary:")
+    errors = specs.report(files, overview_repository(), specs.Layout())["errors"]
+    assert any(error.startswith(f"{path}: unknown, duplicate or malformed frontmatter key") for error in errors)
 
 
 @pytest.mark.spec("SPEC-OVERVIEW-2", "CHECK-OVERVIEW-2")

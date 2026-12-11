@@ -28,7 +28,7 @@ a requirement that conflicts with the constitution.
 ## Exact Frontmatter
 
 Every product spec, technical spec and index has YAML frontmatter with exactly these five keys (overview pages
-have their own three, [Overview Specs](#overview-specs)):
+have their own schema, [Overview Specs](#overview-specs)):
 
 | Key | Value |
 |---|---|
@@ -86,9 +86,11 @@ Then the specified outcome holds.
 The overview explains the software to a person in prose, diagrams, examples, tables or presentation slides: a third
 spec level governed by the same Kinds, lifecycle and spec check.
 
-- An overview page has exactly three frontmatter keys: `type: overview-spec`, a one-line `summary` and `covers`, the
+- An overview page has three required frontmatter keys: `type: overview-spec`, a one-line `summary` and `covers`, the
   repository-relative paths of the product and technical spec documents it describes (those documents never link
-  back). No requirement IDs, SHALL sentences, scenarios or feature status lines; its body is freeform.
+  back). Only the optional extra key `marp: true` is allowed, enabling Marp preview for slide decks; other values
+  and extra keys are errors, and product specs, technical specs and indexes never allow `marp`.
+  No requirement IDs, SHALL sentences, scenarios or feature status lines; its body is freeform.
 - The repository's root `README.md` is the overview's brief entry page linking into overview pages, with no spec
   frontmatter: the overview index registers it on one line linking it, followed by `Covers:` and its covered paths
   in backticks.

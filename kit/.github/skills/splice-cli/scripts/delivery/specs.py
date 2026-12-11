@@ -5,7 +5,8 @@ that work contract's Spec relation. Prints one JSON report; exit 1 on any error.
 Documents under the configured docs root (config `specs.root`, default `docs`) follow the spec schema when they sit
 in the overview-specs/, product-specs/ or technical-specs/ trees, are the root index or constitution, or declare a
 `type` in their frontmatter. Such a document without the schema is legacy: reported, never failed while unchanged;
-touching it converts it. Overview pages carry only `type: overview-spec`, `summary` and `covers`; the repository's root
+touching it converts it. Overview pages require `type: overview-spec`, `summary` and `covers`, with optional
+`marp: true`; the repository's root
 README is the overview's entry page, its covers declared on its line in the overview index."""
 
 from __future__ import annotations
@@ -288,6 +289,10 @@ def _frontmatter(text: str, keys: set[str], lists: set[str]) -> tuple[dict[str, 
             if not isinstance(parsed, list) or not all(isinstance(v, str) and v for v in parsed):
                 raise SpecError("frontmatter list must contain nonempty strings")
             values[active] = parsed
+        elif active == "marp":
+            if raw != "true":
+                raise SpecError("overview marp must be the literal true")
+            values[active] = raw
         else:
             values[active] = _scalar(raw)
     return values, "\n".join(lines[end + 1 :])
@@ -313,8 +318,8 @@ def metadata(text: str) -> tuple[Metadata, str]:
 
 
 def overview_metadata(text: str, domain: str) -> tuple[Metadata, str]:
-    """An overview page's frontmatter: exactly `type: overview-spec`, a one-line `summary` and `covers`."""
-    values, body = _frontmatter(text, OVERVIEW_KEYS, {"covers"})
+    """An overview page requires `type: overview-spec`, a one-line `summary` and `covers`; `marp: true` is optional."""
+    values, body = _frontmatter(text, OVERVIEW_KEYS | {"marp"}, {"covers"})
     missing = sorted(OVERVIEW_KEYS - set(values))
     if missing:
         raise SpecError("overview frontmatter misses " + ", ".join(missing) + " (needs type, summary, covers)")
