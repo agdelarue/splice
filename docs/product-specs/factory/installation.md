@@ -1,7 +1,7 @@
 ---
 type: product-spec
 domain: factory
-summary: "Installing SPLICE into a repository with /splice-init, what SPLICE owns there, finalizing setup through a contract, every doctor check, the per-clone hook, adopting existing CI, teammates, upgrades, uninstalling and supported platforms."
+summary: "Installing a ready SPLICE factory with visible, automated /splice-init steps, file ownership, doctor checks, the per-clone hook, existing CI, teammates, upgrades, uninstalling and supported platforms."
 implements: []
 depends_on: ["docs/product-specs/factory/contracts.md", "docs/product-specs/factory/specs-and-research.md", "docs/product-specs/factory/budget-and-usage.md"]
 ---
@@ -9,9 +9,9 @@ depends_on: ["docs/product-specs/factory/contracts.md", "docs/product-specs/fact
 # Installation and doctor
 
 SPLICE is installed into each repository and versioned with it, commit by commit. A person installs one thing once,
-the SPLICE installer plugin, and runs `/splice-init` in a repository: it opens a setup pull request holding only what
-the factory needs. From then on SPLICE comes with every checkout, and every repository change, finishing the setup and
-every later SPLICE upgrade included, is a contract delivered by a Lead.
+the SPLICE installer plugin, and runs `/splice-init` in a repository: the installer takes it through a setup pull
+request to a working factory, ready for the SPLICE Factory Assistant. From then on SPLICE comes with every checkout,
+and later repository changes, including every SPLICE upgrade, are contracts delivered by Leads.
 
 A repository holds two kinds of SPLICE files:
 
@@ -33,37 +33,31 @@ SPLICE never modifies `.github/copilot-instructions.md`, which belongs to the pr
 lists the installing person's `gh` login in `delivery.trustedAuthors`.
 
 ## Installing SPLICE
-Status: implemented
+Status: approved
 
-### INSTALL-INIT-1: /splice-init previews first
+### INSTALL-INIT-1: /splice-init shows the whole route first
 
-WHEN a person runs `/splice-init` in a repository without SPLICE, the installer SHALL fetch the requested SPLICE release (the latest release when none is named) and print that release's file and GitHub setup preview, including label and Project changes, before any installation file exists, writing nothing.
+WHEN a person runs `/splice-init`, the installer SHALL display the complete numbered installation summary before starting step 1.1, with no introductory line or intervening commentary.
 
 #### Scenario: first look
 
-Given a repository without `.splice/` and a latest SPLICE release 2.3.0,
+Given a repository without SPLICE,
 When the person runs `/splice-init`,
-Then the preview lists the SPLICE-owned files, the `.splice/config.json` that SPLICE 2.3.0 would write and the label and Project changes, without requiring that configuration file to exist, and neither the checkout nor GitHub is changed.
+Then the chat starts with the summary defined under Installation display and proceeds directly to step 1.1.
 
-### INSTALL-INIT-2: The setup pull request holds only the minimum
+### INSTALL-INIT-2: The setup pull request holds the complete factory
 
-WHEN the person approves the preview, the installer SHALL set up the agent labels and a new SPLICE delivery Project through the release's `github-setup` (reusing an unchanged SPLICE-shaped Project only for an explicitly numbered reinstall), then write only the release's SPLICE-owned files and a `.splice/config.json` pinning the release's version and commit and recording the Project, on a new branch `splice/setup`, push it and open the setup pull request, merged through the repository's existing checks.
+WHEN step 2.7 follows approval at step 2.6, the installer SHALL commit and push the complete local installation on `splice/setup` and open and link the setup pull request, including the release's SPLICE-owned files, the project-owned setup files and `.splice/config.json` pinning the release's version and commit and recording the delivery Project and test plan.
 
 #### Scenario: approved install
 
-Given an approved preview of SPLICE 2.3.0 at commit `c0ffee…`,
-When `/splice-init` applies,
-Then a new SPLICE delivery Project exists, branch `splice/setup` holds exactly the SPLICE-owned files and `.splice/config.json` with `spliceVersion` 2.3.0, `spliceCommit` `c0ffee…` and that Project, and a pull request named "Install SPLICE 2.3.0" is open.
-
-#### Scenario: the Finalize contract can run
-
-Given the setup pull request merged,
-When the Factory Assistant validates, approves and dispatches the Finalize SPLICE setup contract,
-Then each command reads the issue's lane from the recorded Project.
+Given steps 2.1 through 2.5 installed SPLICE 2.3.0 at commit `c0ffee…` and step 2.6 was approved,
+When step 2.7 runs,
+Then the linked setup PR includes the SPLICE files, project workflows and indexes, and configuration with `spliceVersion` 2.3.0, `spliceCommit` `c0ffee…`, the Project and the test plan.
 
 ### INSTALL-INIT-3: An installed repository is left alone
 
-IF the repository already has `.splice/`, THEN the installer SHALL report that SPLICE is installed, pointing to the SPLICE Factory Assistant, and change nothing.
+IF step 1.1 finds a completed SPLICE installation rather than a partial `/splice-init` run, THEN the installer SHALL stop immediately, pointing to the SPLICE Factory Assistant, and change nothing.
 
 #### Scenario: second run
 
@@ -73,13 +67,19 @@ Then it answers that SPLICE is installed and that upgrades and every other chang
 
 ### INSTALL-INIT-4: The tag must hold the release
 
-IF the release tag does not point to the commit the installer cloned, or that commit's `version.json` names another version, THEN the installer SHALL refuse and write nothing.
+WHEN step 1.4 resolves the latest release or the release the person named, the installer SHALL verify that its tag points to the fetched commit and that commit's `version.json` holds that release before any installation writes.
 
 #### Scenario: mislabelled tag
 
 Given a tag `v2.3.0` whose `version.json` says 2.2.9,
 When `/splice-init 2.3.0` runs,
 Then it refuses, stating that tag `v2.3.0` does not hold release 2.3.0.
+
+#### Scenario: no release named
+
+Given a repository passing steps 1.1 through 1.3,
+When step 1.4 runs without a named version,
+Then the installer resolves the latest release and verifies its tag and version before step 2.1.
 
 ### INSTALL-INIT-5: The installer is only an installer
 
@@ -92,7 +92,7 @@ When a person lists its files,
 Then they are `plugin.json` and `skills/splice-init/` (its `SKILL.md` and `scripts/splice_init.py`), and the installer's version never matters to a repository after `/splice-init`.
 
 ## Installer safeguards
-Status: implemented
+Status: approved
 
 ### INSTALL-INIT-6: Earlier releases are refused
 
@@ -104,19 +104,25 @@ Given a person running `/splice-init 0.27.0`,
 When the installer runs,
 Then it prints "SPLICE versions before 0.28.0 can't be installed with /splice-init, not 0.27.0" and the checkout is unchanged.
 
-### INSTALL-INIT-7: A failed install leaves the checkout as it was
+### INSTALL-INIT-7: A failed install resumes without rollback
 
-IF a step of `/splice-init --apply` fails, THEN the installer SHALL drop what it wrote, return the checkout to its original branch and delete the `splice/setup` branch it created.
+IF an installation sub-step fails, THEN the installer SHALL stop at that sub-step with its fix and the `/splice-init` rerun that resumes there, preserving completed local and GitHub work instead of rolling it back.
 
-#### Scenario: no project scope
+#### Scenario: Project creation fails after labels
 
-Given `gh` without the `project` scope,
-When `/splice-init --apply` reaches the Project step and it fails,
-Then the checkout is back on its branch with a clean working tree and no `splice/setup` branch.
+Given files and labels completed in steps 2.1 through 2.3 and step 2.4 fails,
+When the installer reports the failure and the person fixes it and reruns `/splice-init`,
+Then it keeps the files, branch and labels, marks completed steps in the summary and resumes at 2.4 without duplicating resources.
+
+#### Scenario: partial installation has configuration
+
+Given an interrupted run already wrote `.splice/config.json` but has not finished step 4.2,
+When `/splice-init` runs again,
+Then step 1.1 recognizes the partial run rather than declaring the factory installed, and resumes the unfinished sub-step.
 
 ### INSTALL-INIT-8: The default branch is read, never guessed
 
-WHEN `/splice-init` needs the repository's default branch, the installer SHALL read it from `origin/HEAD`, else the remote's `HEAD`, else GitHub, and otherwise refuse, asking for `--default-branch`.
+WHEN step 1.3 needs the repository's default branch, the installer SHALL read it from the remote, stopping with a fix when it cannot be read instead of guessing or asking the person to choose it.
 
 #### Scenario: a clone without origin/HEAD
 
@@ -124,8 +130,182 @@ Given a clone with no `origin/HEAD` whose remote's default branch is `main`, che
 When `/splice-init` runs,
 Then the configuration's `defaultBranch` is `main`.
 
+#### Scenario: remote unreadable
+
+Given neither the remote's HEAD nor GitHub can supply the default branch,
+When step 1.3 runs,
+Then it fails with the access or remote fix and a resumable rerun, without guessing `main` or asking a default-branch question.
+
+### INSTALL-INIT-9: Tools fail fast
+
+WHEN step 1.2 runs, the installer SHALL verify the supported platform, Python 3.11 or newer, git and gh authenticated with both `repo` and `project` scopes before proceeding.
+
+#### Scenario: missing Project scope
+
+Given `gh` lacks `project`,
+When step 1.2 checks the tools,
+Then it stops there with the scope fix and rerun, before repository checks, release fetching or installation writes.
+
+### INSTALL-INIT-10: Repository prerequisites fail fast
+
+WHEN step 1.3 runs, the installer SHALL verify a clean checkout and repository admin rights together with the remote default branch before proceeding.
+
+#### Scenario: dirty checkout
+
+Given step 1.2 passed but the checkout has uncommitted changes,
+When step 1.3 runs,
+Then it stops with guidance to make the checkout clean before rerunning, leaving those changes intact.
+
+## Installation procedure
+Status: approved
+
+### INSTALL-FLOW-1: One chat follows four phases
+
+WHEN installing SPLICE, the installer SHALL execute the following numbered sub-steps in order in the same `/splice-init` chat, opening no other chat until the Factory Assistant at 4.4.
+
+| Phase | Step | Short name | Work |
+|---|---|---|---|
+| 1 Check | 1.1 | Earlier install | Stop for a completed install; recognize and resume a partial run. |
+| 1 Check | 1.2 | Tools | Supported platform, Python 3.11+, git, gh and its `repo` and `project` scopes. |
+| 1 Check | 1.3 | Repository | Read the remote default branch; verify clean checkout and admin rights. |
+| 1 Check | 1.4 | Release | Resolve latest or named release and verify its tag. |
+| 2 Install | 2.1 | SPLICE files | Write the skills, agent, instructions, contract form, reusable workflows and configuration on `splice/setup`; resolve record keys and the test command only as needed. |
+| 2 Install | 2.2 | Project files | Seed thin workflows, wire existing CI under the gate, and prepare spec and research indexes, PR template and Renovate configuration while preserving existing project assets. |
+| 2 Install | 2.3 | Labels | Set up GitHub process labels. |
+| 2 Install | 2.4 | Project | Create `SPLICE - <repository name>` with the six lanes, usage fields and Status-grouped Board; record its number in configuration and leave linked Projects untouched. |
+| 2 Install | 2.5 | Security | Enable Dependabot alerts and disable automatic fix pull requests. |
+| 2 Install | 2.6 | Your approval | Show the summary and obtain authorization to submit and merge the setup PR and set the ruleset. |
+| 2 Install | 2.7 | Setup PR | Commit, push, open the setup PR and show its link. |
+| 3 Merge | 3.1 | Checks | Show each setup PR check as it passes, including SPLICE's gate. |
+| 3 Merge | 3.2 | Review | Wait for any required review, showing whom it waits on; skip with a reason when none is required. |
+| 3 Merge | 3.3 | Merge | Merge the setup PR using the installer, never a direct push to the default branch. |
+| 3 Merge | 3.4 | Pull | Pull the default branch after merge. |
+| 4 Gate | 4.1 | Ruleset | Require the gate by updating an existing ruleset rather than duplicating it; report unchangeable rules and their fix. |
+| 4 Gate | 4.2 | Doctor | Show each doctor check until all pass, including writing this clone's hook and showing how an existing hook is chained. |
+| 4 Gate | 4.3 | Project setting | Guide the person to turn off Auto-add sub-issues to project, linking its settings. |
+| 4 Gate | 4.4 | Open the Assistant | End installation and open a new chat with the SPLICE Factory Assistant. |
+
+#### Scenario: brand-new repository
+
+Given a clean new repository with tools and permissions ready,
+When `/splice-init` runs,
+Then it follows steps 1.1 through 4.4 in this chat, asks only the summary approval, and opens only the final Assistant chat.
+
+#### Scenario: existing repository
+
+Given a repository with existing CI and linked Projects,
+When `/splice-init` runs,
+Then it wires that CI at 2.2 and leaves linked Projects untouched at 2.4 before merging the setup PR and turning on the gate, without a separate decision phase or Finalize contract.
+
+### INSTALL-FLOW-2: Questions belong to unresolved integration
+
+WHEN a sub-step finds overlaps with the repository, the installer SHALL show every overlap and the safe default it applies in that sub-step, asking an integration question only for conflicting earlier SPLICE record keys or a test command that cannot be inferred.
+
+A safe default keeps everything that already works and removes nothing. Existing indexes, a dependency bot and
+other agent assets are kept. Internal settings use SPLICE's defaults without questions, including the Project
+title `SPLICE - <repository name>`. The summary approval at 2.6 is authorization, not a configuration question.
+
+#### Scenario: existing assets have safe defaults
+
+Given existing indexes, a dependency bot and other agents alongside unambiguous record keys and an inferable test command,
+When their sub-steps run,
+Then each overlap and preserving default is shown without a question, and SPLICE does not add a competing dependency bot.
+
+#### Scenario: test command cannot be inferred
+
+Given existing project tests whose command cannot be inferred,
+When step 2.1 prepares the test plan,
+Then it asks for that command in step 2.1 with the recommended answer justified by what it found, without asking internal settings or adding a decision phase.
+
+### INSTALL-FLOW-3: Approval covers the remaining consequential work
+
+WHEN step 2.6 runs, the installer SHALL present the setup PR contents, applied overlap defaults, record keys, test plan, GitHub changes already made and proposed ruleset for approval authorizing PR submission, installer merge and ruleset setup.
+
+#### Scenario: approval granted
+
+Given files are local and labels, Project and security settings already exist,
+When the person approves the step 2.6 summary,
+Then the installer proceeds to submit and merge the setup PR and set the ruleset without another approval for those actions.
+
+#### Scenario: approval declined
+
+Given steps 2.1 through 2.5 completed,
+When the person declines at 2.6,
+Then installation stops without submitting a PR, keeps the local work and the labels, Project and security settings, and does not roll them back.
+
+### INSTALL-FLOW-4: The installer owns merge
+
+WHEN the setup PR's checks and any required review have passed, the installer SHALL merge that PR itself and pull the default branch before attempting the ruleset.
+
+#### Scenario: waiting for review
+
+Given every check including the gate passed but the repository requires a review,
+When step 3.2 runs,
+Then it shows whom it waits on and does not merge until the review requirement passes, after which steps 3.3 and 3.4 merge and pull before 4.1.
+
+#### Scenario: failing check
+
+Given the setup PR's gate fails,
+When step 3.1 observes the result,
+Then it reports the failing check with its fix and resumable rerun and does not proceed to review or merge.
+
+## Installation display
+Status: approved
+
+The start summary is exactly this code block, with completed steps marked `✓` on a resumed run:
+
+```text
+=== SPLICE INSTALL · 4 phases · steps 1.1 → 4.4 ===
+1 Check    1.1 Earlier install · 1.2 Tools · 1.3 Repository · 1.4 Release
+2 Install  2.1 SPLICE files · 2.2 Project files · 2.3 Labels · 2.4 Project
+           2.5 Security · 2.6 Your approval · 2.7 Setup PR
+3 Merge    3.1 Checks · 3.2 Review · 3.3 Merge · 3.4 Pull
+4 Gate     4.1 Ruleset · 4.2 Doctor · 4.3 Project setting · 4.4 Open the Assistant
+```
+
+### INSTALL-DISPLAY-1: Each sub-step stands out
+
+WHEN a sub-step starts, the installer SHALL show a bold banner `**=== SPLICE INSTALL · STEP <current> / 4.4 · <short name> ===**` ending with a Markdown hard line break, its result lines immediately below with no empty line, and an empty line between steps.
+
+#### Scenario: tools banner
+
+Given step 1.1 finished,
+When step 1.2 starts,
+Then the chat shows the following banner and directly attached result, separated from step 1.1 by an empty line.
+
+```markdown
+**=== SPLICE INSTALL · STEP 1.2 / 4.4 · Tools ===**\
+✓ 1.2 Tools: Linux, Python 3.12.7, git 2.47.1, gh 2.63.0 (`repo`, `project` scopes)
+```
+
+### INSTALL-DISPLAY-2: Results are immediate and numbered
+
+WHEN a sub-step progresses, the installer SHALL report each result as it happens using the result marker followed by the step number and detail: `✓` done with what it did, `↷` skipped with its reason, `…` waiting with what it waits on updated in place, `✗` failed with its fix and resumable rerun, or `?` a question with its recommended answer inside that sub-step.
+
+#### Scenario: files and checks are visible
+
+Given project files include absent and existing files and PR checks complete at different times,
+When steps 2.2 and 3.1 run,
+Then each file is shown as written, kept or skipped with its reason and each check is shown as it passes, rather than only an aggregate end result.
+
+#### Scenario: waiting progresses in place
+
+Given step 3.2 waits on a required reviewer,
+When the review progresses,
+Then its numbered waiting line names whom it waits on and is updated in place until the done result.
+
+### INSTALL-DISPLAY-3: The end names the final step
+
+WHEN step 4.4 completes, the installer SHALL display `**=== SPLICE INSTALL · DONE 4.4 / 4.4 ===**` followed by the instruction to open a new chat with the SPLICE Factory Assistant.
+
+#### Scenario: finished installation
+
+Given step 4.3 finished and all doctor checks pass,
+When installation ends at 4.4,
+Then the final banner states DONE 4.4 / 4.4 and the next instruction opens the Assistant in a new chat.
+
 ## What SPLICE writes
-Status: implemented
+Status: approved
 
 ### INSTALL-FILES-1: SPLICE-owned files are the release's
 
@@ -139,13 +319,13 @@ Then every file under the release's `kit/.github/` exists at the same path under
 
 ### INSTALL-FILES-2: Existing files are the repository's
 
-WHEN setup finds a file it seeds already present, setup SHALL keep it unchanged and note in the preview what it lacks for this SPLICE version.
+WHEN setup finds a file it seeds already present, setup SHALL keep it unchanged and note what it lacks for this SPLICE version, except for the installer's explicit integration of existing CI under scope and the gate at step 2.2.
 
 #### Scenario: existing PR workflow
 
 Given an existing `pr-merge.yml` without SPLICE's Spec check job,
-When `splice.py setup` previews,
-Then it keeps the file and notes that the Spec check job and its gate need are missing.
+When `splice.py setup` previews before the installer's CI integration,
+Then it keeps the file and notes that the Spec check job and its gate need are missing for the installer to wire at step 2.2.
 
 ### INSTALL-FILES-3: Files, pin, commit and tags move together
 
@@ -295,12 +475,11 @@ Given a repository with an overview index containing its own pages and root READ
 When setup applies,
 Then that index is kept unchanged.
 
-## Finishing setup
-Status: implemented
+## Completing installation
+Status: approved
 
-After the setup pull request merges, the first SPLICE Factory Assistant chat runs doctor. The remaining setup (seeded
-workflows, test plan, configuration, adopting existing CI and GitHub settings) is the "Finalize SPLICE setup" contract,
-delivered by a Lead like any change.
+The installer completes setup in the same chat. The Factory Assistant starts only after the setup PR is merged,
+the default branch is pulled, the ruleset is configured and every doctor check passes.
 
 ### INSTALL-SETUP-1: Setup seeds the project's files
 
@@ -308,19 +487,25 @@ WHEN `splice.py setup` runs, it SHALL seed each absent project-owned file from t
 
 #### Scenario: seeding
 
-Given a repository whose setup pull request merged and that has no workflows calling SPLICE,
-When the Lead runs `splice.py setup` and then `splice.py setup --apply`,
+Given step 2.1 wrote the SPLICE-owned files and the repository has no workflows calling SPLICE,
+When the installer runs `splice.py setup` and then `splice.py setup --apply` in step 2.2,
 Then the preview lists the thin workflows, spec and research indexes, PR template and Renovate configuration, and only the second run writes them.
 
-### INSTALL-SETUP-2: The Finalize SPLICE setup contract
+### INSTALL-SETUP-2: No follow-on setup contract
 
-WHEN the first Factory Assistant chat after the setup pull request finds checks listed in doctor's `finalize-setup` line, the Factory Assistant's instructions SHALL require it to file the "Finalize SPLICE setup" contract from its fixed template, for the human's approval and go.
+WHEN `/splice-init` installs a repository, the installer SHALL complete setup without a follow-on Finalize SPLICE setup contract, including for a repository with existing CI.
 
 #### Scenario: fresh install merged
 
-Given a repository whose setup pull request merged and whose doctor prints `{"finalize-setup": ["workflow-calls", "pr-workflow", "labels"]}`,
+Given `/splice-init` completed through step 4.4,
 When the human opens a Factory Assistant chat,
-Then the Assistant files the Finalize SPLICE setup contract naming those checks and dispatches it only on the human's go.
+Then the factory is ready for work and the Assistant files no Finalize SPLICE setup contract.
+
+#### Scenario: existing CI adopted within installation
+
+Given a repository whose existing CI was wired at step 2.2,
+When the installer finishes doctor at 4.2,
+Then the CI wiring and settings are ready without dispatching a setup Lead.
 
 ### INSTALL-SETUP-3: The required check waits for the gate workflow
 
@@ -328,8 +513,8 @@ IF the default branch does not yet hold a PR workflow calling SPLICE's gate, THE
 
 #### Scenario: ruleset before the workflows merged
 
-Given a Finalize SPLICE setup contract whose seeded workflows are not yet on `origin/main`,
-When the Lead runs `github-setup ruleset`,
+Given installation whose seeded workflows are not yet on the default branch,
+When `github-setup ruleset` runs,
 Then it refuses, stating that the gate workflow must be on the default branch first.
 
 ### INSTALL-START-1: Setup commands preview first
@@ -344,9 +529,13 @@ Then the output describes the ruleset it would create and no ruleset exists afte
 
 ### INSTALL-START-2: GitHub setup steps
 
-WHEN the human approves the GitHub setup steps, the system SHALL create or update the process labels, create a new SPLICE delivery Project linked to the repository unless maintaining the configured SPLICE Project or explicitly reinstalling onto a SPLICE-shaped Project, record that Project in the configuration, and turn Dependabot alerts on with automatic fix pull requests off.
+WHEN installation reaches steps 2.3 through 2.5, the system SHALL configure the process labels, delivery Project and security settings as specified below before the summary approval at 2.6.
 
-The six options are exactly `Draft`, `Approved`, `Working`, `Input needed`, `Merging` and `Done`.
+Step 2.3 creates or updates the process labels. Step 2.4 creates a new linked SPLICE delivery Project unless
+maintaining the configured SPLICE Project or explicitly reinstalling onto an unchanged SPLICE-shaped Project,
+records its number and identity in the configuration, and supplies its usage fields and Status-grouped Board.
+The six lanes are exactly `Draft`, `Approved`, `Working`, `Input needed`, `Merging` and `Done`.
+Step 2.5 turns Dependabot alerts on and automatic security fix pull requests off.
 
 #### Scenario: Project with other lanes
 
@@ -357,7 +546,7 @@ Then it proposes a new SPLICE Project and leaves the existing Project untouched,
 #### Scenario: new delivery board
 
 Given a repository without a delivery Project,
-When the human approves `github-setup project --apply`,
+When step 2.4 runs `github-setup project --apply`,
 Then the board and recorded configuration use exactly Draft, Approved, Working, Input needed, Merging and Done.
 
 #### Scenario: earlier SPLICE board
@@ -374,19 +563,19 @@ Then alerts are on and automatic security fix pull requests are off, so fixes ar
 
 ### INSTALL-START-3: Preserve existing work's record keys
 
-WHEN setup finds a repository's own SPLICE history, it SHALL propose that history's existing record keys for human approval rather than silently substitute SPLICE's defaults.
+WHEN setup finds a repository's own SPLICE history with exactly one candidate for a record key, it SHALL preserve and display that key without a key-selection question rather than substitute SPLICE's default.
 
 #### Scenario: existing work remains discoverable
 
 Given the repository's own SPLICE work whose commit status contexts and branch bindings use keys different from SPLICE's defaults,
-When setup previews the inferred keys and the human approves applying them,
+When step 2.1 resolves the keys,
 Then the configuration uses those keys and the existing work remains discoverable.
 
 #### Scenario: keys need a decision
 
 Given the repository's own SPLICE history with several candidates for a record key,
-When setup prepares the configuration,
-Then it asks for the unresolved keys before applying them rather than silently choosing defaults.
+When step 2.1 prepares the configuration,
+Then it shows the conflicting candidates and asks only for the unresolved keys before applying them rather than silently choosing defaults.
 
 ### INSTALL-START-11: Default record keys without history
 
@@ -434,7 +623,7 @@ Then the existing selection is retained rather than replaced by the linked Proje
 
 ### INSTALL-START-5: A board with delivery lanes
 
-WHEN the human approves `github-setup project` to create a new SPLICE Project or maintain the configured SPLICE Project without a board view whose columns use Status, the system SHALL create a view named `Board` with board layout and columns grouped by that Project's Status field.
+WHEN installation reaches step 2.4 or the human approves maintenance of the configured SPLICE Project without a board view whose columns use Status, the system SHALL create a view named `Board` with board layout and columns grouped by that Project's Status field, except for an explicitly numbered reinstall that preserves its Project unchanged.
 
 #### Scenario: installer previews the missing board
 
@@ -444,7 +633,7 @@ Then it lists creation of `Board` with Status columns on the new Project and cre
 
 #### Scenario: setup applies the missing board
 
-Given approval of the previewed Board step on a new Project during installation or on the configured SPLICE Project during setup,
+Given step 2.4 is creating a new Project or the human approved maintenance of the configured SPLICE Project,
 When `github-setup project --apply` runs,
 Then the Project has a `Board` view with board layout and columns using its six delivery Status options.
 
@@ -454,11 +643,11 @@ Given a selected Project with a board view whose columns use Status,
 When `github-setup project --apply` runs,
 Then it keeps that view without creating a duplicate or changing existing views.
 
-#### Scenario: reinstall preserves a table-only Project
+#### Scenario: reinstall requires an existing Board
 
 Given a Project with exactly SPLICE's six lanes and required fields but only a table view,
-When an explicitly numbered reinstall previews and applies,
-Then it reuses that Project without creating a Board or changing any existing view; any later Board repair belongs to maintenance of the configured SPLICE Project.
+When an explicitly numbered reinstall checks that Project,
+Then it refuses with guidance to omit the number and create a complete new Project, leaving the table-only Project unchanged rather than deferring Board repair.
 
 ### INSTALL-START-6: Label previews show actual differences
 
@@ -552,12 +741,11 @@ When doctor runs,
 Then it neither recommends nor fails a check because of the workflow read and changes no workflow.
 
 ## Project titles
-Status: implemented
+Status: approved
 
 ### INSTALL-START-9: Name new Projects after their repository
 
-WHEN setup creates or previews a new Project, the system SHALL use the explicit `--title` value when provided
-and otherwise `SPLICE - <repository name>` as the title.
+WHEN installation creates or previews a new Project, the system SHALL name it `SPLICE - <repository name>` without asking about its title.
 
 #### Scenario: repository name supplies the default
 
@@ -565,11 +753,11 @@ Given repository `octo/app` with no recorded Project,
 When `github-setup project` previews and creates a new Project without `--title`,
 Then the Project is titled `SPLICE - app` in both the preview and creation result.
 
-#### Scenario: explicit title overrides the default
+#### Scenario: internal title needs no question
 
 Given repository `octo/app` with no recorded Project,
-When `github-setup project` previews a new Project with `--title Custom delivery board`,
-Then the preview uses `Custom delivery board` as the Project title.
+When `/splice-init` prepares the new delivery Project,
+Then its title is `SPLICE - app` without a title-selection question.
 
 #### Scenario: installer uses the repository-specific title
 
@@ -578,7 +766,7 @@ When `/splice-init` previews the new delivery Project,
 Then the preview uses the title `SPLICE - app`.
 
 ## Installation Project boundary
-Status: implemented
+Status: approved
 
 Migration from earlier boards or another process's records is outside SPLICE's scope. The user may drive an
 agent, even inside SPLICE as ordinary project work, to read previous boards and convert them. This does not
@@ -603,17 +791,17 @@ Then the configuration records that Project without changing any existing Projec
 
 ### INSTALL-PROJECT-2: A Project number is for reinstall only
 
-WHEN `--project-number` selects an existing Project for installation, the installer SHALL accept it only as a reinstall onto a Project that already has exactly SPLICE's six lanes and required fields.
+WHEN `--project-number` selects an existing Project for installation, the installer SHALL accept it only as a reinstall onto a Project that already has exactly SPLICE's six lanes, required fields and a Board grouped by Status, so the existing Project remains unchanged and installation needs no later Board repair.
 
 #### Scenario: explicit SPLICE-shaped reinstall
 
-Given no installed `.splice/` and an explicitly numbered Project with exactly SPLICE's six lanes and required fields,
+Given no installed `.splice/` and an explicitly numbered Project with exactly SPLICE's six lanes, required fields and a Board grouped by Status,
 When the person previews and approves `/splice-init --project-number N`,
 Then the installer reuses that Project unchanged and records it in the setup configuration instead of creating another Project.
 
 ### INSTALL-PROJECT-3: Refuse a non-SPLICE Project
 
-IF an explicitly numbered reinstall Project lacks SPLICE's exact lanes or required fields, THEN the installer SHALL refuse without writes and explain that omitting the Project number creates a new SPLICE Project.
+IF an explicitly numbered reinstall Project lacks SPLICE's exact lanes, required fields or a Board grouped by Status, THEN the installer SHALL refuse without writes and explain that omitting the Project number creates a new complete SPLICE Project.
 
 #### Scenario: custom lanes are not mapped
 
@@ -626,6 +814,12 @@ Then it refuses with guidance to omit the number for a new SPLICE Project and ch
 Given an explicitly numbered Project with SPLICE's six lanes but a missing or incompatible required field,
 When installation previews or applies,
 Then it refuses with the same new-Project guidance rather than adding or changing fields on that Project.
+
+#### Scenario: table-only reinstall cannot defer readiness
+
+Given an explicitly numbered Project with SPLICE's lanes and required fields but no Board grouped by Status,
+When installation checks that selection,
+Then it refuses without changing the Project and explains that omitting the number creates a ready new Project, rather than promising later Board maintenance.
 
 ## Contract intake readiness
 Status: implemented
@@ -653,7 +847,7 @@ When doctor checks contract intake,
 Then the check fails explicitly as unreadable rather than reporting no missing contracts.
 
 ## Doctor
-Status: implemented
+Status: approved
 
 Doctor prints one JSON line per check and is the readiness report the Factory Assistant reads.
 
@@ -853,21 +1047,21 @@ Given a macOS workstation,
 When doctor runs,
 Then `platform` passes as supported.
 
-### INSTALL-DOCTOR-18: What finalizing setup must complete
+### INSTALL-DOCTOR-18: Installation finishes only when ready
 
-WHEN doctor finishes its checks in an installed repository, doctor SHALL print a final line `{"finalize-setup": [...]}` listing the failing checks among `workflow-calls`, `pr-workflow`, `preview-release-workflow`, `workflow-runners`, `test-plan`, `gate-needs`, `scope-control`, `candidate-checkout`, `plan-references`, `trusted-authors`, `dependency-upkeep`, `specs`, `legacy-layout`, `project`, `labels`, `required-check` and `usage-fields`.
+WHEN step 4.2 runs doctor, the installer SHALL show every readiness check until all checks pass, stopping on a failure with its fix and resumable rerun rather than emitting a `finalize-setup` handoff.
 
 #### Scenario: just installed
 
-Given a repository whose setup pull request just merged,
-When doctor runs,
-Then its last line lists `workflow-calls`, `pr-workflow` and the other checks setup completes, and not `splice-files` or `version-pin`, which the setup pull request already satisfies.
+Given the setup PR merged, the default branch was pulled and the ruleset step completed,
+When doctor finds a failing check at 4.2,
+Then that numbered step shows the failing check and fix and installation stops there without handing work to a Lead.
 
 #### Scenario: finished
 
-Given a repository whose Finalize SPLICE setup contract completed,
-When doctor runs,
-Then its last line is `{"finalize-setup": []}`.
+Given all doctor checks pass,
+When step 4.2 completes,
+Then every check has been shown and installation proceeds to 4.3 without a `finalize-setup` line.
 
 ### INSTALL-DOCTOR-19: Identify the delivery Project
 
@@ -921,14 +1115,14 @@ When doctor runs there,
 Then `upgrade-release` fails, naming `lead proof`, and doctor reaches nothing outside the repository.
 
 ## Per-clone hook
-Status: implemented
+Status: approved
 
 Doctor keeps a post-checkout hook in each clone that starts the cleanup sweep whenever a Lead's worktree is
 created. It is never committed.
 
 ### INSTALL-HOOK-1: Doctor writes and refreshes the hook
 
-WHEN doctor runs without an unresolved choice about an existing worktree-sweeping hook, doctor SHALL write this clone's `post-checkout` hook, which resolves the primary checkout's `.github/skills/splice-cli/scripts/splice.py` when it runs, rewriting an older SPLICE hook, and report `git-hook` as written, refreshed or current.
+WHEN doctor runs, doctor SHALL write this clone's `post-checkout` hook, which resolves the primary checkout's `.github/skills/splice-cli/scripts/splice.py` when it runs, rewriting an older SPLICE hook, and report `git-hook` as written, refreshed or current, subject to preserving existing chained files.
 
 #### Scenario: hook from an earlier SPLICE
 
@@ -936,9 +1130,9 @@ Given a SPLICE hook written by an earlier version that embedded a plugin path,
 When doctor runs,
 Then the hook resolves the primary checkout's `splice.py` at run time and `git-hook` reports refreshed.
 
-### INSTALL-HOOK-2: An existing hook without a worktree sweep is chained
+### INSTALL-HOOK-2: An existing hook is chained
 
-IF the clone already has a post-checkout hook SPLICE did not write and it does not sweep worktrees, THEN doctor SHALL move it to `post-checkout.pre-splice`, which the SPLICE hook runs first, and fail `git-hook` when both files already exist.
+IF the clone already has a post-checkout hook SPLICE did not write, THEN doctor SHALL preserve it as `post-checkout.pre-splice`, which the SPLICE hook runs first, and fail `git-hook` without changing either file when both names already exist.
 
 #### Scenario: project hook
 
@@ -956,7 +1150,7 @@ Then the project hook runs exactly once and worktree creation finishes.
 
 Given a clone with a foreign `post-checkout` that does not sweep worktrees and a `post-checkout.pre-splice`,
 When doctor runs,
-Then `git-hook` fails, asking the human to chain them by hand.
+Then `git-hook` fails with the file collision and a fix that preserves both hooks, rather than overwriting either or asking a replace-or-keep question.
 
 ### INSTALL-HOOK-6: Doctor repairs the earlier chain name
 
@@ -1000,34 +1194,34 @@ Given a clone with the hook,
 When the Assistant's dispatch creates a Lead worktree,
 Then a sweep starts in the background, as the delivery lifecycle describes, without delaying the dispatch.
 
-### INSTALL-HOOK-4: A competing cleanup hook needs a human choice
+### INSTALL-HOOK-4: A competing cleanup hook is kept and chained
 
-IF an existing post-checkout hook SPLICE did not write already sweeps worktrees, THEN doctor and setup SHALL ask the human whether to replace it with SPLICE's hook or chain it explicitly.
+IF an existing post-checkout hook SPLICE did not write already sweeps worktrees, THEN doctor and setup SHALL show the overlap and apply preserving chaining as the default without a replace-or-chain question.
 
 #### Scenario: existing cleanup discovered
 
 Given a clone with a project post-checkout hook that already sweeps worktrees,
 When doctor or setup inspects the clone,
-Then it identifies the existing sweep and asks the human to choose replacement or chaining.
+Then it identifies the existing sweep and the preserving chaining default, and doctor chains it without asking a question.
 
-### INSTALL-HOOK-5: No silent cleanup-hook chaining
+### INSTALL-HOOK-5: Cleanup-hook preservation is visible
 
-WHILE the human has not chosen how to resolve an existing worktree-sweeping post-checkout hook, doctor and setup SHALL leave the existing hook files unchanged.
+WHEN an existing worktree-sweeping hook is chained, doctor SHALL report the preserved hook's location and how it is chained, without removing or overwriting another hook.
 
-#### Scenario: no answer yet
+#### Scenario: existing sweep preserved
 
-Given a foreign post-checkout hook that sweeps worktrees and no human choice,
-When doctor or setup runs,
-Then the existing hook stays in place and is not silently moved to `post-checkout.pre-splice`.
+Given a foreign post-checkout hook that sweeps worktrees and no chained file collision,
+When doctor runs at 4.2,
+Then the step reports the preserved hook at `post-checkout.pre-splice` and that it runs before SPLICE's hook.
 
 #### Scenario: an existing legacy hook is preserved
 
-Given a foreign worktree-sweeping post-checkout hook and an existing `post-checkout.legacy` with no human choice,
-When doctor or setup runs,
-Then neither hook file changes.
+Given a foreign worktree-sweeping post-checkout hook and an existing `post-checkout.legacy`,
+When doctor installs the chaining wrapper,
+Then the original hook's contents and permissions and the legacy file are preserved, and any unsafe file collision fails with its fix.
 
 ## Adopting a repository with an existing delivery process
-Status: implemented
+Status: approved
 
 ### INSTALL-ADOPT-10: Inventory competing delivery assets
 
@@ -1045,27 +1239,27 @@ Given project skills, agents, configuration and instructions that do not overlap
 When doctor or setup inventories competing assets,
 Then those unrelated assets are not reported as competing delivery assets.
 
-### INSTALL-ADOPT-11: Replace-or-keep guidance
+### INSTALL-ADOPT-11: Preserve competing delivery assets
 
-WHEN doctor or setup reports a competing delivery asset, it SHALL provide guidance for deliberately replacing it or keeping it alongside SPLICE, including the replace-or-chain choice for a worktree-sweeping post-checkout hook.
+WHEN doctor or setup reports a competing delivery asset, it SHALL show the overlap and the preserving default, keeping the asset alongside SPLICE without removal or an integration question, and chaining a cleanup hook as specified above.
 
 #### Scenario: a second contract form and overlapping instructions
 
 Given a project-owned contract form beside `splice-contract.yml` and instructions overlapping `splice.instructions.md`,
 When doctor or setup reports them,
-Then the guidance explains the replace-or-keep alternatives for each rather than treating their coexistence as resolved or silently removing them as an earlier SPLICE layout.
+Then each is shown as kept with its overlapping responsibility and the preserving default rather than removed or presented as a replace-or-keep question.
 
 #### Scenario: competing cleanup
 
 Given a project post-checkout hook that already sweeps worktrees,
 When doctor or setup reports it,
-Then the guidance presents replacement or explicit chaining for the human's choice, not silent chaining as `post-checkout.pre-splice`.
+Then the guidance shows the existing cleanup and its preserving chain as `post-checkout.pre-splice`, without asking the human to choose replacement or chaining.
 
 ## Adopting a repository with existing CI
-Status: implemented
+Status: approved
 
-The repository's own CI jobs keep running; they move under SPLICE's scope and gate. The Finalize SPLICE setup
-contract wires them, and doctor checks the wiring.
+The repository's own CI jobs keep running; the installer wires them under SPLICE's scope and gate in step 2.2,
+and doctor checks the wiring in step 4.2.
 
 ### INSTALL-ADOPT-1: gate-needs
 
@@ -1115,7 +1309,7 @@ Then `plan-references` fails, naming `e2e-old`.
 
 ### INSTALL-ADOPT-5: required-check
 
-WHEN doctor runs with `gh` authenticated, doctor SHALL fail `required-check` unless the default branch's rulesets and classic protection together require exactly `ci.gateJob`, except that GitHub's explicit plan-limit 403 produces a non-blocking warning (`ok: true`, `warning: true`) naming the plan cause, the remedies (upgrade the plan or make the repository public) and the absence of GitHub gate enforcement, leaving only SPLICE's queue enforcing the gate and omitting `required-check` from `finalize-setup`.
+WHEN doctor runs with `gh` authenticated, doctor SHALL fail `required-check` unless the default branch's rulesets and classic protection together require exactly `ci.gateJob`, except that GitHub's explicit plan-limit 403 produces a non-blocking warning (`ok: true`, `warning: true`) naming the plan cause, the remedies (upgrade the plan or make the repository public) and the absence of GitHub gate enforcement, leaving only SPLICE's queue enforcing the gate.
 
 #### Scenario: old required check
 
@@ -1133,7 +1327,7 @@ Then `required-check` fails, stating that merges are unprotected.
 
 Given GitHub answers the rules read with HTTP 403 asking to upgrade to GitHub Pro or make the repository public,
 When doctor runs,
-Then `required-check` is a warning naming the plan limitation, remedies and lack of GitHub enforcement, and is absent from `finalize-setup`.
+Then `required-check` is a passing warning naming the plan limitation, remedies and lack of GitHub enforcement, without a setup handoff.
 
 #### Scenario: other unreadable rules
 
@@ -1189,13 +1383,13 @@ Then it reports the same warning and changes nothing instead of attempting a rul
 
 ### INSTALL-ADOPT-9: The adoption procedure
 
-WHEN a repository with existing CI is adopted, the setup skill SHALL instruct the Finalize SPLICE setup Lead to work through, previewing each step: inventory the existing workflows and jobs, draft the test plan with `splice.py plan --propose`, wire each job under scope and the gate, set `ci.runsOn`, review `splice.py plan --explain`, merge the workflows, then update the ruleset and rerun doctor until every check passes, with the contract's own pull request CI run as the end-to-end proof.
+WHEN a repository with existing CI is installed, the installer SHALL integrate its existing workflows and jobs into the setup PR at step 2.2 by inventorying them, drafting the test plan with `splice.py plan --propose`, wiring each job under scope and the gate, preserving the existing runner in `ci.runsOn` and reviewing `splice.py plan --explain`, without a separate setup contract.
 
 #### Scenario: repository with three CI jobs
 
 Given a repository whose existing workflow runs lint, unit and e2e jobs,
-When the Lead delivers the Finalize SPLICE setup contract,
-Then it inventories the three jobs, proposes suites for them, wires them into the PR workflow, shows which suites sample paths select, and requires the gate only once that workflow is on the default branch.
+When `/splice-init` reaches step 2.2,
+Then it inventories the three jobs, prepares suites for them, wires them into the PR workflow and shows which suites sample paths select; steps 3.1 through 3.4 check, merge and pull that setup PR before step 4.1 requires the gate.
 
 ## Teammates and version skew
 Status: implemented
@@ -1672,17 +1866,17 @@ When the upgrade Lead previews `splice.py upgrade 3.0.0`,
 Then the preview shows every project file change together with the pin and the installed reusable workflows, either the two contracts keep working or they are listed for re-approval, and no legacy alias is needed.
 
 ## No human entry point and no build tool
-Status: implemented
+Status: approved
 
 ### INSTALL-TOOL-1: The human never runs splice.py
 
-The setup skill SHALL state that `splice.py` is run only by the Factory Assistant, the Leads, the per-clone hook and the reusable workflows, never by the human, who is never asked to run it.
+The setup skill SHALL state that `splice.py` is run only by the installer, the Factory Assistant, the Leads, the per-clone hook and the reusable workflows, never by the human, who is never asked to run it.
 
 #### Scenario: fix needed
 
 Given doctor reports a missing label,
 When the Assistant explains the fix,
-Then it is part of the Finalize SPLICE setup contract's Lead work rather than a command for the human to type.
+Then it is part of an ordinary repair contract's Lead work rather than a command for the human to type.
 
 ### INSTALL-TOOL-2: No wrappers
 
@@ -1696,7 +1890,7 @@ Then the Makefile is unchanged and no SPLICE target or wrapper script exists out
 
 ### INSTALL-TOOL-3: The default test command is inferred
 
-WHEN the system seeds the test plan and test job, it SHALL infer the default test command from the repository's own tooling (`package.json` with npm, pnpm or yarn, `uv.lock`, `go.mod`, `Cargo.toml` or a Makefile `test` target), and without a match seed a test job that fails with a message until the command is set.
+WHEN the system seeds a test plan for existing project tests, it SHALL infer the test command from the repository's own tooling (`package.json` with npm, pnpm or yarn, `uv.lock`, `go.mod`, `Cargo.toml` or a Makefile `test` target), asking in step 2.1 only when that command cannot be inferred rather than seeding a knowingly failing job.
 
 #### Scenario: Go module
 
@@ -1706,9 +1900,15 @@ Then the test command is `go test ./...`.
 
 #### Scenario: nothing detected
 
-Given a repository with none of those files,
-When setup applies,
-Then the seeded test job fails with a message asking for the test command, so CI never passes silently.
+Given existing project tests without an inferable command,
+When installation prepares their test plan,
+Then step 2.1 asks for their command before writing the test plan rather than leaving a failing job for another contract.
+
+#### Scenario: brand-new repository
+
+Given a brand-new repository without existing tests or test tooling,
+When installation prepares its configuration,
+Then it applies SPLICE's defaults without a test-command question, and installation still requires SPLICE's gate and every doctor check to pass.
 
 ## Uninstalling
 Status: implemented
