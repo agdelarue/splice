@@ -142,6 +142,8 @@ class FakeRepo:
     remote: str = f"{REPO_URL}.git"
     fetched: list[tuple[str, ...]] = field(default_factory=list)
     remote_branches: dict[str, str] = field(default_factory=dict)
+    # GitHub's `refs/pull/<number>/head`, kept after merge: the PR's last head.
+    remote_pulls: dict[int, Any] = field(default_factory=dict)
     fetched_head: str = ""
     on_push: Callable[[str, str], None] | None = None
 
@@ -186,6 +188,10 @@ class FakeRepo:
                 if branch not in self.remote_branches:
                     raise UnavailableError(f"couldn't find remote ref {ref}")
                 self.fetched_head = self.remote_branches[branch]
+            elif (match := re.fullmatch(r"refs/pull/([0-9]+)/head", ref)) is not None:
+                if int(match[1]) not in self.remote_pulls:
+                    raise UnavailableError(f"couldn't find remote ref {ref}")
+                self.fetched_head = self.remote_pulls[int(match[1])].head_sha
 
     def fast_forward(self, commit: str) -> None:
         self.head = self.rev_parse(commit)
@@ -295,6 +301,8 @@ class FakeGitHub:
         self.in_step = False
         self.queue_runs: set[int] = set()
         self.cancel_lag = False
+        # GitHub's "Automatically delete head branches": a merge deletes the PR's head branch.
+        self.delete_branch_on_merge = False
         self.lagging: set[int] = set()
         self.log: list[tuple[str, Any]] = []
         self.crash_after: int | None = None
@@ -680,6 +688,8 @@ class FakeGitHub:
         main = self.objects.commit((self.branches[DEFAULT_BRANCH],), files)
         self.branches[DEFAULT_BRANCH] = main
         pull.state, pull.merge_commit = "merged", main
+        if self.delete_branch_on_merge:
+            self.branches.pop(pull.head_ref, None)
         for issue in pull.closing:
             self.issues[issue].state = "closed"
             self.issues[issue].reason = "completed"
