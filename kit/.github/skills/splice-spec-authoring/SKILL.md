@@ -17,7 +17,8 @@ a requirement that conflicts with the constitution.
 - Product specs state observable behavior. **If implementation could change without anything the user observes
   changing, the content is technical:** contracts, data and invariants belong in technical specs.
 - Use `docs/product-specs/<domain>/` and `docs/technical-specs/<domain>/`; each tree and each domain has a
-  `README.md` index. The constitution (`docs/constitution.md`) and any roadmap live directly under `docs/`. The docs
+  `README.md` index. Overview specs live in `docs/overview-specs/` with its own `README.md` index ([Overview
+  Specs](#overview-specs)). The constitution (`docs/constitution.md`) and any roadmap live directly under `docs/`. The docs
   root and the root domain come from `specs` in `.splice/config.json` (`root`, default `docs`; `domain`,
   default the repository name).
 - One H1 per document, without `PRD:` or `Spec:` prefixes. No document status line, lifecycle header, coverage
@@ -26,7 +27,8 @@ a requirement that conflicts with the constitution.
 
 ## Exact Frontmatter
 
-Every spec document has YAML frontmatter with exactly these five keys:
+Every product spec, technical spec and index has YAML frontmatter with exactly these five keys (overview pages
+have their own three, [Overview Specs](#overview-specs)):
 
 | Key | Value |
 |---|---|
@@ -79,6 +81,24 @@ Then the specified outcome holds.
   Cover failure and preservation cases where they apply. Scenarios never add requirements.
 - IDs are `PREFIX-N` (uppercase, hyphenated), unique across the repository, kept forever and never reused.
 
+## Overview Specs
+
+The overview explains the software to a person in prose, diagrams, examples, tables or presentation slides: a third
+spec level governed by the same Kinds, lifecycle and spec check.
+
+- An overview page has exactly three frontmatter keys: `type: overview-spec`, a one-line `summary` and `covers`, the
+  repository-relative paths of the product and technical spec documents it describes (those documents never link
+  back). No requirement IDs, SHALL sentences, scenarios or feature status lines; its body is freeform.
+- The repository's root `README.md` is the overview's brief entry page linking into overview pages, with no spec
+  frontmatter: the overview index registers it on one line linking it, followed by `Covers:` and its covered paths
+  in backticks.
+- Describe how the software works today; label anything not yet built as planned, never as available.
+- Detailed specs take precedence: keep each affected spec level consistent in the same pull request, correcting the
+  overview where it disagrees with a product or technical spec.
+- A spec contract's overview part (in its Boundaries) of `none` excludes new overview material but never waives
+  updating or confirming pages already covering a changed product or technical spec; the spec check lists them under
+  `overview alignment`.
+
 ## Adoption: Touch It, Convert It
 
 Best on a new project; an existing one adopts as it goes. A document under the spec trees, or the root index or
@@ -100,7 +120,7 @@ criterion (`splice-github-issues` skill, Kinds):
 
 - `hitl-decide`: the Lead and the human agree a decision record, one comment on the issue (no PR), accepted by a
   `human: @login` criterion. It states desired behavior, what not how; it is an input, not a spec.
-- `afk-spec`: changes only the specs root, from the accepted source (or code truth) named in References; authored
+- `afk-spec`: changes only the specs root and the root README overview entry, from the accepted source (or code truth) named in References; authored
   or changed features are `proposed` or `approved`. A required `agentic:` criterion judges that the spec matches
   that source; the content was decided there.
 - `afk-deliver`: a required `hard: spec-conformance` criterion names requirement IDs approved or implemented on the

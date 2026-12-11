@@ -88,7 +88,7 @@ DEFAULTS: dict[str, Any] = {
         "gateJob": "gate / CI gate",
         "alwaysJobs": ["scope"],
         # The test plan: suite -> {"jobs", "stages" (local, pr, full), "local" command, "narrow" command}, or the
-        # earlier job list with fullOnlySuites and localCommands; see docs/ci.md, Test plan.
+        # earlier job list with fullOnlySuites and localCommands; see docs/overview-specs/ci.md, Test plan.
         "suites": {"checks": ["test"]},
         # Suites that run only in full runs on the default branch, never in the PR fast gate.
         "fullOnlySuites": [],

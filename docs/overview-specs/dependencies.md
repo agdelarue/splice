@@ -1,9 +1,15 @@
+---
+type: overview-spec
+summary: "How SPLICE keeps dependencies supported and free of known vulnerabilities through security and upgrade contracts, SPLICE itself included."
+covers: ["docs/product-specs/factory/dependency-upkeep.md", "docs/product-specs/factory/installation.md"]
+---
+
 # Dependency Upkeep
 
 Keeps every dependency supported and free of known high and critical vulnerabilities, SPLICE itself included, using
 the same contracts, Leads and queue as any other work. It is part of every SPLICE setup: the Finalize SPLICE setup
 contract seeds the dashboard workflow and `renovate.json`, and turns on Dependabot alerts with your approval. The rules are in
-[Dependency upkeep](product-specs/factory/dependency-upkeep.md).
+[Dependency upkeep](../product-specs/factory/dependency-upkeep.md).
 
 **Why it matters:** dependency bots open PRs on their own schedule, outside your priorities, and each one competes
 for CI. Here, detection is automated but every change is an `afk-deliver` contract: it is reviewed, proven and
@@ -19,13 +25,13 @@ writes the release's SPLICE files, its reusable workflows included, the pin and 
 never edited by hand, so an upgrade never has local changes to merge. You can also upgrade to a SPLICE preview
 release to try it before it is promoted; while you pin one, the dashboard lists the releases newer than it, the one
 promoted from it included. The step-by-step is in [Installation](installation.md#upgrading-splice); the rules
-in [Dependency upkeep](product-specs/factory/dependency-upkeep.md#splice-upgrades).
+in [Dependency upkeep](../product-specs/factory/dependency-upkeep.md#splice-upgrades).
 
 The lane naming upgrade first adds current keys alongside earlier configuration keys in its PR, preserving the
 old engine's delivery path. Its new-release `close` previews the shared-board and in-place record migration,
 including its own records, for the human's go with no other issue active. Closure changes no files: the new engine
 ignores leftover old configuration keys, doctor reports them, and an ordinary cleanup contract removes them through
-the normal queue; see [Installation and doctor](product-specs/factory/installation.md#lane-naming-upgrades).
+the normal queue; see [Installation and doctor](../product-specs/factory/installation.md#lane-naming-upgrades).
 
 ## Two tracks
 
@@ -47,7 +53,7 @@ flowchart LR
 Each severity has a handling time, from one day for malware to the next upgrade issue for low alerts. A malware
 alert also reaches you at once, so you can contain it on every machine that installed the package. Units, proof,
 approval and handling times are in
-[Dependency upkeep](product-specs/factory/dependency-upkeep.md#dependency-contracts), followed there by security
+[Dependency upkeep](../product-specs/factory/dependency-upkeep.md#dependency-contracts), followed there by security
 handling.
 
 Automatic filing changes neither approval nor dispatch: the Assistant reviews the Draft contracts, and work starts
@@ -67,11 +73,11 @@ If your project already runs Renovate as a GitHub App, keep it: set the `SPLICE_
 `SPLICE_RENOVATE_TOKEN` to a stored token. A stray dashboard tick never creates a branch or PR.
 The dashboard issue remains a notification, not a contract: it gets no delivery lane, approval or dispatch.
 The separate upgrade contracts appear in Draft on the board for review. See
-[Dependency upkeep](product-specs/factory/dependency-upkeep.md#detection) and the dashboard section after it.
+[Dependency upkeep](../product-specs/factory/dependency-upkeep.md#detection) and the dashboard section after it.
 
 ## Holds
 
 A major update whose breaking changes need separate product or data work can be held with your agreement. The
 upgrade PR records each held item with its reason and, where published, its support end date; the ecosystem's next
 upgrade contract carries it forward, nearest support end first
-([Dependency upkeep](product-specs/factory/dependency-upkeep.md#dependency-contracts)).
+([Dependency upkeep](../product-specs/factory/dependency-upkeep.md#dependency-contracts)).

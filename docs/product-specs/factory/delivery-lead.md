@@ -38,7 +38,7 @@ When the prompt appears,
 Then the instructions tell the Lead to leave it for the human to answer.
 
 ## Overview alignment in proof
-Status: approved
+Status: implemented
 
 The covering pages listed by the spec check include the root README entry page when its declared `covers` is
 affected, as defined in [Specs and research](specs-and-research.md#overview-specs).

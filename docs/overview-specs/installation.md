@@ -1,10 +1,16 @@
+---
+type: overview-spec
+summary: "How to install SPLICE into a repository, finish its setup, add teammates, upgrade and uninstall."
+covers: ["docs/product-specs/factory/installation.md", "docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/ci-queue.md", "docs/technical-specs/factory/command-line.md", "docs/technical-specs/factory/configuration.md", "docs/technical-specs/factory/delivery-records.md", "docs/technical-specs/factory/pinned-execution.md"]
+---
+
 # Installation
 
 SPLICE is installed **into your repository** and versioned with it. You install one small thing once, the SPLICE
 installer plugin, and run `/splice-init` in a repository: it opens a setup pull request with SPLICE's files. After it
 merges, you talk to the **SPLICE Factory Assistant**, and everything else (finishing the setup, every upgrade, every
 change) is a contract a Delivery Lead delivers. The rules behind every step are in
-[Installation and doctor](product-specs/factory/installation.md); this guide shows how to go through them.
+[Installation and doctor](../product-specs/factory/installation.md); this guide shows how to go through them.
 
 ## What lands in your repository
 
@@ -31,7 +37,7 @@ layer**, where the factory's learnings land. SPLICE never touches `.github/copil
 **You never run `splice.py`.** The Factory Assistant, the Leads, the per-clone Git hook and the reusable workflows
 run it; you talk to the Assistant. SPLICE adds no Makefile targets or wrappers: the project commands in
 `config.json` are any shell command your project chooses
-([Installation and doctor](product-specs/factory/installation.md#no-human-entry-point-and-no-build-tool)).
+([Installation and doctor](../product-specs/factory/installation.md#no-human-entry-point-and-no-build-tool)).
 
 ## Before you start
 
@@ -88,7 +94,7 @@ even inside SPLICE as ordinary project work, to read previous boards and convert
 
 This leaves SPLICE's own upgrade-time lane and record migration intact, as well as inference of
 `delivery.statusPrefix` and `issueBindingKey` from your repository's own SPLICE history
-([Configuration](technical-specs/factory/configuration.md#existing-splice-record-keys)). Installing SPLICE does not
+([Configuration](../technical-specs/factory/configuration.md#existing-splice-record-keys)). Installing SPLICE does not
 perform that upgrade migration.
 
 ## 3. Finish the setup through a contract
@@ -107,7 +113,7 @@ SPLICE setup** contract from its fixed template. On your go, a Lead delivers it:
 
 Every step previews before it applies. `doctor` also writes this clone's cleanup hook (`.git/hooks/post-checkout`,
 never committed), which runs the primary checkout's `splice.py`
-([Installation and doctor](product-specs/factory/installation.md#per-clone-hook)).
+([Installation and doctor](../product-specs/factory/installation.md#per-clone-hook)).
 
 Private repositories whose GitHub plan lacks rulesets remain supported without a configuration opt-out. Doctor
 reports `required-check` with `ok: true` and `warning: true`, outside `finalize-setup`; `github-setup ruleset`
@@ -118,7 +124,7 @@ rules still fail and require checking authentication or repository access.
 ### Adopting a repository with existing CI
 
 Your jobs keep running; they move under SPLICE's scope and gate. The Finalize SPLICE setup Lead
-([Installation and doctor](product-specs/factory/installation.md#adopting-a-repository-with-existing-ci)):
+([Installation and doctor](../product-specs/factory/installation.md#adopting-a-repository-with-existing-ci)):
 
 1. **Inventories** the existing workflows and jobs: what each runs, when, and on which runners.
 2. **Drafts the test plan** (`splice.py plan --propose`: suites, stages and path rules from your workflows).
@@ -146,7 +152,7 @@ Your jobs keep running; they move under SPLICE's scope and gate. The Finalize SP
 
 From then on every repository change is a contract. Every new chat starts with the same silent `doctor`; when
 something broke (a deleted label, an unlinked Project, an edited SPLICE file) it tells you and files the fix. The
-full list of checks is in [Installation and doctor](product-specs/factory/installation.md#doctor).
+full list of checks is in [Installation and doctor](../product-specs/factory/installation.md#doctor).
 
 ## What runs on its own
 
@@ -163,10 +169,10 @@ full list of checks is in [Installation and doctor](product-specs/factory/instal
 
 | Rule | What it means for you |
 |---|---|
-| One SPLICE per repository | The SPLICE your default branch pins. A checkout that is behind refuses (`version-skew`): pull the default branch and start a new chat, so the instructions and the code are the pinned release's. Only an upgrade Lead's worktree is ahead; its commands run the default branch's SPLICE, extracted with `git` ([One SPLICE per repository](technical-specs/factory/pinned-execution.md)). In CI, the installed reusable workflows run the installed `splice.py`; a pull request's changes to SPLICE's files are refused by CI and, with the default branch's SPLICE, by the queue's merge checks |
-| Upgrades run alone | An upgrade contract (label `splice-upgrade`) dispatches only when no other issue is Working, Input needed or Merging, and nothing else dispatches until it completes ([Delivery lifecycle](product-specs/factory/lifecycle.md#splice-upgrades-run-alone)) |
-| One queue step at a time | Queue steps take a lease on GitHub (`refs/splice/queue-lease`), so Leads on different machines never interleave; a lease left by a dead holder expires ([CI queue](technical-specs/factory/ci-queue.md#queue-step)) |
-| Only trusted accounts count | Delivery records from accounts outside `delivery.trustedAuthors` are ignored, lifecycle commands refuse `untrusted-author` for them, and an outside contributor's pull request is never queued directly: a Lead adopts it on its own branch ([Delivery records](technical-specs/factory/delivery-records.md#trusted-authors)) |
+| One SPLICE per repository | The SPLICE your default branch pins. A checkout that is behind refuses (`version-skew`): pull the default branch and start a new chat, so the instructions and the code are the pinned release's. Only an upgrade Lead's worktree is ahead; its commands run the default branch's SPLICE, extracted with `git` ([One SPLICE per repository](../technical-specs/factory/pinned-execution.md)). In CI, the installed reusable workflows run the installed `splice.py`; a pull request's changes to SPLICE's files are refused by CI and, with the default branch's SPLICE, by the queue's merge checks |
+| Upgrades run alone | An upgrade contract (label `splice-upgrade`) dispatches only when no other issue is Working, Input needed or Merging, and nothing else dispatches until it completes ([Delivery lifecycle](../product-specs/factory/lifecycle.md#splice-upgrades-run-alone)) |
+| One queue step at a time | Queue steps take a lease on GitHub (`refs/splice/queue-lease`), so Leads on different machines never interleave; a lease left by a dead holder expires ([CI queue](../technical-specs/factory/ci-queue.md#queue-step)) |
+| Only trusted accounts count | Delivery records from accounts outside `delivery.trustedAuthors` are ignored, lifecycle commands refuse `untrusted-author` for them, and an outside contributor's pull request is never queued directly: a Lead adopts it on its own branch ([Delivery records](../technical-specs/factory/delivery-records.md#trusted-authors)) |
 | Linux, macOS and WSL2 | `splice.py` and `/splice-init` refuse other platforms, and doctor's `platform` check says so |
 
 ## How the hosts load SPLICE
@@ -193,7 +199,7 @@ Sources: [VS Code custom instructions](https://code.visualstudio.com/docs/agents
   then their lifecycle commands refuse `untrusted-author`.
 - Each person's first chat with the Assistant writes the cleanup hook in their clone (`doctor` does it).
 - After an upgrade merges, each person pulls the default branch and starts a new chat
-  ([Installation and doctor](product-specs/factory/installation.md#teammates-and-version-skew)).
+  ([Installation and doctor](../product-specs/factory/installation.md#teammates-and-version-skew)).
 
 ## Upgrading SPLICE
 
@@ -215,7 +221,7 @@ can also just ask: *"Upgrade SPLICE."*
    canary CI checking a sibling checkout of the same source version.
    Release naming migrations also preview the thin workflow renames and canonical reusable calls, preserving
    your jobs and settings. Earlier calls are migrated with the pin, not retained as aliases; new setup files use only promotion
-   names ([Installation and doctor](product-specs/factory/installation.md#release-workflow-naming-migration)).
+   names ([Installation and doctor](../product-specs/factory/installation.md#release-workflow-naming-migration)).
 3. The Lead's proof verifies the upgrade against the target release, fetched again by its tag, so a hand edit
    riding along is refused, and the queue merges only that verified head; the pull request's CI runs the target's
    installed reusable workflows. The queue merges it;
@@ -231,7 +237,7 @@ non-lane fields byte for byte. Closure changes no files; earlier configuration k
 engine, never read or translated. Doctor reports them and an ordinary cleanup contract removes them through the
 normal queue. Re-runs change nothing already migrated. After closure every reader refuses earlier Project and
 record lane names, with no aliases
-([Installation and doctor](product-specs/factory/installation.md#lane-naming-upgrades)).
+([Installation and doctor](../product-specs/factory/installation.md#lane-naming-upgrades)).
 
 **Trying a preview release.** Each commit a full run validates on SPLICE's default branch is tagged as a preview
 release, `v<version>-preview.<n>`, which the human may later promote into release `v<version>`. To try a preview's
@@ -240,12 +246,12 @@ the same steps: the Lead runs `splice.py upgrade 2.3.0-preview.2`, which verifie
 declares 2.3.0, and the pin reads `spliceVersion` `2.3.0-preview.2` with that commit. When that preview is promoted,
 the upgrade to `2.3.0` moves only `spliceVersion`: the commit and every SPLICE file stay the ones you tried. Only
 releases and preview releases install, never a branch, a commit or another tag
-([Installation and doctor](product-specs/factory/installation.md#upgrading-to-a-preview-release)).
+([Installation and doctor](../product-specs/factory/installation.md#upgrading-to-a-preview-release)).
 
 Rolling back is another upgrade contract, to the earlier release. Minor and patch releases keep records, statuses and
 reusable workflow inputs compatible, with any required file renames previewed and applied by upgrade; a major release reads the open contracts'
 records or lists those to re-approve, and its migrations come through `upgrade` in the same pull request
-([Installation and doctor](product-specs/factory/installation.md#release-compatibility)).
+([Installation and doctor](../product-specs/factory/installation.md#release-compatibility)).
 
 **From SPLICE 0.27 or earlier** (the user-level plugin layout), the upgrade migrates the repository, previewed:
 `.github/splice/config.json` moves to `.splice/config.json` with the pin and commit, `.github/splice/` goes, the SPLICE
@@ -291,8 +297,8 @@ Run as `python3 .github/skills/splice-cli/scripts/splice.py <command>` by the As
 | Alerts | `github-setup alerts` |
 
 `install` is run only as a fetched release, by `/splice-init` and `upgrade`. Every option and refusal is in
-[Command line](technical-specs/factory/command-line.md#tool-commands); every `doctor` check is in
-[Installation and doctor](product-specs/factory/installation.md#doctor). The SPLICE Factory Assistant uses the
+[Command line](../technical-specs/factory/command-line.md#tool-commands); every `doctor` check is in
+[Installation and doctor](../product-specs/factory/installation.md#doctor). The SPLICE Factory Assistant uses the
 native session tools (`create_session`, `send_message`, `list_sessions`, `get_session_context`, `archive_chat`);
 Leads use `rename_chat`.
 
@@ -315,10 +321,10 @@ Leads use `rename_chat`.
   workflows/dependency-dashboard.yml  # daily dashboard; files Draft ecosystem upgrades, SPLICE's own upgrades separate
   renovate.json                       # dashboard settings; tracks the SPLICE pin
   pull_request_template.md
-docs/README.md, docs/product-specs/README.md, docs/technical-specs/README.md
+docs/README.md, docs/overview-specs/README.md, docs/product-specs/README.md, docs/technical-specs/README.md
                                       # seeded when absent: the spec indexes (see Specs)
 research/README.md                    # seeded when absent: the research folder rules
 ```
 
 SPLICE's reusable workflows are installed in your repository, so your GitHub Actions never need to read SPLICE's
-repository. The configuration keys are in [Configuration](technical-specs/factory/configuration.md).
+repository. The configuration keys are in [Configuration](../technical-specs/factory/configuration.md).

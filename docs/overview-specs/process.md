@@ -1,10 +1,16 @@
+---
+type: overview-spec
+summary: "How work flows from a conversation to an accepted outcome: lanes, lifecycle commands, intake, dispatch, delivery, the queue step, cleanup and rework."
+covers: ["docs/product-specs/factory/ci-and-releases.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/learnings.md", "docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/ci-queue.md", "docs/technical-specs/factory/cleanup-sweep.md", "docs/technical-specs/factory/command-line.md", "docs/technical-specs/factory/delivery-records.md"]
+---
+
 # Process
 
 How work flows from a conversation to an accepted outcome. Every lane change happens through a lifecycle command
 of `splice.py`, SPLICE's one command line (skill `splice-cli`), which checks the facts before acting and refuses
 otherwise; the Factory Assistant and the Leads run it, never you. This guide walks the flow; the rules are in the
-specs: [Delivery lifecycle](product-specs/factory/lifecycle.md), [Factory Assistant](product-specs/factory/factory-assistant.md),
-[Delivery Lead](product-specs/factory/delivery-lead.md) and [Human gates](product-specs/factory/human-gates.md).
+specs: [Delivery lifecycle](../product-specs/factory/lifecycle.md), [Factory Assistant](../product-specs/factory/factory-assistant.md),
+[Delivery Lead](../product-specs/factory/delivery-lead.md) and [Human gates](../product-specs/factory/human-gates.md).
 Roles and their authority are summarized in [Principles](principles.md); the contract format in
 [Work Contract](work-contract.md); product and technical specs in [Specs](specs.md); CI in [CI](ci.md).
 
@@ -56,11 +62,11 @@ flowchart LR
 
 The Assistant owns Draft and Approved, the Lead owns Working and Input needed, and the queue step owns Merging. Each
 transition is one command that checks the role, the exact contract revision and the observed state before writing;
-what each one requires and refuses is in [Delivery lifecycle](product-specs/factory/lifecycle.md#lanes). `status`
+what each one requires and refuses is in [Delivery lifecycle](../product-specs/factory/lifecycle.md#lanes). `status`
 shows each role the lane, any discrepancy and the commands it may run now
-([Delivery lifecycle](product-specs/factory/lifecycle.md#status-guidance)). Results, exit codes and refusal codes are
-in [Command line](technical-specs/factory/command-line.md#lifecycle-results); the records the commands write are in
-[Delivery records](technical-specs/factory/delivery-records.md). Contracts change only in Draft or Input needed,
+([Delivery lifecycle](../product-specs/factory/lifecycle.md#status-guidance)). Results, exit codes and refusal codes are
+in [Command line](../technical-specs/factory/command-line.md#lifecycle-results); the records the commands write are in
+[Delivery records](../technical-specs/factory/delivery-records.md). Contracts change only in Draft or Input needed,
 through `amend`.
 
 An issue closed as a duplicate or not planned is **Closed, not delivered**: off the Project, terminal, never
@@ -70,18 +76,18 @@ counted as completion.
 
 1. The Assistant classifies your request: a decision (something still undecided), something broken needing a narrow
    fix or small behavior correction, or a redesign or new feature (already decided). The class picks the Kind
-   ([Factory Assistant](product-specs/factory/factory-assistant.md#intake)).
+   ([Factory Assistant](../product-specs/factory/factory-assistant.md#intake)).
 2. It searches for an existing issue with the same outcome. Rework stays on its issue.
 3. It writes the [contract](work-contract.md): what and why, never how, with its Kind. A redesign or new feature goes
    `afk-spec` → `afk-deliver`; a narrow fix or small, decided behavior correction can use one `afk-fix` that adds and
    proves requirements in the same pull request. Anything undecided goes `hitl-decide` first
-   ([Contracts and kinds](product-specs/factory/contracts.md#behavior-change-route)). It checks every claim about
+   ([Contracts and kinds](../product-specs/factory/contracts.md#behavior-change-route)). It checks every claim about
    existing code against the code, then validates the contract, which writes nothing.
 4. It decomposes only when outcomes need separate ownership or acceptance: a parent with sub-issues and explicit
    blocking edges, every known step filed at once, with the map shown to you. Milestones are assigned explicitly,
    never inferred. The parent is never dispatched; once every sub-issue is closed as completed, `close-parent`
    closes it as completed. A sub-issue closed as not planned or duplicate proves nothing
-   ([Delivery lifecycle](product-specs/factory/lifecycle.md#planning-parents)).
+   ([Delivery lifecycle](../product-specs/factory/lifecycle.md#planning-parents)).
 5. Before presenting any proposed contract, it files the issue in **Draft** with
    `assistant file --title TITLE --body FILE`. The CLI generates and returns the one-screen review card, including
    the issue number and link; the Assistant shows that summary as plain chat text, never a review form or an
@@ -91,17 +97,17 @@ counted as completion.
    with the reason and removes its Project item, never counting as delivery.
 6. `approve` moves the issue to **Approved**. Research and decision contracts require your approval; the others trace
    to something you already accepted and the Assistant approves them itself
-   ([Contracts and kinds](product-specs/factory/contracts.md#approval-and-amendment)). Filing and showing a card
+   ([Contracts and kinds](../product-specs/factory/contracts.md#approval-and-amendment)). Filing and showing a card
    grant no approval or dispatch. Approved records approval, not a dispatch; changed your mind before dispatch?
    `shelve` returns it to Draft.
 
 The Assistant stays available to you throughout: it never waits on long tasks and turns bigger exploratory work or
-monitoring into an `afk-research` contract ([Factory Assistant](product-specs/factory/factory-assistant.md#staying-available)).
+monitoring into an `afk-research` contract ([Factory Assistant](../product-specs/factory/factory-assistant.md#staying-available)).
 
 **You stay in control of what starts.** A Lead starts only on your explicit go for that issue; discussing a running
 or pending issue pauses or holds it first; and questions get answers, never actions. The only work dispatched on
 pickup is the full-run failure fix and malware and actively exploited security fixes, each reported to you. The
-rules are in [Human gates](product-specs/factory/human-gates.md#explicit-go).
+rules are in [Human gates](../product-specs/factory/human-gates.md#explicit-go).
 
 ## 2. Dispatch (Factory Assistant)
 
@@ -127,12 +133,12 @@ A SPLICE upgrade (label `splice-upgrade`) changes the SPLICE every Lead runs, so
 is Working, Input needed or Merging (`upgrade-not-idle`), and nothing else dispatches until it completes
 (`upgrade-active`). Every command that writes delivery records refuses `untrusted-author` unless `gh` runs as a login
 in `delivery.trustedAuthors`, and a checkout behind the default branch's SPLICE refuses `version-skew` until pulled
-([Delivery lifecycle](product-specs/factory/lifecycle.md#splice-upgrades-run-alone)).
+([Delivery lifecycle](../product-specs/factory/lifecycle.md#splice-upgrades-run-alone)).
 
 The Lead's `start` binds its own worktree's branch to the issue, so several Leads can be dispatched back to back
 without confusing their worktrees. Independent issues run in parallel, one Lead and worktree each; dependent issues
 wait; grouping parents never dispatch. The dispatch and start rules are in
-[Delivery lifecycle](product-specs/factory/lifecycle.md#dispatch).
+[Delivery lifecycle](../product-specs/factory/lifecycle.md#dispatch).
 
 ## 3. Delivery (Delivery Lead)
 
@@ -147,7 +153,7 @@ wait; grouping parents never dispatch. The dispatch and start rules are in
    evidence and the offered chat rename `Working #N <title>`; the Lead repairs on the same branch and queues again.
 6. The Lead closes the loop (below).
 
-Proof and queue rules are in [Delivery lifecycle](product-specs/factory/lifecycle.md#proof-and-queue).
+Proof and queue rules are in [Delivery lifecycle](../product-specs/factory/lifecycle.md#proof-and-queue).
 
 ### At the contract's edge
 
@@ -166,14 +172,14 @@ flowchart LR
 
 What reaches you depends on the contract's [Kind](work-contract.md#kinds): a `hitl-` Lead works with you in its chat;
 an `afk-` Lead works alone and pauses only for budget, a tooling or environment failure, a boundary conflict or a spec
-defect ([Delivery Lead](product-specs/factory/delivery-lead.md#at-the-contracts-edge)). Its questions reach you
+defect ([Delivery Lead](../product-specs/factory/delivery-lead.md#at-the-contracts-edge)). Its questions reach you
 through one front door, the Assistant: within authority you delegated for that scope (for example "you decide
 technical choices inside contracts under #40") it answers itself and tells you; otherwise it brings you the question,
 the Lead's options and its recommendation, and relays your answer
-([Human gates](product-specs/factory/human-gates.md#delegations)). Contract changes go through `amend`. A `human:`
+([Human gates](../product-specs/factory/human-gates.md#delegations)). Contract changes go through `amend`. A `human:`
 criterion is the exception: the Lead asks the named person directly
-([Human gates](product-specs/factory/human-gates.md#human-sign-off)). Pause, report and resume are in
-[Delivery lifecycle](product-specs/factory/lifecycle.md#pause-report-and-resume).
+([Human gates](../product-specs/factory/human-gates.md#human-sign-off)). Pause, report and resume are in
+[Delivery lifecycle](../product-specs/factory/lifecycle.md#pause-report-and-resume).
 
 ### Closing the loop
 
@@ -189,7 +195,7 @@ flowchart LR
 ```
 
 When a Lead cannot close (a crashed or deleted chat), the Assistant acknowledges the outcome itself. Only you delete
-chats. See [Delivery lifecycle](product-specs/factory/lifecycle.md#complete-and-close).
+chats. See [Delivery lifecycle](../product-specs/factory/lifecycle.md#complete-and-close).
 
 Every offered name retains the issue title: `Working #N <title>`, `Input needed #N <title>`,
 `Merging #N <title>` and, only after `close`, `Done #N <title>`. Leads use only the CLI's offered name.
@@ -202,7 +208,7 @@ option ids; comments keep their ids and URLs, with all non-lane fields byte for 
 files: the new engine ignores leftover old configuration keys, doctor reports them, and an ordinary cleanup
 contract removes them through the normal queue. Repeating either step is a no-op; readers accept only current lane
 and record values, never aliases. The rules are in
-[Installation and doctor](product-specs/factory/installation.md#lane-naming-upgrades).
+[Installation and doctor](../product-specs/factory/installation.md#lane-naming-upgrades).
 
 ### Learning loop
 
@@ -211,7 +217,7 @@ into one `learnings-digest` issue; the Assistant reads it on its next turn and p
 and an order. Only the fixes you choose become contracts. Fixes only SPLICE itself can make (`fix_owner: splice`)
 have their own digest section and stay listed in later digests until you report them to SPLICE or reject them. Fixes land in the project layer; SPLICE's own
 files in the repository change only with an upgrade, and SPLICE releases arrive as a dependency through the
-[dependency dashboard](dependencies.md#splice-is-a-dependency-too). See [Learnings](product-specs/factory/learnings.md).
+[dependency dashboard](dependencies.md#splice-is-a-dependency-too). See [Learnings](../product-specs/factory/learnings.md).
 
 ## 4. The Queue Step
 
@@ -234,8 +240,8 @@ flowchart LR
 
 One PR is in CI at a time, only proven work enters, the lane never waits on a Lead, failure fixes go first, and a
 runner outage is not a failure. The guide is [CI](ci.md#single-ci-lane); the rules are in
-[CI and releases](product-specs/factory/ci-and-releases.md#single-ci-lane) and
-[CI queue](technical-specs/factory/ci-queue.md).
+[CI and releases](../product-specs/factory/ci-and-releases.md#single-ci-lane) and
+[CI queue](../technical-specs/factory/ci-queue.md).
 
 ## 5. Resource cleanup
 
@@ -314,14 +320,14 @@ flowchart LR
 
 A finished Lead's worktree is kept until its closure is recorded, so it can still close from it. The final line of
 the report lists the done issues' Lead chats; the Assistant archives each one, and you delete them from Done. The
-user-visible rules are in [Delivery lifecycle](product-specs/factory/lifecycle.md#cleanup-of-done-work); mapping,
+user-visible rules are in [Delivery lifecycle](../product-specs/factory/lifecycle.md#cleanup-of-done-work); mapping,
 done decision, safety checks, removal order and results are in
-[Cleanup sweep](technical-specs/factory/cleanup-sweep.md).
+[Cleanup sweep](../technical-specs/factory/cleanup-sweep.md).
 
 **Project cleanup (optional).** For per-issue resources outside Git, such as a disposable test stack bound to the
 issue, name a project command; the sweep runs it for each done issue before removing anything, and a failing command
 keeps the whole target for the next sweep, so make it safe to repeat
-([Cleanup sweep](technical-specs/factory/cleanup-sweep.md#cleanup-command)):
+([Cleanup sweep](../technical-specs/factory/cleanup-sweep.md#cleanup-command)):
 
 ```json
 "cleanup": {"command": "tools/teardown-issue-stack"}
@@ -336,7 +342,7 @@ keeps the whole target for the next sweep, so make it safe to repeat
   resumes on the new revision and re-proves the affected criteria.
 - Shelving returns paused work, or Approved work nobody started, to Draft and releases its owner, keeping branch, PR
   and evidence. Re-entry needs a fresh approval and your go for a new dispatch
-  ([Delivery lifecycle](product-specs/factory/lifecycle.md#shelve)).
+  ([Delivery lifecycle](../product-specs/factory/lifecycle.md#shelve)).
 
 ## Pausing
 

@@ -41,7 +41,7 @@ record).
 A delivery is hard-gated on proof: every requirement maps to a scenario and a passing test marked with its ID,
 checked by `splice.py specs` in the Lead's proof and in CI. It suits new projects best; in an existing one, new specs
 follow the templates and older documents are converted chunk by chunk, the first time a change touches them
-("touch it, convert it"). See [Specs](docs/specs.md).
+("touch it, convert it"). See [Specs](docs/overview-specs/specs.md).
 
 Software is the factory's main product. The same line also delivers research (a dated `research/` folder, an input,
 never authority) and decisions (a decision record on the issue, with no pull request).
@@ -64,13 +64,13 @@ The full definition, including what belongs in SPLICE and what does not: [Consti
    agdelarue/splice`, then `copilot plugin install splice@splice`; or in VS Code use [this marketplace install
    link](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dagdelarue%252Fsplice%26plugin%3Dsplice)
    and confirm the marketplace and plugin.
-   ([details](docs/installation.md#1-install-the-installer-plugin-once-per-machine)).
+   ([details](docs/overview-specs/installation.md#1-install-the-installer-plugin-once-per-machine)).
 2. **Run `/splice-init`** in your repository. It previews the latest SPLICE release's files and, on your approval,
    opens a setup PR holding only SPLICE's files and `.splice/config.json`, pinned to that release. Merge it.
 3. **Chat with the SPLICE Factory Assistant.** It files the Finalize SPLICE setup contract (workflows, test plan,
    GitHub settings) for a Lead to deliver on your go; then ask for your first change.
 
-Step by step, with requirements and what gets installed: **[Installation](docs/installation.md)**.
+Step by step, with requirements and what gets installed: **[Installation](docs/overview-specs/installation.md)**.
 
 ## What it solves
 
@@ -125,15 +125,15 @@ Learn more:
 - [Specs index](docs/README.md): SPLICE's own product and technical specs, the authoritative statement of its
   behavior, each requirement proven by a marked test. The guides below explain and link to them.
 - [Constitution](docs/constitution.md): what SPLICE is and is not, and what belongs in it.
-- [Installation](docs/installation.md): requirements, `/splice-init`, finishing the setup, teammates, upgrading, uninstalling.
-- [Principles](docs/principles.md): ownership, authority, evidence and safety rules.
-- [Process](docs/process.md): lanes and commands, intake, dispatch, delivery, the queue step, cleanup and rework.
-- [Specs](docs/specs.md): product and technical specs, requirement IDs and spec-marked tests.
-- [Work Contract](docs/work-contract.md): the six sections, the five Kinds, acceptance criteria and the optional execution profile.
-- [CI](docs/ci.md): the PR fast gate, full runs with previews, promote releases and failure contracts.
-- [Dependency upkeep](docs/dependencies.md): security and upgrade tracks as ordinary contracts, SPLICE itself included.
-- [Presentation deck](DECK.md): the whole solution as Marp slides (`make deck` exports HTML; diagram
-  sources live in `deck/diagrams/`, re-rendered with `make deck-diagrams`).
+- [Installation](docs/overview-specs/installation.md): requirements, `/splice-init`, finishing the setup, teammates, upgrading, uninstalling.
+- [Principles](docs/overview-specs/principles.md): ownership, authority, evidence and safety rules.
+- [Process](docs/overview-specs/process.md): lanes and commands, intake, dispatch, delivery, the queue step, cleanup and rework.
+- [Specs](docs/overview-specs/specs.md): product and technical specs, requirement IDs and spec-marked tests.
+- [Work Contract](docs/overview-specs/work-contract.md): the six sections, the five Kinds, acceptance criteria and the optional execution profile.
+- [CI](docs/overview-specs/ci.md): the PR fast gate, full runs with previews, promote releases and failure contracts.
+- [Dependency upkeep](docs/overview-specs/dependencies.md): security and upgrade tracks as ordinary contracts, SPLICE itself included.
+- [Presentation deck](docs/overview-specs/deck.md): the whole solution as Marp slides (`make deck` exports HTML; diagram
+  sources live in `docs/overview-specs/deck/diagrams/`, re-rendered with `make deck-diagrams`).
 
 ## What you get
 
@@ -269,7 +269,7 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 
 Report bugs, request features or discuss a contribution in
 [GitHub issues](https://github.com/agdelarue/splice/issues). Contributions are welcome: use the layout and checks
-below, and follow the [delivery process](docs/process.md). Pull requests from outside contributors are adopted on
+below, and follow the [delivery process](docs/overview-specs/process.md). Pull requests from outside contributors are adopted on
 a Delivery Lead's branch and proven through the same queue.
 
 SPLICE is delivered by SPLICE, installed in itself like any repository: the root `.github/skills/splice-*`, agent,
@@ -287,7 +287,7 @@ kit/.github/                 # the product: exactly what a release installs into
 installer/                   # the plugin: plugin.json and the splice-init skill, nothing else
 .github/plugin/marketplace.json   # points to ./installer
 .github/skills/, .github/agents/, .github/instructions/, .splice/   # SPLICE installed in itself, at its pin
-docs/, research/, tests/, DECK.md
+docs/, research/, tests/
 ```
 
 ```bash
@@ -299,7 +299,7 @@ skills and agents only in the root `.github/`. A release is a promoted preview: 
 (`kit/.github/skills/splice-cli/version.json`, `installer/plugin.json` and both versions in
 `.github/plugin/marketplace.json`) in a PR, let a full run tag a preview of the merged commit, then promote it
 (`preview-release-manual-promote.yml`); moving the factory to it is an upgrade contract
-([Publishing SPLICE](docs/publishing.md)). Tests also guard manifest validity, skill references, link integrity and
+([Publishing SPLICE](docs/overview-specs/publishing.md)). Tests also guard manifest validity, skill references, link integrity and
 the absence of forbidden identifiers.
 
 `/splice-init` and upgrades fetch SPLICE's releases by their `v*` tags, so those must never move. SPLICE's public repository

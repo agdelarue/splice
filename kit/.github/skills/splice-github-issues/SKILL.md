@@ -97,7 +97,7 @@ human in the Lead's own chat; `afk-` (away from keyboard) works alone.
 |---|---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` (report, mock variants, prototype, measurements, benchmark, deck) through a PR; it never chooses between options | One naming the folder |
 | `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `critical` | One judged by `human: @login` accepting the decision record |
-| `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source (or from code truth), through a PR; nothing outside the specs root | One judged by `agentic:` that the spec matches its source (named in References) |
+| `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source (or from code truth), through a PR; nothing outside the specs root except the root README its overview index declares as the overview's entry page | One judged by `agentic:` that the spec matches its source (named in References) |
 | `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter) |
 | `afk-fix` | A narrow fix or small behavior correction, with no undecided product choice, and its regression test, through a PR; it may add the correction's missing requirements in that PR | One requiring a regression test that fails before the fix and passes after; at proof the Lead names restored or added requirement IDs (results key `requirements`), mapping every named scenario to a passing spec-marked test added or changed by the fix, or `"no-behavior-change"` for a fix of tests, CI or tooling |
 
@@ -106,6 +106,11 @@ When drafting or reviewing an `afk-deliver` contract naming requirement IDs, inc
 - A redesign or new feature goes `afk-spec` → `afk-deliver`, the `afk-spec` citing its accepted source in References (the
   human's request, an approved PRD, an accepted research recommendation); only something undecided goes
   `hitl-decide` first. `validate` checks `afk-deliver` IDs against the default branch's specs.
+- **Overview part.** Every spec contract states its overview part in its existing Boundaries: the overview pages or
+  root README content the human chose to add, or `none` when the human chooses no new overview material; it never
+  adds a contract section or Kind. Overview pages are specs, so the existing Kinds govern them. `none` excludes new
+  overview material but never waives updating or confirming pages already covering a changed product or technical
+  spec.
 - A narrow fix or small behavior correction with no undecided product choice uses `afk-fix`, even when no
   requirement covers it yet: include the missing requirement and its regression proof in the same PR.
 - A Lead that finds the spec wrong, missing or contradictory asks the Assistant for a cited clarification, and asks

@@ -277,7 +277,7 @@ When the queue's merge checks run,
 Then the merge is refused, naming each file that differs from the default branch's.
 
 ## Overview index setup
-Status: approved
+Status: implemented
 
 ### INSTALL-OVERVIEW-1: Every repository gets the overview level
 

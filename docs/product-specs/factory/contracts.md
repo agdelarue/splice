@@ -116,7 +116,7 @@ When the Assistant validates it with `--body`,
 Then the result carries the candidate's revision and the issue, its labels and its lane are unchanged.
 
 ## Kinds
-Status: approved
+Status: implemented
 
 Each contract declares one Kind; the prefix is the mode (`hitl-` works with the human in the Lead's own chat,
 `afk-` works alone). Each Kind requires one acceptance criterion.
@@ -172,7 +172,7 @@ When the Assistant validates it,
 Then validation refuses it, naming that requirement ID.
 
 ## What each Kind may change
-Status: approved
+Status: implemented
 
 The Lead's spec check with `--contract` and the lifecycle commands hold each Kind to its output.
 
@@ -311,7 +311,7 @@ When the Lead records proof,
 Then proof refuses with `fix-requirements-missing`.
 
 ## Overview scope in spec contracts
-Status: approved
+Status: implemented
 
 Overview pages and the root README entry page are specs, not a new output Kind. The existing Kind restrictions
 apply to them: `hitl-decide` records decisions without editing pages, `afk-spec` authors them, `afk-deliver` keeps

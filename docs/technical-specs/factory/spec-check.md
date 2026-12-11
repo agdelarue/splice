@@ -19,7 +19,7 @@ marked test per requirement), `unread markers`, `legacy documents`, `classificat
 `errors`.
 
 ## Documents
-Status: approved
+Status: implemented
 
 A document takes part in the spec system when it is a Markdown file under the docs root that sits in
 `<root>/overview-specs/`, `<root>/product-specs/` or `<root>/technical-specs/`, is the root index `<root>/README.md` or
@@ -62,7 +62,7 @@ When the spec check runs,
 Then it reports that coverage tables are forbidden.
 
 ## Overview documents and coverage
-Status: approved
+Status: implemented
 
 Overview pages use their own three-key schema rather than the product and technical document schema.
 Overview indexes retain the index convention; the overview index also declares the root README entry's `covers`.
@@ -298,7 +298,7 @@ When the spec check runs,
 Then it reports no conformance error.
 
 ## Links and indexes
-Status: approved
+Status: implemented
 
 ### CHECK-LINK-1: Links
 
@@ -357,7 +357,7 @@ When the spec check runs,
 Then it reports that the research root holds only `README.md` and dated folders.
 
 ## Contract checks
-Status: approved
+Status: implemented
 
 ### CHECK-KIND-1: Change against the Kind
 

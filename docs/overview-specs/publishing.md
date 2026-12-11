@@ -1,6 +1,12 @@
+---
+type: overview-spec
+summary: "SPLICE's repository layout, release process and release protections."
+covers: ["docs/product-specs/factory/ci-and-releases.md", "docs/product-specs/factory/installation.md"]
+---
+
 # Publishing SPLICE
 
-SPLICE is public, open-source software under the [MIT License](../LICENSE). This guide describes its repository
+SPLICE is public, open-source software under the MIT License (`LICENSE`). This guide describes its repository
 layout, release process and release protections.
 
 ## Repository layout
@@ -29,13 +35,13 @@ Preview Release Comment Promote (`preview-release-promote.yml`, calling `splice-
 Preview Release Manual Promote (`preview-release-manual-promote.yml`, calling `splice-release-promote.yml`) remains
 available with its existing `preview` and `bump` inputs. Both paths use the
 same promote checks: the preview must qualify, every configured version file must already hold its version, and
-tags never move ([CI and releases](product-specs/factory/ci-and-releases.md)). The notification is not a contract:
+tags never move ([CI and releases](../product-specs/factory/ci-and-releases.md)). The notification is not a contract:
 it has no delivery lane or agent labels. This release-ready path applies to every SPLICE repository that promotes
 previews. Moving SPLICE's own factory to the new release is then an ordinary upgrade contract, as in any repository.
 
 `upgrade` previews and migrates earlier thin release workflow names and calls with the pin and the installed reusable workflows,
 preserving project jobs and settings without retaining aliases; new setup files use only
-canonical promotion names ([Installation and doctor](product-specs/factory/installation.md#release-workflow-naming-migration)).
+canonical promotion names ([Installation and doctor](../product-specs/factory/installation.md#release-workflow-naming-migration)).
 
 ## Verify a release
 
@@ -56,4 +62,4 @@ commit.
 
 For forks publishing SPLICE, `splice.py github-setup ruleset --apply` configures both rulesets and enables immutable
 releases. Doctor's `release-tags` check verifies tag protection and immutable releases
-([Protected release tags](product-specs/factory/ci-and-releases.md#protected-release-tags)).
+([CI and releases](../product-specs/factory/ci-and-releases.md#protected-release-tags)).
