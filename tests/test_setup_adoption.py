@@ -61,6 +61,8 @@ if args[:2] == ["api", "user"]:
     print("alice")
 elif args[:2] == ["repo", "view"]:
     print(json.dumps({"nameWithOwner": "octo/app"}))
+elif args[:2] == ["pr", "list"]:
+    print("[]")
 elif args[:2] == ["api", "repos/octo/app"]:
     print(json.dumps({"node_id": "R_1"}))
 elif args[:2] == ["api", "repos/octo/app/labels?per_page=100"]:
@@ -98,7 +100,6 @@ else:
             str(repo),
             *(["--project-number", str(number)] if number is not None else []),
             *(["--apply"] if apply else []),
-            *RECORD_KEYS,
         ],
         capture_output=True,
         text=True,
@@ -116,6 +117,12 @@ else:
         return
     assert result.returncode == 0, result.stdout + result.stderr
     lines = [json.loads(line) for line in result.stdout.splitlines()]
+    keys = [line for line in lines if "recordKey" in line]
+    assert {line["recordKey"]: line["proposed"] for line in keys} == {
+        "delivery.statusPrefix": "splice/delivery",
+        "issueBindingKey": "splice-issue",
+    }
+    assert all("question" not in line for line in keys)
     assert any(line.get("path") == ".splice/config.json" for line in lines)
     assert any(line.get("label") == "agent-intake" and line["action"] == "create" for line in lines)
     assert any(line.get("project") == "SPLICE - app" and line["action"] == "create" for line in lines)
@@ -159,30 +166,34 @@ def test_install_infers_observed_keys_previews_then_explicitly_persists_on_appro
     assert run_git(repo, "config", "branch.agents/work.acme-issue") == "7"
 
 
-@pytest.mark.spec("INSTALL-START-3", "CONFIG-ADOPT-2", "CONFIG-ADOPT-3")
+@pytest.mark.spec("INSTALL-START-3", "INSTALL-START-11", "CONFIG-ADOPT-2", "CONFIG-ADOPT-3", "CONFIG-ADOPT-4")
 @pytest.mark.parametrize(
-    "prefixes,bound",
+    "prefixes,bindings",
     [
-        (["acme/delivery", "other/delivery"], True),
-        (["acme/delivery"], False),
-        ([], False),
+        (["acme/delivery", "other/delivery"], ["acme-issue"]),
+        (["acme/delivery"], ["acme-issue", "other-issue"]),
+        (["acme/delivery", "other/delivery"], ["acme-issue", "other-issue"]),
+        (["acme/delivery"], ["acme-issue"]),
+        (["acme/delivery"], []),
+        ([], ["acme-issue"]),
+        ([], []),
     ],
 )
-def test_unresolved_keys_are_asked_and_block_writes_until_explicitly_resolved(
+def test_record_keys_default_without_history_preserve_single_candidates_and_ask_only_for_competing_candidates(
     repo: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     prefixes: list[str],
-    bound: bool,
+    bindings: list[str],
 ) -> None:
-    if bound:
-        run_git(repo, "config", "branch.agents/work.acme-issue", "7")
+    for binding in bindings:
+        run_git(repo, "config", f"branch.agents/work.{binding}", "7")
     monkeypatch.setattr(install.splice_common, "repository", lambda _root: "octo/app")
     monkeypatch.setattr(
         setup,
         "gh",
         lambda *args, **_kw: (
-            [{"headRefOid": "a" * 40}]
+            ([{"headRefOid": "a" * 40}] if prefixes else [])
             if args[:2] == ("pr", "list")
             else [[{"context": f"{prefix}/queue"} for prefix in prefixes]]
         ),
@@ -190,16 +201,30 @@ def test_unresolved_keys_are_asked_and_block_writes_until_explicitly_resolved(
     args = ["--target", str(repo), "--commit", COMMIT]
     assert install.install_main(args) == 0
     preview = records(capsys)
+    keys = {line["recordKey"]: line for line in preview if "recordKey" in line}
+    expected = {
+        "delivery.statusPrefix": prefixes[0] if len(prefixes) == 1 else None if prefixes else "splice/delivery",
+        "issueBindingKey": bindings[0] if len(bindings) == 1 else None if bindings else "splice-issue",
+    }
+    assert {key: line["proposed"] for key, line in keys.items()} == expected
+    assert keys["delivery.statusPrefix"]["candidates"] == sorted(prefixes)
+    assert keys["issueBindingKey"]["candidates"] == sorted(bindings)
     questions = {line["recordKey"] for line in preview if "question" in line}
-    assert ("delivery.statusPrefix" in questions) == (len(prefixes) != 1)
-    assert ("issueBindingKey" in questions) is not bound
-    assert install.install_main([*args, "--apply"]) == 2
-    assert "resolve record keys" in records(capsys)[-1]["error"]
     assert not (repo / ".splice").exists() and run_git(repo, "status", "--porcelain") == ""
-    assert install.install_main([*args, "--apply", *RECORD_KEYS]) == 0
+    assert ("delivery.statusPrefix" in questions) == (len(prefixes) > 1)
+    assert ("issueBindingKey" in questions) == (len(bindings) > 1)
+    if questions:
+        assert install.install_main([*args, "--apply"]) == 2
+        assert "resolve record keys" in records(capsys)[-1]["error"]
+        assert not (repo / ".splice").exists() and run_git(repo, "status", "--porcelain") == ""
+        assert install.install_main([*args, "--apply", *RECORD_KEYS]) == 0
+        expected = {"delivery.statusPrefix": "splice/delivery", "issueBindingKey": "splice-issue"}
+    else:
+        assert install.install_main([*args, "--apply"]) == 0
     records(capsys)
     config = json.loads((repo / ".splice/config.json").read_text())
-    assert config["delivery"]["statusPrefix"] == "splice/delivery" and config["issueBindingKey"] == "splice-issue"
+    assert config["delivery"]["statusPrefix"] == expected["delivery.statusPrefix"]
+    assert config["issueBindingKey"] == expected["issueBindingKey"]
 
 
 @pytest.mark.spec("CONFIG-ADOPT-3", "INSTALL-START-3")

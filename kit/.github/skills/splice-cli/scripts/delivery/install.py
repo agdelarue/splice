@@ -1303,7 +1303,7 @@ def record_keys(
     issue_binding_key: str | None,
     infer: bool = False,
 ) -> tuple[dict[str, Any], list[str]]:
-    """Resolve keys from explicit choices or observed records, never from merged configuration defaults."""
+    """Resolve explicit or observed keys, using defaults only when no candidates are observed."""
     from delivery.github_setup import SetupError, gh
 
     delivery = dict(config.get("delivery") or {})
@@ -1323,6 +1323,8 @@ def record_keys(
             raise InstallError(f"cannot inspect existing status prefixes: {error}") from error
         if len(candidates["delivery.statusPrefix"]) == 1:
             prefix = next(iter(candidates["delivery.statusPrefix"]))
+        elif not candidates["delivery.statusPrefix"]:
+            prefix = splice_common.DEFAULTS["delivery"]["statusPrefix"]
     if binding is None:
         for line in git(root, "config", "--get-regexp", r"^branch\..*\.", check=False).splitlines():
             key, _, value = line.partition(" ")
@@ -1330,6 +1332,8 @@ def record_keys(
                 candidates["issueBindingKey"].add(key.rsplit(".", 1)[-1])
         if len(candidates["issueBindingKey"]) == 1:
             binding = next(iter(candidates["issueBindingKey"]))
+        elif not candidates["issueBindingKey"]:
+            binding = splice_common.DEFAULTS["issueBindingKey"]
     if prefix is not None and (not isinstance(prefix, str) or not prefix.strip("/") or prefix != prefix.strip()):
         raise InstallError("--status-prefix must be a nonempty commit status prefix")
     if binding is not None and (not isinstance(binding, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*", binding)):

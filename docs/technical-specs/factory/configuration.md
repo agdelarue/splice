@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The schema of .splice/config.json: its keys, their defaults and the values SPLICE refuses."
-implements: ["PLAN-SUITE-2", "PLAN-SELECT-1", "PLAN-SELECT-2", "CI-RUN-1", "SPEC-CONFIG-1", "SPEC-CONFIG-2", "CONTRACT-TIER-3", "BUDGET-PROFILE-1", "LEARN-LABEL-2", "INSTALL-DOCTOR-9", "INSTALL-DOCTOR-11", "INSTALL-START-3", "LIFE-LANE-4", "INSTALL-LANES-1", "INSTALL-LANES-6", "INSTALL-LANES-7", "INSTALL-LANES-8", "INSTALL-LANES-9"]
+implements: ["PLAN-SUITE-2", "PLAN-SELECT-1", "PLAN-SELECT-2", "CI-RUN-1", "SPEC-CONFIG-1", "SPEC-CONFIG-2", "CONTRACT-TIER-3", "BUDGET-PROFILE-1", "LEARN-LABEL-2", "INSTALL-DOCTOR-9", "INSTALL-DOCTOR-11", "INSTALL-START-3", "INSTALL-START-11", "LIFE-LANE-4", "INSTALL-LANES-1", "INSTALL-LANES-6", "INSTALL-LANES-7", "INSTALL-LANES-8", "INSTALL-LANES-9"]
 depends_on: ["docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/installation.md", "docs/technical-specs/factory/pinned-execution.md"]
 ---
 
@@ -174,8 +174,8 @@ keys as aliases, either before or after that cleanup.
 ## Existing SPLICE record keys
 Status: implemented
 
-The defaults of `delivery.statusPrefix` and `issueBindingKey` apply when loading omitted configuration values;
-they are not evidence of the keys a repository's own SPLICE history uses. Inference preserves that SPLICE history,
+The defaults of `delivery.statusPrefix` and `issueBindingKey` apply when loading omitted configuration values and
+when setup observes no history candidates for a key; they are not observations of existing history. Inference preserves that SPLICE history,
 not another process's boards or records, and performs no lane or record migration.
 
 ### CONFIG-ADOPT-1: Infer from existing SPLICE records
@@ -188,9 +188,9 @@ Given recent SPLICE PRs with `acme/delivery/queue`, `acme/delivery/slot` and `ac
 When setup inspects the repository's own SPLICE history,
 Then its proposed keys are `delivery.statusPrefix = acme/delivery` and `issueBindingKey = acme-issue`.
 
-### CONFIG-ADOPT-2: Ask when inference is unresolved
+### CONFIG-ADOPT-2: Ask when history candidates compete
 
-IF the repository's own observed SPLICE records do not determine an unambiguous value for either record key, THEN setup SHALL ask the human for each unresolved value before writing it.
+IF the repository's own observed SPLICE records hold several candidates for a record key, THEN setup SHALL ask the human which candidate to retain before writing it.
 
 #### Scenario: competing status prefixes
 
@@ -198,11 +198,33 @@ Given recent SPLICE PRs whose delivery contexts use different prefixes and one u
 When setup previews the configuration,
 Then it asks which status prefix to retain and presents the inferred branch-binding key rather than silently selecting a prefix.
 
+#### Scenario: competing branch-binding keys
+
+Given recent SPLICE PRs with one delivery status prefix but several branch-binding Git configuration keys,
+When setup prepares the configuration,
+Then it asks for `issueBindingKey` and proposes the observed status prefix rather than silently taking `splice-issue`.
+
+### CONFIG-ADOPT-4: Default keys with no history candidates
+
+WHEN setup observes no history candidates for a record key, it SHALL resolve that key to its default (`delivery.statusPrefix = splice/delivery` or `issueBindingKey = splice-issue`) without a question.
+
+#### Scenario: no observable SPLICE history
+
+Given no SPLICE PR status contexts and no branch-binding Git configuration keys,
+When setup previews and applies the configuration,
+Then both keys are explicitly written with their defaults and no record-key question is emitted.
+
 #### Scenario: no observable branch bindings
 
 Given recent SPLICE PRs with one delivery status prefix but no branch-binding Git configuration keys,
-When setup prepares the configuration,
-Then it asks for `issueBindingKey` rather than silently taking `splice-issue`.
+When setup previews and applies the configuration,
+Then it proposes the observed status prefix and writes `issueBindingKey = splice-issue` without a question.
+
+#### Scenario: no observable status prefix
+
+Given one SPLICE branch-binding Git configuration key but no SPLICE PR status contexts,
+When setup previews and applies the configuration,
+Then it proposes the observed binding key and writes `delivery.statusPrefix = splice/delivery` without a question.
 
 ### CONFIG-ADOPT-3: Persist the approved record keys explicitly
 

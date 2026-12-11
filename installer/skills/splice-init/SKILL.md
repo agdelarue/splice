@@ -27,9 +27,10 @@ python3 <skill>/scripts/splice_init.py [--version X.Y.Z]
    comments are never converted.
    The release infers the repository's own SPLICE history's existing
    `delivery.statusPrefix` from recent PR commit statuses and `issueBindingKey` from Git branch bindings.
-   Show the proposed keys and any unresolved-key questions to the human; ask for unresolved values and pass
-   `--status-prefix=VALUE` and `--issue-binding-key VALUE`. Defaults are possible human choices, not observations.
-   Rerun the preview with those choices, then show the human the files, keys and GitHub changes and ask for approval.
+   For each key with no history candidates, it uses the default (`splice/delivery` and `splice-issue`) without
+   asking; one candidate is proposed unchanged. Ask only when several candidates exist for a key, and pass the
+   human's choice with `--status-prefix=VALUE` or `--issue-binding-key VALUE`, then rerun the preview.
+   Show the human the files, proposed keys and GitHub changes and ask for approval.
 3. On approval, rerun with `--apply` (and the same options): it sets up the labels and the new Project
    (or records the unchanged numbered reinstall Project),
    records the Project in `.splice/config.json`, writes the files on the branch `splice/setup` and opens the setup
