@@ -384,9 +384,25 @@ Then the configuration uses those keys and the existing work remains discoverabl
 
 #### Scenario: keys need a decision
 
-Given the repository's own SPLICE history whose record keys cannot be inferred unambiguously,
+Given the repository's own SPLICE history with several candidates for a record key,
 When setup prepares the configuration,
 Then it asks for the unresolved keys before applying them rather than silently choosing defaults.
+
+### INSTALL-START-11: Default record keys without history
+
+WHEN no candidate for a record key exists in the repository's own SPLICE history, setup SHALL use that key's default without asking the human to choose it.
+
+#### Scenario: fresh repository
+
+Given a repository with no SPLICE status contexts or branch bindings,
+When setup previews and the human approves applying it,
+Then it proposes and writes `splice/delivery` and `splice-issue` without record-key questions.
+
+#### Scenario: only one key has history
+
+Given a repository with a single history candidate for one record key and no candidates for the other,
+When setup previews and the human approves applying it,
+Then it preserves the observed key and uses the other key's default without record-key questions.
 
 ### INSTALL-START-4: Propose a new SPLICE Project
 
