@@ -480,6 +480,79 @@ Given a `hitl-` Lead unsure which option the human prefers,
 When it needs the answer,
 Then the instructions tell it to seek a cited clarification if the preference is already recorded, or use its own Input needed form if deciding it requires changed intent, never asking the Assistant to invent the preference.
 
+## Shaping specs with the human (hitl-spec)
+Status: approved
+
+A `hitl-spec` Lead edits the spec files in its worktree while the human reviews and fine-tunes them live in its chat,
+under every rule for `hitl-` Leads above. The result is proven and merged through a pull request like any spec
+change.
+
+### LEAD-SHAPE-1: The human's direction is the source
+
+The system SHALL instruct a `hitl-spec` Delivery Lead to edit the spec files in its worktree as the human directs in its own chat, taking that direction as the source without a prior `hitl-decide`.
+
+#### Scenario: human rewords a requirement
+
+Given a `hitl-spec` Lead showing the human a draft requirement in its chat,
+When the human asks for different wording,
+Then the instructions tell the Lead to apply that wording in its worktree and show the result, without asking for a decision record.
+
+### LEAD-SHAPE-2: Outside the area is an amendment
+
+IF the human's direction in a `hitl-spec` Lead's chat reaches specs outside the area its contract states, THEN the system SHALL instruct the Lead to use the direct-human Input needed sequence so the Assistant amends the contract before it edits them.
+
+#### Scenario: human widens the area
+
+Given a `hitl-spec` contract whose area is the export specs,
+When the human asks the Lead to also reshape the import spec,
+Then the instructions tell the Lead to leave the import spec unchanged and pause for an amendment through its own form.
+
+### LEAD-SHAPE-3: Shaped features are approved
+
+The system SHALL instruct a `hitl-spec` Delivery Lead to author each new or changed feature `approved`, the human's acceptance being its approval, unless the human marks it `proposed`.
+
+#### Scenario: human keeps a feature as a draft
+
+Given a `hitl-spec` Lead shaping two new features with the human,
+When the human marks one of them `proposed`,
+Then the instructions tell the Lead to leave that feature `proposed` and the other `approved`.
+
+### LEAD-SHAPE-4: Changed implemented features return to approved
+
+WHEN a `hitl-spec` change alters a feature that was `implemented`, the system SHALL instruct the Lead to leave it `approved` so its code follows in an `afk-deliver` or `afk-fix` contract.
+
+#### Scenario: built behavior reshaped
+
+Given an `implemented` feature the human rewords in a `hitl-spec` Lead's chat,
+When the Lead prepares the change for proof,
+Then the instructions tell it to set the feature `approved`, leaving its code to a later delivery.
+
+### LEAD-SHAPE-5: Prove, then ask for acceptance, then queue
+
+WHEN the human ends the shaping in a `hitl-spec` Lead's chat, the system SHALL instruct the Lead to commit the spec changes, prove every other criterion on that head, ask the account its `human:` criterion names to accept the final spec diff on that proven head, and queue only once proof cites that acceptance.
+
+#### Scenario: shaping finished
+
+Given a `hitl-spec` Lead whose human says the specs are ready,
+When the Lead moves to delivery,
+Then the instructions tell it to commit, record proof of the other criteria, request the `human:` acceptance for that head and run `queue` only after proof cites it.
+
+### LEAD-SHAPE-6: Only the named human accepts the proven head
+
+IF a `hitl-spec` Lead records its `human:` criterion as passed citing a comment not written by the account that criterion names or not citing the head commit being proven, THEN `proof` SHALL refuse that acceptance.
+
+#### Scenario: Lead accepts its own spec diff
+
+Given a `hitl-spec` contract whose AC-1 is judged by `human: @alice`,
+When the Lead records AC-1 as passed citing a comment from its own account or a sub-agent review,
+Then `proof` refuses, and the contract can queue only after proof cites @alice's own comment.
+
+#### Scenario: specs changed after acceptance
+
+Given @alice's comment accepting the spec diff at one commit, followed by a further spec change committed at a new head,
+When the Lead records AC-1 as passed at the new head citing that comment,
+Then `proof` refuses until @alice accepts the new head.
+
 ## Honest oracles
 Status: implemented
 

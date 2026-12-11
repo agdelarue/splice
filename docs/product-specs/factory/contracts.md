@@ -125,19 +125,26 @@ Each contract declares one Kind; the prefix is the mode (`hitl-` works with the 
 |---|---|---|
 | `afk-research` | One new research folder, through a PR | One naming the folder |
 | `hitl-decide` | A decision record, one comment on the issue; no PR | One judged by `human: @login` accepting the decision record |
+| `hitl-spec` | Spec changes under the specs root and to the declared root README overview entry, shaped with the human in the Lead's chat, through a PR | One judged by `human: @login` accepting the final spec diff on the proven head |
 | `afk-spec` | Spec changes under the specs root and to the declared root README overview entry, through a PR | One judged by `agentic:` that the spec matches its source |
 | `afk-deliver` | Code for approved requirements, or a change touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming requirement IDs, or one stating that no specified behavior changes |
 | `afk-fix` | A fix and its regression test, through a PR | One requiring a regression test that fails before the fix and passes after |
 
 ### CONTRACT-KIND-1: Exactly one known Kind
 
-WHEN a contract is validated, the system SHALL refuse a Kind other than `afk-research`, `hitl-decide`, `afk-spec`, `afk-deliver` or `afk-fix`.
+WHEN a contract is validated, the system SHALL refuse a Kind other than `afk-research`, `hitl-decide`, `hitl-spec`, `afk-spec`, `afk-deliver` or `afk-fix`.
 
 #### Scenario: missing kind
 
 Given a contract whose Kind section reads `investigate`,
 When the Assistant validates it,
-Then validation refuses it, listing the five Kinds.
+Then validation refuses it, listing the six Kinds.
+
+#### Scenario: spec shaping kind
+
+Given a contract whose Kind section reads `hitl-spec`,
+When the Assistant validates it,
+Then validation accepts the Kind.
 
 ### CONTRACT-KIND-2: Required criterion per Kind
 
@@ -155,6 +162,12 @@ Given a `hitl-decide` contract with no criterion judged by `human: @login` accep
 When the Assistant validates it,
 Then validation refuses it.
 
+#### Scenario: spec shaping without human acceptance
+
+Given a `hitl-spec` contract with no criterion judged by `human: @login` accepting the final spec diff on the proven head,
+When the Assistant validates it,
+Then validation refuses it with `invalid-contract`, naming the criterion `hitl-spec` needs.
+
 #### Scenario: research without a folder
 
 Given an `afk-research` contract whose criteria name no `research/<date>-<slug>/` folder,
@@ -170,6 +183,16 @@ WHERE an `afk-deliver` contract's spec-conformance criterion names requirement I
 Given an `afk-deliver` contract naming a requirement whose feature is `proposed` on the default branch,
 When the Assistant validates it,
 Then validation refuses it, naming that requirement ID.
+
+### CONTRACT-KIND-4: Spec shaping states its area and goal
+
+WHEN the Factory Assistant writes a `hitl-spec` contract, its instructions SHALL require the contract to state the area (the spec documents or features in play) and the goal, leaving the spec content to be shaped in the Lead's chat.
+
+#### Scenario: reshaping a spec with the human
+
+Given the human wants to reshape the export specs themselves with a Lead,
+When the Assistant writes the `hitl-spec` contract,
+Then its Boundaries name the export spec documents as the area and its Goal states the aim, without prescribing the requirements' wording.
 
 ## What each Kind may change
 Status: implemented
@@ -210,6 +233,28 @@ Then it fails, naming the source file.
 
 Given an `afk-spec` contract whose overview part includes updating the root README declared in the overview index,
 When the Lead runs the spec check with `--contract` after updating that entry page,
+Then the root README change is permitted without permitting unrelated files outside the specs root.
+
+### CONTRACT-CHANGE-9: Spec shaping changes the specs and overview entry page
+
+IF a `hitl-spec` contract's change touches a path outside the specs root other than the root README declared as the overview entry page, THEN the spec check with `--contract` SHALL fail, naming the paths.
+
+#### Scenario: code in a shaped spec change
+
+Given a `hitl-spec` contract whose branch also edits a source file,
+When the Lead runs the spec check with `--contract`,
+Then it fails, naming the source file.
+
+#### Scenario: overview, specs and constitution shaped together
+
+Given a `hitl-spec` contract whose branch changes an overview page, a product spec, a technical spec, their indexes and the constitution,
+When the Lead runs the spec check with `--contract`,
+Then it reports no path outside the specs root.
+
+#### Scenario: overview entry page shaped with the human
+
+Given a `hitl-spec` contract whose branch updates the root README declared in the overview index,
+When the Lead runs the spec check with `--contract`,
 Then the root README change is permitted without permitting unrelated files outside the specs root.
 
 ### CONTRACT-CHANGE-4: Research adds one new folder
@@ -314,8 +359,9 @@ Then proof refuses with `fix-requirements-missing`.
 Status: implemented
 
 Overview pages and the root README entry page are specs, not a new output Kind. The existing Kind restrictions
-apply to them: `hitl-decide` records decisions without editing pages, `afk-spec` authors them, `afk-deliver` keeps
-them aligned while delivering approved behavior, and `afk-fix` corrects them within its authorized narrow fix;
+apply to them: `hitl-decide` records decisions without editing pages, `afk-spec` authors them, `hitl-spec` shapes
+them with the human, `afk-deliver` keeps them aligned while delivering approved behavior, and `afk-fix` corrects them
+within its authorized narrow fix;
 `afk-research` still changes only its new research folder.
 
 ### CONTRACT-OVERVIEW-1: State the overview's part
@@ -328,6 +374,12 @@ Given a human-approved new feature whose spec contract adds no overview material
 When the Assistant writes the contract,
 Then its Boundaries state the overview part as `none`, without adding a contract section or Kind.
 
+#### Scenario: spec shaping states its overview part
+
+Given a human who wants to shape a product spec live with a Lead,
+When the Assistant writes the `hitl-spec` contract,
+Then its Boundaries state the overview's part, `none` when the human chooses no new overview material.
+
 ### CONTRACT-OVERVIEW-2: None does not waive alignment
 
 The system SHALL instruct authors that an overview part of `none` excludes new overview material but never waives updating or confirming pages already covering a changed product or technical spec.
@@ -339,7 +391,7 @@ When its Lead performs the spec work,
 Then the existing description is updated or confirmed in proof rather than left unchecked.
 
 ## Contract proposal review
-Status: implemented
+Status: approved
 
 Review concerns a durable issue, not a detached chat draft. The Assistant's presentation rules are in
 [Factory Assistant](factory-assistant.md#contracts-and-approval); filing is defined in
@@ -351,7 +403,7 @@ WHEN a contract of any Kind is presented for review, the system SHALL identify i
 
 #### Scenario: successful proposal
 
-Given a valid contract of any of the five Kinds has been filed in Draft,
+Given a valid contract of any Kind has been filed in Draft,
 When its review card is presented,
 Then the card names and links that issue, rather than an unfiled draft.
 
@@ -392,14 +444,14 @@ When the Assistant records the rejection and its chat source,
 Then the issue is closed as not planned with that reason, its Project item is removed and it is Closed, not delivered rather than Done.
 
 ## Approval and amendment
-Status: implemented
+Status: approved
 
 `approve` re-runs every validation check and records who approved the exact revision and on what source. The
 human never writes a contract; the Assistant writes every one.
 
 | Kind | Approved by |
 |---|---|
-| `afk-research`, `hitl-decide` | The human, by a chat reply to the issue-linked contract review card (`--authority human`) |
+| `afk-research`, `hitl-decide`, `hitl-spec` | The human, by a chat reply to the issue-linked contract review card (`--authority human`) |
 | `afk-spec`, `afk-deliver`, `afk-fix` | The Assistant itself, citing the acceptance it traces to (`--authority assistant`) |
 | Any Kind, under a scoped delegation | The Assistant (`--authority delegated-assistant --delegation LINK`) |
 | The full-run failure contract | Its reporter (`--authority full-failure-reporter`) |
@@ -414,15 +466,21 @@ Given a contract validated at one revision and edited afterwards,
 When the Assistant approves the earlier revision,
 Then `approve` refuses with `revision-mismatch`, naming the current revision.
 
-### CONTRACT-APPROVE-2: The human approves research and decisions
+### CONTRACT-APPROVE-2: The human approves research, decisions and spec shaping
 
-WHEN the Assistant would approve an `afk-research` or `hitl-decide` contract, the Factory Assistant skill SHALL require a human chat reply approving the exact validated revision shown on its issue-linked review card as the source for `--authority human`.
+WHEN the Assistant would approve an `afk-research`, `hitl-decide` or `hitl-spec` contract, the Factory Assistant skill SHALL require a human chat reply approving the exact validated revision shown on its issue-linked review card as the source for `--authority human`.
 
 #### Scenario: decide contract drafted
 
 Given a filed `hitl-decide` contract whose CLI-generated review card has been shown in plain chat,
 When the Assistant would approve it,
 Then it records the human's approving chat reply as the approval source without a review form, and approval alone grants no dispatch go.
+
+#### Scenario: spec shaping contract drafted
+
+Given a filed `hitl-spec` contract whose CLI-generated review card has been shown in plain chat,
+When the Assistant would approve it,
+Then it records the human's approving chat reply as the approval source rather than approving it as the Assistant.
 
 ### CONTRACT-APPROVE-3: Self-approval only for traced Kinds
 
@@ -431,6 +489,12 @@ IF the Assistant approves with `--authority assistant` a contract whose Kind is 
 #### Scenario: assistant approves research
 
 Given an `afk-research` contract,
+When the Assistant runs `approve --authority assistant`,
+Then it is refused with `approval-missing`, directing the Assistant to show the contract to the human.
+
+#### Scenario: assistant approves spec shaping
+
+Given a `hitl-spec` contract,
 When the Assistant runs `approve --authority assistant`,
 Then it is refused with `approval-missing`, directing the Assistant to show the contract to the human.
 
@@ -619,15 +683,16 @@ When the Assistant validates it,
 Then validation refuses the unknown resolved tier standard rather than using a default model or range.
 
 ## Behavior change route
-Status: implemented
+Status: approved
 
 The Assistant classifies each request by what is broken or newly wanted, not merely by whether a requirement
 already exists. Narrow fixes and small behavior corrections can add requirements in the same pull request;
-redesigns and new features still go spec first, with a decision first for anything undecided.
+redesigns and new features still go spec first, with a decision first for anything undecided, unless the human
+shapes the spec text themselves with a Lead in a `hitl-spec` contract.
 
 ### CONTRACT-ROUTE-1: Decided behavior goes spec, then deliver
 
-WHEN a requested redesign or new feature is already decided by an accepted source (the human's request, an approved PRD, an accepted research recommendation or a decision record), the Factory Assistant's instructions SHALL require it to file an `afk-spec` contract citing that source in References, followed by `afk-deliver` contracts for the requirement IDs it approves.
+WHEN a requested redesign or new feature is already decided by an accepted source (the human's request, an approved PRD, an accepted research recommendation or a decision record) and the human does not want to shape its spec text themselves, the Factory Assistant's instructions SHALL require it to file an `afk-spec` contract citing that source in References, followed by `afk-deliver` contracts for the requirement IDs it approves.
 
 #### Scenario: decided request
 
@@ -643,7 +708,7 @@ Then it chooses `afk-spec` followed by `afk-deliver`, not `afk-fix`.
 
 ### CONTRACT-ROUTE-2: Decide only what is undecided
 
-WHERE a requested behavior change leaves something about what the product does undecided, the Factory Assistant's instructions SHALL require it to file a `hitl-decide` contract first and draft the `afk-spec` contract from its decision record once it completes.
+WHERE a requested behavior change leaves something about what the product does undecided and the human does not want to shape its spec text themselves, the Factory Assistant's instructions SHALL require it to file a `hitl-decide` contract first and draft the `afk-spec` contract from its decision record once it completes.
 
 #### Scenario: open design choice
 
@@ -660,6 +725,16 @@ WHEN a request describes something broken that needs a narrow fix or small behav
 Given a reproduced defect needing a small, decided behavior correction for which no requirement exists,
 When the Assistant writes the contract,
 Then it chooses one `afk-fix` covering the missing requirement, its correction and regression proof rather than requiring separate spec and delivery contracts.
+
+### CONTRACT-ROUTE-4: The human shapes spec text in a spec shaping contract
+
+WHERE the human wants to shape a change's spec text themselves, the Factory Assistant's instructions SHALL require it to file a `hitl-spec` contract with no `hitl-decide` first, its code following in `afk-deliver` or `afk-fix` contracts for the approved requirements it leaves.
+
+#### Scenario: human shapes an undecided spec
+
+Given the human wants to work out the export spec's wording with a Lead while its format is still undecided,
+When the Assistant writes the contracts,
+Then it files a `hitl-spec` contract without a `hitl-decide` first, and the `afk-deliver` contracts follow once it merges.
 
 ## Spec defects
 Status: implemented
