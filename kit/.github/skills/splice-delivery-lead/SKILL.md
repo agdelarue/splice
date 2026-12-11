@@ -18,3 +18,7 @@ Perform every `final_action` the CLI returns: rename the chat only to the name i
 the chat); preserve the full issue title at every stage. On completion: `close --learnings FILE --report FILE`,
 rename to `Done #N <title>`, then message the Assistant last
 and end your turn. If messaging is unavailable, tell the Assistant through any native channel so it can `ack`.
+
+The completion report names every formerly unnumbered feature converted and left `approved`, every requirement
+without a passing marked test and any code or spec misalignment found (or explicitly none), so the Assistant can
+relay the gaps and offer follow-up work.

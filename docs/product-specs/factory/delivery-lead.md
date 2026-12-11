@@ -604,3 +604,13 @@ The system SHALL instruct the Delivery Lead, when it cannot message its Assistan
 Given a Lead whose host offers no message tool,
 When it completes,
 Then the instructions tell it to use another native channel so that the Assistant can record an `ack`.
+
+### LEAD-CLOSE-4: Converted features with gaps
+
+WHEN a delivery leaves a formerly unnumbered feature converted and `approved`, the system SHALL instruct the Lead to name in its completion report the feature, every requirement without a passing marked test and any code or spec misalignment found.
+
+#### Scenario: conversion leaves work
+
+Given a meaning-changing spec edit that converts an unnumbered feature and leaves it `approved`,
+When the Lead completes its delivery,
+Then its report names the feature, its untested requirements and any code or spec misalignments, explicitly stating when none were found.
