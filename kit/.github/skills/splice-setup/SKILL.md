@@ -158,6 +158,10 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--appl
   `--apply`, keeping any existing suitable board. Creation uses the REST views API with the numeric Status field
   ID; GraphQL saved-view readback verifies the layout and grouping, not browser rendering. No REST view-listing
   endpoint or organization-owned experimental coverage is assumed.
+  Once the Board exists, `--apply` recommends turning off **Auto-add sub-issues to project** when enabled or
+  unreadable: it creates cards that aren't contracts, outside the delivery lanes. Relay the guidance and its link
+  to the human: the Project's **Workflows** settings, at `<Project URL>/workflows/<number>` when known, otherwise
+  `<Project URL>/workflows`. Only the human turns it off; SPLICE never edits, disables or deletes the workflow.
 - `ruleset`: refuses until the default branch holds the PR workflow calling SPLICE's gate (requiring the gate before
   it runs would block every merge, the wiring's own included), then requires a PR, the `gate / CI gate` check (`ci.gateJob`, branch up to date) and squash merges on the
   default branch, and blocks deletion and force pushes. When a repository ruleset already requires status checks,
@@ -191,7 +195,14 @@ checkout's `splice.py clean --apply` in the background (resolved when it runs), 
 branches are removed without agent action. The chained hook runs with an environment re-entry guard, so calling
 SPLICE's hook again cannot restart the chain. For a clone with SPLICE's hook and `post-checkout.legacy` but no
 `post-checkout.pre-splice`, doctor renames the earlier chained hook to `post-checkout.pre-splice` and reports
-`git-hook` as refreshed. Checks to read:
+`git-hook` as refreshed.
+
+Doctor's non-failing `auto-add-sub-issues` recommendation asks the human to turn off **Auto-add sub-issues to
+project** in the Project's **Workflows** settings, linking its own settings page when the number is known:
+it creates cards that aren't contracts, outside the delivery lanes. Relay it when printed. Disabled or unreadable
+workflows produce no recommendation and never fail doctor; SPLICE never changes the workflow.
+
+Checks to read:
 
 | Check | Fails when |
 |---|---|

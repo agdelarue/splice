@@ -1852,11 +1852,14 @@ def doctor(target: Path) -> int:
         except RulesetPlanUnavailable as error:
             checks.append(("required-check", True, str(error)))
             warnings.add("required-check")
-        from delivery.github_setup import project_status, usage_field_status
+        from delivery.github_setup import auto_add_subissues_guidance, project_status, usage_field_status
 
         checks.append(("project", *project_status(config)))
         checks.append(("usage-fields", *usage_field_status(config)))
         if has_project:
+            guidance = auto_add_subissues_guidance(project)
+            if guidance is not None:
+                print(json.dumps(guidance))
             checks.append(("contract-intake", *contract_intake_status(root, config)))
         if splice_common.splice_source(root):
             from delivery.github_setup import SetupError, release_tag_status, repo_of

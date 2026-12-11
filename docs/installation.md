@@ -72,6 +72,14 @@ the latest release). It:
 Review and merge the setup pull request through your repository's existing checks. If the repository already has
 `.splice/`, `/splice-init` says SPLICE is installed and changes nothing: use the Factory Assistant.
 
+Once the Board is in place, turn off **Auto-add sub-issues to project** in the Project's **Workflows** settings:
+it creates cards that aren't contracts, outside the delivery lanes. The Project setup result and `/splice-init`'s
+final report guide you there, linking `<Project URL>/workflows/<number>` when the workflow number is known,
+otherwise `<Project URL>/workflows`. Setup still guides you if it cannot read the workflow state; when the
+workflow is disabled it says nothing about it. SPLICE never disables, deletes or edits the workflow itself.
+Doctor prints the same non-failing recommendation only while it can read the workflow as enabled; disabled or
+unreadable workflows produce no recommendation and do not fail doctor.
+
 `--project-number N` is only for a reinstall onto a Project that already has exactly SPLICE's six lanes and required
 fields; it reuses that Project unchanged. Any other numbered Project is refused with guidance to omit the number
 and create a new SPLICE Project. SPLICE does not adopt or map earlier boards, move their cards or migrate another
