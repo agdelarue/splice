@@ -132,8 +132,8 @@ Learn more:
 - [Work Contract](docs/work-contract.md): the six sections, the five Kinds, acceptance criteria and the optional execution profile.
 - [CI](docs/ci.md): the PR fast gate, full runs with previews, promote releases and failure contracts.
 - [Dependency upkeep](docs/dependencies.md): security and upgrade tracks as ordinary contracts, SPLICE itself included.
-- [Presentation deck](DECK.md): the whole solution as Marp slides (`make deck` exports HTML; diagram
-  sources live in `deck/diagrams/`, re-rendered with `make deck-diagrams`).
+- [Presentation deck](docs/overview-specs/deck.md): the whole solution as Marp slides (`make deck` exports HTML;
+  diagram sources live in `docs/overview-specs/deck/diagrams/`, re-rendered with `make deck-diagrams`).
 
 ## What you get
 
@@ -287,7 +287,7 @@ kit/.github/                 # the product: exactly what a release installs into
 installer/                   # the plugin: plugin.json and the splice-init skill, nothing else
 .github/plugin/marketplace.json   # points to ./installer
 .github/skills/, .github/agents/, .github/instructions/, .splice/   # SPLICE installed in itself, at its pin
-docs/, research/, tests/, DECK.md
+docs/, research/, tests/
 ```
 
 ```bash

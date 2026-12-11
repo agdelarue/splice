@@ -66,7 +66,7 @@ def test_installation_docs_do_not_use_the_deprecated_direct_install_form() -> No
     docs = (
         ROOT / "README.md",
         ROOT / "docs/installation.md",
-        ROOT / "DECK.md",
+        ROOT / "docs/overview-specs/deck.md",
     )
     for path in docs:
         if path.is_file():
@@ -238,7 +238,10 @@ def test_every_splice_command_named_in_skills_and_docs_exists() -> None:
 
     skills = ROOT / "kit/.github/skills"
     texts = [path.read_text() for path in (*skills.glob("*/SKILL.md"), *skills.glob("*/references/*.md"))]
-    texts += [path.read_text() for path in (*ROOT.glob("docs/*.md"), ROOT / "README.md", ROOT / "DECK.md")]
+    texts += [
+        path.read_text()
+        for path in (*ROOT.glob("docs/*.md"), ROOT / "README.md", ROOT / "docs/overview-specs/deck.md")
+    ]
     texts += [(ROOT / "kit/.github/instructions/splice.instructions.md").read_text()]
     named = {match for text in texts for match in re.findall(r"splice\.py ([a-z][a-z-]*)", text)}
     assert named and named <= set(COMMANDS), named - set(COMMANDS)
