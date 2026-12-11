@@ -1115,11 +1115,11 @@ def kind_change_errors(
     paths = changed_paths(files, before)
     if kind == "hitl-decide":
         return ["hitl-decide produces no PR: " + ", ".join(paths)] if paths else []
-    if kind == "afk-spec":
+    if kind in {"afk-spec", "hitl-spec"}:
         outside = outside_specs(paths, current, previous, layout)
         if not outside:
             return []
-        return [f"afk-spec may change only {layout.root}/** and the root README overview entry: " + ", ".join(outside)]
+        return [f"{kind} may change only {layout.root}/** and the root README overview entry: " + ", ".join(outside)]
     if kind == "afk-research":
         pattern = research_folder(layout.research)
         if pattern is None:

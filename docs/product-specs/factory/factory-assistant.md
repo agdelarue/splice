@@ -117,7 +117,7 @@ When the Assistant reports the problem,
 Then the guidance tells it to report the filing failure rather than show the draft as a proposal or review card.
 
 ## Overview selection
-Status: approved
+Status: implemented
 
 ### ASSIST-OVERVIEW-1: Discuss what belongs in the overview
 
@@ -152,7 +152,7 @@ When the Assistant writes the spec contract,
 Then it records the overview part as `none` instead of automatically requiring a new page or deck slides.
 
 ## Intake
-Status: approved
+Status: implemented
 
 ### ASSIST-INTAKE-1: The class picks the Kind
 

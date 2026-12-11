@@ -107,13 +107,15 @@ Kind. See [Specs and research](product-specs/factory/specs-and-research.md#the-s
 ## Specs and contracts
 
 A redesign or new feature goes `afk-spec` → `afk-deliver`, the `afk-spec` citing its accepted source in References (your
-request, an approved PRD, an accepted research recommendation); only something undecided goes `hitl-decide` first
-(see [Work Contract](work-contract.md#kinds)). Something broken needing a narrow fix or small, decided behavior
-correction can instead use one `afk-fix`, including the requirements it adds:
+request, an approved PRD, an accepted research recommendation); only something undecided goes `hitl-decide` first,
+unless you shape the spec text yourself with a Lead in a `hitl-spec` (see [Work Contract](work-contract.md#kinds)).
+Something broken needing a narrow fix or small, decided behavior correction can instead use one `afk-fix`, including
+the requirements it adds:
 
 | Kind | What it does to the specs |
 |---|---|
 | `hitl-decide` | Nothing yet: you and its Lead agree a decision record on the issue (desired behavior, what not how) |
+| `hitl-spec` | Writes the specs as you shape them live in its Lead's chat; new or changed features end `approved`, and you accept the final spec diff before it merges |
 | `afk-spec` | Writes its accepted source (or code truth) into the specs; changes nothing outside the specs root |
 | `afk-deliver` | Builds approved requirements and flips their features to `implemented`, or changes no specified behavior |
 | `afk-fix` | Proves requirements it restores or adds for a narrow fix or small behavior correction in the same PR |
@@ -124,9 +126,10 @@ named scenario to a passing spec-marked test added or changed by the fix. Restor
 implemented on the default branch; added requirements need not already exist there. A marker without a passing
 scenario run is not proof.
 
-The content of a spec is decided by you, in its accepted source. A spec found wrong, missing or contradictory outside
-the delivery's authorized scope pauses the Lead; the Assistant amends the contract to cover the spec fix, and the
-Lead fixes the spec in the same PR. Only when the fix needs a product decision you have not made yet does the Assistant file a `hitl-decide`
+The content of a spec is decided by you, in its accepted source or live in a `hitl-spec` Lead's chat. A spec found
+wrong, missing or contradictory outside the delivery's authorized scope pauses the Lead; the Assistant amends the
+contract to cover the spec fix, and the Lead fixes the spec in the same PR. Only when the fix needs a product decision
+you have not made yet does the Assistant file a `hitl-decide`
 contract the work waits on. The rules are in
 [Contracts and kinds](product-specs/factory/contracts.md#spec-defects).
 

@@ -491,10 +491,12 @@ def test_the_assistant_runs_doctor_silently_and_walks_failures_one_step_at_a_tim
 def test_the_assistant_classifies_each_request_to_pick_the_kind() -> None:
     says(
         (DISPATCH,),
-        "At intake, classify each request first: a **decision**",
+        "At intake, classify each request first: **spec text the human wants to shape themselves** with a Lead, a "
+        "**decision**",
         "a **defect** (something broken needing a narrow fix or small behavior correction, whether or not a "
         "requirement already covers it) or a **redesign or new feature**",
-        "a decision is a `hitl-decide`, a defect an `afk-fix`, a redesign or new feature an `afk-spec` (then "
+        "spec text the human shapes is a `hitl-spec` (no `hitl-decide` first, even while something is undecided), "
+        "a decision a `hitl-decide`, a defect an `afk-fix`, a redesign or new feature an `afk-spec` (then "
         "`afk-deliver`), or an "
         "`afk-deliver` when it touches no specified behavior; missing evidence first is an `afk-research`",
         "| Something broken needing a narrow fix or small behavior correction, with its reproduction and no undecided "
@@ -1117,10 +1119,106 @@ def test_the_lead_reviews_every_covering_page_in_proof() -> None:
 def test_the_assistant_discusses_the_overview_and_the_human_chooses_new_material() -> None:
     says(
         (DISPATCH,),
-        "When framing a `hitl-decide` or drafting an `afk-spec`, discuss with the human what, if anything, belongs in "
-        "the overview",
+        "When framing a `hitl-decide`, drafting an `afk-spec` or framing a `hitl-spec`, discuss with the human what, "
+        "if anything, belongs in the overview",
         "generally only big changes do",
         "Add a new feature to the overview only when the human chooses to include it",
+    )
+
+
+@pytest.mark.spec("CONTRACT-KIND-4")
+def test_a_spec_shaping_contract_states_its_area_and_goal_not_the_spec_content() -> None:
+    says(
+        (DISPATCH,),
+        "A `hitl-spec` contract states the area (the spec documents or features in play) in its Boundaries and the "
+        "aim in its Goal, never the spec content or the requirements' wording: the human shapes those in the Lead's "
+        "chat.",
+    )
+    says(
+        (ISSUES,),
+        "its contract states the area (the spec documents or features in play) and the goal, never the spec content, "
+        "which is shaped in the Lead's chat",
+    )
+    says((FORM,), "the contract states the area and goal, not the spec content")
+
+
+@pytest.mark.spec("CONTRACT-ROUTE-4")
+def test_the_human_shaping_spec_text_gets_a_hitl_spec_with_no_decide_first() -> None:
+    says(
+        (DISPATCH,),
+        "| Spec text the human wants to shape themselves, live with a Lead | `hitl-spec` (Tier `critical`), with no "
+        "`hitl-decide` first, then `afk-deliver` or `afk-fix` for the approved requirements it leaves |",
+        "Anything needing a new decision becomes a `hitl-decide` first, unless the human shapes the spec text "
+        "themselves in a `hitl-spec`.",
+        "after a `hitl-spec`, `afk-deliver` or `afk-fix` contracts for the approved requirements it leaves",
+    )
+    says(
+        (ISSUES,),
+        "When the human wants to shape the spec text themselves, file a `hitl-spec`, with no `hitl-decide` first, "
+        "whatever is still undecided",
+        "Its code follows in `afk-deliver` or `afk-fix` contracts for the approved requirements it leaves.",
+    )
+    says((BLOCK,), "`hitl-spec` → `afk-deliver` when the human shapes the spec text themselves with a Lead")
+
+
+@pytest.mark.spec("LEAD-SHAPE-1")
+def test_the_spec_shaping_lead_edits_specs_as_the_human_directs() -> None:
+    says(
+        (LEAD_SPECS,),
+        "`hitl-spec` work: edit the spec files in your worktree as the human directs in your chat, one topic at a "
+        "time, showing each result; their direction is the source, with no decision record or prior `hitl-decide`.",
+    )
+
+
+@pytest.mark.spec("LEAD-SHAPE-2")
+def test_the_spec_shaping_lead_pauses_before_editing_outside_its_area() -> None:
+    says(
+        (LEAD_SPECS,),
+        "if the human's direction reaches specs outside the area it states, leave them unchanged and use the "
+        "direct-human Input needed sequence so the Assistant amends the contract first.",
+    )
+
+
+@pytest.mark.spec("LEAD-SHAPE-3", "LEAD-SHAPE-4")
+def test_shaped_features_are_approved_and_reshaped_built_features_return_to_approved() -> None:
+    says(
+        (LEAD_SPECS,),
+        "Author each new or changed feature `approved`, the human's acceptance being its approval, unless the human "
+        "marks it `proposed`.",
+        "A changed feature that was `implemented` returns to `approved`: its code follows in an `afk-deliver` or "
+        "`afk-fix` contract.",
+    )
+
+
+@pytest.mark.spec("LEAD-SHAPE-5")
+def test_the_spec_shaping_lead_proves_then_asks_for_acceptance_then_queues() -> None:
+    says(
+        (LEAD_SPECS,),
+        "When the human ends the shaping, commit the spec changes, prove every other criterion on that head (the spec "
+        "check with `--contract` included), then ask the account the `human:` criterion names to accept the final "
+        "spec diff on that proven head, citing the commit. Queue only once proof cites that account's own "
+        "acceptance of that head; a spec change after it needs a new acceptance.",
+    )
+
+
+@pytest.mark.spec("SPEC-RUN-3")
+def test_every_spec_touching_lead_including_spec_shaping_loads_the_spec_rules() -> None:
+    says(
+        (LEAD_SPECS,),
+        "Load the `splice-spec-authoring` skill whenever your Kind is `hitl-spec`, `afk-spec`, `afk-deliver` or "
+        "`afk-fix`",
+        "The other criteria and the spec check with `--contract` on a committed head",
+    )
+
+
+@pytest.mark.spec("CONTRACT-OVERVIEW-1")
+def test_a_spec_shaping_contract_states_its_overview_part() -> None:
+    says(
+        (DISPATCH,),
+        "When framing a `hitl-decide`, drafting an `afk-spec` or framing a `hitl-spec`, discuss with the human what, "
+        "if anything, belongs in the overview",
+        "State the contract's overview part in its existing Boundaries, `none` when the human chooses no new overview "
+        "material",
     )
 
 

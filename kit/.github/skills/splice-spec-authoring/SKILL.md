@@ -115,11 +115,17 @@ Other Markdown under `docs/` is outside the spec system unless its frontmatter d
 
 Specs are the single source of desired behavior. A redesign or new feature goes `afk-spec` → `afk-deliver`, the `afk-spec`
 citing its accepted source in References (the human's request, an approved PRD, an accepted research
-recommendation); only something undecided goes `hitl-decide` first. Each contract declares one Kind with its required
-criterion (`splice-github-issues` skill, Kinds):
+recommendation); only something undecided goes `hitl-decide` first, unless the human shapes the spec text
+themselves in a `hitl-spec`. Each contract declares one Kind with its required criterion (`splice-github-issues`
+skill, Kinds):
 
 - `hitl-decide`: the Lead and the human agree a decision record, one comment on the issue (no PR), accepted by a
   `human: @login` criterion. It states desired behavior, what not how; it is an input, not a spec.
+- `hitl-spec`: the Lead edits the specs as the human directs in its chat, the human's direction being the source
+  (no prior `hitl-decide`); it changes only the specs root and the root README overview entry, within the area its
+  contract states. New or changed features are `approved` unless the human marks them `proposed`; a changed
+  `implemented` feature returns to `approved`. A required `human: @login` criterion accepts the final spec diff on
+  the proven head.
 - `afk-spec`: changes only the specs root and the root README overview entry, from the accepted source (or code truth) named in References; authored
   or changed features are `proposed` or `approved`. A required `agentic:` criterion judges that the spec matches
   that source; the content was decided there.

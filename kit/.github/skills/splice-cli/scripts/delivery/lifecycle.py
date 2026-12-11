@@ -2165,7 +2165,7 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
             "invalid-plan", "The results file must be a JSON object with criteria, commands and requirements only"
         )
     problems = [p for p in proof_problems(contract, results) if not _verdict_problem(p, contract)]
-    problems += _human_gate_problems(ctx, contract, results, observed)
+    problems += _human_gate_problems(ctx, contract, results, observed, ctx.repo.rev_parse("HEAD"))
     commands = results.get("commands", [])
     if problems or not isinstance(commands, list):
         raise RefusalError("invalid-plan", "; ".join(problems) or "commands must be a list of results")
@@ -2269,12 +2269,18 @@ def _restored_requirements(
     return list(ids)
 
 
+def _names_commit(text: str, head: str) -> bool:
+    """The text cites the commit: its full SHA or an abbreviation of at least seven hex digits."""
+    return any(head.startswith(token.lower()) for token in re.findall(r"\b[0-9a-fA-F]{7,40}\b", text))
+
+
 def _human_gate_problems(
-    ctx: Context, contract: WorkContract, results: dict[str, Any], observed: Observed
+    ctx: Context, contract: WorkContract, results: dict[str, Any], observed: Observed, head: str | None = None
 ) -> list[str]:
     """A required human gate passes only when its evidence links a comment on this issue by the account it names,
     newer than a pause recorded for that criterion (`pause --review`) on the current contract revision: the
-    sign-off answers the review the Lead waited for in Input needed, on this revision."""
+    sign-off answers the review the Lead waited for in Input needed, on this revision. A `hitl-spec` acceptance
+    also cites `head`, the commit being proven: specs changed after it need a new acceptance."""
     gates = [(gate, handle) for gate in contract.gates if gate.required and (handle := human_handle(gate))]
     passed = {
         str(entry["id"]): [str(item) for item in entry.get("evidence") or []]
@@ -2313,6 +2319,15 @@ def _human_gate_problems(
             )
         elif not any(comment.id > waits[-1].id for comment in signed):
             problems.append(f"{gate.criterion}: @{handle}'s comment must be newer than the latest review pause for it")
+        elif (
+            declared_kind(contract) == "hitl-spec"
+            and head is not None
+            and not any(comment.id > waits[-1].id and _names_commit(comment.body, head) for comment in signed)
+        ):
+            problems.append(
+                f"{gate.criterion}: @{handle}'s acceptance must cite the proven head {head}; a spec diff changed "
+                "after the acceptance needs a new one"
+            )
     return problems
 
 
@@ -2331,6 +2346,8 @@ def human_review(
     pr = observed.pr.url if observed.pr is not None else None
     # The pause names the originating Assistant, which the report reaches; the Lead asks @login directly.
     assistant = shlex.quote(assistant_for(observed.records) or "ASSISTANT_LINK")
+    # A hitl-spec acceptance cites the proven head, so the question names it.
+    candidate = f"commit {commit}" if declared_kind(contract) == "hitl-spec" else "this candidate"
     return [
         {
             "criterion": gate.criterion,
@@ -2339,7 +2356,7 @@ def human_review(
             "review": {"commit": commit, "pr": pr, "evidence": gate.evidence},
             "next": f"splice.py lead --issue {ctx.issue} pause --review {gate.criterion} --reason 'Human review of "
             f"{gate.criterion} by @{handle}' --next-actor {assistant} --case human-signoff --question 'Does @{handle} "
-            f"sign off {gate.criterion} on this candidate?'",
+            f"sign off {gate.criterion} on {candidate}?'",
         }
         for gate, handle in pending
     ] or None
@@ -2439,7 +2456,7 @@ def queue(ctx: Context, body: str | None = None) -> dict[str, Any]:
         problems = _command_problems(ctx, list(proof.data["commands"]), base, tip)
         if problems:
             raise RefusalError("proof-missing", "; ".join(problems))
-        problems = _human_gate_problems(ctx, contract, proof.data, observed)
+        problems = _human_gate_problems(ctx, contract, proof.data, observed, tip)
         if problems:
             raise RefusalError("proof-stale", "; ".join(problems))
         if pr is not None and not pr.draft:

@@ -609,7 +609,10 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "CONTRACT-APPROVE-2": (
         (ASSISTANT, CARD),
         (
-            "Approve `afk-research` and `hitl-decide` contracts only on the human's go to their [contract review card]",
+            "Approve `afk-research`, `hitl-decide` and `hitl-spec` contracts only on the human's go to their "
+            "[contract review card]",
+            "For `afk-research`, `hitl-decide` and `hitl-spec`, require the human's approving chat reply for the exact "
+            "validated revision.",
             "the contract in summarized form, on one screen",
             "Chat output only, never an issue comment.",
             "On a go, `approve --contract REV --source LINK --authority human`, LINK being the human's message.",
@@ -644,6 +647,8 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "a redesign or new feature an `afk-spec` (then `afk-deliver`)",
             "`afk-spec`, citing that source in References",
             "a merged `afk-spec` leads to `afk-deliver` contracts for its approved requirement IDs",
+            "a merged `hitl-spec` to `afk-deliver` or `afk-fix` contracts for the approved requirements it leaves",
+            "or code truth, when the human does not shape the spec text | `afk-spec`, citing that source",
             "A redesign or new feature goes `afk-spec` → `afk-deliver`, the `afk-spec` citing its accepted source in "
             "References (the human's request, an approved PRD, an accepted research recommendation)",
         ),
@@ -651,8 +656,11 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "CONTRACT-ROUTE-2": (
         (DISPATCH, ISSUES),
         (
-            "a **decision** (something about what the product should do is still undecided)",
-            "a decision is a `hitl-decide`",
+            "a **decision** (something about what the product should do is still undecided, with no spec text the "
+            "human shapes)",
+            "with no spec text the human shapes | `hitl-decide` (Tier `critical`), then `afk-spec`, then "
+            "`afk-deliver` |",
+            "a decision a `hitl-decide`",
             "a completed `hitl-decide` leads to the `afk-spec` contract writing its decision record into the specs",
             "only something undecided goes `hitl-decide` first",
         ),

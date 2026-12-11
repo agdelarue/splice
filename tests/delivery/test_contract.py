@@ -127,7 +127,7 @@ def test_native_and_programmatic_heading_formats_match(heading: str) -> None:
 
 
 def test_the_contract_form_carries_the_contract_sections_in_order() -> None:
-    """The form carries every contract section in order, all required, and the Kind offers exactly the five kinds."""
+    """The form carries every contract section in order, all required, and the Kind offers exactly the six kinds."""
     text = (KIT / ".github/ISSUE_TEMPLATE/splice-contract.yml").read_text()
     assert tuple(re.findall(r"^    id: (.+)$", text, re.MULTILINE)) == tuple(k for k, _ in delivery.FORM_SECTIONS)
     assert tuple(re.findall(r"^      label: (.+)$", text, re.MULTILINE)) == tuple(
@@ -143,6 +143,7 @@ HEADER = "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
 KIND_CRITERIA = {
     "afk-research": "| AC-1 | The findings are in research/2026-11-20-export-benchmarks/ | agentic: review | folder |",
     "hitl-decide": "| AC-1 | @alice accepts the decision record | human: @alice | acceptance comment |",
+    "hitl-spec": "| AC-1 | @alice accepts the final spec diff on the proven head | human: @alice | comment |",
     "afk-spec": "| AC-1 | The spec matches the decision record | agentic: independent review | verdict |",
     "afk-deliver": "| AC-1 | RPT-EXPORT-1 holds | hard: spec-conformance RPT-EXPORT-1 | test output |",
     "afk-fix": "| AC-1 | A regression test fails before the fix and passes after | hard: tests/test_x.py | output |",
@@ -175,6 +176,12 @@ def test_each_kind_validates_with_its_required_criterion(kind: str) -> None:
     [
         ("afk-research", "| AC-1 | Findings written | agentic: review | report |", "research/<date>-<slug>/"),
         ("hitl-decide", "| AC-1 | The decision record is complete | agentic: review | verdict |", "decision record"),
+        (
+            "hitl-spec",
+            "| AC-1 | The spec reads well | agentic: review | verdict |",
+            "hitl-spec needs a criterion judged by human: @login accepting the final spec diff on the proven head",
+        ),
+        ("hitl-spec", "| AC-1 | @alice accepts the decision record | human: @alice | comment |", "final spec diff"),
         ("afk-spec", "| AC-1 | The code compiles | hard: build | log |", "spec matches its source"),
         ("afk-deliver", "| AC-1 | Export works | hard: tests | output |", "no specified behavior changes"),
         ("afk-fix", "| AC-1 | The bug is gone | hard: tests | output |", "regression test"),
@@ -184,6 +191,17 @@ def test_each_kind_validates_with_its_required_criterion(kind: str) -> None:
 def test_each_kind_needs_its_criterion(kind: str, criteria: str, reason: str) -> None:
     with pytest.raises(delivery.ContractError, match=re.escape(reason)):
         delivery.validate_contract(form(kind, criteria))
+
+
+@pytest.mark.spec("CONTRACT-KIND-1")
+def test_validation_knows_exactly_the_six_kinds_including_spec_shaping() -> None:
+    six = "afk-research, hitl-decide, hitl-spec, afk-spec, afk-deliver, afk-fix"
+    with pytest.raises(delivery.ContractError, match=re.escape(f"Unknown Kind 'investigate'; use one of {six}")):
+        delivery.validate_contract(form(Kind="investigate"))
+    contract = delivery.validate_contract(form("hitl-spec"))
+    assert delivery.declared_kind(contract) == "hitl-spec"
+    assert delivery.declared_outcome(contract) == "pull-request"
+    assert delivery.contract_mode(contract, None) == "HITL"
 
 
 @pytest.mark.spec("CONTRACT-FORM-3")

@@ -481,7 +481,7 @@ When it needs the answer,
 Then the instructions tell it to seek a cited clarification if the preference is already recorded, or use its own Input needed form if deciding it requires changed intent, never asking the Assistant to invent the preference.
 
 ## Shaping specs with the human (hitl-spec)
-Status: approved
+Status: implemented
 
 A `hitl-spec` Lead edits the spec files in its worktree while the human reviews and fine-tunes them live in its chat,
 under every rule for `hitl-` Leads above. The result is proven and merged through a pull request like any spec

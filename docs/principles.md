@@ -23,7 +23,7 @@ time. Ownership is never inferred and never transferred silently; an ended turn 
 
 | Role | Owns |
 |---|---|
-| Human | Intent and decisions, approval of research and decision contracts, the go for each dispatch, `human:` sign-offs |
+| Human | Intent and decisions, approval of research, decision and spec shaping contracts, the go for each dispatch, `human:` sign-offs |
 | Factory Assistant | Contracts: writing, validating, approving within its authority, dispatching on your go, amending, shelving; relaying outcomes and triaging learnings |
 | Delivery Lead | One issue: its Kind's output, proof of every criterion, submitting proven work, pausing at the contract's edge |
 | Queue step (code) | Everything inside Merging: the CI turn, premerge, merge, release |
@@ -43,9 +43,9 @@ native permissions, rulesets and required checks are the real enforcement.
 ## 4. Supervised, visible, interactive
 
 Human bandwidth is the scarce resource, and the process is designed to preserve it. Your time goes where it has the
-most leverage: deciding what the product should do, approving research and decision contracts on a one-screen review
-card, deciding at a contract's edge, and signing off only where a contract names you. No babysitting, no status
-chasing, no re-checking work that claims to be done.
+most leverage: deciding what the product should do, approving research, decision and spec shaping contracts on a
+one-screen review card, deciding at a contract's edge, and signing off only where a contract names you. No babysitting,
+no status chasing, no re-checking work that claims to be done.
 
 Every Lead runs in a visible native session you can open. Questions reach you through the Factory Assistant;
 permission prompts stay in the owning conversation. There is no background scheduler or unattended launcher: you
@@ -85,7 +85,8 @@ not a code failure ([CI and releases](product-specs/factory/ci-and-releases.md),
 The constitution, product specs and technical specs are the single source of desired behavior
 ([Specs](specs.md)). Code is implementation evidence; research folders and decision records are dated inputs, never
 authority. A redesign or new feature goes `afk-spec` → `afk-deliver`; a narrow fix or small, decided behavior
-correction can add and prove requirements in one `afk-fix`. Anything undecided goes `hitl-decide` first
+correction can add and prove requirements in one `afk-fix`. Anything undecided goes `hitl-decide` first, unless you
+shape the spec text yourself with a Lead in a `hitl-spec`
 ([Contracts and kinds](product-specs/factory/contracts.md#behavior-change-route)). Delivered requirements are proven
 requirement by requirement, each scenario by a passing test that names it. When code and spec disagree, fix minor
 drift with tests or escalate material drift, rather than adding compatibility branches or heuristics no authority

@@ -209,7 +209,7 @@ def test_a_kind_change_is_refused_at_approve_unless_amended(world: World) -> Non
     assert world.assistant("approve", amended, digest, APPROVAL, "human", None)["ok"]
 
 
-@pytest.mark.parametrize(("kind", "allowed"), [("afk-deliver", True), ("hitl-decide", False)])
+@pytest.mark.parametrize(("kind", "allowed"), [("afk-deliver", True), ("hitl-decide", False), ("hitl-spec", False)])
 @pytest.mark.spec("CONTRACT-APPROVE-3")
 def test_the_assistant_approves_only_traced_kinds_itself(world: World, kind: str, allowed: bool) -> None:
     issue = world.issue(contract_body(kind=kind))
@@ -220,6 +220,9 @@ def test_the_assistant_approves_only_traced_kinds_itself(world: World, kind: str
         assert world.gh.records(issue)[-1]["approval"]["authority"] == "assistant"
     else:
         assert outcome["refusal"]["code"] == "approval-missing"
+        assert "show this one to the human" in outcome["refusal"]["reason"]
+        human = world.assistant("approve", issue, digest, "agent-host-session://human/approve", "human", None)
+        assert human["ok"] and world.gh.records(issue)[-1]["approval"]["authority"] == "human"
 
 
 @pytest.mark.spec("CONTRACT-CHANGE-7")

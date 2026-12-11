@@ -39,7 +39,8 @@ skills, instructions, tools, tests, config and CI jobs.
 - Specs are approved before they are built (`splice-spec-authoring` skill). Every contract states its Spec relation;
   delivered requirements are proven requirement → named scenario → passing spec-marked test.
   A narrow fix or small behavior correction with no undecided product choice may use `afk-fix` to add its missing
-  requirements and prove them in the same PR; redesigns and new features still go `afk-spec` → `afk-deliver`.
+  requirements and prove them in the same PR; redesigns and new features still go `afk-spec` → `afk-deliver`, or
+  `hitl-spec` → `afk-deliver` when the human shapes the spec text themselves with a Lead.
 - Do not create standalone decision logs; update the authority the decision changes.
 - New fields, statuses, reason codes or transitions need an owning spec or fixture; remove a defect's cause instead
   of labeling it.

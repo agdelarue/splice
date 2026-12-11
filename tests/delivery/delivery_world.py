@@ -47,6 +47,10 @@ DECIDE_CRITERIA = (
     "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
     f"| AC-1 | {DECISION} | human: @{OWNER_LOGIN} | acceptance comment |"
 )
+SHAPE_CRITERIA = (
+    "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
+    f"| AC-1 | The final spec diff on the proven head is accepted | human: @{OWNER_LOGIN} | acceptance comment |"
+)
 BOUNDARIES = (
     "**Decided:**\n- None\n\n**In scope:**\n- Synthetic fixtures only.\n\n**Out of scope:**\n- Everything else."
 )
@@ -82,9 +86,10 @@ def contract_body(
     references: str = "None.",
 ) -> str:
     """A contract-form body; `criteria` defaults to the Kind's required criterion (`hitl-decide`: the human accepting
-    the decision record; otherwise a hard criterion stating that no specified behavior changes)."""
+    the decision record; `hitl-spec`: the human accepting the final spec diff on the proven head; otherwise a hard
+    criterion stating that no specified behavior changes)."""
     if criteria is None:
-        criteria = DECIDE_CRITERIA if kind == "hitl-decide" else CRITERIA
+        criteria = {"hitl-decide": DECIDE_CRITERIA, "hitl-spec": SHAPE_CRITERIA}.get(kind, CRITERIA)
     if profile is None:
         # Every contract declares Tier and Budget; `hitl-` Kinds are Tier high.
         profile = HIGH if kind.startswith("hitl-") else PROFILE

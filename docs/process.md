@@ -28,7 +28,7 @@ flowchart LR
 | Factory Assistant | Writes, approves (on your go, or itself when the contract traces to something you accepted), dispatches, amends and shelves contracts; closes grouping parents once their sub-issues are completed; archives finished Lead chats; triages the learnings digest | `splice.py assistant` |
 | Delivery Lead | Works inside its contract, with you in its chat (`hitl-`) or alone (`afk-`): produces its Kind's output, proves every criterion, submits proven work; pauses at the contract's edge; closes with learnings and a report | `splice.py lead` |
 | Queue step | Everything inside Merging: CI turn, current default branch, premerge, merge, release | Run inside every mutating CLI command |
-| You | Approve research and decision contracts, make every decision, sign off `human:` criteria, give the go for each dispatch, grant permissions | Native chat answers |
+| You | Approve research, decision and spec shaping contracts, make every decision, sign off `human:` criteria, give the go for each dispatch, grant permissions | Native chat answers |
 
 ## Lanes And Commands
 
@@ -68,13 +68,15 @@ counted as completion.
 
 ## 1. Intake (Factory Assistant)
 
-1. The Assistant classifies your request: a decision (something still undecided), something broken needing a narrow
+1. The Assistant classifies your request: spec text you want to shape yourself, a decision (something still
+   undecided), something broken needing a narrow
    fix or small behavior correction, or a redesign or new feature (already decided). The class picks the Kind
    ([Factory Assistant](product-specs/factory/factory-assistant.md#intake)).
 2. It searches for an existing issue with the same outcome. Rework stays on its issue.
 3. It writes the [contract](work-contract.md): what and why, never how, with its Kind. A redesign or new feature goes
    `afk-spec` → `afk-deliver`; a narrow fix or small, decided behavior correction can use one `afk-fix` that adds and
-   proves requirements in the same pull request. Anything undecided goes `hitl-decide` first
+   proves requirements in the same pull request. Anything undecided goes `hitl-decide` first, unless you shape the
+   spec text yourself with a Lead in a `hitl-spec`
    ([Contracts and kinds](product-specs/factory/contracts.md#behavior-change-route)). It checks every claim about
    existing code against the code, then validates the contract, which writes nothing.
 4. It decomposes only when outcomes need separate ownership or acceptance: a parent with sub-issues and explicit
@@ -89,8 +91,8 @@ counted as completion.
    your replies and their chat sources are recorded on that same issue. Changes produce a validated revision and
    updated card on the same issue; hold keeps a new proposal in Draft; rejection closes it as not planned
    with the reason and removes its Project item, never counting as delivery.
-6. `approve` moves the issue to **Approved**. Research and decision contracts require your approval; the others trace
-   to something you already accepted and the Assistant approves them itself
+6. `approve` moves the issue to **Approved**. Research, decision and spec shaping contracts require your approval;
+   the others trace to something you already accepted and the Assistant approves them itself
    ([Contracts and kinds](product-specs/factory/contracts.md#approval-and-amendment)). Filing and showing a card
    grant no approval or dispatch. Approved records approval, not a dispatch; changed your mind before dispatch?
    `shelve` returns it to Draft.
@@ -141,8 +143,8 @@ wait; grouping parents never dispatch. The dispatch and start rules are in
 2. The Lead produces the Kind's output within the contract, runs the local commands the
    [test plan](ci.md#test-plan) selects, and records a verdict for every criterion with `proof`.
 3. `hitl-decide`: `complete` closes the issue as **Done** with its decision record, and no PR.
-4. Every `afk-` Kind: `queue` pushes the head to the branch named after the issue, opens or reuses a draft PR
-   closing the issue and moves it to **Merging**, offering the chat rename `Merging #N <title>`.
+4. `hitl-spec` and every `afk-` Kind: `queue` pushes the head to the branch named after the issue, opens or reuses a
+   draft PR closing the issue and moves it to **Merging**, offering the chat rename `Merging #N <title>`.
 5. `watch` runs queue steps until the PR merges (**Done**) or is released back to **Working** with the failure
    evidence and the offered chat rename `Working #N <title>`; the Lead repairs on the same branch and queues again.
 6. The Lead closes the loop (below).

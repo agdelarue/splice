@@ -118,7 +118,7 @@ allows only `status` and the identified retry.
 | `owner-conflict` | Another owner, reservation or binding exists |
 | `state-unavailable` | A read or write failed or is ambiguous; nothing is assumed |
 | `revision-mismatch` | The exact contract digest differs from the acknowledged or named revision, or `resume` while the recorded answer's required amendment is missing |
-| `approval-missing` | No recorded approval source for this digest or decision, `--authority assistant` on an `afk-research` or `hitl-decide` contract, `--authority full-failure-reporter` on anything but the `afk-fix` failure contract the reporter filed, `amend` of a started delivery not citing its Lead's recorded human answer, or `resume` on an amendment not citing it |
+| `approval-missing` | No recorded approval source for this digest or decision, `--authority assistant` on an `afk-research`, `hitl-decide` or `hitl-spec` contract, `--authority full-failure-reporter` on anything but the `afk-fix` failure contract the reporter filed, `amend` of a started delivery not citing its Lead's recorded human answer, or `resume` on an amendment not citing it |
 | `invalid-contract` | The body fails contract validation (its sections, its Kind's required criterion, `afk-deliver` requirement IDs not approved or implemented on the default branch, or the old work form), or a criterion is workflow-owned |
 | `kind-change` | `approve` refuses a Kind that differs from the previously approved revision without an approved amendment |
 | `no-pr-kind` | `queue` refuses a `hitl-decide` contract; it completes with its decision record instead |
@@ -139,7 +139,7 @@ allows only `status` and the identified retry.
 | `proof-stale` | Proof predates the contract revision, the PR's own diff changed, or a human sign-off is older than the latest review pause (`pause --review`) for its criterion on the current revision |
 | `reason-missing` | `pause` needs a reason, the originating Assistant as next actor, the question summary and one of the five direct-human cases (`--case`), with `--review` exactly for `human-signoff` and `--budget` exactly for `budget-beyond-delegation` |
 | `answer-missing` | `answer` or `resume` without the human's quoted answer, its source (this Lead chat), its `amendment` need or, for a sign-off, @login's own issue comment; `resume` before the answer is recorded with `answer` |
-| `not-evidence-only` | `complete` on a contract that is not `hitl-decide`, or a PR or own diff exists; every `afk-` kind merges a PR through the queue |
+| `not-evidence-only` | `complete` on a contract that is not `hitl-decide`, or a PR or own diff exists; `hitl-spec` and every `afk-` kind merge a PR through the queue |
 | `unresolved-wait` | An unsettled pause blocks the command |
 | `queue-active` | A queue entry, slot or PR run is still active |
 | `invalid-report` | The report body is empty, unreadable or malformed; a pause report without `--notification` (the notification already sent); no Assistant destination recorded; or `answer` or `resume` before the pause's notification report |
@@ -209,17 +209,18 @@ in your own chat; `afk-` (away from keyboard) works alone. A Kind change is an a
 |---|---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` (report, mock variants, prototype, measurements, benchmark, deck) through a PR; it never chooses between options | One naming the folder |
 | `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `critical` | One judged by `human: @login` accepting the decision record |
+| `hitl-spec` | Spec changes under the specs root (`docs/`) shaped with the human in your chat, their direction being the source, through a PR; nothing outside the specs root except the root README its overview index declares as the overview's entry page; Tier `critical` | One judged by `human: @login` accepting the final spec diff on the proven head: proof refuses it unless it cites that account's own comment naming the head commit being proven |
 | `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source its References cite (the human's request, an approved PRD, an accepted research recommendation, a decision record, or code truth), through a PR; nothing outside the specs root except the root README its overview index declares as the overview's entry page | One judged by `agentic:` that the spec matches its source (named in References) |
 | `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter) |
 | `afk-fix` | A narrow fix or small behavior correction with no undecided product choice, its missing requirements when authorized, and its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof you name restored or added requirement IDs (results key `requirements`) with every named scenario mapped to a passing spec-marked test added or changed by the fix, or `"no-behavior-change"` for a fix of tests, CI or tooling |
 
 | Mode | How you work |
 |---|---|
-| `hitl-` | In plain chat: a conversation, one topic at a time, each with your view and reason. Every decision comes from the human, never from your own answer or a sub-agent review; never reopen a Decided boundary unless the human does. Use native question forms only for the five direct-human cases in Input needed, whatever the choice's complexity. Decisions land in the decision record, not in issue comments. Clarifications, notifications and your completion report reach the Assistant as for `afk-` |
+| `hitl-` | In plain chat: a conversation, one topic at a time, each with your view and reason. Every decision comes from the human, never from your own answer or a sub-agent review; never reopen a Decided boundary unless the human does. Use native question forms only for the five direct-human cases in Input needed, whatever the choice's complexity. Decisions land in the decision record (`hitl-decide`) or the shaped specs (`hitl-spec`), not in issue comments. Clarifications, notifications and your completion report reach the Assistant as for `afk-` |
 | `afk-` | Alone. Ask the Assistant clarifications while Working; enter Input needed only for the five direct-human cases ([Pausing](#pausing-and-escalation)) |
 
 Both modes ask the person a `human:` criterion names directly (below) and report completion to the Assistant.
-`complete` is for `hitl-decide` only; every `afk-` kind merges a PR through the queue.
+`complete` is for `hitl-decide` only; `hitl-spec` and every `afk-` kind merge a PR through the queue.
 
 **Decision record** (`hitl-decide`): one comment on the issue, never edited; a newer record supersedes it. It holds
 the topic and goal; numbered decisions (desired behavior, what not how, each with its reason); rejected options
