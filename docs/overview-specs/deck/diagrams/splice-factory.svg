@@ -8,16 +8,16 @@
 <text x="14" y="124" font-size="14" fill="#2f5bb7" text-anchor="start" font-weight="800">AGENTS</text>
 <text x="14" y="350" font-size="14" fill="#2f6b3a" text-anchor="start" font-weight="800">MAIN</text>
 <text x="14" y="411" font-size="14" fill="#1f2328" text-anchor="start" font-weight="800">GITHUB</text>
-<text x="14" y="478" font-size="14" fill="#5b3fa6" text-anchor="start" font-weight="800">SPLICE CLI</text>
+<text x="14" y="471" font-size="13.5" fill="#5b3fa6" text-anchor="start" font-weight="800">CONTROL</text><text x="14" y="487" font-size="13.5" fill="#5b3fa6" text-anchor="start" font-weight="800">PLANE</text>
 <text x="14" y="52" font-size="11.5" fill="#8a6a10" text-anchor="start" font-weight="400">only when it matters</text>
 <text x="14" y="142" font-size="11.5" fill="#2f5bb7" text-anchor="start" font-weight="400">run on GitHub</text>
 <text x="14" y="156" font-size="11.5" fill="#2f5bb7" text-anchor="start" font-weight="400">Copilot harness</text>
 <text x="14" y="368" font-size="11.5" fill="#2f6b3a" text-anchor="start" font-weight="400">always green</text>
 <text x="14" y="428" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="400">project board lanes</text>
-<text x="14" y="496" font-size="11.5" fill="#5b3fa6" text-anchor="start" font-weight="400">can't be skipped</text>
+
 <rect x="14" y="186" width="8" height="24" rx="2" fill="#5b3fa6"/>
 <text x="28" y="194" font-size="11" fill="#5b3fa6" text-anchor="start" font-weight="700">skilled to rely</text>
-<text x="28" y="208" font-size="11" fill="#5b3fa6" text-anchor="start" font-weight="700">on the SPLICE CLI</text>
+<text x="28" y="208" font-size="11" fill="#5b3fa6" text-anchor="start" font-weight="700">on the Lifecycle CLI</text>
 <circle cx="138" cy="40" r="11" fill="#3b6fd8"/><text x="138" y="44.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">S</text>
 <rect x="150.0" y="25" width="132" height="30" rx="15" fill="#fff4d6" stroke="#c99a1a" stroke-width="1.6"/>
 <text x="216" y="44.5" font-size="13" fill="#1d2433" text-anchor="middle" font-weight="600">define the work</text>
@@ -166,11 +166,11 @@
 <text x="946" y="487" font-size="11.5" fill="#5b6578" text-anchor="start" font-weight="400">project resources cleared</text>
 <circle cx="752" cy="434" r="11" fill="#3b6fd8"/><text x="752" y="438.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">L</text>
 <circle cx="914" cy="434" r="11" fill="#3b6fd8"/><text x="914" y="438.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">L</text>
-<text x="140" y="514" font-size="10.5" fill="#7a5bc7" text-anchor="start" font-weight="600">GitHub workflows and rulesets</text>
-</g>
+
+<rect x="134" y="495" width="85" height="14" rx="7" fill="#efe9fb" stroke="#5b3fa6" stroke-width="1"/><text x="177" y="505.5" font-size="9.5" fill="#5b3fa6" text-anchor="middle" font-weight="700">workflow · CLI</text><rect x="296" y="495" width="52" height="14" rx="7" fill="#efe9fb" stroke="#5b3fa6" stroke-width="1"/><text x="322" y="505.5" font-size="9.5" fill="#5b3fa6" text-anchor="middle" font-weight="700">workflow</text><rect x="458" y="495" width="46" height="14" rx="7" fill="#efe9fb" stroke="#5b3fa6" stroke-width="1"/><text x="481" y="505.5" font-size="9.5" fill="#5b3fa6" text-anchor="middle" font-weight="700">ruleset</text><rect x="620" y="495" width="85" height="14" rx="7" fill="#5b3fa6" stroke="#5b3fa6" stroke-width="1"/><text x="663" y="505.5" font-size="9.5" fill="#ffffff" text-anchor="middle" font-weight="700">CLI · workflow</text><rect x="782" y="495" width="63" height="14" rx="7" fill="#efe9fb" stroke="#5b3fa6" stroke-width="1"/><text x="814" y="505.5" font-size="9.5" fill="#5b3fa6" text-anchor="middle" font-weight="700">bots · CLI</text><rect x="944" y="495" width="24" height="14" rx="7" fill="#5b3fa6" stroke="#5b3fa6" stroke-width="1"/><text x="956" y="505.5" font-size="9.5" fill="#ffffff" text-anchor="middle" font-weight="700">CLI</text></g>
 <path d="M688,568 L688,586 Q688,590 692,590 L1122,590 Q1128,590 1128,584 L1128,282 Q1128,274 1122,274 L1118,274" stroke="#7a5bc7" stroke-width="1.5" stroke-dasharray="5 4" fill="none" marker-end="url(#ap)"/>
 <text x="858" y="585" font-size="10.5" fill="#7a5bc7" text-anchor="middle" font-weight="700">closure and learnings recorded on the issue</text>
 <path d="M834,500 L834,476 L672,476" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>
 <path d="M672,500 L672,480 Q672,476 668,476 L202,476 Q196,476 196,470 L196,428" stroke="#8a919c" stroke-width="1.6" stroke-dasharray="6 5" fill="none" marker-end="url(#ag)"/>
 <text x="500" y="469" font-size="11.5" fill="#5b6578" text-anchor="middle" font-weight="400">upgrade and learning candidates become issues for the Assistant to triage</text>
-</svg>
+<rect x="10" y="497" width="108" height="94" rx="8" fill="#ffffff" stroke="#5b3fa6" stroke-width="2"/><text x="18" y="514" font-size="12.5" fill="#1d2433" font-weight="700">Lifecycle CLI</text><text x="18" y="530" font-size="10" fill="#5b6578">every step is a</text><text x="18" y="543" font-size="10" fill="#5b6578">command: checks,</text><text x="18" y="556" font-size="10" fill="#5b6578">records, then acts;</text><text x="18" y="569" font-size="10" fill="#5b6578">can't be skipped</text><text x="18" y="584" font-size="10" fill="#5b3fa6" font-family="ui-monospace, Menlo, monospace" font-weight="600">splice.py</text><path d="M118,520 L121,520 L121,446" stroke="#5b3fa6" stroke-width="1.6" fill="none" marker-end="url(#ap)"/></svg>
