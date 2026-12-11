@@ -172,7 +172,7 @@ style: |
 <div class="sub">What exists, or should</div>
 <ul>
 <li>The code</li>
-<li>Specs at three levels: overview, product, technical</li>
+<li>Specs: overview, product and technical</li>
 <li>Tests marked with requirement IDs</li>
 <li>The constitution</li>
 <li>Research folders: dated inputs, never authority</li>
@@ -260,7 +260,7 @@ style: |
 
 <div class="why">
 
-**Why it matters**: you never write a contract. Your time goes where judgment is needed, deciding the what; the rest runs without you. You approve research, decision and spec-shaping contracts from their card; spec, deliver and fix contracts trace to what you accepted, so the Assistant approves those itself, and every start still needs your go. Writing good contracts is SPLICE's job, and it improves at it: every closure records cost and rework.
+**Why it matters**: you never write a contract. Your time goes where judgment is needed, deciding the what; the rest runs without you. You approve research, decision and spec-shaping contracts from their card; spec, deliver and fix contracts that trace to what you accepted the Assistant approves itself, and every start still needs your go. Writing good contracts is SPLICE's job, and it improves at it: every closure records cost and rework.
 
 </div>
 
@@ -308,10 +308,10 @@ style: |
   .fmt .why { font-size: 15.5px; margin: 0; padding: 8px 18px; }
 </style>
 
-## Three spec levels, one format the spec check enforces
+## A spec level for each reader, one format the spec check enforces
 
 <div class="lvl">
-<div class="ov"><strong>Overview</strong><div class="sub"><code>docs/overview-specs/</code> · the level people read</div>Freeform prose, diagrams, examples and slides, like this deck. Each page lists in <code>covers</code> the specs it describes; it holds no requirements, describes today and labels the rest planned.<em>Why: people need the whole picture, not two hundred requirements.</em></div>
+<div class="ov"><strong>Overview</strong><div class="sub"><code>docs/overview-specs/</code> · the level people read</div>Freeform prose, diagrams, examples and slides, like this deck. Each page lists in <code>covers</code> the specs it describes; it holds no requirements, describes today and labels the rest planned.<em>Why: people need the whole picture, not hundreds of requirements.</em></div>
 <div><strong>Product specs</strong><div class="sub"><code>docs/product-specs/&lt;domain&gt;/</code> · what a user observes</div>Features with a status (<code>proposed</code>, <code>approved</code>, <code>implemented</code>), each grouping requirements with stable IDs. The detailed, mechanical level contracts deliver.<em>Why: the agreed what, precise enough to test.</em></div>
 <div class="tech"><strong>Technical specs</strong><div class="sub"><code>docs/technical-specs/&lt;domain&gt;/</code> · contracts, data, invariants</div>The same format for what users never see; each lists in <code>implements</code> the product requirement IDs it realizes.<em>Why: what must stay true beneath the surface when the code changes.</em></div>
 </div>
@@ -337,7 +337,7 @@ Then the name field reads "Doe, Jane" in quotes.
 
 **The format is OpenSpec style**: a stable ID heading, exactly one `SHALL` sentence in an EARS form, and named Given/When/Then scenarios. Tests carry the ID: `@pytest.mark.spec("REPORT-EXPORT-1")`.
 
-**Detailed levels win**: where an overview page disagrees with a product or technical spec, it is corrected in the same PR; the spec check lists every page covering a changed spec.
+**Detailed specs win**: where an overview page disagrees with a product or technical spec, it is corrected in the same PR; the spec check lists every page covering a changed spec.
 
 </div>
 </div>
@@ -359,7 +359,7 @@ Then the name field reads "Doe, Jane" in quotes.
 
 <div class="rot">
 <div><strong>Every behavior change carries its spec</strong><ul><li>Specified, then built: <code>afk-spec</code> or <code>hitl-spec</code> → <code>afk-deliver</code>, after <code>hitl-decide</code> only when something is undecided</li><li>A spec contract touches only the specs and the README entry page</li><li>A feature turns <code>implemented</code> only with its marked tests passing</li><li>Leads resolve or record any drift in the area they touch</li></ul></div>
-<div><strong>Code checks it, every time</strong><ul><li>The spec check runs in the Lead's proof and in CI on every PR</li><li>Schema, links, index coverage, requirement-to-test conformance</li><li>A delivery naming no requirement IDs changes no specified behavior</li><li>A reworded <code>implemented</code> feature stays <code>implemented</code> only on an independent review saying it still mirrors the code</li></ul></div>
+<div><strong>Code checks it, every time</strong><ul><li>The spec check runs in the Lead's proof and in CI whenever a PR touches the specs</li><li>Schema, links, index coverage, requirement-to-test conformance</li><li>A delivery naming no requirement IDs changes no specified behavior</li><li>A reworded <code>implemented</code> feature stays <code>implemented</code> only on an independent review saying it still mirrors the code</li></ul></div>
 <div class="adopt"><strong>Works on existing repositories</strong><ul><li>Touch it, convert it: legacy docs are listed, never failed</li><li>The first change to a document brings it to the spec format</li><li>Specs grow where the work happens, and get better the more areas you touch</li></ul></div>
 </div>
 
@@ -422,7 +422,7 @@ Then the name field reads "Doe, Jane" in quotes.
 <div class="sub">The agent you talk to · owns contracts</div>
 <ul>
 <li>Writes every contract, files it in Draft and shows you its review card</li>
-<li>You approve research, decisions and spec shaping; it approves spec, deliver and fix contracts itself: they trace to what you accepted</li>
+<li>You approve research, decisions and spec shaping; it approves itself the spec, deliver and fix contracts that trace to what you accepted</li>
 <li>Asks <code>splice.py assistant status</code>; runs only what it allows</li>
 <li>Dispatches a Lead only on your go</li>
 <li>Answers Leads from existing authority; points you to a Lead waiting on you</li>
@@ -597,7 +597,7 @@ Each command prints **one JSON result**: exit 0 done, 2 **refused with a reason 
 <div class="steps"><div>CI scope<small>maps changed paths to suites</small></div><span>→</span><div>Selected fast suites<small>only what the diff touches</small></div><span>→</span><div class="gate">CI gate<small>the one required check</small></div><span>→</span><div class="ok">Merge<small>into <code>main</code></small></div></div></div>
 
 <div class="lane"><div class="lab"><b>Every few hours</b>full run of <code>main</code> (default 4 h)</div>
-<div class="steps"><div>Untested head<small>at most once per interval</small></div><span>→</span><div>Every suite<small>slow ones included</small></div><span>→</span><i>green</i><div class="ok">Preview tag<small><code>vX.Y.Z-preview.N</code></small></div><span>→</span><div class="ok">Release<small>you <code>/promote</code>; no rerun</small></div></div></div>
+<div class="steps"><div>Untested head<small>once per interval; release commits at once</small></div><span>→</span><div>Every suite<small>slow ones included</small></div><span>→</span><i>green</i><div class="ok">Preview tag<small><code>vX.Y.Z-preview.N</code></small></div><span>→</span><div class="ok">Release<small>you <code>/promote</code>; no rerun</small></div></div></div>
 
 <div class="lane"><div class="lab"></div>
 <div class="steps" style="margin-left: 372px"><i class="r">red</i><div class="ko">Failure contract<small>filed automatically</small></div><span>→</span><div class="ko">A Lead fixes it<small>dispatched on pickup; its PR goes first</small></div></div></div>
@@ -636,8 +636,8 @@ Each command prints **one JSON result**: exit 0 done, 2 **refused with a reason 
 
 <div class="guards"><b>Guarded: it never removes work in progress</b>
 <ul>
-<li>Only issues closed as Done or not planned</li>
-<li>Kept until the Lead closed: <code>closure-pending</code></li>
+<li>Only closed issues: Done, not planned, or off the board</li>
+<li>Kept until the Lead closed or the Assistant acked: <code>closure-pending</code></li>
 <li>Kept with uncommitted or untracked changes</li>
 <li>Kept unless the tips match the merged PR head</li>
 <li>A failing cleanup command keeps the whole target</li>
@@ -670,7 +670,7 @@ Each command prints **one JSON result**: exit 0 done, 2 **refused with a reason 
 ## Every delivery teaches the factory
 
 <div class="loop">
-<div><strong>Close</strong>The Lead records what cost time or tokens, the evidence, and a proposed fix with its owner.<small>Even "none" is recorded, with usage per run</small></div>
+<div><strong>Close</strong>The Lead records what cost time or tokens, the evidence, and a proposed fix with its owner.<small>Even "none" is recorded, with the delivery's usage</small></div>
 <div><strong>Digest</strong>A daily workflow gathers new learnings into one issue, grouped by category.<small>No agent, no contract</small></div>
 <div><strong>Triage</strong>The Assistant groups duplicates and proposes the fixes worth making, citing the evidence and how certain it is.</div>
 <div class="you"><strong>You pick</strong>Only the fixes you choose become contracts, approved and dispatched like any work.</div>
@@ -731,7 +731,8 @@ Each command prints **one JSON result**: exit 0 done, 2 **refused with a reason 
 | Every PR | `CI gate`, the required check | Nothing reaches `main` unproven; one PR in CI at a time |
 | Every push, hourly | Full runs | Every suite on `main`; green commits become previews; red files a fix contract |
 | Daily | Learnings Digest | What each delivery taught, gathered for you to pick fixes |
-| Daily | Dependency Dashboard, Dependabot | Upgrades and vulnerabilities become contracts; **SPLICE's own releases** are listed for your go |
+| Daily | Dependency Dashboard | Upgrades filed as Draft contracts; **SPLICE's own releases** listed for your go |
+| Every Assistant turn | Dependabot alerts | Vulnerabilities become security contracts with fix deadlines |
 | Every new worktree | Cleanup hook | Done worktrees, branches and project resources removed; nothing in progress is touched |
 | Every chat | `doctor` | The factory checks itself; anything missing becomes a contract |
 | Always | Ruleset | No direct push, no force push, no way around the gate |
