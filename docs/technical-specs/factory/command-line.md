@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The splice.py command line: its commands, JSON results, exit codes, refusal codes, retries and previews."
-implements: ["LIFE-LANE-2", "LIFE-LANE-4", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PROOF-5", "LIFE-PROOF-6", "LIFE-PAUSE-1", "LIFE-PAUSE-2", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-6", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-PAUSE-9", "LIFE-CLOSE-4", "LIFE-STATUS-1", "LIFE-STATUS-2", "LIFE-DISPATCH-5", "BUDGET-PAUSE-7", "CI-LANE-8", "INSTALL-INIT-1", "INSTALL-START-1", "INSTALL-START-4", "INSTALL-START-5", "INSTALL-START-6", "INSTALL-START-7", "INSTALL-START-8", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "INSTALL-SETUP-1", "INSTALL-UPGRADE-2", "INSTALL-LANES-1", "INSTALL-LANES-2", "LIFE-UPGRADE-1", "LIFE-UPGRADE-2", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6", "LIFE-FILE-3", "CONTRACT-REVIEW-1", "CI-PROMOTE-1", "INSTALL-PROJECT-1", "INSTALL-PROJECT-2", "INSTALL-PROJECT-3"]
+implements: ["LIFE-LANE-2", "LIFE-LANE-4", "LIFE-START-4", "LIFE-PROOF-4", "LIFE-PROOF-5", "LIFE-PROOF-6", "LIFE-PAUSE-1", "LIFE-PAUSE-2", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-6", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-PAUSE-9", "LIFE-CLOSE-4", "LIFE-STATUS-1", "LIFE-STATUS-2", "LIFE-DISPATCH-5", "BUDGET-PAUSE-7", "CI-LANE-8", "INSTALL-INIT-1", "INSTALL-START-1", "INSTALL-START-4", "INSTALL-START-5", "INSTALL-START-6", "INSTALL-START-7", "INSTALL-START-8", "INSTALL-DOCTOR-1", "INSTALL-TEAM-3", "INSTALL-SETUP-1", "INSTALL-UPGRADE-2", "INSTALL-LANES-1", "INSTALL-LANES-2", "LIFE-UPGRADE-1", "LIFE-UPGRADE-2", "PLAN-SHOW-2", "BUDGET-EXPORT-1", "LEARN-DIGEST-6", "LIFE-FILE-3", "CONTRACT-REVIEW-1", "CI-PROMOTE-1", "INSTALL-PROJECT-1", "INSTALL-PROJECT-2", "INSTALL-PROJECT-3", "LIFE-CARD-1", "LIFE-CARD-2", "LIFE-CARD-3"]
 depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/technical-specs/factory/configuration.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/delivery-records.md"]
 ---
 
@@ -17,7 +17,7 @@ repository's one SPLICE, the release the default branch pins ([One SPLICE per re
 | Command | Run by | Use |
 |---|---|---|
 | `lead --issue N <command>` | Delivery Lead | `status`, `start`, `proof`, `queue`, `pause`, `report`, `answer`, `resume`, `complete`, `watch`, `close` |
-| `assistant --issue N <command>` | Factory Assistant | `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`, `close-parent`, `learning-outcome` |
+| `assistant --issue N <command>` | Factory Assistant | `status`, `card`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`, `close-parent`, `learning-outcome` |
 | `assistant file --title TITLE --body FILE` | Factory Assistant | Create a contract in Draft and output its generated issue-linked review card |
 | `assistant intake --issue N` | Factory Assistant | Recover filing or intake an externally filed contract into Draft |
 | `status --issue N --role lead\|assistant` | Either role | Read-only lifecycle state and the role's allowed commands |
@@ -279,10 +279,11 @@ Given a paused Lead without a verified notification report for that pause,
 When it submits `answer` or `resume`,
 Then it refuses with `invalid-report`, preserving Input needed, ownership, the unresolved pause and reporting flag without writing an answer.
 
-## Filing review-card output
-Status: implemented
+## Review-card output
+Status: approved
 
-The filing command owns the generated card; the Assistant presents its summary as plain chat text under
+Filing returns the initial generated card; `assistant --issue N card` reads it again at any stage. The Assistant
+presents its summary as plain chat text under
 [Contracts and kinds](../../product-specs/factory/contracts.md#contract-proposal-review), not as a separate review UI.
 
 ### CLI-CARD-1: Successful filing includes the generated card
@@ -297,7 +298,7 @@ Then the exit code is 0 and its JSON result contains a readable `review_card` fo
 
 ### CLI-CARD-2: Card content identifies the reviewed contract
 
-The generated review card SHALL summarize the validated contract in one-screen form with rows for Issue (number, link, title and assigned milestone if any), Goal, Kind, Decided, In scope, Out of scope, Acceptance criteria, References and Tier and Budget, adding nothing beyond the contract except the configured tier model and the Budget's basis.
+The generated review card SHALL retain the one-screen contract summary with rows for Issue (number, link, title and assigned milestone if any), Goal, Kind, Decided, In scope, Out of scope, Acceptance criteria, References and Tier and Budget, adding only the configured tier model, the Budget's basis and recorded delivery rows defined in [Delivery records](delivery-records.md#review-card-projection).
 
 #### Scenario: linked summary
 
@@ -332,6 +333,54 @@ Then it exits 3 with `changed` true, the known issue identity and intake recover
 Given issue creation fails without a verified issue identity,
 When filing reports the failure,
 Then it reports the unavailability explicitly without a card or a fabricated number or URL.
+
+### CLI-CARD-4: Read a filed card independently of its lane
+
+WHEN `assistant --issue N card` reads a filed contract's exact current issue body and its recorded delivery facts, the CLI SHALL return a successful lifecycle JSON result with `command: "card"`, `changed: false`, `validated` naming that body's revision and `review_card` holding the generated Markdown, independently of lane and open or closed issue state.
+
+#### Scenario: Approved card read
+
+Given an Approved filed contract with approval and a reservation,
+When the Assistant runs `card`,
+Then it exits 0 with that revision's generated `review_card` and `changed: false`, without writes or a queue step.
+
+#### Scenario: closed contract without a board item
+
+Given a filed contract closed as duplicate or not planned and removed from the Project,
+When the Assistant runs `card`,
+Then it returns the card even though the issue has no Project lane.
+
+### CLI-CARD-5: Read-only availability survives lifecycle restrictions
+
+The Assistant's `allowed_commands` SHALL include `card` in every lane and after closing, including `Closed, not delivered` and inconsistent lifecycle state, without authorizing any state-changing command.
+
+#### Scenario: inconsistent lane does not require repair to read
+
+Given a filed contract whose trusted records and body are readable but whose lane is inconsistent,
+When the Assistant runs status and then card,
+Then status offers `card` and the card read reports the observed discrepancies without repairing them or treating inconsistency as acceptance.
+
+### CLI-CARD-6: Failed card reads surface errors
+
+IF the card command cannot read or validate the current filed contract or read its trusted records, including malformed trusted records, THEN the CLI SHALL omit `review_card` and report the existing refusal or unavailability explicitly without writes.
+
+#### Scenario: record read unavailable
+
+Given a filed contract whose issue comments cannot be read,
+When the Assistant requests its card,
+Then it reports unavailability rather than a contract-only card that could conceal recorded delivery facts.
+
+#### Scenario: malformed trusted record
+
+Given a filed contract with a malformed trusted delivery record,
+When the Assistant requests its card,
+Then it reports the malformed record through the existing lifecycle error contract without generating a successful card.
+
+#### Scenario: candidate is not the filed revision
+
+Given a candidate body that is not the issue's current filed body,
+When the Assistant wants a card for that candidate,
+Then the card command accepts only the issue number, not a candidate body, and reads the filed revision instead.
 
 ## Retries
 Status: implemented
@@ -419,7 +468,7 @@ When `splice.py assistant --issue 4 status` runs,
 Then it refuses `version-skew`: this checkout has SPLICE 1.3.0 but main pins 1.4.0, pull main and start a new chat.
 
 ## Refusal codes
-Status: implemented
+Status: approved
 
 A lifecycle refusal carries one of these codes:
 
@@ -466,7 +515,8 @@ A lifecycle refusal carries one of these codes:
 ### CLI-REFUSE-1: Inconsistent state
 
 WHILE an issue's observed state is inconsistent or unavailable, the system SHALL offer only `status` plus the
-identified retry of an incomplete operation of the same role, or Approved approval repair, in `allowed_commands`.
+identified retry of an incomplete operation of the same role, or Approved approval repair, and the Assistant's
+read-only `card` command in `allowed_commands`.
 
 #### Scenario: incomplete queue operation
 
