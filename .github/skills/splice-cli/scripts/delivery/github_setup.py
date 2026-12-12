@@ -630,6 +630,11 @@ def project(
                 "The numbered Project must already have exactly SPLICE's six lanes and required fields; "
                 "omit the Project number to create a new SPLICE Project"
             )
+        if not has_status_board(current["id"], field["id"]):
+            raise SetupError(
+                "The numbered Project must already have a Board grouped by Status; "
+                "omit the Project number to create a new SPLICE Project"
+            )
     elif not field or (not created and names != wanted):
         raise SetupError(
             "The configured Project must have exactly SPLICE's six Status lanes; "
