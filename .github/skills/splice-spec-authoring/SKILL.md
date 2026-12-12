@@ -115,6 +115,21 @@ Other Markdown under `docs/` is outside the spec system unless its frontmatter d
 
 ## Spec-First Contracts And Proof
 
+**Unnumbered cleanup exception (all Kinds):** an existing schema-following feature without requirement IDs may
+take a prose fix, broken-link fix or removal of obsolete text that leaves the meaning of every described behavior
+unchanged. Keep its Status line and status: add no requirement IDs, tests or implementation-status assessment.
+The spec check lists it under `changed unnumbered features`; the independent read-only reviewer compares old and
+new meaning and records `cleanup` in `spec_reviews`. This is not a `mirrors` review against code or tests.
+No cleanup verdict means no proof. A new feature still needs requirement IDs; a legacy document still needs
+structure conversion first (frontmatter and status lines).
+
+Any edit changing a behavior's meaning converts that feature to numbered requirements, one SHALL sentence each,
+with named scenarios matched to existing tests by marking them. It stays `implemented` only when every requirement
+has a passing marked test and its text mirrors the code; otherwise it is `approved`. For converted features left
+`approved`, the Lead's completion report names each feature, every requirement without a passing marked test and
+any code or spec misalignment found (or explicitly none). The Assistant relays those gaps and offers a follow-up
+contract bringing the feature to `implemented`, filing it only on the human's go.
+
 Specs are the single source of desired behavior. A redesign or new feature goes `afk-spec` → `afk-deliver`, the `afk-spec`
 citing its accepted source in References (the human's request, an approved PRD, an accepted research
 recommendation); only something undecided goes `hitl-decide` first, unless the human shapes the spec text

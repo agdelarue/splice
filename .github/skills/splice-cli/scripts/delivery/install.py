@@ -42,8 +42,8 @@ PIN = splice_common.PIN_KEY
 COMMIT = splice_common.COMMIT_KEY
 HOOK_MARKER = "splice-clean-hook"
 ADOPTION_GUIDANCE = (
-    "Ask the human to replace this asset with SPLICE's equivalent, or keep it alongside SPLICE with explicitly "
-    "separated responsibilities; nothing is removed automatically"
+    "Preserving default: keep this asset alongside SPLICE with its existing responsibility; nothing is removed "
+    "and no integration question is needed"
 )
 WORKFLOWS = Path(".github/workflows")
 CONTRACT_FORM = Path(".github/ISSUE_TEMPLATE/splice-contract.yml")
@@ -284,9 +284,9 @@ def cleanup_hook(root: Path) -> Path | None:
 
 def cleanup_hook_choice(hook: Path) -> str:
     return (
-        f"{hook} already sweeps worktrees; ask the human to choose: replace it with SPLICE's hook, or keep it "
-        "by explicitly chaining it. Leave post-checkout and any chained hook files unchanged pending that choice; "
-        "after approval, arrange the chosen hook chain by hand, then rerun doctor"
+        f"{hook} already sweeps worktrees; preserving default: keep it as post-checkout.pre-splice, "
+        "running before SPLICE's hook with its exit status preserved. Doctor applies this chain only when "
+        "no file would be overwritten; setup leaves hooks unchanged. No integration question is needed"
     )
 
 
@@ -442,7 +442,7 @@ def _steps(*lines: str) -> str:
     return "\n".join(f"      {line}" for line in lines)
 
 
-def detect_tests(target: Path) -> tuple[str, str, str]:
+def detect_tests(target: Path, test_command: str | None = None) -> tuple[str, str, str]:
     """(kind, CI setup steps, test command) inferred from the repository's own tooling."""
     package = target / "package.json"
     if package.is_file():
@@ -458,12 +458,12 @@ def detect_tests(target: Path) -> tuple[str, str, str]:
                 return (
                     "pnpm",
                     _steps("- uses: pnpm/action-setup@v6", *node, "- run: pnpm install --frozen-lockfile"),
-                    "pnpm test",
+                    test_command or "pnpm test",
                 )
             if (target / "yarn.lock").is_file():
-                return "yarn", _steps(*node, "- run: yarn install --frozen-lockfile"), "yarn test"
+                return "yarn", _steps(*node, "- run: yarn install --frozen-lockfile"), test_command or "yarn test"
             install = "npm ci" if (target / "package-lock.json").is_file() else "npm install"
-            return "npm", _steps(*node, f"- run: {install}"), "npm test"
+            return "npm", _steps(*node, f"- run: {install}"), test_command or "npm test"
     if (target / "uv.lock").is_file():
         return (
             "uv",
@@ -474,17 +474,37 @@ def detect_tests(target: Path) -> tuple[str, str, str]:
                 "    save-cache: true",
                 "- run: uv sync --all-extras --dev",
             ),
-            "uv run pytest",
+            test_command or "uv run pytest",
         )
     if (target / "go.mod").is_file():
-        return "go", _steps("- uses: actions/setup-go@v7", "  with:", "    go-version-file: go.mod"), "go test ./..."
+        return (
+            "go",
+            _steps("- uses: actions/setup-go@v7", "  with:", "    go-version-file: go.mod"),
+            test_command or "go test ./...",
+        )
     if (target / "Cargo.toml").is_file():
-        return "cargo", "", "cargo test --all-targets"
+        return "cargo", "", test_command or "cargo test --all-targets"
     makefile = target / "Makefile"
     if makefile.is_file() and re.search(r"(?m)^test\s*:", makefile.read_text(encoding="utf-8", errors="replace")):
-        return "make", "", "make test"
-    placeholder = 'echo "Set the test command in .github/workflows/pr-merge.yml (job: test)" && exit 1'
-    return "none", "", placeholder
+        return "make", "", test_command or "make test"
+    if test_command:
+        return "custom", "", test_command
+    tests = []
+    for folder, directories, files in os.walk(target):
+        directories[:] = [
+            name for name in directories if not name.startswith(".") and name not in {"node_modules", "vendor"}
+        ]
+        tests += [
+            str((Path(folder) / name).relative_to(target))
+            for name in directories + files
+            if name in {"test", "tests", "__tests__"} or re.search(r"(?:^test_|[._]test[._]|[._]spec[._])", name)
+        ]
+    if tests:
+        raise InstallError(
+            "existing project tests have no inferable test command; step 2.1 needs their command "
+            "(--test-command CMD) before writing the test plan: " + ", ".join(tests)
+        )
+    return "none", "", 'python3 .github/skills/splice-cli/scripts/splice.py specs --base ""'
 
 
 def existing_config(target: Path) -> dict[str, Any]:
@@ -802,10 +822,19 @@ def kit_root() -> Path:
 
 
 def config_values(
-    root: Path, *, branch: str | None, test_command: str | None, profiles: dict[str, Any] | None
+    root: Path,
+    *,
+    branch: str | None,
+    test_command: str | None,
+    profiles: dict[str, Any] | None,
+    seed_tests: bool = True,
 ) -> dict[str, str]:
     """The placeholders of the seeded configuration and workflows."""
-    kind, setup, command = detect_tests(root)
+    if not seed_tests or (not test_command and (root / CONFIG).is_file() and (root / PR_MERGE).is_file()):
+        # Neither the existing test plan nor its workflow is seeded again.
+        kind, setup, command = "existing", "", ""
+    else:
+        kind, setup, command = detect_tests(root, test_command)
     runner = runner_setting(existing_config(root))
     return {
         "DEFAULT_BRANCH": branch or str(existing_config(root).get("defaultBranch") or default_branch(root)),
@@ -821,11 +850,7 @@ def config_values(
         "RUNS_ON": runner_input(runner),
         "RUNS_ON_JOB": json.dumps(runner),
         # The test plan's first suite: the detected (or given) test command also runs locally before proof.
-        "CHECKS_SUITE": json.dumps(
-            {"jobs": ["test"], "stages": ["local", "pr", "full"], "local": test_command or command}
-            if test_command or kind != "none"
-            else {"jobs": ["test"], "stages": ["pr", "full"]}
-        ),
+        "CHECKS_SUITE": json.dumps({"jobs": ["test"], "stages": ["local", "pr", "full"], "local": command}),
         "EXECUTION_PROFILES": json.dumps(profiles, indent=2).replace("\n", "\n  ") if profiles else "null",
     }
 
@@ -1118,7 +1143,9 @@ def install(
         raise InstallError(f"--commit: {error}") from error
     pin = own_pin(version)
     fresh = not (root / CONFIG).is_file() and not (root / LEGACY_CONFIG).is_file()
-    values = config_values(root, branch=branch, test_command=test_command, profiles=execution_profiles(profiles_spec))
+    values = config_values(
+        root, branch=branch, test_command=test_command, profiles=execution_profiles(profiles_spec), seed_tests=fresh
+    )
     values.update(SPLICE_VERSION=pin, SPLICE_COMMIT=commit)
     actions = install_actions(root, kit, values)
     configuration = None
@@ -1148,8 +1175,8 @@ def install(
             "spliceCommit": commit,
             "defaultBranch": values["DEFAULT_BRANCH"],
             **({"configuration": configuration} if configuration is not None else {}),
-            "next": "merge these files in one PR; the first SPLICE Factory Assistant chat then files the Finalize "
-            "SPLICE setup contract"
+            "next": "/splice-init merges these files in its setup PR, then requires the gate and runs doctor; no "
+            "follow-on setup contract"
             if fresh
             else "commit these files with the change that moves the pin",
         },
@@ -1303,7 +1330,7 @@ def record_keys(
     issue_binding_key: str | None,
     infer: bool = False,
 ) -> tuple[dict[str, Any], list[str]]:
-    """Resolve keys from explicit choices or observed records, never from merged configuration defaults."""
+    """Resolve explicit or observed keys, using defaults only when no candidates are observed."""
     from delivery.github_setup import SetupError, gh
 
     delivery = dict(config.get("delivery") or {})
@@ -1323,6 +1350,8 @@ def record_keys(
             raise InstallError(f"cannot inspect existing status prefixes: {error}") from error
         if len(candidates["delivery.statusPrefix"]) == 1:
             prefix = next(iter(candidates["delivery.statusPrefix"]))
+        elif not candidates["delivery.statusPrefix"]:
+            prefix = splice_common.DEFAULTS["delivery"]["statusPrefix"]
     if binding is None:
         for line in git(root, "config", "--get-regexp", r"^branch\..*\.", check=False).splitlines():
             key, _, value = line.partition(" ")
@@ -1330,6 +1359,8 @@ def record_keys(
                 candidates["issueBindingKey"].add(key.rsplit(".", 1)[-1])
         if len(candidates["issueBindingKey"]) == 1:
             binding = next(iter(candidates["issueBindingKey"]))
+        elif not candidates["issueBindingKey"]:
+            binding = splice_common.DEFAULTS["issueBindingKey"]
     if prefix is not None and (not isinstance(prefix, str) or not prefix.strip("/") or prefix != prefix.strip()):
         raise InstallError("--status-prefix must be a nonempty commit status prefix")
     if binding is not None and (not isinstance(binding, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*", binding)):
@@ -1376,7 +1407,7 @@ def setup(
     status_prefix: str | None = None,
     issue_binding_key: str | None = None,
 ) -> int:
-    """Seed the project-owned files from the installed templates (the Finalize SPLICE setup contract)."""
+    """Seed the project-owned files from the installed templates during installation or an ordinary repair."""
     root = check_target(target)
     config = existing_config(root)
     if not config.get(PIN):
@@ -1641,45 +1672,25 @@ def git_hook(root: Path) -> tuple[bool, str]:
     legacy = hooks / "post-checkout.legacy"
     wanted = hook_wrapper()
     current = read(hook)
-    repaired = HOOK_MARKER in current and legacy.exists() and not chained.exists()
+    chained_exists = chained.exists() or chained.is_symlink()
+    repaired = HOOK_MARKER in current and legacy.exists() and not chained_exists
     if repaired:
         shutil.move(legacy, chained)
     if current == wanted and not repaired:
         return True, "current"
-    if hook.exists() and HOOK_MARKER not in current:
+    preserved = None
+    if (hook.exists() or hook.is_symlink()) and HOOK_MARKER not in current:
         competing = cleanup_hook(root)
-        if competing is not None:
-            return False, cleanup_hook_choice(competing)
-        if chained.exists():
-            return False, f"{hook} and {chained} both exist; chain them by hand, then rerun doctor"
+        if chained_exists:
+            return False, f"{hook} and {chained} both exist; preserve both and chain them by hand, then rerun doctor"
         shutil.move(hook, chained)
+        if competing is not None:
+            preserved = f"; existing worktree sweep preserved at {chained}, running before SPLICE's hook"
     state = "refreshed" if HOOK_MARKER in current else "written"
     hooks.mkdir(parents=True, exist_ok=True)
     hook.write_text(wanted, encoding="utf-8")
     hook.chmod(0o755)
-    return True, state
-
-
-# The checks the Finalize SPLICE setup contract completes after the setup PR (doctor lists the failing ones).
-FINALIZE_CHECKS = (
-    "workflow-calls",
-    "pr-workflow",
-    "preview-release-workflow",
-    "workflow-runners",
-    "test-plan",
-    "gate-needs",
-    "scope-control",
-    "candidate-checkout",
-    "plan-references",
-    "trusted-authors",
-    "dependency-upkeep",
-    "specs",
-    "legacy-layout",
-    "project",
-    "labels",
-    "required-check",
-    "usage-fields",
-)
+    return True, state + (preserved or "")
 
 
 def doctor(target: Path) -> int:
@@ -1876,8 +1887,6 @@ def doctor(target: Path) -> int:
         if name in warnings:
             record["warning"] = True
         print(json.dumps(record))
-    unfinished = [name for name, passed, _ in checks if not passed and name in FINALIZE_CHECKS]
-    print(json.dumps({"finalize-setup": unfinished}))
     return 0 if all(passed for _, passed, _ in checks) else 1
 
 

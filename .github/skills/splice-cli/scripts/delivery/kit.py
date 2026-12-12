@@ -219,7 +219,11 @@ def base_check(root: Path, base: str) -> dict[str, object]:
         raise BlockedError(f"{CONFIG_PATH} is unreadable: {error}") from error
     before = tree_config(root, base)
     if before is None:
-        raise BlockedError(f"the base {base} holds no readable {CONFIG_PATH}")
+        present = _git(root, "cat-file", "-e", f"{base}:{CONFIG_PATH.as_posix()}").returncode == 0
+        if present or tree_owned_files(root, base):
+            raise BlockedError(f"the base {base} holds no readable {CONFIG_PATH}")
+        # The setup pull request installing SPLICE: its pin moves from none.
+        before = {}
     if not moves_pin(head, before):
         problems = compare(tree_owned_files(root, base), owned_files(root)) + tracked_bytecode(root)
         if problems:
@@ -236,6 +240,8 @@ def base_check(root: Path, base: str) -> dict[str, object]:
             f"the installed SPLICE is {installed or 'missing'} but {CONFIG_PATH} pins {pin or 'nothing'}: "
             f"`splice.py upgrade {pin} --apply` installs that release's files with the pin, in one change"
         )
+    if not before:
+        return {"state": "passed", "install": pin, "detail": f"installs SPLICE {pin}, its files naming that release"}
     return {
         "state": "passed",
         "upgrade": {"from": before.get(PIN_KEY), "to": pin},

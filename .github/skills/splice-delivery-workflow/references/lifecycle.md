@@ -22,7 +22,7 @@ The six lanes of the GitHub Project Status field are the lifecycle. PR existence
 | Input needed or Approved (unstarted) → Draft | `shelve` (voids reservation, token and approval) | Assistant |
 | Draft or Approved → Done (grouping parent, every sub-issue closed as completed) | `close-parent --source=TEXT` (closes it as completed; no acceptance checkpoint) | Assistant |
 
-No-transition commands: Assistant `validate` (writes nothing), `dispatch --assistant LINK` / `--lead LINK`, `amend`,
+No-transition commands: Assistant `validate` and `card` (write nothing), `dispatch --assistant LINK` / `--lead LINK`, `amend`,
 `ack --source=EXPLANATION`, `learning-outcome --entry K --result reported|rejected --source=SPLICE-ISSUE-LINK-OR-REASON`; Lead `proof --results FILE`, `report --body FILE --notification REF`,
 `answer --answer FILE`, `close --learnings FILE --report FILE` and `watch`; both `status`; queue step `promote`.
 `pause` in Merging records a request: the next queue step releases the PR to Working, then applies Input needed.
@@ -30,8 +30,13 @@ Contracts change only in Draft or Input needed; a started delivery's contract ch
 its Lead recorded in Input needed (`amend --approval` that answer record's link).
 
 An issue closed as duplicate or not planned with no item in the delivery Project is `Closed, not delivered`: a
-terminal state that allows only `status` and is never completion. Closed that way but still carrying a card outside
+terminal state that allows only `status`, plus `card` for the Assistant, and is never completion. Closed that way but still carrying a card outside
 Done, it is inconsistent with `undelivered-card`; the repair is removing the item from the Project.
+
+`assistant --issue N card` reads the exact filed contract in every lane, after closure or in inconsistent state,
+without writes or a queue step. Its contract summary is followed by one sourced row per recorded delivery
+checkpoint, including closure, learnings, usage and learning outcomes only when recorded. Malformed trusted records
+or an unavailable read refuse without a card. Assistant guidance always includes `card`; this authorizes no repair.
 
 ## Reporting, Chat Names And Closure
 
@@ -106,7 +111,7 @@ also gives `proof_template` (each criterion's exact id and subject),
 `local_proof` (the local commands the test plan requires for its diff; `splice.py plan` shows them with the PR checks, and `proof`, `queue` and `complete` refuse without a passing result of each for the exact head and base), the PR number and remote
 branch once queued, and `budget` (spend against the contract's Budget). Exit 0 = verified success, 2 = refusal,
 3 = partial or unavailable (`remaining` lists unfinished writes; retry the same command). Inconsistent state
-allows only `status` and the identified retry.
+allows only `status` and the identified retry, plus `card` for the Assistant.
 
 ## Refusals
 
@@ -129,7 +134,7 @@ allows only `status` and the identified retry.
 | `children-unaccepted` | `close-parent` on an issue with no sub-issue, or with a sub-issue open or closed as not planned or duplicate (each named) |
 | `invalid-plan` | Proof results name a criterion outside the Acceptance criteria table, use a subject that differs from its Criterion text, or are malformed; or `complete --decision-record` on a contract that is not `hitl-decide` |
 | `fix-requirements-missing` | An `afk-fix` proof names neither eligible restored IDs nor approved or implemented candidate IDs added by its own PR, each marked on a test the fix adds or changes, nor `"no-behavior-change"`; or names `no-behavior-change` while its own diff changes a spec-marked test or spec text beyond structure and rewording features that stay `implemented` on a `mirrors` review verdict. Scenario-to-passing-test mappings are criterion evidence; failing required commands use the existing local-command refusal |
-| `spec-review-missing` | A proof's `spec_reviews` lack a `mirrors` or `differs` verdict for a feature the spec check lists under `changed implemented features`, name a feature it does not list, are malformed, or keep a `differs` feature `implemented` |
+| `spec-review-missing` | A proof's `spec_reviews` lack a `mirrors` or `differs` verdict for a feature the spec check lists under `changed implemented features`, lack a `cleanup` verdict for `changed unnumbered features`, change an unnumbered cleanup's status, name an unlisted feature, are malformed, or keep a `differs` feature `implemented` |
 | `decision-record-missing` | `complete` on a `hitl-decide` contract without a decision record: a comment on the issue cited as evidence by the passing `human:` criterion |
 | `dirty-worktree` | Uncommitted or unpushed changes |
 | `upgrade-not-idle` | `dispatch` or `start` of a SPLICE upgrade (`splice-upgrade` label) while another issue is reserved, Working, Input needed or Merging: wait for them |
@@ -170,6 +175,16 @@ verifies the remote branch before reporting. PR CI run names are
 subject.
 
 ## Proof
+
+Existing unnumbered features listed under `changed unnumbered features` need an independent read-only `cleanup`
+verdict comparing old and new text: every described behavior's meaning is unchanged. Keep the Status line and
+status without adding requirement IDs, tests or a status assessment; this exception applies to every Kind.
+A new feature still needs IDs, and a legacy document still converts its structure first. A meaning change
+converts the feature to numbered requirements, one SHALL sentence each and named scenarios matched to existing
+tests by marking them. It stays `implemented` only with passing marked tests for every requirement and a `mirrors`
+verdict; otherwise it is `approved`. The Lead reports converted features left `approved`, their untested
+requirements and code or spec misalignments at completion; the Assistant relays them and offers a follow-up,
+filing only on the human's go.
 
 Before `proof`, commit, then run `splice.py plan`: the test plan for your diff (the local commands to run, narrowed
 by the project's selectors, and the PR checks CI will run). Run every local command it lists. `proof --results FILE`

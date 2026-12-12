@@ -24,8 +24,9 @@ Lead's `lead proof` and `lead queue` reaches SPLICE's repository. Requires Linux
 |---|---|
 | `assistant file --title=TITLE --body FILE` | Create a validated contract with the exact explicit title and body, then place it in the configured delivery Project's Draft lane. No `--issue`. If boarding fails after creation, recover the returned issue with intake rather than filing again. |
 | `assistant intake --issue N` | Add a contract filed another way to the delivery Project in Draft; idempotent and never resets an existing delivery. |
+| `assistant --issue N card` | Read-only generated review card for the exact filed contract in every lane or after closure, with one sourced row per recorded delivery fact. No candidate body, writes or queue step. |
 | `lead --issue N <command>` | Delivery Lead, in its own worktree: `status`, `start`, `proof`, `queue`, `pause`, `report`, `answer`, `resume`, `complete`, `watch`, `close`. |
-| `assistant --issue N <command>` | SPLICE Factory Assistant, in the primary checkout: `status`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`. |
+| `assistant --issue N <command>` | SPLICE Factory Assistant, in the primary checkout: `status`, `card`, `validate`, `approve`, `dispatch`, `amend`, `shelve`, `ack`. |
 | `status --issue N --role lead\|assistant` | Read-only state, consistency and the commands that role may run now. |
 | `ci <action>` | Run by SPLICE's reusable workflows: `scope`, `aggregate`, `full-candidate`, `preview-tag`, `promote-candidate`, `promote`, `release-ready`, `full-failure`, `failure-ready`, `kit-check --base SHA` (a PR keeps its base's SPLICE files unless it moves the pin). `promote --tag` publishes manually; without `--tag`, it handles the exact `/promote` comment event. Earlier names are migrated by `upgrade`, not accepted as aliases. |
 | `clean [--apply] [--issue N]` | Preview (default) or remove done deliveries' worktrees and branches, first running the project's optional cleanup command (`cleanup.command`) for each done issue; a failing command keeps that target. |
@@ -35,7 +36,7 @@ Lead's `lead proof` and `lead queue` reaches SPLICE's repository. Requires Linux
 | `plan [--base REV] [--issue N]` / `plan --propose` | The test plan for your diff: the local commands to run before `proof` (each recorded for the exact head and base), the PR suites and jobs CI will run, the full suites. `--propose` drafts a test plan from an existing repository's workflows for the human to review. Read-only. |
 | `specs [--base REV] [--contract FILE]` | The spec check: schema, requirements and scenarios, links, index coverage and requirement/test conformance against the base (default `origin/<defaultBranch>`); with `--contract`, the change against that issue body's Kind. One JSON report; exit 1 on errors. |
 | `doctor [--target DIR]` | One JSON line per readiness check, exit 1 when any fails. Lists open contracts missing from the board with their intake commands. Writes only this clone's post-checkout hook. |
-| `setup [--target DIR] [--apply]` | Seeds the project-owned files (thin workflows, spec and research indexes, PR template, dependency upkeep) from the installed templates (`templates/` beside this file), reading nothing from SPLICE's repository; existing files are kept, with notes. The Finalize SPLICE setup contract's Lead runs it. Previews unless `--apply`. |
+| `setup [--target DIR] [--apply] [--test-command CMD]` | Seeds the project-owned files (thin workflows, spec and research indexes, PR template, dependency upkeep) from the installed templates (`templates/` beside this file), reading nothing from SPLICE's repository; existing files are kept, with notes. The installer or an ordinary repair contract's Lead runs it. Previews unless `--apply`. |
 | `upgrade <version> [--target DIR] [--apply]` | Moves this checkout to another SPLICE release `X.Y.Z` or preview release `X.Y.Z-preview.N` (an upgrade Lead's worktree), refusing any other form (a branch, a commit or another tag) before fetching: fetches its tag, verifies its commit and that it holds version `X.Y.Z`, and runs its `install`, which writes its SPLICE files (deleting stale ones), its reusable workflows included, the pin and its commit, rewrites remote calls of SPLICE's reusable workflows to the installed ones, and migrates an earlier layout. The one command that runs another release. Previews unless `--apply`. |
 | `install --commit SHA [--target DIR] [--apply\|--check] [--version V] ...` | Run only by `/splice-init` and `upgrade`, as the fetched release itself; `--version` pins a preview release of it. `--check` writes nothing and prints one JSON line per check of whether the checkout's SPLICE files, pin and workflow calls are what `--apply` writes: run by `lead proof`, `lead queue` and doctor's `upgrade-release` from the target release. |
 | `github-setup labels\|project\|ruleset\|alerts [--apply]` | Agent labels, the delivery Project and its lanes, the default-branch ruleset requiring `gate / CI gate`, Dependabot alerts. |
@@ -43,10 +44,13 @@ Lead's `lead proof` and `lead queue` reaches SPLICE's repository. Requires Linux
 Lifecycle commands print one JSON result: exit 0 success, 2 refusal, 3 partial or unavailable.
 
 Installation and `setup` accept `--status-prefix=VALUE` and `--issue-binding-key VALUE` for human-resolved record
-keys; otherwise missing keys are inferred from existing records or reported as unresolved questions.
+keys; otherwise missing keys preserve a single history candidate, use their defaults when none exists, and ask only when
+history candidates conflict.
 `github-setup labels|project --proposed-config JSON` is a read-only installer preview before configuration exists;
-it cannot be combined with `--apply` or replace an installed configuration. Project setup proposes the sole linked
-Project when none is selected and previews a missing Status-grouped Board. `doctor` identifies the configured
+it cannot be combined with `--apply` or replace an installed configuration. Project setup proposes a new SPLICE Project when none is recorded, never selecting a linked Project. A numbered
+reinstall requires the exact six lanes, required fields and an existing Status-grouped Board, accepting their IDs
+without changing the Project; an incompatible selection refuses with guidance to omit the number.
+Maintenance of the configured Project previews a missing Status-grouped Board. `doctor` identifies the configured
 Project by name, number and URL and checks for that Board.
 
 `plan --propose` only prints a draft. It excludes control and SPLICE jobs, preserves suite membership expressed in
