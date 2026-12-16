@@ -71,6 +71,9 @@ Project write access. Renovate App credentials remain detection-only; publishing
 filing or amending contracts. The job token alone cannot write a user or organization Project;
 a missing grant fails explicitly, and the created issue is recovered by intake rather than filed again.
 Detection never approves, dispatches, creates a branch or pull request, or starts CI.
+Doctor recommends configuring the repository secret `SPLICE_PROJECT_TOKEN` and passing it as `project_token` in the
+dependency dashboard workflow when either is missing. This recommendation does not fail readiness; if doctor cannot
+read the repository's secret names, it reports that limitation instead of assuming the secret is missing.
 
 **Execution profiles (recommended).** Ask the human which model each tier should run on (`routine` for low-complexity,
 low-risk wording, guidance and small changes, `standard` for usual features and fixes, `critical` for key decisions,

@@ -1693,6 +1693,61 @@ def git_hook(root: Path) -> tuple[bool, str]:
     return True, state + (preserved or "")
 
 
+def dependency_token_guidance(root: Path) -> dict[str, str] | None:
+    from delivery.plan import _blocks
+    from delivery.wiring import jobs
+
+    unwired = []
+    callers = []
+    for path in workflow_files(root):
+        if splice_common.owned(path.relative_to(root).as_posix()):
+            continue
+        for job, body in jobs(read(path)).items():
+            if not calls("\n".join(body), "splice-dependency-dashboard.yml"):
+                continue
+            caller = f"{path.relative_to(root)}:{job}"
+            callers.append(caller)
+            secrets = _blocks(body[1:], 4).get("secrets", [])
+            token = _blocks(secrets[1:], 6).get("project_token", [])
+            value = token[0].split(":", 1)[1].split(" #", 1)[0].strip() if token else ""
+            if not value or yaml_scalar(value) in {"", "null", "~"} or value.startswith("#"):
+                unwired.append(caller)
+    if not callers:
+        return None
+    problems = []
+    if unwired:
+        problems.append(f"pass secrets.SPLICE_PROJECT_TOKEN as project_token in {', '.join(unwired)}")
+    try:
+        result = subprocess.run(
+            ["gh", "secret", "list", "--json", "name"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        if result.returncode:
+            problems.append(f"cannot read repository secret names: {(result.stderr or result.stdout).strip()}")
+        else:
+            names = json.loads(result.stdout)
+            if not isinstance(names, list) or not all(
+                isinstance(item, dict) and isinstance(item.get("name"), str) for item in names
+            ):
+                raise ValueError("unreadable response from gh secret list")
+            if not any(item["name"] == "SPLICE_PROJECT_TOKEN" for item in names):
+                problems.append("missing repository secret SPLICE_PROJECT_TOKEN")
+    except (OSError, subprocess.TimeoutExpired, ValueError) as error:
+        problems.append(f"cannot read repository secret names: {error}")
+    if not problems:
+        return None
+    return {
+        "recommendation": "dependency-project-token",
+        "detail": "; ".join(problems)
+        + "; configure SPLICE_PROJECT_TOKEN for a delivery.trustedAuthors account with issues and delivery Project "
+        "write access; dependency contract publishing needs it, doctor readiness is unchanged",
+    }
+
+
 def doctor(target: Path) -> int:
     """Readiness report for a SPLICE repository; it writes only this clone's (uncommitted) post-checkout hook."""
     root = check_target(target)
@@ -1829,6 +1884,9 @@ def doctor(target: Path) -> int:
     checks.append(
         ("dependency-upkeep", not missing, "dashboard seeded" if not missing else f"missing {', '.join(missing)}")
     )
+    token_guidance = dependency_token_guidance(root)
+    if token_guidance is not None:
+        print(json.dumps(token_guidance))
     spec_root = spec_settings(root)[0]
     gaps = [
         str(Path(spec_root) / path.relative_to("docs"))

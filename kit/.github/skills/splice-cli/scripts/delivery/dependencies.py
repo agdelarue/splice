@@ -157,11 +157,17 @@ def maintain(
         match = re.match(r"<!-- splice-dependency-upgrade:([\w.-]+) -->", text)
         if match:
             pending.setdefault(match[1], [])
-    if pending and ctx.gh.viewer() not in ctx.settings.trusted_authors:
-        raise BlockedError(
+    if pending:
+        refusal = (
             "Draft filing and amendment require SPLICE_PROJECT_TOKEN belonging to a configured "
             "delivery.trustedAuthors account; no contracts were changed"
         )
+        try:
+            author = ctx.gh.viewer()
+        except UnavailableError as error:
+            raise BlockedError(f"{refusal}; cannot identify the publishing account: {error}") from error
+        if author not in ctx.settings.trusted_authors:
+            raise BlockedError(refusal)
     results = []
     for ecosystem, items in pending.items():
         matches = [
