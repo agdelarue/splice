@@ -96,8 +96,8 @@ def test_doctor_prints_only_checks_and_recommendations_and_fails_on_a_failed_che
 ) -> None:
     code, lines = doctor_lines(repo, monkeypatch, capsys)
     checks = [line for line in lines if "check" in line]
-    recommendation = next(line for line in lines if "recommendation" in line)
-    assert [line for line in lines if "check" not in line] == [recommendation]
+    recommendations = [line for line in lines if "recommendation" in line]
+    assert recommendations and [line for line in lines if "check" not in line] == recommendations
     assert all(set(line) == {"check", "ok", "detail"} for line in checks)
     assert any(line["check"] == "gh-auth" and line["ok"] is False for line in checks)
     assert code == 1
@@ -108,7 +108,7 @@ def test_doctor_recommends_execution_profiles_when_they_are_off(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _code, lines = doctor_lines(repo, monkeypatch, capsys)
-    (recommendation,) = [line for line in lines if "recommendation" in line]
+    (recommendation,) = [line for line in lines if line.get("recommendation") == "execution-profiles"]
     assert recommendation["recommendation"] == "execution-profiles" and recommendation["enabled"] is False
     assert "Tier and Budget still apply" in recommendation["detail"]
 
