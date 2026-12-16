@@ -1402,6 +1402,79 @@ def doctor_checks(
     return checks
 
 
+@pytest.mark.spec("DEP-DASH-8", "DEP-DASH-9")
+@pytest.mark.parametrize(
+    ("wired", "secrets", "detail"),
+    [
+        (True, "present", None),
+        (False, "present", "project_token"),
+        (True, "missing", "repository secret"),
+        (False, "missing", "project_token"),
+        (True, "forbidden", "cannot read repository secret names"),
+        (True, "malformed", "cannot read repository secret names"),
+        (True, "timeout", "cannot read repository secret names"),
+    ],
+)
+def test_doctor_dependency_token_guidance_never_changes_readiness(
+    repo: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    wired: bool,
+    secrets: str,
+    detail: str | None,
+) -> None:
+    run(repo, capsys, "--apply")
+    real = subprocess.run
+    secret_state = "present"
+    requested: list[list[str]] = []
+
+    def command(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if args[0] != "gh":
+            return real(args, **kwargs)  # type: ignore[call-overload,no-any-return]
+        requested.append(args)
+        if args[1:3] == ["secret", "list"]:
+            assert args == ["gh", "secret", "list", "--json", "name"]
+            if secret_state == "timeout":
+                raise subprocess.TimeoutExpired(args, 30)
+            if secret_state == "forbidden":
+                return subprocess.CompletedProcess(args, 1, "", "HTTP 403: Resource not accessible by integration")
+            output = {
+                "present": '[{"name": "SPLICE_PROJECT_TOKEN"}]',
+                "missing": "[]",
+                "malformed": "not JSON",
+            }[secret_state]
+            return subprocess.CompletedProcess(args, 0, output, "")
+        return subprocess.CompletedProcess(args, 0, "[]", "")
+
+    monkeypatch.setattr(install.subprocess, "run", command)
+    monkeypatch.setattr(install, "required_check_status", lambda *_args: (True, "configured"))
+    monkeypatch.setattr(install, "contract_intake_status", lambda *_args: (True, "none"))
+    monkeypatch.setattr(github_setup, "project_status", lambda *_args: (True, "configured"))
+    monkeypatch.setattr(github_setup, "usage_field_status", lambda *_args: (True, "configured"))
+    install.git_hook(repo)
+    baseline_code = install.doctor(repo)
+    baseline = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    path = repo / ".github/workflows/dependency-dashboard.yml"
+    if not wired:
+        path.write_text(
+            path.read_text().replace("      project_token: ${{ secrets.SPLICE_PROJECT_TOKEN }}\n", "")
+            + "\n  unrelated:\n    secrets:\n      project_token: ${{ secrets.SPLICE_PROJECT_TOKEN }}\n"
+        )
+    secret_state = secrets
+    assert install.doctor(repo) == baseline_code
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    guidance = [record for record in records if record.get("recommendation") == "dependency-project-token"]
+    if detail is None:
+        assert not guidance
+    else:
+        assert len(guidance) == 1
+        assert detail in guidance[0]["detail"] and "SPLICE_PROJECT_TOKEN" in guidance[0]["detail"]
+        if secrets in {"forbidden", "malformed", "timeout"}:
+            assert "missing repository secret" not in guidance[0]["detail"]
+    assert [record for record in records if "check" in record] == [record for record in baseline if "check" in record]
+    assert any(args[1:3] == ["secret", "list"] for args in requested)
+
+
 @pytest.mark.spec("INSTALL-ADOPT-5")
 def test_doctor_warns_when_the_plan_does_not_support_rules(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch

@@ -108,6 +108,69 @@ Given a repository pinning SPLICE `1.2.0` and a published SPLICE release `1.3.0`
 When the dashboard workflow runs,
 Then the dashboard lists a SPLICE update to `1.3.0`.
 
+## Dependency publishing token
+Status: implemented
+
+### DEP-DASH-7: Unidentified or untrusted publishers refuse explicitly
+
+WHEN dependency contract publishing cannot identify an account in `delivery.trustedAuthors`, the system SHALL refuse with guidance naming `SPLICE_PROJECT_TOKEN` before filing or amending any contract.
+
+#### Scenario: account read forbidden
+
+Given pending updates and a token whose account read returns HTTP 403,
+When dependency contract publishing runs,
+Then it refuses with the explicit project-token guidance and no contract is filed or changed.
+
+#### Scenario: existing contract and account read forbidden
+
+Given an existing upgrade contract, pending updates and a token whose account read returns HTTP 403,
+When dependency contract publishing runs,
+Then it refuses with the explicit project-token guidance and the existing contract is unchanged.
+
+#### Scenario: untrusted account
+
+Given pending updates and a publishing account absent from `delivery.trustedAuthors`,
+When dependency contract publishing runs,
+Then it refuses with the explicit project-token guidance and no contract is filed or changed.
+
+### DEP-DASH-8: Doctor recommends the dependency publishing token
+
+WHEN an installed dependency dashboard workflow passes no project token or its repository lacks the `SPLICE_PROJECT_TOKEN` secret, doctor SHALL recommend configuring `SPLICE_PROJECT_TOKEN` without changing readiness.
+
+#### Scenario: workflow omits the token
+
+Given an installed dependency dashboard workflow without a project token mapping, even if an unrelated job has one,
+When doctor runs,
+Then it recommends passing `SPLICE_PROJECT_TOKEN` as `project_token` without failing a readiness check.
+
+#### Scenario: repository secret absent
+
+Given an installed dependency dashboard workflow passing the project token but no repository secret named `SPLICE_PROJECT_TOKEN`,
+When doctor runs,
+Then it recommends configuring that secret without failing a readiness check.
+
+#### Scenario: workflow and secret configured
+
+Given an installed dependency dashboard workflow passing the project token and a repository secret named `SPLICE_PROJECT_TOKEN`,
+When doctor runs,
+Then it makes no missing-project-token recommendation.
+
+### DEP-DASH-9: Unreadable secret names remain unknown
+
+WHEN doctor cannot read the repository's secret names, doctor SHALL report that limitation rather than infer that `SPLICE_PROJECT_TOKEN` is missing, without changing readiness.
+
+#### Scenario: secret names forbidden
+
+Given an installed dependency dashboard workflow and a forbidden repository secret-name read,
+When doctor runs,
+Then it reports that it cannot read the secret names without claiming the token is missing or failing a readiness check.
+
+#### Scenario: unreadable secret-name response
+
+Given an installed dependency dashboard workflow and an unreadable secret-name response,
+When doctor runs,
+Then it reports that it cannot read the secret names without claiming the token is missing or failing a readiness check.
+
 ## SPLICE preview release pins on the dashboard
 Status: implemented
 

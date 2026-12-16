@@ -214,12 +214,34 @@ def test_digest_updates_use_renovate_age_check_and_digest_identity(world: World)
     assert dependencies.updates(files, "example/splice", "example/app", NOW) == ({}, [])
 
 
+@pytest.mark.spec("DEP-DASH-7")
 def test_untrusted_publisher_is_refused_before_any_contract_writes(world: World) -> None:
     world.gh.login = "renovate[bot]"
     world.gh.author = "renovate[bot]"
     with pytest.raises(BlockedError, match="SPLICE_PROJECT_TOKEN"):
         dependencies.maintain(ctx(world), detected(), [], DASHBOARD)
     assert not world.gh.log and not world.gh.issues
+
+
+@pytest.mark.spec("DEP-DASH-7")
+@pytest.mark.parametrize("existing", [False, True], ids=["filing", "refresh"])
+def test_account_read_403_refuses_with_project_token_guidance_without_contract_writes(
+    world: World, monkeypatch: pytest.MonkeyPatch, existing: bool
+) -> None:
+    context = ctx(world)
+    if existing:
+        dependencies.maintain(context, detected(), [], DASHBOARD)
+    before = {number: issue.body for number, issue in world.gh.issues.items()}
+    writes = list(world.gh.log)
+
+    def forbidden() -> str:
+        raise UnavailableError("GitHub GET user failed (HTTP 403: Resource not accessible by integration)")
+
+    monkeypatch.setattr(world.gh, "viewer", forbidden)
+    with pytest.raises(BlockedError, match="Draft filing and amendment require SPLICE_PROJECT_TOKEN"):
+        dependencies.maintain(context, detected(), [], DASHBOARD)
+    assert {number: issue.body for number, issue in world.gh.issues.items()} == before
+    assert world.gh.log == writes
 
 
 @pytest.mark.spec("DEP-CONTRACT-3")

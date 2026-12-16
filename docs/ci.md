@@ -33,6 +33,13 @@ needs. Which reusable workflow each calls, its inputs and outputs are in
 | Learnings Digest | `learnings-digest.yml` | Daily: gathers closure learnings into one issue for triage |
 | Dependency Dashboard | `dependency-dashboard.yml` | Lists updates, SPLICE releases included; automatically files or refreshes Draft ecosystem upgrade contracts for [dependency upkeep](dependencies.md), except SPLICE's own upgrades |
 
+Dependency contract publishing needs the repository secret `SPLICE_PROJECT_TOKEN`, passed to the dashboard's
+reusable workflow as `project_token`, belonging to a `delivery.trustedAuthors` account with issues and delivery
+Project write access. Renovate credentials remain detection-only. If publishing cannot identify a trusted account
+(including a forbidden account read with the job token), it refuses explicitly with `SPLICE_PROJECT_TOKEN` guidance
+before changing any contract. Doctor recommends setting the secret or wiring it when missing, without failing
+readiness; an unreadable secret-name list is reported as unknown, not as a missing secret.
+
 Two kinds of validation, each with one job:
 
 | | PR fast gate | Full run |
