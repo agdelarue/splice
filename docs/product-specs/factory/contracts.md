@@ -440,7 +440,7 @@ When its Lead performs the spec work,
 Then the existing description is updated or confirmed in proof rather than left unchecked.
 
 ## Contract proposal review
-Status: implemented
+Status: approved
 
 Review concerns a durable issue, not a detached chat draft. The Assistant's presentation rules are in
 [Factory Assistant](factory-assistant.md#contracts-and-approval); filing is defined in
@@ -464,19 +464,19 @@ Then the card identifies that same issue and summarizes its current contract bef
 
 ### CONTRACT-REVIEW-2: Human replies retain their source
 
-WHEN the human approves, requests changes, holds, rejects or gives dispatch go for a proposal in chat, the Factory Assistant's instructions SHALL require recording that reply and its native chat source on the same issue through the applicable lifecycle checkpoint or issue decision comment.
+WHEN the human approves, requests changes, holds, rejects or gives dispatch go for a proposal in chat, the Factory Assistant's instructions SHALL require recording that decision on the same issue through the applicable lifecycle checkpoint or issue decision comment, citing the reply by a private reference that keeps the reply and its native chat source in private local state.
 
 #### Scenario: sourced approval and go
 
 Given a filed proposal the human approves in a chat reply and separately says to dispatch,
 When the Assistant records those decisions,
-Then the issue records each reply with its chat source, approval names the exact validated revision and dispatch still requires explicit go for that issue in the current conversation.
+Then the issue records each decision with its own private reference and no chat route or reply text, approval names the exact validated revision and dispatch still requires explicit go for that issue in the current conversation.
 
 #### Scenario: approval without go
 
 Given a human chat reply approving a proposal without authorizing dispatch,
 When the Assistant records the approval under the applicable authority,
-Then the source is retained on that issue and no dispatch is authorized by approval alone.
+Then the private reference to the source is retained on that issue and no dispatch is authorized by approval alone.
 
 ### CONTRACT-REVIEW-3: Hold keeps the proposal
 
@@ -486,7 +486,7 @@ WHEN the human holds a newly filed proposal, the Factory Assistant's instruction
 
 Given a proposal in Draft,
 When the human replies "hold this for later",
-Then the hold and its chat source are recorded on that issue, which remains in Draft without approval or dispatch.
+Then the hold and a private reference to its chat source are recorded on that issue, which remains in Draft without approval or dispatch.
 
 ### CONTRACT-REVIEW-4: Rejection is not delivery
 
@@ -495,11 +495,11 @@ WHEN the human rejects a proposal, the Factory Assistant's instructions SHALL re
 #### Scenario: rejected proposal
 
 Given a filed proposal the human rejects with a reason,
-When the Assistant records the rejection and its chat source,
+When the Assistant records the rejection and a private reference to its chat source,
 Then the issue is closed as not planned with that reason, its Project item is removed and it is Closed, not delivered rather than Done.
 
 ## Approval and amendment
-Status: implemented
+Status: approved
 
 `approve` re-runs every validation check and records who approved the exact revision and on what source. The
 human never writes a contract; the Assistant writes every one.
@@ -593,12 +593,12 @@ Then `approve` refuses with `kind-change`.
 
 WHEN the Assistant amends a contract, the system SHALL accept the amendment only in Draft or Input needed, with the current revision, a validated new body and its approval source, replace the body with exactly that digest, and record which criteria the change affects.
 
-For a started Lead's contract or Budget change, the approval source is the human's quoted answer recorded from
+For a started Lead's contract or Budget change, the approval source is the answer record of the human's reply to
 that Lead's own native form while in Input needed; a cited clarification is not an amendment or approval.
 
 #### Scenario: steering a paused delivery
 
-Given a Lead paused in Input needed with its quoted human answer and Lead chat source recorded and a validated new body reflecting that answer,
+Given a Lead paused in Input needed with its human answer recorded by a private reference and a validated new body reflecting that answer,
 When the Assistant runs `amend --body FILE --contract OLD --approval LINK`,
 Then the issue body becomes the new revision and the amendment record lists the affected criteria the Lead must prove again.
 

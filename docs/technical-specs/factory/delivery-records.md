@@ -16,7 +16,7 @@ GitHub is the system of record: SPLICE keeps no shadow ledger, no local task dat
 Labels and Project fields only reflect the recorded state; they are never authority of their own.
 
 ## Record format
-Status: implemented
+Status: approved
 
 A record comment is exactly:
 
@@ -36,7 +36,7 @@ Its JSON object is compact with sorted keys. Every record carries exactly these 
 | `kind` | One of the kinds below |
 | `issue` | The issue number the comment is on |
 | `actor` | `lead`, `assistant` or `workflow` (the queue step) |
-| `owner` | The started Lead's identity `<worktree path>#<branch>`, or null |
+| `owner` | The started Lead's assignment ID, `legacy:<start checkpoint comment id>` for a Lead started under an earlier release ([Private state and publication checks](private-state.md#identifiers-and-private-references)), or null |
 | `contract` | The contract revision `sha256:<64 lowercase hex>` the record was written under |
 | `from`, `to` | Exactly `Draft`, `Approved`, `Working`, `Input needed`, `Merging` or `Done`: the transition, or the same lane twice |
 | `subject` | Null, or `{"head": <40-hex or null>, "diff": <sha256 revision or null>, "proof": <proof record URL or null>}` |
@@ -45,21 +45,29 @@ Its JSON object is compact with sorted keys. Every record carries exactly these 
 
 | Kind | Extension fields |
 |---|---|
-| `approval` | `approval: {revision, decision: "approved", authority: human \| delegated-assistant \| assistant \| full-failure-reporter, source, delegation (required for delegated-assistant), budget_reason?}`; `classification` |
-| `dispatch` | `dispatch: {phase: reservation \| lead \| authorization, revision, assistant: <chat link>}`; a reservation adds `token` (the digest) and `supersedes`; a Lead chat record adds `lead: <chat link>`; a SPLICE upgrade's authorization to start when idle adds `source` and `target` and reserves nothing |
-| `acknowledgement` | `acknowledgement: {revision, assignment: <reservation URL>, binding: {branch, worktree}}` |
+| `approval` | `approval: {revision, decision: "approved", authority: human \| delegated-assistant \| assistant \| full-failure-reporter, source, delegation (required for delegated-assistant), budget_reason?}`; `classification`; `source` is a same-repository URL or a private reference and `delegation` a private reference |
+| `dispatch` | `dispatch: {phase: reservation \| lead \| authorization, revision, assistant: <private reference>}`; a reservation adds `token` (the digest) and `supersedes`; a Lead chat record adds `lead: <private reference>`; a SPLICE upgrade's authorization to start when idle adds `source` and `target` and reserves nothing |
+| `acknowledgement` | `acknowledgement: {revision, assignment: <reservation URL>, binding: {branch, assignment: <assignment ID>}}` |
 | `amendment` | `previous_contract`, `approval: {new, previous, budget_reason?}`, `affected` (criterion ids) |
 | `proof` | `criteria`, `commands`, `proof: {base, tip, diff}`, `requirements?` |
-| `pause` | `reason`, `next_actor`, `intervention: {case, lead_chat, question, notification_required: true}`, `review?: {criterion, login}`, `budget?: {spent, session_spent, budget, completion_pct, remaining_credits}`, `pending?` |
-| `answer` | `answer: {revision, source, quote, event, response?, amendment?, budget?: {limit, authority, delegation}}`, `affected`; `response` links the earlier human answer on resume; an intervention answer records the human response without resuming, stating `amendment: required` or `none`, or resolves an already-recorded response on resume; a delegated extension preserves Working |
+| `pause` | `reason`, `next_actor`, `intervention: {case, question: <private reference>, notification_required: true}`, `review?: {criterion, login}`, `budget?: {spent, session_spent, budget, completion_pct, remaining_credits}`, `pending?` |
+| `answer` | `answer: {revision, source: <private reference>, event, response?, amendment?, budget?: {limit, authority, delegation: <private reference>}}`, `affected`; `response` links the earlier human answer on resume; an intervention answer records the human response without resuming, stating `amendment: required` or `none`, or resolves an already-recorded response on resume; a delegated extension preserves Working |
 | `shelve` | `shelve: {source, ...}` |
 | `queue` | `pr`, `queued_at`, `proof` |
 | `release` | `pr`, `refusal: {code, reason}` |
 | `acceptance` | `criteria`, `pr?`, `ci?`, `premerge?`, `integration?`, `decision_record?: {url, text}` |
-| `report` | `report: {event, flag, assistant, content, notification?: {source, lead_chat, question}}`, `usage_recorded?`; `notification` is required for a pause report and attests a sent message, not a future form |
+| `report` | `report: {event, flag, assistant: <private reference>, content, notification?: {source: <private reference>}}`, `usage_recorded?`; `notification` is required for a pause report and attests a sent message, not a future form |
 | `ack` | `ack: {event, source}` |
 | `learnings` | `learnings: {event, entries}` |
-| `usage` | `usage: {event, schema, issue, contract, tier, budget_credits, model, models_used, credits_used, model_calls, tokens, active_min, elapsed_min, rework_cycles, budget_pauses, coverage}` |
+| `usage` | `usage: {event, schema: 2, issue, contract, tier, budget_credits, credits_used, rework_cycles, budget_pauses, coverage}` |
+
+Every new record passes the publication check of
+[Private state and publication checks](private-state.md#publication-check) before it is written, and the
+private facts its references stand for stay in the writer's private local state
+([Public records and private data](../../product-specs/factory/public-records.md)). Records an earlier release wrote
+in its shapes (a `<worktree path>#<branch>` owner, chat links, `lead_chat`, question summaries, quotes, a
+`binding.worktree` and usage schema 1 with its detailed fields) stay well-formed legacy records; readers use them for
+state, ownership, Budget and closure and never copy their private values into a new record or output.
 
 ### REC-FORMAT-1: Exact record comment
 
@@ -108,7 +116,7 @@ Then it holds `sha256:` of `T` and not `T`.
 ### REC-FORMAT-5: Pause extensions
 
 WHEN a `pause` record is checked, the system SHALL require a nonempty `reason` and `next_actor`, an `intervention` of
-exactly `case`, `lead_chat`, `question` and `notification_required: true` unless it is a legacy pause, a `review` of
+exactly `case`, `question` and `notification_required: true` unless it is a legacy pause, a `review` of
 exactly `{criterion, login}` when present, and a `budget` of exactly `spent`, `budget`, `completion_pct` (0 to 100),
 `remaining_credits` and optionally `session_spent`, all non-negative numbers, when present.
 
@@ -120,9 +128,10 @@ Then the record is malformed.
 
 The intervention `case` is exactly one of `intent-change`, `boundary-expansion`, `cannot-converge`,
 `budget-beyond-delegation` and `human-signoff`, corresponding to the five cases in
-[Delivery Lead](../../product-specs/factory/delivery-lead.md#at-the-contracts-edge). `lead_chat` is the recorded Lead
-chat, `question` is a nonempty summary, and `next_actor` is the originating Assistant to notify, not authority to
-answer for the human. Review and budget extensions are required exactly for `human-signoff` and
+[Delivery Lead](../../product-specs/factory/delivery-lead.md#at-the-contracts-edge). `question` is a private reference
+to the question kept with the Lead chat route in private local state, and `next_actor` names the originating Assistant
+role to notify, not authority to answer for the human; a pause in the earlier shape with `lead_chat` and a question
+summary stays a well-formed legacy pause. Review and budget extensions are required exactly for `human-signoff` and
 `budget-beyond-delegation` respectively. The pause requires notification but never attests it has happened.
 
 #### Scenario: ordinary clarification labeled as intervention
@@ -153,24 +162,25 @@ Then the written record carries an `intervention`, and a pause without one is ne
 
 ### REC-FORMAT-6: Answer extensions
 
-WHEN an `answer` record other than a legacy answer is checked, the system SHALL require nonempty `source` and `quote`, `revision`, an `event`
+WHEN an `answer` record other than a legacy answer is checked, the system SHALL require a `source` private reference, `revision`, an `event`
 link to the answered pause or delegated Budget request, a `response` link to the earlier human answer on resume, an
 `amendment` of exactly `required` or `none` on a human response, and a `budget` extension, when present, of exactly a
 positive whole `limit`, `authority: delegated-assistant` and the existing scoped human `delegation` link.
 
-#### Scenario: quote without source
+#### Scenario: answer without source
 
-Given a trusted `answer` record with a `quote` and a null `source`,
+Given a trusted new-shape `answer` record with a null `source`,
 When the issue is read,
 Then the record is malformed.
 
-For a human intervention, `source` is the waiting Lead chat containing the quoted human response. A named-human
-sign-off additionally cites the named account's own issue comment in `evidence`; the chat source does not replace
-that comment. Human Budget changes use the recorded answer and an approved amendment, not a delegated extension.
+For a human intervention, `source` is a private reference to the quoted human response, kept with the waiting Lead
+chat's route in private local state; an answer in the earlier shape with `quote` and a chat `source` stays a
+well-formed legacy answer. A named-human sign-off additionally cites the named account's own issue comment in
+`evidence`; the private reference does not replace that comment. Human Budget changes use the recorded answer and an approved amendment, not a delegated extension.
 
 #### Scenario: amendment-only answer
 
-Given an answer with null `source` and `quote`,
+Given a new-shape answer with a null `source`,
 When its record is checked,
 Then it is malformed even if an approved amendment exists.
 
@@ -434,26 +444,27 @@ The card SHALL append one row per trusted, well-formed delivery checkpoint in co
 Each checkpoint is one delivery fact; repeated kinds have separate rows rather than overwriting earlier events.
 Common recorded context (actor, owner, transition, subject, evidence and reason) accompanies the kind-specific
 content when present. Optional fields absent from a checkpoint add no invented value. Dispatch token digests
-are not card content.
+are not card content. Private references appear as references; a legacy record's path owner, chat links, question
+summary, quote, worktree binding and detailed usage appear as `withheld:<category>`, never as their values.
 
 | Record kind | Delivery row content, only when recorded |
 |---|---|
 | `approval` | Approved revision, authority, source, classification, delegation and Budget reason if present |
-| `dispatch` | Reservation or Lead-chat phase, revision, originating Assistant, Lead chat and superseded reservation if present |
-| `acknowledgement` | Acknowledged revision, assignment and branch/worktree binding |
+| `dispatch` | Reservation or Lead-chat phase, revision, the originating Assistant's and Lead chat's private references and superseded reservation if present |
+| `acknowledgement` | Acknowledged revision, assignment and branch and assignment ID binding |
 | `amendment` | Previous and new contract approval and affected criteria |
 | `proof` | Criterion verdicts and evidence, command results, base/tip/diff and requirement or spec-review evidence if present |
-| `pause` | Reason, next actor, question and intervention case, human review or Budget details, and pending request if present |
-| `answer` | Answered event, quote and source, revision, affected criteria, amendment need, prior response or delegated Budget extension if present |
+| `pause` | Reason, next actor, intervention case and question reference, human review or Budget details, and pending request if present |
+| `answer` | Answered event, source reference, revision, affected criteria, amendment need, prior response or delegated Budget extension if present |
 | `shelve` | Shelving source and recorded shelving details |
 | `queue` | PR, queue time and proof |
 | `release` | PR and refusal code and reason |
 | `acceptance` | Accepted criteria and recorded PR, CI, premerge, integration or decision record |
-| `report` | Event, reporting obligation, Assistant destination and report content, including a completion summary for closure or notification evidence for a pause |
+| `report` | Event, reporting obligation, Assistant reference and report content, including a completion summary for closure or the notification reference for a pause |
 | `ack` | Acknowledged completion event and source explaining why the Lead could not close |
 | `learnings` | Acceptance event and each entry's category, what, evidence, cost, fix and fix owner; an empty entries list explicitly means no learnings |
 | `learning-outcome` | Referenced learnings checkpoint, entry number, reported, delivered or rejected result, recorded source and evidence; earlier reported outcomes remain visible after verified delivery |
-| `usage` | Acceptance event, tier, Budget, model and models used, recorded credits, calls, tokens, active and elapsed minutes, rework cycles, Budget pauses and coverage |
+| `usage` | Acceptance event, tier, Budget, recorded credits, rework cycles, Budget pauses and coverage |
 
 #### Scenario: delivery history survives amendment and shelving
 
@@ -505,7 +516,8 @@ Then it shows the acknowledgement and its reason without inventing learnings, us
 Status: implemented
 
 The explicit lane naming migration in [Installation and doctor](../../product-specs/factory/installation.md#lane-naming-upgrades)
-is the sole exception to delivery records never being edited. The upgrade previews the deferred migration; after
+is one of two exceptions to delivery records never being edited; the other is the separately authorized history repair of
+[Public records and private data](../../product-specs/factory/public-records.md#authorized-history-repair). The upgrade previews the deferred migration; after
 merge its new-release `close` previews and applies every record edit on the human's go, including its own issue's
 remaining records before normal record validation. Until merge, all records stay readable by the old default-branch
 engine. It is a write migration, never a fallback in a reader, and `close` makes no file change.
@@ -590,11 +602,11 @@ When its Lead closes,
 Then the new usage record names tier standard without effort, preserving the acknowledged contract revision and effective Budget.
 
 ## Human intervention ordering
-Status: implemented
+Status: approved
 
 ### REC-INPUT-1: Notification evidence precedes the form
 
-WHEN a pause report is recorded, the system SHALL require its `report.notification` to contain a nonempty sent-message `source`, the recorded `lead_chat` and question summary matching the pause as internal correlation metadata, with the offered Assistant notification limited to the issue and Lead chat link rather than the question content.
+WHEN a pause report is recorded, the system SHALL require its `report.notification` to contain a `source` private reference to the sent message, resolved in private local state for the same issue and pause, with the offered Assistant notification limited to the issue and Lead chat link rather than the question content.
 
 #### Scenario: ordered pause and notification
 
@@ -626,11 +638,11 @@ WHEN resume records an answer from Input needed to Working, the system SHALL req
 
 Given the human's recorded answer and an approved Budget amendment from that answer,
 When the same Lead resumes on the amended revision,
-Then the resolving answer cites the pause and response, preserves the human quote and Lead chat source and resolves only that pause.
+Then the resolving answer cites the pause and response by their record URLs and the human answer by its private reference, and resolves only that pause.
 
 ### REC-INPUT-4: Delegated Budget extensions do not invent human waits
 
-WHEN an existing scoped budget delegation authorizes an extension while the Lead is Working, the system SHALL record an `answer` from Working to Working with the request as `event`, the quoted authorization and its source, and the valid delegated `budget` extension.
+WHEN an existing scoped budget delegation authorizes an extension while the Lead is Working, the system SHALL record an `answer` from Working to Working with the request as `event`, a private reference to the authorization, and the valid delegated `budget` extension.
 
 #### Scenario: covered extension recorded
 

@@ -254,17 +254,17 @@ When the card is requested,
 Then the learnings row states that no learnings were recorded, rather than omitting that explicit result.
 
 ## Dispatch
-Status: implemented
+Status: approved
 
 ### LIFE-DISPATCH-1: Reservation with a one-time start token
 
-WHEN the Assistant runs `dispatch --assistant LINK` on an approved Approved issue, the Assistant CLI SHALL record a reservation naming that Assistant chat, add the taken label, and print a new single-use start token once while recording only its digest.
+WHEN the Assistant runs `dispatch --assistant LINK` on an approved Approved issue, the Assistant CLI SHALL record a reservation citing that Assistant chat by a private reference, add the taken label, and print a new single-use start token once while recording only its digest.
 
 #### Scenario: dispatching an Approved issue
 
 Given an Approved issue with an approval of its current contract and no open prerequisite,
 When the Assistant runs `dispatch --assistant` with its chat link,
-Then the result prints a token, the issue carries a reservation checkpoint holding the token's digest and the originating Assistant chat, and the issue stays Approved.
+Then the result prints a token, the issue carries a reservation checkpoint holding the token's digest and a private reference to the originating Assistant chat, whose route stays in the Assistant's private local state, and the issue stays Approved.
 
 ### LIFE-DISPATCH-2: Dispatch needs approval and no open blocker
 
@@ -294,13 +294,13 @@ Then `start` refuses with `wrong-context`.
 
 ### LIFE-DISPATCH-4: Lead chat recorded
 
-WHEN the Assistant runs `dispatch --lead LINK` on a reserved or started issue, the Assistant CLI SHALL record that chat link as the issue's Lead chat without changing the lane.
+WHEN the Assistant runs `dispatch --lead LINK` on a reserved or started issue, the Assistant CLI SHALL record that chat link as the issue's Lead chat in its private local state, writing only a private reference to the issue, without changing the lane.
 
 #### Scenario: Lead chat recorded after start
 
 Given an issue its Lead already started with its token,
 When the Assistant records the Lead chat link,
-Then the issue stays Working and the recorded chat is the one later offered for archiving.
+Then the issue stays Working, its record holds no chat route and the privately recorded chat is the one later offered for archiving.
 
 ### LIFE-DISPATCH-5: Dispatch names the Lead chat
 
@@ -608,7 +608,7 @@ When the Lead queues it,
 Then the command refuses with `invalid-pr` and does not stamp or enqueue the pull request.
 
 ## Pause, report and resume
-Status: implemented
+Status: approved
 
 Input needed is a rare, direct-human wait, paired with the waiting Lead chat's native input-needed badge when the host leaves a form open. Agent
 clarifications remain Working; they are neither pauses nor human questions. The applicable cases and question
@@ -659,7 +659,7 @@ WHEN a Lead records its pause report with `report --body FILE`, the Lead CLI SHA
 
 Given issue 900 titled "Fix quotes" in Input needed whose Assistant notification was sent,
 When its Lead runs `report` with a body file,
-Then the checkpoint carries the report text and completed notification, the result offers `Input needed #900 Fix quotes`, and the form remains the next host action, not an already-completed action.
+Then the checkpoint carries the report text, once it passes the publication check, and a private reference to the completed notification, the result offers `Input needed #900 Fix quotes`, and the form remains the next host action, not an already-completed action.
 
 #### Scenario: notification merely planned
 
@@ -669,13 +669,13 @@ Then report refuses with `invalid-report` and `pause-unreported` remains raised.
 
 ### LIFE-PAUSE-5: Resume needs the answer
 
-WHEN the same Lead runs `resume` on an Input needed issue, the Lead CLI SHALL require the verified prior Assistant-notification report, recorded quoted human answer and its source plus the approved contract or Budget amendment that answer requires (`amendment: required`, or a budget pause) before moving the issue to Working and returning `Working #<issue> <title>`, refusing with `answer-missing` for a missing answer.
+WHEN the same Lead runs `resume` on an Input needed issue, the Lead CLI SHALL require the verified prior Assistant-notification report, the recorded human answer and its private reference plus the approved contract or Budget amendment that answer requires (`amendment: required`, or a budget pause) before moving the issue to Working and returning `Working #<issue> <title>`, refusing with `answer-missing` for a missing answer.
 
 #### Scenario: resumed after input
 
 Given issue 900 in Input needed with its human answer recorded from the waiting Lead's own chat with `amendment: none`,
 When its Lead runs `resume` with the answer file,
-Then the checkpoint carries the quote and its source, the issue is Working and the result renames the chat `Working #900 Fix quotes`.
+Then the checkpoint cites the answer record and its private reference without the quote, the issue is Working and the result renames the chat `Working #900 Fix quotes`.
 
 #### Scenario: expansion answered but not amended
 
@@ -735,7 +735,7 @@ Then that turn ends with the question addressed to the human as "you", never a r
 
 ### LIFE-PAUSE-8: Record an answer without resuming
 
-WHEN the human answers the waiting Lead's form after verified Assistant notification, the lifecycle SHALL support recording the quoted answer with the Lead chat source while preserving Input needed for any Assistant amendment still required.
+WHEN the human answers the waiting Lead's form after verified Assistant notification, the lifecycle SHALL support recording the answer by a private reference, keeping the quote and Lead chat route in private local state, while preserving Input needed for any Assistant amendment still required.
 
 #### Scenario: Budget change awaits amendment
 
@@ -783,7 +783,7 @@ When the Assistant runs `shelve`,
 Then the command refuses with `queue-active`.
 
 ## Complete and close
-Status: implemented
+Status: approved
 
 ### LIFE-CLOSE-1: Decide contracts complete without a pull request
 
@@ -827,7 +827,7 @@ Then the closed action offers the `Done #900 Fix quotes` rename followed by the 
 
 ### LIFE-CLOSE-5: Archive offered to the Assistant
 
-WHEN a Done issue's `close` or the Assistant's `ack` is recorded, Assistant `status` SHALL offer `archive_chat` for exactly the Lead chat recorded by `dispatch --lead`.
+WHEN a Done issue's `close` or the Assistant's `ack` is recorded, Assistant `status` SHALL offer `archive_chat` for exactly the Lead chat `dispatch --lead` recorded in the Assistant's private local state, offering none when that route does not resolve.
 
 #### Scenario: archive on the report turn
 
