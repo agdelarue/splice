@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The delivery records SPLICE writes as issue comments, the commit statuses it sets, and how state derives from them."
-implements: ["LIFE-LANE-1", "LIFE-LANE-3", "LIFE-LANE-4", "LIFE-DISPATCH-1", "LIFE-PROOF-1", "LIFE-PROOF-2", "LIFE-PAUSE-1", "LIFE-PAUSE-3", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-CLOSE-2", "LIFE-STATUS-2", "LEAD-EDGE-8", "ASSIST-SUPERVISE-6", "CI-LANE-2", "BUDGET-PAUSE-6", "BUDGET-PAUSE-7", "BUDGET-USAGE-9", "BUDGET-USAGE-11", "CONTRACT-TIER-8", "INSTALL-LANES-4", "INSTALL-LANES-5", "INSTALL-LANES-6", "LIFE-CARD-3"]
+implements: ["LIFE-LANE-1", "LIFE-LANE-3", "LIFE-LANE-4", "LIFE-DISPATCH-1", "LIFE-PROOF-1", "LIFE-PROOF-2", "LIFE-PAUSE-1", "LIFE-PAUSE-3", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-CLOSE-2", "LIFE-STATUS-2", "LEAD-EDGE-8", "ASSIST-SUPERVISE-6", "CI-LANE-2", "BUDGET-PAUSE-6", "BUDGET-PAUSE-7", "BUDGET-USAGE-9", "BUDGET-USAGE-11", "CONTRACT-TIER-8", "INSTALL-LANES-4", "INSTALL-LANES-5", "INSTALL-LANES-6", "LIFE-CARD-3", "ASSIST-UPGRADE-7"]
 depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/budget-and-usage.md", "docs/technical-specs/factory/configuration.md", "docs/technical-specs/factory/command-line.md"]
 ---
 
@@ -211,6 +211,54 @@ IF any lane-valued field of a delivery record uses a name outside the six curren
 Given a trusted delivery record whose `from` or `to` still holds an earlier lane name after migration,
 When `status`, the queue step, the sweep, usage reporting or any other record reader reads it,
 Then the record is malformed through that reader's existing error path and is not accepted under an alias.
+
+## Upgrade approval and deferred go
+Status: approved
+
+The sourced human decisions in [Factory Assistant](../../product-specs/factory/factory-assistant.md#informed-upgrade-review)
+remain distinct even when one reply supplies both. This feature defines their binding, not a new record schema.
+
+### REC-UPGRADE-1: Record both decisions
+
+WHEN one informed reply approves and authorizes starting an upgrade when idle, the issue's records SHALL preserve approval and dispatch authorization as distinct decisions with that reply as their source.
+
+#### Scenario: one reply, two decisions
+
+Given the validated upgrade card explicitly asks to approve and start when idle,
+When the human gives one affirmative reply,
+Then the issue records both decisions and the same readable human reply source rather than inferring go from an approval record.
+
+### REC-UPGRADE-2: Bind authorization to the reviewed proposal
+
+The recorded deferred upgrade authorization SHALL bind to the issue, exact contract revision and target release the human reviewed.
+
+#### Scenario: proposal changes before dispatch
+
+Given sourced authorization for one issue, revision and target,
+When the revision or target changes before dispatch,
+Then those records cannot authorize the changed proposal.
+
+#### Scenario: approval alone
+
+Given only a sourced approval decision,
+When dispatch eligibility is evaluated,
+Then no deferred go exists.
+
+### REC-UPGRADE-3: Preserve go across eligibility checks
+
+WHILE the unchanged upgrade awaits idle in the same Assistant conversation, its sourced dispatch authorization SHALL survive normal turns and completion messages without becoming a dispatch reservation.
+
+#### Scenario: blocked without reservation
+
+Given an authorized upgrade blocked by another reserved issue,
+When the Assistant reports the blocker and later checks eligibility again,
+Then the original sourced go remains available without reserving the upgrade or bypassing the blocking issue.
+
+#### Scenario: held ordinary work in a successor
+
+Given the successor reads records and predecessor context naming held ordinary work,
+When it considers dispatching that work,
+Then those records supply context but not the fresh go required in the successor's conversation.
 
 ## Review-card projection
 Status: implemented

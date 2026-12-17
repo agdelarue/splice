@@ -223,6 +223,30 @@ releases' documented interface mappings. Unavailable notes do not prevent filing
 adaptation. The single owning rule is in
 [Dependency upkeep](../product-specs/factory/dependency-upkeep.md#splice-upgrade-integration-points).
 
+**Planned informed approval and handoff (approved, not built):** for a release you name, the validated card comes
+with release notes since your pin, highlighting breaking changes, or a notice that the notes are unavailable. A
+requested release inside the seven-day dashboard hold shows its age; approval includes early adoption, not a
+second waiver. The dashboard hold and its existing exception remain. One explicit reply may approve that issue,
+revision and target **and start it when idle**; naming a release or approval alone is not go. A changed proposal or
+renewed discussion returns to ordinary review and hold rules.
+
+The Assistant lets reserved and active work finish, names blockers and flags one needing you once. It holds new
+ordinary starts but preserves full-run repair and urgent-security exceptions while waiting. It rechecks on normal
+turns and completion messages without polling, then starts the unchanged upgrade on your original go. The upgrade
+itself still runs alone.
+
+At explicit upgrade completion only, a clean primary checkout on the default branch strictly behind its remote is
+fast-forwarded automatically and the outcome reported. Unsafe local work stays untouched with manual recovery
+instructions; status and startup doctor do not perform this update. The outgoing Assistant finishes closure and
+archives the finished Lead chat when offered, even when checkout recovery is needed. It supplies a short prompt
+with the old and new versions and its own chat link. Until the host can select the actual Factory Assistant agent,
+you open that agent and paste the prompt; once supported, the outgoing Assistant starts it directly. A general chat
+loading a skill is not a substitute. The successor reads available context before archiving the predecessor,
+without requiring complete history, and proposes held ordinary work for your fresh go. No hand-written summary or
+special startup checklist is needed. See
+[Factory Assistant](../product-specs/factory/factory-assistant.md#informed-upgrade-review) and
+[One SPLICE per repository](../technical-specs/factory/pinned-execution.md#explicit-upgrade-completion).
+
 For the lane naming upgrade, `install` adds current configuration keys alongside the earlier ones with the same
 option ids in the reviewed upgrade PR, so the old engine can still prove, queue and merge it. This is the scoped
 exception to preserving non-pin configuration. After merge, the new release's `close` previews the shared-board

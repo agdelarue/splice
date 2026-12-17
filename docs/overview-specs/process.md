@@ -143,6 +143,14 @@ without confusing their worktrees. Independent issues run in parallel, one Lead 
 wait; grouping parents never dispatch. The dispatch and start rules are in
 [Delivery lifecycle](../product-specs/factory/lifecycle.md#dispatch).
 
+**Planned upgrade priority (approved, not built):** one informed reply may approve a requested SPLICE upgrade and
+authorize starting that exact issue, revision and target when idle. Reserved work counts as busy too. While it
+finishes, new ordinary starts are held, but mandatory full-run repairs and malware or KEV contracts retain their
+exceptions. Normal turns and Lead completions trigger rechecks, never a polling wait or a repeated go for the
+unchanged upgrade. The outgoing Assistant finishes upgrade closure and Lead archival before switching to the actual
+Factory Assistant; the successor needs your fresh go for held ordinary work. The complete planned path is in
+[Installation](installation.md#upgrading-splice).
+
 ## 3. Delivery (Delivery Lead)
 
 1. `start --token=T` binds the worktree and acknowledges the exact contract revision: **Working**. The chat is

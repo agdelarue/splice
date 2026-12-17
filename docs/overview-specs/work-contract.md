@@ -87,6 +87,13 @@ set of work.
 Filing and displaying a card grant neither approval nor dispatch; every dispatch still needs your explicit go.
 See [Contracts and kinds](../product-specs/factory/contracts.md#contract-proposal-review).
 
+**Planned SPLICE upgrade review (approved, not built):** for a release you requested, one reply to its validated
+card may explicitly approve that issue, revision and target and authorize starting it when idle. Both decisions
+retain their reply source on the issue. Release notes or their unavailability, and a young release's age and
+early-adoption consequence, appear before that reply. Naming a release or approving alone grants no start; a
+changed proposal or renewed discussion retains ordinary review and hold rules. See
+[Factory Assistant](../product-specs/factory/factory-assistant.md#informed-upgrade-review).
+
 ### From the work form
 
 Contracts approved in the old work form (`work.yml`) keep moving, but new revisions use the contract form. After an
