@@ -102,7 +102,7 @@ Then the issue body states it is a notification for Factory Assistant triage and
 
 ### LEARN-DIGEST-4: Entries are inert
 
-The learnings digest SHALL render entry text as inert single-line text, using ordered, lossless fragments when an entry cannot fit on one page and a source-linked withheld placeholder for an entry failing the publication check, without opening HTML or mentioning anyone.
+The learnings digest SHALL render entry text as inert single-line text, using ordered, lossless fragments when an entry cannot fit on one page and a source-linked withheld placeholder for an entry failing the publication check or recorded before it, without opening HTML or mentioning anyone.
 
 #### Scenario: entry with a mention
 
@@ -138,7 +138,7 @@ Then the log shows every page and its membership without creating pages, recordi
 
 ### LEARN-DIGEST-7: Size never discards findings or blocks collection
 
-The digest SHALL publish every finding without truncation, or as its source-linked withheld placeholder when it fails the publication check, across pages within GitHub's body limits, including when unresolved carryover alone exceeds one body, without requiring triage or closure to collect new entries.
+The digest SHALL publish every finding without truncation, or as its source-linked withheld placeholder when it fails or predates the publication check, across pages within GitHub's body limits, including when unresolved carryover alone exceeds one body, without requiring triage or closure to collect new entries.
 
 #### Scenario: exact body limit
 

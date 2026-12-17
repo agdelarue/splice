@@ -454,13 +454,19 @@ Then publication refuses with the field and category and creates no release.
 
 ### PRIV-OUT-2: Earlier content is withheld, not republished
 
-WHEN a publisher copies an entry from an earlier record that fails the publication check, it SHALL publish an explicit withheld placeholder citing the source record and failed category in place of that entry, keeping the entry unresolved and discoverable at its source.
+WHEN a publisher copies an entry from an earlier record that fails the publication check, or whose free text was recorded before the publication check and author review existed, it SHALL publish an explicit withheld placeholder citing the source record and the failed category, or `unreviewed`, in place of that entry, keeping the entry unresolved and discoverable at its source.
 
 #### Scenario: legacy learnings in the digest
 
 Given a completed issue whose recorded learnings evidence names an absolute path,
 When the digest publishes that entry,
 Then the page shows a withheld placeholder linking the source checkpoint with category `local-path`, the entry stays unresolved and its source is still collected only after verified publication.
+
+#### Scenario: legacy entry quoting a human reply
+
+Given a learnings entry recorded by an earlier release whose text quotes a human reply and passes every engine category,
+When the digest, which runs no agent review, publishes it,
+Then the page shows `withheld:unreviewed` linking the source checkpoint instead of the text.
 
 ### PRIV-OUT-3: Installer and upgrade output
 

@@ -154,7 +154,7 @@ it.
 
 ### PUBCHECK-4: Withheld placeholders for earlier content
 
-WHEN a publisher copies an earlier entry that fails the check into a publication that must account for it, it SHALL render `withheld:<category>` with a link to the source record in place of the whole entry.
+WHEN a publisher copies an earlier entry that fails the check, or a learnings entry from a record without `reviewed: true`, into a publication that must account for it, it SHALL render `withheld:<category>`, or `withheld:unreviewed`, with a link to the source record in place of the whole entry.
 
 #### Scenario: digest entry
 
