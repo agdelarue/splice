@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The spec check: document schema, requirement grammar, test markers, conformance, links, index coverage, research and Kind checks."
-implements: ["SPEC-DOC-1", "SPEC-DOC-2", "SPEC-DOC-3", "SPEC-DOC-4", "SPEC-DOC-5", "SPEC-DOC-6", "SPEC-DOC-7", "SPEC-DOC-8", "SPEC-OVERVIEW-1", "SPEC-OVERVIEW-2", "SPEC-OVERVIEW-4", "SPEC-MARK-1", "SPEC-MARK-2", "SPEC-MARK-3", "SPEC-CONF-1", "SPEC-CONF-2", "SPEC-CONF-3", "SPEC-CONF-4", "SPEC-CONF-5", "SPEC-RUN-1", "SPEC-RUN-2", "SPEC-RUN-5", "SPEC-RUN-6", "SPEC-ADOPT-1", "SPEC-ADOPT-2", "SPEC-ADOPT-3", "SPEC-ADOPT-4", "SPEC-RES-1", "SPEC-RES-2", "SPEC-RES-3", "CONTRACT-CHANGE-3", "CONTRACT-CHANGE-4", "CONTRACT-CHANGE-5", "CONTRACT-CHANGE-6"]
+implements: ["SPEC-DOC-1", "SPEC-DOC-2", "SPEC-DOC-3", "SPEC-DOC-4", "SPEC-DOC-5", "SPEC-DOC-6", "SPEC-DOC-7", "SPEC-DOC-8", "SPEC-OVERVIEW-1", "SPEC-OVERVIEW-2", "SPEC-OVERVIEW-4", "SPEC-MARK-1", "SPEC-MARK-2", "SPEC-MARK-3", "SPEC-CONF-1", "SPEC-CONF-2", "SPEC-CONF-3", "SPEC-CONF-4", "SPEC-CONF-5", "SPEC-RUN-1", "SPEC-RUN-2", "SPEC-RUN-5", "SPEC-RUN-6", "SPEC-UPGRADE-1", "SPEC-UPGRADE-2", "SPEC-ADOPT-1", "SPEC-ADOPT-2", "SPEC-ADOPT-3", "SPEC-ADOPT-4", "SPEC-RES-1", "SPEC-RES-2", "SPEC-RES-3", "CONTRACT-CHANGE-3", "CONTRACT-CHANGE-4", "CONTRACT-CHANGE-5", "CONTRACT-CHANGE-6"]
 depends_on: ["docs/product-specs/factory/specs-and-research.md", "docs/technical-specs/factory/configuration.md"]
 ---
 
@@ -438,6 +438,78 @@ Then it permits that overview entry change while still rejecting unrelated paths
 Given a `hitl-spec` contract and a change to `src/app.py` and `docs/product-specs/app/a.md`,
 When `splice.py specs --contract issue.md` runs,
 Then it reports the source file as outside the specs root and the declared root README overview entry.
+
+## SPLICE upgrade interface-adaptation checks
+Status: proposed
+
+This allowance implements [Specs and research](../../product-specs/factory/specs-and-research.md#project-spec-adaptations-in-splice-upgrades)
+for the fixed whole-release upgrade template in
+[Installation and doctor](../../product-specs/factory/installation.md#project-integration-specs-during-an-upgrade).
+It supplements the contract checks above only for those upgrades; other contracts retain their existing rules.
+
+### CHECK-UPGRADE-1: Identify eligible upgrade spec edits
+
+WHEN `--contract` names a fixed-template whole-release SPLICE upgrade whose scope includes project spec adaptations and whose references identify the intervening release notes, the spec check SHALL report each project spec text edit beyond the existing permitted edits as an interface-adaptation review candidate instead of a structure-only error.
+
+#### Scenario: eligible upgrade
+
+Given that upgrade contract and a project spec edit naming a replacement command from its release notes,
+When the contract-aware spec check runs,
+Then it lists the edited feature by path and anchor for interface-adaptation review without a structure-only error.
+
+#### Scenario: no release-note source
+
+Given a contract without references identifying the intervening release notes,
+When the spec check sees a spec edit that existing contract rules prohibit,
+Then it does not grant the upgrade allowance.
+
+#### Scenario: unrelated dependency upgrade
+
+Given an ordinary dependency upgrade rather than a whole-release SPLICE upgrade,
+When the spec check sees a spec edit that existing contract rules prohibit,
+Then it does not grant the upgrade allowance.
+
+### CHECK-UPGRADE-2: Review evidence binds each edit to a named change
+
+The upgrade's `interface-only` review evidence SHALL identify each candidate feature by path and anchor and map every spec edit in it to the release notes' named old-to-new interface change, with an explicit finding that specified product behavior is preserved.
+
+#### Scenario: several edits in one feature
+
+Given a feature adapting both a configuration key and a workflow input,
+When the independent reviewer records `interface-only`,
+Then its evidence identifies the feature and the release-note changes for both edits and confirms unchanged product behavior.
+
+### CHECK-UPGRADE-3: Proof requires the interface-adaptation verdict
+
+IF any reported interface-adaptation candidate lacks a valid independent `interface-only` review covering every edit, THEN `lead proof` SHALL refuse with `spec-review-missing`.
+
+#### Scenario: partial review
+
+Given two candidate features and valid review evidence for only one,
+When the upgrade Lead records proof,
+Then proof refuses with `spec-review-missing`, naming the unreviewed feature.
+
+#### Scenario: unsupported or behavior-changing edit
+
+Given a candidate edit not supported by a named release-note interface change or changing specified product behavior,
+When its upgrade proof is evaluated,
+Then it cannot pass the required interface-only review and proof refuses with `spec-review-missing`.
+
+### CHECK-UPGRADE-4: Existing conformance stays enforced
+
+The upgrade allowance SHALL preserve all other spec checks and proof requirements, including feature statuses, implemented requirement test proof and the independent `mirrors` review for a changed implemented feature.
+
+#### Scenario: implemented feature needs both reviews
+
+Given an implemented project feature adapted to a named interface change with valid `interface-only` evidence but no required `mirrors` verdict,
+When the upgrade Lead records proof,
+Then the existing implemented-feature review requirement still refuses it.
+
+#### Scenario: missing implemented requirement test
+
+Given a changed implemented feature with an interface adaptation and a requirement without a marked test,
+When the spec check runs,
+Then the existing conformance check still reports that requirement.
 
 ## Report
 Status: implemented
