@@ -342,6 +342,39 @@ Given project tests that read installed SPLICE files whose shape changes in the 
 When the Assistant frames the upgrade contract,
 Then its scope includes adapting those tests while preserving the requirements they prove.
 
+## SPLICE upgrade integration points
+Status: proposed
+
+### DEP-SPLICE-3: Release notes name project-facing interface changes
+
+WHEN a SPLICE release changes an interface a project may integrate with, its release notes SHALL identify each changed interface and the old-to-new adaptation the project needs.
+
+#### Scenario: integration interfaces renamed
+
+Given a release renaming a chained hook file, a configuration key, a workflow input and a command,
+When its release notes are written,
+Then they name each old and new interface so an upgrade can identify every affected project integration point.
+
+### DEP-SPLICE-4: Upgrade scope includes integration specs
+
+The fixed SPLICE upgrade contract template SHALL include adapting every project integration point affected by the release notes' named interface changes, including project spec text, while preserving the project's specified product behavior.
+
+#### Scenario: hook integration and its spec
+
+Given release notes naming a hook-file rename and a project whose hook installer and technical spec name the old file,
+When the Assistant frames the upgrade contract,
+Then its scope includes adapting both the installer and the spec to the named interface without changing the product behavior the spec requires.
+
+### DEP-SPLICE-5: Upgrade criteria distinguish interface adaptation from behavior change
+
+The fixed SPLICE upgrade contract template SHALL require independent read-only review of each project spec edit against the release notes' named interface change and preservation of product behavior, rather than prohibit all spec text changes through its no-specified-behavior-change criterion.
+
+#### Scenario: upgrade criteria permit a reviewed interface rename
+
+Given a SPLICE upgrade requiring a project spec to follow a named interface rename,
+When the Assistant frames its criteria,
+Then the criteria permit the interface adaptation only with independent review and still prohibit changes to specified product behavior.
+
 ## SPLICE upgrade proof
 Status: implemented
 

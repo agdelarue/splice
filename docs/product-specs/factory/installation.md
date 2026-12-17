@@ -1474,6 +1474,19 @@ Given a repository whose `pr-merge.yml` calls `agdelarue/splice/.github/workflow
 When its upgrade to a release with installed reusable workflows applies,
 Then the gate call reads `./.github/workflows/splice-gate.yml`, its own jobs, runner and permissions are unchanged, and no `uses:` names SPLICE's repository or a version tag.
 
+## Project integration specs during an upgrade
+Status: proposed
+
+### INSTALL-UPGRADE-21: The upgrade template carries project integration points
+
+The fixed SPLICE upgrade template SHALL include project spec adaptations and their independent-review criterion as defined by [Dependency upkeep](dependency-upkeep.md#splice-upgrade-integration-points).
+
+#### Scenario: configuration key named in a project spec
+
+Given release notes renaming a configuration key used by project code and named in its technical spec,
+When the Assistant files the upgrade from the fixed template,
+Then the contract covers adapting the code and spec together and requires independent review that the spec edit follows the named rename without changing product behavior.
+
 ## Verifying an upgrade
 Status: implemented
 
