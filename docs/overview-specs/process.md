@@ -226,7 +226,18 @@ and record values, never aliases. The rules are in
 Every closure records learnings, even an explicit "none". A daily **Learnings Digest** workflow gathers new entries
 into one `learnings-digest` issue; the Assistant reads it on its next turn and proposes groupings, fixes worth making
 and an order. Only the fixes you choose become contracts. Fixes only SPLICE itself can make (`fix_owner: splice`)
-have their own digest section and stay listed in later digests until you report them to SPLICE or reject them. Fixes land in the project layer; SPLICE's own
+have their own digest section and stay listed in later digests until you report them to SPLICE or reject them.
+
+**Planned learning-loop improvements:** triage will distinguish a verified existing report from an evidenced,
+delivered fix. Several findings will be able to cite the same issue while keeping their own sources and outcomes;
+a similar title or closed issue alone will not prove delivery, and delivery in SPLICE will not imply your pinned
+release contains it. Assistant status on completed issues will expose eligible outcome recording without reopening
+work. The digest will use bounded publication comments when needed, keeping every unresolved finding reachable
+across updates and closure, even when carryover alone exceeds an issue body. New sources will be marked collected
+only after their complete publication is verified, with partial writes recoverable without duplication. These
+are approved requirements, not available behavior yet.
+
+Fixes land in the project layer; SPLICE's own
 files in the repository change only with an upgrade, and SPLICE releases arrive as a dependency through the
 [dependency dashboard](dependencies.md#splice-is-a-dependency-too). See [Learnings](../product-specs/factory/learnings.md).
 

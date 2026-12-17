@@ -509,18 +509,33 @@ Given the human asks to know when a full run finishes,
 When the Assistant replies,
 Then the instructions tell it to report the current state without waiting on the run and check again next turn.
 
-## Learnings, upkeep and upgrades
-Status: implemented
+## Learning triage
+Status: approved
 
 ### ASSIST-TRIAGE-1: The learnings digest is a notification
 
-The system SHALL instruct the Factory Assistant to read an open learnings digest and propose duplicate groupings, the fixes worth making with their owning source and rough size, and an order, drafting contracts only for the fixes the human chooses and never approving, dispatching or editing the digest itself.
+The system SHALL instruct the Factory Assistant to read the open learnings digest and all its publication pages, propose evidence-backed duplicate groupings and existing-issue matches with reported and delivered fixes distinguished, and propose remaining fixes with their owning source, rough size and order, drafting contracts only for human-chosen fixes and never approving, dispatching or editing the digest itself.
 
 #### Scenario: digest triage
 
 Given an open `learnings-digest` issue with five entries,
 When the Assistant's turn starts,
 Then the instructions tell it to propose groupings and fixes to the human, giving the digest no lane and no approval.
+
+#### Scenario: duplicate and delivered findings
+
+Given several findings and a matching issue with accepted, merged delivery evidence,
+When the Assistant triages them,
+Then it proposes individual delivered outcomes citing that issue and each finding's evidence, subject to the human's choice, without filing duplicates or assuming the pinned release contains the fix.
+
+#### Scenario: uncertain similarity
+
+Given a finding with only a similar issue title or unavailable fix evidence,
+When the Assistant triages it,
+Then it states the uncertainty and leaves the finding unresolved rather than claiming delivery.
+
+## Learnings, upkeep and upgrades
+Status: implemented
 
 ### ASSIST-TRIAGE-2: SPLICE core stays out of the repository
 

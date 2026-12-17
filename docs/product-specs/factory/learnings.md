@@ -9,10 +9,10 @@ depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/fact
 # Learnings
 
 Every delivery closes with learnings: what cost time or went wrong, with evidence, cost and a proposed fix and its
-owner. A daily workflow gathers them, mechanically, into one digest issue; the Factory Assistant triages it with the
+owner. A daily workflow gathers them, mechanically, into one digest issue with bounded publication pages; the Factory Assistant triages it with the
 human ([Factory Assistant](factory-assistant.md#learnings-upkeep-and-upgrades)), and only the fixes the human chooses
 become contracts. Fixes land in the project layer; when only SPLICE itself could fix something, the proposed owner is
-`splice`, and the digest lists it in its own section until the human reports it to SPLICE or rejects it.
+`splice`. Reporting a matching issue, verifying a delivered fix and rejecting a finding are distinct triage outcomes.
 
 ## Closure learnings
 Status: implemented
@@ -68,11 +68,11 @@ When the Lead retries with different entries,
 Then the command refuses, and a retry with the same entries finishes the closure.
 
 ## Daily learnings digest
-Status: implemented
+Status: approved
 
 ### LEARN-DIGEST-1: Uncollected learnings gathered
 
-WHEN the Learnings Digest workflow runs, daily or on demand, it SHALL add every issue closed as completed that lacks the collected label to the one open learnings digest issue, creating it when none is open, and then label exactly those issues collected.
+WHEN the Learnings Digest workflow runs, daily or on demand, it SHALL publish the learnings of every issue closed as completed that lacks the collected label into the one open digest and its linked pages, creating the digest when needed and labelling each source collected only after its complete publication is verified.
 
 #### Scenario: daily run
 
@@ -102,7 +102,7 @@ Then the issue body states it is a notification for Factory Assistant triage and
 
 ### LEARN-DIGEST-4: Entries are inert
 
-The learnings digest SHALL render each entry as one line of plain text that cannot open HTML or mention anyone.
+The learnings digest SHALL render entry text as inert single-line text, using ordered, lossless fragments when an entry cannot fit on one page, without opening HTML or mentioning anyone.
 
 #### Scenario: entry with a mention
 
@@ -112,7 +112,7 @@ Then the digest does not notify @alice.
 
 ### LEARN-DIGEST-5: Ambiguity writes nothing
 
-IF several digest issues are open, the open digest lost its issues marker, or the rewritten body would exceed GitHub's issue body limit, THEN the workflow SHALL fail without writing.
+IF several digest issues are open or the digest's publication identity or membership is missing, conflicting or unreadable, THEN the workflow SHALL refuse before writing rather than guess which publication to extend.
 
 #### Scenario: two open digests
 
@@ -122,13 +122,79 @@ Then it fails asking to close all but one, and no issue is labelled collected.
 
 ### LEARN-DIGEST-6: Dry run
 
-WHEN the workflow runs with `dry_run`, it SHALL render the digest in its log and write nothing.
+WHEN the workflow runs with `dry_run`, it SHALL render the complete bounded publication plan in its log and write nothing.
 
 #### Scenario: previewing the digest
 
 Given uncollected learnings,
 When the human runs the workflow with `dry_run` set,
 Then the log shows the digest body and no issue or label changes.
+
+#### Scenario: overflow preview
+
+Given unresolved carryover and new entries together exceed one issue body,
+When a dry run plans their publication,
+Then the log shows every page and its membership without creating pages, recording outcomes or labelling sources.
+
+### LEARN-DIGEST-7: Size never discards findings or blocks collection
+
+The digest SHALL publish every finding without truncation across pages within GitHub's body limits, including when unresolved carryover alone exceeds one body, without requiring triage or closure to collect new entries.
+
+#### Scenario: exact body limit
+
+Given a complete rendered publication page including its metadata is exactly 65,536 characters,
+When it is published,
+Then the page is accepted without dropping content.
+
+#### Scenario: one character beyond the limit
+
+Given a complete rendered page would contain 65,537 characters,
+When publication is planned,
+Then its content is distributed losslessly over bounded pages rather than refused because of size.
+
+#### Scenario: oversized unresolved carryover plus new work
+
+Given unresolved findings alone exceed 65,536 characters and another completed issue has new learnings,
+When the workflow runs,
+Then every unresolved finding and the new learnings are discoverable from the digest, and the new source is collected only after its complete publication.
+
+#### Scenario: one finding exceeds a page
+
+Given one finding's inert rendered text exceeds the page limit,
+When the workflow publishes it,
+Then ordered fragments retain all its fields and source identity without truncation.
+
+### LEARN-DIGEST-8: Partial publication is not collection
+
+IF publication stops partway, THEN the workflow SHALL report the unfinished work while retaining published content and leaving every incompletely published source uncollected for an idempotent retry.
+
+#### Scenario: failure between pages of one source
+
+Given one source spans two pages and only its first page is verified before a write fails,
+When the run stops and is retried,
+Then the failure is explicit, the source remains uncollected until both pages are verified, and the retry reuses the first page without duplicating findings.
+
+#### Scenario: label write fails after publication
+
+Given all pages for a source are verified but its collected-label write fails,
+When the workflow retries,
+Then it verifies the existing publication and finishes the label without appending duplicate pages or outcomes.
+
+### LEARN-DIGEST-9: Unresolved findings survive digest closure
+
+The digest SHALL keep every finding without a verified settling outcome discoverable and actionable from subsequent digests, regardless of its source's collected label or any earlier digest's closure.
+
+#### Scenario: close without resolving everything
+
+Given a closed digest with unresolved project-owned and SPLICE-owned findings across several pages,
+When the workflow next runs even without newly closed sources,
+Then a new digest links every unresolved finding with its original evidence and prior outcomes, without recollecting the old digest as a source.
+
+#### Scenario: no new sources but an outcome changed
+
+Given an open digest whose findings gained a verified outcome since its last publication,
+When the workflow runs with no new uncollected sources,
+Then the current view reflects that outcome without deleting its earlier publication.
 
 ## Collected labels
 Status: implemented
@@ -173,12 +239,11 @@ When the Assistant proposes its fix,
 Then it names the entry's evidence, says it was observed once, and drafts no contract until the human chooses the fix.
 
 ## SPLICE-owned learnings
-Status: implemented
+Status: approved
 
 Some fixes only SPLICE itself can make. Their entries name `fix_owner: splice`; the digest lists them in their own
-section, and each keeps reappearing until an issue for it is filed on SPLICE's repository (see Contributing to SPLICE
-below) or the human rejects it, an outcome the Factory Assistant records
-on the entry's issue.
+section. The Factory Assistant records the human-authorized outcome on the entry's issue; several findings may
+share the same verified issue without losing their individual evidence.
 
 ### LEARN-SPLICE-1: SPLICE core is named exactly `splice`
 
@@ -212,28 +277,23 @@ Then the `slow-or-flaky` entry is under its category and the other is listed as 
 
 ### LEARN-SPLICE-3: Unsettled SPLICE entries reappear
 
-WHILE a SPLICE entry has no recorded outcome, every later digest SHALL list it in its `SPLICE core` section, marked
-not yet reported, even when its issue belongs to an earlier digest.
+WHILE a SPLICE entry has no verified recorded outcome, every later digest SHALL expose it in its `SPLICE core` section as unresolved, even when its source was collected in an earlier, closed digest.
 
 #### Scenario: a later digest
 
 Given a SPLICE entry on issue 41 from a digest the human closed without acting on it,
 When the next digest is rendered for issue 57,
-Then its `SPLICE core` section lists issue 41's entry, marked not yet reported and carried from an earlier digest.
+Then its `SPLICE core` section exposes issue 41's unresolved entry with its original evidence and earlier-digest source.
 
 ### LEARN-SPLICE-4: A recorded outcome settles the entry
 
-WHEN the Factory Assistant runs `learning-outcome --entry K --result reported|rejected --source
-SPLICE-ISSUE-LINK-OR-REASON` for a SPLICE entry of the issue, the system SHALL record that outcome once, refusing with
-`invalid-learnings` a conflicting second outcome, an entry number with no SPLICE entry, or a `reported` source other
-than the link of an issue on SPLICE's repository, so that later digests stop listing the entry once its issue has left
-the open digest.
+WHEN the Factory Assistant records a human-authorized SPLICE learning outcome, the system SHALL preserve a per-entry history distinguishing `reported` (a verified matching SPLICE issue), `delivered` (a verified fix for that finding) and `rejected` (the human's reason), with identical retries adding nothing and only a verified `reported` to `delivered` progression permitted after an outcome.
 
 #### Scenario: reported to SPLICE
 
 Given issue 41's unsettled SPLICE entry 1,
-When its issue is filed on SPLICE's repository and the Assistant records `--result reported` with that issue's link,
-Then a later digest for issue 57 no longer lists it, and recording `--result rejected` for it is refused.
+When the Assistant records `--result reported` with a verified matching SPLICE issue's link,
+Then it is settled as reported, not delivered, a later digest need not carry it as unresolved, and a conflicting rejection is refused.
 
 #### Scenario: reported without a SPLICE issue
 
@@ -241,8 +301,56 @@ Given issue 41's unsettled SPLICE entry 1,
 When the Assistant records `--result reported` with a link to a discussion in the project's own repository,
 Then the command refuses with `invalid-learnings`, naming the SPLICE issue link it needs, and records nothing.
 
+#### Scenario: delivery verified after reporting
+
+Given an entry recorded as reported and later evidence that its matching fix was delivered,
+When the Assistant records the verified delivered outcome,
+Then both outcomes remain recorded in order, and retrying either already-recorded outcome adds no duplicate.
+
+### LEARN-SPLICE-6: Delivery requires finding-specific evidence
+
+The system SHALL accept `delivered` only with evidence linking the original finding to accepted delivery and the relevant merged change on SPLICE's default branch, distinguishing that delivery from availability in the adopting repository's pinned release.
+
+#### Scenario: already fixed before triage
+
+Given an unresolved finding and a matching issue with accepted delivery, its merged change and evidence that the change addresses the finding,
+When the Assistant records a delivered outcome directly,
+Then it records that issue and evidence without filing a duplicate or claiming the adopting repository has upgraded.
+
+#### Scenario: closure or title alone
+
+Given a similarly titled issue closed as duplicate, not planned or completed without readable matching delivery evidence,
+When a delivered outcome is requested,
+Then the command refuses with `invalid-learnings` and the finding remains unresolved.
+
+### LEARN-SPLICE-7: Duplicate findings retain separate outcomes
+
+The system SHALL allow distinct learning entries to cite one verified matching issue while retaining each entry's source, evidence and individual outcome.
+
+#### Scenario: several deliveries reported the same defect
+
+Given three entries from different completed deliveries that describe the same verified defect,
+When human-authorized triage links each to one existing SPLICE issue,
+Then each entry has its own outcome referencing that issue and no new issue is needed.
+
+### LEARN-SPLICE-8: Unverified matches do not settle entries
+
+IF matching or delivery evidence is missing, unreadable or conflicting, THEN the system SHALL refuse the requested outcome explicitly without settling the entry or altering its prior history.
+
+#### Scenario: conflicting candidate fixes
+
+Given two candidate issues with contradictory evidence about which change addresses an entry,
+When a settling outcome is requested,
+Then the entry remains unresolved with both candidates available for human triage.
+
+#### Scenario: issue cannot be read
+
+Given a syntactically valid SPLICE issue link whose content is unavailable,
+When a reported outcome is requested,
+Then the failure is explicit and the link alone does not settle the entry.
+
 ## Contributing to SPLICE
-Status: implemented
+Status: approved
 
 SPLICE's files live in each adopting repository, byte for byte its pinned release, so a learning about SPLICE itself is
 never fixed there: it is contributed to SPLICE as an issue on SPLICE's repository, when it is worth it for every SPLICE
@@ -264,7 +372,7 @@ Then the instructions tell it to describe the change SPLICE needs under `fix_own
 
 The system SHALL instruct the Factory Assistant, for a learning whose fix belongs to SPLICE, to propose filing an issue
 on SPLICE's repository only when the improvement is sound, generic and consistent with SPLICE's constitution, after
-checking SPLICE's latest default branch, its open issues for a duplicate and its constitution itself, with an
+checking SPLICE's latest default branch, matching open and closed issues and their delivery evidence, and its constitution itself, with an
 `afk-research` contract only when the human asks for deeper study, and a project-layer adaptation offered meanwhile
 where one fits.
 
@@ -274,6 +382,12 @@ Given a SPLICE learning asking for a setting only this project needs,
 When the Assistant triages the digest,
 Then the instructions tell it the proposal fails the generic criterion and to let the human reject it or keep it
 listed.
+
+#### Scenario: an existing report or delivered fix
+
+Given a finding with a verified matching issue, whether still open or already delivered,
+When the Assistant triages it,
+Then it proposes linking the existing issue with the appropriate reported or delivered outcome rather than filing another.
 
 ### LEARN-CONTRIB-3: The draft and the human's go
 
