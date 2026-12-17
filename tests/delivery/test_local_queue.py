@@ -18,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -475,6 +476,8 @@ class LeaseReadback:
         (update,) = variables["updates"]
         self.updates.append(update)
         after = update["afterOid"]
+        if self.mode == "unconfirmed":
+            raise UnavailableError("synthetic unconfirmed update")
         if self.mode == "lost" and after != ZERO_SHA:
             self.current = Lease("f" * 40, self.holder + "-foreign", 10000)
         assert update["name"] == "refs/splice/queue-lease"
@@ -494,6 +497,74 @@ class LeaseReadback:
             if self.mode == "stale":
                 return self.previous
         return self.current
+
+
+@pytest.fixture(params=["absent", "expired", "foreign", "lost"])
+def lease_timeout(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, world: World
+) -> tuple[str, LeaseReadback, dict[str, Any], float]:
+    mode = request.param
+    initial = None
+    if mode == "expired":
+        initial = Lease("a" * 40, "dead@host", 0)
+    elif mode == "foreign":
+        initial = Lease("a" * 40, LeaseReadback.holder + "-foreign", 10000)
+    ref = LeaseReadback(monkeypatch, "unconfirmed" if mode in {"absent", "expired"} else mode, initial)
+    clock = [1000.0]
+
+    def tick(seconds: float) -> None:
+        clock[0] += seconds
+
+    def lock() -> AbstractContextManager[None]:
+        return queue_step.github_lease(ref.client, ref.holder, now=lambda: clock[0], sleep=tick)
+
+    ctx = world.context(world.assistant_repo, world.issue(), "assistant")
+    ctx.queue_lock = lock
+    outcome = queue_step.local_step(ctx)
+    return mode, ref, outcome, clock[0]
+
+
+def test_lease_timeout_keeps_retryability_and_request_counts(
+    lease_timeout: tuple[str, LeaseReadback, dict[str, Any], float],
+) -> None:
+    mode, ref, outcome, elapsed = lease_timeout
+    assert not outcome["ok"]
+    assert outcome["refusal"]["code"] == "state-unavailable"
+    assert outcome["refusal"]["retryable"] is True
+    assert elapsed == 1000 + queue_step.LEASE_WAIT_SECONDS
+    assert ref.reads == {"absent": 75, "expired": 75, "foreign": 25, "lost": 27}[mode]
+    assert len(ref.updates) == {"absent": 25, "expired": 25, "foreign": 0, "lost": 1}[mode]
+    assert len(ref.commits) == len(ref.updates)
+    assert all(update["afterOid"] != ZERO_SHA for update in ref.updates)
+    if mode == "absent":
+        assert ref.current is None
+    else:
+        assert ref.current is not None
+    if ref.current is not None:
+        assert ref.current.holder != ref.holder
+
+
+@pytest.mark.spec("QUEUE-LEASE-4")
+def test_lease_timeout_reports_only_the_final_observation(
+    lease_timeout: tuple[str, LeaseReadback, dict[str, Any], float],
+) -> None:
+    mode, ref, outcome, _elapsed = lease_timeout
+    reason = outcome["refusal"]["reason"]
+    assert reason.endswith("the next command retries the queue step")
+    if mode in {"foreign", "lost"}:
+        assert ref.current is not None
+        assert f"held by {ref.current.holder}" in reason
+        assert "observed expiry 10000 (epoch seconds)" in reason
+    else:
+        assert "acquisition is unconfirmed" in reason
+        assert "no live holder was observed" in reason
+        assert "held by" not in reason
+        assert "another queue step" not in reason
+        if mode == "expired":
+            assert "last observed holder dead@host" in reason
+            assert "observed expiry 0 (epoch seconds)" in reason
+        else:
+            assert "no lease was observed" in reason
 
 
 @pytest.mark.spec("QUEUE-LEASE-1", "QUEUE-LEASE-2", "QUEUE-STEP-1")
