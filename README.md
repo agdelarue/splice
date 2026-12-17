@@ -244,6 +244,10 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
   GitHub Actions runs the SPLICE of each commit and nothing needs SPLICE's repository except installing and
   upgrading. An upgrade is an ordinary Lead delivery that runs alone: one PR moving the files, reusable workflows
   included, and the pin.
+  **Planned (approved, not built):** for a release you name, one informed reply can approve and authorize starting
+  the exact upgrade when idle. Completion safely fast-forwards a clean primary checkout, or preserves unsafe work
+  with recovery guidance, and hands over to the actual new Factory Assistant. Held ordinary work needs your fresh
+  go there; see [Installation](docs/overview-specs/installation.md#upgrading-splice).
 - **A core you take as a dependency, a project layer you grow.** The repository never edits SPLICE core (the
   `splice-*` skills and agent, `splice.py`, the reusable workflows, SPLICE's instructions file); doctor and CI refuse
   any edit to its files. Learnings

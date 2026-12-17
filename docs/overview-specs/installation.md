@@ -106,6 +106,15 @@ reports the limitation without changing settings, and doctor reports `required-c
 `warning: true`. Upgrade the plan or make the repository public to enable GitHub enforcement. Until then GitHub does
 not enforce the gate, so only SPLICE's queue does.
 
+**Planned docs conversion (approved, not built):** installation will bring all existing loose Markdown under the
+configured specs root into the spec system: required frontmatter, placement in the product, technical or overview
+tree and registration through the indexes. It will preserve the content; denser cleanup will be proposed as a
+separate issue contract. Upgrades will perform the same minimum conversion. See
+[Installation and doctor](../product-specs/factory/installation.md#bringing-existing-docs-into-the-spec-system).
+The planned, optional `specs.codeRoots` setting will additionally forbid spec links to files under explicitly named
+code folders, including Markdown, while leaving link behavior unchanged when unset
+([Configuration](../technical-specs/factory/configuration.md#opt-in-code-roots)).
+
 ### Adopting a repository with existing CI
 
 Your jobs keep running; they move under SPLICE's scope and gate inside the setup pull request
@@ -222,6 +231,30 @@ workflow, code, test and spec reference, with independent correctness and comple
 releases' documented interface mappings. Unavailable notes do not prevent filing, but authorize no unverified
 adaptation. The single owning rule is in
 [Dependency upkeep](../product-specs/factory/dependency-upkeep.md#splice-upgrade-integration-points).
+
+**Planned informed approval and handoff (approved, not built):** for a release you name, the validated card comes
+with release notes since your pin, highlighting breaking changes, or a notice that the notes are unavailable. A
+requested release inside the seven-day dashboard hold shows its age; approval includes early adoption, not a
+second waiver. The dashboard hold and its existing exception remain. One explicit reply may approve that issue,
+revision and target **and start it when idle**; naming a release or approval alone is not go. A changed proposal or
+renewed discussion returns to ordinary review and hold rules.
+
+The Assistant lets reserved and active work finish, names blockers and flags one needing you once. It holds new
+ordinary starts but preserves full-run repair and urgent-security exceptions while waiting. It rechecks on normal
+turns and completion messages without polling, then starts the unchanged upgrade on your original go. The upgrade
+itself still runs alone.
+
+At explicit upgrade completion only, a clean primary checkout on the default branch strictly behind its remote is
+fast-forwarded automatically and the outcome reported. Unsafe local work stays untouched with manual recovery
+instructions; status and startup doctor do not perform this update. The outgoing Assistant finishes closure and
+archives the finished Lead chat when offered, even when checkout recovery is needed. It supplies a short prompt
+with the old and new versions and its own chat link. Until the host can select the actual Factory Assistant agent,
+you open that agent and paste the prompt; once supported, the outgoing Assistant starts it directly. A general chat
+loading a skill is not a substitute. The successor reads available context before archiving the predecessor,
+without requiring complete history, and proposes held ordinary work for your fresh go. No hand-written summary or
+special startup checklist is needed. See
+[Factory Assistant](../product-specs/factory/factory-assistant.md#informed-upgrade-review) and
+[One SPLICE per repository](../technical-specs/factory/pinned-execution.md#explicit-upgrade-completion).
 
 For the lane naming upgrade, `install` adds current configuration keys alongside the earlier ones with the same
 option ids in the reviewed upgrade PR, so the old engine can still prove, queue and merge it. This is the scoped

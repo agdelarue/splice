@@ -27,6 +27,13 @@ release to try it before it is promoted; while you pin one, the dashboard lists 
 promoted from it included. The step-by-step is in [Installation](installation.md#upgrading-splice); the rules
 in [Dependency upkeep](../product-specs/factory/dependency-upkeep.md#splice-upgrades).
 
+**Planned informed upgrade path (approved, not built):** the seven-day dashboard hold and its existing exception
+stay unchanged. For a young release you specifically request, its age and early-adoption consequence accompany the
+validated card, alongside notes or their unavailability. One reply can approve and authorize starting that exact
+upgrade when idle; current work finishes first, with mandatory repair and security exceptions preserved while
+waiting. Missing notes waive no upgrade proof. Completion and the switch to the new Factory Assistant are described
+in [Installation](installation.md#upgrading-splice).
+
 **Planned integration coverage (approved, not built):** each delivery records every project-facing interface
 change and its old-to-new mapping; generated release notes carry all those mappings. A whole-release upgrade
 accounts for every affected configuration, workflow, code, test and spec reference. Independent review checks both
@@ -35,6 +42,11 @@ Missing mappings, unsupported edits, omissions and intended product behavior cha
 establish both `interface-only` (complete documented adaptations only) and `mirrors` (implemented text matches
 candidate code and tests), with both findings and passing marked-test proof still required where applicable.
 See [Dependency upkeep](../product-specs/factory/dependency-upkeep.md#splice-upgrade-integration-points).
+
+**Planned docs conversion (approved, not built):** an upgrade will also convert existing loose Markdown under the
+configured specs root into indexed product, technical or overview specs, adding frontmatter and moving files without
+rewriting their content. Denser cleanup will be proposed as a separate issue contract. See
+[Dependency upkeep](../product-specs/factory/dependency-upkeep.md#managed-docs-during-a-splice-upgrade).
 
 The lane naming upgrade first adds current keys alongside earlier configuration keys in its PR, preserving the
 old engine's delivery path. Its new-release `close` previews the shared-board and in-place record migration,

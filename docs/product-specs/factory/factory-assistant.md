@@ -558,6 +558,200 @@ Given a merged upgrade whose contract form adds a section,
 When the Assistant next handles open contracts,
 Then the instructions tell it to amend each open contract into the new form with its usual approval.
 
+## Informed upgrade review
+Status: approved
+
+These requirements supplement the whole-release contract and ordinary
+[Human gates](human-gates.md#explicit-go); they change neither upgrade proof nor migration permissions.
+
+### ASSIST-UPGRADE-5: Release information accompanies review
+
+WHEN asking the human to approve a SPLICE upgrade, the Factory Assistant SHALL show the filed, validated contract's review card together with the readable release notes since the pinned release, highlighting breaking changes, or an explicit statement that those notes are unavailable.
+
+#### Scenario: notes available at the decision
+
+Given the human requested a target release and its intervening release notes are readable,
+When the Assistant presents the validated upgrade for approval,
+Then the approval message includes its card and the changes since the pin, with breaking changes highlighted.
+
+#### Scenario: unavailable notes do not prevent review
+
+Given the requested release's notes cannot be read,
+When the Assistant files and validates its upgrade contract,
+Then the approval message shows the card and the notes' unavailability without requiring a separate acknowledgment or waiving upgrade proof.
+
+### ASSIST-UPGRADE-6: Early adoption is part of approval
+
+WHEN the human requests a specific SPLICE release younger than the dashboard's seven-day hold, the Factory Assistant SHALL disclose its age and explain with the review card that approving this upgrade includes early adoption of that release.
+
+#### Scenario: requested young release
+
+Given a requested release published two days ago,
+When the Assistant asks for approval,
+Then it states that age and the early-adoption consequence without asking for a second waiver.
+
+The dashboard's hold and its existing exception for SPLICE's releases in SPLICE's own repository remain unchanged
+([Dependency upkeep](dependency-upkeep.md#dependency-dashboard)).
+
+### ASSIST-UPGRADE-7: One reply may approve and authorize starting
+
+WHEN presenting the validated upgrade to the release the human requested, the Factory Assistant SHALL explicitly offer one reply approving that issue's exact revision and target and authorizing its start when idle.
+
+#### Scenario: informed affirmative reply
+
+Given the card and release information accompany an explicit request to approve and start when idle,
+When the human replies affirmatively,
+Then that reply supplies both approval and dispatch go for that issue, revision and target, with both decisions and their source recorded on the issue.
+
+#### Scenario: naming a release or approving alone
+
+Given a human request naming a release before review, or a reply giving approval alone,
+When the Assistant considers dispatch,
+Then neither is treated as authorization to start the upgrade.
+
+#### Scenario: proposal changes
+
+Given an affirmative reply for one upgrade revision and target,
+When the proposed revision or target changes,
+Then the changed proposal returns through ordinary validation and review rather than inheriting the earlier go.
+
+#### Scenario: renewed discussion
+
+Given the upgrade has approval and go but has not started,
+When the human starts discussing it again,
+Then the Assistant holds consequential action under the ordinary re-discussion rules rather than dispatching on the earlier reply.
+
+## Upgrade priority while work finishes
+Status: approved
+
+This wait precedes reservation: the upgrade's dispatch and start still enforce the exclusive window in
+[Delivery lifecycle](lifecycle.md#splice-upgrades-run-alone).
+
+### ASSIST-UPGRADE-8: Hold ordinary starts, not existing work
+
+WHILE an authorized SPLICE upgrade is blocked by other deliveries, the Factory Assistant SHALL hold new ordinary dispatches while allowing existing work to finish.
+
+#### Scenario: all blocking lanes count
+
+Given an upgrade has the human's go and other issues are reserved, Working, Input needed or Merging,
+When the Assistant considers starting it,
+Then it names those blockers without reserving or starting the upgrade, steering their deliveries or starting ordinary work around them.
+
+### ASSIST-UPGRADE-9: Surface a blocker needing the human once
+
+WHEN a blocker of an authorized upgrade needs the human, the Factory Assistant SHALL flag that blocker once without repeatedly prompting on subsequent eligibility checks.
+
+#### Scenario: blocker waits for input
+
+Given a blocking Lead is in Input needed,
+When the Assistant first reports why the upgrade cannot start,
+Then it points the human to that Lead's question once and leaves the delivery with its owner.
+
+### ASSIST-UPGRADE-10: Preserve mandatory exceptions while waiting
+
+WHILE an authorized upgrade awaits an idle window, the Factory Assistant SHALL preserve the mandatory dispatch exceptions for full-run failure repairs and malware or KEV security contracts.
+
+#### Scenario: repair unblocks a frozen queue
+
+Given an upgrade waiting on current work and a full-run failure repair needed to unblock the queue,
+When the Assistant picks up the repair,
+Then it dispatches the repair under the existing exception and reports it, leaving the upgrade waiting until all blocking work finishes.
+
+#### Scenario: urgent security work
+
+Given an upgrade waiting without a reservation and a malware or KEV contract,
+When the Assistant picks up that contract,
+Then the existing mandatory security dispatch and reporting rules still apply.
+
+These exceptions do not permit another delivery during a reserved or active upgrade.
+
+### ASSIST-UPGRADE-11: Recheck without waiting
+
+WHEN a normal Assistant turn or Lead completion message provides an opportunity to recheck a waiting upgrade, the same Assistant SHALL dispatch it on the recorded original go once eligible, without asking again or running a monitoring loop, poll or background wait.
+
+#### Scenario: last blocker finishes
+
+Given the unchanged upgrade retains its sourced go and the last blocker reports completion,
+When the Assistant rechecks and finds no reserved, Working, Input needed or Merging issue,
+Then it dispatches that upgrade without another human confirmation.
+
+#### Scenario: still busy on a normal turn
+
+Given blockers still exist,
+When the Assistant rechecks on its next ordinary turn,
+Then it remains available to the human and starts no watch, sleep, polling loop or background wait.
+
+## Upgrade closure and successor
+Status: approved
+
+### ASSIST-UPGRADE-12: The outgoing Assistant finishes the upgrade
+
+WHEN a SPLICE upgrade merges, the outgoing Factory Assistant SHALL finish its completion handling, including relaying the checkout-update outcome and archiving the finished Lead chat when offered, before handing new work to its successor.
+
+#### Scenario: closure after the pin moves
+
+Given the upgrade merged and the primary checkout still has the earlier pin,
+When the outgoing Assistant handles completion,
+Then the explicit upgrade-completion path lets it finish closure and obtain the Lead archive action without first requiring a manual pull, while ordinary skew refusals remain unchanged.
+
+#### Scenario: Lead archival before handoff
+
+Given the upgrade Lead has closed and its archive action is offered,
+When the outgoing Assistant hands over,
+Then it has archived exactly that Lead chat using the normal native action, never deleted it.
+
+#### Scenario: archival unavailable
+
+Given the host offers no archive action,
+When the outgoing Assistant finishes completion,
+Then it tells the human which finished Lead chat to archive before supplying the handoff.
+
+### ASSIST-UPGRADE-13: Use the actual Factory Assistant
+
+WHEN handing off an upgrade, the outgoing Assistant SHALL use the actual Factory Assistant agent as successor, starting it with the supplied prompt only if the host supports selecting that agent, otherwise directing the human to open that agent manually and paste the prompt.
+
+#### Scenario: no agent selector
+
+Given native chat creation cannot select the Factory Assistant agent,
+When the outgoing Assistant hands over,
+Then it supplies the prompt for a manually opened Factory Assistant chat rather than creating a general chat that merely loads a skill.
+
+#### Scenario: agent selector available
+
+Given the host supports starting a chat with the actual Factory Assistant agent,
+When the outgoing Assistant hands over,
+Then it starts that agent with the supplied prompt without making the human copy it.
+
+### ASSIST-UPGRADE-14: Supply a short starting prompt
+
+WHEN handing off an upgrade, the outgoing Assistant SHALL supply a short ready-to-use prompt naming the previous and new versions and linking its own chat, asking the successor to read available context, archive that predecessor chat and resume work.
+
+#### Scenario: context link, not a second record
+
+Given an upgrade from one release to another,
+When the outgoing Assistant prepares the prompt,
+Then it contains the two versions and predecessor chat link, not a hand-written summary, snapshot comment, mandatory standing-decisions digest or special queue checklist.
+
+### ASSIST-UPGRADE-15: Read before archiving the predecessor
+
+WHEN receiving an upgrade handoff, the successor Factory Assistant SHALL read the context the host makes available before archiving the predecessor chat, following its own definitions without requiring complete history.
+
+#### Scenario: bounded context
+
+Given the host exposes only excerpts of the predecessor chat,
+When the successor starts,
+Then it reads those excerpts before archiving the predecessor, without blocking on full history or trying to archive itself.
+
+### ASSIST-UPGRADE-16: Context grants no new go
+
+WHEN ordinary work was held across an upgrade handoff, the successor Factory Assistant SHALL propose that work again for the human's fresh go rather than treating linked context as dispatch authority.
+
+#### Scenario: earlier ordinary go in the predecessor
+
+Given an ordinary contract was held during the upgrade and its earlier go appears in the linked chat,
+When the successor resumes work,
+Then it proposes the contract for a new go in its own conversation and does not dispatch from the inherited context.
+
 ## Project integrations in upgrade contracts
 
 The approved, unbuilt integration scope and review criteria are defined once in
