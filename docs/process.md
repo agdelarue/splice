@@ -5,7 +5,7 @@ of `splice.py`, SPLICE's one command line (skill `splice-cli`), which checks the
 otherwise; the Factory Assistant and the Leads run it, never you. This guide walks the flow; the rules are in the
 specs: [Delivery lifecycle](product-specs/factory/lifecycle.md), [Factory Assistant](product-specs/factory/factory-assistant.md),
 [Delivery Lead](product-specs/factory/delivery-lead.md) and [Human gates](product-specs/factory/human-gates.md).
-Roles and their authority are summarized in [Principles](principles.md); the contract format in
+The contract format is in
 [Work Contract](work-contract.md); product and technical specs in [Specs](specs.md); CI in [CI](ci.md).
 
 ## Overview

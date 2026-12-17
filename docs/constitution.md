@@ -44,6 +44,7 @@ other work.
    branch.
 7. **The factory improves from evidence.** Learnings come from real deliveries; the owner picks which become
    changes.
+8. **Intent has a home.** The specs are the source of desired behavior; code is implementation evidence.
 
 ## Guiding principles
 

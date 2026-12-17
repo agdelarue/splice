@@ -131,6 +131,9 @@ Then the instructions keep its count at two failed attempts for that cause.
 ## Grounded engineering
 Status: implemented
 
+The Lead prefers the smallest sufficient change: it removes obsolete paths before adding flags, aliases or
+heuristics.
+
 ### LEAD-GROUND-1: Name the revision or environment
 
 The system SHALL instruct the Delivery Lead to name the revision or environment with any conclusion that depends on it.

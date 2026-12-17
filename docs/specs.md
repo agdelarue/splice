@@ -1,6 +1,6 @@
 # Specs
 
-Intent has a home ([principle 8](principles.md#8-intent-has-a-home)): the repository's constitution and specs are
+Intent has a home: the repository's constitution and specs are
 the single source of the **current desired behavior**; code is implementation evidence; issues and pull requests own
 execution; research folders and decision records are dated inputs, never authority. SPLICE ships the convention (the
 `splice-spec-authoring` skill), seeds the indexes, and checks every change with `splice.py specs` in CI and in each
