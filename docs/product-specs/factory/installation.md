@@ -1474,6 +1474,54 @@ Given a repository whose `pr-merge.yml` calls `agdelarue/splice/.github/workflow
 When its upgrade to a release with installed reusable workflows applies,
 Then the gate call reads `./.github/workflows/splice-gate.yml`, its own jobs, runner and permissions are unchanged, and no `uses:` names SPLICE's repository or a version tag.
 
+## Primary checkout at upgrade completion
+Status: approved
+
+This explicit completion action is distinct from ordinary commands, startup doctor and teammate recovery under
+[Installation and doctor](#teammates-and-version-skew). It grants no new migration permissions.
+
+### INSTALL-COMPLETE-1: Advance only a safe primary checkout
+
+WHEN completing a merged SPLICE upgrade, the system SHALL automatically fast-forward the primary checkout to the remote default branch only if it is clean, on that branch and strictly behind it, without a merge or rewrite.
+
+#### Scenario: clean checkout behind
+
+Given the upgrade merged and the clean primary checkout is on the default branch strictly behind its remote,
+When explicit upgrade completion runs,
+Then it fast-forwards that checkout to the remote default branch without requiring the human to pull.
+
+### INSTALL-COMPLETE-2: Preserve unsafe checkout state
+
+IF the primary checkout cannot meet the upgrade-completion fast-forward conditions, THEN the system SHALL leave its local work untouched.
+
+#### Scenario: unsafe checkout
+
+Given the primary checkout is dirty, on another branch, detached, ahead or diverged,
+When upgrade completion considers updating it,
+Then its files and local history remain untouched without stashing, switching branches, merging, resetting or rewriting.
+
+#### Scenario: already current
+
+Given the primary checkout already equals the remote default branch,
+When upgrade completion runs,
+Then no checkout update is performed.
+
+### INSTALL-COMPLETE-3: Report update or recovery
+
+WHEN upgrade completion considers the primary checkout, the system SHALL report whether it advanced, was already current or was left untouched, explaining the required manual recovery when unsafe.
+
+#### Scenario: local work prevents update
+
+Given local changes prevent a safe fast-forward,
+When completion reports its outcome,
+Then it identifies the unsafe condition and explains how the human can preserve the local work, update the default branch and start the new Factory Assistant, without claiming the checkout was updated.
+
+#### Scenario: checkout advanced
+
+Given the clean primary checkout was fast-forwarded during completion,
+When completion reports its outcome,
+Then it explicitly reports that update.
+
 ## Project integration specs during an upgrade
 
 The approved, unbuilt project-integration obligation and fixed upgrade template criteria are owned by
