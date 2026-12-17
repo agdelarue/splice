@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The schema of .splice/config.json: its keys, their defaults and the values SPLICE refuses."
-implements: ["PLAN-SUITE-2", "PLAN-SELECT-1", "PLAN-SELECT-2", "CI-RUN-1", "SPEC-CONFIG-1", "SPEC-CONFIG-2", "CONTRACT-TIER-3", "BUDGET-PROFILE-1", "LEARN-LABEL-2", "INSTALL-DOCTOR-9", "INSTALL-DOCTOR-11", "INSTALL-START-3", "INSTALL-START-11", "LIFE-LANE-4", "INSTALL-LANES-1", "INSTALL-LANES-6", "INSTALL-LANES-7", "INSTALL-LANES-8", "INSTALL-LANES-9"]
+implements: ["PLAN-SUITE-2", "PLAN-SELECT-1", "PLAN-SELECT-2", "CI-RUN-1", "SPEC-CONFIG-1", "SPEC-CONFIG-2", "SPEC-CODE-1", "SPEC-CODE-2", "CONTRACT-TIER-3", "BUDGET-PROFILE-1", "LEARN-LABEL-2", "INSTALL-DOCTOR-9", "INSTALL-DOCTOR-11", "INSTALL-START-3", "INSTALL-START-11", "LIFE-LANE-4", "INSTALL-LANES-1", "INSTALL-LANES-6", "INSTALL-LANES-7", "INSTALL-LANES-8", "INSTALL-LANES-9"]
 depends_on: ["docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/installation.md", "docs/technical-specs/factory/pinned-execution.md"]
 ---
 
@@ -442,6 +442,55 @@ WHERE `research` is null, the spec check SHALL apply no research folder rule.
 Given `"research": null`,
 When a change edits a file under `research/`,
 Then the spec check reports no research error.
+
+## Opt-in code roots
+Status: approved
+
+`specs.codeRoots` is an optional list of repository-relative folders in `.splice/config.json`. A code root is a
+folder whose files specs cannot link to, regardless of file extension. This setting adds to, rather than replaces,
+the existing link rules.
+
+### CONFIG-CODE-1: Code-root setting
+
+WHERE a repository configures `specs.codeRoots`, the spec check SHALL interpret its entries as plain repository-relative directory paths.
+
+#### Scenario: two code roots
+
+Given `"specs": {"codeRoots": ["src", "tests"]}`,
+When the spec check reads the configuration,
+Then both `src` and `tests` identify code-root folders in that repository.
+
+### CONFIG-CODE-3: Invalid code roots are refused
+
+IF `specs.codeRoots` is not a list of plain repository-relative directory paths, THEN the spec check SHALL report a configuration error before checking documents.
+
+#### Scenario: invalid directory
+
+Given `"specs": {"codeRoots": ["../src"]}`,
+When the spec check reads the configuration,
+Then it reports an invalid code-root directory rather than checking a folder outside the repository.
+
+#### Scenario: wrong setting type
+
+Given `"specs": {"codeRoots": "src"}`,
+When the spec check reads the configuration,
+Then it reports that code roots must be a list.
+
+### CONFIG-CODE-2: Off by default
+
+WHEN `specs.codeRoots` is absent or an empty list, the spec check SHALL apply no code-root restriction.
+
+#### Scenario: omitted setting
+
+Given a configuration without `specs.codeRoots`,
+When the spec check reads it,
+Then no code roots are inferred from repository folder names.
+
+#### Scenario: empty setting
+
+Given `"specs": {"codeRoots": []}`,
+When the spec check reads it,
+Then no code-root restriction is enabled.
 
 ## Execution profiles
 Status: implemented

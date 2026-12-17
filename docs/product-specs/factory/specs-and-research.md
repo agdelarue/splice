@@ -138,6 +138,89 @@ Given a repository whose specs root has no `constitution.md`,
 When the human asks the Assistant for the first feature,
 Then the instructions tell the Assistant to offer to draft the constitution first through a `hitl-decide` and an `afk-spec` contract.
 
+## Fully managed specs root
+Status: approved
+
+This feature is the planned replacement for the loose-Markdown exclusion in `SPEC-DOC-1` and for tolerating
+missing frontmatter under `SPEC-ADOPT-1`. Until it is built, those implemented rules describe the check.
+It does not require rewriting existing content or adding tests to unchanged legacy features.
+
+### SPEC-MANAGED-1: Every Markdown file belongs
+
+The spec check SHALL report every Markdown file under the configured specs root that is not a product, technical or overview spec in its corresponding tree, an index or the constitution.
+
+#### Scenario: loose guide
+
+Given a loose `docs/guide.md` with no declared spec type,
+When the spec check runs,
+Then it reports the guide rather than ignoring it.
+
+#### Scenario: typed guide outside its tree
+
+Given `docs/guide.md` declares `type: overview-spec` but is outside the overview tree,
+When the spec check runs,
+Then it reports the guide's placement rather than accepting a loose typed file.
+
+### SPEC-MANAGED-2: Frontmatter has no exemption
+
+The spec check SHALL report every Markdown file under the configured specs root that lacks the required frontmatter for its document kind, without an opt-out or an unchanged-file exemption.
+
+#### Scenario: unchanged file without frontmatter
+
+Given a product spec without frontmatter already exists unchanged on the base,
+When the spec check runs,
+Then it reports the missing frontmatter instead of tolerating the file as legacy.
+
+#### Scenario: indexes and constitution
+
+Given an index or the constitution under the specs root lacks its required frontmatter,
+When the spec check runs,
+Then it reports that file as well as any ordinary spec with missing frontmatter.
+
+#### Scenario: complete folder
+
+Given every Markdown file under the configured specs root has its required frontmatter and allowed placement,
+When the spec check runs,
+Then the full-folder management rules add no error.
+
+## Code-root link isolation
+Status: approved
+
+A code root is an explicitly configured repository folder whose files specs cannot link to, including Markdown.
+The opt-in setting is defined in [Configuration](../../technical-specs/factory/configuration.md#opt-in-code-roots).
+
+### SPEC-CODE-1: Configured code roots exclude every file type
+
+WHERE code roots are configured, the spec check SHALL fail every link from a spec to a file under any code root, regardless of the target's extension.
+
+#### Scenario: Markdown implementation notes
+
+Given `src` is a configured code root and a technical spec links to `src/notes.md`,
+When the spec check runs,
+Then it fails, naming the link into the code root even though its target is Markdown.
+
+#### Scenario: nested source file
+
+Given `src` is a configured code root and a spec links to `src/components/widget.py`,
+When the spec check runs,
+Then it fails, naming the link into the code root.
+
+### SPEC-CODE-2: Unset code roots preserve link behavior
+
+WHEN no code roots are configured, the spec check SHALL preserve its existing link rules, including permitting otherwise valid links to Markdown outside the specs root.
+
+#### Scenario: Markdown outside the specs root
+
+Given no code roots are configured and a spec has an otherwise valid link to `src/notes.md`,
+When the spec check runs,
+Then the link is not rejected for pointing outside the specs root.
+
+#### Scenario: source links remain forbidden
+
+Given no code roots are configured and a technical spec links to `src/widget.py` outside the specs root,
+When the spec check runs,
+Then the existing prohibition on non-Markdown code links still fails the check.
+
 ## Overview specs
 Status: implemented
 

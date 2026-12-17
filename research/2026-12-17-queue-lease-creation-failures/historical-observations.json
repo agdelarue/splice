@@ -1,0 +1,94 @@
+{
+  "repository": "agdelarue/splice",
+  "read_date_utc": "2026-12-17",
+  "representation": "Selected response fields from read-only gh issue view and gh api calls; no command timing inferred.",
+  "checkpoints": [
+    {
+      "url": "https://github.com/agdelarue/splice/issues/244#issuecomment-7811944061",
+      "createdAt": "2026-12-17T16:00:18Z",
+      "actor": "assistant",
+      "kind": "dispatch",
+      "phase": "reservation",
+      "from": "Approved",
+      "to": "Approved"
+    },
+    {
+      "url": "https://github.com/agdelarue/splice/issues/244#issuecomment-7811991468",
+      "createdAt": "2026-12-17T16:02:46Z",
+      "actor": "assistant",
+      "kind": "dispatch",
+      "phase": "lead",
+      "from": "Approved",
+      "to": "Approved"
+    }
+  ],
+  "workflow_query": "repos/agdelarue/splice/actions/runs?created=2026-12-17T15%3A55%3A00Z..2026-12-17T16%3A05%3A00Z&per_page=20",
+  "total_count": 5,
+  "runs": [
+    {
+      "id": 50095845235,
+      "name": "Preview Release Comment Promote",
+      "event": "issue_comment",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-17T16:03:49Z",
+      "run_started_at": "2026-12-17T16:03:49Z",
+      "updated_at": "2026-12-17T16:04:45Z",
+      "head_sha": "9c68de2537d2cbf7267023636d6689706a8d6d40",
+      "path": ".github/workflows/preview-release-promote.yml",
+      "html_url": "https://github.com/agdelarue/splice/actions/runs/50095845235"
+    },
+    {
+      "id": 50095722583,
+      "name": "Preview Release Comment Promote",
+      "event": "issue_comment",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-17T16:02:48Z",
+      "run_started_at": "2026-12-17T16:02:48Z",
+      "updated_at": "2026-12-17T16:03:33Z",
+      "head_sha": "9c68de2537d2cbf7267023636d6689706a8d6d40",
+      "path": ".github/workflows/preview-release-promote.yml",
+      "html_url": "https://github.com/agdelarue/splice/actions/runs/50095722583"
+    },
+    {
+      "id": 50095720274,
+      "name": "Preview Release Comment Promote",
+      "event": "issue_comment",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-17T16:02:47Z",
+      "run_started_at": "2026-12-17T16:02:47Z",
+      "updated_at": "2026-12-17T16:03:41Z",
+      "head_sha": "9c68de2537d2cbf7267023636d6689706a8d6d40",
+      "path": ".github/workflows/preview-release-promote.yml",
+      "html_url": "https://github.com/agdelarue/splice/actions/runs/50095720274"
+    },
+    {
+      "id": 50095402305,
+      "name": "Preview Release Comment Promote",
+      "event": "issue_comment",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-17T16:00:24Z",
+      "run_started_at": "2026-12-17T16:00:24Z",
+      "updated_at": "2026-12-17T16:00:49Z",
+      "head_sha": "9c68de2537d2cbf7267023636d6689706a8d6d40",
+      "path": ".github/workflows/preview-release-promote.yml",
+      "html_url": "https://github.com/agdelarue/splice/actions/runs/50095402305"
+    },
+    {
+      "id": 50095102433,
+      "name": "Preview Release Comment Promote",
+      "event": "issue_comment",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-17T15:58:06Z",
+      "run_started_at": "2026-12-17T15:58:06Z",
+      "updated_at": "2026-12-17T15:58:08Z",
+      "head_sha": "9c68de2537d2cbf7267023636d6689706a8d6d40",
+      "path": ".github/workflows/preview-release-promote.yml",
+      "html_url": "https://github.com/agdelarue/splice/actions/runs/50095102433"
+    }
+  ]
+}
