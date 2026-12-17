@@ -2,8 +2,8 @@
 type: technical-spec
 domain: factory
 summary: "How a repository runs one SPLICE, the release its default branch pins: the SPLICE files in each checkout, the version check, install and upgrade, CI identity, doctor's pin checks, the per-clone hook and SPLICE installed in itself."
-implements: ["INSTALL-INIT-1", "INSTALL-INIT-2", "INSTALL-INIT-3", "INSTALL-INIT-4", "INSTALL-INIT-5", "INSTALL-FILES-1", "INSTALL-FILES-2", "INSTALL-FILES-3", "INSTALL-FILES-4", "INSTALL-FILES-5", "INSTALL-FILES-6", "INSTALL-FILES-7", "INSTALL-SETUP-1", "INSTALL-DOCTOR-3", "INSTALL-DOCTOR-4", "INSTALL-DOCTOR-6", "INSTALL-DOCTOR-12", "INSTALL-DOCTOR-17", "INSTALL-DOCTOR-18", "INSTALL-HOOK-1", "INSTALL-HOOK-2", "INSTALL-HOOK-3", "INSTALL-HOOK-5", "INSTALL-TEAM-1", "INSTALL-TEAM-3", "INSTALL-UPGRADE-2", "INSTALL-UPGRADE-3", "INSTALL-UPGRADE-10", "INSTALL-UPGRADE-11", "INSTALL-UPGRADE-12", "INSTALL-UPGRADE-13", "INSTALL-UPGRADE-14", "INSTALL-UPGRADE-15", "INSTALL-UPGRADE-16", "INSTALL-UPGRADE-17", "INSTALL-UPGRADE-18", "INSTALL-UPGRADE-19", "INSTALL-UPGRADE-20", "INSTALL-DOCTOR-20", "INSTALL-FILES-8", "INSTALL-FILES-9", "INSTALL-LOCAL-2", "INSTALL-LOCAL-3", "INSTALL-REMOVE-1", "INSTALL-PLATFORM-1", "LIFE-CLEAN-1"]
-depends_on: ["docs/product-specs/factory/installation.md", "docs/technical-specs/factory/configuration.md"]
+implements: ["INSTALL-INIT-1", "INSTALL-INIT-2", "INSTALL-INIT-3", "INSTALL-INIT-4", "INSTALL-INIT-5", "INSTALL-FILES-1", "INSTALL-FILES-2", "INSTALL-FILES-3", "INSTALL-FILES-4", "INSTALL-FILES-5", "INSTALL-FILES-6", "INSTALL-FILES-7", "INSTALL-SETUP-1", "INSTALL-DOCTOR-3", "INSTALL-DOCTOR-4", "INSTALL-DOCTOR-6", "INSTALL-DOCTOR-12", "INSTALL-DOCTOR-17", "INSTALL-DOCTOR-18", "INSTALL-HOOK-1", "INSTALL-HOOK-2", "INSTALL-HOOK-3", "INSTALL-HOOK-5", "INSTALL-TEAM-1", "INSTALL-TEAM-3", "INSTALL-UPGRADE-2", "INSTALL-UPGRADE-3", "INSTALL-UPGRADE-10", "INSTALL-UPGRADE-11", "INSTALL-UPGRADE-12", "INSTALL-UPGRADE-13", "INSTALL-UPGRADE-14", "INSTALL-UPGRADE-15", "INSTALL-UPGRADE-16", "INSTALL-UPGRADE-17", "INSTALL-UPGRADE-18", "INSTALL-UPGRADE-19", "INSTALL-UPGRADE-20", "INSTALL-DOCTOR-20", "INSTALL-FILES-8", "INSTALL-FILES-9", "INSTALL-LOCAL-2", "INSTALL-LOCAL-3", "INSTALL-REMOVE-1", "INSTALL-PLATFORM-1", "LIFE-CLEAN-1", "INSTALL-COMPLETE-1", "INSTALL-COMPLETE-2", "INSTALL-COMPLETE-3", "ASSIST-UPGRADE-12"]
+depends_on: ["docs/product-specs/factory/installation.md", "docs/product-specs/factory/factory-assistant.md", "docs/technical-specs/factory/configuration.md"]
 ---
 
 # One SPLICE per repository
@@ -128,6 +128,72 @@ WHEN `splice.py` runs, it SHALL write no Python bytecode beside SPLICE's committ
 Given a checkout with SPLICE installed and a clean working tree,
 When the Assistant runs `splice.py status`,
 Then `git status` still reports a clean working tree, with no `__pycache__` under `.github/skills/`.
+
+## Explicit upgrade completion
+Status: approved
+
+The completion operation realizes
+[Installation and doctor](../../product-specs/factory/installation.md#primary-checkout-at-upgrade-completion)
+without changing ordinary command routing or read-only guarantees. No command name or record representation is
+prescribed here.
+
+### PIN-COMPLETE-1: Completion alone may advance the checkout
+
+The system SHALL limit automatic primary-checkout advancement to explicit completion of a merged SPLICE upgrade.
+
+#### Scenario: status observes an old checkout
+
+Given an upgrade has merged and the primary checkout is behind,
+When `status` or another read-only command runs,
+Then it does not fetch, pull, advance or otherwise mutate the checkout, and the ordinary version-skew refusal still applies.
+
+#### Scenario: startup doctor is not completion
+
+Given a new Assistant starts in a checkout older than the default branch's pin,
+When startup doctor runs,
+Then it reports skew under the ordinary recovery rules and performs no automatic checkout update.
+
+### PIN-COMPLETE-2: Verify fast-forward preconditions
+
+WHEN considering automatic advancement of the primary checkout, upgrade completion SHALL verify a clean worktree and index, the checked-out default branch and strict ancestry of its head to the remote default branch's current head.
+
+#### Scenario: strict ancestor
+
+Given the primary checkout is clean on the default branch at a strict ancestor of its remote head,
+When completion updates it,
+Then the update is a fast-forward to that remote head without a merge commit or rewritten history.
+
+#### Scenario: unsafe or unverifiable precondition
+
+Given any precondition fails or cannot be verified, including dirt, another branch, detached HEAD, ahead or divergent history or an unavailable remote head,
+When completion evaluates advancement,
+Then it leaves the checkout untouched and reports the failed or unavailable condition and manual recovery rather than guessing safety.
+
+#### Scenario: equal heads
+
+Given the clean primary checkout is already at the remote default branch's head,
+When completion evaluates advancement,
+Then it reports already current without an update.
+
+### PIN-COMPLETE-3: Closure remains reachable after merge
+
+WHEN the upgrade moves the default branch's pin, explicit upgrade completion SHALL retain access to that upgrade's closure and Lead-archive guidance for the outgoing Assistant even if the primary checkout is still older.
+
+#### Scenario: safe primary checkout
+
+Given the merged upgrade's Lead has closed and the primary checkout can fast-forward,
+When the outgoing Assistant completes the upgrade,
+Then it receives the update outcome and that Lead's archive action before handing over.
+
+#### Scenario: unsafe primary checkout
+
+Given the merged upgrade's Lead has closed but local work prevents updating the primary checkout,
+When the outgoing Assistant completes the upgrade,
+Then it can still finish completion and retrieve that Lead's archive guidance while reporting manual recovery and preserving local work.
+
+This is a completion-only scope for the just-merged upgrade, not permission to run arbitrary lifecycle commands
+from an old checkout, repair unrelated doctor failures, start new work or bypass migration approvals. The outgoing
+Assistant's work ends with completion and handoff; the successor uses its own agent definition.
 
 ## Installed SPLICE in CI
 Status: implemented
