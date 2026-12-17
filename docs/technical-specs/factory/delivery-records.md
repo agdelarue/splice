@@ -12,6 +12,9 @@ The lifecycle keeps no state of its own. Every transition and fact a later comma
 an issue comment written through the human's `gh`. Together with the issue's Project lane, its PR, the commit
 statuses below and the PR's CI runs, the records are everything `status` and the commands read.
 
+GitHub is the system of record: SPLICE keeps no shadow ledger, no local task database and no epic or story files.
+Labels and Project fields only reflect the recorded state; they are never authority of their own.
+
 ## Record format
 Status: implemented
 
