@@ -14,6 +14,10 @@ its contract already decides and stops only at the contract's edge. These rules 
 which it reads first, both installed in the repository; the commands it runs
 are in [Delivery lifecycle](lifecycle.md).
 
+Commands run with justified deadlines, and an observation window is never an execution deadline; reports state what
+was attempted, completed, verified and unknown, leaving an unmeasurable quantity blank with a reason instead of
+estimating it.
+
 ## Role
 Status: implemented
 
