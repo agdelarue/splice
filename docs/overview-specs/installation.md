@@ -106,6 +106,15 @@ reports the limitation without changing settings, and doctor reports `required-c
 `warning: true`. Upgrade the plan or make the repository public to enable GitHub enforcement. Until then GitHub does
 not enforce the gate, so only SPLICE's queue does.
 
+**Planned docs conversion (approved, not built):** installation will bring all existing loose Markdown under the
+configured specs root into the spec system: required frontmatter, placement in the product, technical or overview
+tree and registration through the indexes. It will preserve the content; denser cleanup will be proposed as a
+separate issue contract. Upgrades will perform the same minimum conversion. See
+[Installation and doctor](../product-specs/factory/installation.md#bringing-existing-docs-into-the-spec-system).
+The planned, optional `specs.codeRoots` setting will additionally forbid spec links to files under explicitly named
+code folders, including Markdown, while leaving link behavior unchanged when unset
+([Configuration](../technical-specs/factory/configuration.md#opt-in-code-roots)).
+
 ### Adopting a repository with existing CI
 
 Your jobs keep running; they move under SPLICE's scope and gate inside the setup pull request

@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The spec check: document schema, requirement grammar, test markers, conformance, links, index coverage, research and Kind checks."
-implements: ["SPEC-DOC-1", "SPEC-DOC-2", "SPEC-DOC-3", "SPEC-DOC-4", "SPEC-DOC-5", "SPEC-DOC-6", "SPEC-DOC-7", "SPEC-DOC-8", "SPEC-OVERVIEW-1", "SPEC-OVERVIEW-2", "SPEC-OVERVIEW-4", "SPEC-MARK-1", "SPEC-MARK-2", "SPEC-MARK-3", "SPEC-CONF-1", "SPEC-CONF-2", "SPEC-CONF-3", "SPEC-CONF-4", "SPEC-CONF-5", "SPEC-RUN-1", "SPEC-RUN-2", "SPEC-RUN-5", "SPEC-RUN-6", "SPEC-UPGRADE-1", "SPEC-UPGRADE-2", "SPEC-ADOPT-1", "SPEC-ADOPT-2", "SPEC-ADOPT-3", "SPEC-ADOPT-4", "SPEC-RES-1", "SPEC-RES-2", "SPEC-RES-3", "CONTRACT-CHANGE-3", "CONTRACT-CHANGE-4", "CONTRACT-CHANGE-5", "CONTRACT-CHANGE-6"]
+implements: ["SPEC-DOC-1", "SPEC-DOC-2", "SPEC-DOC-3", "SPEC-DOC-4", "SPEC-DOC-5", "SPEC-DOC-6", "SPEC-DOC-7", "SPEC-DOC-8", "SPEC-MANAGED-1", "SPEC-MANAGED-2", "SPEC-CODE-1", "SPEC-CODE-2", "SPEC-OVERVIEW-1", "SPEC-OVERVIEW-2", "SPEC-OVERVIEW-4", "SPEC-MARK-1", "SPEC-MARK-2", "SPEC-MARK-3", "SPEC-CONF-1", "SPEC-CONF-2", "SPEC-CONF-3", "SPEC-CONF-4", "SPEC-CONF-5", "SPEC-RUN-1", "SPEC-RUN-2", "SPEC-RUN-5", "SPEC-RUN-6", "SPEC-UPGRADE-1", "SPEC-UPGRADE-2", "SPEC-ADOPT-1", "SPEC-ADOPT-2", "SPEC-ADOPT-3", "SPEC-ADOPT-4", "SPEC-RES-1", "SPEC-RES-2", "SPEC-RES-3", "CONTRACT-CHANGE-3", "CONTRACT-CHANGE-4", "CONTRACT-CHANGE-5", "CONTRACT-CHANGE-6"]
 depends_on: ["docs/product-specs/factory/specs-and-research.md", "docs/technical-specs/factory/configuration.md"]
 ---
 
@@ -377,6 +377,82 @@ directory without its `README.md` index.
 Given a new technical spec no index links,
 When the spec check runs,
 Then it reports the document's missing index coverage.
+
+## Full-root document checking
+Status: approved
+
+This feature is the planned replacement for selective document discovery under Documents and the missing-schema
+tolerance of `CHECK-LEGACY-1`. It does not change legacy feature wording or marker rules.
+
+### CHECK-MANAGED-1: Discover all Markdown under the configured root
+
+WHEN the spec check catalogs the configured specs root, it SHALL include every Markdown file beneath it regardless of directory, declared type or whether the file differs from the base.
+
+#### Scenario: unchanged nested guide
+
+Given an unchanged `handbook/guides/intro.md` without a type and `specs.root` set to `handbook`,
+When the spec check catalogs the candidate,
+Then it includes the guide for document validation.
+
+### CHECK-MANAGED-2: Report files outside the allowed document set
+
+IF a cataloged Markdown file under the specs root lacks its document kind's required frontmatter or is outside the allowed placement of a product, technical or overview spec, index or constitution, THEN the spec check SHALL report the file and its document error.
+
+#### Scenario: no frontmatter on the base
+
+Given a file without frontmatter exists under the specs root on both base and candidate,
+When the spec check runs,
+Then it reports the document error instead of listing the file only as tolerated legacy.
+
+#### Scenario: unknown type
+
+Given a Markdown file under the specs root declares `type: notes`,
+When the spec check runs,
+Then it reports the unsupported document kind.
+
+#### Scenario: constitution and indexes are allowed
+
+Given the constitution and indexes have their required frontmatter in their allowed locations,
+When the spec check runs,
+Then full-root document validation accepts them without requiring relocation into a spec tree.
+
+## Configured code-root links
+Status: approved
+
+Code roots are the opt-in `specs.codeRoots` setting in
+[Configuration](configuration.md#opt-in-code-roots).
+
+### CHECK-CODE-1: Resolved targets are checked against code roots
+
+WHERE code roots are configured, the spec check SHALL report each spec link whose resolved repository-relative file target is beneath a configured root, including Markdown targets.
+
+#### Scenario: relative parent segments
+
+Given `src` is a code root and a technical spec links through parent segments to `src/notes.md`,
+When the spec check resolves and checks the link,
+Then it reports the link into `src` despite the relative spelling and Markdown extension.
+
+#### Scenario: adjacent directory is not a code root
+
+Given `src` is the only code root and a spec has an otherwise valid link to `src-notes/guide.md`,
+When the spec check runs,
+Then the code-root rule does not reject the link to the distinct adjacent directory.
+
+### CHECK-CODE-2: Existing link checks remain
+
+WHEN the spec check applies the code-root rule, it SHALL preserve every existing link check for targets not excluded by that rule.
+
+#### Scenario: unresolved Markdown target
+
+Given code roots are configured and a spec links to a missing Markdown file outside them,
+When the spec check runs,
+Then it still reports the unresolved link.
+
+#### Scenario: empty code roots
+
+Given `specs.codeRoots` is an empty list and an otherwise valid link targets Markdown outside the docs root,
+When the spec check runs,
+Then the code-root rule adds no error and the existing link checks determine the result.
 
 ## Research
 Status: implemented

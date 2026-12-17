@@ -36,6 +36,11 @@ establish both `interface-only` (complete documented adaptations only) and `mirr
 candidate code and tests), with both findings and passing marked-test proof still required where applicable.
 See [Dependency upkeep](../product-specs/factory/dependency-upkeep.md#splice-upgrade-integration-points).
 
+**Planned docs conversion (approved, not built):** an upgrade will also convert existing loose Markdown under the
+configured specs root into indexed product, technical or overview specs, adding frontmatter and moving files without
+rewriting their content. Denser cleanup will be proposed as a separate issue contract. See
+[Dependency upkeep](../product-specs/factory/dependency-upkeep.md#managed-docs-during-a-splice-upgrade).
+
 The lane naming upgrade first adds current keys alongside earlier configuration keys in its PR, preserving the
 old engine's delivery path. Its new-release `close` previews the shared-board and in-place record migration,
 including its own records, for the human's go with no other issue active. Closure changes no files: the new engine

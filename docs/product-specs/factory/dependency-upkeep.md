@@ -412,6 +412,28 @@ Given a delivery changing a project-facing configuration key without recording i
 When that delivery is evaluated,
 Then it does not satisfy the interface-recording requirement rather than deferring discovery to release time.
 
+## Managed docs during a SPLICE upgrade
+Status: approved
+
+The minimum conversion and separate cleanup rules are defined in
+[Installation and doctor](installation.md#bringing-existing-docs-into-the-spec-system).
+
+### DEP-DOCS-1: Upgrade converts existing docs
+
+WHEN a SPLICE upgrade encounters loose Markdown under the repository's configured specs root, the upgrade SHALL include the same minimum conversion into indexed product, technical or overview specs as installation, preserving content and proposing denser cleanup as a separate contract.
+
+#### Scenario: upgrade adopts existing guides
+
+Given a repository upgrading SPLICE with loose Markdown under its configured specs root,
+When the upgrade pull request is prepared,
+Then every such file has the required frontmatter, is placed in its corresponding spec tree and registered through its indexes, without a content rewrite.
+
+#### Scenario: further cleanup identified
+
+Given a guide converted by the upgrade which would benefit from denser cleanup,
+When that cleanup is proposed,
+Then it is proposed as a separate issue contract rather than performed in the upgrade.
+
 ## SPLICE upgrade proof
 Status: implemented
 
