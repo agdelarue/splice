@@ -180,6 +180,12 @@ verbatim needs no new tests. New specs follow the format from the start. Other M
 declares no `type` (notes, site pages) is outside the spec system. See
 [Specs and research](../product-specs/factory/specs-and-research.md#adopting-specs).
 
+**Planned full-folder management (approved, not built):** every Markdown file under the configured specs root
+will be a product, technical or overview spec, an index or the constitution, with its required frontmatter.
+There will be no loose-file or unchanged-file exemption for missing frontmatter. Installation and upgrade will
+bring existing loose Markdown into the corresponding spec tree and register it through the indexes, preserving
+its content rather than rewriting it. Denser cleanup will be proposed as a separate issue contract.
+
 ## Configuration
 
 `.splice/config.json`:
@@ -197,3 +203,9 @@ the repository name in kebab-case.
 
 `research` is the research root; `null` turns the research rules off. See
 [Specs and research](../product-specs/factory/specs-and-research.md#configuration).
+
+**Planned code roots (approved, not built):** `specs.codeRoots` will optionally list repository folders such as
+`["src", "tests"]`. Every spec link to a file under those folders will fail the check, Markdown included. The
+setting will be off by default; absent or empty, it will leave today's link behavior unchanged, including otherwise
+valid links to Markdown outside the specs root. See
+[Configuration](../technical-specs/factory/configuration.md#opt-in-code-roots).
