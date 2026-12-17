@@ -51,10 +51,12 @@ When the Lead queues with that file,
 Then the CLI refuses with `invalid-pr` and does not push or create a pull request.
 
 ## Queue step
-Status: implemented
+Status: approved
 
 The lease is the ref `refs/splice/queue-lease`, pointing to a commit whose message is the JSON
-`{"holder": "<login>@<host>:<pid>:<id>", "expires": <epoch seconds>}`. A step takes the lease when the ref is absent or
+`{"holder": "<lease ID>", "expires": <epoch seconds>}`, the lease ID being fresh for each step and recorded in this
+clone's private local state ([Private state and publication checks](private-state.md#identifiers-and-private-references)),
+with no login, host or process identifier. A step takes the lease when the ref is absent or
 expired, renews it every 300 seconds while the step runs, and deletes it when done. A lease expires 900 seconds after it is
 taken or last renewed, so a holder that died never blocks
 the queue; a step that cannot take the lease within 120 seconds, polling every 5 seconds, is `state-unavailable` and

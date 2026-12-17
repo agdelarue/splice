@@ -249,7 +249,7 @@ When the remote branch moves before the local fetch finishes,
 Then the comparison uses the exact commit it read and fetched.
 
 ## Human input operations
-Status: implemented
+Status: approved
 
 The pause, notification and answer payloads are defined in
 [Delivery records](delivery-records.md#human-intervention-ordering). Native messaging and question forms remain host
@@ -262,7 +262,7 @@ WHEN `pause` accepts a direct-human case, the CLI SHALL record the required Assi
 #### Scenario: pause succeeds
 
 Given a Working Lead needing a boundary expansion,
-When it pauses with the case, reason, question summary and recorded Lead and Assistant chats,
+When it pauses with the case, reason and a question kept in private local state,
 Then the result identifies the notification obligation and does not claim that a message was sent or a form is blocking.
 
 #### Scenario: ordinary clarification submitted
@@ -289,12 +289,12 @@ Then it does not offer a blocking form until Input needed and the notification r
 
 ### CLI-INPUT-3: Record an answer separately from resume
 
-WHEN the same Lead runs `answer --answer FILE` with a valid quoted human answer in Input needed after the verified prior notification report, or an authorized delegated Budget extension in Working, the CLI SHALL write the corresponding answer record without a lane transition.
+WHEN the same Lead runs `answer --answer FILE` with a valid human answer, kept in private local state under a private reference, in Input needed after the verified prior notification report, or an authorized delegated Budget extension in Working, the CLI SHALL write the corresponding answer record without a lane transition.
 
 #### Scenario: human answer ready for amendment
 
 Given Input needed with the human response available from the Lead's native form,
-When `answer --answer FILE` records the quote, Lead chat source and pause event,
+When `answer --answer FILE` records the pause event, the amendment need and a private reference to the answer,
 Then the issue stays Input needed and its reportable answer is available to the Assistant before amendment.
 
 #### Scenario: extension within existing delegation

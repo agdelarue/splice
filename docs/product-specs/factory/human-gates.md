@@ -65,7 +65,7 @@ When the Lead proves it,
 Then the verdict comes from a separate read-only reviewer and cites the screenshots it judged, never from the Lead's own narrative or a confidence score.
 
 ## Human sign-off
-Status: implemented
+Status: approved
 
 A `human: @login` criterion is asked last, on the exact candidate, and passes only with that account's own comment
 on the issue, newer than the review pause the Lead recorded for it on the current contract revision.
@@ -166,7 +166,7 @@ Then it posts the question on the issue mentioning @alice and opens its own nati
 
 Given a criterion judged by `human: @bob` while the Lead's `gh` runs as @bob,
 When the Lead pauses for his review,
-Then after pausing and notifying the Assistant it asks him in its own native form with the commit and evidence, records the quoted answer with that chat as source and posts it as his own issue reply, noting its origin.
+Then after pausing and notifying the Assistant it asks him in its own native form with the commit and evidence, records the answer by a private reference and posts his answer as his own issue reply, noting its origin without a chat link.
 
 #### Scenario: form answer from the wrong person
 
@@ -305,19 +305,19 @@ When the human says "I wonder whether we should start this now",
 Then the Assistant answers and does not dispatch.
 
 ## Delegations
-Status: implemented
+Status: approved
 
 The human can delegate part of their authority to the Assistant for a stated scope, in an explicit chat message.
 
 ### GATE-DELEG-1: A delegation is explicit and scoped
 
-The Factory Assistant's instructions SHALL allow it to act under a delegation only when an explicit human message in its chat grants it for a stated scope, citing that message's link as the source of every decision it makes under it.
+The Factory Assistant's instructions SHALL allow it to act under a delegation only when an explicit human message in its chat grants it for a stated scope, citing that message as the source of every decision it makes under it, by its link only in private chat and by a private reference in public records.
 
 #### Scenario: technical choices delegated
 
 Given the human wrote "you decide technical choices inside contracts under #40",
 When a Lead on a sub-issue of #40 asks which library to use,
-Then the Assistant answers, citing the link to that message.
+Then the Assistant answers, citing the link to that message in its reply to the Lead.
 
 ### GATE-DELEG-2: Human intervention stays with the Lead
 

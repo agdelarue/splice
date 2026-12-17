@@ -276,7 +276,7 @@ When the watch reports,
 Then the instructions tell the Lead to stay paused until it can run `resume` with the answer.
 
 ## At the contract's edge
-Status: implemented
+Status: approved
 
 ### LEAD-EDGE-1: Five direct-human cases
 
@@ -302,13 +302,13 @@ Then it keeps diagnosing under the persistence rules rather than treating the fa
 
 ### LEAD-EDGE-2: Pause reports in the user's terms
 
-The system SHALL instruct the Delivery Lead to state, in every pause decision record and question for the human, the decision in the user's terms with the real options, each with its view and a reason, and its recommendation, without internal jargon.
+The system SHALL instruct the Delivery Lead to state, in every question for the human, the decision in the user's terms with the real options, each with its view and a reason, and its recommendation, without internal jargon, keeping the public pause reason a short summary that passes the publication check.
 
 #### Scenario: boundary conflict
 
 Given a fix that would change what users see outside the contract,
-When the Lead records the pause decision and asks the human,
-Then the instructions tell it to describe what users would notice, list the options with a view and reason for each, and recommend one.
+When the Lead records the pause and asks the human,
+Then the instructions tell it to describe what users would notice, list the options with a view and reason for each, and recommend one in its question, and to publish only a short reason.
 
 ### LEAD-EDGE-3: An indefensible option is no decision
 
@@ -390,15 +390,15 @@ Given a Lead facing a choice between or a change of Decided points,
 When no existing authority settles the choice,
 Then it goes straight to the direct-human sequence without sending the question to the Assistant for clarification first.
 
-### LEAD-EDGE-8: Quote the human's answer
+### LEAD-EDGE-8: Record the human's answer
 
-WHEN the human answers the waiting Lead's native form, the system SHALL require the Lead to record the quoted answer with its own chat as source before any amendment or resume based on it.
+WHEN the human answers the waiting Lead's native form, the system SHALL require the Lead to record that answer by a private reference, keeping the quote with its own chat route in private local state, before any amendment or resume based on it.
 
 #### Scenario: expansion accepted in the Lead chat
 
 Given a Lead waiting for a boundary expansion,
 When the human accepts the expansion in its native form,
-Then the Lead records that answer with the Lead chat link so the Assistant can amend from it while the issue remains Input needed.
+Then the Lead records that answer by its private reference, with no quote or chat link on the issue, so the Assistant can amend from it while the issue remains Input needed.
 
 ### LEAD-EDGE-9: Forms ask about the contract impact
 
