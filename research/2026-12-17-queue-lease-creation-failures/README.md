@@ -29,7 +29,8 @@ The measured new evidence narrows the question:
 - The diagnostic GraphQL `Repository.ref(qualifiedName: ...)` query returned `null` even while both REST reads
   returned the newly created custom ref. That query is **not a valid absence oracle for these observations**.
   It is not used by the production lease reader and does not explain the incident by itself.
-- Ordinary REST ref reads and REST reads with a unique query parameter agreed at the captured snapshots. No
+- Ordinary REST ref reads and REST reads with a unique query parameter agreed at the captured acquisition-cycle
+  snapshots. The prior-pilot cleanup had two mis-scoped ordinary reads, detailed below and excluded here. No
   stale REST readback, own-holder self-lockout, rate-limit response or acquisition retry occurred in the completed
   runs. Their absence in these samples does not rule them out in the original commands.
 
@@ -130,14 +131,22 @@ The initial cleanup also relied on that bad oracle and skipped deletion.
 
 The corrected harness uses the unique-query REST observation as the expected OID for CAS cleanup, and requires
 both REST observations to show absence. The revised run's events **1-8** capture the pilot ref's cleanup: event 5
-performs the guarded delete, followed by REST 404s at events 6 and 8. All six refs from completed runs also have
-captured final absence checks. A subsequent read-only
+performs the guarded delete, followed by the disposable ref's unique-query REST 404 at event 8. All six refs from
+completed runs also have captured ordinary and unique-query final absence checks. A subsequent read-only
 `gh api repos/agdelarue/splice/git/matching-refs/splice/research-249-` returned `[]`.
-No experiment read or wrote `refs/splice/queue-lease`.
+No experiment wrote `refs/splice/queue-lease` or ran a queue step.
+
+Independent review found that the prior-pilot cleanup set the client's ref but not the source module's ref before
+its two ordinary reads. Events **2 and 6** therefore read `refs/splice/queue-lease` and returned 404; they are not
+pilot-cleanup evidence. Event 4 read the actual pilot ref and event 8 confirmed its absence after event 5's guarded
+delete. The initial cleanup snapshot's ordinary/unique-query difference compares *different refs*, not cached
+responses. The current harness binds the module ref before prior cleanup and refuses reads of other splice refs.
+This corrects the earlier no-real-ref-read claim without altering the retained observations or acquisition counts.
 
 The retained first JSON file is intentionally not rewritten to hide the failed harness assumption. The current
 [probe.py](probe.py) is the corrected harness; only the context run records its script fingerprint.
-The pilot and revised direct run predate that script version; repository formatting was applied after capture.
+The pilot and revised direct run predate that script version; repository formatting and the prior-cleanup
+read-target correction were applied after capture. No live measurements were rerun for those corrections.
 
 ## Historical evidence and causal limits
 

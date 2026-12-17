@@ -66,6 +66,10 @@ class Capture(github.GhClient):
 
     def api(self, path: str, data: dict[str, Any] | None = None, **kwargs: Any) -> Any:
         verb = kwargs.get("method") or ("POST" if data is not None else "GET")
+        if path.startswith(f"repos/{REPOSITORY}/git/ref/splice/") and path.split("?")[0] != (
+            f"repos/{REPOSITORY}/git/ref/{self.ref.removeprefix('refs/')}"
+        ):
+            raise RuntimeError("Refusing a read of another splice ref")
         if verb != "GET":
             if path == "graphql":
                 updates = (data or {}).get("variables", {}).get("updates", [])
@@ -189,6 +193,7 @@ def main() -> None:
             if not args.cleanup_ref.startswith(PREFIX):
                 parser.error("cleanup is restricted to this research's disposable namespace")
             client.ref = args.cleanup_ref
+            github.LEASE_REF = client.ref
             client._node_id = str(client.api(f"repos/{REPOSITORY}")["node_id"])
             observation["prior_run_cleanup"] = client.cleanup()
         for sample in range(3):
