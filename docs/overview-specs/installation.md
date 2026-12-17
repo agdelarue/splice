@@ -29,8 +29,9 @@ in CI, even if SPLICE's repository is private or unreachable.
 | `.splice/config.json` | Your settings, and the pin: `spliceVersion` and `spliceCommit` (the release's exact commit) | You; the pin only through an upgrade |
 | Thin workflows, `renovate.json`, PR template, spec and research indexes | Seeded by `/splice-init` (step 2.2); SPLICE jobs call the installed reusable workflows locally (`uses: ./.github/workflows/splice-<name>.yml`) | You |
 
-The first five rows are **SPLICE-owned**: byte for byte the pinned release's files. `doctor`, every pull request's
-CI and the queue's merge checks refuse any difference, so a hand edit, or a pin moved without its files, fails. Everything else is your **project
+The first five rows are **SPLICE-owned**: byte for byte the pinned release's files. `doctor`, the CI of every pull
+request that keeps the pin and the queue's merge checks refuse any difference, so a hand edit fails; a pull request
+moving the pin is judged by its target release's own checks, so a pin moved without its files fails. Everything else is your **project
 layer**, where the factory's learnings land. SPLICE never touches `.github/copilot-instructions.md`: it is yours.
 `.splice/` holds configuration only, never code.
 

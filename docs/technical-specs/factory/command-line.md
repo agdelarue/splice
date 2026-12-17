@@ -13,6 +13,7 @@ the per-clone Git hook and SPLICE's installed reusable workflows run it as
 `python3 .github/skills/splice-cli/scripts/splice.py <command> [arguments]`; no person runs it by hand. It
 needs Linux, macOS or WSL2, Python 3.11 or newer, `git` and an authenticated `gh`. Outside GitHub Actions it runs the
 repository's one SPLICE, the release the default branch pins ([One SPLICE per repository](pinned-execution.md)).
+Reading a fact never grants authority to write it, and no command silently repairs another role's state.
 
 | Command | Run by | Use |
 |---|---|---|

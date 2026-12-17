@@ -14,6 +14,9 @@ Merging is the queue step's ([CI and releases](ci-and-releases.md)). The rules e
 [Factory Assistant](factory-assistant.md) and [Delivery Lead](delivery-lead.md); the local proof a diff requires is
 in [Test plan](test-plan.md).
 
+Each issue has exactly one owning Lead, one worktree and branch and one writer at a time; ownership is never inferred
+or transferred silently, and an ended turn never releases it.
+
 ## Lanes
 Status: implemented
 

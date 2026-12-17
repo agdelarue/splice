@@ -18,6 +18,13 @@ Commands run with justified deadlines, and an observation window is never an exe
 was attempted, completed, verified and unknown, leaving an unmeasurable quantity blank with a reason instead of
 estimating it.
 
+Agents treat real user data and shared environments as read-only without explicit, typed human confirmation, test
+with disposable resources and synthetic data, and never put secrets or real customer or account identifiers in the
+repository, issues or pull requests.
+
+When a skill, command or instruction does not work as stated, the Lead stops and reports the evidence instead of
+working around it.
+
 ## Role
 Status: implemented
 
@@ -136,7 +143,8 @@ Then the instructions keep its count at two failed attempts for that cause.
 Status: implemented
 
 The Lead prefers the smallest sufficient change: it removes obsolete paths before adding flags, aliases or
-heuristics.
+heuristics. It separates facts, hypotheses, proposals and unknowns, and never confuses configuration with
+observation or correlation with cause.
 
 ### LEAD-GROUND-1: Name the revision or environment
 
