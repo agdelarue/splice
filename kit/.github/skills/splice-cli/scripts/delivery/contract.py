@@ -726,6 +726,51 @@ def classification(
     return Classification(outcome, relation, ids, references, delta, reason)
 
 
+SPLICE_VERSION = r"v?\d+\.\d+\.\d+(?:-preview\.\d+)?"
+
+
+@dataclass(frozen=True)
+class SpliceUpgrade:
+    """A whole-release SPLICE upgrade contract from the fixed upgrade template: its pinned and target releases, the
+    intervening release notes its References link (None when they were unavailable at filing) and whether its scope
+    includes adapting project specs."""
+
+    pinned: str
+    target: str
+    notes: str | None
+    specs_in_scope: bool
+
+    @property
+    def adapts_specs(self) -> bool:
+        """Eligible for the spec-check allowance: project spec adaptations in scope against linked release notes."""
+        return self.specs_in_scope and self.notes is not None
+
+
+def splice_upgrade(contract: WorkContract | None) -> SpliceUpgrade | None:
+    """The fixed-template whole-release SPLICE upgrade this `afk-deliver` contract is, or None: its Goal runs SPLICE
+    <target> instead of <pinned> and its Decided runs `splice.py upgrade <target> --apply`. Ordinary dependency
+    upgrades and other contracts are None."""
+    if contract is None or declared_kind(contract) != "afk-deliver" or conformance_ids(contract.gates):
+        return None
+    goal = re.search(rf"\bruns SPLICE ({SPLICE_VERSION}) instead of ({SPLICE_VERSION})\b", contract.fields["goal"])
+    if goal is None:
+        return None
+    target, pinned = goal[1].removeprefix("v"), goal[2].removeprefix("v")
+    boundaries = contract.fields["boundaries"]
+    part = r"(?im)^\s*(?:[-*]\s*)?(?:\*\*|#{4,6}\s*)?"
+    pieces = re.split(part + r"In scope\b", boundaries, maxsplit=1)
+    decided, rest = pieces[0], pieces[1] if len(pieces) > 1 else ""
+    if not re.search(rf"`splice\.py upgrade v?{re.escape(target)} --apply`", decided):
+        return None
+    scope = re.split(part + r"Out of scope\b", rest, maxsplit=1)[0]
+    specs = re.search(r"\badapt\w*\b[^.]*\bspec\b", scope, re.IGNORECASE) is not None
+    notes = re.search(
+        rf"Release notes\s+v?{re.escape(pinned)}\s*\.\.\s*v?{re.escape(target)}:\s*(https?://[^\s;)>\]]+)",
+        contract.fields["references"],
+    )
+    return SpliceUpgrade(pinned, target, notes[1].rstrip(".,") if notes else None, specs)
+
+
 @dataclass(frozen=True)
 class Tier:
     """One configured execution tier: the model a Lead runs on and a budget range (guidance only)."""

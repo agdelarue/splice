@@ -54,6 +54,21 @@ marked test and any code or spec misalignment found (or explicitly none).
   feature stays `implemented`. Nothing declares a rewording: no contract field, criterion or marker, and no
   question to the human; the review decides at proof. An `implemented` feature still needs a passing marked test
   for every requirement, whatever the verdict.
+- A whole-release SPLICE upgrade (the fixed upgrade template, labelled `splice-upgrade`) adapts the project to the
+  documented interface changes of every release after its pinned one. When its References link those release notes,
+  the contract-aware spec check lists each project spec edit beyond structure under `interface adaptation
+  candidates` instead of failing it, and accepts spec-marked test adaptations that keep every requirement they
+  marked. Whatever its diff, `proof` refuses with `spec-review-missing` without an independent read-only
+  `interface-only` review: `"upgrade_review": {"verdict": "interface-only", "notes": ["<release notes link>"],
+  "mappings": [{"old": "<old name>", "new": "<new name>", "retained": [{"path": "<file>", "reason": "<why>"}]}],
+  "behavior": "<finding that intended product behavior is preserved>", "evidence": ["<the review>"]}`, plus a
+  `spec_reviews` entry `{"feature": "<candidate>", "verdict": "interface-only", "evidence": [...]}` for every
+  candidate. Proof searches the candidate project, files outside the diff included and SPLICE's own files and the
+  research folders aside, for each mapping's `old` name and refuses any reference not adapted or listed as
+  `retained`. It also refuses spec edits without a documented mapping and an upgrade review citing no notes:
+  unavailable notes never block filing but no adaptation passes until the mappings are available. The same review
+  may give a changed implemented feature both `interface-only` and `mirrors`, each given as its own entry; neither waives the
+  other or any marked-test proof.
 - Research folders and decision records are dated inputs, never authority: only specs state desired behavior. Read
   a research folder only when your contract names it.
 - Before changing an implemented feature with unproven requirements, verify it against code and tests. If they

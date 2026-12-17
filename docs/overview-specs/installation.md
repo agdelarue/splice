@@ -226,13 +226,13 @@ can also just ask: *"Upgrade SPLICE."*
    installed reusable workflows. The queue merges it;
    afterwards every checkout that has not pulled refuses until it does.
 
-**Planned integration review (approved, not built):** the upgrade accounts for every affected project configuration,
+**Integration review:** the upgrade accounts for every affected project configuration,
 workflow, code, test and spec reference, with independent correctness and completeness review against the intervening
 releases' documented interface mappings. Unavailable notes do not prevent filing, but authorize no unverified
 adaptation. The single owning rule is in
 [Dependency upkeep](../product-specs/factory/dependency-upkeep.md#splice-upgrade-integration-points).
 
-**Planned informed approval and handoff (approved, not built):** for a release you name, the validated card comes
+**Informed approval and handoff:** for a release you name, the validated card comes
 with release notes since your pin, highlighting breaking changes, or a notice that the notes are unavailable. A
 requested release inside the seven-day dashboard hold shows its age; approval includes early adoption, not a
 second waiver. The dashboard hold and its existing exception remain. One explicit reply may approve that issue,
@@ -244,7 +244,8 @@ ordinary starts but preserves full-run repair and urgent-security exceptions whi
 turns and completion messages without polling, then starts the unchanged upgrade on your original go. The upgrade
 itself still runs alone.
 
-At explicit upgrade completion only, a clean primary checkout on the default branch strictly behind its remote is
+At explicit upgrade completion only (`assistant complete-upgrade`, the one command an older checkout runs), a clean
+primary checkout on the default branch strictly behind its remote is
 fast-forwarded automatically and the outcome reported. Unsafe local work stays untouched with manual recovery
 instructions; status and startup doctor do not perform this update. The outgoing Assistant finishes closure and
 archives the finished Lead chat when offered, even when checkout recovery is needed. It supplies a short prompt

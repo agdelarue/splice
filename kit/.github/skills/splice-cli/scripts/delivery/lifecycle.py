@@ -26,6 +26,7 @@ from delivery.contract import (
     Classification,
     ContractError,
     ExecutionProfile,
+    SpliceUpgrade,
     WorkContract,
     budget_profile,
     classification,
@@ -40,6 +41,7 @@ from delivery.contract import (
     proof_problems,
     required_criteria,
     revision,
+    splice_upgrade,
     tier_budget,
     validate_contract,
     workflow_owned_criteria,
@@ -79,6 +81,7 @@ from delivery.specs import (
     changed_implemented_features,
     changed_unnumbered_features,
     classification_change_errors,
+    interface_candidates,
     test_markers,
 )
 
@@ -140,6 +143,10 @@ APPROVAL_AUTHORITIES = frozenset({"human", "delegated-assistant", "assistant", "
 # What an afk-fix of tests, CI or tooling records instead of restored requirement IDs.
 NO_BEHAVIOR_CHANGE = "no-behavior-change"
 SPEC_REVIEW_VERDICTS = frozenset({"mirrors", "differs", "cleanup"})
+# A reservation (with its start token), the created Lead chat, or a SPLICE upgrade's authorization to start when idle.
+DISPATCH_PHASES = frozenset({"reservation", "lead", "authorization"})
+# A whole-release SPLICE upgrade's verdict that its project adaptations follow only documented interface mappings.
+INTERFACE_ONLY = "interface-only"
 ACTORS = frozenset({"lead", "assistant", "workflow"})
 PHASES = ("none", "queued", "ci", "premerge", "finalizing")
 # Terminal laneless state of an issue closed as duplicate or not planned with no item in the configured Project.
@@ -440,10 +447,14 @@ def _check_extension(data: dict[str, Any]) -> None:
                 _require(_strings(record["url"]) and _strings(record["text"]))
     elif kind == "dispatch":
         dispatch = data["dispatch"]
-        _require(isinstance(dispatch, dict) and dispatch.get("phase") in {"reservation", "lead"})
+        _require(isinstance(dispatch, dict) and dispatch.get("phase") in DISPATCH_PHASES)
         _require(REVISION.fullmatch(str(dispatch.get("revision"))))
         _require(isinstance(dispatch.get("assistant"), str) and chat_target(dispatch["assistant"]) is not None)
-        if dispatch["phase"] == "reservation":
+        if dispatch["phase"] == "authorization":
+            # A SPLICE upgrade's sourced go to start when idle: bound to its revision and target, reserving nothing.
+            _require(set(dispatch) == {"phase", "revision", "assistant", "source", "target"})
+            _require(_strings(dispatch["source"]) and _strings(dispatch["target"]))
+        elif dispatch["phase"] == "reservation":
             # Only the digest of the single-use start token is recorded.
             _require(REVISION.fullmatch(str(dispatch.get("token"))))
             _require(_strings(dispatch.get("supersedes"), nullable=True))
@@ -668,6 +679,20 @@ class Observed:
             return None
         chats = [r for r in self.since(reservation) if r.kind == "dispatch" and _phase(r) == "lead"]
         return str(chats[-1].data["dispatch"]["lead"]) if chats else None
+
+    @property
+    def deferred_go(self) -> Record | None:
+        """A SPLICE upgrade's sourced authorization to start when idle, while it holds: recorded since the last
+        shelving and not yet used by a reservation, for this issue's exact current revision, the target release that
+        revision names and an approval of it. A changed proposal, or approval alone, holds no go."""
+        upgrade = splice_upgrade(self.contract)
+        if upgrade is None or self.reservation is not None or self.approved(self.revision) is None:
+            return None
+        for record in reversed(self.since(self.latest("shelve"))):
+            if record.kind == "dispatch" and _phase(record) == "authorization":
+                go = record.data["dispatch"]
+                return record if (go["revision"], go["target"]) == (self.revision, upgrade.target) else None
+        return None
 
     def reservation_for(self, event: Record | None = None) -> Record | None:
         return reservation_for(self.records, event)
@@ -1301,6 +1326,15 @@ def derive(observed: Observed, role: str) -> dict[str, Any]:
             and children_accepted(issue)
         ):
             allowed.append("close-parent")
+    if (
+        consistent
+        and role == "assistant"
+        and lane == APPROVED
+        and observed.settings.upgrade_label in issue.labels
+        and observed.reservation is None
+        and not issue.sub_issues
+    ):
+        allowed.append("authorize")
     if role == "assistant":
         allowed.append("card")
     return {
@@ -2178,10 +2212,17 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
     _require_lane(observed, WORKING, command="proof")
     contract = _require_acknowledged(observed)
     _require_budget(ctx, observed, owner)
-    if not isinstance(results, dict) or not set(results) <= {"criteria", "commands", "requirements", "spec_reviews"}:
+    if not isinstance(results, dict) or not set(results) <= {
+        "criteria",
+        "commands",
+        "requirements",
+        "spec_reviews",
+        "upgrade_review",
+    }:
         raise RefusalError(
             "invalid-plan",
-            "The results file must be a JSON object with criteria, commands, requirements and spec_reviews only",
+            "The results file must be a JSON object with criteria, commands, requirements, spec_reviews and "
+            "upgrade_review only",
         )
     problems = [p for p in proof_problems(contract, results) if not _verdict_problem(p, contract)]
     problems += _human_gate_problems(ctx, contract, results, observed, ctx.repo.rev_parse("HEAD"))
@@ -2194,7 +2235,7 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
     if problems:
         raise RefusalError("invalid-plan", "; ".join(problems))
     restored = _restored_requirements(ctx, contract, results, base, tip)
-    _require_spec_reviews(ctx, results, base, tip)
+    _require_spec_reviews(ctx, results, base, tip, _whole_release_upgrade(ctx, observed, contract))
     data = _record(
         ctx,
         observed,
@@ -2238,10 +2279,91 @@ def _spec_catalogs(ctx: Context, base: str, tip: str) -> tuple[Catalog, Catalog]
     )
 
 
-def _require_spec_reviews(ctx: Context, results: dict[str, Any], base: str, tip: str) -> None:
+def _whole_release_upgrade(ctx: Context, observed: Observed, contract: WorkContract) -> SpliceUpgrade | bool:
+    """The fixed-template whole-release SPLICE upgrade this delivery is, True for another contract labelled as a SPLICE
+    upgrade, else False."""
+    upgrade = splice_upgrade(contract)
+    if upgrade is not None:
+        return upgrade
+    return ctx.settings.upgrade_label in observed.issue.labels
+
+
+def _upgrade_review_problems(
+    ctx: Context, review: object, candidates: list[str], verdicts: dict[str, set[str]], tip: str
+) -> list[str]:
+    """A whole-release SPLICE upgrade's independent `interface-only` review: correctness against the intervening
+    releases' documented mappings and completeness across the candidate project, outside its diff included."""
+    shape = (
+        'upgrade_review must be {"verdict": "interface-only", "notes": [the intervening releases\' notes], '
+        '"mappings": [{"old", "new", "retained"?: [{"path", "reason"}]}], "behavior": "<finding that intended '
+        'behavior is preserved>", "evidence": [the independent review]}'
+    )
+    if not isinstance(review, dict) or set(review) != {"verdict", "notes", "mappings", "behavior", "evidence"}:
+        return ["a whole-release SPLICE upgrade needs an independent interface-only review: " + shape]
+    problems = []
+    if review["verdict"] != INTERFACE_ONLY:
+        problems.append(
+            f"the upgrade review's verdict is {review['verdict']!r}: only interface-only, finding no omitted "
+            "reference, unsupported edit or intended behavior change, passes"
+        )
+    notes, evidence = review["notes"], review["evidence"]
+    if not isinstance(notes, list) or not notes or not all(_strings(item) for item in notes):
+        problems.append("the upgrade review cites no release notes: its mappings are unverified")
+    if not isinstance(evidence, list) or not evidence or not all(_strings(item) for item in evidence):
+        problems.append("the upgrade review records no independent review evidence")
+    if not _strings(review["behavior"]):
+        problems.append("the upgrade review states no finding that intended product behavior is preserved")
+    mappings = review["mappings"]
+    valid = isinstance(mappings, list) and all(
+        isinstance(item, dict)
+        and set(item) - {"retained"} == {"old", "new"}
+        and _strings(item["old"])
+        and _strings(item["new"])
+        and isinstance(item.get("retained", []), list)
+        and all(
+            isinstance(kept, dict) and set(kept) == {"path", "reason"} and all(_strings(v) for v in kept.values())
+            for kept in item.get("retained", [])
+        )
+        for item in mappings
+    )
+    if not valid:
+        return [*problems, shape]
+    if candidates and not mappings:
+        problems.append("spec edits without a documented interface mapping are unsupported: " + ", ".join(candidates))
+    problems += [
+        f"{candidate} is an interface adaptation candidate without an interface-only verdict"
+        for candidate in candidates
+        if INTERFACE_ONLY not in verdicts.get(candidate, set())
+    ]
+    if mappings:
+        from delivery.common import owned
+
+        research = ctx.settings.specs.research
+        project = {
+            path: text
+            for path, text in ctx.repo.files(tip).items()
+            if not owned(path) and not (research and path.startswith(research.rstrip("/") + "/"))
+        }
+        for item in mappings:
+            retained = {kept["path"] for kept in item.get("retained", [])}
+            stale = sorted(path for path, text in project.items() if item["old"] in text and path not in retained)
+            if stale:
+                problems.append(
+                    f"{item['old']!r} (now {item['new']!r}) is still referenced, outside the diff included, by "
+                    + ", ".join(stale)
+                    + ": adapt each or record why it is retained"
+                )
+    return problems
+
+
+def _require_spec_reviews(
+    ctx: Context, results: dict[str, Any], base: str, tip: str, upgrade: SpliceUpgrade | bool = False
+) -> None:
     """Each feature `implemented` on the base whose text this diff changes needs the verdict of an independent
     read-only review of its new text against the code and its marked tests: `mirrors` (it may stay `implemented`)
-    or `differs` (it must not be `implemented`)."""
+    or `differs` (it must not be `implemented`). A whole-release SPLICE upgrade (`upgrade`) also needs its
+    independent `interface-only` review: `upgrade_review` for the whole project and an `interface-only` verdict for
+    each interface adaptation candidate, which one review may give together with a feature's `mirrors`."""
     reviews = results.get("spec_reviews", [])
     entry_keys = {"feature", "verdict", "evidence"}
     if not isinstance(reviews, list) or not all(
@@ -2249,7 +2371,7 @@ def _require_spec_reviews(ctx: Context, results: dict[str, Any], base: str, tip:
         and set(entry) == entry_keys
         and _strings(entry["feature"])
         and isinstance(entry["verdict"], str)
-        and entry["verdict"] in SPEC_REVIEW_VERDICTS
+        and entry["verdict"] in SPEC_REVIEW_VERDICTS | ({INTERFACE_ONLY} if upgrade else set())
         and isinstance(entry["evidence"], list)
         and entry["evidence"]
         and all(_strings(item) for item in entry["evidence"])
@@ -2258,18 +2380,30 @@ def _require_spec_reviews(ctx: Context, results: dict[str, Any], base: str, tip:
         raise RefusalError(
             "spec-review-missing",
             'spec_reviews must be a list of {"feature": "<path>#<anchor>", '
-            '"verdict": "mirrors", "differs" or "cleanup", '
+            '"verdict": "mirrors", "differs", "cleanup" or, for a SPLICE upgrade, "interface-only", '
             '"evidence": [the independent review]}',
         )
     try:
         candidate, previous = _spec_catalogs(ctx, base, tip)
         listed = changed_implemented_features(candidate, previous)
         unnumbered = changed_unnumbered_features(candidate, previous)
+        adapted: list[str] = []
+        if upgrade:
+            root = (ctx.settings.specs.root,)
+            adapted = interface_candidates(
+                candidate, previous, ctx.repo.files(tip, root), ctx.repo.files(base, root), ctx.settings.specs
+            )
     except (SpecError, UnicodeError) as error:
         raise UnavailableError(f"Cannot read the specs of {base}..{tip}: {error}") from error
     verdicts: dict[str, str] = {}
+    interface: dict[str, set[str]] = {}
     problems = []
     for entry in reviews:
+        if entry["verdict"] == INTERFACE_ONLY:
+            if entry["feature"] in interface:
+                problems.append(f"{entry['feature']} has duplicate interface-only verdicts")
+            interface.setdefault(entry["feature"], set()).add(INTERFACE_ONLY)
+            continue
         if entry["feature"] in verdicts:
             problems.append(f"{entry['feature']} has duplicate review verdicts")
         verdicts[entry["feature"]] = entry["verdict"]
@@ -2280,6 +2414,13 @@ def _require_spec_reviews(ctx: Context, results: dict[str, Any], base: str, tip:
         for feature in verdicts
         if feature not in statuses and feature not in cleanups
     ]
+    problems += [
+        f"{feature} is not an interface adaptation candidate" for feature in interface if feature not in adapted
+    ]
+    if upgrade:
+        problems += _upgrade_review_problems(ctx, results.get("upgrade_review"), adapted, interface, tip)
+    elif "upgrade_review" in results:
+        problems.append("upgrade_review is only for a whole-release SPLICE upgrade")
     for feature, status in statuses.items():
         verdict = verdicts.get(feature)
         if verdict is None:
@@ -3920,6 +4061,195 @@ def dispatch(ctx: Context, assistant: str | None = None, lead: str | None = None
     )
 
 
+def _pin_at(repo: Repo, sha: str) -> str | None:
+    """The SPLICE release `.splice/config.json` pins at commit `sha`, or None when unreadable."""
+    from delivery.common import CONFIG_PATH, PIN_KEY
+
+    try:
+        data = json.loads(repo.files(sha, (CONFIG_PATH.as_posix(),)).get(CONFIG_PATH.as_posix(), ""))
+    except (UnavailableError, ValueError):
+        return None
+    pin = data.get(PIN_KEY) if isinstance(data, dict) else None
+    return pin if isinstance(pin, str) and pin else None
+
+
+def advance_checkout(repo: Repo, branch: str) -> dict[str, Any]:
+    """Upgrade completion's update of the primary checkout: fast-forward it to the remote default branch's head only
+    when its worktree and index are clean, `branch` is checked out and its head is a strict ancestor of that remote
+    head; otherwise leave its files and history untouched and say why, with the manual recovery. Never stashes,
+    switches branches, merges or rewrites."""
+    recovery = (
+        "Keep your local work yourself (commit it on another branch or stash it), then in the primary checkout run "
+        f"`git switch {branch}` and `git pull --ff-only origin {branch}`, and start a new Factory Assistant chat"
+    )
+    head = repo.rev_parse("HEAD")
+
+    def outcome(state: str, condition: str | None, remote: str | None = None) -> dict[str, Any]:
+        return {
+            "outcome": state,
+            "condition": condition,
+            "branch": branch,
+            "head": repo.rev_parse("HEAD"),
+            "remote_head": remote,
+            "previous_pin": _pin_at(repo, head),
+            "pin": _pin_at(repo, remote) if remote else None,
+            "recovery": recovery if state == "untouched" else None,
+        }
+
+    try:
+        repo.fetch(f"refs/heads/{branch}")
+        remote = repo.rev_parse("FETCH_HEAD")
+    except UnavailableError as error:
+        return outcome("untouched", f"remote-unavailable: the remote {branch} head cannot be read ({error})")
+    current = repo.branch()
+    if current is None:
+        return outcome("untouched", f"detached: HEAD is detached, not on {branch}", remote)
+    if current != branch:
+        return outcome("untouched", f"other-branch: {current} is checked out, not {branch}", remote)
+    if head == remote:
+        return outcome("current", None, remote)
+    if repo.dirty():
+        return outcome("untouched", "dirty: the worktree or index has local changes", remote)
+    if repo.is_ancestor(remote, head):
+        return outcome("untouched", f"ahead: local commits are not on the remote {branch}", remote)
+    if not repo.is_ancestor(head, remote):
+        return outcome("untouched", f"diverged: the local and remote {branch} histories differ", remote)
+    try:
+        repo.fast_forward(remote)
+    except UnavailableError as error:
+        return outcome("untouched", f"fast-forward-refused: {error}", remote)
+    if repo.rev_parse("HEAD") != remote:
+        return outcome("untouched", "fast-forward-unverified: HEAD is not the remote head", remote)
+    return outcome("advanced", None, remote)
+
+
+def complete_upgrade(ctx: Context, assistant: str | None) -> dict[str, Any]:
+    """Explicit completion of a merged SPLICE upgrade by the outgoing Assistant in the primary checkout, the one
+    command its older checkout may run once the pin moved: the checkout update (`advance_checkout`), the upgrade's
+    closure state with its Lead chat's `archive_chat` action once closed, and the successor's short starting prompt.
+    It writes no record, runs no queue step and grants nothing beyond finishing this upgrade."""
+    assistant_checkout(ctx)
+    if assistant is None or chat_target(assistant) is None:
+        raise RefusalError("wrong-context", "complete-upgrade requires --assistant with this Assistant chat's link")
+    observed = observe(ctx.gh, ctx.issue)
+    if (
+        ctx.settings.upgrade_label not in observed.issue.labels
+        or observed.issue.lane != DONE
+        or observed.latest("acceptance") is None
+    ):
+        raise RefusalError(
+            "illegal-transition",
+            f"complete-upgrade finishes only a merged SPLICE upgrade (labelled {ctx.settings.upgrade_label}, Done "
+            "with its acceptance); every other command follows the ordinary version check",
+        )
+    checkout = advance_checkout(ctx.repo, ctx.settings.default_branch)
+    derived = derive(observed, "assistant")
+    reported = reporting(observed, "assistant")
+    upgrade = splice_upgrade(observed.contract)
+    previous = upgrade.pinned if upgrade is not None else checkout["previous_pin"]
+    new = upgrade.target if upgrade is not None else checkout["pin"]
+    handoff = {
+        "previous": previous,
+        "new": new,
+        "prompt": (
+            f"SPLICE was upgraded from {previous} to {new}. The previous Assistant chat is here: {assistant}. "
+            "Read its available context, archive it, and resume work."
+        ),
+        "then": (
+            "Archive the finished Lead chat when offered (never delete it) or tell the human which one to archive, "
+            "relay the checkout outcome, then start the actual Factory Assistant agent with this prompt if the host "
+            "can select that agent; otherwise ask the human to open a new Factory Assistant chat and paste it. "
+            "Start no new work yourself."
+        ),
+    }
+    return result(
+        "complete-upgrade",
+        ctx.issue,
+        state=derived["state"],
+        phase=derived["phase"],
+        changed=checkout["outcome"] == "advanced",
+        allowed=derived["allowed_commands"],
+        checkout=checkout,
+        handoff=handoff,
+        **reported,
+    )
+
+
+def upgrade_go(ctx: Context, observed: Observed) -> dict[str, Any] | None:
+    """An Approved SPLICE upgrade's start-when-idle state: its sourced authorization (bound to the issue, exact revision
+    and target release) and the issues it still waits for. Reading it reserves nothing."""
+    if ctx.settings.upgrade_label not in observed.issue.labels or observed.issue.lane != APPROVED:
+        return None
+    go = observed.deferred_go
+    upgrade = splice_upgrade(observed.contract)
+    blockers = _busy_issues(ctx, observed.issue.number) if go is not None else []
+    decision = go.data["dispatch"] if go is not None else None
+    return {
+        "authorized": go is not None,
+        "authorization": go.url if go is not None else None,
+        "source": decision["source"] if decision else None,
+        "assistant": decision["assistant"] if decision else None,
+        "revision": observed.revision,
+        "target": upgrade.target if upgrade is not None else None,
+        "blockers": blockers,
+        "eligible": go is not None and not blockers and not observed.issue.blocked_by,
+    }
+
+
+def authorize(ctx: Context, source: str | None, assistant: str | None) -> dict[str, Any]:
+    """Record the human's sourced go to start an approved SPLICE upgrade when the factory is idle: a dispatch decision
+    distinct from its approval, bound to the issue, its exact current revision and the target release it names. It
+    reserves nothing and starts nothing; `dispatch` still enforces the upgrade window."""
+    assistant_checkout(ctx)
+    observed = observe(ctx.gh, ctx.issue)
+    _require_lane(observed, APPROVED, command="authorize")
+    _require_not_parent(observed)
+    upgrade = splice_upgrade(observed.contract)
+    if ctx.settings.upgrade_label not in observed.issue.labels or upgrade is None:
+        raise RefusalError(
+            "illegal-transition",
+            f"Only a whole-release SPLICE upgrade from the upgrade template, labelled {ctx.settings.upgrade_label}, is "
+            "authorized to start when idle; other work dispatches on the human's go in the current conversation",
+        )
+    if observed.approved(observed.revision) is None:
+        raise RefusalError("approval-missing", "Authorize needs an approval of the current contract")
+    if not (source and source.strip()):
+        raise RefusalError("approval-missing", "Record the human's exact reply authorizing the start as the source")
+    if assistant is None or chat_target(assistant) is None:
+        raise RefusalError("wrong-context", "Authorize requires --assistant with this Assistant chat's link")
+    if observed.reservation is not None:
+        raise RefusalError("illegal-transition", "The upgrade is already reserved; its go is spent")
+    current = observed.deferred_go
+    if current is not None and (current.data["dispatch"]["source"], current.data["dispatch"]["assistant"]) == (
+        source,
+        assistant,
+    ):
+        return finish(
+            ctx, "authorize", current.operation, False, evidence=[current.url], upgrade_go=upgrade_go(ctx, observed)
+        )
+    data = _record(
+        ctx,
+        observed,
+        "dispatch",
+        None,
+        APPROVED,
+        APPROVED,
+        dispatch={
+            "phase": "authorization",
+            "revision": observed.revision,
+            "assistant": assistant,
+            "source": source,
+            "target": upgrade.target,
+        },
+    )
+    holder: list[Record] = []
+    changed = run_steps([record_step(ctx.gh, ctx.issue, data, holder)])
+    after = observe(ctx.gh, ctx.issue)
+    return finish(
+        ctx, "authorize", data["operation"], changed, evidence=[holder[0].url], upgrade_go=upgrade_go(ctx, after)
+    )
+
+
 def _binder(ctx: Context, key: str) -> Callable[[], bool]:
     def bind() -> bool:
         values = ctx.repo.config_values(key)
@@ -4099,6 +4429,8 @@ def status(ctx: Context) -> dict[str, Any]:
     lead = ctx.role == "lead"
     budget: dict[str, Any] = {"budget": budget_state(ctx, observed)} if lead else {}
     guidance: dict[str, Any] = {"unboarded_contracts": unboarded_contracts(ctx.gh)}
+    if not lead and (go := upgrade_go(ctx, observed)) is not None:
+        guidance["upgrade_go"] = go
     if lead:
         latest = observed.latest("release", "queue", "answer", "acknowledgement")
         if derived["state"] == WORKING and latest is not None and latest.kind == "release":
@@ -4178,7 +4510,7 @@ def _with_usage_fields(ctx: Context, reported: dict[str, Any]) -> dict[str, Any]
     return reported
 
 
-def cli_context(cwd: str, issue: int, role: str) -> Context:
+def cli_context(cwd: str, issue: int, role: str, *, completing_upgrade: bool = False) -> Context:
     """A role CLI's context for the checkout at `cwd`, loading the repository configuration once. Outside a Git
     checkout it refuses `wrong-context`; an unreadable configuration is unavailable. No enforced local-proof policy
     is installed. A SPLICE other than the repository's pin refuses `version-skew`, naming what to
@@ -4191,7 +4523,8 @@ def cli_context(cwd: str, issue: int, role: str) -> Context:
     except UnavailableError as error:
         raise RefusalError("wrong-context", f"Git context is unreadable: {error}") from error
     try:
-        settings = load_settings(top)
+        # Explicit upgrade completion alone runs on a checkout older than the default branch's pin (PIN-COMPLETE-3).
+        settings = load_settings(top, pinned=not completing_upgrade)
     except VersionSkewError as error:
         raise RefusalError("version-skew", str(error)) from error
     log = session_usage.session_log()

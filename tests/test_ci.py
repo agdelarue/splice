@@ -97,6 +97,9 @@ class FakeGh:
                 if match and not callable(value) and page > 1:
                     return {k: [] for k in response} if isinstance(response, dict) else []
                 return copy.deepcopy(response)
+        if "/contents/kit/.github/skills/splice-cli/interface-changes.json?" in path:
+            # A repository recording no interface mappings, as GitHub answers for a missing file.
+            raise BlockedError(f"GitHub {path} failed (exit 1): {NOT_FOUND}")
         raise AssertionError(f"unmapped read {path}")
 
     def download(self, path: str) -> bytes:

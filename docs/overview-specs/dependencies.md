@@ -27,15 +27,16 @@ release to try it before it is promoted; while you pin one, the dashboard lists 
 promoted from it included. The step-by-step is in [Installation](installation.md#upgrading-splice); the rules
 in [Dependency upkeep](../product-specs/factory/dependency-upkeep.md#splice-upgrades).
 
-**Planned informed upgrade path (approved, not built):** the seven-day dashboard hold and its existing exception
+**Informed upgrade path:** the seven-day dashboard hold and its existing exception
 stay unchanged. For a young release you specifically request, its age and early-adoption consequence accompany the
 validated card, alongside notes or their unavailability. One reply can approve and authorize starting that exact
-upgrade when idle; current work finishes first, with mandatory repair and security exceptions preserved while
-waiting. Missing notes waive no upgrade proof. Completion and the switch to the new Factory Assistant are described
-in [Installation](installation.md#upgrading-splice).
+upgrade when idle (`assistant authorize` records the go); current work finishes first, with mandatory repair and
+security exceptions preserved while waiting. Missing notes waive no upgrade proof. Completion and the switch to the
+new Factory Assistant are described in [Installation](installation.md#upgrading-splice).
 
-**Planned integration coverage (approved, not built):** each delivery records every project-facing interface
-change and its old-to-new mapping; generated release notes carry all those mappings. A whole-release upgrade
+**Integration coverage:** each delivery to SPLICE records every project-facing interface change and its old-to-new
+mapping in `interface-changes.json`, and the spec check reports an unrecorded removal; generated release notes carry
+all those mappings. A whole-release upgrade
 accounts for every affected configuration, workflow, code, test and spec reference. Independent review checks both
 correctness and completeness against all intervening releases, including stale references outside the diff.
 Missing mappings, unsupported edits, omissions and intended product behavior changes cannot pass. One review may

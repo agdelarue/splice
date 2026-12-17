@@ -487,7 +487,7 @@ When the spec check runs,
 Then it reports that the research root holds only `README.md` and dated folders.
 
 ## Contract checks
-Status: approved
+Status: implemented
 
 ### CHECK-KIND-1: Change against the Kind
 
@@ -524,7 +524,7 @@ When the contract-aware check and proof run,
 Then those existing exceptions remain eligible with their required mirrors or cleanup review respectively.
 
 ## SPLICE upgrade interface-adaptation checks
-Status: approved
+Status: implemented
 
 This allowance implements [Specs and research](../../product-specs/factory/specs-and-research.md#project-spec-adaptations-in-splice-upgrades)
 for the fixed whole-release upgrade template in

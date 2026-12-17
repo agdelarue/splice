@@ -239,7 +239,7 @@ Then the same commit is tagged `v1.4.0` and a GitHub Release `v1.4.0` exists.
 
 ## Project-facing interface notes
 
-The approved, unbuilt recording and generated-note obligations are defined in
+The recording and generated-note obligations are defined in
 [Dependency upkeep](dependency-upkeep.md#splice-upgrade-integration-points). Generated notes in CI-BLESS-2 carry
 those delivery-recorded mappings; promotion does not reconstruct interface changes. Preview qualification,
 human promotion, tests and immutable-tag behavior remain unchanged.

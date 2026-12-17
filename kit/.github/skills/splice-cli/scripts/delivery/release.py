@@ -145,8 +145,17 @@ def dispatch(command: str, arguments: list[str]) -> Path | None:
     if running == pin and not common.moves_pin(config, default_config):
         return None
     if version_key(running) < version_key(pin):
+        if completing_upgrade(command, arguments):
+            # The outgoing Assistant finishes the upgrade that moved the pin with its own, older SPLICE.
+            return None
         raise BlockedError(str(pin_skew(pin, running, default=pin, branch=branch)))
     return default_engine(root, branch, pin)
+
+
+def completing_upgrade(command: str, arguments: list[str]) -> bool:
+    """Whether this is explicit upgrade completion, `assistant --issue N complete-upgrade`: the one command an older
+    checkout runs (PIN-COMPLETE-3)."""
+    return command == "assistant" and "complete-upgrade" in arguments
 
 
 def hand_over(entry: Path, command: str, arguments: list[str]) -> None:
