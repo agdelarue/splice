@@ -132,6 +132,16 @@ Given final reads that observe no lease,
 When acquisition times out,
 Then the refusal reports unconfirmed acquisition without naming a holder or cause.
 
+### PRIV-SETUP-2: Private local state is private
+
+WHEN SPLICE first writes private local state in a clone, the system SHALL create it outside every tracked tree, readable only by the current user, and refuse to write a private fact where that cannot be verified.
+
+#### Scenario: store tracked by Git
+
+Given a store location that Git would track,
+When a command would write a private fact there,
+Then it refuses and writes nothing.
+
 ## Private routes and human input
 Status: approved
 
@@ -496,16 +506,6 @@ Then it stops before writing the changed value and shows a new preview.
 Given setup interrupted after some approved steps,
 When it resumes,
 Then it writes only the approved remaining steps, preserving the completed ones.
-
-### PRIV-SETUP-2: Private local state is private
-
-WHEN SPLICE first writes private local state in a clone, the system SHALL create it outside every tracked tree, readable only by the current user, and refuse to write a private fact where that cannot be verified.
-
-#### Scenario: store tracked by Git
-
-Given a store location that Git would track,
-When a command would write a private fact there,
-Then it refuses and writes nothing.
 
 ### PRIV-SETUP-3: No credentials in URLs or output
 
