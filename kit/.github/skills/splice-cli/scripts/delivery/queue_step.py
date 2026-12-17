@@ -741,8 +741,18 @@ def github_lease(
             taken = current.sha
             break
         if now() >= deadline:
-            who = current.holder if current is not None else "another queue step"
-            raise UnavailableError(f"the queue lease is held by {who}; the next command retries the queue step")
+            if current is not None and current.expires > now():
+                detail = (
+                    f"the queue lease is held by {current.holder}; observed expiry {current.expires} (epoch seconds)"
+                )
+            else:
+                observation = (
+                    "no lease was observed"
+                    if current is None
+                    else f"last observed holder {current.holder}, observed expiry {current.expires} (epoch seconds)"
+                )
+                detail = f"the queue lease acquisition is unconfirmed; no live holder was observed; {observation}"
+            raise UnavailableError(f"{detail}; the next command retries the queue step")
         sleep(LEASE_POLL_SECONDS)
     held, stop = [taken], threading.Event()
 

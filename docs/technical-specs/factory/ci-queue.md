@@ -128,6 +128,35 @@ Given `gh` authenticated as `bot` and trusted authors `["acme"]`,
 When a Lead runs `queue`,
 Then `queue_step` reports `wrong-context` naming the trusted authors.
 
+## Lease acquisition diagnostics
+Status: implemented
+
+### QUEUE-LEASE-4: Acquisition timeout reports the last observation
+
+WHEN queue lease acquisition reaches the wait bound, the queue step SHALL report only the final lease observation: a live holder with its observed expiry, or unconfirmed acquisition with no observed live holder, without attributing an unobserved cause.
+
+The refusal remains retryable `state-unavailable`, with the next command retrying the queue step.
+Diagnostics use the existing reads only; an expired last observation may name its holder and expiry without
+claiming it is live.
+
+#### Scenario: no lease observed
+
+Given the final acquisition read, swap readback and confirming read observe no lease,
+When acquisition reaches the wait bound,
+Then the refusal reports unconfirmed acquisition and no observed lease, not contention or its cause.
+
+#### Scenario: expired lease observed
+
+Given acquisition remains unconfirmed and the final read observes an expired lease,
+When acquisition reaches the wait bound,
+Then the refusal reports no observed live holder and the last observed holder and expiry without claiming ownership.
+
+#### Scenario: live holder observed
+
+Given the final read observes a live lease belonging to another invocation,
+When acquisition reaches the wait bound,
+Then the refusal names that holder and its observed expiry.
+
 ## Slot and entries
 Status: implemented
 
