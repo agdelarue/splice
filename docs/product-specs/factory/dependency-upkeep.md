@@ -343,7 +343,7 @@ When the Assistant frames the upgrade contract,
 Then its scope includes adapting those tests while preserving the requirements they prove.
 
 ## SPLICE upgrade integration points
-Status: approved
+Status: implemented
 
 This feature owns the project-integration obligation for whole-release SPLICE upgrades. The installation,
 Assistant, spec-check and release rules refer here rather than defining another upgrade obligation.

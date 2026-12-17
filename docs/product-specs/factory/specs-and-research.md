@@ -500,7 +500,7 @@ When proof is recorded,
 Then it may stay `implemented`.
 
 ## Project spec adaptations in SPLICE upgrades
-Status: approved
+Status: implemented
 
 These rules are a narrow allowance for the whole-release SPLICE upgrade contract described in
 [Dependency upkeep](dependency-upkeep.md#splice-upgrade-integration-points), not a general spec-edit allowance for

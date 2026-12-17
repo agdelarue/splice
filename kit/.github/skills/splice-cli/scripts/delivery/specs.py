@@ -1092,6 +1092,56 @@ def _without_added_frontmatter(text: str, base: str) -> str:
     return "\n".join(lines[lines.index("---", 1) + 1 :])
 
 
+def interface_candidates(
+    current: Catalog, previous: Catalog, files: Mapping[str, str], before: Mapping[str, str], layout: Layout = LAYOUT
+) -> list[str]:
+    """For a whole-release SPLICE upgrade: every project spec edit beyond structure-only conversion, as the features
+    (`path#anchor`) whose written text it adds, removes or changes and the spec documents (`path`) whose text outside
+    their features it changes. Each needs the upgrade's independent `interface-only` review."""
+    candidates: list[str] = []
+    for path in changed_paths(files, before):
+        if not path.startswith(layout.trees):
+            continue
+        doc, old_doc = current.documents.get(path), previous.documents.get(path)
+        if doc is None or old_doc is None or path not in files or path not in before:
+            candidates.append(path)
+            continue
+        old_features = {feature.anchor: feature for feature in old_doc.features}
+        for feature in doc.features:
+            old = old_features.get(feature.anchor)
+            if old_doc.legacy:
+                if not _conversion_only(path, feature, previous):
+                    candidates.append(f"{path}#{feature.anchor}")
+            elif old is None or _rewritten(old, feature):
+                candidates.append(f"{path}#{feature.anchor}")
+        if not old_doc.legacy:
+            anchors = {feature.anchor for feature in doc.features}
+            candidates.extend(f"{path}#{anchor}" for anchor in old_features if anchor not in anchors)
+
+        def outside(text: str, found: Document) -> list[str]:
+            return _structure_free_text(_without_sections(text, {feature.anchor for feature in found.features}))
+
+        if outside(_without_added_frontmatter(files[path], before[path]), doc) != outside(before[path], old_doc):
+            candidates.append(path)
+    return candidates
+
+
+def _marked_ids(files: Mapping[str, str]) -> dict[str, set[str]]:
+    """Spec-marked test -> the requirement IDs it marks, keyed like `_marked_tests`."""
+    marked: dict[str, set[str]] = {}
+    for rid, paths in test_markers(files).items():
+        for name in paths:
+            if not name.endswith(".py"):
+                marked.setdefault(name, set()).add(rid)
+                continue
+            for node in ast.walk(ast.parse(files[name], filename=name)):
+                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+                    for decorator in _spec_decorated(node):
+                        if any(isinstance(arg, ast.Constant) and arg.value == rid for arg in decorator.args):
+                            marked.setdefault(f"{name}::{node.name}", set()).add(rid)
+    return marked
+
+
 def classification_change_errors(
     relation: str,
     subjects: tuple[str, ...],
@@ -1102,8 +1152,13 @@ def classification_change_errors(
     before: Mapping[str, str],
     no_spec_reason: str | None = None,
     layout: Layout = LAYOUT,
+    *,
+    upgrade: bool = False,
 ) -> list[str]:
-    """The candidate's changes against its contract's Spec relation and payload."""
+    """The candidate's changes against its contract's Spec relation and payload. `upgrade`: a fixed-template
+    whole-release SPLICE upgrade adapting project specs to linked release notes, whose spec edits beyond structure
+    are interface-adaptation review candidates (`interface_candidates`) and whose spec-marked test edits must keep
+    every requirement they marked."""
     errors = []
     paths = changed_paths(files, before)
     if relation in {"delivers", "changes"}:
@@ -1177,7 +1232,7 @@ def classification_change_errors(
                 or structure(_without_added_frontmatter(files[path], before[path]), path, 0)
                 != structure(before[path], path, 1)
             ]
-            if reworded:
+            if reworded and not upgrade:
                 errors.append(
                     "structure-only may change only headings, Status lines and added frontmatter: "
                     + ", ".join(reworded)
@@ -1186,7 +1241,16 @@ def classification_change_errors(
             errors.append("no-spec must not change spec files: " + ", ".join(specs_changed))
         after, prior = _marked_tests(files), _marked_tests(before)
         tests_changed = sorted(key for key in after.keys() | prior.keys() if after.get(key) != prior.get(key))
-        if tests_changed:
+        if tests_changed and upgrade:
+            kept = set(test_markers(files))
+            marked = _marked_ids(before)
+            dropped = sorted({rid for key in tests_changed for rid in marked.get(key, set())} - kept)
+            if dropped:
+                errors.append(
+                    "an upgrade's test adaptations must keep proving their requirements; no test marks "
+                    + ", ".join(dropped)
+                )
+        elif tests_changed:
             errors.append("no-spec must not change spec-marked tests: " + ", ".join(tests_changed))
     return errors
 
@@ -1249,8 +1313,10 @@ def kind_change_errors(
     files: Mapping[str, str],
     before: Mapping[str, str],
     layout: Layout = LAYOUT,
+    *,
+    upgrade: bool = False,
 ) -> list[str]:
-    """The candidate's changes against its contract-form Kind."""
+    """The candidate's changes against its contract-form Kind; `upgrade` as in `classification_change_errors`."""
     from delivery.contract import research_folder
 
     paths = changed_paths(files, before)
@@ -1281,7 +1347,7 @@ def kind_change_errors(
         if ids:
             return classification_change_errors("delivers", ids, None, current, previous, files, before, layout=layout)
         return classification_change_errors(
-            "no-spec", (), None, current, previous, files, before, "structure-only", layout
+            "no-spec", (), None, current, previous, files, before, "structure-only", layout, upgrade=upgrade
         )
     return []
 
@@ -1360,23 +1426,34 @@ def report(
     current = catalog(files, layout, changed=changed_paths(files, before))
     previous = catalog(before, layout)
     kind = None
+    upgrade = None
     if contract is not None:
-        from delivery.contract import classification, parse_contract
+        from delivery.contract import classification, parse_contract, splice_upgrade
 
         parsed = parse_contract(contract, default_branch, research_root=layout.research)
         kind = classification(parsed, previous, specs_root=layout.root)
+        upgrade = splice_upgrade(parsed)
+    adapts = upgrade is not None and upgrade.adapts_specs
     structure_only = kind is not None and (
         (kind.relation == "no-spec" and kind.no_spec_reason == "structure-only")
         or (kind.kind == "afk-deliver" and not kind.requirement_ids)
     )
+    from delivery import interfaces
+
+    recorded, interface_errors = interfaces.check(files, before)
     errors = [
         *current.errors,
+        *interface_errors,
         *link_errors(current, files, layout),
         *conformance_errors(current, previous, files, before, structure_only=structure_only),
         *research_errors(files, before, layout),
     ]
     if kind is not None and kind.kind is not None:
-        errors.extend(kind_change_errors(kind.kind, kind.requirement_ids, current, previous, files, before, layout))
+        errors.extend(
+            kind_change_errors(
+                kind.kind, kind.requirement_ids, current, previous, files, before, layout, upgrade=adapts
+            )
+        )
     elif kind is not None:
         subjects = kind.spec_references if kind.relation == "specifies" else kind.requirement_ids
         errors.extend(
@@ -1392,7 +1469,23 @@ def report(
         "overview alignment": overview_alignment(current, previous, changed_paths(files, before)),
         "changed implemented features": changed_implemented_features(current, previous),
         "changed unnumbered features": changed_unnumbered_features(current, previous),
+        **({"interface changes": recorded} if interfaces.splice_source(files) else {}),
         **({"classification": kind.summary} if kind is not None else {}),
+        **(
+            {
+                "splice upgrade": {
+                    "pinned": upgrade.pinned,
+                    "target": upgrade.target,
+                    "release notes": upgrade.notes,
+                    "spec adaptations": adapts,
+                },
+                "interface adaptation candidates": (
+                    interface_candidates(current, previous, files, before, layout) if adapts else []
+                ),
+            }
+            if upgrade is not None
+            else {}
+        ),
         "errors": errors,
     }
 

@@ -2,6 +2,8 @@
 `splice.py assistant file --title=TITLE --body FILE`; prints one JSON result (exit 0, 2 refusal, 3 partial).
 
 Every mutating command first runs one local queue step with your `gh`; `status`, `validate` and `card` are read-only.
+`complete-upgrade` alone runs on a primary checkout older than the default branch's pin, to finish the merged SPLICE
+upgrade: it runs no queue step, writes no record and only fast-forwards a clean, strictly-behind checkout.
 """
 
 from __future__ import annotations
@@ -45,6 +47,17 @@ def parser() -> argparse.ArgumentParser:
     dispatch_mode = dispatch.add_mutually_exclusive_group(required=True)
     dispatch_mode.add_argument("--assistant", help="Literal link of this Assistant chat: reserve and print the token")
     dispatch_mode.add_argument("--lead", help="Literal exact native link of the created Lead chat")
+    authorize = commands.add_parser(
+        "authorize",
+        help="Record the human's sourced go to start an approved SPLICE upgrade when idle; reserves nothing",
+    )
+    authorize.add_argument("--source", required=True, help="Literal exact native link of the human's reply")
+    authorize.add_argument("--assistant", required=True, help="Literal link of this Assistant chat")
+    complete = commands.add_parser(
+        "complete-upgrade",
+        help="Finish a merged SPLICE upgrade from an older primary checkout: safe fast-forward, archive, handoff",
+    )
+    complete.add_argument("--assistant", required=True, help="Literal link of this Assistant chat, for the handoff")
     amend = commands.add_parser("amend", help="Replace the body with an approved digest (Draft, Input needed)")
     amend.add_argument("--body", type=Path, required=True, help="File path to the new UTF-8 body")
     amend.add_argument(
@@ -80,7 +93,10 @@ def main(argv: list[str] | None = None) -> int:
     elif args.issue is None or args.issue <= 0:
         root.error("--issue must name a positive issue number")
     try:
-        ctx = lifecycle.cli_context(str(Path.cwd()), args.issue or 0, "assistant")
+        if args.command == "complete-upgrade":
+            ctx = lifecycle.cli_context(str(Path.cwd()), args.issue, "assistant", completing_upgrade=True)
+        else:
+            ctx = lifecycle.cli_context(str(Path.cwd()), args.issue or 0, "assistant")
     except (lifecycle.RefusalError, UnavailableError) as error:
         return lifecycle.emit(lifecycle.cli_failure(args.command, args.issue, error))
 
@@ -107,6 +123,8 @@ def main(argv: list[str] | None = None) -> int:
             )
         if args.command == "dispatch":
             return lifecycle.dispatch(ctx, args.assistant, args.lead)
+        if args.command == "authorize":
+            return lifecycle.authorize(ctx, args.source, args.assistant)
         if args.command == "amend":
             return lifecycle.amend(ctx, body(args.body), args.contract, args.approval, args.budget_reason)
         if args.command == "learning-outcome":
@@ -117,4 +135,10 @@ def main(argv: list[str] | None = None) -> int:
             return lifecycle.close_parent(ctx, args.source)
         return lifecycle.shelve(ctx, args.source)
 
+    if args.command == "complete-upgrade":
+        # The outgoing Assistant's older SPLICE runs no queue step and writes no record once the pin moved.
+        try:
+            return lifecycle.emit(lifecycle.complete_upgrade(ctx, args.assistant))
+        except (lifecycle.RefusalError, UnavailableError) as error:
+            return lifecycle.emit(lifecycle.cli_failure(args.command, args.issue, error))
     return lifecycle.emit(queue_step.run_command(ctx, args.command, run))

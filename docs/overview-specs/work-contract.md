@@ -63,7 +63,7 @@ by what each Kind may change and how it completes. How each mode pauses is in
 [Human gates](../product-specs/factory/human-gates.md#decision-records); research folder rules are in
 [Specs and research](../product-specs/factory/specs-and-research.md#research-folders).
 
-**Planned whole-release SPLICE upgrade exception (approved, not built):** the fixed upgrade contract permits
+**Whole-release SPLICE upgrade exception:** the fixed upgrade contract permits
 documented interface adaptations, including project spec references and tests preserving their proven requirements.
 Independent review checks correctness and completeness across the project, including untouched files. This is not
 a behavior-change permission or an exception for ordinary deliveries; see
@@ -87,7 +87,7 @@ set of work.
 Filing and displaying a card grant neither approval nor dispatch; every dispatch still needs your explicit go.
 See [Contracts and kinds](../product-specs/factory/contracts.md#contract-proposal-review).
 
-**Planned SPLICE upgrade review (approved, not built):** for a release you requested, one reply to its validated
+**SPLICE upgrade review:** for a release you requested, one reply to its validated
 card may explicitly approve that issue, revision and target and authorize starting it when idle. Both decisions
 retain their reply source on the issue. Release notes or their unavailability, and a young release's age and
 early-adoption consequence, appear before that reply. Naming a release or approving alone grants no start; a

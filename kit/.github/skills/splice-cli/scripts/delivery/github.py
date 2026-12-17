@@ -146,13 +146,15 @@ class Settings:
         return project["id"], status["id"], {lane: str(options[lane]) for lane in LANES}
 
 
-def load_settings(cwd: str) -> Settings:
-    """Settings for the checkout at `cwd`: its installed configuration and origin (or GITHUB_REPOSITORY)."""
+def load_settings(cwd: str, *, pinned: bool = True) -> Settings:
+    """Settings for the checkout at `cwd`: its installed configuration and origin (or GITHUB_REPOSITORY). `pinned`
+    refuses a SPLICE other than the repository's pin."""
     from delivery import common as splice_common
 
     try:
         root = splice_common.repo_root(Path(cwd))
-        return Settings.from_config(splice_common.load_config(root, required=True), splice_common.repository(root))
+        config = splice_common.load_config(root, required=True, pinned=pinned)
+        return Settings.from_config(config, splice_common.repository(root))
     except splice_common.VersionSkewError:
         raise
     except (splice_common.BlockedError, KeyError, TypeError, ValueError) as error:

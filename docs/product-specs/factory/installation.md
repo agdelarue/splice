@@ -1534,7 +1534,7 @@ When its upgrade to a release with installed reusable workflows applies,
 Then the gate call reads `./.github/workflows/splice-gate.yml`, its own jobs, runner and permissions are unchanged, and no `uses:` names SPLICE's repository or a version tag.
 
 ## Primary checkout at upgrade completion
-Status: approved
+Status: implemented
 
 This explicit completion action is distinct from ordinary commands, startup doctor and teammate recovery under
 [Installation and doctor](#teammates-and-version-skew). It grants no new migration permissions.
@@ -1583,7 +1583,7 @@ Then it explicitly reports that update.
 
 ## Project integration specs during an upgrade
 
-The approved, unbuilt project-integration obligation and fixed upgrade template criteria are owned by
+The project-integration obligation and fixed upgrade template criteria are owned by
 [Dependency upkeep](dependency-upkeep.md#splice-upgrade-integration-points).
 
 ## Verifying an upgrade

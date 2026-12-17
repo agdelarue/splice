@@ -46,7 +46,7 @@ Its JSON object is compact with sorted keys. Every record carries exactly these 
 | Kind | Extension fields |
 |---|---|
 | `approval` | `approval: {revision, decision: "approved", authority: human \| delegated-assistant \| assistant \| full-failure-reporter, source, delegation (required for delegated-assistant), budget_reason?}`; `classification` |
-| `dispatch` | `dispatch: {phase: reservation \| lead, revision, assistant: <chat link>}`; a reservation adds `token` (the digest) and `supersedes`; a Lead chat record adds `lead: <chat link>` |
+| `dispatch` | `dispatch: {phase: reservation \| lead \| authorization, revision, assistant: <chat link>}`; a reservation adds `token` (the digest) and `supersedes`; a Lead chat record adds `lead: <chat link>`; a SPLICE upgrade's authorization to start when idle adds `source` and `target` and reserves nothing |
 | `acknowledgement` | `acknowledgement: {revision, assignment: <reservation URL>, binding: {branch, worktree}}` |
 | `amendment` | `previous_contract`, `approval: {new, previous, budget_reason?}`, `affected` (criterion ids) |
 | `proof` | `criteria`, `commands`, `proof: {base, tip, diff}`, `requirements?` |
@@ -374,7 +374,7 @@ When a dry run includes a new completed source,
 Then its output accounts for every source and fragment with no remote writes.
 
 ## Upgrade approval and deferred go
-Status: approved
+Status: implemented
 
 The sourced human decisions in [Factory Assistant](../../product-specs/factory/factory-assistant.md#informed-upgrade-review)
 remain distinct even when one reply supplies both. This feature defines their binding, not a new record schema.

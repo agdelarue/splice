@@ -5,8 +5,8 @@ Usage: splice.py <command> [arguments]   (splice.py <command> --help for each)
 
   lead          Delivery Lead lifecycle, in the Lead's own worktree: status, start, proof, queue, pause, report,
                 resume, complete, watch, close
-  assistant     Factory Assistant lifecycle, in the primary checkout: status, validate, approve, dispatch, amend,
-                shelve, ack
+  assistant     Factory Assistant lifecycle, in the primary checkout: status, validate, approve, authorize,
+                dispatch, amend, shelve, ack, complete-upgrade
   status        Read-only lifecycle state and the commands a role may run now
   ci            Used by SPLICE's reusable workflows: PR scope and gate, full-run selection, preview tags, promote and
                 failure reports

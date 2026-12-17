@@ -23,7 +23,11 @@ The six lanes of the GitHub Project Status field are the lifecycle. PR existence
 | Draft or Approved → Done (grouping parent, every sub-issue closed as completed) | `close-parent --source=TEXT` (closes it as completed; no acceptance checkpoint) | Assistant |
 
 No-transition commands: Assistant `validate` and `card` (write nothing), `dispatch --assistant LINK` / `--lead LINK`, `amend`,
-`ack --source=EXPLANATION`, `learning-outcome --entry K --result reported|rejected --source=SPLICE-ISSUE-LINK-OR-REASON`; Lead `proof --results FILE`, `report --body FILE --notification REF`,
+`ack --source=EXPLANATION`, `learning-outcome --entry K --result reported|rejected --source=SPLICE-ISSUE-LINK-OR-REASON`,
+`authorize --source LINK --assistant LINK` (an Approved SPLICE upgrade's sourced go to start when idle, bound to its
+revision and target; it reserves nothing) and `complete-upgrade --assistant LINK` (a Done SPLICE upgrade, from a
+primary checkout older than the pin too: it writes no record, runs no queue step and fast-forwards that checkout
+only when clean, on the default branch and strictly behind); Lead `proof --results FILE`, `report --body FILE --notification REF`,
 `answer --answer FILE`, `close --learnings FILE --report FILE` and `watch`; both `status`; queue step `promote`.
 `pause` in Merging records a request: the next queue step releases the PR to Working, then applies Input needed.
 Contracts change only in Draft or Input needed; a started delivery's contract changes only from the human answer
@@ -62,6 +66,7 @@ cleanup sweep keeps a completed issue's worktree until its `close` or `ack` is r
 | Done, not closed | `close`: the command, a learnings template with its `categories`, and the report shape |
 | `close` | `{"rename_chat": "Done #N <title>"}`, then `send_message` to the Assistant, last |
 | Assistant `status`/`ack` after `close` or `ack` | `{"archive_chat": "<Lead chat recorded by dispatch --lead>"}` |
+| Assistant `complete-upgrade` after the upgrade Lead's `close` | `{"archive_chat": ...}`, with `checkout` (`advanced`, `current` or `untouched` with its condition and recovery) and `handoff` (versions and the successor's starting prompt) |
 
 **Closure learnings** (`close --learnings FILE`): `{"entries": [{category, what, evidence, cost, fix, fix_owner}]}`,
 each a single line: what cost time or went wrong, its evidence (a command, file or link; no raw logs or secrets),
@@ -134,7 +139,7 @@ allows only `status` and the identified retry, plus `card` for the Assistant.
 | `children-unaccepted` | `close-parent` on an issue with no sub-issue, or with a sub-issue open or closed as not planned or duplicate (each named) |
 | `invalid-plan` | Proof results name a criterion outside the Acceptance criteria table, use a subject that differs from its Criterion text, or are malformed; or `complete --decision-record` on a contract that is not `hitl-decide` |
 | `fix-requirements-missing` | An `afk-fix` proof names neither eligible restored IDs nor approved or implemented candidate IDs added by its own PR, each marked on a test the fix adds or changes, nor `"no-behavior-change"`; or names `no-behavior-change` while its own diff changes a spec-marked test or spec text beyond structure and rewording features that stay `implemented` on a `mirrors` review verdict. Scenario-to-passing-test mappings are criterion evidence; failing required commands use the existing local-command refusal |
-| `spec-review-missing` | A proof's `spec_reviews` lack a `mirrors` or `differs` verdict for a feature the spec check lists under `changed implemented features`, lack a `cleanup` verdict for `changed unnumbered features`, change an unnumbered cleanup's status, name an unlisted feature, are malformed, or keep a `differs` feature `implemented` |
+| `spec-review-missing` | A proof's `spec_reviews` lack a `mirrors` or `differs` verdict for a feature the spec check lists under `changed implemented features`, lack a `cleanup` verdict for `changed unnumbered features`, change an unnumbered cleanup's status, name an unlisted feature, are malformed, or keep a `differs` feature `implemented`; for a whole-release SPLICE upgrade, also an absent or incomplete `interface-only` review: no valid `upgrade_review`, an interface adaptation candidate without its `interface-only` verdict, spec edits without a documented mapping, no cited release notes, or an old interface name still referenced and not retained |
 | `decision-record-missing` | `complete` on a `hitl-decide` contract without a decision record: a comment on the issue cited as evidence by the passing `human:` criterion |
 | `dirty-worktree` | Uncommitted or unpushed changes |
 | `upgrade-not-idle` | `dispatch` or `start` of a SPLICE upgrade (`splice-upgrade` label) while another issue is reserved, Working, Input needed or Merging: wait for them |

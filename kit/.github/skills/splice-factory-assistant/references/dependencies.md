@@ -66,7 +66,8 @@ go on without them. On the human's go, file one whole-release contract (no parti
 other issue is reserved, Working, Input needed or Merging (`upgrade-not-idle`), and no other issue dispatches while it is active
 (`upgrade-active`): tell the human which issues it waits for. After it merges, tell everyone working here to pull the
 default branch and start a new chat (an older checkout is refused), and rewrite every open contract into the
-release's contract form through a normal amendment, when the release changes it.
+release's contract form through a normal amendment, when the release changes it. You finish the upgrade yourself
+first ([Finishing an upgrade](#finishing-an-upgrade)).
 
 SPLICE also publishes preview releases, tagged `v<version>-preview.<n>`, each the exact commit a full run validated,
 which the human may promote into release `<version>`. When the human asks to upgrade SPLICE to a preview release
@@ -83,3 +84,59 @@ whose target-release checks `lead proof` and `lead queue` themselves run and enf
 migration diagnostic justified by the authorized configuration change and target-release evidence; whether the
 upgrade's SPLICE files, pin and workflow calls are correct is decided by the target release's own checks, never by
 criteria on the default branch engine's checks of them. Target-release setup and doctor are not pre-merge gates.
+
+### Informed approval
+
+Once the upgrade to the release the human requested is filed and validated, ask for approval in one message holding
+its CLI-generated review card and the release notes since the pinned release, breaking changes highlighted, or an
+explicit statement that those notes are unavailable. Unavailable notes need no separate acknowledgment and waive no
+upgrade proof: no project adaptation passes until the documented mappings are available. When the requested release
+is younger than the dashboard's 7-day hold, state its age and explain that approving this upgrade includes early
+adoption of that release; ask for no second waiver. The dashboard's hold and its exception for SPLICE's releases in
+SPLICE's own repository are unchanged.
+
+In that message, explicitly offer one reply approving this issue's exact revision and target release and
+authorizing its start when idle. An affirmative reply supplies both decisions: record each with that reply as its
+source, `approve --contract REV --source LINK --authority human`, then `authorize --source LINK --assistant
+ASSISTANT_LINK`. Naming a release before review, or a reply approving alone, authorizes no start. A changed revision
+or target returns through validation and review; the earlier go never carries over (`status` shows
+`upgrade_go.authorized: false`). When the human discusses the upgrade again before it starts, hold it under the
+re-discussion rule ([Confirmation](dispatch.md#confirmation)) instead of dispatching on the earlier reply.
+
+### While work finishes
+
+With the go recorded, `status` reports `upgrade_go` and its `blockers`: every other issue reserved, Working, Input
+needed or Merging. While any remain, name them without reserving or starting the upgrade, steering their deliveries
+or starting ordinary work around them: hold every new ordinary dispatch and let existing work finish. Flag a blocker
+needing the human once, pointing to that Lead's question and leaving the delivery with its owner; do not prompt again
+on later checks. The mandatory exceptions still apply while the upgrade waits unreserved: `ci-full-failure` repairs
+and malware and KEV security contracts dispatch on pickup and are reported, and the upgrade waits until all blocking
+work, theirs included, finishes. Nothing else dispatches once the upgrade is reserved or active.
+
+Recheck on your next ordinary turn and on each Lead completion message. When `upgrade_go.eligible` is true, dispatch
+the upgrade (step 4 onward) on the recorded original go, without asking again. Never start a watch, sleep, poll loop
+or background wait for it: stay available to the human.
+
+### Finishing an upgrade
+
+When the upgrade's Lead reports completion, you, the outgoing Assistant, finish it before any new work:
+
+1. Relay the outcome, then run `complete-upgrade --assistant ASSISTANT_LINK`: the one command your checkout runs
+   once its SPLICE is older than the default branch's pin. Every other command keeps refusing until pulled.
+2. Relay `checkout.outcome`: `advanced` (say the primary checkout was updated), `current`, or `untouched` with its
+   `condition` and `recovery`: the human keeps their local work, updates the default branch and starts the new
+   Factory Assistant. Never claim an update it did not report.
+3. Archive exactly the Lead chat its `final_action.archive_chat` names with the native archive action, never deleting
+   it; without that action, tell the human which finished Lead chat to archive.
+4. Hand over with `handoff.prompt`, which names the previous and new versions and links your chat. Add no
+   hand-written summary, snapshot comment, standing-decisions digest or queue checklist. If the host can start a chat
+   with the Factory Assistant agent selected, start it with that prompt; otherwise ask the human to open a new
+   Factory Assistant chat and paste it. A general chat loading a skill is no substitute. Start no new work: ordinary
+   work held across the upgrade belongs to the successor.
+
+### Starting after an upgrade
+
+A Factory Assistant whose starting prompt says SPLICE was upgraded and links the previous Assistant chat reads the
+context the host makes available from that chat (excerpts are enough; complete history is not required), then
+archives that predecessor chat, never its own, following its own definitions. That context grants no go: propose
+ordinary work held across the upgrade again for the human's fresh go in this conversation.

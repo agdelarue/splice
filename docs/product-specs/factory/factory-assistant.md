@@ -574,7 +574,7 @@ When the Assistant next handles open contracts,
 Then the instructions tell it to amend each open contract into the new form with its usual approval.
 
 ## Informed upgrade review
-Status: approved
+Status: implemented
 
 These requirements supplement the whole-release contract and ordinary
 [Human gates](human-gates.md#explicit-go); they change neither upgrade proof nor migration permissions.
@@ -637,7 +637,7 @@ When the human starts discussing it again,
 Then the Assistant holds consequential action under the ordinary re-discussion rules rather than dispatching on the earlier reply.
 
 ## Upgrade priority while work finishes
-Status: approved
+Status: implemented
 
 This wait precedes reservation: the upgrade's dispatch and start still enforce the exclusive window in
 [Delivery lifecycle](lifecycle.md#splice-upgrades-run-alone).
@@ -697,7 +697,7 @@ When the Assistant rechecks on its next ordinary turn,
 Then it remains available to the human and starts no watch, sleep, polling loop or background wait.
 
 ## Upgrade closure and successor
-Status: approved
+Status: implemented
 
 ### ASSIST-UPGRADE-12: The outgoing Assistant finishes the upgrade
 
@@ -769,7 +769,7 @@ Then it proposes the contract for a new go in its own conversation and does not 
 
 ## Project integrations in upgrade contracts
 
-The approved, unbuilt integration scope and review criteria are defined once in
+The integration scope and review criteria are defined once in
 [Dependency upkeep](dependency-upkeep.md#splice-upgrade-integration-points). They supplement the fixed template
 without changing ASSIST-UPGRADE-1's filing, human-go or dispatch rules. Unavailable notes still do not prevent
 filing: the Assistant reports their absence, but that absence authorizes no unverified project edit or passing

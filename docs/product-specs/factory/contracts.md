@@ -362,7 +362,7 @@ When its Lead prepares proof,
 Then the instructions tell it to set that feature `approved` or `proposed` on its `differs` verdict.
 
 ## No-behavior-change delivery spec boundaries
-Status: approved
+Status: implemented
 
 ### CONTRACT-CHANGE-6: No-behavior-change deliveries keep narrow spec exceptions
 

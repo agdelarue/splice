@@ -554,7 +554,7 @@ Each command prints **one JSON result**: exit 0 done, 2 **refused with a reason 
 <div><strong>One SPLICE for everyone</strong>SPLICE comes with each checkout. A checkout behind the default branch's pin refuses with <code>version-skew</code> until pulled, and a SPLICE upgrade runs alone.</div>
 </div>
 
-<div class="note"><b>Not isolated:</b> credentials, real data and host capacity are shared by every Lead on a machine; tests use disposable resources.<br/><b>Planned, approved:</b> one informed reply for a named SPLICE upgrade; safe checkout update and actual Factory Assistant handoff at completion. Held ordinary work needs your fresh go.</div>
+<div class="note"><b>Not isolated:</b> credentials, real data and host capacity are shared by every Lead on a machine; tests use disposable resources.<br/><b>SPLICE upgrades:</b> one informed reply for a named release; safe checkout update and actual Factory Assistant handoff at completion. Held ordinary work needs your fresh go.</div>
 
 ---
 

@@ -130,7 +130,7 @@ When the Assistant runs `splice.py status`,
 Then `git status` still reports a clean working tree, with no `__pycache__` under `.github/skills/`.
 
 ## Explicit upgrade completion
-Status: approved
+Status: implemented
 
 The completion operation realizes
 [Installation and doctor](../../product-specs/factory/installation.md#primary-checkout-at-upgrade-completion)

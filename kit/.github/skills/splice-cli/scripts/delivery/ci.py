@@ -992,6 +992,36 @@ def declared_version(github: Gh, sha: str, path: str, key: str) -> object:
     return value
 
 
+def file_at(github: Gh, sha: str, path: str) -> str | None:
+    """A UTF-8 file's text at an exact commit; None only when GitHub reports it absent (404). Any other failure
+    blocks, so nothing derived from the file is published from a read that merely failed."""
+    try:
+        found = github.api(f"repos/{github.repo}/contents/{quote(path)}?ref={sha}")
+    except BlockedError as error:
+        if _not_found(error):
+            return None
+        raise
+    try:
+        return base64.b64decode(found["content"]).decode("utf-8")
+    except (KeyError, TypeError, ValueError) as error:
+        raise BlockedError(f"{path} at {sha} is unreadable: {error}") from error
+
+
+def interface_notes(github: Gh, sha: str, version: str) -> str:
+    """The release notes section carrying every project-facing interface mapping recorded by the deliveries since the
+    previous release (DEP-SPLICE-3): the release commit's record minus the previous release's, never reconstructed."""
+    from delivery import interfaces
+
+    current = tuple(int(part) for part in version.removeprefix("v").split("."))
+    earlier = [tag for tag in version_tags(github) if tag["preview"] is None and tag["version"] < current]
+    previous = max(earlier, key=lambda tag: tag["version"])["commit"] if earlier else None
+    record = file_at(github, sha, interfaces.RECORD)
+    try:
+        return interfaces.notes_section(record, file_at(github, previous, interfaces.RECORD) if previous else None)
+    except ValueError as error:
+        raise BlockedError(f"{interfaces.RECORD} at {sha} is unreadable: {error}") from error
+
+
 def version_problems(github: Gh, ci: CiConfig, sha: str, version: str) -> list[str]:
     """Each configured version file that does not already hold `version` at the commit."""
     wanted = version.removeprefix("v")
@@ -1084,6 +1114,8 @@ def promote(
     existing = [
         release for release in _pages(github, f"repos/{github.repo}/releases") if release["tag_name"] == version
     ]
+    # Read before any write: a failed read stops promotion before its tag, and a retry generates the notes again.
+    notes = "" if existing else interface_notes(github, sha, version)
     if before_publish is not None:
         before_publish()
     if not subject["released"]:
@@ -1094,13 +1126,19 @@ def promote(
             f"Release {version}\n\nCommit: {sha}\nPreview: {preview}\nNext version bump: {bump}\n"
             f"Promote run: {run_url(github, run_id)}\n",
         )
-    published = (
-        existing[0]
-        if existing
-        else github.api(
-            f"repos/{github.repo}/releases", {"tag_name": version, "name": version, "generate_release_notes": True}
+    if existing:
+        published = existing[0]
+    else:
+        # GitHub prepends `body` to the notes it generates.
+        published = github.api(
+            f"repos/{github.repo}/releases",
+            {
+                "tag_name": version,
+                "name": version,
+                "generate_release_notes": True,
+                **({"body": notes} if notes else {}),
+            },
         )
-    )
     return {"state": "promoted", "version": version, "commit": sha, "preview": preview, "url": published["html_url"]}
 
 

@@ -343,9 +343,10 @@ def merged_config(data: dict[str, Any]) -> dict[str, Any]:
     return merged
 
 
-def load_config(root: Path | None = None, *, required: bool = False) -> dict[str, Any]:
+def load_config(root: Path | None = None, *, required: bool = False, pinned: bool = True) -> dict[str, Any]:
     """Return the repository configuration merged over defaults. `required` (every CLI working on a SPLICE
-    repository) also refuses a missing configuration and a SPLICE version other than the repository's pin."""
+    repository) also refuses a missing configuration and, unless not `pinned` (explicit upgrade completion), a SPLICE
+    version other than the repository's pin."""
     root = root if root is not None else repo_root()
     path = root / CONFIG_PATH
     if not path.is_file():
@@ -355,7 +356,7 @@ def load_config(root: Path | None = None, *, required: bool = False) -> dict[str
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or data.get("schemaVersion") != 1:
         raise BlockedError(f"{CONFIG_PATH} must be a JSON object with schemaVersion 1")
-    if required:
+    if required and pinned:
         check_pin(data, root)
     return merged_config(data)
 
