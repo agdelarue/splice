@@ -184,6 +184,51 @@ Given another issue's command already released issue 900 titled "Fix quotes" to 
 When issue 900's Lead next runs `status`,
 Then the result offers `Working #900 Fix quotes` to its owning Lead without renaming the other caller's chat.
 
+## Learning outcome commands
+Status: approved
+
+The [Delivery records](delivery-records.md#learning-outcome-records) define outcome identity, evidence and retries;
+[Learnings](../../product-specs/factory/learnings.md#splice-owned-learnings) defines their meaning.
+
+### CLI-LEARN-1: Explicit outcome and evidence inputs
+
+The Assistant CLI SHALL accept `assistant --issue N learning-outcome --entry K --result reported|delivered|rejected --source SOURCE --evidence FILE`, where K is the displayed one-based SPLICE-entry ordinal and FILE supplies the human authorization and finding-specific evidence links for the common record evidence list.
+
+Previously supported reported and rejected invocations remain valid in form; a new write still needs the required
+authorization and matching evidence, supplied explicitly or already recorded on the source issue. An exact retry
+of an existing legacy outcome needs no retroactive evidence. `SOURCE` is the verified SPLICE issue URL for reported
+or delivered and the human's reason for rejected; a delivered write requires the delivery evidence as well.
+The evidence file is a JSON list of nonempty source-reference strings; unreadable or malformed inputs refuse
+with `invalid-learnings`, while unavailable remote reads use `state-unavailable`.
+
+#### Scenario: record delivery on a completed issue
+
+Given a consistent completed source with an eligible SPLICE entry and an evidence file citing authorization, the finding match, acceptance and merged change,
+When the Assistant records `--result delivered`,
+Then it appends the outcome without reopening the issue or changing acceptance, lane or reporting obligations.
+
+#### Scenario: forged or missing evidence
+
+Given an evidence file with only an issue title, inaccessible references or conflicting claims,
+When a new settling outcome is requested,
+Then the command explicitly refuses, records no outcome and preserves the entry for triage.
+
+### CLI-LEARN-2: Status exposes only eligible outcome operations
+
+The system SHALL expose each SPLICE entry's source identity, current outcome and permitted new outcome or identical retry through Assistant status, adding `learning-outcome` to `allowed_commands` on a consistent completed issue only when such an operation is available.
+
+#### Scenario: settled entry remains inspectable
+
+Given a consistent completed source whose entry is delivered,
+When the Assistant reads status,
+Then it exposes the delivered record and its exact retry but offers no conflicting new outcome, with no writes or queue step.
+
+#### Scenario: inconsistent source
+
+Given a completed issue with conflicting trusted learning records,
+When status or an outcome command reads it,
+Then it reports the inconsistency without offering or making a new outcome write, preserving only the existing read and identified-retry guidance.
+
 ## Default-branch comparisons
 Status: implemented
 

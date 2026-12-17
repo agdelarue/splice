@@ -935,6 +935,33 @@ Given the help for `resume`,
 When the Lead reads the `--answer` argument,
 Then it says the argument is a path to a JSON file and shows its shape.
 
+## Completed-issue learning outcomes
+Status: approved
+
+These commands supplement [Learnings](learnings.md#splice-owned-learnings), not delivery acceptance.
+
+### LIFE-STATUS-8: Eligible outcome recording after completion
+
+WHEN Assistant status reads a consistent completed issue with recorded SPLICE-owned learning entries, it SHALL expose each entry's identity, recorded outcomes and eligibility for `learning-outcome`, including verified delivery progression and identical retries, without reopening the issue or changing its lane, acceptance, reporting obligations or checked-out content.
+
+#### Scenario: completed delivery with an unresolved learning
+
+Given a consistent Done issue closed as completed with an unsettled SPLICE entry,
+When the Assistant runs status,
+Then `allowed_commands` includes `learning-outcome` with the entry's eligibility, and the issue stays closed and Done.
+
+#### Scenario: completed delivery with a reported learning
+
+Given a consistent completed issue whose entry is reported but not delivered,
+When the Assistant reads status,
+Then it can discover the reported outcome, the permitted verified delivery progression and the identical-retry path without reopening work.
+
+#### Scenario: no eligible entry or inconsistent state
+
+Given an issue with no SPLICE entries or with inconsistent delivery state,
+When the Assistant reads status,
+Then it offers no new outcome write, preserving the discrepancy and retry restrictions of status guidance.
+
 ## Cleanup of done work
 Status: implemented
 

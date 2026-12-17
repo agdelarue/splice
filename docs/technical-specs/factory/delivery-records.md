@@ -2,8 +2,8 @@
 type: technical-spec
 domain: factory
 summary: "The delivery records SPLICE writes as issue comments, the commit statuses it sets, and how state derives from them."
-implements: ["LIFE-LANE-1", "LIFE-LANE-3", "LIFE-LANE-4", "LIFE-DISPATCH-1", "LIFE-PROOF-1", "LIFE-PROOF-2", "LIFE-PAUSE-1", "LIFE-PAUSE-3", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-CLOSE-2", "LIFE-STATUS-2", "LEAD-EDGE-8", "ASSIST-SUPERVISE-6", "CI-LANE-2", "BUDGET-PAUSE-6", "BUDGET-PAUSE-7", "BUDGET-USAGE-9", "BUDGET-USAGE-11", "CONTRACT-TIER-8", "INSTALL-LANES-4", "INSTALL-LANES-5", "INSTALL-LANES-6", "LIFE-CARD-3", "ASSIST-UPGRADE-7"]
-depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/budget-and-usage.md", "docs/technical-specs/factory/configuration.md", "docs/technical-specs/factory/command-line.md"]
+implements: ["LIFE-LANE-1", "LIFE-LANE-3", "LIFE-LANE-4", "LIFE-DISPATCH-1", "LIFE-PROOF-1", "LIFE-PROOF-2", "LIFE-PAUSE-1", "LIFE-PAUSE-3", "LIFE-PAUSE-4", "LIFE-PAUSE-5", "LIFE-PAUSE-7", "LIFE-PAUSE-8", "LIFE-CLOSE-2", "LIFE-STATUS-2", "LEAD-EDGE-8", "ASSIST-SUPERVISE-6", "CI-LANE-2", "BUDGET-PAUSE-6", "BUDGET-PAUSE-7", "BUDGET-USAGE-9", "BUDGET-USAGE-11", "CONTRACT-TIER-8", "INSTALL-LANES-4", "INSTALL-LANES-5", "INSTALL-LANES-6", "LIFE-CARD-3", "ASSIST-UPGRADE-7", "LEARN-SPLICE-4", "LEARN-SPLICE-6", "LEARN-SPLICE-7", "LEARN-SPLICE-8", "LEARN-DIGEST-1", "LEARN-DIGEST-4", "LEARN-DIGEST-5", "LEARN-DIGEST-6", "LEARN-DIGEST-7", "LEARN-DIGEST-8", "LEARN-DIGEST-9"]
+depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/budget-and-usage.md", "docs/technical-specs/factory/configuration.md", "docs/technical-specs/factory/command-line.md", "docs/product-specs/factory/learnings.md"]
 ---
 
 # Delivery records
@@ -212,6 +212,167 @@ Given a trusted delivery record whose `from` or `to` still holds an earlier lane
 When `status`, the queue step, the sweep, usage reporting or any other record reader reads it,
 Then the record is malformed through that reader's existing error path and is not accepted under an alias.
 
+## Learning outcome records
+Status: approved
+
+These records realize [Learnings](../../product-specs/factory/learnings.md#splice-owned-learnings).
+They extend the common record format without changing a delivery's acceptance.
+
+### REC-LEARN-1: Stable source identity
+
+The system SHALL identify each learning outcome by `outcome: {learnings, entry, result, source}`, where `learnings` is the trusted source checkpoint URL, `entry` is its absolute one-based entry index, `result` is `reported`, `delivered` or `rejected`, and `source` is the matching SPLICE issue URL or the human's rejection reason.
+
+The digest's displayed SPLICE-entry ordinal resolves to this identity before writing; grouping and pagination
+never renumber the original entries. The actor is `assistant`; `from` and `to` retain the observed lane.
+The common `evidence` list cites the source checkpoint, the human authorization and the matching evidence.
+
+#### Scenario: a mixed source record
+
+Given a checkpoint with one project entry followed by two SPLICE entries,
+When the Assistant records the displayed SPLICE entry 2,
+Then the outcome references that checkpoint and absolute entry index 3 even if the digest moved it to another page.
+
+### REC-LEARN-2: Verified matching and delivery evidence
+
+The system SHALL validate new reported and delivered outcomes against readable evidence identifying the specific finding and matching SPLICE issue, additionally requiring accepted delivery and its relevant merged default-branch change for `delivered`.
+
+The issue URL belongs to SPLICE's repository named by the running release. A valid URL, similar title, closed
+state, open report, approved spec, unmerged PR or changed installed pin alone is not delivery evidence.
+Delivery evidence identifies the acceptance, merged change and how it addresses the source finding; a release
+or installed-pin claim requires separate evidence that the identified change is included there.
+
+#### Scenario: matching a closed duplicate
+
+Given a candidate issue closed as duplicate pointing to the actual fixing issue,
+When triage requests a delivered outcome,
+Then the record cites the verified fixing issue and its acceptance and merged change, not the duplicate's closure as proof.
+
+#### Scenario: change is on the default branch but not installed
+
+Given a verified fix on SPLICE's default branch absent from an adopter's pin,
+When a delivered outcome is recorded,
+Then it identifies delivery in SPLICE without asserting availability in that adopter.
+
+### REC-LEARN-3: Append-only outcome progression
+
+The system SHALL append at most one record for each identical entry, result, source and evidence request, permitting only the verified `reported` to `delivered` progression for the same matched issue and refusing other conflicting outcomes with `invalid-learnings` without modifying prior records.
+
+#### Scenario: a lost response and later delivery
+
+Given a reported record was written but its response was lost,
+When the Assistant retries it, later records verified delivery, and retries either exact request,
+Then there is exactly one reported record and one delivered record with the earlier history intact.
+
+#### Scenario: a different issue or rejection after settlement
+
+Given an entry has a recorded reported or delivered outcome,
+When a request changes its matched issue or rejects it,
+Then the request refuses and leaves its history unchanged.
+
+### REC-LEARN-4: Prior outcomes remain readable
+
+The system SHALL preserve existing reported and rejected records and their recorded sources without retroactively requiring new evidence fields or inferring delivered outcomes from them.
+
+#### Scenario: an earlier release recorded a report
+
+Given an older well-formed reported record without finding-specific delivery evidence,
+When status, the review card or the digest reads it,
+Then its recorded report remains visible as reported, never synthesized as delivered.
+
+## Digest publication records
+Status: approved
+
+These invariants realize [Learnings](../../product-specs/factory/learnings.md#daily-learnings-digest).
+One open labelled digest remains the notification entry point; bounded, workflow-owned comments on that issue
+are its publication pages, not contracts or additional open digests. Source learnings and outcome comments remain
+the authority. No separate store, new lane or agent synthesis is introduced.
+
+### REC-DIGEST-1: Bounded lossless pages
+
+The publisher SHALL keep the digest body and every publication comment at or below 65,536 characters of complete rendered content, including escaped text, metadata and navigation, splitting even an individually oversized finding into identifiable ordered fragments without losing fields.
+
+The body links into its publication comments and explains how to reach all pages; navigation itself is paged
+rather than accumulating an unbounded body index or source-issue marker. Each page identifies its digest,
+publication, page position and source membership. Entry identity is the checkpoint URL and absolute entry index;
+fragments additionally identify their order and total. Explicit empty learnings and missing records use the
+source issue's identity and remain separate categories.
+
+#### Scenario: escaping and navigation cross the limit
+
+Given entry text fits before inert escaping but the complete rendered page exceeds the limit,
+When pages are planned,
+Then the publisher splits the escaped output with its metadata and navigation included in every size check.
+
+### REC-DIGEST-2: Verified publication before collection
+
+The publisher SHALL apply the collected label to a newly selected source only after readback verifies that all its entries or its explicit empty-or-missing-record result and the navigation to them are durably published.
+
+#### Scenario: content exists but is unreachable
+
+Given page comments for a source were written but publishing their digest navigation failed,
+When the run reports its partial result,
+Then the source remains uncollected and the published comments are retained for repair on retry.
+
+#### Scenario: one complete and one incomplete source
+
+Given source A is completely published and reachable while only part of source B is published,
+When publication stops,
+Then A may be collected but B is not, and the result identifies B's unfinished pages.
+
+### REC-DIGEST-3: Idempotent publication recovery
+
+The publisher SHALL recover interrupted writes by reading stable publication and source identities, reusing verified pages and finishing only missing publication or label writes, while reporting unavailable or conflicting readback explicitly.
+
+#### Scenario: create succeeded but its response was lost
+
+Given a publication comment was created and the request lost its response,
+When the workflow retries,
+Then it locates and verifies that comment's identity and content rather than appending another copy.
+
+#### Scenario: conflicting page identities
+
+Given two comments claim the same publication and page identity with different content,
+When the workflow reads them,
+Then it refuses before further writes or collection rather than choosing one.
+
+### REC-DIGEST-4: Closure-independent unresolved selection
+
+The publisher SHALL derive unresolved carryover from original learning checkpoints and verified recorded outcomes independently of source collection labels and digest closure, retaining links to each source and previous publication.
+
+The collected label selects new completed sources only; it is not proof of triage or resolution. A publication
+refresh can be needed with no new sources. Closing a digest neither settles entries nor permits deleting old
+pages. Every digest issue itself carries the collected label and is excluded from source selection.
+
+#### Scenario: an old collected source remains unresolved
+
+Given an unresolved finding on a collected source and a closed digest containing its last publication,
+When a new digest is published,
+Then its current view exposes that same finding with source evidence and the old publication still accessible.
+
+### REC-DIGEST-5: Preserve prior publications
+
+The publisher SHALL retain previous digest content and outcome history when refreshing the current view, publishing new bounded pages before changing navigation and refusing an ambiguous legacy publication without rewriting it.
+
+Existing single-body digests with valid source markers remain discoverable inputs. Moving their current view
+to pages preserves the prior body as publication content before replacing its navigation; an unreadable or
+missing marker refuses rather than discarding entries. Duplicate source references do not become new findings.
+
+#### Scenario: existing single-body digest
+
+Given a valid older digest with entries and source membership in its body,
+When a paged update adds new entries,
+Then the original content remains accessible and all original source identities survive.
+
+### REC-DIGEST-6: No collection side effects from previews
+
+The publisher SHALL render the same complete bounded page and collection plan during a dry run without creating labels, changing issues or comments, recording outcomes or running a queue step.
+
+#### Scenario: oversized carryover during a preview
+
+Given unresolved carryover already requires several pages,
+When a dry run includes a new completed source,
+Then its output accounts for every source and fragment with no remote writes.
+
 ## Upgrade approval and deferred go
 Status: approved
 
@@ -261,7 +422,7 @@ When it considers dispatching that work,
 Then those records supply context but not the fresh go required in the successor's conversation.
 
 ## Review-card projection
-Status: implemented
+Status: approved
 
 The review card in [Command line](command-line.md#review-card-output) is a read-only projection of the current
 filed contract and these existing records, not another record kind or a second lifecycle store.
@@ -291,7 +452,7 @@ are not card content.
 | `report` | Event, reporting obligation, Assistant destination and report content, including a completion summary for closure or notification evidence for a pause |
 | `ack` | Acknowledged completion event and source explaining why the Lead could not close |
 | `learnings` | Acceptance event and each entry's category, what, evidence, cost, fix and fix owner; an empty entries list explicitly means no learnings |
-| `learning-outcome` | Referenced learnings checkpoint, entry number, reported or rejected result and recorded source (reported issue link or rejection reason) |
+| `learning-outcome` | Referenced learnings checkpoint, entry number, reported, delivered or rejected result, recorded source and evidence; earlier reported outcomes remain visible after verified delivery |
 | `usage` | Acceptance event, tier, Budget, model and models used, recorded credits, calls, tokens, active and elapsed minutes, rework cycles, Budget pauses and coverage |
 
 #### Scenario: delivery history survives amendment and shelving
@@ -315,7 +476,7 @@ Then it adds no row from that comment.
 #### Scenario: learning triage after closure
 
 Given a closed delivery has recorded learnings but no outcomes for those entries,
-When a reported or rejected learning outcome is recorded and the card is read again,
+When a reported, delivered or rejected learning outcome is recorded and the card is read again,
 Then a new outcome row identifies its learnings checkpoint and entry, result and recorded issue link or rejection reason, without inventing outcomes for other entries.
 
 ### REC-CARD-2: Absent facts stay absent
