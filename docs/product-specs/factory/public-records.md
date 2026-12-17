@@ -17,7 +17,8 @@ Terms used below:
 
 | Term | Meaning |
 |---|---|
-| Public record | Anything SPLICE or its agents write to GitHub (issue and pull request bodies and comments, labels, Project fields, commit statuses, refs, releases, workflow outputs and retained artifacts) and every command result, refusal or status output, which agents may quote there |
+| Public record | Anything SPLICE or its agents write to GitHub (issue and pull request bodies and comments, labels, Project fields, commit statuses, refs, releases, workflow outputs and retained artifacts) and every command result, refusal or status output other than private output, since agents may quote it there |
+| Private output | The result fields a local command hands only to its local caller and marks private: an archive route, the detailed usage export, the cleanup sweep's worktree paths and process diagnostics, and the repair inventory |
 | Private local state | The per-clone store of facts SPLICE keeps off GitHub, shared by the clone's worktrees, never tracked by Git ([Private state and publication checks](../../technical-specs/factory/private-state.md)) |
 | Assignment ID | A random identifier naming one Lead's ownership of one issue, derived from nothing about the workstation, checkout, branch, process or issue |
 | Lease ID | A random identifier naming one queue step's hold on the repository's queue lease |
@@ -31,7 +32,8 @@ decision show its human source again, route messages and archive the right chat,
 
 Each feature below states one separately deliverable part: the assignment, routing, usage and lifecycle publication
 features are delivered together first; the other publishers, setup and attribution next; reading earlier records
-and history repair last, so that prevention ships and is adopted before any past publication is edited.
+and history repair last, so that prevention ships and is adopted before any past publication is edited. No release
+reaches an adopting repository with the new record shapes before it also reads the earlier ones.
 
 ## Assignment identity
 Status: approved
@@ -54,7 +56,7 @@ Then the two assignment IDs are unrelated and neither reveals the shared path or
 
 ### PRIV-ASSIGN-2: Exact local worktree check
 
-IF a Lead command other than `start` and `status` runs in a worktree whose private local assignment does not name both this exact worktree and the issue's current owner assignment ID, THEN the Lead CLI SHALL refuse with `wrong-context` without writing anything.
+IF a Lead command other than `start` and `status` runs in a worktree whose private local assignment does not name both this exact worktree and the issue's current owner assignment ID, and the owner is not a legacy owner matched as in PRIV-COMPAT-2, THEN the Lead CLI SHALL refuse with `wrong-context` without writing anything.
 
 #### Scenario: same branch name in another clone
 
@@ -70,7 +72,7 @@ Then the command refuses with `wrong-context`.
 
 ### PRIV-ASSIGN-3: Private assignment before the public checkpoint
 
-WHEN `start` runs, the Lead CLI SHALL write the assignment to private local state before writing the start checkpoint, reusing an assignment already written there for the same issue and worktree instead of drawing another.
+WHEN `start` runs, the Lead CLI SHALL write the assignment to private local state before writing the start checkpoint, reusing an assignment already written there for the same reservation and worktree instead of drawing another.
 
 #### Scenario: start response lost
 
@@ -78,9 +80,15 @@ Given a `start` that wrote its private assignment and its start checkpoint but l
 When the Lead runs `start` again with the same token,
 Then the command finishes the transition under the same assignment ID and writes no second owner.
 
+#### Scenario: checkpoint write fails
+
+Given a `start` that wrote its private assignment but failed to write the start checkpoint,
+When the Lead runs `start` again with the same token,
+Then the start checkpoint is written with that same assignment ID.
+
 ### PRIV-ASSIGN-4: No ownership by guess
 
-IF an issue's public owner has no matching private local assignment in the current worktree, THEN the Lead CLI SHALL refuse with `wrong-context` rather than adopt the ownership from a branch name, title, path or chat name.
+IF an issue's public owner is neither a matching private local assignment in the current worktree nor a legacy owner matched as in PRIV-COMPAT-2, THEN the Lead CLI SHALL refuse with `wrong-context` rather than adopt the ownership from a branch name, title, path or chat name.
 
 #### Scenario: private state deleted
 
@@ -187,9 +195,9 @@ Then the answer record carries no quote, and the Assistant's amendment cites tha
 
 #### Scenario: clarifying answer
 
-Given a human answer recorded with `amendment: none`,
-When the same Lead resumes on the unchanged revision,
-Then resume succeeds and the resume record cites the earlier answer record, not the reply text.
+Given a human answer in the Lead's form that only clarifies the contract,
+When the Lead records it with `amendment: none`,
+Then the answer record names the answered pause, `amendment: none` and a private reference, with no quote or chat route, and a later resume cites that answer record.
 
 ### PRIV-ROUTE-5: Named-account sign-off stays public
 
@@ -243,6 +251,12 @@ Given a Done issue whose Lead chat route is absent from the Assistant's private 
 When the Assistant runs `status`,
 Then no `archive_chat` is offered and the result names the issue and `Done #N <title>` for the human, choosing no chat by name.
 
+#### Scenario: only a superseded Lead's route remains
+
+Given a Done issue reassigned once, whose private local state holds the earlier Lead's chat route but not the current Lead's,
+When the Assistant runs `status`,
+Then no `archive_chat` is offered for the earlier Lead's chat.
+
 ### PRIV-ROUTE-9: Handoff travels privately
 
 WHEN an outgoing Factory Assistant hands off to its successor, the handoff SHALL carry its chat route only in the private handoff prompt, with no public record naming the predecessor or successor chat.
@@ -276,6 +290,12 @@ Given an earlier Lead on issue 41 recorded a public Budget pause at 600 AI credi
 When a new Lead on issue 41 has spent 50 credits in its own session,
 Then its spend is 650 AI credits.
 
+#### Scenario: public spend already reaches the Budget
+
+Given public earlier spend equal to the Budget and no private usage detail in this clone,
+When the new Lead runs `proof`,
+Then `proof` refuses with `budget-reached`.
+
 ### PRIV-USAGE-3: Unavailable spend is never zero
 
 IF a session's AI credits are unavailable, THEN the Lead CLI SHALL record and report that session's coverage as partial with a null total rather than zero, counting toward the Budget only the spend its public records show.
@@ -285,6 +305,12 @@ IF a session's AI credits are unavailable, THEN the Lead CLI SHALL record and re
 Given an earlier session whose public usage record has a null total and partial coverage after a Budget pause at 300,
 When a new Lead's spend is counted,
 Then the earlier spend is 300, coverage is partial and no total is invented.
+
+#### Scenario: current session unreadable
+
+Given a Lead whose own session log cannot be read and no earlier public spend,
+When it runs `status`,
+Then `spent` is null and coverage partial, never zero, and no remaining Budget is claimed.
 
 ### PRIV-USAGE-4: Detailed mirror only on a verified private Project
 
@@ -383,13 +409,35 @@ Then it names the issue and the expected assignment ID and contains no absolute 
 
 ### PRIV-PUB-7: Unrelated references and private context are a human review
 
-The Factory Assistant's and Delivery Lead's instructions SHALL require reviewing every authored public text for private contacts, unrelated project references and raw logs before writing it, citing instead a same-repository source or a short summary.
+The Factory Assistant's and Delivery Lead's instructions SHALL require reviewing every authored public text, and every earlier text it copies, for what the engine cannot recognize (private contacts, unrelated project references, raw logs, quoted human questions or replies, detailed usage figures and chat links of unfamiliar form) before writing it, citing instead a same-repository source or a short summary.
+
+#### Scenario: quoted human reply in a PR body
+
+Given a Lead about to quote the human's form answer in its PR body,
+When it reviews the body,
+Then the instructions tell it to state the decision and cite the answer record instead of the quote.
 
 #### Scenario: Lead quoting another project
 
 Given a Lead whose evidence came from a private repository unrelated to the issue,
 When it writes its PR body,
 Then the instructions tell it to summarize the result without naming that repository.
+
+### PRIV-PUB-8: Private output stays with the local caller
+
+WHEN a local command must hand a private value to its caller, it SHALL place it only in a result section marked private that the publication check exempts and the instructions forbid copying into a public record.
+
+#### Scenario: archive route
+
+Given a Done issue whose Lead chat route resolves in private local state,
+When the Assistant runs `status`,
+Then the route appears only in the private `archive_chat` action, and the rest of the result passes the publication check.
+
+#### Scenario: sweep diagnostics
+
+Given a sweep that keeps a worktree because a process uses it,
+When the sweep reports it,
+Then the worktree path and process diagnostics are private output and the public part names only the issue and branch.
 
 ## Publication check for other publishers
 Status: approved
@@ -522,6 +570,18 @@ Given a legacy pause with its Lead chat and question followed by a new-shape not
 When `status` reads the issue,
 Then the pause is resolved by that answer and no legacy value appears in the output.
 
+#### Scenario: one session in both shapes
+
+Given a legacy Budget pause at 300 AI credits and a new-shape usage record of 420 from the same session,
+When the issue's earlier spend is counted,
+Then it is 420, not 720.
+
+#### Scenario: legacy proof and acceptance
+
+Given a legacy proof and acceptance followed by new-shape closure records,
+When `status` reads the issue,
+Then the proof keeps its recorded subject, the acceptance stays the closure's acceptance and its completion obligation clears only with the new completion report.
+
 ### PRIV-COMPAT-4: Reading never edits
 
 The record readers SHALL NOT edit, delete or re-create an earlier record.
@@ -585,6 +645,12 @@ Given an item written by another account that the current login cannot edit,
 When repair applies,
 Then that item is reported refused and left unchanged.
 
+#### Scenario: untrusted login
+
+Given `gh` authenticated as a login outside the trusted authors that can edit the items,
+When repair applies,
+Then every item is refused and nothing is edited.
+
 ### PRIV-REPAIR-5: Only while idle
 
 IF any issue is reserved, Working, Input needed or Merging, or a queue step holds the lease, THEN `repair --apply` SHALL refuse with `repair-not-idle`, naming those issues and editing nothing.
@@ -595,6 +661,12 @@ Given one Working issue,
 When the human runs `repair --apply`,
 Then it refuses with `repair-not-idle` naming that issue.
 
+#### Scenario: reservation or live lease
+
+Given only a reserved issue, or no active issue but a live queue lease,
+When the human runs `repair --apply`,
+Then it refuses with `repair-not-idle` and edits nothing.
+
 ### PRIV-REPAIR-6: Consent bound to the exact preview
 
 WHEN `repair --apply` runs, the system SHALL require the approved preview's digest and edit only items whose current bytes and proposed replacement equal those in that preview, reporting every other item as stale.
@@ -604,6 +676,12 @@ WHEN `repair --apply` runs, the system SHALL require the approved preview's dige
 Given an approved preview and one listed comment edited afterwards,
 When repair applies with that preview's digest,
 Then that comment is reported stale and left unchanged, and the other items are repaired.
+
+#### Scenario: replacement changed after the preview
+
+Given an approved preview and a later release proposing a different replacement for one item,
+When repair applies with that preview's digest,
+Then that item is reported stale and left unchanged.
 
 #### Scenario: preview digest missing
 
@@ -640,6 +718,12 @@ The repair preview SHALL list each decision record, its full-text copy in an acc
 Given a decision record and its acceptance copy both citing a chat link,
 When the preview is shown,
 Then both are listed for an explicit decision, and an apply without that decision leaves them unchanged.
+
+#### Scenario: digest copy
+
+Given a digest page copying a learnings entry that holds a path,
+When the preview is shown,
+Then the digest copy is a separate item from its source checkpoint, and deciding the source leaves the copy unchanged.
 
 ### PRIV-REPAIR-10: One repair at a time
 

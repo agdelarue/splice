@@ -76,7 +76,7 @@ generates and returns its one-screen **contract review card** (Issue, Goal, Kind
 Acceptance criteria, References, Tier and Budget), naming and linking that GitHub issue. The Assistant shows the
 generated summary as plain chat text, never an unfiled draft or a review form. Discuss it conversationally and
 reply in your own words; approval, changes, hold, rejection and dispatch go are recorded with their chat sources
-on that same issue.
+on that same issue (planned: the issue will cite each reply by a private reference, the reply and its chat route staying on your workstation).
 
 A requested change means revising and validating the same issue and showing its updated card; holding a new
 proposal leaves it in Draft; rejection closes it as not planned with the reason and removes its Project item,

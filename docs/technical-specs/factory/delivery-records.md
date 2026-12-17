@@ -299,7 +299,7 @@ the authority. No separate store, new lane or agent synthesis is introduced.
 
 ### REC-DIGEST-1: Bounded lossless pages
 
-The publisher SHALL keep the digest body and every publication comment at or below 65,536 characters of complete rendered content, including escaped text, metadata and navigation, splitting even an individually oversized finding into identifiable ordered fragments without losing fields.
+The publisher SHALL keep the digest body and every publication comment at or below 65,536 characters of complete rendered content, including escaped text, metadata and navigation, splitting even an individually oversized finding into identifiable ordered fragments without losing fields, an entry failing the publication check being published as its source-linked withheld placeholder instead.
 
 The body links into its publication comments and explains how to reach all pages; navigation itself is paged
 rather than accumulating an unbounded body index or source-issue marker. Each page identifies its digest,
@@ -364,7 +364,8 @@ Then its current view exposes that same finding with source evidence and the old
 The publisher SHALL retain previous digest content and outcome history when refreshing the current view, publishing new bounded pages before changing navigation and refusing an ambiguous legacy publication without rewriting it.
 
 Existing single-body digests with valid source markers remain discoverable inputs. Moving their current view
-to pages preserves the prior body as publication content before replacing its navigation; an unreadable or
+to pages preserves the prior body as publication content, entries failing the publication check as their
+source-linked withheld placeholders, before replacing its navigation; an unreadable or
 missing marker refuses rather than discarding entries. Duplicate source references do not become new findings.
 
 #### Scenario: existing single-body digest

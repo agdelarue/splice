@@ -302,13 +302,13 @@ Then it keeps diagnosing under the persistence rules rather than treating the fa
 
 ### LEAD-EDGE-2: Pause reports in the user's terms
 
-The system SHALL instruct the Delivery Lead to state, in every pause decision record and question for the human, the decision in the user's terms with the real options, each with its view and a reason, and its recommendation, without internal jargon.
+The system SHALL instruct the Delivery Lead to state, in every question for the human, the decision in the user's terms with the real options, each with its view and a reason, and its recommendation, without internal jargon, keeping the public pause reason a short summary that passes the publication check.
 
 #### Scenario: boundary conflict
 
 Given a fix that would change what users see outside the contract,
-When the Lead records the pause decision and asks the human,
-Then the instructions tell it to describe what users would notice, list the options with a view and reason for each, and recommend one.
+When the Lead records the pause and asks the human,
+Then the instructions tell it to describe what users would notice, list the options with a view and reason for each, and recommend one in its question, and to publish only a short reason.
 
 ### LEAD-EDGE-3: An indefensible option is no decision
 

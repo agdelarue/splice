@@ -42,14 +42,26 @@ Given a `dispatch --assistant LINK` whose private route write fails,
 When the command runs,
 Then no reservation is written and the result refuses with `private-state-unavailable`.
 
+#### Scenario: private readback fails
+
+Given a private fact written but not read back intact,
+When the command continues,
+Then it writes no public record and refuses with `private-state-unavailable`.
+
 ### PSTATE-STORE-3: Exact worktree match
 
 WHEN a Lead command checks its context, it SHALL compare the issue's current owner assignment ID with the private assignment whose recorded Git directory equals the running worktree's absolute Git directory and whose branch equals its current branch, both compared exactly.
 
-#### Scenario: moved worktree
+#### Scenario: branch switched in the recorded worktree
 
-Given an assignment recorded for a worktree later moved to another directory,
-When a Lead command runs in the moved worktree,
+Given an assignment recorded for one worktree on branch `agents/41`,
+When a Lead command for that issue runs in the same worktree after it switched to another branch,
+Then the branch differs and the command refuses with `wrong-context`.
+
+#### Scenario: another worktree with the recorded branch name
+
+Given an assignment recorded for one worktree,
+When a Lead command runs in a different worktree whose Git directory differs but whose branch has the recorded name,
 Then the Git directory differs and the command refuses with `wrong-context`.
 
 ## Identifiers and private references
@@ -80,6 +92,12 @@ Given a private reference recorded for issue 40 cited by an answer on issue 41,
 When issue 41's Lead resumes,
 Then the reference is reported unresolved and the decision rests on issue 41's public records alone.
 
+#### Scenario: reference of another kind
+
+Given a private reference recorded on issue 41 for a chat route,
+When an answer record on issue 41 cites it as its answer source,
+Then it is reported unresolved and grants nothing.
+
 ## Publication check
 Status: approved
 
@@ -100,7 +118,7 @@ agent's review ([Public records and private data](../../product-specs/factory/pu
 
 ### PUBCHECK-1: One check before every send
 
-WHEN any command or workflow is about to send content to GitHub or print a result, it SHALL run the publication check on every string field of that content, including copies of earlier values, before the first write.
+WHEN any command or workflow is about to send content to GitHub or print a result, it SHALL run the publication check on every string field of that content outside its private output, including copies of earlier values, before the first write.
 
 #### Scenario: second write of a two-write command
 
@@ -172,7 +190,7 @@ categories, disposition, original, replacement}` where `kind` is `current`, `his
 
 | Original value | Deterministic replacement |
 |---|---|
-| A legacy `owner` | `legacy:<id of the latest start checkpoint at or before the record carrying that owner>` |
+| A legacy `owner` | `legacy:<id>` of the latest start checkpoint at or before the record whose own owner equals that original value; an item with no such start is `ambiguous` |
 | `acknowledgement.binding.worktree` | `withheld:local-path` |
 | A chat link in `dispatch`, `pause`, `answer`, `report`, `approval` or `ack` | `withheld:chat-route` |
 | `intervention.question` and `answer.quote` | `withheld:raw-question` and `withheld:raw-reply` |
@@ -199,12 +217,30 @@ Given an issue started, shelved and started again from the same worktree path,
 When repair replaces the owner values,
 Then records of the first ownership carry the first start's id and records of the second carry the second's, so ownership derives exactly as before.
 
+#### Scenario: late record from a superseded owner
+
+Given starts by owner A and then, after shelving, owner B, followed by a late record still naming A,
+When repair replaces the owner values,
+Then the late record carries A's start id and stays inert for B's ownership.
+
 ### REPAIR-3: Journal before and after each edit
 
-WHILE `repair --apply` runs, it SHALL append to its private journal each item's intent before editing and its verified readback after, so a later run resumes from the journal and readback.
+WHILE `repair --apply` runs, it SHALL persist each item's intent in its private journal before editing it and its verified readback after, a later run editing a journaled item only when its current bytes still equal the preview's original and reporting it stale when they equal neither original nor replacement.
 
 #### Scenario: crash between edit and readback
 
 Given a journal holding an item's intent but no verified readback,
 When repair runs again,
-Then it reads the item back, records it verified if it equals the replacement and edits it otherwise.
+Then it reads the item back, records it verified if it equals the replacement and edits it if it still equals the original.
+
+#### Scenario: interrupted item changed externally
+
+Given a journaled intent and an item whose current bytes equal neither the original nor the replacement,
+When repair runs again,
+Then the item is reported stale and left unchanged.
+
+#### Scenario: journal write fails
+
+Given an item whose intent cannot be persisted in the journal,
+When repair would edit it,
+Then it edits nothing and stops.
