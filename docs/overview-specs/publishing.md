@@ -43,6 +43,11 @@ previews. Moving SPLICE's own factory to the new release is then an ordinary upg
 preserving project jobs and settings without retaining aliases; new setup files use only
 canonical promotion names ([Installation and doctor](../product-specs/factory/installation.md#release-workflow-naming-migration)).
 
+**Planned interface notes (approved, not built):** deliveries record project-facing interface changes and their
+old-to-new mappings when delivered. Generated release notes carry every included mapping without reconstructing
+them during promotion; see
+[Dependency upkeep](../product-specs/factory/dependency-upkeep.md#splice-upgrade-integration-points).
+
 ## Verify a release
 
 A release is verified by installing it from another project and running that project's workflows with the installed

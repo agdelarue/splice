@@ -283,28 +283,6 @@ Given an `afk-deliver` contract naming REPORT-EXPORT-1 whose feature is still `a
 When the Lead runs the spec check with `--contract`,
 Then it fails, stating that the delivered feature must finish implemented.
 
-### CONTRACT-CHANGE-6: No-behavior-change deliveries leave specs alone
-
-WHERE an `afk-deliver` contract names no requirement IDs, the spec check with `--contract` SHALL fail its change if it changes a spec-marked test or any spec text beyond headings, `Status:` lines, added frontmatter and the text of features `implemented` both in their schema-following base document and in the candidate.
-
-#### Scenario: structure added
-
-Given such a change that adds frontmatter, feature headings and status lines to a legacy spec,
-When the Lead runs the spec check with `--contract`,
-Then it passes.
-
-#### Scenario: wording changed
-
-Given the same change also rewording one sentence of the legacy spec it converts,
-When the Lead runs the spec check with `--contract`,
-Then it fails, naming the file.
-
-#### Scenario: implemented feature reworded
-
-Given such a change rewording a feature `implemented` in a spec that already followed the schema, the feature staying `implemented`,
-When the Lead runs the spec check with `--contract`,
-Then it passes and lists the feature under `changed implemented features` for proof's review verdict.
-
 ### CONTRACT-CHANGE-7: Fixes name what they restore or add
 
 WHEN a Lead records proof for an `afk-fix` contract, the system SHALL refuse with `fix-requirements-missing` unless the results name requirement IDs restored from approved or implemented features on the default branch or added by the fix's own pull request, each mapped through every named scenario to a passing spec-marked test the fix adds or changes, or name `no-behavior-change`.
@@ -382,6 +360,49 @@ Then the instructions tell it to keep the rewritten features `implemented` on th
 Given an `afk-spec` changing an implemented feature to describe behavior the code does not have,
 When its Lead prepares proof,
 Then the instructions tell it to set that feature `approved` or `proposed` on its `differs` verdict.
+
+## No-behavior-change delivery spec boundaries
+Status: approved
+
+### CONTRACT-CHANGE-6: No-behavior-change deliveries keep narrow spec exceptions
+
+WHERE an `afk-deliver` contract names no requirement IDs, the spec check with `--contract` SHALL fail changed spec-marked tests or spec text except for structure-only conversion, reviewed rewording of features staying `implemented`, reviewed meaning-preserving unnumbered cleanup, and documented whole-release SPLICE upgrade adaptations defined in [Specs and research](specs-and-research.md#project-spec-adaptations-in-splice-upgrades), with test edits eligible only under that upgrade exception while preserving the requirements they prove.
+
+#### Scenario: structure added
+
+Given such a change that adds frontmatter, feature headings and status lines to a legacy spec,
+When the Lead runs the spec check with `--contract`,
+Then it passes.
+
+#### Scenario: wording changed
+
+Given the same change also rewording one sentence of the legacy spec it converts outside a qualifying whole-release SPLICE upgrade,
+When the Lead runs the spec check with `--contract`,
+Then it fails, naming the file.
+
+#### Scenario: implemented feature reworded
+
+Given such a change rewording a feature `implemented` in a spec that already followed the schema, the feature staying `implemented`,
+When the Lead runs the spec check with `--contract`,
+Then it passes and lists the feature under `changed implemented features` for proof's review verdict.
+
+#### Scenario: existing unnumbered cleanup
+
+Given an existing unnumbered feature whose cleanup preserves every behavior's meaning and its status,
+When proof includes its independent cleanup verdict,
+Then the existing cleanup exception remains available without new IDs or tests.
+
+#### Scenario: documented upgrade adaptation
+
+Given a fixed-template whole-release SPLICE upgrade adapting a project spec to a documented interface rename,
+When the check evaluates the spec edit,
+Then it is eligible for the upgrade's independent correctness and completeness review, not an unrestricted spec-edit permission.
+
+#### Scenario: upgrade adapts a marked integration test
+
+Given a whole-release SPLICE upgrade whose documented command rename affects a marked project integration test,
+When that test is adapted without weakening its requirement or scenario proof,
+Then the edit is eligible only under the upgrade's independent correctness and completeness review and still needs a passing marked-test run.
 
 ## Overview scope in spec contracts
 Status: implemented

@@ -142,6 +142,14 @@ read-only review comparing the new text with the code and its marked tests. If t
 (`differs`), it must not be `implemented`, and its code follows in a delivery. The spec check lists these features
 under `changed implemented features`; nothing in the contract declares a rewording, and you are never asked about it.
 
+**Planned SPLICE upgrade exception (approved, not built):** a whole-release upgrade may adapt project spec
+references to documented old-to-new interface mappings. Its independent `interface-only` review checks all affected
+project integration points, including references outside the diff, rather than only approving edited lines.
+Missing mappings, omitted references, unsupported edits and intended product behavior changes cannot pass.
+One review may establish both `interface-only` and the existing per-feature `mirrors` finding; neither finding
+replaces the other, passing marked-test proof or reviewed cleanup. Ordinary deliveries gain no new permission.
+See [Specs and research](../product-specs/factory/specs-and-research.md#project-spec-adaptations-in-splice-upgrades).
+
 The content of a spec is decided by you, in its accepted source or live in a `hitl-spec` Lead's chat. A spec found
 wrong, missing or contradictory outside the delivery's authorized scope pauses the Lead; the Assistant amends the
 contract to cover the spec fix, and the Lead fixes the spec in the same PR. Only when the fix needs a product decision

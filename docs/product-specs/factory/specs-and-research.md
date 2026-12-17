@@ -417,7 +417,7 @@ When proof is recorded,
 Then it may stay `implemented`.
 
 ## Project spec adaptations in SPLICE upgrades
-Status: proposed
+Status: approved
 
 These rules are a narrow allowance for the whole-release SPLICE upgrade contract described in
 [Dependency upkeep](dependency-upkeep.md#splice-upgrade-integration-points), not a general spec-edit allowance for
@@ -441,11 +441,11 @@ Then the existing contract restrictions still apply without the upgrade allowanc
 
 ### SPEC-UPGRADE-2: Independent review gates upgrade spec adaptations
 
-IF an upgrade spec adaptation lacks an independent read-only `interface-only` verdict confirming that each edit follows a named release-note interface change and preserves specified product behavior, THEN `lead proof` SHALL refuse it with `spec-review-missing`.
+IF a whole-release SPLICE upgrade lacks an independent read-only `interface-only` verdict establishing the correctness and completeness of the project adaptations against all intervening releases' documented mappings, including affected references outside the diff and preservation of intended product behavior, THEN `lead proof` SHALL refuse it with `spec-review-missing`.
 
 #### Scenario: reviewed rename
 
-Given a project spec edit following a release-note hook-file rename and an independent `interface-only` verdict citing that change and confirming unchanged product behavior,
+Given a project spec edit following a release-note hook-file rename and an independent `interface-only` verdict citing that change, finding every affected reference accounted for and confirming unchanged intended product behavior,
 When the upgrade Lead proves the candidate,
 Then the interface-adaptation review passes without waiving any existing conformance or implemented-feature review requirement.
 
@@ -460,6 +460,24 @@ Then proof refuses with `spec-review-missing`.
 Given an upgrade spec edit that changes a product outcome rather than only following a named interface change,
 When the independent reviewer compares it with the release notes,
 Then it cannot receive `interface-only` and proof refuses the adaptation.
+
+#### Scenario: review covers only edited files
+
+Given an upgrade review mapping every edit to release notes but not checking for affected references outside the diff,
+When the Lead records proof,
+Then proof refuses with `spec-review-missing` because completeness was not established.
+
+#### Scenario: one review establishes both findings
+
+Given a changed implemented feature with passing marked tests and one independent review establishing both `interface-only` for the complete upgrade and `mirrors` for the feature's text against candidate code and tests,
+When the Lead records both findings from that review,
+Then both review obligations are satisfied without requiring a second reviewer.
+
+#### Scenario: notes unavailable at filing
+
+Given an upgrade filed while the intervening release notes are unavailable,
+When its Lead proposes spec adaptations without verified old-to-new mappings,
+Then filing remains valid but the adaptations cannot pass interface-only review until the documented mappings are available.
 
 ## Adopting specs
 Status: implemented

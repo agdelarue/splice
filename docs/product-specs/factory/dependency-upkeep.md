@@ -343,37 +343,74 @@ When the Assistant frames the upgrade contract,
 Then its scope includes adapting those tests while preserving the requirements they prove.
 
 ## SPLICE upgrade integration points
-Status: proposed
+Status: approved
+
+This feature owns the project-integration obligation for whole-release SPLICE upgrades. The installation,
+Assistant, spec-check and release rules refer here rather than defining another upgrade obligation.
 
 ### DEP-SPLICE-3: Release notes name project-facing interface changes
 
-WHEN a SPLICE release changes an interface a project may integrate with, its release notes SHALL identify each changed interface and the old-to-new adaptation the project needs.
+WHEN release notes are generated, they SHALL carry every recorded project-facing interface change and its old-to-new adaptation from the deliveries included in that release.
 
 #### Scenario: integration interfaces renamed
 
 Given a release renaming a chained hook file, a configuration key, a workflow input and a command,
-When its release notes are written,
-Then they name each old and new interface so an upgrade can identify every affected project integration point.
+When its release notes are generated from the included deliveries' recorded mappings,
+Then they carry all four old-to-new mappings without reconstructing the changes at release time.
+
+#### Scenario: a recorded mapping is missing from generated notes
+
+Given a delivery recording a command rename that is included in a release,
+When generated notes omit that mapping,
+Then the notes do not satisfy the release-note requirement.
 
 ### DEP-SPLICE-4: Upgrade scope includes integration specs
 
-The fixed SPLICE upgrade contract template SHALL include adapting every project integration point affected by the release notes' named interface changes, including project spec text, while preserving the project's specified product behavior.
+The fixed SPLICE upgrade contract template SHALL include adapting every affected project configuration, workflow, code, test and spec reference to the documented interface changes across the intervening releases while preserving the project's intended behavior.
 
 #### Scenario: hook integration and its spec
 
 Given release notes naming a hook-file rename and a project whose hook installer and technical spec name the old file,
 When the Assistant frames the upgrade contract,
-Then its scope includes adapting both the installer and the spec to the named interface without changing the product behavior the spec requires.
+Then its scope includes finding and adapting both the installer and the spec to the named interface without changing the project's intended behavior.
 
 ### DEP-SPLICE-5: Upgrade criteria distinguish interface adaptation from behavior change
 
-The fixed SPLICE upgrade contract template SHALL require independent read-only review of each project spec edit against the release notes' named interface change and preservation of product behavior, rather than prohibit all spec text changes through its no-specified-behavior-change criterion.
+The fixed SPLICE upgrade contract template SHALL require independent read-only review of the correctness and completeness of all project adaptations against the intervening releases' documented mappings, including affected references outside the diff, rather than prohibit all spec text changes through its no-specified-behavior-change criterion.
 
 #### Scenario: upgrade criteria permit a reviewed interface rename
 
 Given a SPLICE upgrade requiring a project spec to follow a named interface rename,
 When the Assistant frames its criteria,
-Then the criteria permit the interface adaptation only with independent review and still prohibit changes to specified product behavior.
+Then the criteria require the complete integration review, permitting only documented adaptations with no unsupported edits, omissions or changes to intended product behavior.
+
+#### Scenario: untouched stale spec
+
+Given a documented hook-file rename and an upgrade diff adapting the installer but leaving an old reference in an untouched project spec,
+When the independent reviewer checks affected references across the project,
+Then the review fails for the omitted spec adaptation even though every edited line is correct.
+
+#### Scenario: complete rename
+
+Given documented renames with all affected configuration, workflow, code, test and spec references adapted and intended behavior preserved,
+When independent review checks the candidate and references outside its diff against every intervening release,
+Then the review can pass with evidence for both correctness and completeness.
+
+### DEP-SPLICE-6: Interface mappings are recorded with delivery
+
+WHEN a delivery changes a project-facing SPLICE interface, it SHALL record the changed interface and its old-to-new adaptation as part of that delivery.
+
+#### Scenario: command rename delivered
+
+Given a delivery renaming a project-facing command,
+When the change is delivered,
+Then its record names the old command, replacement command and required adaptation for subsequent generated release notes.
+
+#### Scenario: change delivered without its mapping
+
+Given a delivery changing a project-facing configuration key without recording its old-to-new adaptation,
+When that delivery is evaluated,
+Then it does not satisfy the interface-recording requirement rather than deferring discovery to release time.
 
 ## SPLICE upgrade proof
 Status: implemented

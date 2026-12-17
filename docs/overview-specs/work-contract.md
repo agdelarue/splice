@@ -63,6 +63,12 @@ by what each Kind may change and how it completes. How each mode pauses is in
 [Human gates](../product-specs/factory/human-gates.md#decision-records); research folder rules are in
 [Specs and research](../product-specs/factory/specs-and-research.md#research-folders).
 
+**Planned whole-release SPLICE upgrade exception (approved, not built):** the fixed upgrade contract permits
+documented interface adaptations, including project spec references and tests preserving their proven requirements.
+Independent review checks correctness and completeness across the project, including untouched files. This is not
+a behavior-change permission or an exception for ordinary deliveries; see
+[Dependency upkeep](../product-specs/factory/dependency-upkeep.md#splice-upgrade-integration-points).
+
 ### Approval
 
 Every proposed contract is filed in **Draft** before review. `assistant file --title=TITLE --body FILE`
