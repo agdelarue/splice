@@ -1,0 +1,1437 @@
+{
+  "started_utc": "2026-12-17T19:17:41.453166+00:00",
+  "repository": "agdelarue/splice",
+  "source_revision": "be05acd954b8b2b6eaff3b64787392cc01e75ce8",
+  "source_sha256": {
+    "github.py": "f33f145e17c209322eacf64b1455fbceb1c7b6d9d96cd92f418b65383c16dd61",
+    "queue_step.py": "fd53574c58fe699e35b43e2159f22ddabf8ae241b8f2ff2071243f00d3bf269a"
+  },
+  "python": "3.14.10",
+  "os": "Linux",
+  "gh_version": "gh version 2.108.0 (2026-12-16)",
+  "run_id": "081f5697346048109f19394d5eecae02",
+  "redactions": "Response author, committer, verification, owner, organization and permissions fields omitted.",
+  "events": [
+    {
+      "sequence": 1,
+      "stage": "sample-0:setup",
+      "started_utc": "2026-12-17T19:17:41.510353+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice",
+      "request": null,
+      "elapsed_seconds": 0.4600621410027088,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:41 GMT",
+        "etag": "W/\"698b58da336356f12777481ffb2bf95e149ed68223c5805b8c9d524b9e39a985\"",
+        "x-github-request-id": "B9B4:2912C9:377EF:3A36D:6B243555",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3110",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "id": 1447462525,
+        "node_id": "R_kgDOVkaGfQ",
+        "name": "splice",
+        "full_name": "agdelarue/splice",
+        "private": false,
+        "html_url": "https://github.com/agdelarue/splice",
+        "description": "SPLICE: a software factory to build code you can trust. backed by GitHub Copilot and GitHub",
+        "fork": false,
+        "url": "https://api.github.com/repos/agdelarue/splice",
+        "forks_url": "https://api.github.com/repos/agdelarue/splice/forks",
+        "keys_url": "https://api.github.com/repos/agdelarue/splice/keys{/key_id}",
+        "collaborators_url": "https://api.github.com/repos/agdelarue/splice/collaborators{/collaborator}",
+        "teams_url": "https://api.github.com/repos/agdelarue/splice/teams",
+        "hooks_url": "https://api.github.com/repos/agdelarue/splice/hooks",
+        "issue_events_url": "https://api.github.com/repos/agdelarue/splice/issues/events{/number}",
+        "events_url": "https://api.github.com/repos/agdelarue/splice/events",
+        "assignees_url": "https://api.github.com/repos/agdelarue/splice/assignees{/user}",
+        "branches_url": "https://api.github.com/repos/agdelarue/splice/branches{/branch}",
+        "tags_url": "https://api.github.com/repos/agdelarue/splice/tags",
+        "blobs_url": "https://api.github.com/repos/agdelarue/splice/git/blobs{/sha}",
+        "git_tags_url": "https://api.github.com/repos/agdelarue/splice/git/tags{/sha}",
+        "git_refs_url": "https://api.github.com/repos/agdelarue/splice/git/refs{/sha}",
+        "trees_url": "https://api.github.com/repos/agdelarue/splice/git/trees{/sha}",
+        "statuses_url": "https://api.github.com/repos/agdelarue/splice/statuses/{sha}",
+        "languages_url": "https://api.github.com/repos/agdelarue/splice/languages",
+        "stargazers_url": "https://api.github.com/repos/agdelarue/splice/stargazers",
+        "contributors_url": "https://api.github.com/repos/agdelarue/splice/contributors",
+        "subscribers_url": "https://api.github.com/repos/agdelarue/splice/subscribers",
+        "subscription_url": "https://api.github.com/repos/agdelarue/splice/subscription",
+        "commits_url": "https://api.github.com/repos/agdelarue/splice/commits{/sha}",
+        "git_commits_url": "https://api.github.com/repos/agdelarue/splice/git/commits{/sha}",
+        "comments_url": "https://api.github.com/repos/agdelarue/splice/comments{/number}",
+        "issue_comment_url": "https://api.github.com/repos/agdelarue/splice/issues/comments{/number}",
+        "contents_url": "https://api.github.com/repos/agdelarue/splice/contents/{+path}",
+        "compare_url": "https://api.github.com/repos/agdelarue/splice/compare/{base}...{head}",
+        "merges_url": "https://api.github.com/repos/agdelarue/splice/merges",
+        "archive_url": "https://api.github.com/repos/agdelarue/splice/{archive_format}{/ref}",
+        "downloads_url": "https://api.github.com/repos/agdelarue/splice/downloads",
+        "issues_url": "https://api.github.com/repos/agdelarue/splice/issues{/number}",
+        "pulls_url": "https://api.github.com/repos/agdelarue/splice/pulls{/number}",
+        "milestones_url": "https://api.github.com/repos/agdelarue/splice/milestones{/number}",
+        "notifications_url": "https://api.github.com/repos/agdelarue/splice/notifications{?since,all,participating}",
+        "labels_url": "https://api.github.com/repos/agdelarue/splice/labels{/name}",
+        "releases_url": "https://api.github.com/repos/agdelarue/splice/releases{/id}",
+        "deployments_url": "https://api.github.com/repos/agdelarue/splice/deployments",
+        "created_at": "2026-11-05T20:06:55Z",
+        "updated_at": "2026-12-10T05:24:05Z",
+        "pushed_at": "2026-12-17T19:17:18Z",
+        "git_url": "git://github.com/agdelarue/splice.git",
+        "ssh_url": "git@github.com:agdelarue/splice.git",
+        "clone_url": "https://github.com/agdelarue/splice.git",
+        "svn_url": "https://github.com/agdelarue/splice",
+        "homepage": "",
+        "size": 4618,
+        "stargazers_count": 0,
+        "watchers_count": 0,
+        "language": "Python",
+        "has_issues": true,
+        "has_projects": true,
+        "has_downloads": false,
+        "has_wiki": true,
+        "has_pages": false,
+        "has_discussions": false,
+        "forks_count": 0,
+        "mirror_url": null,
+        "archived": false,
+        "disabled": false,
+        "open_issues_count": 7,
+        "license": {
+          "key": "mit",
+          "name": "MIT License",
+          "spdx_id": "MIT",
+          "url": "https://api.github.com/licenses/mit",
+          "node_id": "MDc6TGljZW5zZTEz"
+        },
+        "allow_forking": true,
+        "is_template": false,
+        "web_commit_signoff_required": false,
+        "has_pull_requests": true,
+        "pull_request_creation_policy": "all",
+        "topics": [],
+        "visibility": "public",
+        "forks": 0,
+        "open_issues": 7,
+        "watchers": 0,
+        "default_branch": "main",
+        "temp_clone_token": "",
+        "allow_squash_merge": true,
+        "allow_merge_commit": true,
+        "allow_rebase_merge": true,
+        "allow_auto_merge": false,
+        "delete_branch_on_merge": false,
+        "allow_update_branch": false,
+        "use_squash_pr_title_as_default": false,
+        "squash_merge_commit_message": "COMMIT_MESSAGES",
+        "squash_merge_commit_title": "COMMIT_OR_PR_TITLE",
+        "merge_commit_message": "PR_TITLE",
+        "merge_commit_title": "MERGE_MESSAGE",
+        "security_and_analysis": {
+          "secret_scanning": {
+            "status": "disabled"
+          },
+          "secret_scanning_push_protection": {
+            "status": "disabled"
+          },
+          "dependabot_security_updates": {
+            "status": "disabled"
+          },
+          "secret_scanning_non_provider_patterns": {
+            "status": "disabled"
+          },
+          "secret_scanning_validity_checks": {
+            "status": "disabled"
+          }
+        },
+        "network_count": 0,
+        "subscribers_count": 0
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 2,
+      "stage": "sample-0:initial",
+      "started_utc": "2026-12-17T19:17:41.970600+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/ref/splice/research-249-081f5697346048109f19394d5eecae02-0",
+      "request": null,
+      "elapsed_seconds": 0.3686528959988209,
+      "returncode": 1,
+      "status": 404,
+      "headers": {
+        "date": "Thu, 17 Dec 2026 19:17:42 GMT",
+        "x-github-request-id": "B9E6:4D4B7:4458B:47332:6B243556",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3106",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "message": "Not Found",
+        "documentation_url": "https://docs.github.com/rest/git/refs#get-a-reference",
+        "status": "404"
+      },
+      "stderr": "gh: Not Found (HTTP 404)\n"
+    },
+    {
+      "sequence": 3,
+      "stage": "sample-0:initial",
+      "started_utc": "2026-12-17T19:17:42.339387+00:00",
+      "method": "POST",
+      "path": "graphql",
+      "request": {
+        "query": "query($repository:ID!,$name:String!){node(id:$repository){... on Repository{ref(qualifiedName:$name){name target{oid}}}}}",
+        "variables": {
+          "repository": "R_kgDOVkaGfQ",
+          "name": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0"
+        }
+      },
+      "elapsed_seconds": 0.5166370209990419,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "date": "Thu, 17 Dec 2026 19:17:42 GMT",
+        "x-github-request-id": "E4E8:29C0B:3E469:41189:6B243556",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4370",
+        "x-ratelimit-reset": "1797536133",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "node": {
+            "ref": null
+          }
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 4,
+      "stage": "sample-0:initial",
+      "started_utc": "2026-12-17T19:17:42.856141+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/ref/splice/research-249-081f5697346048109f19394d5eecae02-0?probe=cb50bc7a287c424ebfc05714aed1ce65",
+      "request": null,
+      "elapsed_seconds": 0.37313000700305565,
+      "returncode": 1,
+      "status": 404,
+      "headers": {
+        "date": "Thu, 17 Dec 2026 19:17:43 GMT",
+        "x-github-request-id": "E508:239C60:42AC5:457BC:6B243556",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3102",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "message": "Not Found",
+        "documentation_url": "https://docs.github.com/rest/git/refs#get-a-reference",
+        "status": "404"
+      },
+      "stderr": "gh: Not Found (HTTP 404)\n"
+    },
+    {
+      "sequence": 5,
+      "stage": "sample-0:cycle-0:take",
+      "started_utc": "2026-12-17T19:17:43.229395+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/ref/heads/main",
+      "request": null,
+      "elapsed_seconds": 0.3776933219996863,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:43 GMT",
+        "etag": "W/\"3aa69f6045c541d95d8701416594168d4e2eecb702ad342c89aa5ae95fe1ebde\"",
+        "x-github-request-id": "E51C:4D4B7:44730:474D0:6B243557",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3100",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "ref": "refs/heads/main",
+        "node_id": "REF_kwDOVkaGfa9yZWZzL2hlYWRzL21haW4",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/refs/heads/main",
+        "object": {
+          "sha": "be05acd954b8b2b6eaff3b64787392cc01e75ce8",
+          "type": "commit",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/commits/be05acd954b8b2b6eaff3b64787392cc01e75ce8"
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 6,
+      "stage": "sample-0:cycle-0:take",
+      "started_utc": "2026-12-17T19:17:43.607220+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/commits/be05acd954b8b2b6eaff3b64787392cc01e75ce8",
+      "request": null,
+      "elapsed_seconds": 0.4181609289989865,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:43 GMT",
+        "etag": "W/\"961818a2284223f617482327fa982dd5b873be2fcc63cc650480badcbf83c3ec\"",
+        "x-github-request-id": "E544:3CE9D:42DC7:45B1F:6B243557",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3096",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "sha": "be05acd954b8b2b6eaff3b64787392cc01e75ce8",
+        "node_id": "C_kwDOVkaGfdoAKGJlMDVhY2Q5NTRiOGIyYjZlYWZmM2I2NDc4NzM5MmNjMDFlNzVjZTg",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/commits/be05acd954b8b2b6eaff3b64787392cc01e75ce8",
+        "html_url": "https://github.com/agdelarue/splice/commit/be05acd954b8b2b6eaff3b64787392cc01e75ce8",
+        "tree": {
+          "sha": "708e5f5e0fa2e7722d79077043fb3d69c4a790ca",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/trees/708e5f5e0fa2e7722d79077043fb3d69c4a790ca"
+        },
+        "message": "docs: approve complete upgrade integration review specs (#252)\n\nRecord interface mappings at delivery, carry them into generated notes, and require upgrade correctness and completeness review across project references. Keep the narrow upgrade allowance separate from ordinary delivery rules.\n\nCo-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>",
+        "parents": [
+          {
+            "sha": "fdb4551fd4795a8d0b32f4ea521d0fed2282c2f6",
+            "url": "https://api.github.com/repos/agdelarue/splice/git/commits/fdb4551fd4795a8d0b32f4ea521d0fed2282c2f6",
+            "html_url": "https://github.com/agdelarue/splice/commit/fdb4551fd4795a8d0b32f4ea521d0fed2282c2f6"
+          }
+        ]
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 7,
+      "stage": "sample-0:cycle-0:take",
+      "started_utc": "2026-12-17T19:17:44.025545+00:00",
+      "method": "POST",
+      "path": "repos/agdelarue/splice/git/commits",
+      "request": {
+        "message": "{\"holder\": \"research-249-0-0\", \"expires\": 1797535963.2293575}",
+        "tree": "708e5f5e0fa2e7722d79077043fb3d69c4a790ca",
+        "parents": []
+      },
+      "elapsed_seconds": 0.692350596000324,
+      "returncode": 0,
+      "status": 201,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:44 GMT",
+        "etag": "\"486d04e92278b1d742a340a5f21e76f20bb59ad1c00e08e31f303f7a89ffcbac\"",
+        "x-github-request-id": "E568:D6E3B:3BD03:3E9F7:6B243558",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4782",
+        "x-ratelimit-reset": "1797536363",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "sha": "9bec0389791e7576e7148e358c8681fbd132c17e",
+        "node_id": "C_kwDOVkaGfdoAKDliZWMwMzg5NzkxZTc1NzZlNzE0OGUzNThjODY4MWZiZDEzMmMxN2U",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/commits/9bec0389791e7576e7148e358c8681fbd132c17e",
+        "html_url": "https://github.com/agdelarue/splice/commit/9bec0389791e7576e7148e358c8681fbd132c17e",
+        "tree": {
+          "sha": "708e5f5e0fa2e7722d79077043fb3d69c4a790ca",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/trees/708e5f5e0fa2e7722d79077043fb3d69c4a790ca"
+        },
+        "message": "{\"holder\": \"research-249-0-0\", \"expires\": 1797535963.2293575}",
+        "parents": []
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 8,
+      "stage": "sample-0:cycle-0:take",
+      "started_utc": "2026-12-17T19:17:44.718076+00:00",
+      "method": "POST",
+      "path": "graphql",
+      "request": {
+        "query": "mutation($repository: ID!, $updates: [RefUpdate!]!) { updateRefs(input: {repositoryId: $repository, refUpdates: $updates}) { clientMutationId } }",
+        "variables": {
+          "repository": "R_kgDOVkaGfQ",
+          "updates": [
+            {
+              "name": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+              "beforeOid": "0000000000000000000000000000000000000000",
+              "afterOid": "9bec0389791e7576e7148e358c8681fbd132c17e"
+            }
+          ]
+        }
+      },
+      "elapsed_seconds": 1.1201690020025126,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "date": "Thu, 17 Dec 2026 19:17:45 GMT",
+        "x-github-request-id": "E58E:1DBEBF:3A862:3D558:6B243558",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4368",
+        "x-ratelimit-reset": "1797536133",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "updateRefs": {
+            "clientMutationId": null
+          }
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 9,
+      "stage": "sample-0:cycle-0:take",
+      "started_utc": "2026-12-17T19:17:45.838376+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/ref/splice/research-249-081f5697346048109f19394d5eecae02-0",
+      "request": null,
+      "elapsed_seconds": 0.4487413999995624,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:46 GMT",
+        "etag": "W/\"97102816e367080fafa9f552fc91cfffc86013d485d8787a29f63dd7e786f385\"",
+        "x-github-request-id": "E5CA:E7AFD:3EFB7:41D10:6B243559",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3086",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "ref": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "node_id": "REF_kwDOVkaGfdoAO3JlZnMvc3BsaWNlL3Jlc2VhcmNoLTI0OS0wODFmNTY5NzM0NjA0ODEwOWYxOTM5NGQ1ZWVjYWUwMi0w",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "object": {
+          "sha": "9bec0389791e7576e7148e358c8681fbd132c17e",
+          "type": "commit",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/commits/9bec0389791e7576e7148e358c8681fbd132c17e"
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 10,
+      "stage": "sample-0:cycle-0:take",
+      "started_utc": "2026-12-17T19:17:46.287298+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/commits/9bec0389791e7576e7148e358c8681fbd132c17e",
+      "request": null,
+      "elapsed_seconds": 0.4667438010001206,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:46 GMT",
+        "etag": "W/\"486d04e92278b1d742a340a5f21e76f20bb59ad1c00e08e31f303f7a89ffcbac\"",
+        "x-github-request-id": "E5E8:87273:43C93:46AAA:6B24355A",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3083",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "sha": "9bec0389791e7576e7148e358c8681fbd132c17e",
+        "node_id": "C_kwDOVkaGfdoAKDliZWMwMzg5NzkxZTc1NzZlNzE0OGUzNThjODY4MWZiZDEzMmMxN2U",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/commits/9bec0389791e7576e7148e358c8681fbd132c17e",
+        "html_url": "https://github.com/agdelarue/splice/commit/9bec0389791e7576e7148e358c8681fbd132c17e",
+        "tree": {
+          "sha": "708e5f5e0fa2e7722d79077043fb3d69c4a790ca",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/trees/708e5f5e0fa2e7722d79077043fb3d69c4a790ca"
+        },
+        "message": "{\"holder\": \"research-249-0-0\", \"expires\": 1797535963.2293575}",
+        "parents": []
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 11,
+      "stage": "sample-0:cycle-0:after-take",
+      "started_utc": "2026-12-17T19:17:46.754210+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/ref/splice/research-249-081f5697346048109f19394d5eecae02-0",
+      "request": null,
+      "elapsed_seconds": 0.40766802500002086,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:47 GMT",
+        "etag": "W/\"97102816e367080fafa9f552fc91cfffc86013d485d8787a29f63dd7e786f385\"",
+        "x-github-request-id": "E60A:251E88:3EEDE:41BF4:6B24355A",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3080",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "ref": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "node_id": "REF_kwDOVkaGfdoAO3JlZnMvc3BsaWNlL3Jlc2VhcmNoLTI0OS0wODFmNTY5NzM0NjA0ODEwOWYxOTM5NGQ1ZWVjYWUwMi0w",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "object": {
+          "sha": "9bec0389791e7576e7148e358c8681fbd132c17e",
+          "type": "commit",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/commits/9bec0389791e7576e7148e358c8681fbd132c17e"
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 12,
+      "stage": "sample-0:cycle-0:after-take",
+      "started_utc": "2026-12-17T19:17:47.162001+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/commits/9bec0389791e7576e7148e358c8681fbd132c17e",
+      "request": null,
+      "elapsed_seconds": 0.40093989899833105,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:47 GMT",
+        "etag": "W/\"486d04e92278b1d742a340a5f21e76f20bb59ad1c00e08e31f303f7a89ffcbac\"",
+        "x-github-request-id": "E630:393DA1:423C9:450FC:6B24355B",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3077",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "sha": "9bec0389791e7576e7148e358c8681fbd132c17e",
+        "node_id": "C_kwDOVkaGfdoAKDliZWMwMzg5NzkxZTc1NzZlNzE0OGUzNThjODY4MWZiZDEzMmMxN2U",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/commits/9bec0389791e7576e7148e358c8681fbd132c17e",
+        "html_url": "https://github.com/agdelarue/splice/commit/9bec0389791e7576e7148e358c8681fbd132c17e",
+        "tree": {
+          "sha": "708e5f5e0fa2e7722d79077043fb3d69c4a790ca",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/trees/708e5f5e0fa2e7722d79077043fb3d69c4a790ca"
+        },
+        "message": "{\"holder\": \"research-249-0-0\", \"expires\": 1797535963.2293575}",
+        "parents": []
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 13,
+      "stage": "sample-0:cycle-0:after-take",
+      "started_utc": "2026-12-17T19:17:47.563136+00:00",
+      "method": "POST",
+      "path": "graphql",
+      "request": {
+        "query": "query($repository:ID!,$name:String!){node(id:$repository){... on Repository{ref(qualifiedName:$name){name target{oid}}}}}",
+        "variables": {
+          "repository": "R_kgDOVkaGfQ",
+          "name": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0"
+        }
+      },
+      "elapsed_seconds": 0.4269636570024886,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "date": "Thu, 17 Dec 2026 19:17:47 GMT",
+        "x-github-request-id": "E63E:C0E6F:491BE:4C0A0:6B24355B",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3768",
+        "x-ratelimit-reset": "1797535910",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "node": {
+            "ref": null
+          }
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 14,
+      "stage": "sample-0:cycle-0:after-take",
+      "started_utc": "2026-12-17T19:17:47.990279+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/ref/splice/research-249-081f5697346048109f19394d5eecae02-0?probe=d3ab66abf24841fabe3b6fb065cff741",
+      "request": null,
+      "elapsed_seconds": 0.4387235439971846,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:48 GMT",
+        "etag": "W/\"97102816e367080fafa9f552fc91cfffc86013d485d8787a29f63dd7e786f385\"",
+        "x-github-request-id": "E662:2A9A17:464CE:49301:6B24355C",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3072",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "ref": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "node_id": "REF_kwDOVkaGfdoAO3JlZnMvc3BsaWNlL3Jlc2VhcmNoLTI0OS0wODFmNTY5NzM0NjA0ODEwOWYxOTM5NGQ1ZWVjYWUwMi0w",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "object": {
+          "sha": "9bec0389791e7576e7148e358c8681fbd132c17e",
+          "type": "commit",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/commits/9bec0389791e7576e7148e358c8681fbd132c17e"
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 15,
+      "stage": "sample-0:cycle-0:renew",
+      "started_utc": "2026-12-17T19:17:48.429935+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/ref/heads/main",
+      "request": null,
+      "elapsed_seconds": 0.4268559850024758,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:48 GMT",
+        "etag": "W/\"3aa69f6045c541d95d8701416594168d4e2eecb702ad342c89aa5ae95fe1ebde\"",
+        "x-github-request-id": "E690:25CC45:3B0AB:3DD89:6B24355C",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3068",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "ref": "refs/heads/main",
+        "node_id": "REF_kwDOVkaGfa9yZWZzL2hlYWRzL21haW4",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/refs/heads/main",
+        "object": {
+          "sha": "be05acd954b8b2b6eaff3b64787392cc01e75ce8",
+          "type": "commit",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/commits/be05acd954b8b2b6eaff3b64787392cc01e75ce8"
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 16,
+      "stage": "sample-0:cycle-0:renew",
+      "started_utc": "2026-12-17T19:17:48.857358+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/commits/be05acd954b8b2b6eaff3b64787392cc01e75ce8",
+      "request": null,
+      "elapsed_seconds": 0.42502925300141214,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:49 GMT",
+        "etag": "W/\"961818a2284223f617482327fa982dd5b873be2fcc63cc650480badcbf83c3ec\"",
+        "x-github-request-id": "E6A0:238F13:4434A:471A6:6B24355C",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3064",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "sha": "be05acd954b8b2b6eaff3b64787392cc01e75ce8",
+        "node_id": "C_kwDOVkaGfdoAKGJlMDVhY2Q5NTRiOGIyYjZlYWZmM2I2NDc4NzM5MmNjMDFlNzVjZTg",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/commits/be05acd954b8b2b6eaff3b64787392cc01e75ce8",
+        "html_url": "https://github.com/agdelarue/splice/commit/be05acd954b8b2b6eaff3b64787392cc01e75ce8",
+        "tree": {
+          "sha": "708e5f5e0fa2e7722d79077043fb3d69c4a790ca",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/trees/708e5f5e0fa2e7722d79077043fb3d69c4a790ca"
+        },
+        "message": "docs: approve complete upgrade integration review specs (#252)\n\nRecord interface mappings at delivery, carry them into generated notes, and require upgrade correctness and completeness review across project references. Keep the narrow upgrade allowance separate from ordinary delivery rules.\n\nCo-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>",
+        "parents": [
+          {
+            "sha": "fdb4551fd4795a8d0b32f4ea521d0fed2282c2f6",
+            "url": "https://api.github.com/repos/agdelarue/splice/git/commits/fdb4551fd4795a8d0b32f4ea521d0fed2282c2f6",
+            "html_url": "https://github.com/agdelarue/splice/commit/fdb4551fd4795a8d0b32f4ea521d0fed2282c2f6"
+          }
+        ]
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 17,
+      "stage": "sample-0:cycle-0:renew",
+      "started_utc": "2026-12-17T19:17:49.282594+00:00",
+      "method": "POST",
+      "path": "repos/agdelarue/splice/git/commits",
+      "request": {
+        "message": "{\"holder\": \"research-249-0-0\", \"expires\": 1797535968.4291244}",
+        "tree": "708e5f5e0fa2e7722d79077043fb3d69c4a790ca",
+        "parents": [
+          "9bec0389791e7576e7148e358c8681fbd132c17e"
+        ]
+      },
+      "elapsed_seconds": 0.6072086370004399,
+      "returncode": 0,
+      "status": 201,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:49 GMT",
+        "etag": "\"dae955186660ac1856531337c8e56bdc28e02bb33445bcfcff1cffc777880e35\"",
+        "x-github-request-id": "E6CC:4F25:3FAB0:4284F:6B24355D",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4781",
+        "x-ratelimit-reset": "1797536363",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "sha": "0002769274796523baac91e0f980f975afaccbde",
+        "node_id": "C_kwDOVkaGfdoAKDAwMDI3NjkyNzQ3OTY1MjNiYWFjOTFlMGY5ODBmOTc1YWZhY2NiZGU",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/commits/0002769274796523baac91e0f980f975afaccbde",
+        "html_url": "https://github.com/agdelarue/splice/commit/0002769274796523baac91e0f980f975afaccbde",
+        "tree": {
+          "sha": "708e5f5e0fa2e7722d79077043fb3d69c4a790ca",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/trees/708e5f5e0fa2e7722d79077043fb3d69c4a790ca"
+        },
+        "message": "{\"holder\": \"research-249-0-0\", \"expires\": 1797535968.4291244}",
+        "parents": [
+          {
+            "sha": "9bec0389791e7576e7148e358c8681fbd132c17e",
+            "url": "https://api.github.com/repos/agdelarue/splice/git/commits/9bec0389791e7576e7148e358c8681fbd132c17e",
+            "html_url": "https://github.com/agdelarue/splice/commit/9bec0389791e7576e7148e358c8681fbd132c17e"
+          }
+        ]
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 18,
+      "stage": "sample-0:cycle-0:renew",
+      "started_utc": "2026-12-17T19:17:49.890645+00:00",
+      "method": "POST",
+      "path": "graphql",
+      "request": {
+        "query": "mutation($repository: ID!, $updates: [RefUpdate!]!) { updateRefs(input: {repositoryId: $repository, refUpdates: $updates}) { clientMutationId } }",
+        "variables": {
+          "repository": "R_kgDOVkaGfQ",
+          "updates": [
+            {
+              "name": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+              "beforeOid": "9bec0389791e7576e7148e358c8681fbd132c17e",
+              "afterOid": "0002769274796523baac91e0f980f975afaccbde"
+            }
+          ]
+        }
+      },
+      "elapsed_seconds": 1.184423507998872,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "date": "Thu, 17 Dec 2026 19:17:51 GMT",
+        "x-github-request-id": "E6FE:24E4F7:41CB1:44B2E:6B24355E",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4367",
+        "x-ratelimit-reset": "1797536133",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "updateRefs": {
+            "clientMutationId": null
+          }
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 19,
+      "stage": "sample-0:cycle-0:renew",
+      "started_utc": "2026-12-17T19:17:51.075211+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/ref/splice/research-249-081f5697346048109f19394d5eecae02-0",
+      "request": null,
+      "elapsed_seconds": 0.4257915990019683,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:51 GMT",
+        "etag": "W/\"5be421d44f14d0f8d891d3c2bca8a36be4a9191ca9eb9d8572a3690b184cae1e\"",
+        "x-github-request-id": "E74C:9E764:3C821:3F4FC:6B24355F",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3050",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "ref": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "node_id": "REF_kwDOVkaGfdoAO3JlZnMvc3BsaWNlL3Jlc2VhcmNoLTI0OS0wODFmNTY5NzM0NjA0ODEwOWYxOTM5NGQ1ZWVjYWUwMi0w",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "object": {
+          "sha": "0002769274796523baac91e0f980f975afaccbde",
+          "type": "commit",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/commits/0002769274796523baac91e0f980f975afaccbde"
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 20,
+      "stage": "sample-0:cycle-0:renew",
+      "started_utc": "2026-12-17T19:17:51.501115+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/commits/0002769274796523baac91e0f980f975afaccbde",
+      "request": null,
+      "elapsed_seconds": 0.39566161400216515,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:51 GMT",
+        "etag": "W/\"dae955186660ac1856531337c8e56bdc28e02bb33445bcfcff1cffc777880e35\"",
+        "x-github-request-id": "E768:1CF04F:49A6C:4C9B0:6B24355F",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3047",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "sha": "0002769274796523baac91e0f980f975afaccbde",
+        "node_id": "C_kwDOVkaGfdoAKDAwMDI3NjkyNzQ3OTY1MjNiYWFjOTFlMGY5ODBmOTc1YWZhY2NiZGU",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/commits/0002769274796523baac91e0f980f975afaccbde",
+        "html_url": "https://github.com/agdelarue/splice/commit/0002769274796523baac91e0f980f975afaccbde",
+        "tree": {
+          "sha": "708e5f5e0fa2e7722d79077043fb3d69c4a790ca",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/trees/708e5f5e0fa2e7722d79077043fb3d69c4a790ca"
+        },
+        "message": "{\"holder\": \"research-249-0-0\", \"expires\": 1797535968.4291244}",
+        "parents": [
+          {
+            "sha": "9bec0389791e7576e7148e358c8681fbd132c17e",
+            "url": "https://api.github.com/repos/agdelarue/splice/git/commits/9bec0389791e7576e7148e358c8681fbd132c17e",
+            "html_url": "https://github.com/agdelarue/splice/commit/9bec0389791e7576e7148e358c8681fbd132c17e"
+          }
+        ]
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 21,
+      "stage": "sample-0:cycle-0:stale-swap",
+      "started_utc": "2026-12-17T19:17:51.896955+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/ref/heads/main",
+      "request": null,
+      "elapsed_seconds": 0.4437881810008548,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:52 GMT",
+        "etag": "W/\"3aa69f6045c541d95d8701416594168d4e2eecb702ad342c89aa5ae95fe1ebde\"",
+        "x-github-request-id": "E78C:4D4B7:45267:48079:6B243560",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3045",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "ref": "refs/heads/main",
+        "node_id": "REF_kwDOVkaGfa9yZWZzL2hlYWRzL21haW4",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/refs/heads/main",
+        "object": {
+          "sha": "be05acd954b8b2b6eaff3b64787392cc01e75ce8",
+          "type": "commit",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/commits/be05acd954b8b2b6eaff3b64787392cc01e75ce8"
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 22,
+      "stage": "sample-0:cycle-0:stale-swap",
+      "started_utc": "2026-12-17T19:17:52.340900+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/commits/be05acd954b8b2b6eaff3b64787392cc01e75ce8",
+      "request": null,
+      "elapsed_seconds": 0.4895719000014651,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:52 GMT",
+        "etag": "W/\"961818a2284223f617482327fa982dd5b873be2fcc63cc650480badcbf83c3ec\"",
+        "x-github-request-id": "A424:285CBB:3CE99:3FBDA:6B243560",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3042",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "sha": "be05acd954b8b2b6eaff3b64787392cc01e75ce8",
+        "node_id": "C_kwDOVkaGfdoAKGJlMDVhY2Q5NTRiOGIyYjZlYWZmM2I2NDc4NzM5MmNjMDFlNzVjZTg",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/commits/be05acd954b8b2b6eaff3b64787392cc01e75ce8",
+        "html_url": "https://github.com/agdelarue/splice/commit/be05acd954b8b2b6eaff3b64787392cc01e75ce8",
+        "tree": {
+          "sha": "708e5f5e0fa2e7722d79077043fb3d69c4a790ca",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/trees/708e5f5e0fa2e7722d79077043fb3d69c4a790ca"
+        },
+        "message": "docs: approve complete upgrade integration review specs (#252)\n\nRecord interface mappings at delivery, carry them into generated notes, and require upgrade correctness and completeness review across project references. Keep the narrow upgrade allowance separate from ordinary delivery rules.\n\nCo-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>",
+        "parents": [
+          {
+            "sha": "fdb4551fd4795a8d0b32f4ea521d0fed2282c2f6",
+            "url": "https://api.github.com/repos/agdelarue/splice/git/commits/fdb4551fd4795a8d0b32f4ea521d0fed2282c2f6",
+            "html_url": "https://github.com/agdelarue/splice/commit/fdb4551fd4795a8d0b32f4ea521d0fed2282c2f6"
+          }
+        ]
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 23,
+      "stage": "sample-0:cycle-0:stale-swap",
+      "started_utc": "2026-12-17T19:17:52.830656+00:00",
+      "method": "POST",
+      "path": "repos/agdelarue/splice/git/commits",
+      "request": {
+        "message": "{\"holder\": \"research-249-stale\", \"expires\": 1797535971.8969193}",
+        "tree": "708e5f5e0fa2e7722d79077043fb3d69c4a790ca",
+        "parents": [
+          "9bec0389791e7576e7148e358c8681fbd132c17e"
+        ]
+      },
+      "elapsed_seconds": 0.5184028150033555,
+      "returncode": 0,
+      "status": 201,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:53 GMT",
+        "etag": "\"fd18064139935102b4194ccc4f9d9e53eefa0e49a79ba7c56f7df0a0e5a60829\"",
+        "x-github-request-id": "A442:270AA7:3DF2C:40D28:6B243560",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4780",
+        "x-ratelimit-reset": "1797536363",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "sha": "4f06fb5f66b4f213d10d6e7e73ce42f78337c479",
+        "node_id": "C_kwDOVkaGfdoAKDRmMDZmYjVmNjZiNGYyMTNkMTBkNmU3ZTczY2U0MmY3ODMzN2M0Nzk",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/commits/4f06fb5f66b4f213d10d6e7e73ce42f78337c479",
+        "html_url": "https://github.com/agdelarue/splice/commit/4f06fb5f66b4f213d10d6e7e73ce42f78337c479",
+        "tree": {
+          "sha": "708e5f5e0fa2e7722d79077043fb3d69c4a790ca",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/trees/708e5f5e0fa2e7722d79077043fb3d69c4a790ca"
+        },
+        "message": "{\"holder\": \"research-249-stale\", \"expires\": 1797535971.8969193}",
+        "parents": [
+          {
+            "sha": "9bec0389791e7576e7148e358c8681fbd132c17e",
+            "url": "https://api.github.com/repos/agdelarue/splice/git/commits/9bec0389791e7576e7148e358c8681fbd132c17e",
+            "html_url": "https://github.com/agdelarue/splice/commit/9bec0389791e7576e7148e358c8681fbd132c17e"
+          }
+        ]
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 24,
+      "stage": "sample-0:cycle-0:stale-swap",
+      "started_utc": "2026-12-17T19:17:53.349253+00:00",
+      "method": "POST",
+      "path": "graphql",
+      "request": {
+        "query": "mutation($repository: ID!, $updates: [RefUpdate!]!) { updateRefs(input: {repositoryId: $repository, refUpdates: $updates}) { clientMutationId } }",
+        "variables": {
+          "repository": "R_kgDOVkaGfQ",
+          "updates": [
+            {
+              "name": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+              "beforeOid": "9bec0389791e7576e7148e358c8681fbd132c17e",
+              "afterOid": "4f06fb5f66b4f213d10d6e7e73ce42f78337c479"
+            }
+          ]
+        }
+      },
+      "elapsed_seconds": 1.037792740000441,
+      "returncode": 1,
+      "status": 200,
+      "headers": {
+        "date": "Thu, 17 Dec 2026 19:17:54 GMT",
+        "x-github-request-id": "A47A:285CBB:3CFCA:3FD07:6B243561",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4363",
+        "x-ratelimit-reset": "1797536133",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "errors": [
+          {
+            "message": "Something went wrong while executing your query on 2026-12-17T19:17:54Z. Please include `A47A:285CBB:3CFCA:3FD07:6B243561` when reporting this issue."
+          }
+        ]
+      },
+      "stderr": "gh: Something went wrong while executing your query on 2026-12-17T19:17:54Z. Please include `A47A:285CBB:3CFCA:3FD07:6B243561` when reporting this issue.\n"
+    },
+    {
+      "sequence": 25,
+      "stage": "sample-0:cycle-0:stale-swap",
+      "started_utc": "2026-12-17T19:17:54.387216+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/ref/splice/research-249-081f5697346048109f19394d5eecae02-0",
+      "request": null,
+      "elapsed_seconds": 0.3791878089978127,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:54 GMT",
+        "etag": "W/\"5be421d44f14d0f8d891d3c2bca8a36be4a9191ca9eb9d8572a3690b184cae1e\"",
+        "x-github-request-id": "A4B2:3F12AD:48311:4B1E5:6B243562",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3039",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "ref": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "node_id": "REF_kwDOVkaGfdoAO3JlZnMvc3BsaWNlL3Jlc2VhcmNoLTI0OS0wODFmNTY5NzM0NjA0ODEwOWYxOTM5NGQ1ZWVjYWUwMi0w",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "object": {
+          "sha": "0002769274796523baac91e0f980f975afaccbde",
+          "type": "commit",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/commits/0002769274796523baac91e0f980f975afaccbde"
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 26,
+      "stage": "sample-0:cycle-0:stale-swap",
+      "started_utc": "2026-12-17T19:17:54.766548+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/commits/0002769274796523baac91e0f980f975afaccbde",
+      "request": null,
+      "elapsed_seconds": 0.403629809999984,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:55 GMT",
+        "etag": "W/\"dae955186660ac1856531337c8e56bdc28e02bb33445bcfcff1cffc777880e35\"",
+        "x-github-request-id": "A4C0:236267:3B24A:3DFA5:6B243562",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3036",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "sha": "0002769274796523baac91e0f980f975afaccbde",
+        "node_id": "C_kwDOVkaGfdoAKDAwMDI3NjkyNzQ3OTY1MjNiYWFjOTFlMGY5ODBmOTc1YWZhY2NiZGU",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/commits/0002769274796523baac91e0f980f975afaccbde",
+        "html_url": "https://github.com/agdelarue/splice/commit/0002769274796523baac91e0f980f975afaccbde",
+        "tree": {
+          "sha": "708e5f5e0fa2e7722d79077043fb3d69c4a790ca",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/trees/708e5f5e0fa2e7722d79077043fb3d69c4a790ca"
+        },
+        "message": "{\"holder\": \"research-249-0-0\", \"expires\": 1797535968.4291244}",
+        "parents": [
+          {
+            "sha": "9bec0389791e7576e7148e358c8681fbd132c17e",
+            "url": "https://api.github.com/repos/agdelarue/splice/git/commits/9bec0389791e7576e7148e358c8681fbd132c17e",
+            "html_url": "https://github.com/agdelarue/splice/commit/9bec0389791e7576e7148e358c8681fbd132c17e"
+          }
+        ]
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 27,
+      "stage": "sample-0:cycle-0:after-stale-swap",
+      "started_utc": "2026-12-17T19:17:55.170383+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/ref/splice/research-249-081f5697346048109f19394d5eecae02-0",
+      "request": null,
+      "elapsed_seconds": 0.4103680850021192,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:55 GMT",
+        "etag": "W/\"5be421d44f14d0f8d891d3c2bca8a36be4a9191ca9eb9d8572a3690b184cae1e\"",
+        "x-github-request-id": "A4FA:160E73:3D2EC:40005:6B243563",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3033",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "ref": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "node_id": "REF_kwDOVkaGfdoAO3JlZnMvc3BsaWNlL3Jlc2VhcmNoLTI0OS0wODFmNTY5NzM0NjA0ODEwOWYxOTM5NGQ1ZWVjYWUwMi0w",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "object": {
+          "sha": "0002769274796523baac91e0f980f975afaccbde",
+          "type": "commit",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/commits/0002769274796523baac91e0f980f975afaccbde"
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 28,
+      "stage": "sample-0:cycle-0:after-stale-swap",
+      "started_utc": "2026-12-17T19:17:55.580867+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/commits/0002769274796523baac91e0f980f975afaccbde",
+      "request": null,
+      "elapsed_seconds": 0.42452576399955433,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:55 GMT",
+        "etag": "W/\"dae955186660ac1856531337c8e56bdc28e02bb33445bcfcff1cffc777880e35\"",
+        "x-github-request-id": "A524:239C60:43B2B:468F3:6B243563",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3031",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "sha": "0002769274796523baac91e0f980f975afaccbde",
+        "node_id": "C_kwDOVkaGfdoAKDAwMDI3NjkyNzQ3OTY1MjNiYWFjOTFlMGY5ODBmOTc1YWZhY2NiZGU",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/commits/0002769274796523baac91e0f980f975afaccbde",
+        "html_url": "https://github.com/agdelarue/splice/commit/0002769274796523baac91e0f980f975afaccbde",
+        "tree": {
+          "sha": "708e5f5e0fa2e7722d79077043fb3d69c4a790ca",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/trees/708e5f5e0fa2e7722d79077043fb3d69c4a790ca"
+        },
+        "message": "{\"holder\": \"research-249-0-0\", \"expires\": 1797535968.4291244}",
+        "parents": [
+          {
+            "sha": "9bec0389791e7576e7148e358c8681fbd132c17e",
+            "url": "https://api.github.com/repos/agdelarue/splice/git/commits/9bec0389791e7576e7148e358c8681fbd132c17e",
+            "html_url": "https://github.com/agdelarue/splice/commit/9bec0389791e7576e7148e358c8681fbd132c17e"
+          }
+        ]
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 29,
+      "stage": "sample-0:cycle-0:after-stale-swap",
+      "started_utc": "2026-12-17T19:17:56.005542+00:00",
+      "method": "POST",
+      "path": "graphql",
+      "request": {
+        "query": "query($repository:ID!,$name:String!){node(id:$repository){... on Repository{ref(qualifiedName:$name){name target{oid}}}}}",
+        "variables": {
+          "repository": "R_kgDOVkaGfQ",
+          "name": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0"
+        }
+      },
+      "elapsed_seconds": 0.48590649900143035,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "date": "Thu, 17 Dec 2026 19:17:56 GMT",
+        "x-github-request-id": "A558:87273:449F7:47895:6B243564",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3753",
+        "x-ratelimit-reset": "1797535910",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "node": {
+            "ref": null
+          }
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 30,
+      "stage": "sample-0:cycle-0:after-stale-swap",
+      "started_utc": "2026-12-17T19:17:56.491583+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/ref/splice/research-249-081f5697346048109f19394d5eecae02-0?probe=5dc75a6c40a34ee691f3565cf099cb5f",
+      "request": null,
+      "elapsed_seconds": 0.41662532899863436,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:56 GMT",
+        "etag": "W/\"5be421d44f14d0f8d891d3c2bca8a36be4a9191ca9eb9d8572a3690b184cae1e\"",
+        "x-github-request-id": "A582:28595D:41793:445E1:6B243564",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3027",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "ref": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "node_id": "REF_kwDOVkaGfdoAO3JlZnMvc3BsaWNlL3Jlc2VhcmNoLTI0OS0wODFmNTY5NzM0NjA0ODEwOWYxOTM5NGQ1ZWVjYWUwMi0w",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "object": {
+          "sha": "0002769274796523baac91e0f980f975afaccbde",
+          "type": "commit",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/commits/0002769274796523baac91e0f980f975afaccbde"
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 31,
+      "stage": "sample-0:cycle-0:after-stale-swap",
+      "started_utc": "2026-12-17T19:17:56.908366+00:00",
+      "method": "POST",
+      "path": "graphql",
+      "request": {
+        "query": "query($repository:ID!,$name:String!){node(id:$repository){... on Repository{ref(qualifiedName:$name){name target{oid}}}}}",
+        "variables": {
+          "repository": "R_kgDOVkaGfQ",
+          "name": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0"
+        }
+      },
+      "elapsed_seconds": 0.39887825100231566,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "date": "Thu, 17 Dec 2026 19:17:57 GMT",
+        "x-github-request-id": "A5A4:9E764:3CEE4:3FC3C:6B243565",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3749",
+        "x-ratelimit-reset": "1797535910",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "node": {
+            "ref": null
+          }
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 32,
+      "stage": "sample-0:cleanup-read",
+      "started_utc": "2026-12-17T19:17:57.307392+00:00",
+      "method": "POST",
+      "path": "graphql",
+      "request": {
+        "query": "query($repository:ID!,$name:String!){node(id:$repository){... on Repository{ref(qualifiedName:$name){name target{oid}}}}}",
+        "variables": {
+          "repository": "R_kgDOVkaGfQ",
+          "name": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0"
+        }
+      },
+      "elapsed_seconds": 0.4545778829997289,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "date": "Thu, 17 Dec 2026 19:17:57 GMT",
+        "x-github-request-id": "A5C2:2725DF:481D1:4B0CD:6B243565",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3748",
+        "x-ratelimit-reset": "1797535910",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "node": {
+            "ref": null
+          }
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 33,
+      "stage": "sample-0:cleanup-confirm",
+      "started_utc": "2026-12-17T19:17:57.762170+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/ref/splice/research-249-081f5697346048109f19394d5eecae02-0",
+      "request": null,
+      "elapsed_seconds": 0.454065953999816,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:58 GMT",
+        "etag": "W/\"5be421d44f14d0f8d891d3c2bca8a36be4a9191ca9eb9d8572a3690b184cae1e\"",
+        "x-github-request-id": "A5E8:129C61:42C84:45B79:6B243565",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3022",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "ref": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "node_id": "REF_kwDOVkaGfdoAO3JlZnMvc3BsaWNlL3Jlc2VhcmNoLTI0OS0wODFmNTY5NzM0NjA0ODEwOWYxOTM5NGQ1ZWVjYWUwMi0w",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "object": {
+          "sha": "0002769274796523baac91e0f980f975afaccbde",
+          "type": "commit",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/commits/0002769274796523baac91e0f980f975afaccbde"
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 34,
+      "stage": "sample-0:cleanup-confirm",
+      "started_utc": "2026-12-17T19:17:58.216370+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/commits/0002769274796523baac91e0f980f975afaccbde",
+      "request": null,
+      "elapsed_seconds": 0.38594854899929487,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:58 GMT",
+        "etag": "W/\"dae955186660ac1856531337c8e56bdc28e02bb33445bcfcff1cffc777880e35\"",
+        "x-github-request-id": "A602:26ED8D:3E885:4164F:6B243566",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3021",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "sha": "0002769274796523baac91e0f980f975afaccbde",
+        "node_id": "C_kwDOVkaGfdoAKDAwMDI3NjkyNzQ3OTY1MjNiYWFjOTFlMGY5ODBmOTc1YWZhY2NiZGU",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/commits/0002769274796523baac91e0f980f975afaccbde",
+        "html_url": "https://github.com/agdelarue/splice/commit/0002769274796523baac91e0f980f975afaccbde",
+        "tree": {
+          "sha": "708e5f5e0fa2e7722d79077043fb3d69c4a790ca",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/trees/708e5f5e0fa2e7722d79077043fb3d69c4a790ca"
+        },
+        "message": "{\"holder\": \"research-249-0-0\", \"expires\": 1797535968.4291244}",
+        "parents": [
+          {
+            "sha": "9bec0389791e7576e7148e358c8681fbd132c17e",
+            "url": "https://api.github.com/repos/agdelarue/splice/git/commits/9bec0389791e7576e7148e358c8681fbd132c17e",
+            "html_url": "https://github.com/agdelarue/splice/commit/9bec0389791e7576e7148e358c8681fbd132c17e"
+          }
+        ]
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 35,
+      "stage": "sample-0:cleanup-confirm",
+      "started_utc": "2026-12-17T19:17:58.603019+00:00",
+      "method": "POST",
+      "path": "graphql",
+      "request": {
+        "query": "query($repository:ID!,$name:String!){node(id:$repository){... on Repository{ref(qualifiedName:$name){name target{oid}}}}}",
+        "variables": {
+          "repository": "R_kgDOVkaGfQ",
+          "name": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0"
+        }
+      },
+      "elapsed_seconds": 0.49509430499892915,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "date": "Thu, 17 Dec 2026 19:17:59 GMT",
+        "x-github-request-id": "A624:10E165:3D10A:3FE5C:6B243566",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4356",
+        "x-ratelimit-reset": "1797536133",
+        "x-ratelimit-resource": "graphql"
+      },
+      "response": {
+        "data": {
+          "node": {
+            "ref": null
+          }
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "sequence": 36,
+      "stage": "sample-0:cleanup-confirm",
+      "started_utc": "2026-12-17T19:17:59.098291+00:00",
+      "method": "GET",
+      "path": "repos/agdelarue/splice/git/ref/splice/research-249-081f5697346048109f19394d5eecae02-0?probe=beac1cf22a2f485ab41203fef2e55f3e",
+      "request": null,
+      "elapsed_seconds": 0.3942270320003445,
+      "returncode": 0,
+      "status": 200,
+      "headers": {
+        "cache-control": "private, max-age=60, s-maxage=60",
+        "date": "Thu, 17 Dec 2026 19:17:59 GMT",
+        "etag": "W/\"5be421d44f14d0f8d891d3c2bca8a36be4a9191ca9eb9d8572a3690b184cae1e\"",
+        "x-github-request-id": "A646:18FA8:406EC:4349C:6B243567",
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "3018",
+        "x-ratelimit-reset": "1797535855",
+        "x-ratelimit-resource": "core"
+      },
+      "response": {
+        "ref": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "node_id": "REF_kwDOVkaGfdoAO3JlZnMvc3BsaWNlL3Jlc2VhcmNoLTI0OS0wODFmNTY5NzM0NjA0ODEwOWYxOTM5NGQ1ZWVjYWUwMi0w",
+        "url": "https://api.github.com/repos/agdelarue/splice/git/refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+        "object": {
+          "sha": "0002769274796523baac91e0f980f975afaccbde",
+          "type": "commit",
+          "url": "https://api.github.com/repos/agdelarue/splice/git/commits/0002769274796523baac91e0f980f975afaccbde"
+        }
+      },
+      "stderr": ""
+    }
+  ],
+  "results": [
+    {
+      "sample": 0,
+      "ref": "refs/splice/research-249-081f5697346048109f19394d5eecae02-0",
+      "initial": {
+        "rest": null,
+        "graphql": {
+          "node": {
+            "ref": null
+          }
+        },
+        "rest_unique_query": null
+      },
+      "cycles": [
+        {
+          "cycle": 0,
+          "taken": "9bec0389791e7576e7148e358c8681fbd132c17e",
+          "take_seconds": 3.5248172149986203,
+          "after_take": {
+            "rest": "9bec0389791e7576e7148e358c8681fbd132c17e",
+            "graphql": {
+              "node": {
+                "ref": null
+              }
+            },
+            "rest_unique_query": "9bec0389791e7576e7148e358c8681fbd132c17e"
+          },
+          "renewed": "0002769274796523baac91e0f980f975afaccbde",
+          "stale_swap": null,
+          "after_stale_swap": {
+            "rest": "0002769274796523baac91e0f980f975afaccbde",
+            "graphql": {
+              "node": {
+                "ref": null
+              }
+            },
+            "rest_unique_query": "0002769274796523baac91e0f980f975afaccbde"
+          }
+        }
+      ],
+      "cleanup": {
+        "rest": "0002769274796523baac91e0f980f975afaccbde",
+        "graphql": {
+          "node": {
+            "ref": null
+          }
+        },
+        "rest_unique_query": "0002769274796523baac91e0f980f975afaccbde"
+      }
+    }
+  ],
+  "error": "RuntimeError: Acquired disposable ref disappeared before release",
+  "finished_utc": "2026-12-17T19:17:59.492672+00:00"
+}
