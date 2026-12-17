@@ -335,7 +335,7 @@ Then the name field reads "Doe, Jane" in quotes.
 
 <div class="why">
 
-**The format is OpenSpec style**: a stable ID heading, exactly one `SHALL` sentence in an EARS form, and named Given/When/Then scenarios. Tests carry the ID: `@pytest.mark.spec("REPORT-EXPORT-1")`.
+**The format**: a stable ID heading, exactly one `SHALL` sentence in an EARS form, and named Given/When/Then scenarios. Tests carry the ID: `@pytest.mark.spec("REPORT-EXPORT-1")`.
 
 **Detailed specs win**: where an overview page disagrees with a product or technical spec, it is corrected in the same PR; the spec check lists every page covering a changed spec.
 
