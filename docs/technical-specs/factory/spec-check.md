@@ -411,15 +411,17 @@ When the spec check runs,
 Then it reports that the research root holds only `README.md` and dated folders.
 
 ## Contract checks
-Status: implemented
+Status: approved
 
 ### CHECK-KIND-1: Change against the Kind
 
 WHERE `--contract FILE` is given, the spec check SHALL report a change that its contract's Kind does not allow: any
 change for `hitl-decide`; a change outside the docs root other than the declared root README overview entry for `afk-spec` and `hitl-spec`; anything but exactly one new
 `<research root>/<YYYY-MM-DD>-<slug>/` folder for `afk-research`; for `afk-deliver` with requirement IDs, a delivered
-requirement not finishing `implemented`; and for `afk-deliver` without them, spec text beyond headings, status lines
-and added frontmatter or any changed spec-marked test.
+requirement not finishing `implemented`; and for `afk-deliver` without them, spec text outside structure-only
+conversion, reviewed rewording of features staying `implemented`, reviewed meaning-preserving unnumbered cleanup
+and the narrowly scoped whole-release SPLICE upgrade allowance below, or changed spec-marked tests outside that
+upgrade's documented test adaptations preserving their proven requirements.
 
 #### Scenario: afk-spec touching code
 
@@ -439,13 +441,22 @@ Given a `hitl-spec` contract and a change to `src/app.py` and `docs/product-spec
 When `splice.py specs --contract issue.md` runs,
 Then it reports the source file as outside the specs root and the declared root README overview entry.
 
+#### Scenario: existing reviewed rewording and cleanup
+
+Given a no-behavior-change delivery rewording a numbered feature that stays implemented or cleaning up an existing unnumbered feature without changing its meaning or status,
+When the contract-aware check and proof run,
+Then those existing exceptions remain eligible with their required mirrors or cleanup review respectively.
+
 ## SPLICE upgrade interface-adaptation checks
-Status: proposed
+Status: approved
 
 This allowance implements [Specs and research](../../product-specs/factory/specs-and-research.md#project-spec-adaptations-in-splice-upgrades)
 for the fixed whole-release upgrade template in
-[Installation and doctor](../../product-specs/factory/installation.md#project-integration-specs-during-an-upgrade).
+[Dependency upkeep](../../product-specs/factory/dependency-upkeep.md#splice-upgrade-integration-points).
 It supplements the contract checks above only for those upgrades; other contracts retain their existing rules.
+For these upgrades, `spec-review-missing` also covers absent or incomplete upgrade-wide evidence, and candidate
+feature identifiers are valid review subjects alongside those in `changed implemented features` and
+`changed unnumbered features`; the existing refusal code is extended, not replaced.
 
 ### CHECK-UPGRADE-1: Identify eligible upgrade spec edits
 
@@ -471,7 +482,7 @@ Then it does not grant the upgrade allowance.
 
 ### CHECK-UPGRADE-2: Review evidence binds each edit to a named change
 
-The upgrade's `interface-only` review evidence SHALL identify each candidate feature by path and anchor and map every spec edit in it to the release notes' named old-to-new interface change, with an explicit finding that specified product behavior is preserved.
+The upgrade's independent `interface-only` review evidence SHALL establish correctness and completeness by mapping all project adaptations to the intervening releases' documented old-to-new changes, identifying candidate spec features by path and anchor, accounting for affected configuration, workflow, code, test and spec references outside the diff, and explicitly finding that intended product behavior is preserved.
 
 #### Scenario: several edits in one feature
 
@@ -479,9 +490,15 @@ Given a feature adapting both a configuration key and a workflow input,
 When the independent reviewer records `interface-only`,
 Then its evidence identifies the feature and the release-note changes for both edits and confirms unchanged product behavior.
 
+#### Scenario: stale reference outside the diff
+
+Given a documented command rename adapted in code but still named by an untouched technical spec,
+When the reviewer checks the intervening mappings against the candidate project rather than only changed files,
+Then the review identifies the omitted reference and cannot establish completeness.
+
 ### CHECK-UPGRADE-3: Proof requires the interface-adaptation verdict
 
-IF any reported interface-adaptation candidate lacks a valid independent `interface-only` review covering every edit, THEN `lead proof` SHALL refuse with `spec-review-missing`.
+IF a whole-release SPLICE upgrade lacks valid independent `interface-only` evidence for correctness and completeness, including any omitted reference, unsupported edit, intended behavior change or unverified mapping, THEN `lead proof` SHALL refuse with `spec-review-missing`.
 
 #### Scenario: partial review
 
@@ -495,9 +512,21 @@ Given a candidate edit not supported by a named release-note interface change or
 When its upgrade proof is evaluated,
 Then it cannot pass the required interface-only review and proof refuses with `spec-review-missing`.
 
+#### Scenario: no spec edits is not a completeness finding
+
+Given an upgrade with no reported spec-edit candidates and an affected stale spec outside its diff,
+When proof is recorded without evidence accounting for that reference,
+Then proof refuses with `spec-review-missing` rather than treating an empty candidate list as a complete adaptation.
+
+#### Scenario: unavailable notes
+
+Given an otherwise valid upgrade contract filed while notes could not be read,
+When proof lacks verified mappings for the intervening releases,
+Then proof refuses the unverified adaptations without treating note availability as a prerequisite to filing.
+
 ### CHECK-UPGRADE-4: Existing conformance stays enforced
 
-The upgrade allowance SHALL preserve all other spec checks and proof requirements, including feature statuses, implemented requirement test proof and the independent `mirrors` review for a changed implemented feature.
+The upgrade allowance SHALL preserve all other spec checks and proof requirements, including feature statuses, passing marked-test proof with no weakened requirements, reviewed unnumbered cleanup and the independent `mirrors` finding for a changed implemented feature, with one independent review permitted to establish both `interface-only` and `mirrors`.
 
 #### Scenario: implemented feature needs both reviews
 
@@ -510,6 +539,12 @@ Then the existing implemented-feature review requirement still refuses it.
 Given a changed implemented feature with an interface adaptation and a requirement without a marked test,
 When the spec check runs,
 Then the existing conformance check still reports that requirement.
+
+#### Scenario: combined independent review
+
+Given one independent read-only review proving the full upgrade interface-only and each changed implemented feature mirrors its candidate code and passing marked tests,
+When proof records both findings with that review as evidence,
+Then both obligations pass without a second review or any waiver of test proof.
 
 ## Report
 Status: implemented

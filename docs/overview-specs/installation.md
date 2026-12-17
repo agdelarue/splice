@@ -217,6 +217,12 @@ can also just ask: *"Upgrade SPLICE."*
    installed reusable workflows. The queue merges it;
    afterwards every checkout that has not pulled refuses until it does.
 
+**Planned integration review (approved, not built):** the upgrade accounts for every affected project configuration,
+workflow, code, test and spec reference, with independent correctness and completeness review against the intervening
+releases' documented interface mappings. Unavailable notes do not prevent filing, but authorize no unverified
+adaptation. The single owning rule is in
+[Dependency upkeep](../product-specs/factory/dependency-upkeep.md#splice-upgrade-integration-points).
+
 For the lane naming upgrade, `install` adds current configuration keys alongside the earlier ones with the same
 option ids in the reviewed upgrade PR, so the old engine can still prove, queue and merge it. This is the scoped
 exception to preserving non-pin configuration. After merge, the new release's `close` previews the shared-board

@@ -558,6 +558,14 @@ Given a merged upgrade whose contract form adds a section,
 When the Assistant next handles open contracts,
 Then the instructions tell it to amend each open contract into the new form with its usual approval.
 
+## Project integrations in upgrade contracts
+
+The approved, unbuilt integration scope and review criteria are defined once in
+[Dependency upkeep](dependency-upkeep.md#splice-upgrade-integration-points). They supplement the fixed template
+without changing ASSIST-UPGRADE-1's filing, human-go or dispatch rules. Unavailable notes still do not prevent
+filing: the Assistant reports their absence, but that absence authorizes no unverified project edit or passing
+upgrade proof.
+
 ## Preview release upgrades
 Status: implemented
 

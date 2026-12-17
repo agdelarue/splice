@@ -27,6 +27,15 @@ release to try it before it is promoted; while you pin one, the dashboard lists 
 promoted from it included. The step-by-step is in [Installation](installation.md#upgrading-splice); the rules
 in [Dependency upkeep](../product-specs/factory/dependency-upkeep.md#splice-upgrades).
 
+**Planned integration coverage (approved, not built):** each delivery records every project-facing interface
+change and its old-to-new mapping; generated release notes carry all those mappings. A whole-release upgrade
+accounts for every affected configuration, workflow, code, test and spec reference. Independent review checks both
+correctness and completeness against all intervening releases, including stale references outside the diff.
+Missing mappings, unsupported edits, omissions and intended product behavior changes cannot pass. One review may
+establish both `interface-only` (complete documented adaptations only) and `mirrors` (implemented text matches
+candidate code and tests), with both findings and passing marked-test proof still required where applicable.
+See [Dependency upkeep](../product-specs/factory/dependency-upkeep.md#splice-upgrade-integration-points).
+
 The lane naming upgrade first adds current keys alongside earlier configuration keys in its PR, preserving the
 old engine's delivery path. Its new-release `close` previews the shared-board and in-place record migration,
 including its own records, for the human's go with no other issue active. Closure changes no files: the new engine
