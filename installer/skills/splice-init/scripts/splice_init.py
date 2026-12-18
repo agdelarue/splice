@@ -534,7 +534,7 @@ def release(init: Init) -> None:
         url = source_url(repo)
         version = init.state.get("version") or (init.args.version or latest(repo, url)).removeprefix("v")
         if not re.fullmatch(r"\d+\.\d+\.\d+", version):
-            raise InitError(f"{version!r} is not a SPLICE release version")
+            raise InitError("the version given is not a SPLICE release version X.Y.Z")
         if tuple(int(part) for part in version.split(".")) < FIRST_RELEASE:
             raise InitError(f"SPLICE versions before 0.28.0 can't be installed with /splice-init, not {version}")
         sha = tag_commit(url, version)

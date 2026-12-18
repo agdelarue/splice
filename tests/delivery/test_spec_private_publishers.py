@@ -285,6 +285,19 @@ def test_installer_diagnostics_quote_command_output_only_through_the_releases_ch
 
 
 @pytest.mark.spec("PRIV-OUT-3")
+def test_a_rejected_installer_version_is_not_echoed(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, _sha = release_source(tmp_path)
+    monkeypatch.setenv(splice_release.SOURCE, str(source))
+    GitHub(tmp_path, monkeypatch)
+    module = installer(monkeypatch)
+    assert module.main(["--target", str(repo), "--version", HOME_PATH]) == 1
+    out = capsys.readouterr().out
+    assert "✗ 1.4" in out and HOME_PATH not in out
+
+
+@pytest.mark.spec("PRIV-OUT-3")
 def test_the_installer_checks_its_setup_pull_request_text_before_pushing(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
