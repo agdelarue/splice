@@ -237,7 +237,7 @@ def test_assistant_cli_repairs_ready_approval_without_a_lane_write(
     assert [name for name, _ in world.gh.log[mark:]] == ["comment", "add_label"]
     record = world.gh.records(issue)[-1]
     assert record["from"] == record["to"] == "Approved"
-    assert record["approval"]["source"] == APPROVAL
+    assert world.resolved(record["approval"]["source"], issue, "human-reply") == APPROVAL
     assert record["approval"]["authority"] == ("delegated-assistant" if delegated else "human")
     assert record["approval"]["revision"] == lifecycle.revision(world.gh.issues[issue].body)
     assert cli.main(args) == 0
@@ -561,7 +561,7 @@ def test_lease_timeout_reports_only_the_final_observation(
         assert "held by" not in reason
         assert "another queue step" not in reason
         if mode == "expired":
-            assert "last observed holder dead@host" in reason
+            assert "last observed lease dead@host (not taken by this clone)" in reason
             assert "observed expiry 0 (epoch seconds)" in reason
         else:
             assert "no lease was observed" in reason

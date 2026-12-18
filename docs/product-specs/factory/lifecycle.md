@@ -254,7 +254,7 @@ When the card is requested,
 Then the learnings row states that no learnings were recorded, rather than omitting that explicit result.
 
 ## Dispatch
-Status: approved
+Status: implemented
 
 ### LIFE-DISPATCH-1: Reservation with a one-time start token
 
@@ -608,7 +608,7 @@ When the Lead queues it,
 Then the command refuses with `invalid-pr` and does not stamp or enqueue the pull request.
 
 ## Pause, report and resume
-Status: approved
+Status: implemented
 
 Input needed is a rare, direct-human wait, paired with the waiting Lead chat's native input-needed badge when the host leaves a form open. Agent
 clarifications remain Working; they are neither pauses nor human questions. The applicable cases and question
@@ -783,7 +783,7 @@ When the Assistant runs `shelve`,
 Then the command refuses with `queue-active`.
 
 ## Complete and close
-Status: approved
+Status: implemented
 
 ### LIFE-CLOSE-1: Decide contracts complete without a pull request
 

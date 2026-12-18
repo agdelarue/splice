@@ -13,7 +13,7 @@ record shapes that carry the identifiers below are in [Delivery records](deliver
 lease that carries a lease ID is in [CI queue](ci-queue.md#queue-step).
 
 ## Private local state
-Status: approved
+Status: implemented
 
 The private local state is the directory `splice/private/` inside the clone's Git common directory
 (`git rev-parse --git-common-dir`), shared by every worktree of the clone and never part of a working tree. It holds
@@ -65,7 +65,7 @@ When a Lead command runs in a different worktree whose Git directory differs but
 Then the Git directory differs and the command refuses with `wrong-context`.
 
 ## Identifiers and private references
-Status: approved
+Status: implemented
 
 Assignment IDs are `asg_` followed by 32 lowercase hex, lease IDs `lease_` followed by 32 lowercase hex and private
 references `private:` followed by 32 lowercase hex, each from 16 bytes of the operating system's secure random
@@ -99,7 +99,7 @@ When an answer record on issue 41 cites it as its answer source,
 Then it is reported unresolved and grants nothing.
 
 ## Publication check
-Status: approved
+Status: implemented
 
 The publication check is one function every publisher calls with the complete content and the field path of each
 string, including nested JSON values, Markdown bodies and copied earlier values. It runs the engine categories below

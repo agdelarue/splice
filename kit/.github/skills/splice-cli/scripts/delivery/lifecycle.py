@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import re
 import secrets
-import shlex
 import time
 import uuid
 from collections.abc import Callable, Sequence
@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qsl, urlsplit
 
 from delivery import learnings as closure
+from delivery import private_state as pstate
+from delivery import publication
 from delivery import usage as session_usage
 from delivery.contract import (
     DEFAULT_TIERS,
@@ -121,6 +123,8 @@ USAGE_PROJECT_FIELDS = (
     ("Elapsed min", "elapsed_min"),
     ("Resource coverage", "coverage"),
 )
+# The Project fields mirroring private usage detail, written only on a Project verified private (PRIV-USAGE-4).
+DETAIL_PROJECT_FIELDS = ("Model", "Agent-min", "Elapsed min")
 BUDGET_FIELDS = ("spent", "budget", "completion_pct", "remaining_credits")
 # The five direct-human cases a pause into Input needed names; an agent clarification is none of them.
 INTERVENTION_CASES = (
@@ -203,11 +207,31 @@ COMMAND_ROLE = {
 
 
 class RefusalError(Exception):
-    def __init__(self, code: str, reason: str, *, retryable: bool = False) -> None:
+    def __init__(self, code: str, reason: str, *, retryable: bool = False, **extra: Any) -> None:
         super().__init__(reason)
         self.code = code
         self.reason = reason
         self.retryable = retryable
+        # Result fields the refusal adds, e.g. the publication check's `findings`.
+        self.extra = extra
+
+
+def error_text(error: Exception) -> str:
+    """An error's explanation for a public refusal: an operating-system error's reason without the path it names."""
+    if isinstance(error, OSError) and error.filename is not None:
+        return error.strerror or type(error).__name__
+    return str(error)
+
+
+def unsafe(findings: list[dict[str, str]]) -> RefusalError:
+    """The publication check's refusal: field paths and categories only, never the failing content (PUBCHECK-2)."""
+    fields = ", ".join(f"{item['field']} ({item['category']})" for item in findings)
+    return RefusalError(
+        publication.UNSAFE,
+        f"Content failed the publication check: {fields}. Nothing was written; cite a same-repository source or a "
+        "short summary instead",
+        findings=findings,
+    )
 
 
 class PartialWriteError(Exception):
@@ -231,6 +255,9 @@ class Record:
     author: str
     data: dict[str, Any]
     created_at: str = ""
+    # An earlier release's `<worktree path>#<branch>` owner, which readers replace by `legacy:<start comment id>` and
+    # never show (PSTATE-LEGACY-1); None for every other record.
+    raw_owner: str | None = None
 
     @property
     def kind(self) -> str:
@@ -289,6 +316,31 @@ def _same_chat(source: str | None, chat: str) -> bool:
     return isinstance(source, str) and chat_target(source) is not None and chat_target(source) == chat_target(chat)
 
 
+WITHHELD_CHAT = "withheld:chat-route"
+
+
+def copied_chat(value: object) -> str:
+    """A chat a new record copies from an earlier one: its private reference, never an earlier release's link."""
+    return str(value) if _reference(value) else WITHHELD_CHAT
+
+
+def same_chat_record(recorded: object, expected: object) -> bool:
+    """A recorded chat matches the expected one: the same value, or the withheld copy of an earlier chat link."""
+    return recorded == expected or (
+        recorded == WITHHELD_CHAT and isinstance(expected, str) and chat_target(expected) is not None
+    )
+
+
+def _reference(value: object) -> bool:
+    """A private reference: `private:` and 32 lowercase hex."""
+    return isinstance(value, str) and pstate.REFERENCE.fullmatch(value) is not None
+
+
+def _chat_or_reference(value: object) -> bool:
+    """A private reference, the chat link an earlier release recorded in its place, or that link withheld."""
+    return _reference(value) or value == WITHHELD_CHAT or (isinstance(value, str) and chat_target(value) is not None)
+
+
 def _number(value: object) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool) and value >= 0
 
@@ -327,8 +379,11 @@ def _check_extension(data: dict[str, Any]) -> None:
             isinstance(ack, dict) and REVISION.fullmatch(str(ack.get("revision"))) and _strings(ack.get("assignment"))
         )
         binding = ack.get("binding")
-        _require(isinstance(binding, dict) and set(binding) == {"branch", "worktree"})
+        # Earlier releases bound the worktree path; a start now binds its random assignment ID.
+        _require(isinstance(binding, dict) and set(binding) in ({"branch", "assignment"}, {"branch", "worktree"}))
         _require(all(_strings(value) for value in binding.values()))
+        if "assignment" in binding:
+            _require(pstate.ASSIGNMENT.fullmatch(binding["assignment"]) and data["owner"] == binding["assignment"])
     elif kind == "approval":
         approval = data["approval"]
         _require(isinstance(approval, dict) and REVISION.fullmatch(str(approval.get("revision"))))
@@ -352,13 +407,18 @@ def _check_extension(data: dict[str, Any]) -> None:
         # A legacy pause (written before direct-human intervention records) carries no `intervention`.
         if "intervention" in data:
             intervention = data["intervention"]
-            _require(
-                isinstance(intervention, dict)
-                and set(intervention) == {"case", "lead_chat", "question", "notification_required"}
+            # The question is a private reference; an earlier release also recorded the Lead chat and a summary.
+            shapes = (
+                {"case", "question", "notification_required"},
+                {"case", "lead_chat", "question", "notification_required"},
             )
+            _require(isinstance(intervention, dict) and set(intervention) in shapes)
             _require(intervention["case"] in INTERVENTION_CASES and intervention["notification_required"] is True)
-            _require(isinstance(intervention["lead_chat"], str) and chat_target(intervention["lead_chat"]) is not None)
-            _require(_strings(intervention["question"]))
+            if "lead_chat" in intervention:
+                _require(isinstance(intervention["lead_chat"], str) and chat_target(intervention["lead_chat"]))
+                _require(_strings(intervention["question"]))
+            else:
+                _require(_reference(intervention["question"]))
             _require(("review" in data) == (intervention["case"] == "human-signoff"))
             _require(("budget" in data) == (intervention["case"] == "budget-beyond-delegation"))
         if "review" in data:
@@ -374,8 +434,10 @@ def _check_extension(data: dict[str, Any]) -> None:
     elif kind == "usage":
         record = data["usage"]
         _require(data["actor"] == "lead" and data["from"] == data["to"] == DONE and isinstance(record, dict))
-        _require(set(record) == {"event", *session_usage.USAGE_FIELDS} and _strings(record["event"]))
-        _require(record["schema"] == 1 and record["issue"] == data["issue"] and REVISION.fullmatch(record["contract"]))
+        # Schema 2 publishes Budget accounting only; schema 1 (an earlier release) also carried the detail.
+        fields = session_usage.PUBLIC_FIELDS if record.get("schema") == 2 else session_usage.USAGE_FIELDS
+        _require(record.get("schema") in (1, 2) and set(record) == {"event", *fields} and _strings(record["event"]))
+        _require(record["issue"] == data["issue"] and REVISION.fullmatch(record["contract"]))
         _require(record["coverage"] in {"complete", "partial"})
     elif kind == "answer":
         answer = data["answer"]
@@ -383,8 +445,11 @@ def _check_extension(data: dict[str, Any]) -> None:
         if "event" not in answer:
             _check_legacy_answer(answer)
             return
-        _require(set(answer) - {"budget", "response", "amendment"} == {"revision", "source", "quote", "event"})
-        _require(_strings(answer["source"]) and _strings(answer["quote"]) and _strings(answer["event"]))
+        # The human answer is a private reference; an earlier release recorded the quote and its chat source.
+        quoted = "quote" in answer
+        base = {"revision", "source", "event", *(("quote",) if quoted else ())}
+        _require(set(answer) - {"budget", "response", "amendment"} == base and _strings(answer["event"]))
+        _require(_strings(answer["source"]) and _strings(answer["quote"]) if quoted else _reference(answer["source"]))
         lanes = (data["from"], data["to"])
         # A human response (Input needed kept), a resume resolving it, or a delegated extension (Working kept).
         if lanes == (INPUT_NEEDED, INPUT_NEEDED):
@@ -397,7 +462,7 @@ def _check_extension(data: dict[str, Any]) -> None:
             _require(isinstance(extension, dict) and set(extension) == {"limit", "authority", "delegation"})
             _require(isinstance(extension["limit"], int) and not isinstance(extension["limit"], bool))
             _require(extension["limit"] > 0 and extension["authority"] in BUDGET_AUTHORITIES)
-            _require(_strings(extension["delegation"]))
+            _require(_strings(extension["delegation"]) if quoted else _reference(extension["delegation"]))
     elif kind == "report":
         _require(data.get("usage_recorded", True) is True)
         report = data["report"]
@@ -406,18 +471,25 @@ def _check_extension(data: dict[str, Any]) -> None:
         # Pause and completion reports carry their content, never a message link.
         content = report.get("content")
         _require(set(report) - {"notification"} == {"event", "flag", "assistant", "content"})
-        _require(isinstance(report["assistant"], str) and chat_target(report["assistant"]) is not None)
+        _require(_chat_or_reference(report["assistant"]))
         _require(isinstance(content, dict) and _strings(content.get("summary")))
-        # A pause report without `notification` is legacy; a new one attests the already-sent notification.
+        # A pause report without `notification` is legacy; a new one attests the already-sent notification by a
+        # private reference (an earlier release recorded its source with the Lead chat and question).
         if "notification" in report:
             notification = report["notification"]
             _require(report["flag"] == "pause-unreported" and isinstance(notification, dict))
-            _require(set(notification) == {"source", "lead_chat", "question"})
-            _require(all(_strings(value) for value in notification.values()) and _strings(content.get("issue")))
+            if set(notification) == {"source"}:
+                _require(_reference(notification["source"]) and _reference(report["assistant"]))
+            else:
+                _require(set(notification) == {"source", "lead_chat", "question"})
+                _require(all(_strings(value) for value in notification.values()))
+            _require(_strings(content.get("issue")))
     elif kind == "learnings":
         record = data["learnings"]
         _require(data["actor"] == "lead" and data["from"] == data["to"] == DONE and isinstance(record, dict))
-        _require(set(record) == {"event", "entries"} and _strings(record["event"]))
+        # `reviewed` attests the publication check and the Lead's review; an earlier release's record lacks it.
+        _require(set(record) - {"reviewed"} == {"event", "entries"} and _strings(record["event"]))
+        _require(record.get("reviewed", True) is True)
         _require(closure.parse_entries({"entries": record["entries"]}) == record["entries"])
     elif kind == "learning-outcome":
         outcome = data["outcome"]
@@ -449,7 +521,7 @@ def _check_extension(data: dict[str, Any]) -> None:
         dispatch = data["dispatch"]
         _require(isinstance(dispatch, dict) and dispatch.get("phase") in DISPATCH_PHASES)
         _require(REVISION.fullmatch(str(dispatch.get("revision"))))
-        _require(isinstance(dispatch.get("assistant"), str) and chat_target(dispatch["assistant"]) is not None)
+        _require(_chat_or_reference(dispatch.get("assistant")))
         if dispatch["phase"] == "authorization":
             # A SPLICE upgrade's sourced go to start when idle: bound to its revision and target, reserving nothing.
             _require(set(dispatch) == {"phase", "revision", "assistant", "source", "target"})
@@ -459,7 +531,7 @@ def _check_extension(data: dict[str, Any]) -> None:
             _require(REVISION.fullmatch(str(dispatch.get("token"))))
             _require(_strings(dispatch.get("supersedes"), nullable=True))
         else:
-            _require(isinstance(dispatch.get("lead"), str) and chat_target(dispatch["lead"]) is not None)
+            _require(_chat_or_reference(dispatch.get("lead")))
 
 
 def check_record(data: object, issue: int) -> dict[str, Any]:
@@ -662,7 +734,7 @@ class Observed:
 
     @property
     def owner(self) -> str | None:
-        """The started Lead's identity: its bound worktree and branch."""
+        """The started Lead's assignment ID (an earlier release recorded its worktree path and branch)."""
         start = self.start
         return None if start is None else str(start.data["owner"])
 
@@ -673,7 +745,8 @@ class Observed:
 
     @property
     def lead_chat(self) -> str | None:
-        """The Lead chat link the Assistant recorded with `dispatch --lead` for the current reservation."""
+        """The private reference of the Lead chat the Assistant recorded with `dispatch --lead` for the current
+        reservation (an earlier release recorded the chat link)."""
         reservation = self.reservation
         if reservation is None:
             return None
@@ -843,7 +916,30 @@ def read_records(comments: list[Comment], number: int, trusted: frozenset[str]) 
         if record is not None:
             records.append(record)
     records.sort(key=lambda record: record.id)
-    return records, malformed
+    return legacy_owners(records), malformed
+
+
+def _new_owner(owner: object) -> bool:
+    return isinstance(owner, str) and bool(pstate.ASSIGNMENT.fullmatch(owner) or pstate.LEGACY_OWNER.fullmatch(owner))
+
+
+def legacy_owners(records: list[Record]) -> list[Record]:
+    """Records as readers use them: an earlier release's `<worktree path>#<branch>` owner becomes `legacy:<id>` of the
+    latest start checkpoint at or before the record that recorded that same owner, so equal owners stay equal and no
+    path reaches a new record or output; a path owner with no such start stays as recorded and outputs withhold it."""
+    starts: list[Record] = []
+    shown: list[Record] = []
+    for record in records:
+        owner = record.data.get("owner")
+        if owner is None or _new_owner(owner):
+            shown.append(record)
+            continue
+        if record.kind == "acknowledgement":
+            starts.append(record)
+        start = next((s for s in reversed(starts) if s.data["owner"] == owner and s.id <= record.id), None)
+        data = record.data if start is None else {**record.data, "owner": f"legacy:{start.id}"}
+        shown.append(dataclasses.replace(record, data=data, raw_owner=str(owner)))
+    return shown
 
 
 def reservation_for(records: list[Record], event: Record | None = None) -> Record | None:
@@ -876,12 +972,21 @@ def legacy(record: Record) -> bool:
 
 
 def notification_report(records: list[Record], pause: Record) -> Record | None:
-    """The pause's owner's report attesting the already-sent notification to the dispatch Assistant, with the
-    pause's Lead chat and question."""
+    """The pause's owner's report attesting the already-sent notification to the dispatch Assistant: by a private
+    reference, or, for a pause in an earlier release's shape, with the pause's Lead chat and question."""
     if legacy(pause):
         return None
     intervention = pause.data["intervention"]
     assistant = assistant_for(records, pause)
+
+    def attests(notification: dict[str, Any]) -> bool:
+        if "lead_chat" not in intervention:
+            return set(notification) == {"source"}
+        return (
+            notification.get("lead_chat") == intervention["lead_chat"]
+            and notification.get("question") == intervention["question"]
+        )
+
     return next(
         (
             record
@@ -892,9 +997,8 @@ def notification_report(records: list[Record], pause: Record) -> Record | None:
             and record.data["owner"] == pause.data["owner"]
             and record.data["report"]["event"] == pause.url
             and record.data["report"]["flag"] == "pause-unreported"
-            and record.data["report"]["assistant"] == assistant
-            and record.data["report"]["notification"]["lead_chat"] == intervention["lead_chat"]
-            and record.data["report"]["notification"]["question"] == intervention["question"]
+            and same_chat_record(record.data["report"]["assistant"], assistant)
+            and attests(record.data["report"]["notification"])
         ),
         None,
     )
@@ -982,7 +1086,7 @@ def unreported_events(records: list[Record]) -> list[tuple[str, Record]]:
                 record.kind == "report"
                 and record.data["report"]["event"] == event.url
                 and record.data["report"]["flag"] == flag
-                and record.data["report"]["assistant"] == assistant
+                and same_chat_record(record.data["report"]["assistant"], assistant)
                 and record.data["owner"] == event.data["owner"]
             )
             or (flag == "completion-unreported" and record.kind == "ack" and record.data["ack"]["event"] == event.url)
@@ -1347,12 +1451,29 @@ def derive(observed: Observed, role: str) -> dict[str, Any]:
     }
 
 
+def shown_owner(owner: object) -> str | None:
+    """An owner as outputs show it: an assignment ID or legacy owner reference, never an earlier release's path."""
+    if owner is None:
+        return None
+    text = str(owner)
+    if pstate.ASSIGNMENT.fullmatch(text) or pstate.LEGACY_OWNER.fullmatch(text):
+        return text
+    return "withheld:local-path"
+
+
+def shown_chat(value: object) -> str | None:
+    """A recorded chat as outputs show it: its private reference, never an earlier release's chat link."""
+    if value is None:
+        return None
+    return str(value) if _reference(value) else "withheld:chat-route"
+
+
 def _facts(observed: Observed) -> dict[str, Any]:
     pr, settings = observed.pr, observed.settings
     slot = observed.statuses.get(settings.slot_context)
     return {
         "issue_state": observed.issue.state,
-        "owner": observed.owner,
+        "owner": shown_owner(observed.owner),
         "contract": observed.revision,
         "acknowledged": observed.acknowledged,
         "pr": None if pr is None else {"number": pr.number, "draft": pr.draft, "head": pr.head_sha},
@@ -1361,15 +1482,29 @@ def _facts(observed: Observed) -> dict[str, Any]:
         "slot": None if slot is None else slot.state,
         "active_runs": [run.url for run in active_runs(observed)],
         "pause": None if observed.pause is None else observed.pause.url,
-        "assistant": observed.assistant_for(),
-        "lead_chat": observed.lead_chat,
+        "assistant": shown_chat(observed.assistant_for()),
+        "lead_chat": shown_chat(observed.lead_chat),
     }
 
 
-def archive_action(observed: Observed) -> dict[str, str] | None:
+def revealed(store: pstate.PrivateState | None, issue: int, *pairs: tuple[object, str]) -> dict[str, Any]:
+    """The private section of a local result: each resolvable (reference, kind) with its private value, for the local
+    caller only (PRIV-PUB-8); unresolved references are left out."""
+    if store is None:
+        return {}
+    found = {}
+    for ref, kind in pairs:
+        value = store.route(ref, issue, kind) if kind in pstate.ROUTE_KINDS else store.resolve(ref, issue, kind)
+        if value is not None:
+            found[str(ref)] = value
+    return {"references": found} if found else {}
+
+
+def archive_action(observed: Observed, store: pstate.PrivateState | None = None) -> dict[str, Any] | None:
     """The Assistant archives only the Lead chat it recorded with `dispatch --lead`, of the started owner of a
     Done issue whose `close` (completion report and learnings) or `ack` is recorded; it never deletes chats and
-    archiving has no resource effect."""
+    archiving has no resource effect. The action names the chat's private reference, whose route this clone's private
+    local state holds; when that route does not resolve, no chat is chosen and the human archives it by name."""
     acceptance = observed.latest("acceptance")
     owner, chat = observed.owner, observed.lead_chat
     if observed.issue.lane != DONE or acceptance is None or owner is None or chat is None:
@@ -1384,19 +1519,27 @@ def archive_action(observed: Observed) -> dict[str, str] | None:
     # `ack` is the path for a Lead that cannot close, so it needs no closure learnings; a closed Lead recorded them.
     if observed.learnings_missing(acceptance) and not acked:
         return None
-    return {"archive_chat": chat}
+    if store is not None and store.route(chat, observed.issue.number, "lead-chat") is not None:
+        return {"archive_chat": chat}
+    return {
+        "archive_by_human": {
+            "issue": observed.issue.url,
+            "chat_name": f"Done #{observed.issue.number} {observed.issue.title}",
+            "reason": "The Lead chat route is not in this clone's private local state; ask the human to archive it",
+        }
+    }
 
 
 def report_content(observed: Observed, event: Record) -> dict[str, Any]:
     """Attention-only pause notification, or the full completion report."""
     if event.kind == "pause":
-        return {"issue": observed.issue.url, "lead_chat": observed.lead_chat}
+        return {"issue": observed.issue.url, "lead_chat": shown_chat(observed.lead_chat)}
     pr = observed.pr
     integration = event.data.get("integration")
     merged_pr = event.data.get("pr") if event.kind == "acceptance" else None
     return {
         "issue": observed.issue.url,
-        "lead": event.data["owner"],
+        "lead": shown_owner(event.data["owner"]),
         "flag": "completion-unreported" if event.kind == "acceptance" else "pause-unreported",
         "reason": event.data["reason"],
         "pr": f"https://github.com/{observed.settings.repository}/pull/{merged_pr}"
@@ -1408,25 +1551,38 @@ def report_content(observed: Observed, event: Record) -> dict[str, Any]:
     }
 
 
+def shown_content(content: dict[str, Any]) -> dict[str, Any]:
+    """Recorded report content as outputs show it, an earlier release's owner path or chat link withheld."""
+    shown = dict(content)
+    if "lead" in shown:
+        shown["lead"] = shown_owner(shown["lead"])
+    if "lead_chat" in shown:
+        shown["lead_chat"] = shown_chat(shown["lead_chat"])
+    return shown
+
+
 def form_action(observed: Observed) -> dict[str, Any] | None:
     """The next host action of a Lead waiting in Input needed once its Assistant notification is verified and no human
-    response is recorded yet: the INPUT rename, then its own native question form. Never claimed as done."""
+    response is recorded yet: the INPUT rename, then its own native question form. Never claimed as done. The chat
+    and question are private references; the result's private section holds their values."""
     pause = observed.pause
     if observed.issue.lane != INPUT_NEEDED or pause is None or legacy(pause):
         return None
     if observed.notification(pause) is None or observed.response(pause) is not None:
         return None
     intervention = pause.data["intervention"]
+    earlier = "lead_chat" in intervention
     return {
         "rename_chat": f"Input needed #{observed.issue.number} {observed.issue.title}",
         "open_form": {
-            "chat": intervention["lead_chat"],
+            "chat": shown_chat(intervention["lead_chat"] if earlier else observed.lead_chat),
             "case": intervention["case"],
-            "question": intervention["question"],
+            "question": "withheld:raw-question" if earlier else intervention["question"],
             "record": f"splice.py lead --issue {observed.issue.number} answer --answer <FILE>",
         },
         "then": (
-            "Rename, then open this native question form in your own chat; it is not open yet. "
+            "Rename, then open this native question form in your own chat, asking the full question its private "
+            "reference holds; it is not open yet. "
             "If unavailable or auto-answered, show the full question and options visibly in your own chat, "
             "explain the host limitation and stay in Input needed; an automatic response is not a human answer. "
             "Ask the human to use interactive mode with auto-reply disabled; do not choose or resume, "
@@ -1442,26 +1598,33 @@ def close_command(issue: int) -> str:
     return f"splice.py lead --issue {issue} close --learnings <FILE> --report <FILE>"
 
 
-def reporting(observed: Observed, role: str) -> dict[str, Any]:
+def reporting(observed: Observed, role: str, store: pstate.PrivateState | None = None) -> dict[str, Any]:
     """`flags` and `report_action` (the oldest pending event's report content and its recording command); a Done
     Lead's `close_action` until `close` recorded its closure, then `closed_action` (the DONE rename, then the report
-    message). The Assistant gets `final_action` `archive_chat` once the completion is reported or acknowledged."""
+    message). The Assistant gets `final_action` `archive_chat` once the completion is reported or acknowledged.
+    Messages and archiving name private references; `private.references` holds their routes for the local caller."""
     pending = observed.unreported
     flags = list(dict.fromkeys(flag for flag, _ in pending))
     action: dict[str, Any] | None = None
+    issue = observed.issue.number
+    refs: list[tuple[object, str]] = [(observed.lead_chat, "lead-chat")]
     if pending:
         flag, event = pending[0]
         assistant = observed.assistant_for(event)
-        record = close_command(observed.issue.number) if flag == "completion-unreported" else None
+        refs.append((assistant, "assistant-chat"))
+        record = close_command(issue) if flag == "completion-unreported" else None
         notify = "" if legacy(event) else " --notification <SENT_MESSAGE>"
         action = {
-            "send_message": {"session": assistant, "message": report_content(observed, event)},
-            "record": record or f"splice.py lead --issue {observed.issue.number} report --body <FILE>{notify}",
+            "send_message": {"session": shown_chat(assistant), "message": report_content(observed, event)},
+            "record": record or f"splice.py lead --issue {issue} report --body <FILE>{notify}",
         }
         if assistant is None:
             action["unavailable"] = "Dispatch has no Assistant destination; notify the Assistant for ack --source"
-    archive = archive_action(observed) if role == "assistant" else None
+    archive = archive_action(observed, store) if role == "assistant" else None
     form = form_action(observed) if role == "lead" else None
+    pause = observed.pause
+    if form is not None and pause is not None:
+        refs.append((pause.data["intervention"]["question"], "question"))
     acceptance = observed.latest("acceptance")
     closing: dict[str, Any] = {}
     if (
@@ -1473,7 +1636,7 @@ def reporting(observed: Observed, role: str) -> dict[str, Any]:
         report = observed.report_for(acceptance)
         if report is None or not observed.closed(acceptance):
             close = {
-                "record": close_command(observed.issue.number),
+                "record": close_command(issue),
                 "learnings": {"entries": [dict.fromkeys(closure.FIELDS, "...")]},
                 "categories": list(closure.CATEGORIES),
                 "report": {"summary": "..."},
@@ -1483,16 +1646,22 @@ def reporting(observed: Observed, role: str) -> dict[str, Any]:
             closing["close_action"] = {"close": close}
         else:
             message = report.data["report"]
+            refs.append((message["assistant"], "assistant-chat"))
             closing["closed_action"] = {
-                "rename_chat": f"Done #{observed.issue.number} {observed.issue.title}",
-                "send_message": {"session": message["assistant"], "message": message["content"]},
+                "rename_chat": f"Done #{issue} {observed.issue.title}",
+                "send_message": {
+                    "session": shown_chat(message["assistant"]),
+                    "message": shown_content(message["content"]),
+                },
             }
+    private = revealed(store, issue, *refs) if (action or form or archive or closing.get("closed_action")) else {}
     return {
         "flags": flags,
         "report_action": action,
         **closing,
         **({"final_action": archive} if archive else {}),
         **({"final_action": form} if form else {}),
+        **({"private": private} if private else {}),
     }
 
 
@@ -1567,11 +1736,49 @@ class Context:
     # The clock and sleep of bounded readback re-reads.
     clock: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
+    # The clone's private local state; None opens it in the Git common directory on first use.
+    private: pstate.PrivateState | None = None
+    # The workstation facts the publication check refuses; None reads them from the environment.
+    local: publication.Locals | None = None
 
     @property
     def settings(self) -> Settings:
         """The repository configuration this invocation loaded once, carried by its GitHub access."""
         return self.gh.settings
+
+    @property
+    def store(self) -> pstate.PrivateState:
+        if self.private is None:
+            try:
+                self.private = pstate.PrivateState.for_common_dir(self.repo.common_dir())
+            except UnavailableError as error:
+                raise RefusalError(pstate.UNAVAILABLE, f"The Git common directory is unreadable: {error}") from error
+        return self.private
+
+    @property
+    def facts(self) -> publication.Locals:
+        """This workstation's facts and every chat route its private local state recorded."""
+        if self.local is None:
+            try:
+                clone = str(PurePath(self.repo.common_dir()).parent)
+            except UnavailableError:
+                clone = ""
+            self.local = publication.local_facts(clone)
+        return dataclasses.replace(self.local, routes=self.local.routes | self.store.routes())
+
+    def check(self, content: object, path: str = "") -> None:
+        """The publication check of content about to be sent to GitHub; refuses `unsafe-content` naming only field
+        paths and categories (PUBCHECK-1, PUBCHECK-2)."""
+        found = publication.findings(content, self.facts, path)
+        if found:
+            raise unsafe(found)
+
+    def remember(self, write: Callable[[pstate.PrivateState], str]) -> str:
+        """Write a private fact and read it back before anything public refers to it (PSTATE-STORE-2)."""
+        try:
+            return write(self.store)
+        except pstate.PrivateStateError as error:
+            raise RefusalError(pstate.UNAVAILABLE, f"{error}; nothing was written to GitHub") from error
 
 
 Settle = Callable[[Callable[[], bool]], bool]
@@ -1733,10 +1940,18 @@ def stamp_value(issue: int, record: Callable[[], Record]) -> Callable[[], tuple[
     return lambda: (compact({"v": 1, "issue": issue, "record": record().id}), record().url)
 
 
+def readable_store(ctx: Context) -> pstate.PrivateState | None:
+    """The private store for resolving references in a result, or None when it cannot be located."""
+    try:
+        return ctx.store
+    except RefusalError:
+        return None
+
+
 def finish(ctx: Context, command: str, operation: str | None, changed: bool, **extra: Any) -> dict[str, Any]:
     observed = observe(ctx.gh, ctx.issue)
     derived = derive(observed, ctx.role)
-    actions = reporting(observed, ctx.role)
+    actions = reporting(observed, ctx.role, readable_store(ctx))
     if ctx.role == "lead" and derived["state"] != DONE and command in ("start", "resume"):
         actions["final_action"] = {"rename_chat": f"Working #{ctx.issue} {observed.issue.title}"}
     if ctx.role == "lead" and (
@@ -1771,6 +1986,7 @@ def execute(ctx: Context, command: str, body: Callable[[], dict[str, Any]]) -> d
             ctx.issue,
             ok=False,
             refusal={"code": refusal.code, "reason": refusal.reason, "retryable": refusal.retryable},
+            **refusal.extra,
         )
     except PartialWriteError as partial:
         return result(
@@ -1819,7 +2035,7 @@ def lead_worktree(ctx: Context) -> tuple[str, str, list[str]]:
         values = repo.config_values(f"branch.{branch}.{settings.binding_key}") if branch else []
         remote = repo.remote_url()
     except UnavailableError as error:
-        raise RefusalError("wrong-context", f"Git context is unreadable: {error}") from error
+        raise RefusalError("wrong-context", "Git context is unreadable") from error
     if git_dir == common or top not in linked:
         raise RefusalError(
             "wrong-context", "splice.py lead runs only in a registered linked worktree, not the primary checkout"
@@ -1844,11 +2060,6 @@ def lead_binding(ctx: Context) -> tuple[str, str]:
     return branch, top
 
 
-def lead_identity(branch: str, top: str) -> str:
-    """The started Lead's owner identity recorded on its checkpoints: its bound worktree and branch."""
-    return f"{top}#{branch}"
-
-
 def assistant_checkout(ctx: Context) -> None:
     """Context proof: the primary checkout of this repository, never a linked worktree."""
     repo = ctx.repo
@@ -1857,7 +2068,7 @@ def assistant_checkout(ctx: Context) -> None:
         trees = repo.worktrees()
         remote = repo.remote_url()
     except UnavailableError as error:
-        raise RefusalError("wrong-context", f"Git context is unreadable: {error}") from error
+        raise RefusalError("wrong-context", "Git context is unreadable") from error
     primary = str(PurePath(common).parent)
     if git_dir != common or top != primary or not trees or trees[0].path != top:
         raise RefusalError("wrong-context", "splice.py assistant runs only in the primary checkout")
@@ -1886,21 +2097,56 @@ def role_context(ctx: Context, command: str | None = None) -> None:
         assistant_checkout(ctx)
 
 
+def lead_assignment(ctx: Context, observed: Observed, branch: str, top: str) -> str:
+    """Context proof of every Lead command after `start`: the issue's current owner is an assignment this clone's
+    private local state recorded for exactly this worktree's Git directory and branch (PRIV-ASSIGN-2, PSTATE-STORE-3).
+    Ownership is never adopted from a branch name, path, title or chat name (PRIV-ASSIGN-4)."""
+    owner = observed.owner
+    try:
+        git_dir = ctx.repo.git_dir()
+    except UnavailableError as error:
+        raise RefusalError("wrong-context", "Git context is unreadable") from error
+    mine = readable_store(ctx)
+    held = mine.assignments(ctx.issue, git_dir, branch) if mine is not None else []
+    start = observed.start
+    if (
+        owner is not None
+        and start is not None
+        and start.raw_owner is not None
+        and pstate.LEGACY_OWNER.fullmatch(owner)
+        and start.raw_owner == f"{top}#{branch}"
+        and observed.binding == {"branch": branch, "worktree": top}
+    ):
+        # A delivery started under an earlier release continues only in its exact recorded worktree and branch,
+        # matched locally; new records name it by its start checkpoint, never its path.
+        return owner
+    if owner is None or owner not in held or observed.binding != {"branch": branch, "assignment": owner}:
+        expected = shown_owner(owner) or "no started Lead"
+        raise RefusalError(
+            "wrong-context",
+            f"Issue #{ctx.issue} is owned by {expected}; this worktree holds no private assignment for it. Ownership "
+            "is never adopted from a branch, path or chat name: to reassign the issue, the Assistant shelves it and "
+            "dispatches it again",
+            expected_assignment=shown_owner(owner),
+        )
+    return owner
+
+
 def lead_observe(ctx: Context) -> tuple[Observed, str, str]:
-    """The issue facts, the active owner whose start checkpoint bound this worktree, and the bound branch."""
+    """The issue facts, the active owner whose private assignment names this worktree, and the bound branch."""
     branch, top = lead_binding(ctx)
     observed = observe(ctx.gh, ctx.issue)
-    if observed.binding != {"branch": branch, "worktree": top} or observed.owner is None:
-        raise RefusalError("wrong-context", "No start checkpoint binds this issue to this worktree and branch")
+    owner = lead_assignment(ctx, observed, branch, top)
     if observed.owner_conflict:
         raise RefusalError("owner-conflict", "Another owner acknowledged this issue since its last shelving")
-    return observed, observed.owner, branch
+    return observed, owner, branch
 
 
 def _record(
     ctx: Context, observed: Observed, kind: str, owner: str | None, source: str, target: str, **fields: Any
 ) -> dict[str, Any]:
-    return new_record(
+    """A new record of this command, checked for publication before anything is sent (PRIV-PUB-1)."""
+    data = new_record(
         kind,
         issue=ctx.issue,
         actor=ctx.role,
@@ -1911,6 +2157,8 @@ def _record(
         operation=ctx.new_id(),
         **fields,
     )
+    ctx.check(data)
+    return data
 
 
 def _transition(
@@ -1988,6 +2236,22 @@ def _require_upgrade_window(ctx: Context, observed: Observed) -> None:
         raise RefusalError("upgrade-active", f"SPLICE upgrade #{upgrading[0]} is in progress: dispatch once it is Done")
 
 
+def repository_link(ctx: Context, text: str) -> bool:
+    """A link into this repository on GitHub, which a public record may cite as a source."""
+    pattern = rf"https://github\.com/{re.escape(ctx.settings.repository)}/\S+"
+    return re.fullmatch(pattern, text, re.IGNORECASE) is not None
+
+
+def cite(ctx: Context, value: str, kind: str) -> str:
+    """A human decision's source as a public record cites it: a same-repository link as is, anything else (a chat
+    reply, its route) kept in private local state behind a private reference, reused for the same reply so one
+    reply cited by two decisions keeps one reference (PRIV-ROUTE-2)."""
+    text = value.strip()
+    if repository_link(ctx, text):
+        return text
+    return ctx.remember(lambda private: private.reference(ctx.issue, kind, text, reuse=True))
+
+
 def token_digest(token: str) -> str:
     return "sha256:" + hashlib.sha256(token.encode("utf-8")).hexdigest()
 
@@ -2032,17 +2296,28 @@ def start(ctx: Context, token: str | None) -> dict[str, Any]:
     """With the reserved token, bind this fresh worktree's branch to the issue, check the session model and
     acknowledge the revision, Approved to Working, in one checkpoint; a retry of the same start finishes its remaining
     writes."""
-    branch, top, values = lead_worktree(ctx)
+    branch, _top, values = lead_worktree(ctx)
     observed = observe(ctx.gh, ctx.issue)
     gh, issue, settings = ctx.gh, ctx.issue, ctx.settings
     key = f"branch.{branch}.{settings.binding_key}"
-    binding = {"branch": branch, "worktree": top}
+    try:
+        git_dir = ctx.repo.git_dir()
+    except UnavailableError as error:
+        raise RefusalError("wrong-context", "Git context is unreadable") from error
     reservation, started = observed.reservation, observed.start
     matches = (
         reservation is not None and token is not None and token_digest(token) == reservation.data["dispatch"]["token"]
     )
     holder: list[Record] = []
-    if started is not None and matches and observed.binding == binding and values in ([], [str(issue)]):
+    store = readable_store(ctx)
+    held = store.assignments(issue, git_dir, branch) if store is not None else []
+    if (
+        started is not None
+        and matches
+        and observed.owner in held
+        and observed.binding == {"branch": branch, "assignment": observed.owner}
+        and values in ([], [str(issue)])
+    ):
         _require_lane(observed, APPROVED, WORKING, command="start")
         steps = [existing_step(started, holder), (f"bind {key}", _binder(ctx, key)), lane_step(gh, issue, WORKING)]
         changed = run_steps(steps)
@@ -2075,14 +2350,21 @@ def start(ctx: Context, token: str | None) -> dict[str, Any]:
         ctx.repo.fast_forward(main)
         if ctx.repo.rev_parse("HEAD") != main:
             raise UnavailableError(f"start fast-forwarded {branch} to an unexpected commit")
+    # The ownership is a random assignment ID, written privately before the checkpoint names it; a retry of a start
+    # whose checkpoint failed reuses it (PRIV-ASSIGN-1, PRIV-ASSIGN-3).
+    assignment = ctx.remember(lambda private: private.assignment(issue, reservation.url, git_dir, branch))
     data = _record(
         ctx,
         observed,
         "acknowledgement",
-        lead_identity(branch, top),
+        assignment,
         APPROVED,
         WORKING,
-        acknowledgement={"revision": observed.revision, "assignment": reservation.url, "binding": binding},
+        acknowledgement={
+            "revision": observed.revision,
+            "assignment": reservation.url,
+            "binding": {"branch": branch, "assignment": assignment},
+        },
     )
 
     def won() -> bool:
@@ -2154,14 +2436,23 @@ def budget_state(ctx: Context, observed: Observed, owner: str | None = None) -> 
     if profile is None or ctx.usage is None:
         return None
     session = ctx.usage()
-    earlier = earlier_spend(observed, owner if owner is not None else observed.owner)
+    current = owner if owner is not None else observed.owner
+    earlier = earlier_spend(observed, current)
     spent = None if session.credits_used is None else round(session.credits_used + earlier, 4)
+    # An earlier session whose public total is unavailable counts only its public spend and leaves coverage partial
+    # (PRIV-USAGE-3); a private detail absent from this clone never lowers the count (PRIV-USAGE-2).
+    unknown = any(
+        record.kind == "usage"
+        and record.data["owner"] not in (None, current)
+        and (record.data["usage"]["credits_used"] is None or record.data["usage"]["coverage"] == "partial")
+        for record in observed.records
+    )
     return {
         "spent": spent,
         "session_spent": session.credits_used,
         "earlier_spent": earlier,
         "budget": effective_budget(observed, profile.budget),
-        "coverage": session.coverage,
+        "coverage": "partial" if unknown else session.coverage,
     }
 
 
@@ -2224,6 +2515,7 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
             "The results file must be a JSON object with criteria, commands, requirements, spec_reviews and "
             "upgrade_review only",
         )
+    ctx.check(results)
     problems = [p for p in proof_problems(contract, results) if not _verdict_problem(p, contract)]
     problems += _human_gate_problems(ctx, contract, results, observed, ctx.repo.rev_parse("HEAD"))
     commands = results.get("commands", [])
@@ -2583,8 +2875,6 @@ def human_review(
         return None
     pending = [(gate, handle) for gate, handle in humans if verdicts.get(gate.criterion) != "pass"]
     pr = observed.pr.url if observed.pr is not None else None
-    # The pause names the originating Assistant, which the report reaches; the Lead asks @login directly.
-    assistant = shlex.quote(assistant_for(observed.records) or "ASSISTANT_LINK")
     # A hitl-spec acceptance cites the proven head, so the question names it.
     candidate = f"commit {commit}" if declared_kind(contract) == "hitl-spec" else "this candidate"
     return [
@@ -2594,7 +2884,7 @@ def human_review(
             "criterion_text": gate.inputs,
             "review": {"commit": commit, "pr": pr, "evidence": gate.evidence},
             "next": f"splice.py lead --issue {ctx.issue} pause --review {gate.criterion} --reason 'Human review of "
-            f"{gate.criterion} by @{handle}' --next-actor {assistant} --case human-signoff --question 'Does @{handle} "
+            f"{gate.criterion} by @{handle}' --case human-signoff --question 'Does @{handle} "
             f"sign off {gate.criterion} on {candidate}?'",
         }
         for gate, handle in pending
@@ -2666,6 +2956,8 @@ def queue(ctx: Context, body: str | None = None) -> dict[str, Any]:
             raise RefusalError("invalid-pr", "The pull request body must not be empty")
         if body is not None and f"Closes #{issue}" not in body:
             raise RefusalError("invalid-pr", f"The pull request body must include `Closes #{issue}`")
+        if body is not None:
+            ctx.check(body, "body")
         if pr is None and body is None:
             files = ctx.repo.files(head)
             templates = [
@@ -2820,14 +3112,17 @@ def pause(
     question: str | None = None,
 ) -> dict[str, Any]:
     """A direct-human wait. Working: checkpoint then Input needed. Merging: a durable request the workflow applies
-    after release. The pause names one of the five direct-human cases, the question summary and the recorded Lead
-    chat; it requires the Assistant notification as the next host action and never attests it. `review` names the
-    `human: @login` criterion a `human-signoff` pause waits for; only a later comment by @login can pass it."""
+    after release. The pause names one of the five direct-human cases and a reason that passes the publication
+    check; the full question stays in the Lead chat and private local state, cited by a private reference
+    (PRIV-ROUTE-3). It requires the Assistant notification as the next host action and never attests it. `next_actor`,
+    when given, must be the originating Assistant (its chat link or private reference); the record names that
+    Assistant's private reference. `review` names the `human: @login` criterion a `human-signoff` pause waits for;
+    only a later comment by @login can pass it."""
     observed, owner, _branch = lead_observe(ctx)
-    if not (_strings(reason) and _strings(next_actor) and case in INTERVENTION_CASES and _strings(question)):
+    if not (_strings(reason) and case in INTERVENTION_CASES and _strings(question)):
         raise RefusalError(
             "reason-missing",
-            "pause needs a reason, the originating Assistant as next actor, the question summary and one of the "
+            "pause needs a reason, the question for the human and one of the "
             f"direct-human cases ({', '.join(INTERVENTION_CASES)}); ask a question another agent can answer from "
             "existing authority as a clarification while Working",
         )
@@ -2840,20 +3135,24 @@ def pause(
             "--budget; neither goes with another case",
         )
     assistant = observed.assistant_for()
-    if assistant is None or not _same_chat(next_actor, assistant):
-        raise RefusalError("reason-missing", f"The next actor is the originating Assistant to notify: {assistant}")
+    if assistant is None:
+        raise RefusalError("reason-missing", "Dispatch recorded no originating Assistant to notify")
+    if next_actor is not None and next_actor.strip() != assistant:
+        store = readable_store(ctx)
+        route = store.route(assistant, ctx.issue, "assistant-chat") if store is not None else None
+        if route is None or not _same_chat(next_actor.strip(), route):
+            raise RefusalError(
+                "reason-missing", f"The next actor is the originating Assistant to notify: {shown_chat(assistant)}"
+            )
     lead_chat = observed.lead_chat
     if lead_chat is None:
         raise RefusalError("reason-missing", "Dispatch recorded no Lead chat to hold the native form (dispatch --lead)")
-    assert reason is not None and next_actor is not None and question is not None
-    spend: dict[str, Any] = {
-        "intervention": {
-            "case": case,
-            "lead_chat": lead_chat,
-            "question": question.strip(),
-            "notification_required": True,
-        }
-    }
+    assert reason is not None and question is not None
+    ctx.check(reason, "reason")
+    asked = question.strip()
+    reference = ctx.remember(lambda private: private.reference(ctx.issue, "question", {"question": asked}))
+    next_actor = copied_chat(assistant)
+    spend: dict[str, Any] = {"intervention": {"case": case, "question": reference, "notification_required": True}}
     if budget is not None:
         spend["budget"] = _budget_pause(ctx, observed, owner, budget)
     if review is not None:
@@ -2992,29 +3291,35 @@ def answer(ctx: Context, body: dict[str, Any]) -> dict[str, Any]:
     if "event" in body or body.get("amendment") is None:
         raise RefusalError("answer-missing", ANSWER_SHAPE)
     intervention = pause.data["intervention"]
-    if not _same_chat(body["source"], intervention["lead_chat"]):
+    store = readable_store(ctx)
+    chat = (
+        intervention["lead_chat"]
+        if "lead_chat" in intervention
+        else (store.route(observed.lead_chat, ctx.issue, "lead-chat") if store is not None else None)
+    )
+    if (chat is not None and not _same_chat(body["source"], chat)) or chat_target(body["source"]) is None:
         raise RefusalError(
-            "answer-missing",
-            f"The source is the waiting Lead chat where the human answered: {intervention['lead_chat']}",
+            "answer-missing", "The source is the waiting Lead chat where the human answered: your own chat"
         )
     evidence = body.get("evidence", [])
     if intervention["case"] == "human-signoff" and not _signoff_comment(ctx, pause, evidence):
         login = pause.data["review"]["login"]
         raise RefusalError("answer-missing", f"Cite @{login}'s own issue comment, newer than the pause, in evidence")
-    fields = {
-        "revision": observed.revision,
-        "source": body["source"],
-        "quote": body["quote"],
-        "event": pause.url,
-        "amendment": body["amendment"],
-    }
+    ctx.check(evidence, "evidence")
+    answered = {"quote": body["quote"], "route": body["source"]}
     previous = observed.response(pause)
     if (
         previous is not None
-        and previous.data["answer"] == fields
+        and previous.data["answer"].get("amendment") == body["amendment"]
         and previous.data["evidence"] == [pause.url, *evidence]
+        and store is not None
+        and store.resolve(previous.data["answer"]["source"], ctx.issue, "answer") == answered
     ):
         return finish(ctx, "answer", previous.operation, False, evidence=[previous.url])
+    # The quote and its Lead chat stay private; the record publishes the answered pause, the amendment need and a
+    # private reference (PRIV-ROUTE-4, LEAD-EDGE-8).
+    reference = ctx.remember(lambda private: private.reference(ctx.issue, "answer", answered))
+    fields = {"revision": observed.revision, "source": reference, "event": pause.url, "amendment": body["amendment"]}
     data = _record(
         ctx,
         observed,
@@ -3042,16 +3347,30 @@ def _delegated_extension(ctx: Context, observed: Observed, owner: str, body: dic
         raise RefusalError("budget-unavailable", "No declared Budget or readable session credits for an extension")
     if extension["limit"] <= state["spent"]:
         raise RefusalError("invalid-budget", f"The new limit must exceed the {state['spent']} AI credits spent")
+    ctx.check(body["event"], "answer.event")
+    authorization = {"quote": body["quote"], "route": body["source"]}
+    store = readable_store(ctx)
+    previous = budget_extension(observed)
+    if (
+        previous is not None
+        and store is not None
+        and previous.data["answer"]["event"] == body["event"]
+        and previous.data["answer"]["budget"]["limit"] == extension["limit"]
+        and store.resolve(previous.data["answer"]["source"], ctx.issue, "authorization") == authorization
+        and store.resolve(previous.data["answer"]["budget"]["delegation"], ctx.issue, "delegation")
+        == extension["delegation"]
+    ):
+        return finish(ctx, "answer", previous.operation, False, evidence=[previous.url])
+    source = ctx.remember(lambda private: private.reference(ctx.issue, "authorization", authorization))
+    delegation = ctx.remember(
+        lambda private: private.reference(ctx.issue, "delegation", extension["delegation"], reuse=True)
+    )
     fields = {
         "revision": observed.revision,
-        "source": body["source"],
-        "quote": body["quote"],
+        "source": source,
         "event": body["event"],
-        "budget": extension,
+        "budget": {**extension, "delegation": delegation},
     }
-    previous = budget_extension(observed)
-    if previous is not None and previous.data["answer"] == fields:
-        return finish(ctx, "answer", previous.operation, False, evidence=[previous.url])
     data = _record(
         ctx,
         observed,
@@ -3059,7 +3378,7 @@ def _delegated_extension(ctx: Context, observed: Observed, owner: str, body: dic
         owner,
         WORKING,
         WORKING,
-        evidence=[body["event"], extension["delegation"]],
+        evidence=[body["event"]],
         answer=fields,
         affected=[],
     )
@@ -3074,6 +3393,13 @@ def resume(ctx: Context, contract: str | None, answer: dict[str, Any] | None = N
     approved amendment citing that response; an amended Budget must exceed the recorded spend. `--answer`, when
     given, must be that recorded response. The result restores the Lead chat name `Lead #<issue> <title>`."""
     observed, owner, _branch = lead_observe(ctx)
+    store = readable_store(ctx)
+    # A private answer this clone cannot resolve is reported, never inferred (PRIV-ROUTE-6).
+    pending = observed.pause
+    response = observed.response(pending) if pending is not None and not legacy(pending) else None
+    cited = response.data["answer"]["source"] if response is not None else None
+    lost = [cited] if _reference(cited) and (store is None or store.resolve(cited, ctx.issue, "answer") is None) else []
+    extra = {"unresolved_references": lost} if lost else {}
 
     def fresh(_holder: list[Record]) -> tuple[dict[str, Any], list[Step]]:
         _require_lane(observed, INPUT_NEEDED, command="resume")
@@ -3096,8 +3422,13 @@ def resume(ctx: Context, contract: str | None, answer: dict[str, Any] | None = N
                 "clarification is no human response",
             )
         recorded = response.data["answer"]
-        if answer is not None and (answer["quote"], answer["source"]) != (recorded["quote"], recorded["source"]):
-            raise RefusalError("answer-missing", f"The answer differs from the recorded human response {response.url}")
+        if answer is not None:
+            # Only a resolvable private answer is compared; a lost one leaves the decision to the public records.
+            value = store.resolve(recorded["source"], ctx.issue, "answer") if store is not None else None
+            if value is not None and (answer["quote"], answer["source"]) != (value["quote"], value["route"]):
+                raise RefusalError(
+                    "answer-missing", f"The answer differs from the recorded human response {response.url}"
+                )
         amended = observed.acknowledged != observed.revision
         if amended:
             approval = observed.approved(observed.revision)
@@ -3131,7 +3462,6 @@ def resume(ctx: Context, contract: str | None, answer: dict[str, Any] | None = N
             answer={
                 "revision": observed.revision,
                 "source": recorded["source"],
-                "quote": recorded["quote"],
                 "event": pause.url,
                 "response": response.url,
             },
@@ -3139,19 +3469,21 @@ def resume(ctx: Context, contract: str | None, answer: dict[str, Any] | None = N
         )
         return data, [lane_step(ctx.gh, ctx.issue, WORKING)]
 
-    return _transition(ctx, "resume", observed, fresh, lambda _r: [lane_step(ctx.gh, ctx.issue, WORKING)])
+    return _transition(ctx, "resume", observed, fresh, lambda _r: [lane_step(ctx.gh, ctx.issue, WORKING)], **extra)
 
 
 def report(ctx: Context, body: str, notification: str | None = None) -> dict[str, Any]:
-    """Record the owed pause report with its content from the file, never a message link; an identical retry is
-    idempotent. A direct-human pause's report attests the notification already sent to the dispatch Assistant
-    (`notification`: the sent-message reference), never a future send or form; once Input needed is observed the
-    result offers the `Input needed #<issue> <title>` rename, then the native form in the Lead's own chat."""
+    """Record the owed pause report with its content from the file, never a message link, once that content passes
+    the publication check; an identical retry is idempotent. A direct-human pause's report attests the notification
+    already sent to the dispatch Assistant (`notification`: the sent-message reference, kept in private local state
+    and cited by a private reference), never a future send or form; once Input needed is observed the result offers
+    the `Input needed #<issue> <title>` rename, then the native form in the Lead's own chat."""
     observed, owner, _branch = lead_observe(ctx)
     _require_lane(observed, INPUT_NEEDED, MERGING, WORKING, DONE, command="report")
     summary = body.strip()
     if not summary:
         raise RefusalError("invalid-report", "The report file is empty")
+    ctx.check(summary, "report.content")
     pending = [
         (flag, event)
         for flag, event in observed.unreported
@@ -3161,6 +3493,15 @@ def report(ctx: Context, body: str, notification: str | None = None) -> dict[str
     pauses = [record for record in observed.records if record.kind == "pause" and record.data["owner"] == owner]
     current = pending[0][1] if pending else (pauses[-1] if pauses else None)
     sent = notification.strip() if _strings(notification) else None
+    store = readable_store(ctx)
+
+    def same_notification(record: Record) -> bool:
+        attested = record.data["report"].get("notification")
+        if attested is None or sent is None or current is None:
+            return attested is None and sent is None
+        value = store.resolve(attested["source"], ctx.issue, "notification") if store is not None else None
+        return value == {"message": sent, "pause": current.url}
+
     previous = next(
         (
             record
@@ -3171,7 +3512,7 @@ def report(ctx: Context, body: str, notification: str | None = None) -> dict[str
             and record.data["report"]["flag"] == "pause-unreported"
             and record.data["report"]["event"] == current.url
             and record.data["report"]["content"]["summary"] == summary
-            and record.data["report"].get("notification", {}).get("source") == sent
+            and same_notification(record)
         ),
         None,
     )
@@ -3191,11 +3532,9 @@ def report(ctx: Context, body: str, notification: str | None = None) -> dict[str
                 "Send the Assistant only the issue and your chat link, with no question content, then record the sent "
                 "message's reference with --notification; a planned send or an opened form is no notification",
             )
-        intervention = event.data["intervention"]
+        message = {"message": sent, "pause": event.url}
         attested["notification"] = {
-            "source": sent,
-            "lead_chat": intervention["lead_chat"],
-            "question": intervention["question"],
+            "source": ctx.remember(lambda private: private.reference(ctx.issue, "notification", message))
         }
     lane = observed.issue.lane
     assert lane is not None
@@ -3210,7 +3549,7 @@ def report(ctx: Context, body: str, notification: str | None = None) -> dict[str
         report={
             "event": event.url,
             "flag": flag,
-            "assistant": assistant,
+            "assistant": copied_chat(assistant),
             "content": {**report_content(observed, event), "summary": summary},
             **attested,
         },
@@ -3349,9 +3688,15 @@ def _same(current: object, wanted: object) -> bool:
     return current == wanted
 
 
-def mirror_values(record: dict[str, Any]) -> dict[str, str | float | None]:
-    """The Project field values of one `usage` record; null clears an unavailable value."""
-    values = {name: record[key] for name, key in USAGE_PROJECT_FIELDS}
+def mirror_values(record: dict[str, Any], detail: dict[str, Any] | None) -> dict[str, str | float | None]:
+    """The Project field values of one `usage` record; the detailed fields come from the private usage detail and are
+    present only when it is given (a Project verified private). Null clears an unavailable value."""
+    merged = {**record, **(detail or {})}
+    values = {
+        name: merged.get(key)
+        for name, key in USAGE_PROJECT_FIELDS
+        if detail is not None or name not in DETAIL_PROJECT_FIELDS
+    }
     values["Resource coverage"] = str(record["coverage"]).capitalize()
     return values
 
@@ -3370,15 +3715,33 @@ def usage_field_problems(gh: GitHub, tiers: dict[str, Any] | None) -> list[str]:
     ]
 
 
-def mirror_step(gh: GitHub, issue: int, record: Callable[[], dict[str, Any]], skipped: list[str]) -> Step:
+def project_private(gh: GitHub) -> bool:
+    """Whether the delivery Project reads as private; an unreadable visibility counts as public (PRIV-USAGE-4)."""
+    try:
+        return gh.project_public() is False
+    except UnavailableError:
+        return False
+
+
+def mirror_step(
+    gh: GitHub,
+    issue: int,
+    record: Callable[[], dict[str, Any]],
+    detail: Callable[[], dict[str, Any] | None],
+    skipped: list[str],
+) -> Step:
     """Mirror the usage record to the configured Project's fields of those names; a field the Project lacks (or
-    whose type or options cannot hold the value) is skipped and reported in `skipped`, never a failure."""
+    whose type or options cannot hold the value) is skipped and reported in `skipped`, never a failure. Model,
+    Agent-min and Elapsed min are written only on a Project verified private, and reported skipped otherwise."""
 
     def step() -> bool:
-        wanted = mirror_values(record())
+        private = project_private(gh)
+        wanted = mirror_values(record(), detail() if private else None)
+        withheld = [] if private else list(DETAIL_PROJECT_FIELDS)
         if all(_same(gh.project_fields(issue).get(name), value) for name, value in wanted.items()):
+            skipped[:] = withheld
             return False
-        skipped[:] = gh.set_project_fields(issue, wanted)
+        skipped[:] = [*gh.set_project_fields(issue, wanted), *withheld]
         current = gh.project_fields(issue)
         if not all(_same(current.get(name), value) for name, value in wanted.items() if name not in skipped):
             raise UnavailableError("usage Project fields readback failed")
@@ -3389,36 +3752,43 @@ def mirror_step(gh: GitHub, issue: int, record: Callable[[], dict[str, Any]], sk
 
 def usage_record(
     observed: Observed, acceptance: Record, owner: str, session: session_usage.SessionUsage
-) -> dict[str, Any]:
-    """One versioned record from the Lead's session log and the issue's lifecycle records; unreadable values stay
-    null with partial coverage, never estimated."""
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """One versioned public record from the Lead's session log and the issue's lifecycle records, holding only Budget
+    accounting, and the same usage's private detail (PRIV-USAGE-1); unreadable values stay null with partial
+    coverage, never estimated."""
     profile = budget_profile(observed.contract, observed.settings.tiers)
     reservation = observed.reservation_for(acceptance)
     since = [r for r in observed.since(reservation) if r.id < acceptance.id and r.data["owner"] == owner]
     start = next((r for r in since if r.kind in {"acknowledgement", "answer"}), None)
-    return {
+    public = {
         "event": acceptance.url,
-        "schema": 1,
+        "schema": 2,
         "issue": observed.issue.number,
         "contract": acceptance.contract,
         "tier": profile.tier if profile else None,
         "budget_credits": effective_budget(observed, profile.budget) if profile else None,
-        "model": session.model,
-        "models_used": session.models_used,
         "credits_used": session.credits_used,
-        "model_calls": session.model_calls,
-        "tokens": session.tokens,
-        "active_min": session.active_min,
-        "elapsed_min": session_usage.elapsed_minutes(start.created_at, acceptance.created_at) if start else None,
         "rework_cycles": sum(1 for r in since if r.kind == "release" and r.target == WORKING),
         "budget_pauses": sum(1 for r in since if r.kind == "pause" and "budget" in r.data),
         "coverage": session.coverage if start else "partial",
     }
+    detail = {
+        "issue": observed.issue.number,
+        "model": session.model,
+        "models_used": session.models_used,
+        "model_calls": session.model_calls,
+        "tokens": session.tokens,
+        "active_min": session.active_min,
+        "elapsed_min": session_usage.elapsed_minutes(start.created_at, acceptance.created_at) if start else None,
+    }
+    return public, detail
 
 
 def close(ctx: Context, learnings_body: object, report_body: object) -> dict[str, Any]:
     """Record this Lead's learnings, usage (mirrored to the Project's fields of the same names) and completion
-    report, in that order, for its own acceptance; the report carries its content. Retries reuse what is recorded."""
+    report, in that order, for its own acceptance; the report carries its content. Every record is checked for
+    publication before the first is sent (PUBCHECK-1), and the usage detail is written privately before the public
+    usage record. Retries reuse what is recorded and check any new content again (PRIV-PUB-4)."""
     observed, owner, _branch = lead_observe(ctx)
     _require_lane(observed, DONE, command="close")
     acceptance = observed.latest("acceptance")
@@ -3434,7 +3804,7 @@ def close(ctx: Context, learnings_body: object, report_body: object) -> dict[str
     if not isinstance(report_body, dict) or set(report_body) != {"summary"} or not _strings(report_body["summary"]):
         raise RefusalError("invalid-report", 'The report body must be exactly {"summary": "<nonempty text>"}')
     assistant = observed.assistant_for(acceptance)
-    if assistant is None or chat_target(assistant) is None:
+    if assistant is None or not _chat_or_reference(assistant):
         reason = "Dispatch has no Assistant destination; notify the Assistant for ack --source"
         raise RefusalError("invalid-report", reason)
     content = {**report_content(observed, acceptance), "summary": str(report_body["summary"]).strip()}
@@ -3449,9 +3819,9 @@ def close(ctx: Context, learnings_body: object, report_body: object) -> dict[str
         raise RefusalError("invalid-report", f"The completion report is already recorded: {reported.url}")
     operation = next((r.operation for r in (learned, used, reported) if r is not None), None) or ctx.new_id()
 
-    def checkpoint(previous: Record | None, kind: str, holder: list[Record], **fields: Any) -> Step:
+    def checked(previous: Record | None, kind: str, **fields: Any) -> dict[str, Any] | None:
         if previous is not None:
-            return existing_step(previous, holder)
+            return None
         data = new_record(
             kind,
             issue=ctx.issue,
@@ -3463,45 +3833,67 @@ def close(ctx: Context, learnings_body: object, report_body: object) -> dict[str
             operation=operation,
             **fields,
         )
-        return record_step(ctx.gh, ctx.issue, data, holder)
+        ctx.check(data)
+        return data
+
+    learnings_data = checked(
+        learned,
+        "learnings",
+        evidence=[acceptance.url],
+        learnings={"event": acceptance.url, "entries": entries, "reviewed": True},
+    )
+    detail: dict[str, Any] | None = None
+    usage_data = None
+    if used is None:
+        session = ctx.usage() if ctx.usage is not None else session_usage.read_session(None)
+        public, detail = usage_record(observed, acceptance, owner, session)
+        usage_data = checked(None, "usage", evidence=[acceptance.url], usage=public)
+    report_data = checked(
+        reported,
+        "report",
+        evidence=[acceptance.url],
+        # Marks a closure that records usage: closed() then requires the usage record.
+        usage_recorded=True,
+        report={
+            "event": acceptance.url,
+            "flag": "completion-unreported",
+            "assistant": copied_chat(assistant),
+            "content": content,
+        },
+    )
+
+    def step(previous: Record | None, data: dict[str, Any] | None, holder: list[Record]) -> Step:
+        return (
+            existing_step(previous, holder)
+            if previous is not None
+            else record_step(ctx.gh, ctx.issue, data or {}, holder)
+        )
+
+    def keep_detail() -> bool:
+        if detail is None:
+            return False
+        stored = detail
+        ctx.remember(lambda private: private.record_usage(acceptance.url, stored) or acceptance.url)
+        return False
 
     learnings_holder: list[Record] = []
     usage_holder: list[Record] = []
     report_holder: list[Record] = []
     skipped: list[str] = []
+    store = readable_store(ctx)
     steps = [
-        checkpoint(
-            learned,
-            "learnings",
-            learnings_holder,
-            evidence=[acceptance.url],
-            learnings={"event": acceptance.url, "entries": entries},
-        )
+        step(learned, learnings_data, learnings_holder),
+        ("keep usage detail privately", keep_detail),
+        step(used, usage_data, usage_holder),
+        mirror_step(
+            ctx.gh,
+            ctx.issue,
+            lambda: usage_holder[0].data["usage"],
+            lambda: store.usage(acceptance.url) if store is not None else None,
+            skipped,
+        ),
+        step(reported, report_data, report_holder),
     ]
-    usage_fields: dict[str, Any] = {}
-    if used is None:
-        session = ctx.usage() if ctx.usage is not None else session_usage.read_session(None)
-        usage_fields = {"usage": usage_record(observed, acceptance, owner, session)}
-    steps += [
-        checkpoint(used, "usage", usage_holder, evidence=[acceptance.url], **usage_fields),
-        mirror_step(ctx.gh, ctx.issue, lambda: usage_holder[0].data["usage"], skipped),
-    ]
-    steps.append(
-        checkpoint(
-            reported,
-            "report",
-            report_holder,
-            evidence=[acceptance.url],
-            # Marks a closure that records usage: closed() then requires the usage record.
-            usage_recorded=True,
-            report={
-                "event": acceptance.url,
-                "flag": "completion-unreported",
-                "assistant": assistant,
-                "content": content,
-            },
-        )
-    )
     changed = run_steps(steps)
     evidence = [holder[0].url for holder in (learnings_holder, usage_holder, report_holder) if holder]
     return finish(ctx, "close", operation, changed, evidence=evidence, skipped_project_fields=skipped)
@@ -3716,6 +4108,74 @@ def card(ctx: Context) -> dict[str, Any]:
     )
 
 
+def _shown_source(value: object) -> object:
+    """A recorded source as outputs show it: a private reference or text as recorded, an earlier chat link withheld."""
+    if isinstance(value, str) and not _reference(value) and _URI_SCHEME.match(value):
+        scheme = value.split(":", 1)[0].lower()
+        if scheme not in {"https", "http"}:
+            return "withheld:chat-route"
+    return value
+
+
+_URI_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
+
+
+def public_view(record: Record) -> dict[str, Any]:
+    """A record's data as outputs show it (REC-CARD-1): private references stay references, and an earlier release's
+    path owner, chat links, question summary, quote, worktree binding and detailed usage become withheld values."""
+    data = json.loads(compact(record.data))
+    data["owner"] = "withheld:local-path" if record.raw_owner is not None else shown_owner(data.get("owner"))
+    kind = record.kind
+    if kind == "approval":
+        approval = data["approval"]
+        approval["source"] = _shown_source(approval["source"])
+        approval["delegation"] = _shown_source(approval.get("delegation"))
+    elif kind == "dispatch":
+        dispatch = data["dispatch"]
+        dispatch["assistant"] = shown_chat(dispatch["assistant"])
+        if "lead" in dispatch:
+            dispatch["lead"] = shown_chat(dispatch["lead"])
+        if "source" in dispatch:
+            dispatch["source"] = _shown_source(dispatch["source"])
+    elif kind == "acknowledgement":
+        binding = data["acknowledgement"]["binding"]
+        if "worktree" in binding:
+            binding["worktree"] = "withheld:local-path"
+    elif kind == "pause":
+        data["next_actor"] = _shown_source(data["next_actor"])
+        intervention = data.get("intervention")
+        if intervention is not None and "lead_chat" in intervention:
+            intervention["lead_chat"] = "withheld:chat-route"
+            intervention["question"] = "withheld:raw-question"
+    elif kind == "answer":
+        answer = data["answer"]
+        if "quote" in answer:
+            answer["quote"] = "withheld:raw-reply"
+        answer["source"] = _shown_source(answer["source"])
+        if isinstance(answer.get("budget"), dict):
+            answer["budget"]["delegation"] = _shown_source(answer["budget"]["delegation"])
+    elif kind == "report":
+        report = data["report"]
+        report["assistant"] = shown_chat(report["assistant"])
+        report["content"] = shown_content(report["content"])
+        notification = report.get("notification")
+        if notification is not None and set(notification) != {"source"}:
+            report["notification"] = {
+                "source": "withheld:chat-route",
+                "lead_chat": "withheld:chat-route",
+                "question": "withheld:raw-question",
+            }
+    elif kind == "shelve":
+        shelve = data["shelve"]
+        shelve["source"] = _shown_source(shelve["source"])
+        if "previous_owner" in shelve:
+            shelve["previous_owner"] = shown_owner(shelve["previous_owner"])
+    elif kind == "usage" and data["usage"].get("schema") == 1:
+        for key in session_usage.DETAIL_FIELDS:
+            data["usage"][key] = "withheld:usage-detail"
+    return data
+
+
 def _recorded_review_card(observed: Observed, contract: WorkContract, profile: dict[str, Any]) -> str:
     if observed.malformed:
         raise UnavailableError("; ".join(observed.malformed))
@@ -3776,7 +4236,8 @@ def _review_card(issue: Issue, contract: WorkContract, profile: dict[str, Any], 
     delivery_rows = []
     for record in sorted({record.id: record for record in records}.values(), key=lambda record: record.id):
         fields = ("actor", "owner", "from", "to", "subject", "evidence", "reason", *extensions[record.kind])
-        content = {key: record.data[key] for key in fields if key in record.data and record.data[key] is not None}
+        shown = public_view(record)
+        content = {key: shown[key] for key in fields if key in shown and shown[key] is not None}
         if record.kind == "dispatch":
             content["dispatch"] = {key: value for key, value in content["dispatch"].items() if key != "token"}
         text = f"[checkpoint]({record.url}) · revision {record.contract}<br>{compact(content)}"
@@ -3857,6 +4318,7 @@ def file_contract(ctx: Context, title: str, body: str) -> dict[str, Any]:
     assistant_checkout(ctx)
     if not title.strip():
         raise RefusalError("invalid-contract", "file requires a nonempty explicit --title")
+    ctx.check({"title": title, "body": body})
     contract, validation, _kind = _checked_contract(ctx, body)
     ctx.settings.lane_field()
     ctx.issue = ctx.gh.create_issue(title, body)
@@ -3953,8 +4415,8 @@ def approve(
                 "revision": observed.revision,
                 "decision": "approved",
                 "authority": authority,
-                "source": source,
-                "delegation": delegation or None,
+                "source": cite(ctx, str(source), "human-reply"),
+                "delegation": cite(ctx, delegation, "delegation") if delegation else None,
                 **why,
             },
             classification=kind.summary,
@@ -3980,11 +4442,16 @@ def dispatch(ctx: Context, assistant: str | None = None, lead: str | None = None
             raise RefusalError("illegal-transition", "Record the Lead chat of a reserved or started issue")
         recorded = observed.lead_chat
         if recorded is not None:
-            if recorded != lead:
-                raise RefusalError("owner-conflict", f"The Lead chat {recorded} is already recorded")
+            store = readable_store(ctx)
+            route = store.route(recorded, issue, "lead-chat") if store is not None else None
+            if route != lead:
+                raise RefusalError("owner-conflict", f"Another Lead chat is already recorded as {shown_chat(recorded)}")
             chat = next(r for r in reversed(observed.records) if r.kind == "dispatch" and _phase(r) == "lead")
             return finish(ctx, "dispatch", chat.operation, False, evidence=[chat.url])
         lane = observed.issue.lane or APPROVED
+        # The route stays in the Assistant's private local state; the issue records only a reference (PRIV-ROUTE-1).
+        route = {"route": lead, "reservation": reservation.url}
+        reference = ctx.remember(lambda private: private.reference(issue, "lead-chat", route))
         data = _record(
             ctx,
             observed,
@@ -3995,8 +4462,8 @@ def dispatch(ctx: Context, assistant: str | None = None, lead: str | None = None
             dispatch={
                 "phase": "lead",
                 "revision": observed.revision,
-                "assistant": reservation.data["dispatch"]["assistant"],
-                "lead": lead,
+                "assistant": copied_chat(reservation.data["dispatch"]["assistant"]),
+                "lead": reference,
             },
         )
         changed = run_steps([record_step(gh, issue, data, holder)])
@@ -4014,6 +4481,8 @@ def dispatch(ctx: Context, assistant: str | None = None, lead: str | None = None
         raise RefusalError("wrong-context", "Dispatch requires --assistant with the originating Assistant chat link")
     create = dispatch_profile(ctx, observed.contract)
     token = ctx.new_token()
+    # A fresh reference per reservation, written and read back before the reservation cites it (PSTATE-STORE-2).
+    reference = ctx.remember(lambda private: private.reference(issue, "assistant-chat", assistant))
     data = _record(
         ctx,
         observed,
@@ -4024,7 +4493,7 @@ def dispatch(ctx: Context, assistant: str | None = None, lead: str | None = None
         dispatch={
             "phase": "reservation",
             "revision": observed.revision,
-            "assistant": assistant,
+            "assistant": reference,
             "token": token_digest(token),
             "supersedes": reservation.url if reservation is not None else None,
         },
@@ -4144,20 +4613,23 @@ def complete_upgrade(ctx: Context, assistant: str | None) -> dict[str, Any]:
         )
     checkout = advance_checkout(ctx.repo, ctx.settings.default_branch)
     derived = derive(observed, "assistant")
-    reported = reporting(observed, "assistant")
+    reported = reporting(observed, "assistant", readable_store(ctx))
     upgrade = splice_upgrade(observed.contract)
     previous = upgrade.pinned if upgrade is not None else checkout["previous_pin"]
     new = upgrade.target if upgrade is not None else checkout["pin"]
+    # The predecessor's chat route travels only in the private handoff prompt, never in a public record (PRIV-ROUTE-9).
+    prompt = (
+        f"SPLICE was upgraded from {previous} to {new}. The previous Assistant chat is here: {assistant}. "
+        "Read its available context, archive it, and resume work."
+    )
     handoff = {
         "previous": previous,
         "new": new,
-        "prompt": (
-            f"SPLICE was upgraded from {previous} to {new}. The previous Assistant chat is here: {assistant}. "
-            "Read its available context, archive it, and resume work."
-        ),
+        "prompt": "private.handoff_prompt",
         "then": (
             "Archive the finished Lead chat when offered (never delete it) or tell the human which one to archive, "
-            "relay the checkout outcome, then start the actual Factory Assistant agent with this prompt if the host "
+            "relay the checkout outcome, then start the actual Factory Assistant agent with the private handoff "
+            "prompt if the host "
             "can select that agent; otherwise ask the human to open a new Factory Assistant chat and paste it. "
             "Start no new work yourself."
         ),
@@ -4171,7 +4643,7 @@ def complete_upgrade(ctx: Context, assistant: str | None) -> dict[str, Any]:
         allowed=derived["allowed_commands"],
         checkout=checkout,
         handoff=handoff,
-        **reported,
+        **{**reported, "private": {**reported.get("private", {}), "handoff_prompt": prompt}},
     )
 
 
@@ -4219,10 +4691,14 @@ def authorize(ctx: Context, source: str | None, assistant: str | None) -> dict[s
         raise RefusalError("wrong-context", "Authorize requires --assistant with this Assistant chat's link")
     if observed.reservation is not None:
         raise RefusalError("illegal-transition", "The upgrade is already reserved; its go is spent")
+    # The human's reply and this chat stay private; approval and authorization citing the same reply share its
+    # reference, yet stay two distinct decisions (PRIV-ROUTE-2).
+    cited = cite(ctx, source, "human-reply")
+    chat = ctx.remember(lambda private: private.reference(ctx.issue, "assistant-chat", assistant, reuse=True))
     current = observed.deferred_go
     if current is not None and (current.data["dispatch"]["source"], current.data["dispatch"]["assistant"]) == (
-        source,
-        assistant,
+        cited,
+        chat,
     ):
         return finish(
             ctx, "authorize", current.operation, False, evidence=[current.url], upgrade_go=upgrade_go(ctx, observed)
@@ -4237,8 +4713,8 @@ def authorize(ctx: Context, source: str | None, assistant: str | None) -> dict[s
         dispatch={
             "phase": "authorization",
             "revision": observed.revision,
-            "assistant": assistant,
-            "source": source,
+            "assistant": chat,
+            "source": cited,
             "target": upgrade.target,
         },
     )
@@ -4311,6 +4787,8 @@ def amend(
     _require_lane(observed, DRAFT, INPUT_NEEDED, command="amend")
     if previous != observed.revision:
         raise RefusalError("revision-mismatch", f"The current revision is {observed.revision}")
+    # The signed body is checked as submitted, never altered to pass (PRIV-PUB-3).
+    ctx.check(body, "body")
     try:
         new = validate_contract(body, ctx.settings.default_branch, research_root=ctx.settings.specs.research)
     except ContractError as error:
@@ -4342,10 +4820,15 @@ def amend(
         target=observed.issue.lane or DRAFT,
         operation=ctx.new_id(),
         previous_contract=observed.revision,
-        approval={"previous": old_approval.url if old_approval else None, "new": approval, **why},
+        approval={
+            "previous": old_approval.url if old_approval else None,
+            "new": cite(ctx, approval, "human-reply"),
+            **why,
+        },
         affected=_affected(observed.contract, new) if observed.contract else list(required_criteria(new)),
         classification=kind.summary,
     )
+    ctx.check(data)
     holder: list[Record] = []
     changed = run_steps([record_step(gh, issue, data, holder), ("replace contract body", replace_body)])
     return finish(ctx, "amend", data["operation"], changed, evidence=[holder[0].url], contract=digest)
@@ -4393,7 +4876,7 @@ def shelve(ctx: Context, source: str | None) -> dict[str, Any]:
             DRAFT,
             evidence=_work_refs(observed),
             shelve={
-                "source": source,
+                "source": cite(ctx, str(source), "human-reply"),
                 "previous_owner": observed.owner,
                 "branch": binding["branch"] if binding else None,
                 "pr": pr.number if pr else None,
@@ -4408,10 +4891,12 @@ def shelve(ctx: Context, source: str | None) -> dict[str, Any]:
 def status(ctx: Context) -> dict[str, Any]:
     """Read-only: observed state, discrepancies and this role's allowed commands; never writes. Before `start`, a
     Lead's unbound worktree may read a Approved issue."""
-    unbound, here = False, None
+    unbound, held = False, []
     if ctx.role == "lead":
-        branch, top, values = lead_worktree(ctx)
-        unbound, here = not values, {"branch": branch, "worktree": top}
+        branch, _top, values = lead_worktree(ctx)
+        unbound = not values
+        store = readable_store(ctx)
+        held = store.assignments(ctx.issue, ctx.repo.git_dir(), branch) if store is not None else []
         if values:
             lead_observe(ctx)
         elif observe(ctx.gh, ctx.issue).issue.lane != APPROVED:
@@ -4420,7 +4905,7 @@ def status(ctx: Context) -> dict[str, Any]:
         assistant_checkout(ctx)
     observed = observe(ctx.gh, ctx.issue)
     derived = derive(observed, ctx.role)
-    if unbound and (observed.reservation is None or observed.binding not in (None, here)):
+    if unbound and (observed.reservation is None or (observed.start is not None and observed.owner not in held)):
         derived["allowed_commands"] = ["status"]
     waiting = None
     if derived["phase"] == "ci":
@@ -4496,7 +4981,7 @@ def status(ctx: Context) -> dict[str, Any]:
         waiting=waiting,
         **budget,
         **guidance,
-        **_with_usage_fields(ctx, reporting(observed, ctx.role)),
+        **_with_usage_fields(ctx, reporting(observed, ctx.role, readable_store(ctx))),
     )
 
 
@@ -4521,7 +5006,7 @@ def cli_context(cwd: str, issue: int, role: str, *, completing_upgrade: bool = F
     try:
         top = repo.toplevel()
     except UnavailableError as error:
-        raise RefusalError("wrong-context", f"Git context is unreadable: {error}") from error
+        raise RefusalError("wrong-context", "Git context is unreadable") from error
     try:
         # Explicit upgrade completion alone runs on a checkout older than the default branch's pin (PIN-COMPLETE-3).
         settings = load_settings(top, pinned=not completing_upgrade)
@@ -4541,6 +5026,18 @@ def cli_failure(command: str, issue: int, error: RefusalError | UnavailableError
     return result(command, issue, ok=False, refusal=refusal, remaining=[])
 
 
-def emit(value: dict[str, Any]) -> int:
+def emit(value: dict[str, Any], facts: publication.Locals | None = None) -> int:
+    """Print one result. Its public part must pass the publication check (PRIV-PUB-6); a result that would not is
+    replaced by an `unsafe-content` refusal naming only field paths and categories."""
+    found = publication.result_findings(value, facts or publication.local_facts())
+    if found:
+        refusal = unsafe(found)
+        value = result(
+            str(value.get("command")),
+            int(value.get("issue") or 0),
+            ok=False,
+            refusal={"code": refusal.code, "reason": refusal.reason, "retryable": False},
+            findings=found,
+        )
     print(json.dumps(value, sort_keys=True))
     return exit_code(value)

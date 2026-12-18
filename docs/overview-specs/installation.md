@@ -141,8 +141,9 @@ missing Board, which it repairs itself through the previewed `github-setup proje
 
 1. Ask the Assistant for something small and real. It writes the contract as a GitHub issue.
 2. For every proposal, the Assistant first files a Draft issue, then shows the CLI-generated summary card with
-   its number and link as plain chat text. Discuss it in chat, never a review form; your replies are recorded with
-   their source on that same issue (planned: the issue will cite each reply by a private reference, the reply and its chat route staying on your workstation). Research and decision contracts need your approval; other contracts trace to
+   its number and link as plain chat text. Discuss it in chat, never a review form; your decisions are recorded on
+   that same issue, citing each reply by a private reference, the reply and its chat route staying on your
+   workstation. Research and decision contracts need your approval; other contracts trace to
    something you already accepted, and the Assistant approves them itself. Then give explicit dispatch go.
 3. A Delivery Lead opens in its own chat and worktree. It proves every criterion, and its PR goes through the
    single CI lane into `main`.

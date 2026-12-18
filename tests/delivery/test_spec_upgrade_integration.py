@@ -84,10 +84,13 @@ def project(command: str = OLD_COMMAND, technical: str | None = None) -> dict[st
 
 def criteria(body: str) -> list[dict[str, Any]]:
     gates = contract.validate_contract(body).gates
-    return [{"id": g.criterion, "verdict": "pass", "subject": g.inputs, "evidence": ["log://ok"]} for g in gates]
+    return [
+        {"id": g.criterion, "verdict": "pass", "subject": g.inputs, "evidence": ["https://example.test/log/ok"]}
+        for g in gates
+    ]
 
 
-def interface_only(*features: str, evidence: str = "review://independent") -> list[dict[str, Any]]:
+def interface_only(*features: str, evidence: str = "https://example.test/review/independent") -> list[dict[str, Any]]:
     return [{"feature": feature, "verdict": "interface-only", "evidence": [evidence]} for feature in features]
 
 
@@ -97,7 +100,7 @@ def upgrade_review(**change: Any) -> dict[str, Any]:
         "notes": [NOTES],
         "mappings": [{"old": OLD_COMMAND, "new": NEW_COMMAND}],
         "behavior": "Every edit only renames the command; reporting outcomes is unchanged.",
-        "evidence": ["review://independent"],
+        "evidence": ["https://example.test/review/independent"],
     }
     return {**review, **change}
 
@@ -347,7 +350,9 @@ def results(body: str, reviews: list[dict[str, Any]] | None = None, review: Any 
     return value
 
 
-MIRRORS = [{"feature": f"{PRODUCT}#reporting", "verdict": "mirrors", "evidence": ["review://independent"]}]
+MIRRORS = [
+    {"feature": f"{PRODUCT}#reporting", "verdict": "mirrors", "evidence": ["https://example.test/review/independent"]}
+]
 
 
 def adapt(lead: Any, *, hook: bool = True, technical: bool = True) -> None:
@@ -453,12 +458,14 @@ def test_one_review_may_give_both_findings_but_neither_replaces_the_other(world:
     body = upgrade_body()
     lead = upgrade_lead(world, body)
     adapt(lead)
-    candidates = interface_only(f"{PRODUCT}#reporting", f"{TECHNICAL}#reporting", evidence="review://one")
+    candidates = interface_only(
+        f"{PRODUCT}#reporting", f"{TECHNICAL}#reporting", evidence="https://example.test/review/one"
+    )
     without_mirrors = lead.run("proof", results(body, candidates, upgrade_review()))
     assert refusal(without_mirrors) == "spec-review-missing"
     assert "was implemented and its text changed: it needs a review verdict" in str(without_mirrors)
-    one = [{"feature": f"{PRODUCT}#reporting", "verdict": "mirrors", "evidence": ["review://one"]}]
-    lead.prove(results(body, one + candidates, upgrade_review(evidence=["review://one"])))
+    one = [{"feature": f"{PRODUCT}#reporting", "verdict": "mirrors", "evidence": ["https://example.test/review/one"]}]
+    lead.prove(results(body, one + candidates, upgrade_review(evidence=["https://example.test/review/one"])))
     proof = world.gh.records(lead.issue)[-1]
     assert proof["kind"] == "proof"
 
@@ -492,24 +499,29 @@ def authorize(world: World, issue: int, source: str = REPLY) -> dict[str, Any]:
     return lifecycle.execute(ctx, "authorize", lambda: lifecycle.authorize(ctx, source, ASSISTANT_LINK))
 
 
-@pytest.mark.spec("REC-UPGRADE-1", "ASSIST-UPGRADE-7")
+@pytest.mark.spec("REC-UPGRADE-1", "ASSIST-UPGRADE-7", "PRIV-ROUTE-2")
 def test_one_reply_records_approval_and_the_go_as_two_sourced_decisions(world: World) -> None:
     issue = approved_upgrade(world)
     assert "authorize" in world.assistant("status", issue)["allowed_commands"]
     authorized = authorize(world, issue)
     assert authorized["ok"] and authorized["upgrade_go"]["authorized"] is True
     approval, go = [r for r in world.gh.records(issue) if r["kind"] in {"approval", "dispatch"}]
-    assert approval["approval"]["source"] == REPLY and approval["approval"]["authority"] == "human"
+    # One reply: two distinct decisions citing the same private reference, with no reply or chat route published.
+    reply = approval["approval"]["source"]
+    assert world.resolved(reply, issue, "human-reply") == REPLY and approval["approval"]["authority"] == "human"
+    chat = go["dispatch"]["assistant"]
+    assert world.resolved(chat, issue, "assistant-chat") == ASSISTANT_LINK
     assert go["dispatch"] == {
         "phase": "authorization",
         "revision": lifecycle.revision(world.gh.issues[issue].body),
-        "assistant": ASSISTANT_LINK,
-        "source": REPLY,
+        "assistant": chat,
+        "source": reply,
         "target": "1.5.0",
     }
+    assert "agent-host-session" not in json.dumps(world.gh.records(issue))
     assert authorize(world, issue)["changed"] is False
     status = world.assistant("status", issue)
-    assert status["upgrade_go"]["source"] == REPLY and status["upgrade_go"]["eligible"] is True
+    assert status["upgrade_go"]["source"] == reply and status["upgrade_go"]["eligible"] is True
     assert world.gh.settings.taken_label not in world.gh.issues[issue].labels
 
 
@@ -608,7 +620,12 @@ def merged_upgrade(world: World) -> tuple[Any, Any]:
 
 
 @pytest.mark.spec(
-    "ASSIST-UPGRADE-12", "PIN-COMPLETE-3", "INSTALL-COMPLETE-1", "INSTALL-COMPLETE-3", "ASSIST-UPGRADE-14"
+    "ASSIST-UPGRADE-12",
+    "PIN-COMPLETE-3",
+    "INSTALL-COMPLETE-1",
+    "INSTALL-COMPLETE-3",
+    "ASSIST-UPGRADE-14",
+    "PRIV-ROUTE-9",
 )
 def test_the_outgoing_assistant_completes_the_upgrade_from_its_older_checkout(world: World) -> None:
     lead, checkout = merged_upgrade(world)
@@ -618,10 +635,12 @@ def test_the_outgoing_assistant_completes_the_upgrade_from_its_older_checkout(wo
     assert checkout.head == world.gh.branches[DEFAULT_BRANCH]
     assert lead.close()["ok"]
     done = completion(world, lead.issue, checkout)
-    assert done["final_action"] == {"archive_chat": lead.owner}
+    assert done["private"]["references"][done["final_action"]["archive_chat"]] == lead.owner
     assert done["checkout"]["outcome"] == "current" and done["changed"] is False
     assert done["handoff"]["previous"] == "1.4.0" and done["handoff"]["new"] == "1.5.0"
-    assert done["handoff"]["prompt"] == (
+    assert ASSISTANT_LINK not in json.dumps({k: v for k, v in done.items() if k != "private"})
+    assert "agent-host-session" not in json.dumps(world.gh.records(lead.issue))
+    assert done["private"]["handoff_prompt"] == (
         f"SPLICE was upgraded from 1.4.0 to 1.5.0. The previous Assistant chat is here: {ASSISTANT_LINK}. "
         "Read its available context, archive it, and resume work."
     )
@@ -634,7 +653,7 @@ def test_an_unsafe_checkout_still_completes_and_reports_recovery(world: World) -
     before = checkout.head
     checkout.is_dirty = True
     unsafe = completion(world, lead.issue, checkout)
-    assert unsafe["ok"] and unsafe["final_action"] == {"archive_chat": lead.owner}
+    assert unsafe["ok"] and unsafe["private"]["references"][unsafe["final_action"]["archive_chat"]] == lead.owner
     assert unsafe["checkout"]["outcome"] == "untouched" and unsafe["checkout"]["condition"].startswith("dirty")
     assert "Keep your local work yourself" in unsafe["checkout"]["recovery"] and unsafe["changed"] is False
     assert "start a new Factory Assistant chat" in unsafe["checkout"]["recovery"]
@@ -778,10 +797,11 @@ def test_a_recorded_rename_flows_from_delivery_to_a_safe_handoff(world: World) -
     assert lead.close()["ok"]
     checkout.is_dirty = True
     unsafe = completion(world, issue, checkout)
-    assert unsafe["checkout"]["outcome"] == "untouched" and unsafe["final_action"] == {"archive_chat": lead.owner}
+    assert unsafe["checkout"]["outcome"] == "untouched"
+    assert unsafe["private"]["references"][unsafe["final_action"]["archive_chat"]] == lead.owner
     checkout.is_dirty = False
     done = completion(world, issue, checkout)
-    assert done["checkout"]["outcome"] == "advanced" and "1.4.0 to 1.5.0" in done["handoff"]["prompt"]
+    assert done["checkout"]["outcome"] == "advanced" and "1.4.0 to 1.5.0" in done["private"]["handoff_prompt"]
 
 
 # The Factory Assistant's instructions -----------------------------------------------------------------------------
@@ -865,8 +885,9 @@ def test_the_outgoing_assistant_finishes_before_handing_over() -> None:
         "you, the outgoing Assistant, finish it before any new work",
         "run `complete-upgrade --assistant ASSISTANT_LINK`",
         "Never claim an update it did not report.",
-        "Archive exactly the Lead chat its `final_action.archive_chat` names with the native archive action, never "
-        "deleting it; without that action, tell the human which finished Lead chat to archive.",
+        "Archive exactly the Lead chat whose route `private.references` holds for its `final_action.archive_chat` "
+        "reference, with the native archive action, never deleting it; without that action, tell the human which "
+        "finished Lead chat to archive.",
     )
 
 
@@ -884,8 +905,9 @@ def test_the_successor_is_the_actual_factory_assistant() -> None:
 def test_the_handoff_is_a_short_starting_prompt() -> None:
     says(
         (DEPENDENCIES,),
-        "Hand over with `handoff.prompt`, which names the previous and new versions and links your chat. Add no "
-        "hand-written summary, snapshot comment, standing-decisions digest or queue checklist.",
+        "Hand over with `private.handoff_prompt`, which names the previous and new versions and links your chat; it "
+        "is private output, never posted on GitHub. Add no hand-written summary, snapshot comment, "
+        "standing-decisions digest or queue checklist.",
     )
 
 

@@ -76,17 +76,17 @@ def test_a_boundary_pause_records_the_case_and_requires_the_notification_next(wo
     )
     assert value["ok"] and value["state"] == "Input needed"
     (pause,) = records(world, lead.issue, "pause")
+    question = pause["intervention"]["question"]
     assert pause["intervention"] == {
         "case": "boundary-expansion",
-        "lead_chat": lead.owner,
-        "question": "Expand?",
+        "question": question,
         "notification_required": True,
     }
-    assert pause["next_actor"] == ASSISTANT_LINK
+    assert world.resolved(question, lead.issue, "question") == {"question": "Expand?"}
+    assert world.resolved(pause["next_actor"], lead.issue, "assistant-chat") == ASSISTANT_LINK
     # The notification is the next host action; neither it nor the form is claimed done.
-    assert (
-        value["flags"] == ["pause-unreported"] and value["report_action"]["send_message"]["session"] == ASSISTANT_LINK
-    )
+    session = value["report_action"]["send_message"]["session"]
+    assert value["flags"] == ["pause-unreported"] and value["private"]["references"][session] == ASSISTANT_LINK
     assert "final_action" not in value and "final_action" not in lead.run("status")
     assert not records(world, lead.issue, "report")
 
@@ -105,7 +105,8 @@ def test_a_pause_requested_during_ci_offers_the_form_only_once_needs_input_is_ap
     status = lead.run("status")
     assert status["state"] == "Input needed" and not status["flags"]
     form = status["final_action"]
-    assert form["rename_chat"].startswith(f"Input needed #{lead.issue} ") and form["open_form"]["chat"] == lead.owner
+    assert form["rename_chat"].startswith(f"Input needed #{lead.issue} ")
+    assert status["private"]["references"][form["open_form"]["chat"]] == lead.owner
     assert lead.respond()["ok"]
     assert "final_action" not in lead.run("status")  # answered: no form to open again
 

@@ -51,7 +51,7 @@ When the Lead queues with that file,
 Then the CLI refuses with `invalid-pr` and does not push or create a pull request.
 
 ## Queue step
-Status: approved
+Status: implemented
 
 The lease is the ref `refs/splice/queue-lease`, pointing to a commit whose message is the JSON
 `{"holder": "<lease ID>", "expires": <epoch seconds>}`, the lease ID being fresh for each step and recorded in this

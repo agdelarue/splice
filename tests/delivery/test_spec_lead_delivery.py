@@ -34,7 +34,7 @@ def test_only_the_named_humans_own_comment_accepts_a_decision_record(world: Worl
             "proof", {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": DECISION, "evidence": list(evidence)}]}
         )
 
-    for evidence in ((record,), (record, own), (record, "agent-host-session://review/sub-agent")):
+    for evidence in ((record,), (record, own), (record, "https://example.test/review/sub-agent")):
         refused = prove(*evidence)
         assert not refused["ok"] and f"@{OWNER_LOGIN}" in refused["refusal"]["reason"], evidence
     assert "proof" not in [record["kind"] for record in world.gh.records(lead.issue)]  # no refused acceptance counts

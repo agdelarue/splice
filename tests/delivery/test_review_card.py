@@ -172,7 +172,8 @@ def test_closure_rows_appear_only_when_recorded(world: World, entries: list[dict
     for kind in ("learnings", "usage", "report"):
         assert f"| {kind} |" in card
     assert "Completion summary" in card and '"credits_used":120.5' in card
-    assert '"coverage":"complete"' in card and '"models_used"' in card and '"tokens"' in card
+    # Detailed usage stays in private local state, never on the card.
+    assert '"coverage":"complete"' in card and '"models_used"' not in card and '"tokens"' not in card
     assert ("No learnings recorded." in card) == (not entries)
     if entries:
         for field in entries[0]:

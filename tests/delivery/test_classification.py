@@ -167,7 +167,11 @@ DELIVER = contract_body(
 )
 FIX = "| AC-1 | A regression test fails before the fix and passes after | hard: tests/test_fix.py | test output |"
 FIX_SUBJECT = "A regression test fails before the fix and passes after"
-FIX_RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": FIX_SUBJECT, "evidence": ["log://fix"]}]}
+FIX_RESULTS = {
+    "criteria": [
+        {"id": "AC-1", "verdict": "pass", "subject": FIX_SUBJECT, "evidence": ["https://example.test/log/fix"]}
+    ]
+}
 
 
 @pytest.mark.spec("CONTRACT-KIND-3")

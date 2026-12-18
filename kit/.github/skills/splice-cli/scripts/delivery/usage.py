@@ -31,6 +31,20 @@ USAGE_FIELDS = (
     "coverage",
 )
 TOKEN_FIELDS = ("input", "cached_input", "output")
+# The fields a schema-2 `usage` record publishes: Budget accounting only.
+PUBLIC_FIELDS = (
+    "schema",
+    "issue",
+    "contract",
+    "tier",
+    "budget_credits",
+    "credits_used",
+    "rework_cycles",
+    "budget_pauses",
+    "coverage",
+)
+# The same usage's detail, kept in the clone's private local state by acceptance.
+DETAIL_FIELDS = tuple(name for name in USAGE_FIELDS if name not in PUBLIC_FIELDS)
 
 
 @dataclass(frozen=True)
@@ -162,17 +176,19 @@ def elapsed_minutes(start: str, end: str) -> float | None:
     return round((last - first).total_seconds() / 60, 2)
 
 
-def csv_rows(records: list[dict[str, Any]]) -> str:
-    """One CSV row per `usage` record with one column per usage field; nested values are compact JSON."""
+def csv_rows(records: list[dict[str, Any]], details: dict[str, dict[str, Any]] | None = None) -> str:
+    """One CSV row per `usage` record with one column per usage field; nested values are compact JSON. Detailed
+    columns are filled only from `details` (this clone's private usage detail by acceptance), never from a record."""
     from delivery.contract import canonical_tier
 
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(USAGE_FIELDS)
     for record in records:
+        detail = (details or {}).get(str(record.get("event"))) or {}
         row = []
         for key in USAGE_FIELDS:
-            value = record.get(key)
+            value = detail.get(key) if key in DETAIL_FIELDS else record.get(key)
             if key == "tier" and isinstance(value, str):
                 value = canonical_tier(value)
             row.append("" if value is None else json.dumps(value, sort_keys=True) if isinstance(value, dict) else value)

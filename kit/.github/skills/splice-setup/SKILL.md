@@ -164,7 +164,7 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--appl
   `Tier` (single select of the configured tiers, else `routine`,
   `standard` and `critical`), `Model` (text), `Budget`, `AI credits used`, `Agent-min`, `Elapsed min`
   (number) and `Resource coverage` (single select); an existing field of another type or lacking options is only
-  reported. It also previews a missing `Board` view with Status columns and creates it only with approved
+  reported. `close` writes `Model`, `Agent-min` and `Elapsed min` only on a Project it reads as private. It also previews a missing `Board` view with Status columns and creates it only with approved
   `--apply`, keeping any existing suitable board. Creation uses the REST views API with the numeric Status field
   ID; GraphQL saved-view readback verifies the layout and grouping, not browser rendering. No REST view-listing
   endpoint or organization-owned experimental coverage is assumed.

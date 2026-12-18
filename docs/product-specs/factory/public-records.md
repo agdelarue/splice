@@ -36,7 +36,7 @@ and history repair last, so that prevention ships and is adopted before any past
 reaches an adopting repository with the new record shapes before it also reads the earlier ones.
 
 ## Assignment identity
-Status: approved
+Status: implemented
 
 ### PRIV-ASSIGN-1: Random assignment identity
 
@@ -143,7 +143,7 @@ When a command would write a private fact there,
 Then it refuses and writes nothing.
 
 ## Private routes and human input
-Status: approved
+Status: implemented
 
 ### PRIV-ROUTE-1: Chat routes stay private
 
@@ -278,7 +278,7 @@ When it hands off,
 Then the successor receives the predecessor chat link in its prompt and no issue comment names either chat.
 
 ## Private usage detail
-Status: approved
+Status: implemented
 
 ### PRIV-USAGE-1: Public usage holds only Budget accounting
 
@@ -349,7 +349,7 @@ When the Assistant exports usage,
 Then both rows carry their public totals and only the first carries models, tokens and minutes.
 
 ## Publication check for delivery records
-Status: approved
+Status: implemented
 
 ### PRIV-PUB-1: Every lifecycle write is checked
 

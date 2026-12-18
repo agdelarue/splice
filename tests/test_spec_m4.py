@@ -583,9 +583,10 @@ def test_delivery_contract_guidance_keeps_status_change_in_scope_without_wording
 def test_contract_replies_preserve_sources_issue_identity_and_separate_dispatch_go() -> None:
     says(
         (CARD,),
-        "Record every approval, requested change, hold, rejection and dispatch go with its native chat source",
-        "same issue",
-        "lifecycle checkpoint or an issue decision comment quoting the reply",
+        "Record every approval, requested change, hold, rejection and dispatch go on the same issue",
+        "lifecycle checkpoint or an issue decision comment stating the decision, citing the human's reply by a private "
+        "reference",
+        "the issue never quotes the reply or names the chat",
         "Approval alone never authorizes dispatch",
         "explicit go for that issue in the current conversation",
         "use `amend` on the same issue under the existing amendment safeguards",
@@ -594,7 +595,7 @@ def test_contract_replies_preserve_sources_issue_identity_and_separate_dispatch_
         "Keep its issue number and link",
         "an earlier reply does not approve a revised contract",
         "A hold keeps a newly filed proposal in Draft, without approval or dispatch",
-        "A rejection closes that same issue as not planned with the reason and source",
+        "A rejection closes that same issue as not planned with the reason and a private reference to its source",
         "removes its delivery Project item",
         "Closed, not delivered, never Done",
     )
@@ -602,6 +603,7 @@ def test_contract_replies_preserve_sources_issue_identity_and_separate_dispatch_
         (DISPATCH,),
         "Record every human approval, change request, hold, rejection and dispatch go",
         "native chat source on the same issue",
+        "the reply and its chat route stay in private local state",
         "Present the generated issue-linked card in plain chat too",
         "Approval never dispatches",
     )
@@ -642,9 +644,10 @@ def test_the_assistant_relays_completions_and_archives_exactly_the_offered_chat(
     says(
         (DISPATCH,),
         "| Completion message from a Lead | Relay it to the human.",
-        'returns `final_action: {"archive_chat": LEAD_LINK}` | Archive exactly that Lead chat with the host\'s native '
-        "archive action",
-        "Never delete it: the human does, from Done. Without an archive action, tell the human which chat to archive",
+        'returns `final_action: {"archive_chat": REF}` | Archive exactly the Lead chat whose route '
+        "`private.references[REF]` holds, with the host's native archive action",
+        "Never delete it: the human does, from Done. With `archive_by_human`",
+        "tell the human which chat to archive by its name, choosing none yourself",
     )
 
 
@@ -848,7 +851,7 @@ def test_the_lead_clarifies_while_running_and_asks_the_human_about_the_contract_
         "Ask your Assistant only for cited clarifications answerable from existing authority by agent-to-agent "
         "message while Working, with no pause or form",
         "Its cited answer never amends the contract; work inside the contract with it.",
-        "record the human's quoted answer with this chat as source before any amendment or resume",
+        "record the human's answer by a private reference before any amendment or resume",
         "The form states the problem with your contract and asks whether a contract update, a workaround inside the "
         "contract or a clarification applies",
         "offering only real options consistent with named-human sign-off and safety.",

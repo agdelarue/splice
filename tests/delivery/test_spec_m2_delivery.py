@@ -136,7 +136,10 @@ def test_the_usage_record_names_the_observed_model_not_the_tiers(profiled: World
     world.session = replace(SESSION, model="observed-model")
     assert lead.close()["ok"]
     usage = record_of(world, lead.issue, "usage")["usage"]
-    assert (usage["tier"], usage["model"]) == ("standard", "observed-model") and "effort" not in usage
+    assert world.private is not None
+    detail = world.private.usage(usage["event"])
+    assert detail is not None and detail["model"] == "observed-model" and "effort" not in detail
+    assert usage["tier"] == "standard" and "model" not in usage and "effort" not in usage
 
 
 @pytest.mark.spec("BUDGET-USAGE-5")
@@ -326,10 +329,10 @@ def test_pause_extensions_are_checked(world: World) -> None:
     intervention = pause["intervention"]
     assert intervention == {
         "case": "budget-beyond-delegation",
-        "lead_chat": lead.owner,
-        "question": "Budget",
+        "question": intervention["question"],
         "notification_required": True,
     }
+    assert world.resolved(intervention["question"], lead.issue, "question") == {"question": "Budget"}
     assert not malformed(pause, lead.issue)
     assert malformed({**pause, "next_actor": ""}, lead.issue)
     assert malformed({**pause, "reason": " "}, lead.issue)
@@ -383,14 +386,14 @@ def test_answer_extensions_are_checked(world: World) -> None:
     # A delegated extension is recorded Working to Working.
     running = {**response, "from": "Working", "to": "Working"}
     plain = {k: v for k, v in body.items() if k != "amendment"}
-    extension = {"limit": 900, "authority": "delegated-assistant", "delegation": ASSISTANT_LINK + "/budgets"}
+    extension = {"limit": 900, "authority": "delegated-assistant", "delegation": "private:" + "0" * 32}
     assert not malformed({**running, "answer": {**plain, "budget": extension}}, lead.issue)
     assert malformed({**running, "answer": plain}, lead.issue)
     for wrong in ({"limit": 0}, {"limit": 9.5}, {"authority": "human"}, {"delegation": None}):
         assert malformed({**running, "answer": {**plain, "budget": {**extension, **wrong}}}, lead.issue), wrong
     assert malformed({**response, "answer": {**body, "budget": extension}}, lead.issue)
     # A legacy answer (no event) keeps the earlier shape: an amendment alone, or a human-approved extension.
-    legacy = {k: v for k, v in plain.items() if k != "event"}
+    legacy = {"revision": body["revision"], "source": ASSISTANT_LINK, "quote": "Proceed."}
     assert not malformed({**resumed, "answer": {**legacy, "source": None, "quote": None}}, lead.issue)
     human = {"limit": 900, "authority": "human", "delegation": None}
     assert not malformed({**resumed, "answer": {**legacy, "budget": human}}, lead.issue)

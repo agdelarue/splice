@@ -276,7 +276,7 @@ When the watch reports,
 Then the instructions tell the Lead to stay paused until it can run `resume` with the answer.
 
 ## At the contract's edge
-Status: approved
+Status: implemented
 
 ### LEAD-EDGE-1: Five direct-human cases
 

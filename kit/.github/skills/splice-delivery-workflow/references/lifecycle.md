@@ -56,17 +56,20 @@ and opening the native form are the agent's job, recorded only once done.
 Flags are reporting obligations, not lanes or errors; they never expire, change the queue or clear silently. The
 cleanup sweep keeps a completed issue's worktree until its `close` or `ack` is recorded (`closure-pending`).
 
-`final_action` in a result is a host action the agent performs, never claims without doing:
+`final_action` in a result is a host action the agent performs, never claims without doing. Chats, questions and
+sent messages appear in results as private references; a result's `private.references` maps each one this clone's
+private local state resolves to its value, for the local agent only. Never copy the `private` section into a public
+record, message or PR.
 
 | Result | `final_action` |
 |---|---|
 | `start`, `resume`; observing your own queue release to Working | `{"rename_chat": "Working #N <title>"}` |
 | `queue` into Merging | `{"rename_chat": "Merging #N <title>"}` |
-| `report` of a pause, or `status`, in Input needed before the human's answer is recorded | `{"rename_chat": "Input needed #N <title>", "open_form": {chat, case, question, record}}`: rename, then open the native question form in your own chat; it is not open yet |
+| `report` of a pause, or `status`, in Input needed before the human's answer is recorded | `{"rename_chat": "Input needed #N <title>", "open_form": {chat, case, question, record}}` (`chat` and `question` are private references): rename, then open the native question form in your own chat, asking the full question `private.references` holds; it is not open yet |
 | Done, not closed | `close`: the command, a learnings template with its `categories`, and the report shape |
-| `close` | `{"rename_chat": "Done #N <title>"}`, then `send_message` to the Assistant, last |
-| Assistant `status`/`ack` after `close` or `ack` | `{"archive_chat": "<Lead chat recorded by dispatch --lead>"}` |
-| Assistant `complete-upgrade` after the upgrade Lead's `close` | `{"archive_chat": ...}`, with `checkout` (`advanced`, `current` or `untouched` with its condition and recovery) and `handoff` (versions and the successor's starting prompt) |
+| `close` | `{"rename_chat": "Done #N <title>"}`, then `send_message` to the Assistant (its session a private reference), last |
+| Assistant `status`/`ack` after `close` or `ack` | `{"archive_chat": "<private reference of the Lead chat recorded by dispatch --lead>"}`, archiving the route `private.references` holds for it; when this clone's private local state lacks that route, `{"archive_by_human": {issue, chat_name}}` instead: tell the human which chat to archive, choosing none yourself |
+| Assistant `complete-upgrade` after the upgrade Lead's `close` | `{"archive_chat": ...}` as above, with `checkout` (`advanced`, `current` or `untouched` with its condition and recovery) and `handoff` (versions); the successor's starting prompt, which links your chat, is `private.handoff_prompt` |
 
 **Closure learnings** (`close --learnings FILE`): `{"entries": [{category, what, evidence, cost, fix, fix_owner}]}`,
 each a single line: what cost time or went wrong, its evidence (a command, file or link; no raw logs or secrets),
@@ -123,7 +126,9 @@ allows only `status` and the identified retry, plus `card` for the Assistant.
 | Code | Meaning |
 |---|---|
 | `illegal-transition` | The command is not legal from the observed lane |
-| `wrong-context` | Wrong checkout, worktree, branch binding or start token; `start` outside a fresh linked worktree |
+| `wrong-context` | Wrong checkout, worktree, branch binding or start token; `start` outside a fresh linked worktree; a Lead command in a worktree whose private local assignment is not the issue's current owner (`expected_assignment` names it): ownership is never adopted from a branch, path or chat name, so the Assistant shelves and dispatches again to reassign |
+| `unsafe-content` | Content about to be published failed the publication check: `findings` lists each `{field, category}` (`local-path`, `chat-route`, `local-identity`, `credential`, `private-contact`, `usage-detail`, `terminal-control`) and nothing of the content. Nothing was written and nothing is masked: submit new content citing a same-repository source or a short summary |
+| `private-state-unavailable` | The clone's private local state (`splice/private/` in the Git common directory) cannot be written, read back or verified as restricted to you and outside every working tree; nothing that would refer to it was published |
 | `model-mismatch` | `start` runs on a session model other than the contract Tier's model, or cannot read it (execution profiles only) |
 | `owner-conflict` | Another owner, reservation or binding exists |
 | `state-unavailable` | A read or write failed or is ambiguous; nothing is assumed |
@@ -148,8 +153,8 @@ allows only `status` and the identified retry, plus `card` for the Assistant.
 | `invalid-pr` | Not exactly one open PR from this branch to the default branch closing only this issue (a missing `Closes #N` is named) |
 | `proof-missing` | No current passing proof for every criterion, or no passing result of a required local proof command |
 | `proof-stale` | Proof predates the contract revision, the PR's own diff changed, or a human sign-off is older than the latest review pause (`pause --review`) for its criterion on the current revision |
-| `reason-missing` | `pause` needs a reason, the originating Assistant as next actor, the question summary and one of the five direct-human cases (`--case`), with `--review` exactly for `human-signoff` and `--budget` exactly for `budget-beyond-delegation` |
-| `answer-missing` | `answer` or `resume` without the human's quoted answer, its source (this Lead chat), its `amendment` need or, for a sign-off, @login's own issue comment; `resume` before the answer is recorded with `answer` |
+| `reason-missing` | `pause` needs a short public reason, the question for the human and one of the five direct-human cases (`--case`), with `--review` exactly for `human-signoff` and `--budget` exactly for `budget-beyond-delegation`; an optional `--next-actor` must be the originating Assistant |
+| `answer-missing` | `answer` or `resume` without the human's quoted answer, its source (this Lead chat), its `amendment` need or, for a sign-off, @login's own issue comment; `resume` before the answer is recorded with `answer`; `resume --answer` differing from the recorded answer this clone resolves |
 | `not-evidence-only` | `complete` on a contract that is not `hitl-decide`, or a PR or own diff exists; `hitl-spec` and every `afk-` kind merge a PR through the queue |
 | `unresolved-wait` | An unsettled pause blocks the command |
 | `queue-active` | A queue entry, slot or PR run is still active |
@@ -273,16 +278,19 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   converge on a solution after trials (`cannot-converge`), Budget beyond any existing delegation
   (`budget-beyond-delegation`) or a `human:` sign-off (`human-signoff`). Repeated failures with another defensible
   approach inside the contract are no case: keep diagnosing under the persistence rules.
-- The pause's decision record and every question for the human states the decision in the user's terms (what they would
-  notice, not the mechanism), the real options, each with your view and a reason, and your recommendation, with no
-  internal jargon. If one option is indefensible there is no decision: it is a defect to fix within the contract.
+- Every question for the human states the decision in the user's terms (what they would notice, not the
+  mechanism), the real options, each with your view and a reason, and your recommendation, with no internal jargon.
+  The public pause reason stays a short summary that passes the publication check; the question and its options
+  stay in your chat and private local state. If one option is indefensible there is no decision: it is a defect to
+  fix within the contract.
 - **The direct-human sequence**, in this order, never claiming a step not yet done:
-  1. `pause --case CASE --question=SUMMARY --reason=TEXT --next-actor ASSISTANT_LINK` (adding `--review AC-n` for
-     `human-signoff`, `--budget ...` for `budget-beyond-delegation`). Its `report_action` is the notification due.
+  1. `pause --case CASE --question=QUESTION --reason=SHORT_SUMMARY` (adding `--review AC-n` for `human-signoff`,
+     `--budget ...` for `budget-beyond-delegation`). The issue records the case, the reason and a private reference
+     to the question. Its `report_action` is the notification due.
   2. Notify your originating Assistant with the native message tool: only that you need the human's attention,
      identifying the issue and your chat link. Do not send the question, summary, reason, options or recommendation.
      Then record it: `report --body FILE --notification REF`, FILE containing that attention-only notification,
-     REF being the sent message's reference. If the
+     REF being the sent message's reference, which stays in private local state behind a private reference. If the
      message could not be sent, say so and stop there: never open the form or claim the Assistant was notified.
   3. When `report` or `status` offers `final_action.open_form` (Input needed observed; a pause requested in Merging
      waits for the queue to release and apply it), rename to `Input needed #N <title>`, then open the blocking native
@@ -297,9 +305,10 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
      contract or a clarification applies, offering only real options consistent with named-human sign-off and
      safety.
   5. Record the human's answer: `answer --answer FILE` with `{"quote": "<their answer>", "source": "<this Lead
-     chat>", "amendment": "required" | "none"}`, before any amendment or resume. `required` when the answer changes
-     the contract or Budget: send the recorded answer's link to the Assistant for amendment and stay in Input needed.
-     `none` for a clarification or a workaround inside the contract.
+     chat>", "amendment": "required" | "none"}`, before any amendment or resume. The quote and this chat stay in
+     private local state; the issue records the answered pause, the amendment need and a private reference.
+     `required` when the answer changes the contract or Budget: send the recorded answer's link to the Assistant for
+     amendment and stay in Input needed. `none` for a clarification or a workaround inside the contract.
   6. `resume --contract REV` on the recorded answer and, when it is `required`, on the approved amendment citing
      it. `resume` refuses `invalid-report` without step 2, `answer-missing` without step 5 and
      `revision-mismatch` while a required amendment is missing.
@@ -308,8 +317,8 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   review pause to run, `pause --review AC-n --case human-signoff`, so you wait in Input needed. Run the direct-human
   sequence (the recorded Assistant link is not a request to relay it). If @login is the account your `gh` runs as,
   they are the human in your chat: ask them in your native form with the criterion, the exact commit, PR, artifact or
-  decision record and the judgment needed, then post their answer as a reply on the issue, quoting it and noting it
-  came from this chat. Otherwise post the question on the issue, mentioning @login, and end your turn with the
+  decision record and the judgment needed, record their answer by its private reference, then post their answer as
+  their own reply on the issue, noting it came from your chat without a chat link. Otherwise post the question on the issue, mentioning @login, and end your turn with the
   question addressed to the human. Record the answer with the link to @login's own comment in
   `evidence` (`answer` refuses any other account's comment, and no proxy answer counts as their sign-off), resume,
   and cite that link as the criterion's evidence: `proof` refuses anything else, including a sign-off with no review
@@ -327,10 +336,12 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   product decision.
 - Budget reached: when an existing scoped budget delegation covers the extension, ask the Assistant, which
   authorizes it citing that delegation; record it while Working with `answer --answer FILE`: `{"quote", "source",
-  "event": "<your Budget request>", "budget": {"limit": N, "authority": "delegated-assistant", "delegation":
-  LINK}}`, N the new total limit in AI credits above the spend. No pause, no form; that limit is the effective
-  Budget for this contract revision. Otherwise `pause --budget --completion PCT --remaining-credits N --case
-  budget-beyond-delegation --question=SUMMARY --reason=TEXT --next-actor ASSISTANT_LINK` with your best estimates,
+  "event": "<a short public summary of your Budget request>", "budget": {"limit": N, "authority":
+  "delegated-assistant", "delegation": LINK}}`, N the new total limit in AI credits above the spend; the quote, its
+  source and the delegation link stay in private local state behind private references. No pause, no form; that
+  limit is the effective Budget for this contract revision. Otherwise `pause --budget --completion PCT
+  --remaining-credits N --case budget-beyond-delegation --question=QUESTION --reason=SHORT_SUMMARY` with your best
+  estimates,
   then the direct-human sequence; resume only on an approved amended Budget above the spend. Unreadable usage stays
   null; never estimate spend.
 - A hold request (the human re-discussing your issue, relayed by the Assistant): hold the consequential actions it
@@ -347,8 +358,12 @@ contract's Boundaries allow a separate model. With or without execution profiles
 `budget`: the AI credits spent on this issue against the effective Budget (the contract's, or an approved
 extension's limit). `spent` is cumulative: `session_spent`, from your session log with sub-agents, plus
 `earlier_spent`, what earlier Lead sessions on the issue recorded in their budget pauses and usage records, so a
-re-dispatch never restarts at zero. Once spend reaches the Budget, `proof`, `queue` and `complete` refuse
+re-dispatch never restarts at zero and a session whose total is unavailable leaves coverage partial, never zero.
+Once spend reaches the Budget, `proof`, `queue` and `complete` refuse
 `budget-reached` until a delegated extension or the budget pause, and again at an extension's limit.
-`start` checks only the configured model, never reasoning effort. `close` records a `usage` checkpoint
-(credits, model calls, active and elapsed minutes, rework cycles, budget pauses) and mirrors it to the Project's
-usage fields; before it, `status` lists the fields it cannot be mirrored to in `close.usage_fields`.
+`start` checks only the configured model, never reasoning effort. `close` records a public `usage` checkpoint
+(tier, effective Budget, total AI credits, rework cycles, Budget pauses and coverage), keeps the same usage's detail
+(models, per-model credits, model calls, tokens, active and elapsed minutes) in private local state, and mirrors
+Tier, Budget, AI credits used and Resource coverage to the Project's usage fields, adding Model, Agent-min and Elapsed
+min only on a Project it reads as private; before it, `status` lists the fields it cannot be mirrored to in
+`close.usage_fields`.

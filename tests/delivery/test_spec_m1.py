@@ -623,7 +623,8 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "validated revision.",
             "the contract in summarized form, on one screen",
             "Chat output only, never an issue comment.",
-            "On a go, `approve --contract REV --source LINK --authority human`, LINK being the human's message.",
+            "On a go, `approve --contract REV --source LINK --authority human`, LINK being the human's message; the "
+            "approval records it as a private reference.",
             *(
                 f"| {row} |"
                 for row in (
@@ -745,7 +746,8 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "`pause --review AC-n --case human-signoff`",
             "Run the direct-human sequence (the recorded Assistant link is not a request to relay it).",
             "If @login is the account your `gh` runs as, they are the human in your chat: ask them in your native form",
-            "then post their answer as a reply on the issue, quoting it and noting it came from this chat",
+            "record their answer by its private reference, then post their answer as their own reply on the issue, "
+            "noting it came from your chat without a chat link.",
             "Otherwise post the question on the issue, mentioning @login",
             "no proxy answer counts as their sign-off",
         ),
@@ -809,7 +811,8 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (DISPATCH,),
         (
             "for a stated scope, in an explicit message in this chat",
-            "Record the message link; it is the source of every decision you make under it.",
+            "That message is the source of every decision you make under it: cite its link only in private chat",
+            "which records it by a private reference in public records.",
         ),
     ),
     "GATE-DELEG-2": (

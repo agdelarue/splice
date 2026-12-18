@@ -32,26 +32,44 @@ def parser() -> argparse.ArgumentParser:
         "approve", help="Re-validate and approve the exact revision; repair Approved only with no prior approval"
     )
     approve.add_argument("--contract", required=True, help="Exact revision identifier sha256:<digest>, not a file path")
-    approve.add_argument("--source", required=True, help="Literal exact native approval message link")
+    approve.add_argument(
+        "--source",
+        required=True,
+        help="Literal exact native approval message link, or a link into this repository; a chat reply is kept in "
+        "private local state and the record cites it by a private reference",
+    )
     approve.add_argument(
         "--authority",
         choices=("human", "delegated-assistant", "assistant"),
         default="human",
         help="assistant: an afk-spec, afk-deliver or afk-fix contract, with --source naming what the human accepted",
     )
-    approve.add_argument("--delegation", help="Literal scoped human delegation link, for delegated approval")
+    approve.add_argument(
+        "--delegation",
+        help="Literal scoped human delegation link, for delegated approval; recorded by a private reference",
+    )
     approve.add_argument("--budget-reason", help="Why the Budget is outside its Tier's range (required then)")
     dispatch = commands.add_parser(
         "dispatch", help="Reserve with a new start token before Lead creation, or record the created Lead chat"
     )
     dispatch_mode = dispatch.add_mutually_exclusive_group(required=True)
-    dispatch_mode.add_argument("--assistant", help="Literal link of this Assistant chat: reserve and print the token")
-    dispatch_mode.add_argument("--lead", help="Literal exact native link of the created Lead chat")
+    dispatch_mode.add_argument(
+        "--assistant",
+        help="Literal link of this Assistant chat: reserve and print the token; the link stays in private local state",
+    )
+    dispatch_mode.add_argument(
+        "--lead", help="Literal exact native link of the created Lead chat; it stays in private local state"
+    )
     authorize = commands.add_parser(
         "authorize",
         help="Record the human's sourced go to start an approved SPLICE upgrade when idle; reserves nothing",
     )
-    authorize.add_argument("--source", required=True, help="Literal exact native link of the human's reply")
+    authorize.add_argument(
+        "--source",
+        required=True,
+        help="Literal exact native link of the human's reply; the same reply cited by approve shares its private "
+        "reference",
+    )
     authorize.add_argument("--assistant", required=True, help="Literal link of this Assistant chat")
     complete = commands.add_parser(
         "complete-upgrade",
@@ -63,7 +81,12 @@ def parser() -> argparse.ArgumentParser:
     amend.add_argument(
         "--contract", required=True, help="The current (old) revision identifier sha256:<digest>, not a file path"
     )
-    amend.add_argument("--approval", required=True, help="Literal exact native approval link of the new digest")
+    amend.add_argument(
+        "--approval",
+        required=True,
+        help="Literal exact native approval link of the new digest (a started delivery: the Lead's answer record "
+        "URL); a chat reply is recorded by a private reference",
+    )
     amend.add_argument("--budget-reason", help="Why the new Budget is outside its Tier's range (required then)")
     shelve = commands.add_parser(
         "shelve", help="Input needed, or Approved with no started Lead, to Draft on a recorded human decision"
@@ -104,7 +127,9 @@ def main(argv: list[str] | None = None) -> int:
         try:
             return path.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as error:
-            raise lifecycle.RefusalError("invalid-contract", f"{path} is unreadable: {error}") from error
+            raise lifecycle.RefusalError(
+                "invalid-contract", f"{path.name} is unreadable: {lifecycle.error_text(error)}"
+            ) from error
 
     def run() -> dict[str, object]:
         if args.command == "file":
