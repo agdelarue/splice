@@ -21,7 +21,7 @@ import pytest
 from test_install import COMMIT, CONFIG, doctor_checks
 from test_release import installed, newer_kit, splice
 
-from conftest import KIT, ROOT, VERSION, run_git
+from conftest import KIT, ROOT, VERSION, approved, run_git
 from delivery import common, install, kit, release
 from delivery.common import BlockedError
 from delivery.kit import kit_files, owned_files
@@ -83,7 +83,7 @@ def owns_workflows(kit_root: Path) -> None:
 def factory(repo: Path, tmp_path: Path) -> Path:
     """A repository on this kit's release, set up and merged, and an upgrade Lead's worktree from its main."""
     installed(repo)
-    assert install.setup_main(["--target", str(repo), "--apply"]) == 0
+    assert approved(install.setup_main, ["--target", str(repo), "--apply"]) == 0
     run_git(repo, "add", "-A")
     run_git(repo, "commit", "-qm", "Finalize SPLICE setup")
     run_git(repo, "push", "-q", "origin", "main")
@@ -93,7 +93,7 @@ def factory(repo: Path, tmp_path: Path) -> Path:
 
 
 def upgrade(worktree: Path, version: str, *, apply: bool = True) -> int:
-    return install.upgrade_main([version, "--target", str(worktree), *(["--apply"] if apply else [])])
+    return approved(install.upgrade_main, [version, "--target", str(worktree), *(["--apply"] if apply else [])])
 
 
 def pin(checkout: Path) -> tuple[str, str]:
@@ -259,7 +259,8 @@ def test_upgrade_to_a_preview_release_runs_its_install_pinned_by_its_tag(
     assert upgrade(worktree, PREVIEW, apply=False) == 0
     assert pin(worktree)[0] == VERSION  # a preview writes nothing
     assert upgrade(worktree, PREVIEW) == 0
-    assert seen[-1][2:] == ["install", "--target", str(worktree), "--commit", sha, "--version", PREVIEW, "--apply"]
+    assert seen[-1][2:-2] == ["install", "--target", str(worktree), "--commit", sha, "--version", PREVIEW, "--apply"]
+    assert seen[-1][-2] == "--preview" and seen[-1][-1].startswith("sha256:")  # the release's own approved preview
     assert seen[-1][1].endswith("/kit/.github/skills/splice-cli/scripts/splice.py")
     assert pin(worktree) == (PREVIEW, sha)
     shipped = {
@@ -317,10 +318,10 @@ def test_a_preview_releases_install_pins_its_preview_version(repo: Path, capsys:
         "--issue-binding-key",
         "k",
     ]
-    assert install.install_main([*arguments, "--version", "9.9.9-preview.1"]) == 2
+    assert approved(install.install_main, [*arguments, "--version", "9.9.9-preview.1"]) == 2
     assert "installs only as" in json.loads(capsys.readouterr().out)["error"]
     assert not (repo / CONFIG).exists() and not (repo / ".github").exists()  # writes nothing
-    assert install.install_main([*arguments, "--version", f"{VERSION}-preview.2"]) == 0
+    assert approved(install.install_main, [*arguments, "--version", f"{VERSION}-preview.2"]) == 0
     assert pin(repo) == (f"{VERSION}-preview.2", COMMIT)
 
 
@@ -563,7 +564,9 @@ def test_doctor_passes_a_checkout_keeping_a_preview_release_pin(
     factory(repo, tmp_path)
     preview, sha = source(tmp_path, VERSION, f"v{VERSION}-preview.2")
     monkeypatch.setenv(release.SOURCE, str(preview))
-    install.install_main(["--target", str(repo), "--commit", sha, "--apply", "--version", f"{VERSION}-preview.2"])
+    approved(
+        install.install_main, ["--target", str(repo), "--commit", sha, "--apply", "--version", f"{VERSION}-preview.2"]
+    )
     run_git(repo, "commit", "-qam", "Pin the preview release")
     run_git(repo, "push", "-q", "origin", "main")
     capsys.readouterr()

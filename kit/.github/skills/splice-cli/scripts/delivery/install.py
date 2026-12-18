@@ -15,6 +15,7 @@ Every command previews unless --apply."""
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -26,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from delivery import common as splice_common
-from delivery import github_setup, release
+from delivery import github_setup, publication, release
 from delivery import kit as splice_kit
 from delivery.contract import DEFAULT_TIERS
 
@@ -284,7 +285,7 @@ def cleanup_hook(root: Path) -> Path | None:
 
 def cleanup_hook_choice(hook: Path) -> str:
     return (
-        f"{hook} already sweeps worktrees; preserving default: keep it as post-checkout.pre-splice, "
+        f"Git hook {hook.name} already sweeps worktrees; preserving default: keep it as post-checkout.pre-splice, "
         "running before SPLICE's hook with its exit status preserved. Doctor applies this chain only when "
         "no file would be overwritten; setup leaves hooks unchanged. No integration question is needed"
     )
@@ -367,7 +368,7 @@ def competing_assets(root: Path) -> list[dict[str, str]]:
     if hook is not None:
         assets.append(
             {
-                "path": str(hook),
+                "path": f"Git hooks/{hook.name}",
                 "responsibility": "post-checkout worktree cleanup",
                 "guidance": cleanup_hook_choice(hook),
             }
@@ -1117,8 +1118,75 @@ def apply_files(target: Path, actions: list[dict[str, Any]]) -> None:
 def report(actions: list[dict[str, Any]], apply: bool, summary: dict[str, Any]) -> None:
     for action in actions:
         shown = {key: value for key, value in action.items() if key not in {"content", "data", "mode"}}
-        print(json.dumps({**shown, "applied": apply and action["action"] in {"create", "update", "remove"}}))
-    print(json.dumps({"summary": "applied" if apply else "preview (rerun with --apply)", **summary}))
+        print(publication.dumps({**shown, "applied": apply and action["action"] in {"create", "update", "remove"}}))
+    print(publication.dumps({"summary": "applied" if apply else "preview (rerun with --apply)", **summary}))
+
+
+# Approved previews (PRIV-SETUP-1). A preview's digest covers the bytes every path it touches holds once applied, so a
+# rerun after an interrupted apply computes the same digest and writes only the remaining steps, while any late change
+# to a planned file or value computes another one.
+STALE = "preview-stale"
+
+
+def _tree(path: Path) -> bytes:
+    """A folder's files and their bytes, for a folder the preview removes or keeps."""
+    return json.dumps(
+        {
+            item.relative_to(path).as_posix(): hashlib.sha256(item.read_bytes()).hexdigest()
+            for item in sorted(path.rglob("*"))
+            if item.is_file()
+        },
+        sort_keys=True,
+    ).encode()
+
+
+def _current(path: Path) -> bytes | None:
+    if path.is_dir() and not path.is_symlink():
+        return _tree(path)
+    return path.read_bytes() if path.is_file() else None
+
+
+def preview_digest(root: Path, actions: list[dict[str, Any]], domain: list[str] | tuple[str, ...] = ()) -> str:
+    """`sha256:` of the final bytes of every path the actions or `domain` name, absent paths left out."""
+    final: dict[str, bytes | None] = {}
+    for path in sorted({*domain, *(action["path"] for action in actions)}):
+        written = [action for action in actions if action["path"] == path and action["action"] in WRITES]
+        if not written:
+            final[path] = _current(root / path)
+        elif written[-1]["action"] == "remove":
+            final[path] = None
+        else:
+            action = written[-1]
+            final[path] = action["data"] if "data" in action else str(action["content"]).encode("utf-8")
+    state = {path: hashlib.sha256(data).hexdigest() for path, data in final.items() if data is not None}
+    return "sha256:" + hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
+
+
+WRITES = frozenset({"create", "update", "remove"})
+
+
+def unapproved(
+    actions: list[dict[str, Any]], apply: bool, preview: str | None, digest: str, summary: dict[str, Any]
+) -> bool:
+    """With `--apply`, whether `--preview` names another digest than this run's: then nothing is written and this
+    preview is shown instead, to approve before writing."""
+    if not apply or preview == digest:
+        return False
+    reason = (
+        "no approved preview: show this preview to the human, then rerun with --apply --preview DIGEST"
+        if preview is None
+        else "the files or values changed since the approved preview; nothing was written: approve this preview, "
+        "then rerun with --apply --preview DIGEST"
+    )
+    report(actions, False, {**summary, "preview": digest, "refusal": STALE, "reason": reason})
+    return True
+
+
+def install_domain(root: Path, kit: Path) -> list[str]:
+    """Every path installing may write, so a resumed apply accounts for what an interrupted one already wrote."""
+    paths = {*splice_kit.kit_files(kit), *splice_kit.owned_files(root), str(CONFIG), str(LEGACY_CONFIG)}
+    paths |= {str(path) for path in (LEGACY_INSTRUCTIONS, LEGACY_FORM, LEGACY_SETTINGS)} | {".github/renovate.json"}
+    return sorted(paths | {str(path.relative_to(root)) for path in workflow_files(root)})
 
 
 def install(
@@ -1132,9 +1200,11 @@ def install(
     status_prefix: str | None = None,
     issue_binding_key: str | None = None,
     version: str | None = None,
+    preview: str | None = None,
 ) -> int:
     """Install this release (run from its fetched source tree) into the checkout `target`, pinned as `version`: this
-    release's own version, or a preview release of it."""
+    release's own version, or a preview release of it. With `preview`, `--apply` writes only the preview with that
+    digest."""
     root = check_target(target)
     kit = kit_root()
     try:
@@ -1162,25 +1232,27 @@ def install(
         action["content"] = json.dumps(configuration, indent=2) + "\n"
     if apply and unresolved:
         raise InstallError(f"resolve record keys before --apply: {', '.join(unresolved)}")
+    summary = {
+        "spliceVersion": values["SPLICE_VERSION"],
+        "spliceCommit": commit,
+        "defaultBranch": values["DEFAULT_BRANCH"],
+        **({"configuration": configuration} if configuration is not None else {}),
+        "next": "/splice-init merges these files in its setup PR, then requires the gate and runs doctor; no "
+        "follow-on setup contract"
+        if fresh
+        else "commit these files with the change that moves the pin",
+    }
+    digest = preview_digest(root, actions, install_domain(root, kit))
+    # Its callers bind approval: `upgrade` and /splice-init pass the preview they showed; an earlier release's upgrade
+    # passes none.
+    if preview is not None and unapproved(actions, apply, preview, digest, summary):
+        return 1
     configuration_path = root / (CONFIG if (root / CONFIG).is_file() else LEGACY_CONFIG)
     prior_configuration = json.loads(read(configuration_path)) if configuration_path.is_file() else {}
     migrate_project_tiers(prior_configuration, apply=apply)
     if apply:
         apply_files(root, actions)
-    report(
-        actions,
-        apply,
-        {
-            "spliceVersion": values["SPLICE_VERSION"],
-            "spliceCommit": commit,
-            "defaultBranch": values["DEFAULT_BRANCH"],
-            **({"configuration": configuration} if configuration is not None else {}),
-            "next": "/splice-init merges these files in its setup PR, then requires the gate and runs doctor; no "
-            "follow-on setup contract"
-            if fresh
-            else "commit these files with the change that moves the pin",
-        },
-    )
+    report(actions, apply, {**summary, "preview": digest})
     return 0
 
 
@@ -1253,7 +1325,7 @@ def check(target: Path, *, commit: str) -> int:
     else:
         checks.append(("workflow-calls", False, "needs the pin first"))
     for name, passed, detail in checks:
-        print(json.dumps({"check": name, "ok": passed, "detail": detail}))
+        print(publication.dumps({"check": name, "ok": passed, "detail": detail}))
     return 0 if all(passed for _, passed, _ in checks) else 1
 
 
@@ -1267,7 +1339,7 @@ def migrate_lane_config(text: str) -> str:
     options = ((json.loads(text).get("project") or {}).get("statusField") or {}).get("options") or {}
     if any(name in options for name, target in lane_migration.UPGRADE_LANES.items() if name != target):
         print(
-            json.dumps(
+            publication.dumps(
                 {
                     "laneMigration": lane_migration.UPGRADE_LANES,
                     "configuration": "add current keys alongside earlier keys, with identical option ids",
@@ -1291,7 +1363,7 @@ def migrate_tier_config(text: str) -> str:
         return text
     entries = config["executionProfiles"]["tiers"]
     print(
-        json.dumps(
+        publication.dumps(
             {
                 "tierMigration": {name: canonical_tier(name) for name in entries if canonical_tier(name) != name},
                 "removeStoredEffort": [name for name, tier in entries.items() if "effort" in tier],
@@ -1371,7 +1443,7 @@ def record_keys(
         ("issueBindingKey", binding, "--issue-binding-key"),
     ):
         print(
-            json.dumps(
+            publication.dumps(
                 {
                     "recordKey": key,
                     "proposed": value,
@@ -1406,8 +1478,10 @@ def setup(
     test_command: str | None = None,
     status_prefix: str | None = None,
     issue_binding_key: str | None = None,
+    preview: str | None = None,
 ) -> int:
-    """Seed the project-owned files from the installed templates during installation or an ordinary repair."""
+    """Seed the project-owned files from the installed templates during installation or an ordinary repair;
+    `--apply` writes only the preview whose digest `preview` names."""
     root = check_target(target)
     config = existing_config(root)
     if not config.get(PIN):
@@ -1441,27 +1515,45 @@ def setup(
         }
         for asset in competing_assets(root)
     ]
+    summary = {
+        "spliceVersion": values["SPLICE_VERSION"],
+        "tests": values["TEST_KIND"],
+        "testCommand": json.loads(values["TEST_COMMAND"]),
+        "privacy": privacy_guidance()["safeguards"],
+    }
+    digest = preview_digest(root, actions, [str(CONFIG)])
+    if unapproved(actions, apply, preview, digest, summary):
+        return 1
     migrate_project_tiers(config, apply=apply)
     if apply:
         apply_files(root, actions)
-    report(
-        actions,
-        apply,
-        {
-            "spliceVersion": values["SPLICE_VERSION"],
-            "tests": values["TEST_KIND"],
-            "testCommand": json.loads(values["TEST_COMMAND"]),
-        },
-    )
+    report(actions, apply, {**summary, "preview": digest})
     return 0
 
 
-def upgrade(target: Path, version: str, *, apply: bool) -> int:
+def checkout_fingerprint(root: Path) -> str:
+    """The checkout's commit and the bytes of every changed, staged or untracked file: an upgrade to a release whose
+    install reports no preview digest binds its apply to this, so any late change needs a new preview."""
+    entries = [git(root, "rev-parse", "HEAD", check=False)]
+    status = subprocess.run(
+        ["git", "-C", str(root), "status", "--porcelain=v1", "-z", "--untracked-files=all"],
+        capture_output=True,
+        timeout=60,
+        check=False,
+    ).stdout.decode("utf-8", "surrogateescape")
+    for item in sorted(filter(None, status.split("\0"))):
+        path = root / item[3:]
+        entries.append(f"{item}:{hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ''}")
+    return "sha256:" + hashlib.sha256("\n".join(entries).encode()).hexdigest()
+
+
+def upgrade(target: Path, version: str, *, apply: bool, preview: str | None = None) -> int:
     """Move this checkout to SPLICE `version`, a release or a preview release: run that release's install on it,
     fetched from its tag. The one command that runs another release; every other command keeps running the default
-    branch's SPLICE."""
-    preview = splice_common.PREVIEW_VERSION.fullmatch(version)
-    if not splice_common.RELEASE_VERSION.fullmatch(version) and preview is None:
+    branch's SPLICE. `--apply` writes only the approved preview: its digest binds the release, its commit and the
+    release's own install preview digest (or, for a release whose install reports none, the checkout's state)."""
+    prerelease = splice_common.PREVIEW_VERSION.fullmatch(version)
+    if not splice_common.RELEASE_VERSION.fullmatch(version) and prerelease is None:
         raise InstallError(
             f"SPLICE installs only releases and preview releases: {version!r} is neither <major>.<minor>.<patch> nor "
             "<major>.<minor>.<patch>-preview.<n> (no branch, commit or other tag)"
@@ -1470,12 +1562,52 @@ def upgrade(target: Path, version: str, *, apply: bool) -> int:
     with release.release_checkout(version) as (source, sha):
         entry = source / splice_common.KIT / release.ENTRY_PATH
         command = [sys.executable, str(entry), "install", "--target", str(root), "--commit", sha]
-        if preview is not None:
+        if prerelease is not None:
             command += ["--version", version]
         environment = {key: value for key, value in os.environ.items() if key != splice_common.DISPATCHED}
         environment["PYTHONDONTWRITEBYTECODE"] = "1"
-        result = subprocess.run([*command, *(["--apply"] if apply else [])], env=environment, timeout=600, check=False)
+        shown = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=600, check=False)
+        lines = [line for line in shown.stdout.splitlines() if line.strip()]
+        for line in lines:
+            parsed = _json(line)
+            print(publication.dumps(parsed) if parsed is not None else publication.screened(line))
+        if shown.stderr.strip():
+            print(publication.screened(shown.stderr.strip()), file=sys.stderr)
+        if shown.returncode:
+            return shown.returncode
+        summaries = [item for line in lines if isinstance(item := _json(line), dict) and "summary" in item]
+        inner = str(summaries[-1].get("preview") or "") if summaries else ""
+        bound = inner or checkout_fingerprint(root)
+        digest = "sha256:" + hashlib.sha256(f"{version}\n{sha}\n{bound}".encode()).hexdigest()
+        summary = {"upgrade": version, "spliceCommit": sha, "preview": digest}
+        if not apply:
+            print(publication.dumps({**summary, "next": "rerun with --apply --preview DIGEST once approved"}))
+            return 0
+        if preview != digest:
+            reason = (
+                "no approved preview: show this preview to the human, then rerun with --apply --preview DIGEST"
+                if preview is None
+                else "the release, its files or this checkout changed since the approved preview; nothing was "
+                "written: approve this preview, then rerun with --apply --preview DIGEST"
+            )
+            print(publication.dumps({**summary, "refusal": STALE, "reason": reason}))
+            return 1
+        written = [*command, "--apply", *(["--preview", inner] if inner else [])]
+        result = subprocess.run(written, env=environment, capture_output=True, text=True, timeout=600, check=False)
+        for line in result.stdout.splitlines():
+            if line.strip():
+                parsed = _json(line)
+                print(publication.dumps(parsed) if parsed is not None else publication.screened(line))
+        if result.stderr.strip():
+            print(publication.screened(result.stderr.strip()), file=sys.stderr)
     return result.returncode
+
+
+def _json(line: str) -> Any:
+    try:
+        return json.loads(line)
+    except ValueError:
+        return None
 
 
 def runner_setting(config: dict[str, Any]) -> str | list[str]:
@@ -1682,10 +1814,14 @@ def git_hook(root: Path) -> tuple[bool, str]:
     if (hook.exists() or hook.is_symlink()) and HOOK_MARKER not in current:
         competing = cleanup_hook(root)
         if chained_exists:
-            return False, f"{hook} and {chained} both exist; preserve both and chain them by hand, then rerun doctor"
+            return (
+                False,
+                f"the Git hooks {hook.name} and {chained.name} both exist; preserve both and chain them by hand, then "
+                "rerun doctor",
+            )
         shutil.move(hook, chained)
         if competing is not None:
-            preserved = f"; existing worktree sweep preserved at {chained}, running before SPLICE's hook"
+            preserved = f"; existing worktree sweep preserved as Git hook {chained.name}, running before SPLICE's hook"
     state = "refreshed" if HOOK_MARKER in current else "written"
     hooks.mkdir(parents=True, exist_ok=True)
     hook.write_text(wanted, encoding="utf-8")
@@ -1748,6 +1884,86 @@ def dependency_token_guidance(root: Path) -> dict[str, str] | None:
     }
 
 
+def remote_credentials(root: Path, config: dict[str, Any]) -> tuple[bool, str]:
+    """Remotes whose URL, and configuration values that, embed a credential, named by remote or key only: SPLICE
+    authenticates through gh and Git's credential helpers, and never prints the credential or the URL (PRIV-SETUP-3).
+    """
+    named = []
+    for line in git(root, "config", "--get-regexp", r"^remote\..*\.(push)?url$", check=False).splitlines():
+        key, _, url = line.partition(" ")
+        userinfo = re.match(r"[A-Za-z][\w+.-]*://([^/@\s]+)@", url)
+        if (
+            userinfo is not None and (url.lower().startswith(("http://", "https://")) or ":" in userinfo[1])
+        ) or publication.holds_token(url):
+            remote = key.removeprefix("remote.").rsplit(".", 1)[0]
+            if remote not in named:
+                named.append(remote)
+    keys = [
+        f"{CONFIG} {finding['field']}"
+        for finding in publication.findings(config, publication.local_facts())
+        if finding["category"] == "credential"
+    ]
+    if not named and not keys:
+        return True, "no remote URL or configuration value embeds a credential; gh and Git's credential helpers sign in"
+    found = [f"remote {remote} embeds a credential in its URL" for remote in named]
+    found += [f"{key} embeds a credential" for key in keys]
+    return False, (
+        "; ".join(found) + ": remove it (git remote set-url REMOTE https://github.com/OWNER/REPO.git) and revoke it; "
+        "SPLICE authenticates only through gh and Git's credential helpers"
+    )
+
+
+NOREPLY = "@users.noreply.github.com"
+
+
+def attribution(root: Path) -> tuple[bool, str]:
+    """Whether commits made here are authored with a GitHub no-reply address; the address itself is never printed and
+    no Git configuration is changed (PRIV-SETUP-4)."""
+    email = git(root, "config", "user.email", check=False).strip()
+    if email.lower().endswith(NOREPLY):
+        return True, "commits here are authored with a GitHub no-reply address"
+    state = "is not a GitHub no-reply address" if email else "is not set"
+    return False, (
+        f"the commit author address {state}: set a repository-local one with git config user.email "
+        "ID+LOGIN@users.noreply.github.com (your address is listed at https://github.com/settings/emails); doctor "
+        "changes no Git configuration, and commits already pushed keep their address (platform limit)"
+    )
+
+
+# The privacy guidance of setup and doctor: each safeguard labeled by who enforces it (PRIV-SETUP-5).
+ENGINE, REVIEW, PLATFORM = "engine control", "human review", "platform limit"
+SAFEGUARDS = (
+    (
+        ENGINE,
+        "the publication check refuses local paths, chat routes, local identities, credentials, private contacts, "
+        "detailed usage and terminal control characters before SPLICE writes to GitHub or prints a result",
+    ),
+    (ENGINE, "private local state stays in this clone's Git directory, readable only by you, and is never pushed"),
+    (ENGINE, "setup, install and upgrade write only the preview you approved (--apply --preview DIGEST)"),
+    (
+        ENGINE,
+        "doctor reports a remote or configuration value embedding a credential and an author address that is not a "
+        "GitHub no-reply address, changing no configuration",
+    ),
+    (
+        REVIEW,
+        "agents and you review every public text, and every earlier text it copies, for private contacts, unrelated "
+        "project references, raw logs, quoted questions or replies, detailed usage and unfamiliar chat links",
+    ),
+    (REVIEW, "you set a repository-local GitHub no-reply author address and keep credentials out of remote URLs"),
+    (PLATFORM, "GitHub keeps the edit history of issue and pull request bodies and comments"),
+    (PLATFORM, "notifications and emails GitHub already sent cannot be recalled"),
+    (PLATFORM, "pushed commits keep their author and committer addresses"),
+)
+
+
+def privacy_guidance() -> dict[str, Any]:
+    return {
+        "recommendation": "privacy",
+        "safeguards": [{"kind": kind, "safeguard": text} for kind, text in SAFEGUARDS],
+    }
+
+
 def doctor(target: Path) -> int:
     """Readiness report for a SPLICE repository; it writes only this clone's (uncommitted) post-checkout hook."""
     root = check_target(target)
@@ -1769,7 +1985,7 @@ def doctor(target: Path) -> int:
             ("gh-auth", auth.returncode == 0, "authenticated" if auth.returncode == 0 else "run gh auth login")
         )
         for name, passed, detail in checks:
-            print(json.dumps({"check": name, "ok": passed, "detail": detail}))
+            print(publication.dumps({"check": name, "ok": passed, "detail": detail}))
         return 1
     config: dict[str, Any] = {}
     try:
@@ -1870,7 +2086,7 @@ def doctor(target: Path) -> int:
             ("tiers", False, "executionProfiles.tiers has no `critical`: every hitl- contract is Tier critical")
         )
     print(
-        json.dumps(
+        publication.dumps(
             {
                 "recommendation": "execution-profiles",
                 "enabled": bool(tiers),
@@ -1886,7 +2102,7 @@ def doctor(target: Path) -> int:
     )
     token_guidance = dependency_token_guidance(root)
     if token_guidance is not None:
-        print(json.dumps(token_guidance))
+        print(publication.dumps(token_guidance))
     spec_root = spec_settings(root)[0]
     gaps = [
         str(Path(spec_root) / path.relative_to("docs"))
@@ -1899,6 +2115,10 @@ def doctor(target: Path) -> int:
     project = config.get("project")
     has_project = isinstance(project, dict) and bool(project.get("id")) and "statusField" in project
     checks.append(("git-hook", *git_hook(root)))
+    checks.append(("remote-credentials", *remote_credentials(root, config)))
+    attributed, detail = attribution(root)
+    print(publication.dumps({"recommendation": "git-attribution", "enabled": attributed, "detail": detail}))
+    print(publication.dumps(privacy_guidance()))
     auth = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True, timeout=30, check=False)
     checks.append(("gh-auth", auth.returncode == 0, "authenticated" if auth.returncode == 0 else "run gh auth login"))
     if auth.returncode == 0:
@@ -1929,7 +2149,7 @@ def doctor(target: Path) -> int:
         if has_project:
             guidance = auto_add_subissues_guidance(project)
             if guidance is not None:
-                print(json.dumps(guidance))
+                print(publication.dumps(guidance))
             checks.append(("contract-intake", *contract_intake_status(root, config)))
         if splice_common.splice_source(root):
             from delivery.github_setup import SetupError, release_tag_status, repo_of
@@ -1944,7 +2164,7 @@ def doctor(target: Path) -> int:
         record = {"check": name, "ok": passed, "detail": detail}
         if name in warnings:
             record["warning"] = True
-        print(json.dumps(record))
+        print(publication.dumps(record))
     return 0 if all(passed for _, passed, _ in checks) else 1
 
 
@@ -1975,6 +2195,9 @@ def install_main(argv: list[str] | None = None) -> int:
         "--check", action="store_true", help="Write nothing: check the checkout is what --apply writes for --commit"
     )
     parser.add_argument("--version", help="The pin: this release's version (default) or a preview release of it")
+    parser.add_argument(
+        "--preview", metavar="DIGEST", help="With --apply: the digest of the approved preview, which apply must match"
+    )
     parser.add_argument("--default-branch")
     parser.add_argument("--test-command")
     parser.add_argument("--status-prefix", help="Approved delivery.statusPrefix")
@@ -1998,9 +2221,10 @@ def install_main(argv: list[str] | None = None) -> int:
             status_prefix=args.status_prefix,
             issue_binding_key=args.issue_binding_key,
             version=args.version,
+            preview=args.preview,
         )
     except (InstallError, OSError, ValueError) as error:
-        print(json.dumps({"error": str(error)}))
+        print(publication.dumps({"error": str(error)}))
         return 2
 
 
@@ -2013,6 +2237,9 @@ def setup_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--test-command")
     parser.add_argument("--status-prefix", help="Approved delivery.statusPrefix")
     parser.add_argument("--issue-binding-key", help="Approved branch-binding Git configuration key")
+    parser.add_argument(
+        "--preview", metavar="DIGEST", help="With --apply: the digest of the approved preview, which apply must match"
+    )
     args = parser.parse_args(argv)
     try:
         return setup(
@@ -2021,9 +2248,10 @@ def setup_main(argv: list[str] | None = None) -> int:
             test_command=args.test_command,
             status_prefix=args.status_prefix,
             issue_binding_key=args.issue_binding_key,
+            preview=args.preview,
         )
     except (InstallError, splice_common.BlockedError, OSError, ValueError) as error:
-        print(json.dumps({"error": str(error)}))
+        print(publication.dumps({"error": str(error)}))
         return 2
 
 
@@ -2035,11 +2263,14 @@ def upgrade_main(argv: list[str] | None = None) -> int:
     parser.add_argument("version", help="A release X.Y.Z or a preview release X.Y.Z-preview.N")
     parser.add_argument("--target", type=Path, default=Path.cwd())
     parser.add_argument("--apply", action="store_true", help="Write the changes (default: preview)")
+    parser.add_argument(
+        "--preview", metavar="DIGEST", help="With --apply: the digest of the approved preview, which apply must match"
+    )
     args = parser.parse_args(argv)
     try:
-        return upgrade(args.target, args.version, apply=args.apply)
+        return upgrade(args.target, args.version, apply=args.apply, preview=args.preview)
     except (InstallError, splice_common.BlockedError, OSError, ValueError) as error:
-        print(json.dumps({"error": str(error)}))
+        print(publication.dumps({"error": str(error)}))
         return 2
 
 
@@ -2051,5 +2282,5 @@ def doctor_main(argv: list[str] | None = None) -> int:
     try:
         return doctor(args.target)
     except (InstallError, OSError, ValueError) as error:
-        print(json.dumps({"error": str(error)}))
+        print(publication.dumps({"error": str(error)}))
         return 2

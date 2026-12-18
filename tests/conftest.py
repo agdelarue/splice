@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -34,6 +38,47 @@ def command(script: str) -> list[str]:
 def run_git(cwd: Path, *args: str) -> str:
     result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True)
     return result.stdout.strip()
+
+
+def preview_of(output: str) -> str | None:
+    """The approved-preview digest a setup, install or upgrade preview printed last."""
+    found = None
+    for line in output.splitlines():
+        try:
+            value = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(value, dict) and str(value.get("preview") or "").startswith("sha256:"):
+            found = value["preview"]
+    return found
+
+
+def approved(main: Callable[[list[str]], int], argv: list[str]) -> int:
+    """Run `setup`, `install` or `upgrade` with `--apply` as the human approves it: preview, then apply that preview's
+    digest. Without `--apply`, or with `--preview` already given, the command runs as is."""
+    if "--apply" not in argv or "--preview" in argv:
+        return main(argv)
+    shown = io.StringIO()
+    with contextlib.redirect_stdout(shown):
+        code = main([argument for argument in argv if argument != "--apply"])
+    digest = preview_of(shown.getvalue())
+    if code or digest is None:
+        sys.stdout.write(shown.getvalue())
+        return code or 1
+    return main([*argv, "--preview", digest])
+
+
+def approved_run(args: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
+    """`approved` for a `splice.py setup|install|upgrade ... --apply` subprocess."""
+    if "--apply" not in args or "--preview" in args:
+        return subprocess.run(args, capture_output=True, text=True, check=False, **options)
+    shown = subprocess.run(
+        [argument for argument in args if argument != "--apply"], capture_output=True, text=True, check=False, **options
+    )
+    digest = preview_of(shown.stdout)
+    if shown.returncode or digest is None:
+        return shown
+    return subprocess.run([*args, "--preview", digest], capture_output=True, text=True, check=False, **options)
 
 
 @pytest.fixture

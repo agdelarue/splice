@@ -42,8 +42,14 @@ SPLICE never touches `.github/copilot-instructions.md`: it is the project's.
 
 ```bash
 python3 .github/skills/splice-cli/scripts/splice.py setup            # preview
-python3 .github/skills/splice-cli/scripts/splice.py setup --apply
+python3 .github/skills/splice-cli/scripts/splice.py setup --apply --preview DIGEST
 ```
+
+**Approved previews.** The preview's summary line carries its `preview` digest: the bytes every file it touches
+holds once applied. Show the preview to the human and apply only on their approval, passing that digest. When a
+planned file or value changed after the approval, `--apply` writes nothing and shows a new preview with
+`refusal: preview-stale`; show it and ask again. An interrupted apply rerun with the same digest writes only the
+remaining approved steps, keeping the completed ones. `upgrade` binds its digest the same way.
 
 `setup` renders the installed templates (`.github/skills/splice-cli/templates/`, reading nothing from SPLICE's
 repository) with the repository's default
@@ -207,6 +213,24 @@ SPLICE's hook again cannot restart the chain. For a clone with SPLICE's hook and
 `post-checkout.pre-splice`, doctor renames the earlier chained hook to `post-checkout.pre-splice` and reports
 `git-hook` as refreshed.
 
+**Privacy.** Doctor fails `remote-credentials` when a remote URL or configuration value embeds a credential, naming
+the remote or key, never the credential or the URL: SPLICE signs in only through `gh` and Git's credential helpers.
+Its `git-attribution` recommendation says whether commits here are authored with a GitHub no-reply address and, if
+not, gives the repository-local command, never printing the address or changing any Git configuration. Its
+`privacy` recommendation, also in setup's summary, labels each safeguard by who enforces it:
+
+| Safeguard | Enforced by |
+|---|---|
+| The publication check refuses local paths, chat routes, local identities, credentials, private contacts, detailed usage and terminal control characters before SPLICE writes to GitHub or prints a result | engine control |
+| Private local state stays in the clone's Git directory, readable only by you, never pushed | engine control |
+| Setup, install and upgrade write only the approved preview (`--apply --preview DIGEST`) | engine control |
+| Doctor reports a credential in a remote or configuration value and a non-no-reply author address | engine control |
+| Reviewing every public text, and every earlier text it copies, for private contacts, unrelated project references, raw logs, quoted questions or replies, detailed usage and unfamiliar chat links | human review |
+| Setting a repository-local no-reply author address and keeping credentials out of remote URLs | human review |
+| GitHub's edit history of issue and pull request bodies and comments | platform limit |
+| Notifications and emails GitHub already sent | platform limit |
+| The author and committer addresses of pushed commits | platform limit |
+
 Doctor's non-failing `auto-add-sub-issues` recommendation asks the human to turn off **Auto-add sub-issues to
 project** in the Project's **Workflows** settings, linking its own settings page when the number is known:
 it creates cards that aren't contracts, outside the delivery lanes. Relay it when printed. Disabled or unreadable
@@ -235,6 +259,7 @@ Checks to read:
 | `usage-fields` | The Project lacks a usage field, or one has another type or lacks options: usage records skip them. `github-setup project --apply` creates missing ones. |
 | `tiers` | `executionProfiles.tiers` is set without `critical` after resolving legacy aliases, the Tier of every `hitl-` contract. |
 | `specs`, `dependency-upkeep` | A seeded piece is missing or incompatible. |
+| `remote-credentials` | A remote URL (its user information or a GitHub token) or a configuration value embeds a credential. |
 | `project`, `labels`, `trusted-authors`, `gh-auth`, `git-hook` | GitHub or this clone is not ready. |
 
 The SPLICE Factory Assistant runs `doctor` silently at the start of every chat: it says nothing when every check
@@ -257,8 +282,12 @@ alone while it runs. Its Lead, in a worktree from the default branch, runs:
 
 ```bash
 python3 .github/skills/splice-cli/scripts/splice.py upgrade <version>            # preview
-python3 .github/skills/splice-cli/scripts/splice.py upgrade <version> --apply
+python3 .github/skills/splice-cli/scripts/splice.py upgrade <version> --apply --preview DIGEST
 ```
+
+The upgrade preview's last line names the release, its verified commit and the `preview` digest binding them with
+the release's own install preview (for a release whose install reports none, with this checkout's state): apply
+only on the human's approval of that preview, passing its digest; any change shows a new preview instead.
 
 `upgrade` is the one command that runs another release: it refuses any other form than a release or a preview
 release before fetching, fetches the target's tag, verifies its commit and that it holds the release version, and

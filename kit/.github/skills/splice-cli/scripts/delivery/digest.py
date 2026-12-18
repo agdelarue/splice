@@ -17,9 +17,10 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 from urllib.parse import quote
 
+from delivery import publication
 from delivery.common import Gh, load_config, repository
 from delivery.github import Comment, Settings
-from delivery.learnings import CATEGORIES, digest_labels, splice_owned
+from delivery.learnings import CATEGORIES, FIELDS, digest_labels, splice_owned
 from delivery.lifecycle import MARKER as MARKER_PREFIX
 from delivery.lifecycle import read_records
 
@@ -47,6 +48,7 @@ class Source(Protocol):
     def create_issue(self, title: str, body: str, labels: list[str]) -> dict[str, Any]: ...
     def edit_body(self, number: int, body: str) -> None: ...
     def add_label(self, number: int, label: str) -> None: ...
+    def issue_body(self, number: int) -> str: ...
 
 
 @dataclass
@@ -108,6 +110,9 @@ class GitHubSource:
     def add_label(self, number: int, label: str) -> None:
         self.github.api(f"repos/{self.repo}/issues/{number}/labels", {"labels": [label]})
 
+    def issue_body(self, number: int) -> str:
+        return str(self.github.api(f"repos/{self.repo}/issues/{number}").get("body") or "")
+
 
 @dataclass(frozen=True)
 class Digest:
@@ -134,16 +139,31 @@ def select(items: list[dict[str, Any]], collected: str) -> list[int]:
     )
 
 
-def recorded(source: Source, number: int, trusted: frozenset[str]) -> list[list[dict[str, str]]] | None:
-    """Each trusted learnings record's entries on the issue, or None when it has none (not captured)."""
+@dataclass(frozen=True)
+class Learnings:
+    """One trusted learnings record: its comment link, whether its entries were reviewed (the publication check and
+    the Lead's review, recorded as `reviewed: true`; an earlier release's record lacks it) and its entries."""
+
+    url: str
+    reviewed: bool
+    entries: list[dict[str, str]]
+
+
+def recorded(source: Source, number: int, trusted: frozenset[str]) -> list[Learnings] | None:
+    """Each trusted learnings record on the issue, or None when it has none (not captured)."""
     records, _malformed = read_records(source.comments(number), number, trusted)
-    found = [record.data["learnings"]["entries"] for record in records if record.kind == "learnings"]
+    found = [
+        Learnings(record.url, record.data["learnings"].get("reviewed") is True, record.data["learnings"]["entries"])
+        for record in records
+        if record.kind == "learnings"
+    ]
     return found or None
 
 
-# A SPLICE-owned entry: its issue, its number among the issue's SPLICE entries, the entry, and the recorded outcome
-# (`reported`/`rejected` with its source) or None while not yet reported.
-SpliceItem = tuple[int, int, dict[str, str], dict[str, Any] | None]
+# A SPLICE-owned entry: its issue, its number among the issue's SPLICE entries, the entry, the recorded outcome
+# (`reported`/`rejected` with its source and the outcome record's `url`) or None while not yet reported, and the
+# learnings record holding the entry.
+SpliceItem = tuple[int, int, dict[str, str], dict[str, Any] | None, Learnings]
 
 
 def splice_items(source: Source, trusted: frozenset[str]) -> dict[int, list[SpliceItem]]:
@@ -156,12 +176,21 @@ def splice_items(source: Source, trusted: frozenset[str]) -> dict[int, list[Spli
     for number, comments in by_issue.items():
         records, _malformed = read_records(comments, number, trusted)
         outcomes = {
-            (record.data["outcome"]["learnings"], record.data["outcome"]["entry"]): record.data["outcome"]
+            (record.data["outcome"]["learnings"], record.data["outcome"]["entry"]): {
+                **record.data["outcome"],
+                "url": record.url,
+            }
             for record in records
             if record.kind == "learning-outcome"
         }
         owned = [
-            (record.url, index, entry)
+            (
+                Learnings(
+                    record.url, record.data["learnings"].get("reviewed") is True, record.data["learnings"]["entries"]
+                ),
+                index,
+                entry,
+            )
             for record in records
             if record.kind == "learnings"
             for index, entry in enumerate(record.data["learnings"]["entries"], 1)
@@ -169,8 +198,8 @@ def splice_items(source: Source, trusted: frozenset[str]) -> dict[int, list[Spli
         ]
         if owned:
             found[number] = [
-                (number, position, entry, outcomes.get((url, index)))
-                for position, (url, index, entry) in enumerate(owned, 1)
+                (number, position, entry, outcomes.get((learnings.url, index)), learnings)
+                for position, (learnings, index, entry) in enumerate(owned, 1)
             ]
     return found
 
@@ -180,12 +209,26 @@ def inert(text: str) -> str:
     return html.escape(" ".join(text.split()), quote=False).replace("@", "&#64;")
 
 
-def _splice_line(item: SpliceItem, carried: bool) -> str:
-    number, position, entry, outcome = item
+def held(entry: dict[str, str], learnings: Learnings, facts: publication.Locals) -> str | None:
+    """The withheld placeholder replacing a whole entry recorded before the publication check and author review, or
+    failing the check, linking its learnings record; None when the entry may be published (PUBCHECK-4)."""
+    if not learnings.reviewed:
+        return publication.withheld("unreviewed", learnings.url)
+    found = [category for name in FIELDS for category in publication.categories(entry[name], facts)]
+    return publication.withheld(found[0], learnings.url) if found else None
+
+
+def _splice_line(item: SpliceItem, carried: bool, facts: publication.Locals) -> str:
+    number, position, entry, outcome, learnings = item
     if outcome is None:
         status = "**Not yet reported**" + (" (from an earlier digest)" if carried else "")
     else:
-        status = f"{outcome['result'].capitalize()}: {inert(outcome['source'])}"
+        failing = publication.categories(outcome["source"], facts)
+        source = publication.withheld(failing[0], outcome["url"]) if failing else inert(outcome["source"])
+        status = f"{outcome['result'].capitalize()}: {source}"
+    placeholder = held(entry, learnings, facts)
+    if placeholder is not None:
+        return f"- #{number} SPLICE entry {position}: {placeholder}. {status}."
     return (
         f"- #{number} SPLICE entry {position} ({entry['category']}): {inert(entry['what'])} "
         f"Evidence: {inert(entry['evidence'])}. Cost: {inert(entry['cost'])}. Fix: {inert(entry['fix'])}. {status}."
@@ -195,11 +238,14 @@ def _splice_line(item: SpliceItem, carried: bool) -> str:
 def render(
     repo: str,
     included: list[int],
-    records: dict[int, list[list[dict[str, str]]] | None],
+    records: dict[int, list[Learnings] | None],
     splice: dict[int, list[SpliceItem]] | None = None,
+    facts: publication.Locals | None = None,
 ) -> str:
     splice = splice or {}
+    facts = facts or publication.local_facts()
     grouped: dict[str, list[str]] = {category: [] for category in CATEGORIES}
+    withheld: list[str] = []
     empty: list[int] = []
     missing: list[int] = []
     for number in included:
@@ -207,21 +253,25 @@ def render(
         if found is None:
             missing.append(number)
             continue
-        entries = [entry for record in found for entry in record]
-        if not entries:
+        if not any(record.entries for record in found):
             empty.append(number)
-        for entry in entries:
-            if splice_owned(entry):
-                continue
-            grouped[entry["category"]].append(
-                f"- #{number}: {inert(entry['what'])} Evidence: {inert(entry['evidence'])}. "
-                f"Cost: {inert(entry['cost'])}. Fix: {inert(entry['fix'])}. "
-                f"Owning source: {inert(entry['fix_owner'])}."
-            )
-    count = sum(len(lines) for lines in grouped.values())
-    core = [_splice_line(item, False) for number in included for item in splice.get(number, [])]
+        for record in found:
+            for entry in record.entries:
+                if splice_owned(entry):
+                    continue
+                placeholder = held(entry, record, facts)
+                if placeholder is not None:
+                    withheld.append(f"- #{number}: {placeholder}")
+                    continue
+                grouped[entry["category"]].append(
+                    f"- #{number}: {inert(entry['what'])} Evidence: {inert(entry['evidence'])}. "
+                    f"Cost: {inert(entry['cost'])}. Fix: {inert(entry['fix'])}. "
+                    f"Owning source: {inert(entry['fix_owner'])}."
+                )
+    count = sum(len(lines) for lines in grouped.values()) + len(withheld)
+    core = [_splice_line(item, False, facts) for number in included for item in splice.get(number, [])]
     core += [
-        _splice_line(item, True)
+        _splice_line(item, True, facts)
         for number in sorted(set(splice) - set(included))
         for item in splice[number]
         if item[3] is None
@@ -249,6 +299,12 @@ def render(
             "\n\n" + "\n".join(core)
         )
     sections += [f"## {category}\n\n" + "\n".join(lines) for category, lines in grouped.items() if lines]
+    if withheld:
+        sections.append(
+            "## Withheld\n\nEntries recorded before the publication check and author review (`unreviewed`), or "
+            "failing the check (its category), stay unresolved at their linked source record instead of being "
+            "republished here.\n\n" + "\n".join(withheld)
+        )
     if empty:
         sections.append("## Recorded no learnings\n\n" + "\n".join(f"- #{number}" for number in empty))
     if missing:
@@ -277,6 +333,7 @@ def digest(source: Source, settings: Digest, *, dry_run: bool = False) -> dict[s
     body = render(source.repo, included, records, splice_items(source, settings.trusted))
     if len(body) > BODY_LIMIT:
         raise DigestError(f"The digest body would exceed {BODY_LIMIT} characters; triage and close the open digest")
+    publication.require(body, "body")
     result: dict[str, Any] = {"selected": selected, "digest": None if existing is None else existing["html_url"]}
     if dry_run:
         return {**result, "state": "dry-run", "body": body}
@@ -290,11 +347,16 @@ def digest(source: Source, settings: Digest, *, dry_run: bool = False) -> dict[s
     if existing is None:
         # The digest carries the collected label so its own closure is never selected.
         created = source.create_issue(TITLE, body, [settings.digest_label, settings.collected_label])
+        number = int(created["number"])
         result = {**result, "state": "created", "digest": created["html_url"]}
     else:
+        number = int(existing["number"])
         if existing.get("body") != body:
-            source.edit_body(int(existing["number"]), body)
+            source.edit_body(number, body)
         result = {**result, "state": "updated"}
+    # Selected issues are collected only once the published body reads back exactly.
+    if source.issue_body(number) != body:
+        raise DigestError(f"Digest #{number} did not read back as published; nothing was collected")
     for number in selected:
         source.add_label(number, settings.collected_label)
     return result
@@ -311,8 +373,9 @@ def main(argv: list[str] | None = None) -> int:
         settings = Digest(label, collected, Settings.from_config(config, repo).trusted_authors)
         result = digest(GitHubSource(Gh(repo)), settings, dry_run=args.dry_run)
     except (RuntimeError, KeyError, ValueError, OSError) as error:
-        print(json.dumps({"state": "blocked", "reason": str(error)}))
-        print(f"BLOCKED: {error}", file=sys.stderr)
+        reason = publication.screened(str(error))
+        print(json.dumps({"state": "blocked", "reason": reason}))
+        print(f"BLOCKED: {reason}", file=sys.stderr)
         return 2
-    print(json.dumps(result, sort_keys=True))
+    print(json.dumps(publication.safe_result(result), sort_keys=True))
     return 0

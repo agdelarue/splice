@@ -29,9 +29,9 @@ Reading a fact never grants authority to write it, and no command silently repai
 | `specs [--base REV] [--contract FILE]` | Lead, reusable workflow | The [Spec check](spec-check.md) |
 | `plan [--base REV] [--issue N]`, `plan --propose`, `plan --explain [PATH ...]` | Lead, Factory Assistant | The test plan for a diff, a drafted test plan, a dry run of path selection |
 | `doctor [--target DIR]` | Installer, Factory Assistant, Lead | Readiness checks; keeps this clone's hook current |
-| `setup [--target DIR] [--apply] [--test-command CMD]` | Installer, Lead | Seed the project-owned files from the installed templates |
-| `upgrade VERSION [--target DIR] [--apply]` | Lead | Move the checkout to another SPLICE release: run that release's `install` |
-| `install --commit SHA [--target DIR] [--apply] ...` | `/splice-init`, `upgrade` | Run as a fetched release: write its SPLICE-owned files and pin, and make remote SPLICE workflow calls local |
+| `setup [--target DIR] [--apply --preview DIGEST] [--test-command CMD]` | Installer, Lead | Seed the project-owned files from the installed templates |
+| `upgrade VERSION [--target DIR] [--apply --preview DIGEST]` | Lead | Move the checkout to another SPLICE release: run that release's `install` |
+| `install --commit SHA [--target DIR] [--apply [--preview DIGEST]] ...` | `/splice-init`, `upgrade` | Run as a fetched release: write its SPLICE-owned files and pin, and make remote SPLICE workflow calls local |
 | `github-setup labels\|project\|ruleset\|alerts [--apply]` | Installer, Lead; Factory Assistant for an approved missing-Board repair | Labels, the delivery Project and its Status board, the default-branch ruleset, Dependabot alerts |
 
 On a successful Assistant `dispatch --assistant`, `lead_chat_name` in the JSON result is `Working #N <full issue title>`.

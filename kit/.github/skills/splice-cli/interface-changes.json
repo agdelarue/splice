@@ -30,6 +30,16 @@
       "old": "splice.py clean records' worktree, processes and cleanup fields",
       "new": "The same values under each record's private section",
       "adaptation": "Read worktree paths, process diagnostics and cleanup commands from private; never publish them."
+    },
+    {
+      "old": "splice.py setup --apply and splice.py upgrade VERSION --apply writing without a preview",
+      "new": "splice.py setup --apply --preview DIGEST and splice.py upgrade VERSION --apply --preview DIGEST, the digest printed in the approved preview's summary",
+      "adaptation": "Run the preview, get the human's approval, then pass its printed preview digest; without it, or after a late change, apply writes nothing and shows a new preview (refusal preview-stale)."
+    },
+    {
+      "old": "doctor and setup result lines quoting absolute paths, such as the Git hook paths",
+      "new": "Result lines naming repository-relative paths and Git hooks by name; any value failing the publication check shows as withheld:<category>",
+      "adaptation": "Match hooks by name (Git hooks/post-checkout) instead of their absolute path."
     }
   ]
 }

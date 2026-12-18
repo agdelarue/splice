@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from test_install import COMMIT, CONFIG, SPLICE, release_source
 
-from conftest import CLI, ENTRY, KIT, ROOT, VERSION, run_git
+from conftest import CLI, ENTRY, KIT, ROOT, VERSION, approved, run_git
 from delivery import common, install, release
 from delivery.common import BlockedError
 from delivery.kit import kit_files, owned_files
@@ -23,7 +23,8 @@ PIN_PATH = ".splice/config.json"
 def installed(repo: Path, commit: str = COMMIT, *, push: bool = True) -> None:
     """SPLICE installed from this kit and merged on origin/main."""
     assert (
-        install.install_main(
+        approved(
+            install.install_main,
             [
                 "--target",
                 str(repo),
@@ -34,7 +35,7 @@ def installed(repo: Path, commit: str = COMMIT, *, push: bool = True) -> None:
                 "splice/delivery",
                 "--issue-binding-key",
                 "splice-issue",
-            ]
+            ],
         )
         == 0
     )
@@ -203,13 +204,13 @@ def test_upgrade_runs_the_target_releases_install_moving_files_workflows_pin_and
     repo: Path, tmp_path: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     installed(repo)
-    assert install.setup_main(["--target", str(repo), "--apply"]) == 0
+    assert approved(install.setup_main, ["--target", str(repo), "--apply"]) == 0
     source, sha = release_source(tmp_path, "99.0.0", newer_kit)
     monkeypatch.setenv(release.SOURCE, str(source))
     before = run_git(repo, "status", "--porcelain")
     assert install.upgrade_main(["99.0.0", "--target", str(repo)]) == 0
     assert run_git(repo, "status", "--porcelain") == before  # a preview writes nothing
-    assert install.upgrade_main(["99.0.0", "--target", str(repo), "--apply"]) == 0
+    assert approved(install.upgrade_main, ["99.0.0", "--target", str(repo), "--apply"]) == 0
     assert owned_files(repo) == kit_files(source / "kit")
     assert not (repo / ".github/skills/splice-delivery-lead/references/runtime.md").exists()
     config = json.loads((repo / CONFIG).read_text())
@@ -285,7 +286,7 @@ def test_upgrade_previews_then_migrates_release_names_preserving_project_jobs_an
     ):
         assert old.split()[-1] in preview and new.split()[-1] in preview
     assert "Preview Release Manual Promote" in preview and "preview-release-manual-promote.yml" in preview
-    assert install.upgrade_main(["99.0.0", "--target", str(repo), "--apply"]) == 0
+    assert approved(install.upgrade_main, ["99.0.0", "--target", str(repo), "--apply"]) == 0
     capfd.readouterr()
     moved = (workflows / "preview-release-manual-promote.yml").read_text()
     manual = yaml.safe_load(moved)
@@ -411,7 +412,7 @@ def test_the_scope_jobs_kit_check_passes_an_upgrade_whose_files_name_its_pin(
     base = run_git(repo, "rev-parse", "HEAD")
     source, sha = release_source(tmp_path, "99.0.0", newer_kit)
     monkeypatch.setenv(release.SOURCE, str(source))
-    assert install.upgrade_main(["99.0.0", "--target", str(repo), "--apply"]) == 0
+    assert approved(install.upgrade_main, ["99.0.0", "--target", str(repo), "--apply"]) == 0
     upgrade = kit_check_step(repo, base)
     assert upgrade.returncode == 0, upgrade.stdout + upgrade.stderr
     reported = json.loads(upgrade.stdout)
@@ -435,13 +436,13 @@ def upgraded(repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tup
     """The repository installed from this kit, set up, merged, then upgraded in place to release 99.0.0."""
     if not (repo / CONFIG).is_file():
         installed(repo)
-    assert install.setup_main(["--target", str(repo), "--apply"]) == 0
+    assert approved(install.setup_main, ["--target", str(repo), "--apply"]) == 0
     run_git(repo, "add", "-A")
     run_git(repo, "commit", "-qm", "Finalize SPLICE setup")
     run_git(repo, "push", "-q", "origin", "main")
     source, sha = release_source(tmp_path, "99.0.0", newer_kit)
     monkeypatch.setenv(release.SOURCE, str(source))
-    assert install.upgrade_main(["99.0.0", "--target", str(repo), "--apply"]) == 0
+    assert approved(install.upgrade_main, ["99.0.0", "--target", str(repo), "--apply"]) == 0
     return source, sha
 
 
@@ -452,7 +453,7 @@ def test_proof_and_queue_compare_locally_with_the_default_branch_and_require_loc
     from delivery import kit
 
     installed(repo)
-    assert install.setup_main(["--target", str(repo), "--apply"]) == 0
+    assert approved(install.setup_main, ["--target", str(repo), "--apply"]) == 0
     run_git(repo, "add", "-A")
     run_git(repo, "commit", "-qm", "Finalize SPLICE setup")
     run_git(repo, "push", "-q", "origin", "main")

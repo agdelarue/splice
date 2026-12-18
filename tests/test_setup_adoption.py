@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from test_install import COMMIT, RECORD_KEYS, release_source, setup_config
 
-from conftest import ROOT, TEMPLATE, run_git
+from conftest import ROOT, TEMPLATE, approved, run_git
 from delivery import github_setup as setup
 from delivery import install
 
@@ -175,7 +175,7 @@ def test_install_infers_observed_keys_previews_then_explicitly_persists_on_appro
         "issueBindingKey": "acme-issue",
     }
     assert not (repo / ".splice").exists()
-    assert install.install_main(["--target", str(repo), "--commit", COMMIT, "--apply"]) == 0
+    assert approved(install.install_main, ["--target", str(repo), "--commit", COMMIT, "--apply"]) == 0
     records(capsys)
     config = json.loads((repo / ".splice/config.json").read_text())
     assert config["delivery"]["statusPrefix"] == "acme/delivery" and config["issueBindingKey"] == "acme-issue"
@@ -231,13 +231,13 @@ def test_record_keys_default_without_history_preserve_single_candidates_and_ask_
     assert ("delivery.statusPrefix" in questions) == (len(prefixes) > 1)
     assert ("issueBindingKey" in questions) == (len(bindings) > 1)
     if questions:
-        assert install.install_main([*args, "--apply"]) == 2
+        assert approved(install.install_main, [*args, "--apply"]) == 2
         assert "resolve record keys" in records(capsys)[-1]["error"]
         assert not (repo / ".splice").exists() and run_git(repo, "status", "--porcelain") == ""
-        assert install.install_main([*args, "--apply", *RECORD_KEYS]) == 0
+        assert approved(install.install_main, [*args, "--apply", *RECORD_KEYS]) == 0
         expected = {"delivery.statusPrefix": "splice/delivery", "issueBindingKey": "splice-issue"}
     else:
-        assert install.install_main([*args, "--apply"]) == 0
+        assert approved(install.install_main, [*args, "--apply"]) == 0
     records(capsys)
     config = json.loads((repo / ".splice/config.json").read_text())
     assert config["delivery"]["statusPrefix"] == expected["delivery.statusPrefix"]
@@ -256,7 +256,7 @@ def test_setup_persists_approved_keys_only_on_apply(
     assert install.setup_main(args) == 0
     records(capsys)
     assert (repo / ".splice/config.json").read_text() == before
-    assert install.setup_main([*args, "--apply"]) == 0
+    assert approved(install.setup_main, [*args, "--apply"]) == 0
     records(capsys)
     config = json.loads((repo / ".splice/config.json").read_text())
     assert config["issueBindingKey"] == "acme-issue" and config["delivery"]["statusPrefix"] == "acme/delivery"
@@ -814,6 +814,7 @@ def test_installer_project_step_creates_the_repository_specific_title(
     monkeypatch.setattr(installer.Init, "splice", release)
     monkeypatch.setattr(installer.Init, "commit", lambda *_args: None)
     monkeypatch.setattr(installer.Init, "on_setup_branch", lambda *_args: None)
+    monkeypatch.setattr(installer.Init, "require_clean", lambda *_args: None)
     init = installer.Init(root=target, args=None, state={"version": "1.0.0", "options": {}})
     installer.project(init)
     assert all("--title" not in command for command in commands)

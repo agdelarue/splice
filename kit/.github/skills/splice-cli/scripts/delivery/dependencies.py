@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from delivery import lifecycle, release
+from delivery import lifecycle, publication, release
 from delivery.common import BlockedError, Gh
 from delivery.contract import revision
 from delivery.digest import GitHubSource
@@ -210,6 +210,7 @@ def maintain(
                     + proposed
                 )
                 if not any(comment.body == proposal for comment in ctx.gh.comments(ctx.issue)):
+                    publication.require(proposal, "comment")
                     ctx.gh.comment(ctx.issue, proposal)
                 result = {"issue": ctx.issue, "state": "amendment-required"}
             ctx.gh.add_label(ctx.issue, str(ctx.settings.config["labels"]["dependencies"]))
@@ -244,6 +245,8 @@ def main(argv: list[str] | None = None) -> int:
             + ("\n".join(listed) if listed else "No eligible pending updates.")
             + "\n"
         )
+        # Renovate's lookup is new content: refused without echo, never written (PRIV-OUT-1).
+        publication.require(notification, "notification")
         if dashboards:
             item = dashboards[0]
             source.edit_body(int(item["number"]), notification)
@@ -255,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
             else []
         )
         results = maintain(ctx, pending, pulls, str(item["html_url"]))
-        print(json.dumps({"ok": True, "contracts": results}))
+        print(json.dumps(publication.safe_result({"ok": True, "contracts": results})))
         return 0
     except (
         BlockedError,
@@ -266,6 +269,7 @@ def main(argv: list[str] | None = None) -> int:
         ValueError,
         KeyError,
         TypeError,
+        publication.UnsafeContent,
     ) as error:
-        print(json.dumps({"ok": False, "error": str(error)}))
+        print(json.dumps({"ok": False, "error": publication.screened(str(error))}))
         return 1

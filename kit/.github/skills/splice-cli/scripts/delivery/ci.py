@@ -22,6 +22,7 @@ from typing import Any
 from urllib.parse import quote
 from xml.etree import ElementTree
 
+from delivery import publication
 from delivery.common import BlockedError, Gh, commit, git, load_config, repository, workflows
 from delivery.contract import (
     DEFAULT_TIERS,
@@ -465,7 +466,9 @@ def scope_summary(selection: dict[str, Any], mode: str, ci: CiConfig) -> str:
     lines += ["| Area | Files | Suites | Examples |", "|---|---|---|---|"]
     for area, paths in sorted(selection["areas"].items()):
         suites = ", ".join(ci.areas.get(area, ci.pr_suites)) or "-"
-        examples = ", ".join(f"`{path}`" for path in paths[:3]) + (", ..." if len(paths) > 3 else "")
+        examples = ", ".join(f"`{publication.screened(path)}`" for path in paths[:3]) + (
+            ", ..." if len(paths) > 3 else ""
+        )
         lines.append(f"| {area} | {len(paths)} | {suites} | {examples} |")
     return "\n".join(lines) + "\n"
 
@@ -1018,6 +1021,8 @@ def interface_notes(github: Gh, sha: str, version: str) -> str:
     record = file_at(github, sha, interfaces.RECORD)
     try:
         return interfaces.notes_section(record, file_at(github, previous, interfaces.RECORD) if previous else None)
+    except publication.UnsafeContent as error:
+        raise BlockedError(f"{interfaces.RECORD} at {sha}: {error}") from error
     except ValueError as error:
         raise BlockedError(f"{interfaces.RECORD} at {sha} is unreadable: {error}") from error
 
@@ -1116,16 +1121,19 @@ def promote(
     ]
     # Read before any write: a failed read stops promotion before its tag, and a retry generates the notes again.
     notes = "" if existing else interface_notes(github, sha, version)
+    message = (
+        f"Release {version}\n\nCommit: {sha}\nPreview: {preview}\nNext version bump: {bump}\n"
+        f"Promote run: {run_url(github, run_id)}\n"
+    )
+    # Checked before the tag, so refused notes create neither the tag nor the release (PRIV-OUT-1).
+    try:
+        publication.require({"notes": notes, "tag": message})
+    except publication.UnsafeContent as error:
+        raise BlockedError(f"Release {version} not published: {error}") from error
     if before_publish is not None:
         before_publish()
     if not subject["released"]:
-        create_tag(
-            github,
-            version,
-            sha,
-            f"Release {version}\n\nCommit: {sha}\nPreview: {preview}\nNext version bump: {bump}\n"
-            f"Promote run: {run_url(github, run_id)}\n",
-        )
+        create_tag(github, version, sha, message)
     if existing:
         published = existing[0]
     else:
@@ -1146,8 +1154,10 @@ def promote(
 
 
 def issue_text(value: str) -> str:
-    """Render an external name as one inert Markdown line, never as contract structure or mentions."""
-    text = re.sub(r"([\\`*_{}\[\]()#+.!|~<>-])", r"\\\1", " ".join(str(value).split()))
+    """Render an external name as one inert Markdown line, never as contract structure or mentions; a value failing
+    the publication check is published as its `withheld:<category>` placeholder instead (PRIV-OUT-2)."""
+    shown = publication.screened(str(value))
+    text = re.sub(r"([\\`*_{}\[\]()#+.!|~<>-])", r"\\\1", " ".join(shown.split()))
     return html.escape(text, quote=True).replace("@", "&#64;")
 
 
@@ -1319,6 +1329,13 @@ def full_failure(
         raise BlockedError(f"Failure reporting requires this repository's automatic {ci.default_branch} full run")
     if run.get("run_attempt") != attempt or run.get("status") != "completed" or run.get("conclusion") != "failure":
         return {"state": "ignored", "run": run_id, "attempt": attempt}
+    url = run_url(github, run_id)
+
+    def external(value: str) -> str:
+        """A name copied from the run: inert, or its source-linked withheld placeholder (PUBCHECK-4)."""
+        failing = publication.categories(str(value))
+        return publication.withheld(failing[0], url) if failing else issue_text(value)
+
     errors: list[str] = []
     failed: list[str] = []
     # Unreadable evidence is named in the report; it never suppresses it.
@@ -1326,7 +1343,7 @@ def full_failure(
         failed = sorted(
             job["name"] for job in run_jobs(github, run_id, attempt) if job.get("conclusion") in FAILED_JOB_CONCLUSIONS
         )
-        failures = [f"- {issue_text(name)}" for name in failed] or [
+        failures = [f"- {external(name)}" for name in failed] or [
             "- No failed job reported by the jobs API; inspect the linked run."
         ]
     except (BlockedError, KeyError, TypeError) as error:
@@ -1347,8 +1364,8 @@ def full_failure(
         errors.append(f"failing tests: {error}")
         failures.append(f"- Failing tests unavailable: {issue_text(str(error))}. Inspect the linked run.")
     failures += [
-        f"- Test ({issue_text(test['suite'])}, job {issue_text(test['job'])}): "
-        f"{issue_text(test['file'])}: {issue_text(test['name'])}"
+        f"- Test ({external(test['suite'])}, job {external(test['job'])}): "
+        f"{external(test['file'])}: {external(test['name'])}"
         for test in tests
     ]
     base: str | None = None
@@ -1376,7 +1393,6 @@ def full_failure(
         if base is None
         else f"`{base}..{head}`" + (f" ({count} first-parent commits)" if count is not None else "")
     )
-    url = run_url(github, run_id)
     # One contract per newest preview: a failure since the same preview is the same contract. Without a readable
     # preview, and for contracts filed before the key existed, the open contract is reused.
     key = (preview["name"] if preview is not None else "none") if base is not None else None
@@ -1408,6 +1424,7 @@ def full_failure(
                 *(candidates or ["- None in the range."]),
             ]
         )
+        publication.require(details, "comment")
         github.api(f"repos/{github.repo}/issues/{issues[0]['number']}/comments", {"body": details + "\n"})
         return {"state": "commented", "issue": issues[0]["html_url"], **degraded}
     body = (marker + "\n" if marker else "") + template.read_text(encoding="utf-8").format(
@@ -1425,6 +1442,7 @@ def full_failure(
         revert_rule=revert_rule(ci),
     )
     validate_failure_contract(body, ci)
+    publication.require(body, "body")
     labels = {label["name"] for label in _pages(github, f"repos/{github.repo}/labels")}
     if ci.full_failure_label not in labels:
         github.api(
@@ -1487,7 +1505,9 @@ ANNOTATED_ACTIONS = {
 
 
 def annotate(level: str, title: str, message: str) -> None:
-    """Surface a message as a workflow annotation and, in GitHub Actions, in the job summary."""
+    """Surface a message as a workflow annotation and, in GitHub Actions, in the job summary; a message failing the
+    publication check shows only its categories (PRIV-OUT-1)."""
+    message = publication.screened(message)
     text = " ".join(message.split()).replace("%", "%25")
     heading = title.replace("%", "%25").replace(",", "%2C").replace(":", "%3A")
     print(f"::{level} title={heading}::{text}", flush=True)
@@ -1541,7 +1561,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise BlockedError("kit-check requires --base")
             from delivery.kit import base_check
 
-            print(json.dumps(base_check(Path.cwd(), args.base)))
+            print(json.dumps(publication.safe_result(base_check(Path.cwd(), args.base))))
             return 0
         config = load_config(required=True)
         ci = CiConfig(config)
@@ -1552,6 +1572,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise BlockedError("scope runs in GitHub Actions and writes GITHUB_OUTPUT")
             _output(result)
             if summary and os.environ.get("GITHUB_STEP_SUMMARY"):
+                publication.require(summary, "summary")
                 with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as step_summary:
                     step_summary.write(summary)
         elif args.action == "aggregate":
@@ -1619,11 +1640,19 @@ def main(argv: list[str] | None = None) -> int:
             _output({"issue": str(result.get("number", ""))})
             if "evidence" in result:
                 annotate("warning", "Full CI failure reported without full evidence", result["evidence"])
-        print(json.dumps(result, sort_keys=True))
+        print(json.dumps(publication.safe_result(result), sort_keys=True))
         return 0
-    except (BlockedError, KeyError, ValueError, OSError, subprocess.SubprocessError) as error:
+    except (
+        BlockedError,
+        publication.UnsafeContent,
+        KeyError,
+        ValueError,
+        OSError,
+        subprocess.SubprocessError,
+    ) as error:
+        reason = publication.screened(str(error))
         if args.action in ANNOTATED_ACTIONS:
-            annotate("error", ANNOTATED_ACTIONS[args.action].format(run=args.run), str(error))
-        print(json.dumps({"blocked": str(error)}))
-        print(f"BLOCKED: {error}", file=sys.stderr)
+            annotate("error", ANNOTATED_ACTIONS[args.action].format(run=args.run), reason)
+        print(json.dumps({"blocked": reason}))
+        print(f"BLOCKED: {reason}", file=sys.stderr)
         return 2

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from delivery import common as splice_common
+from delivery import publication
 
 CONFIG = splice_common.CONFIG_PATH
 LANES = (
@@ -126,7 +127,7 @@ def labels(target: Path, *, apply: bool, config: dict[str, Any] | None = None) -
         if apply and action != "unchanged":
             gh("label", "create", name, "--repo", repo, "--color", color, "--description", description, "--force")
         print(
-            json.dumps(
+            publication.dumps(
                 {
                     "label": name,
                     "action": action,
@@ -168,7 +169,7 @@ def alerts(target: Path, *, apply: bool) -> int:
     if apply and fixes:
         gh("api", f"repos/{repo}/automated-security-fixes", "--method", "DELETE")
     print(
-        json.dumps(
+        publication.dumps(
             {
                 "dependabotAlerts": {
                     "current": enabled,
@@ -243,7 +244,7 @@ def migrate_tier_field(project_id: str, field: dict[str, Any], *, apply: bool) -
         if not cursor:
             raise SetupError("Project Tier item pagination returned no cursor")
     print(
-        json.dumps(
+        publication.dumps(
             {"field": "Tier", "action": "migrate", "options": proposed, "selections": selections, "applied": False}
         )
     )
@@ -278,7 +279,7 @@ def migrate_tier_field(project_id: str, field: dict[str, Any], *, apply: bool) -
     )["node"]
     if not saved or saved["options"] != proposed:
         raise SetupError("Project Tier options readback mismatch")
-    print(json.dumps({"field": "Tier", "action": "migrated", "applied": True}))
+    print(publication.dumps({"field": "Tier", "action": "migrated", "applied": True}))
     return {**field, "options": proposed}
 
 
@@ -378,7 +379,7 @@ def ensure_fields(project_id: str, plan: list[dict[str, Any]], *, apply: bool) -
                 options=options or None,
             )
         shown = {key: value for key, value in item.items() if key in {"name", "action", "note", "options"}}
-        print(json.dumps({"field": shown.pop("name"), **shown, "applied": apply and item["action"] == "create"}))
+        print(publication.dumps({"field": shown.pop("name"), **shown, "applied": apply and item["action"] == "create"}))
 
 
 def _project(login: str, kind: str, number: int) -> dict[str, Any]:
@@ -477,7 +478,7 @@ def auto_add_subissues_guidance(project: dict[str, Any], *, setup: bool = False)
 def ensure_board(current: dict[str, Any], login: str, kind: str, *, apply: bool) -> None:
     found = has_status_board(current["id"], current["field"]["id"])
     print(
-        json.dumps(
+        publication.dumps(
             {
                 "view": "Board",
                 "layout": "board",
@@ -521,7 +522,7 @@ def ensure_board(current: dict[str, Any], login: str, kind: str, *, apply: bool)
     )["node"]
     if not saved or saved["name"] != "Board" or not status_board(saved, current["field"]["id"]):
         raise SetupError("Board readback does not match board layout and Status columns")
-    print(json.dumps({"view": "Board", "action": "created", "applied": True}))
+    print(publication.dumps({"view": "Board", "action": "created", "applied": True}))
 
 
 def project_status(config: dict[str, Any]) -> tuple[bool, str]:
@@ -593,18 +594,20 @@ def project(
     wanted_fields = profile_fields(settings)
     if number is None and isinstance(recorded, dict) and recorded.get("number"):
         if new:
-            print(json.dumps({"project": recorded.get("url"), "action": "replace-recorded", "applied": apply}))
+            print(publication.dumps({"project": recorded.get("url"), "action": "replace-recorded", "applied": apply}))
         else:
             number = int(recorded["number"])
             login = recorded.get("owner") or login
             owner = graphql(OWNER, login=login)["repositoryOwner"]
     if number is None:
         if not apply:
-            print(json.dumps({"project": title, "action": "create", "owner": login, "applied": False}))
-            print(json.dumps({"statusOptions": [lane for lane, _, _ in LANES], "action": "set", "applied": False}))
+            print(publication.dumps({"project": title, "action": "create", "owner": login, "applied": False}))
+            print(
+                publication.dumps({"statusOptions": [lane for lane, _, _ in LANES], "action": "set", "applied": False})
+            )
             ensure_fields("", plan_fields(wanted_fields, []), apply=False)
             print(
-                json.dumps(
+                publication.dumps(
                     {"view": "Board", "layout": "board", "columns": "Status", "action": "create", "applied": False}
                 )
             )
@@ -651,7 +654,7 @@ def project(
             )
             current = _project(login, owner["__typename"], number)
     print(
-        json.dumps(
+        publication.dumps(
             {
                 "project": current["url"],
                 "name": current["title"],
@@ -677,7 +680,9 @@ def project(
     ]
     if not apply:
         print(
-            json.dumps({"statusOptions": wanted, "action": "set" if names != wanted else "unchanged", "applied": False})
+            publication.dumps(
+                {"statusOptions": wanted, "action": "set" if names != wanted else "unchanged", "applied": False}
+            )
         )
         ensure_fields(current["id"], field_plan, apply=False)
         if not reinstall:
@@ -702,14 +707,14 @@ def project(
         "statusField": {"id": current["field"]["id"], "options": options},
     }
     (target / CONFIG).write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"config": str(CONFIG), "action": "project recorded", "applied": True}))
+    print(publication.dumps({"config": str(CONFIG), "action": "project recorded", "applied": True}))
     ensure_fields(current["id"], field_plan, apply=True)
     if not reinstall:
         ensure_board(current, login, owner["__typename"], apply=True)
     if not reinstall or has_status_board(current["id"], current["field"]["id"]):
         guidance = auto_add_subissues_guidance(current, setup=True)
         if guidance is not None:
-            print(json.dumps(guidance))
+            print(publication.dumps(guidance))
     return 0
 
 
@@ -792,7 +797,7 @@ def release_protection(target: Path, repo: str, *, apply: bool) -> None:
         else:
             gh("api", f"repos/{repo}/rulesets", "--method", "POST", "--input", "-", data=tag_ruleset_body())
     print(
-        json.dumps(
+        publication.dumps(
             {
                 "ruleset": TAG_RULESET_NAME,
                 "tags": "v*",
@@ -806,7 +811,7 @@ def release_protection(target: Path, repo: str, *, apply: bool) -> None:
     if apply and not enabled:
         gh("api", f"repos/{repo}/immutable-releases", "--method", "PUT")
     print(
-        json.dumps(
+        publication.dumps(
             {
                 "immutableReleases": "enable",
                 "action": "unchanged" if enabled else "enable",
@@ -874,17 +879,21 @@ def ruleset(target: Path, *, apply: bool) -> int:
     try:
         found = wiring.required_checks(repo, branch, cwd=target)
     except wiring.RulesetPlanUnavailable as error:
-        print(json.dumps({"ruleset": RULESET_NAME, "warning": True, "detail": str(error), "applied": False}))
+        print(publication.dumps({"ruleset": RULESET_NAME, "warning": True, "detail": str(error), "applied": False}))
         return 0
     if found is None:
         raise SetupError(wiring.required_check(gate, found)[1])
     for other in found["rulesets"]:
         if other["source"] != "Repository" and set(other["contexts"]) != {gate}:
             note = "an organization ruleset: ask an organization admin to require only the gate"
-            print(json.dumps({"ruleset": other["id"], "requires": other["contexts"], "action": "report", "note": note}))
+            print(
+                publication.dumps(
+                    {"ruleset": other["id"], "requires": other["contexts"], "action": "report", "note": note}
+                )
+            )
     if set(found["classic"]) - {gate}:
         note = "classic branch protection: remove these required checks in the repository's branch settings"
-        print(json.dumps({"protection": branch, "requires": found["classic"], "action": "report", "note": note}))
+        print(publication.dumps({"protection": branch, "requires": found["classic"], "action": "report", "note": note}))
     owned = [other for other in found["rulesets"] if other["source"] == "Repository"]
     if owned:
         for other in owned:
@@ -901,7 +910,7 @@ def ruleset(target: Path, *, apply: bool) -> int:
                 "action": "update" if changed else "unchanged",
                 "applied": apply and changed,
             }
-            print(json.dumps(record))
+            print(publication.dumps(record))
         if splice_common.splice_source(target):
             release_protection(target, repo, apply=apply)
         return 0
@@ -919,7 +928,7 @@ def ruleset(target: Path, *, apply: bool) -> int:
             gh("api", f"repos/{repo}/rulesets/{existing[0]['id']}", "--method", "PUT", "--input", "-", data=body)
         else:
             gh("api", f"repos/{repo}/rulesets", "--method", "POST", "--input", "-", data=body)
-    print(json.dumps({"ruleset": RULESET_NAME, "requiredCheck": gate, "action": action, "applied": apply}))
+    print(publication.dumps({"ruleset": RULESET_NAME, "requiredCheck": gate, "action": action, "applied": apply}))
     if splice_common.splice_source(target):
         release_protection(target, repo, apply=apply)
     return 0
@@ -966,5 +975,5 @@ def main(argv: list[str] | None = None) -> int:
             return alerts(target, apply=args.apply)
         return ruleset(target, apply=args.apply)
     except (SetupError, splice_common.BlockedError, OSError, ValueError, KeyError) as error:
-        print(json.dumps({"error": str(error)}))
+        print(publication.dumps({"error": str(error)}))
         return 2
