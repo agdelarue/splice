@@ -16,11 +16,14 @@ from unittest.mock import patch
 from delivery import lifecycle, queue_step
 from delivery.contract import WorkContract, parse_contract
 from delivery.github import Settings, Worktree
+from delivery.private_state import PrivateState
+from delivery.publication import Locals
 from delivery.queue_step import QueueStep
 from delivery.usage import SessionUsage
 from delivery_fakes import (
     DEFAULT_BRANCH,
     OWNER_LOGIN,
+    REPO_URL,
     FakeGitHub,
     FakeRepo,
     Objects,
@@ -145,13 +148,17 @@ def legacy_body(
 
 # A hitl-decide contract: it completes with its decision record and produces no PR.
 DECIDE = contract_body(kind="hitl-decide")
-RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": ["log://unit"]}]}
-LEGACY_RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": "fixtures", "evidence": ["log://unit"]}]}
+# Proof evidence a public record may carry: a run of this repository.
+RUN_EVIDENCE = f"{REPO_URL}/actions/runs/1"
+RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": [RUN_EVIDENCE]}]}
+LEGACY_RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": "fixtures", "evidence": [RUN_EVIDENCE]}]}
 ASSISTANT_LINK = "agent-host-session://assistant"
 ANSWER = {"quote": "Proceed with the own diff.", "source": ASSISTANT_LINK}
 # The reference of the notification message a Lead sent its Assistant before opening its native form.
 NOTIFICATION = "message://lead-to-assistant/1"
 APPROVAL = "agent-host-session://human/approval"
+# The synthetic workstation the publication check guards in these tests.
+LOCAL = Locals(home="/home/tester", clone="/home/tester/clone", hostname="ws-test-01", user="tester")
 LEARNING = {
     "category": "slow-or-flaky",
     "what": "The unit suite waited on a stub",
@@ -198,12 +205,20 @@ def _resume(ctx: lifecycle.Context, contract: str | None, answer: dict[str, Any]
                 ctx,
                 {
                     "quote": answer["quote"],
-                    "source": pause.data["intervention"]["lead_chat"],
+                    "source": lead_route(ctx),
                     "amendment": "required" if amended else "none",
                     **({"evidence": evidence} if evidence else {}),
                 },
             )
     return lifecycle.resume(ctx, contract)
+
+
+def lead_route(ctx: lifecycle.Context) -> str:
+    """The Lead chat route the Assistant recorded privately with `dispatch --lead`."""
+    observed = lifecycle.observe(ctx.gh, ctx.issue)
+    route = ctx.store.route(observed.lead_chat, ctx.issue, "lead-chat")
+    assert route is not None
+    return route
 
 
 LEAD_COMMANDS: dict[str, Callable[..., dict[str, Any]]] = {
@@ -232,8 +247,8 @@ class Lead:
 
     @property
     def identity(self) -> str:
-        """The owner identity on this Lead's checkpoints: its bound worktree and branch."""
-        return lifecycle.lead_identity(self.repo.current_branch or "", self.repo.top)
+        """The owner on this Lead's checkpoints: the assignment ID its start recorded."""
+        return str(lifecycle.observe(self.world.gh, self.issue).owner)
 
     @property
     def ctx(self) -> lifecycle.Context:
@@ -338,9 +353,16 @@ class World:
     session: SessionUsage = SESSION
     # How the Lead's worktree's SPLICE differs from its pinned release (`lead proof` and `lead queue` refuse on any).
     splice_core: list[str] = field(default_factory=list)
+    # The clone's private local state, shared by the Assistant and every Lead worktree, in a disposable directory.
+    private: PrivateState | None = None
 
     def new_id(self) -> str:
         return str(uuid.UUID(int=next(self.ids) + 1))
+
+    def resolved(self, reference: object, issue: int, kind: str) -> Any:
+        """What a private reference stands for in this clone's private local state, or None."""
+        assert self.private is not None
+        return self.private.resolve(reference, issue, kind)
 
     @contextmanager
     def locked(self) -> Iterator[None]:
@@ -370,6 +392,8 @@ class World:
             new_token=lambda: f"token-{next(self.ids)}",
             clock=self.clock,
             sleep=lambda seconds: self.gh.tick(int(seconds)) and None,
+            private=self.private,
+            local=LOCAL,
         )
 
     @property
@@ -451,7 +475,7 @@ def legacy_pause_answered(world: World, lead: Lead, source: str) -> str:
         target="Input needed",
         operation=world.new_id(),
         reason="question",
-        next_actor=ASSISTANT_LINK,
+        next_actor=lifecycle.observe(world.gh, lead.issue).assistant_for(),
     )
     url = world.gh.comment(lead.issue, lifecycle.format_record(pause)).url
     answer = lifecycle.new_record(
@@ -482,4 +506,4 @@ def make_world(lock_dir: Path, settings: Settings | None = None) -> World:
     main = objects.commit((), {"README.md": "sample\n"})
     gh = FakeGitHub(objects, main, settings)
     gh.after_write.append(one_at_a_time)
-    return World(objects, gh, lock_dir)
+    return World(objects, gh, lock_dir, private=PrivateState(lock_dir / "private", inside=lambda _path: False))

@@ -249,7 +249,7 @@ When the remote branch moves before the local fetch finishes,
 Then the comparison uses the exact commit it read and fetched.
 
 ## Human input operations
-Status: approved
+Status: implemented
 
 The pause, notification and answer payloads are defined in
 [Delivery records](delivery-records.md#human-intervention-ordering). Native messaging and question forms remain host

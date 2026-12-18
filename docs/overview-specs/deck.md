@@ -498,7 +498,7 @@ Then the name field reads "Doe, Jane" in quotes.
 | `queue` | Submits the proven, pushed head: Merging |
 | `watch` | Runs the lane until merged or released |
 | `pause` · `report` | To Input needed; records the note sent to the Assistant |
-| `answer` · `resume` | Records your quoted answer (planned: by a private reference); back to Working |
+| `answer` · `resume` | Records your answer by a private reference; back to Working |
 | `complete` | `hitl-decide`: freezes the decision record you accepted |
 | `close` | Learnings, usage and the final report |
 

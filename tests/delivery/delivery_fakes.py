@@ -314,6 +314,8 @@ class FakeGitHub:
         self.fields: dict[int, dict[str, str | float]] = {}  # issue -> Project field values other than Status
         # The configured Project's custom field names; None means every field a usage record mirrors exists.
         self.project_field_names: set[str] | None = None
+        # The delivery Project's visibility: private by default; None makes it unreadable.
+        self.project_is_public: bool | None = False
 
     # Helpers ------------------------------------------------------------------------------------------------
 
@@ -718,6 +720,12 @@ class FakeGitHub:
             for f in wanted
             if names is None or f["name"] in names
         ]
+
+    def project_public(self) -> bool:
+        self.read("project_public")
+        if self.project_is_public is None:
+            raise UnavailableError("The delivery Project's visibility is unreadable")
+        return self.project_is_public
 
     def set_project_fields(self, number: int, values: dict[str, str | float | None]) -> list[str]:
         current = self.fields.setdefault(number, {})

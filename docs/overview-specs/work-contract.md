@@ -75,8 +75,8 @@ Every proposed contract is filed in **Draft** before review. `assistant file --t
 generates and returns its one-screen **contract review card** (Issue, Goal, Kind, Decided, In scope, Out of scope,
 Acceptance criteria, References, Tier and Budget), naming and linking that GitHub issue. The Assistant shows the
 generated summary as plain chat text, never an unfiled draft or a review form. Discuss it conversationally and
-reply in your own words; approval, changes, hold, rejection and dispatch go are recorded with their chat sources
-on that same issue (planned: the issue will cite each reply by a private reference, the reply and its chat route staying on your workstation).
+reply in your own words; approval, changes, hold, rejection and dispatch go are recorded on that same issue,
+citing each reply by a private reference, the reply and its chat route staying on your workstation.
 
 A requested change means revising and validating the same issue and showing its updated card; holding a new
 proposal leaves it in Draft; rejection closes it as not planned with the reason and removes its Project item,
@@ -136,8 +136,9 @@ previews its Tier option and selection migration before apply. Models, budget ra
 
 `/splice-init` runs `splice.py github-setup project --apply`, which creates the Project's usage fields. When spend
 needs an extension, an existing scoped budget delegation can authorize it while Working; otherwise the Lead
-pauses for the human's extend-or-stop decision. Every closure records its usage on
-the Project without writing an Effort field, so costs can be compared across deliveries. Renaming tiers changes
+pauses for the human's extend-or-stop decision. Every closure records its Budget accounting (tier, Budget, AI
+credits, rework, Budget pauses and coverage) on the issue and the Project without writing an Effort field, so costs
+can be compared across deliveries; models, tokens and minutes stay on the workstation that closed it. Renaming tiers changes
 neither spend accounting nor approved budget extensions, and a model mapping never replaces the human's explicit
 go to dispatch an issue. See
 [Contracts and kinds](../product-specs/factory/contracts.md#tier-and-budget) and

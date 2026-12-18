@@ -428,7 +428,7 @@ def test_the_project_cleanup_command_runs_for_each_done_issue_before_removal(rep
     code, records = sweep(repo, github, config=cleanup_config(command))
     preview = by_branch(records, "agents/issue-7")
     assert code == 0 and preview["result"] == "would-remove" and not calls.exists()
-    assert preview["cleanup"] == [f"{command} 7 {path} agents/issue-7"]
+    assert preview["private"]["cleanup"] == [f"{command} 7 {path} agents/issue-7"] and "cleanup" not in preview
     code, records = sweep(repo, github, apply=True, config=cleanup_config(command))
     assert code == 0 and by_branch(records, "agents/issue-7")["result"] == "removed"
     # It ran from the primary checkout while the worktree still existed, then the worktree was removed.

@@ -38,7 +38,7 @@ def usages(world: World, issue: int) -> list[dict[str, Any]]:
 @pytest.mark.spec("GATE-HUMAN-5")
 def test_a_review_pause_on_an_amended_revision_does_not_admit_the_sign_off(world: World) -> None:
     lead = world.lead(body=contract_body(criteria=HUMAN_CRITERIA))
-    unit = {"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": ["log://unit"]}
+    unit = {"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": ["https://example.test/log/unit"]}
 
     def prove(link: str) -> dict[str, Any]:
         human = {"id": "AC-3", "verdict": "pass", "subject": "The sample is approved", "evidence": [link]}
@@ -116,7 +116,9 @@ def test_the_usage_record_carries_the_whole_sessions_credits_across_rework_round
     (usage,) = usages(world, lead.issue)
     assert (usage["rework_cycles"], usage["budget_pauses"]) == (1, 0)
     # Neither the first round (100), the rework round alone (160) nor a per-round sum (360).
-    assert usage["credits_used"] == 260.0 and usage["models_used"] == {SESSION.model: 260.0}
+    assert world.private is not None
+    detail = world.private.usage(usage["event"]) or {}
+    assert usage["credits_used"] == 260.0 and detail["models_used"] == {SESSION.model: 260.0}
 
 
 @pytest.mark.spec("QUEUE-ORDER-2")

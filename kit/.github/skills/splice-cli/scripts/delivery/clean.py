@@ -414,7 +414,8 @@ class Sweep:
         self.apply = apply
         self.issue = issue
         self.processes = processes
-        self.emit = emit or (lambda record: print(json.dumps(record), flush=True))
+        printed = emit or (lambda record: print(json.dumps(record), flush=True))
+        self.emit = lambda record: printed(private_split(record))
         self.failed = False
         self.retire: list[dict[str, Any]] = []
         self.sections: dict[str, dict[str, list[str]]] = {}
@@ -755,6 +756,28 @@ class Sweep:
                 self.emit({**record, "result": "partial", "reason": str(error)})
                 continue
             self.emit({**record, "result": "removed"})
+
+
+# Sweep record fields that name this workstation: the worktree path, the processes using it and the cleanup commands
+# built from that path. They are private output for the local caller (PRIV-PUB-8); the public part names only the
+# issue and branch.
+PRIVATE_FIELDS = ("worktree", "processes", "cleanup")
+
+
+def private_split(record: dict[str, Any]) -> dict[str, Any]:
+    """A sweep record with its workstation details moved into its `private` section."""
+    public = {key: value for key, value in record.items() if key not in PRIVATE_FIELDS}
+    hidden = {key: record[key] for key in PRIVATE_FIELDS if key in record and record[key] is not None}
+    if "retire-lead-chats" in record:
+        public["retire-lead-chats"] = [
+            {k: v for k, v in item.items() if k != "worktree"} for item in record["retire-lead-chats"]
+        ]
+        worktrees = {
+            str(item["branch"]): item["worktree"] for item in record["retire-lead-chats"] if item.get("worktree")
+        }
+        if worktrees:
+            hidden["worktrees"] = worktrees
+    return {**public, "private": hidden} if hidden else public
 
 
 def main(argv: Sequence[str] | None = None) -> int:

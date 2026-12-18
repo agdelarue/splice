@@ -335,7 +335,9 @@ def test_every_kind_has_its_extension_fields(world: World) -> None:
     assert set(kinds) >= {"approval", "dispatch", "acknowledgement", "proof", "pause"}
     assert set(kinds["proof"]) >= {"criteria", "commands"}
     assert set(kinds["proof"]["proof"]) == {"base", "tip", "diff"}
-    assert kinds["pause"]["next_actor"] == ASSISTANT_LINK and kinds["pause"]["reason"] == "q"
+    assert (
+        kinds["pause"]["next_actor"] == kinds["dispatch"]["dispatch"]["assistant"] and kinds["pause"]["reason"] == "q"
+    )
     assert set(kinds["acknowledgement"]["acknowledgement"]) == {"revision", "assignment", "binding"}
 
 

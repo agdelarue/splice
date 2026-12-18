@@ -258,10 +258,11 @@ def test_branches_without_a_worktree_are_targets_and_protected_ones_are_skipped(
         run_git(repo, "branch", branch)
     _, records = sweep(repo, FakeGitHub(protected=("main", "stable")), apply=True)
     unbound = line(records, "agents/41-fix")
-    assert unbound["worktree"] is None and unbound["result"] == "unmapped"
+    assert (
+        "worktree" not in unbound and "worktree" not in unbound.get("private", {}) and unbound["result"] == "unmapped"
+    )
     for branch in ("release-2", "stable"):
         assert line(records, branch) == {
-            "worktree": None,
             "branch": f"refs/heads/{branch}",
             "result": "skipped",
             "reason": "protected branch",
@@ -269,14 +270,16 @@ def test_branches_without_a_worktree_are_targets_and_protected_ones_are_skipped(
     assert {"agents/41-fix", "release-2", "stable"} <= set(run_git(repo, "branch", "--format=%(refname:short)").split())
 
 
-@pytest.mark.spec("CLEAN-SAFE-3")
+@pytest.mark.spec("CLEAN-SAFE-3", "PRIV-PUB-8")
 def test_processes_inside_a_done_worktree_are_listed_and_left_running(repo: Path) -> None:
     path, tip = delivered(repo)
     shell = subprocess.Popen(["sleep", "60"], cwd=path)
     try:
         _, records = sweep(repo, FakeGitHub({"agents/41-fix": [PullRequest(5, tip, (done(),))]}))
         target = line(records, "agents/41-fix")
-        assert target["result"] == "would-remove" and target["processes"] == [shell.pid]
+        # Worktree paths and process diagnostics are private output for the local caller (PRIV-PUB-8).
+        assert target["result"] == "would-remove" and target["private"]["processes"] == [shell.pid]
+        assert "processes" not in target and "worktree" not in target
         assert shell.poll() is None
     finally:
         shell.kill()

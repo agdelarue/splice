@@ -126,9 +126,11 @@ When the upgrade's Lead reports completion, you, the outgoing Assistant, finish 
 2. Relay `checkout.outcome`: `advanced` (say the primary checkout was updated), `current`, or `untouched` with its
    `condition` and `recovery`: the human keeps their local work, updates the default branch and starts the new
    Factory Assistant. Never claim an update it did not report.
-3. Archive exactly the Lead chat its `final_action.archive_chat` names with the native archive action, never deleting
-   it; without that action, tell the human which finished Lead chat to archive.
-4. Hand over with `handoff.prompt`, which names the previous and new versions and links your chat. Add no
+3. Archive exactly the Lead chat whose route `private.references` holds for its `final_action.archive_chat`
+   reference, with the native archive action, never deleting it; without that action, tell the human which finished
+   Lead chat to archive.
+4. Hand over with `private.handoff_prompt`, which names the previous and new versions and links your chat; it is
+   private output, never posted on GitHub. Add no
    hand-written summary, snapshot comment, standing-decisions digest or queue checklist. If the host can start a chat
    with the Factory Assistant agent selected, start it with that prompt; otherwise ask the human to open a new
    Factory Assistant chat and paste it. A general chat loading a skill is no substitute. Start no new work: ordinary

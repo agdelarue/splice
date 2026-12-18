@@ -39,8 +39,10 @@ def test_dispatch_records_the_assistant_on_the_reservation_and_lead_chat(world: 
     lead = world.lead()
     dispatches = [record["dispatch"] for record in world.gh.records(lead.issue) if record["kind"] == "dispatch"]
     assert [record["phase"] for record in dispatches] == ["reservation", "lead"]
-    assert all(record["assistant"] == ASSISTANT_LINK for record in dispatches)
-    assert lead.run("status")["facts"]["assistant"] == ASSISTANT_LINK
+    reference = dispatches[0]["assistant"]
+    assert all(record["assistant"] == reference for record in dispatches)
+    assert world.resolved(reference, lead.issue, "assistant-chat") == ASSISTANT_LINK
+    assert lead.run("status")["facts"]["assistant"] == reference
 
 
 def test_dispatch_requires_assistant_for_new_reservation(world: World) -> None:
@@ -60,9 +62,11 @@ def test_pause_report_is_visible_to_both_roles_and_idempotent(world: World) -> N
     value = lead.cli("pause", "contract question", ASSISTANT_LINK)
     assert value["flags"] == ["pause-unreported"] and "final_action" not in value
     action = value["report_action"]
-    assert action["send_message"]["session"] == ASSISTANT_LINK
+    assert value["private"]["references"][action["send_message"]["session"]] == ASSISTANT_LINK
     message = action["send_message"]["message"]
-    assert message == {"issue": lifecycle.observe(world.gh, lead.issue).issue.url, "lead_chat": lead.owner}
+    observed = lifecycle.observe(world.gh, lead.issue)
+    assert message == {"issue": observed.issue.url, "lead_chat": observed.lead_chat}
+    assert value["private"]["references"][message["lead_chat"]] == lead.owner
     assert action["record"].endswith("report --body <FILE> --notification <SENT_MESSAGE>")
     assert "report" in value["allowed_commands"]
     assert world.assistant("status", lead.issue)["flags"] == ["pause-unreported"]
@@ -73,13 +77,18 @@ def test_pause_report_is_visible_to_both_roles_and_idempotent(world: World) -> N
     assert report["ok"] and not report["flags"] and report["state"] == "Input needed"
     form = report["final_action"]
     assert form["rename_chat"] == f"Input needed #{lead.issue} {world.gh.issues[lead.issue].title}"
-    assert form["open_form"]["chat"] == lead.owner and form["open_form"]["question"] == "contract question"
+    references = report["private"]["references"]
+    assert references[form["open_form"]["chat"]] == lead.owner
+    assert references[form["open_form"]["question"]] == {"question": "contract question"}
     assert "not open yet" in form["then"]
     record = world.gh.records(lead.issue)[-1]["report"]
     assert set(record) == {"event", "flag", "assistant", "content", "notification"}
     assert record["content"]["summary"] == REPORT and record["content"]["issue"] == message["issue"]
-    assert record["notification"] == {"source": NOTIFICATION, "lead_chat": lead.owner, "question": "contract question"}
-    assert record["assistant"] == ASSISTANT_LINK
+    pause = lifecycle.observe(world.gh, lead.issue).pause
+    assert pause is not None and set(record["notification"]) == {"source"}
+    notified = world.resolved(record["notification"]["source"], lead.issue, "notification")
+    assert notified == {"message": NOTIFICATION, "pause": pause.url}
+    assert record["assistant"] == observed.assistant_for()
     count = len(world.gh.records(lead.issue))
     again = lead.cli("report", REPORT, NOTIFICATION)
     assert again["ok"] and not again["changed"] and again["operation"] == report["operation"]
@@ -108,7 +117,8 @@ def test_unavailable_form_instructions_preserve_the_human_wait(world: World) -> 
     ) in instruction
     status = lead.run("status")
     assert status["state"] == "Input needed"
-    assert status["final_action"]["open_form"]["question"] == "Choose A or B?"
+    question = status["final_action"]["open_form"]["question"]
+    assert status["private"]["references"][question] == {"question": "Choose A or B?"}
     assert not [record for record in world.gh.records(lead.issue) if record["kind"] == "answer"]
 
 
@@ -118,7 +128,7 @@ def test_merging_pause_returns_report_instruction_without_changing_queue_semanti
     value = lead.run("pause", "stop for an answer", ASSISTANT_LINK)
     assert value["state"] == "Merging" and value["pending"] == "release-then-pause"
     assert value["flags"] == ["pause-unreported"]
-    assert value["report_action"]["send_message"]["session"] == ASSISTANT_LINK
+    assert value["private"]["references"][value["report_action"]["send_message"]["session"]] == ASSISTANT_LINK
 
 
 @pytest.mark.spec("REC-FLAG-1", "REC-INPUT-5", "LIFE-PAUSE-5", "CLI-INPUT-4")
@@ -164,8 +174,10 @@ def test_an_out_of_order_answer_already_written_is_a_discrepancy(world: World) -
 @pytest.mark.spec("LIFE-PAUSE-1", "CLI-INPUT-1")
 def test_the_next_actor_is_the_originating_assistant_to_notify(world: World) -> None:
     lead = world.lead()
-    value = lead.run("pause", "human decision", "human")
-    assert value["refusal"]["code"] == "reason-missing" and ASSISTANT_LINK in value["refusal"]["reason"]
+    value = lead.run("pause", "human decision", "agent-host-session://someone-else")
+    reference = lifecycle.observe(world.gh, lead.issue).assistant_for()
+    assert value["refusal"]["code"] == "reason-missing" and str(reference) in value["refusal"]["reason"]
+    assert "agent-host-session" not in json.dumps(value)
     assert lifecycle.observe(world.gh, lead.issue).issue.lane == "Working"
 
 
@@ -265,12 +277,14 @@ def test_role_cli_wires_reporting_commands(
     value = json.loads(capsys.readouterr().out)
     assert value["command"] == command and value["changed"] and not value["flags"]
     if command == "dispatch":
-        assert lifecycle.observe(world.gh, issue).reservation.data["dispatch"]["assistant"] == ASSISTANT_LINK
+        reference = lifecycle.observe(world.gh, issue).reservation.data["dispatch"]["assistant"]
+        assert world.resolved(reference, issue, "assistant-chat") == ASSISTANT_LINK
     elif role == "lead":
         assert value["state"] == "Input needed"
         assert value["final_action"]["rename_chat"] == f"Input needed #{issue} {world.gh.issues[issue].title}"
     else:
-        assert value["final_action"] == {"archive_chat": lead.owner}  # an ack needs no closure learnings
+        # An ack needs no closure learnings.
+        assert value["private"]["references"][value["final_action"]["archive_chat"]] == lead.owner
 
 
 @pytest.mark.parametrize("body", ["", "  \n"])
@@ -341,6 +355,13 @@ def test_lead_cli_records_the_human_answer_from_its_file_without_resuming(
         assert (record["from"], record["to"], record["owner"]) == ("Input needed", "Input needed", lead.identity)
         pause = lifecycle.observe(world.gh, lead.issue).pause
         assert pause is not None
-        assert record["answer"] == {**valid, "revision": record["contract"], "event": pause.url}
+        reference = record["answer"]["source"]
+        assert record["answer"] == {
+            "amendment": "none",
+            "source": reference,
+            "revision": record["contract"],
+            "event": pause.url,
+        }
+        assert world.resolved(reference, lead.issue, "answer") == {"quote": valid["quote"], "route": lead.owner}
     else:
         assert code == 2 and value["refusal"]["code"] == "answer-missing"

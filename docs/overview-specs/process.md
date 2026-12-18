@@ -95,7 +95,8 @@ counted as completion.
    `assistant file --title=TITLE --body FILE`. The CLI generates and returns the one-screen review card, including
    the issue number and link; the Assistant shows that summary as plain chat text, never a review form or an
    unfiled proposal. You discuss it and give approval, changes, hold, rejection or dispatch go in your own words;
-   your replies and their chat sources are recorded on that same issue (planned: the issue will cite each reply by a private reference, the reply and its chat route staying on your workstation). Changes produce a validated revision and
+   your decisions are recorded on that same issue, citing each reply by a private reference, the reply and its chat
+   route staying on your workstation. Changes produce a validated revision and
    updated card on the same issue; hold keeps a new proposal in Draft; rejection closes it as not planned
    with the reason and removes its Project item, never counting as delivery.
 6. `approve` moves the issue to **Approved**. Research, decision and spec shaping contracts require your approval;

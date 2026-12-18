@@ -36,10 +36,10 @@ def load_parser(script: str) -> argparse.ArgumentParser:
         (
             "pause",
             [
-                "Literal explanation",
-                "Literal originating Assistant",
+                "Literal short public reason",
+                "Optional literal originating Assistant",
                 "Literal direct-human case",
-                "Literal summary",
+                "Literal question",
                 "Flag, no value",
                 "Literal estimated",
             ],

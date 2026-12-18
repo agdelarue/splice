@@ -19,6 +19,7 @@ from delivery_fakes import (
     QUEUE_CONTEXT,
     QUEUE_LABEL,
     READY_LABEL,
+    REPO_URL,
     TAKEN_LABEL,
     lead_checkout,
 )
@@ -63,7 +64,7 @@ FEATURE = PRODUCT + "#reporting"
 
 
 def review(verdict: str) -> list[dict[str, object]]:
-    return [{"feature": FEATURE, "verdict": verdict, "evidence": ["review://independent"]}]
+    return [{"feature": FEATURE, "verdict": verdict, "evidence": ["https://example.test/review/independent"]}]
 
 
 @pytest.mark.spec("SPEC-RUN-5", "CLI-REFUSE-1")
@@ -77,12 +78,14 @@ def test_a_changed_implemented_feature_keeps_its_status_only_on_a_mirrors_review
     assert differs["refusal"]["code"] == "spec-review-missing" and "must not stay implemented" in str(differs)
     malformed = lead.run("proof", {**RESULTS, "spec_reviews": [{"feature": FEATURE, "verdict": "mirrors"}]})
     assert malformed["refusal"]["code"] == "spec-review-missing"
-    unhashable = [{"feature": FEATURE, "verdict": [], "evidence": ["review://independent"]}]
+    unhashable = [{"feature": FEATURE, "verdict": [], "evidence": ["https://example.test/review/independent"]}]
     assert lead.run("proof", {**RESULTS, "spec_reviews": unhashable})["refusal"]["code"] == "spec-review-missing"
     lead.prove({**RESULTS, "spec_reviews": review("mirrors")})
     lead.commit(**{PRODUCT: REWORDED.replace("Status: implemented", "Status: approved")})
     lead.prove({**RESULTS, "spec_reviews": review("differs")})
-    unlisted = [{"feature": PRODUCT + "#other", "verdict": "mirrors", "evidence": ["review://independent"]}]
+    unlisted = [
+        {"feature": PRODUCT + "#other", "verdict": "mirrors", "evidence": ["https://example.test/review/independent"]}
+    ]
     stray = lead.run("proof", {**RESULTS, "spec_reviews": review("differs") + unlisted})
     assert stray["refusal"]["code"] == "spec-review-missing" and "not a changed implemented" in str(stray)
 
@@ -117,7 +120,9 @@ def test_unnumbered_cleanup_passes_check_and_proof_without_status_assessment(
     lead.commit(**after)
     assert specs.report(after, before, specs.LAYOUT)["errors"] == []
     results = {
-        "criteria": [{"id": "AC-1", "verdict": "pass", "subject": subject, "evidence": ["log://cleanup"]}],
+        "criteria": [
+            {"id": "AC-1", "verdict": "pass", "subject": subject, "evidence": ["https://example.test/log/cleanup"]}
+        ],
         **({"requirements": "no-behavior-change"} if kind == "afk-fix" else {}),
     }
     missing = lead.run("proof", results)
@@ -217,7 +222,7 @@ def test_status_guidance_selects_own_diff_and_template_can_be_recorded(world: Wo
     assert lead.repo.fetched == [*fetched, (world.gh.main_sha(),)]
     assert "proof" not in kinds(world, lead.issue)
     template = outcome["proof_template"]
-    template["criteria"][0].update(verdict="pass", evidence=["log://integration"])
+    template["criteria"][0].update(verdict="pass", evidence=["https://example.test/log/integration"])
     assert refusal(lifecycle.execute(ctx, "proof", lambda: lifecycle.proof(ctx, template))) == "invalid-plan"
     template["commands"][0].update(passed=12, duration_seconds=40)
     recorded = lifecycle.execute(ctx, "proof", lambda: lifecycle.proof(ctx, template))
@@ -265,13 +270,15 @@ def test_approve_writes_checkpoint_then_ready_lane_then_label(world: World) -> N
     assert outcome["ok"] and outcome["state"] == "Approved" and outcome["changed"]
     assert writes(world, mark) == ["comment", "lane", "add_label"]
     record = world.gh.records(issue)[-1]
+    source = record["approval"]["source"]
     assert record["approval"] == {
         "revision": revision,
         "decision": "approved",
         "authority": "human",
-        "source": APPROVAL,
+        "source": source,
         "delegation": None,
     }
+    assert world.resolved(source, issue, "human-reply") == APPROVAL
     assert READY_LABEL in world.gh.issues[issue].labels
 
 
@@ -501,7 +508,8 @@ def test_pause_in_running_checkpoints_then_needs_input(world: World) -> None:
     outcome = lead.run("pause", "spec contradiction", ASSISTANT_LINK)
     assert outcome["ok"] and outcome["state"] == "Input needed"
     assert writes(world, mark) == ["comment", "lane"]
-    assert world.gh.records(lead.issue)[-1]["next_actor"] == ASSISTANT_LINK
+    next_actor = world.gh.records(lead.issue)[-1]["next_actor"]
+    assert world.resolved(next_actor, lead.issue, "assistant-chat") == ASSISTANT_LINK
 
 
 @pytest.mark.spec("LIFE-PAUSE-2", "CLI-RESULT-6")
@@ -538,13 +546,14 @@ def test_resume_records_answer_then_running(world: World) -> None:
     assert outcome["final_action"] == {"rename_chat": f"Working #{lead.issue} {world.gh.issues[lead.issue].title}"}
     assert writes(world, mark) == ["comment", "lane"]
     answer = world.gh.records(lead.issue)[-1]
+    reference = answer["answer"]["source"]
     assert answer["answer"] == {
-        "quote": "Use the own diff.",
-        "source": lead.owner,
+        "source": reference,
         "revision": revision,
         "event": pause_url,
         "response": answered["evidence"][0],
     }
+    assert world.resolved(reference, lead.issue, "answer") == {"quote": "Use the own diff.", "route": lead.owner}
     assert answer["affected"] == [] and lead.run("status")["facts"]["pause"] is None
     again = lead.cli("resume", revision)
     assert again["ok"] and not again["changed"] and again["final_action"] == outcome["final_action"]
@@ -656,7 +665,9 @@ def test_amend_records_old_and_new_approval_then_replaces_the_body(world: World)
     assert writes(world, mark) == ["comment", "edit_body"]
     record = world.gh.records(issue)[-1]
     assert record["previous_contract"] == old and record["contract"] == lifecycle.revision(new_body)
-    assert record["affected"] == ["AC-1"] and record["approval"]["new"] == APPROVAL
+    assert (
+        record["affected"] == ["AC-1"] and world.resolved(record["approval"]["new"], issue, "human-reply") == APPROVAL
+    )
 
 
 @pytest.mark.spec("LIFE-PAUSE-5", "LIFE-PROOF-2")
@@ -685,6 +696,7 @@ def test_amend_invalidates_old_acknowledgement_and_resume_reacknowledges(world: 
 @pytest.mark.spec("LIFE-SHELVE-1")
 def test_shelve_releases_ownership_and_keeps_the_issue_open(world: World) -> None:
     lead = world.lead()
+    owner = lead.identity
     lead.run("pause", "human decision", ASSISTANT_LINK)
     mark = len(world.gh.log)
     outcome = world.assistant("shelve", lead.issue, "agent-host-session://human/shelve")
@@ -693,7 +705,7 @@ def test_shelve_releases_ownership_and_keeps_the_issue_open(world: World) -> Non
     issue = world.gh.issues[lead.issue]
     assert issue.state == "open" and not issue.labels & {TAKEN_LABEL, READY_LABEL}
     record = world.gh.records(lead.issue)[-1]["shelve"]
-    assert record["previous_owner"] == lead.identity and record["branch"] == lead.repo.current_branch
+    assert record["previous_owner"] == owner and record["branch"] == lead.repo.current_branch
     assert world.assistant("status", lead.issue)["consistent"]
 
 
@@ -774,7 +786,12 @@ def test_proof_records_results_for_the_gates_table_as_one_checkpoint(world: Worl
     tip = lead.commit(src__y_py="y\n")
     results = {
         "criteria": [
-            {"id": "AC-1", "verdict": "pass", "subject": "Unit tests pass", "evidence": ["log://unit"]},
+            {
+                "id": "AC-1",
+                "verdict": "pass",
+                "subject": "Unit tests pass",
+                "evidence": ["https://example.test/log/unit"],
+            },
             {"id": "AC-9", "verdict": "pass", "subject": "No specified behavior changes", "evidence": ["spec check"]},
         ]
     }
@@ -997,7 +1014,8 @@ def test_delegated_approval_is_recorded_with_its_delegation(world: World) -> Non
     revision = lifecycle.revision(world.gh.issues[issue].body)
     delegation = "agent-host-session://human/delegation"
     assert world.assistant("approve", issue, revision, APPROVAL, "delegated-assistant", delegation)["ok"]
-    assert world.gh.records(issue)[-1]["approval"]["delegation"] == delegation
+    reference = world.gh.records(issue)[-1]["approval"]["delegation"]
+    assert world.resolved(reference, issue, "delegation") == delegation
 
 
 def test_start_refusals(world: World) -> None:
@@ -1024,7 +1042,9 @@ def test_queue_refusals(world: World) -> None:
     lead.push()
     assert refusal(lead.run("queue")) == "proof-missing"
     assert lead.run("proof", RESULTS)["ok"]
-    failing = {"criteria": [{"id": "AC-1", "verdict": "fail", "subject": SUBJECT, "evidence": ["log://f"]}]}
+    failing = {
+        "criteria": [{"id": "AC-1", "verdict": "fail", "subject": SUBJECT, "evidence": ["https://example.test/log/f"]}]
+    }
     assert lead.run("proof", failing)["ok"]
     assert refusal(lead.run("queue")) == "proof-missing"
     assert lead.run("proof", RESULTS)["ok"]
@@ -1338,7 +1358,7 @@ def test_a_human_gate_passes_only_with_a_comment_by_the_named_account(world: Wor
     lead = world.lead(
         body=contract_body(criteria=CRITERIA + "\n| AC-3 | The sample is approved | human: @alice | comment link |")
     )
-    unit = {"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": ["log://unit"]}
+    unit = {"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": ["https://example.test/log/unit"]}
 
     def prove(link: str) -> dict[str, Any]:
         human = {"id": "AC-3", "verdict": "pass", "subject": "The sample is approved", "evidence": [link]}
@@ -1410,7 +1430,7 @@ def test_a_pending_human_criterion_asks_for_review_and_waits_for_a_fresh_sign_of
     lead = world.lead(
         body=contract_body(criteria=CRITERIA + "\n| AC-3 | The sample is approved | human: @alice | sample review |")
     )
-    unit = {"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": ["log://unit"]}
+    unit = {"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": ["https://example.test/log/unit"]}
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
 
     def human(*links: str) -> dict[str, Any]:
@@ -1423,7 +1443,7 @@ def test_a_pending_human_criterion_asks_for_review_and_waits_for_a_fresh_sign_of
     assert review["criterion"] == "AC-3" and review["login"] == "@alice"
     assert review["review"] == {"commit": lead.repo.head, "pr": None, "evidence": "sample review"}
     assert review["next"].endswith(
-        f"pause --review AC-3 --reason 'Human review of AC-3 by @alice' --next-actor {ASSISTANT_LINK} "
+        "pause --review AC-3 --reason 'Human review of AC-3 by @alice' "
         "--case human-signoff --question 'Does @alice sign off AC-3 on this candidate?'"
     )
     assert lead.run("status")["human_review"] == [review]
@@ -1497,12 +1517,12 @@ def test_failure_ready_puts_the_contract_on_the_project_and_approves_it(
     monkeypatch.setattr(
         lifecycle, "cli_context", lambda _cwd, number, role: world.context(world.assistant_repo, number, role)
     )
-    monkeypatch.setattr(ci, "run_url", lambda _github, run: f"https://github.com/octo/app/actions/runs/{run}")
+    monkeypatch.setattr(ci, "run_url", lambda _github, run: f"{REPO_URL}/actions/runs/{run}")
     if not trusted:
         world.gh.login = "someone-else"
     outcome = ci.failure_ready(issue, 7)
     if trusted:
         assert outcome == {"state": "ready", "issue": issue} and world.gh.issues[issue].lane == "Approved"
-        assert world.gh.records(issue)[-1]["approval"]["source"] == "https://github.com/octo/app/actions/runs/7"
+        assert world.gh.records(issue)[-1]["approval"]["source"] == f"{REPO_URL}/actions/runs/7"
     else:
         assert outcome["state"] == "skipped" and world.gh.issues[issue].lane is None

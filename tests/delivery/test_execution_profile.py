@@ -296,9 +296,10 @@ def test_reaching_the_budget_makes_the_next_checkpoint_a_budget_pause(profiled: 
         "completion_pct": 70,
         "remaining_credits": 180,
     }
+    observed = lifecycle.observe(world.gh, lead.issue)
     assert paused["report_action"]["send_message"]["message"] == {
-        "issue": lifecycle.observe(world.gh, lead.issue).issue.url,
-        "lead_chat": lead.owner,
+        "issue": observed.issue.url,
+        "lead_chat": observed.lead_chat,
     }
 
 
@@ -341,7 +342,8 @@ def test_an_amended_budget_resumes_the_lead_past_its_old_budget(profiled: World)
     resumed = lead.run("resume", lifecycle.revision(extended))
     assert resumed["ok"] and resumed["state"] == "Working"
     answer = world.gh.records(lead.issue)[-1]["answer"]
-    assert answer["quote"] == "Raise it to 800." and answer["source"] == lead.owner
+    assert "quote" not in answer
+    assert world.resolved(answer["source"], lead.issue, "answer") == {"quote": "Raise it to 800.", "route": lead.owner}
     assert answer["response"] == answered["evidence"][0]
     assert lead.run("proof", RESULTS)["ok"]
 
@@ -356,7 +358,7 @@ def test_a_delegated_budget_extension_is_recorded_while_running_until_the_new_li
     world.session = replace(SESSION, credits_used=600.0)
     refused = lead.run("proof", RESULTS)
     assert refusal(refused) == "budget-reached" and "existing scoped budget delegation" in refused["refusal"]["reason"]
-    request = {**ANSWER, "event": ASSISTANT_LINK + "/budget-request"}
+    request = {**ANSWER, "event": "Budget extension requested from the Assistant at 600 AI credits"}
     delegation = ASSISTANT_LINK + "/budgets"
     human = {"limit": 900, "authority": "human", "delegation": None}
     with pytest.raises(lifecycle.RefusalError, match="delegated-assistant"):
@@ -372,7 +374,16 @@ def test_a_delegated_budget_extension_is_recorded_while_running_until_the_new_li
     assert extended["report_action"] is None and "final_action" not in extended
     record = world.gh.records(lead.issue)[-1]
     assert (record["from"], record["to"], record["contract"]) == ("Working", "Working", revision)
-    assert record["answer"]["event"] == request["event"] and record["answer"]["budget"] == covered
+    extension = record["answer"]["budget"]
+    assert record["answer"]["event"] == request["event"] and extension == {
+        **covered,
+        "delegation": extension["delegation"],
+    }
+    assert world.resolved(extension["delegation"], lead.issue, "delegation") == delegation
+    assert world.resolved(record["answer"]["source"], lead.issue, "authorization") == {
+        "quote": ANSWER["quote"],
+        "route": ANSWER["source"],
+    }
     assert not [r for r in world.gh.records(lead.issue) if r["kind"] == "pause"]
     assert lead.run("status")["budget"]["budget"] == 900
     assert lead.run("proof", RESULTS)["ok"]
@@ -448,19 +459,18 @@ def test_completion_records_the_usage_checkpoint_and_mirrors_it_before_the_repor
     assert kinds == ["usage", "report"]
     (record,) = usage_records(world, lead.issue)
     data = record["usage"]
-    assert set(data) == {"event", *usage.USAGE_FIELDS}
+    assert set(data) == {"event", *usage.PUBLIC_FIELDS}
     acceptance = lifecycle.observe(world.gh, lead.issue).latest("acceptance")
     assert data["event"] == acceptance.url and data["contract"] == acceptance.contract
-    assert data["schema"] == 1 and data["issue"] == lead.issue
+    assert data["schema"] == 2 and data["issue"] == lead.issue
     assert "effort" not in data
-    assert (data["tier"], data["budget_credits"], data["model"]) == (
-        "standard",
-        500,
-        "example-model-medium",
-    )
-    assert (data["credits_used"], data["model_calls"], data["active_min"]) == (120.5, 40, 35.25)
-    assert data["models_used"] == {"example-model-medium": 120.5} and data["tokens"] == SESSION.tokens
-    assert data["elapsed_min"] is not None and data["elapsed_min"] > 0
+    assert (data["tier"], data["budget_credits"], data["credits_used"]) == ("standard", 500, 120.5)
+    assert world.private is not None
+    detail = world.private.usage(acceptance.url)
+    assert detail is not None and "effort" not in detail
+    assert (detail["model"], detail["model_calls"], detail["active_min"]) == ("example-model-medium", 40, 35.25)
+    assert detail["models_used"] == {"example-model-medium": 120.5} and detail["tokens"] == SESSION.tokens
+    assert detail["elapsed_min"] is not None and detail["elapsed_min"] > 0
     assert (data["rework_cycles"], data["budget_pauses"], data["coverage"]) == (0, 0, "complete")
     assert world.gh.fields[lead.issue] == {
         "Tier": "standard",
@@ -468,7 +478,7 @@ def test_completion_records_the_usage_checkpoint_and_mirrors_it_before_the_repor
         "Budget": 500.0,
         "AI credits used": 120.5,
         "Agent-min": 35.25,
-        "Elapsed min": data["elapsed_min"],
+        "Elapsed min": detail["elapsed_min"],
         "Resource coverage": "Complete",
     }
     again = lead.close()
@@ -483,7 +493,9 @@ def test_partial_usage_records_nulls_and_clears_the_unavailable_project_fields(p
     world.session = replace(SESSION, models_used=None, credits_used=None, gaps=("sub-agents without usage: a1",))
     assert lead.close()["ok"]
     data = usage_records(world, lead.issue)[0]["usage"]
-    assert (data["credits_used"], data["models_used"], data["coverage"]) == (None, None, "partial")
+    assert (data["credits_used"], data["coverage"]) == (None, "partial")
+    assert world.private is not None
+    assert (world.private.usage(data["event"]) or {}).get("models_used") is None
     assert "AI credits used" not in world.gh.fields[lead.issue]
     assert world.gh.fields[lead.issue]["Resource coverage"] == "Partial"
 
@@ -625,7 +637,7 @@ def test_usage_exports_every_recorded_usage_record_as_csv(profiled: World) -> No
     assert usage_cli.usage_records(Source(), trusted, since="2099-01-01") == []
     assert reads == [None, "2099-01-01"]
     header, row = usage.csv_rows(exported).splitlines()
-    assert header.split(",") == list(usage.USAGE_FIELDS) and row.startswith(f"1,{lead.issue},")
+    assert header.split(",") == list(usage.USAGE_FIELDS) and row.startswith(f"2,{lead.issue},")
 
 
 @pytest.mark.spec("CONFIG-TIER-4")
@@ -729,6 +741,9 @@ def test_closing_legacy_contract_omits_log_effort_and_leaves_existing_project_ef
     profiled.gh.fields[lead.issue] = {"Effort": "historical value"}
     assert lead.close()["ok"]
     record = usage_records(profiled, lead.issue)[0]["usage"]
-    assert record["tier"] == "standard" and record["model"] == "example-model-high" and "effort" not in record
+    assert profiled.private is not None
+    detail = profiled.private.usage(record["event"]) or {}
+    assert record["tier"] == "standard" and detail["model"] == "example-model-high"
+    assert "effort" not in record and "effort" not in detail
     assert record["contract"] == lifecycle.revision(body) and record["budget_credits"] == 500
     assert profiled.gh.fields[lead.issue]["Effort"] == "historical value"

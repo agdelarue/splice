@@ -1,4 +1,35 @@
 {
   "schema": 1,
-  "changes": []
+  "changes": [
+    {
+      "old": "splice.py lead pause --next-actor ASSISTANT_LINK (required) and --question SUMMARY",
+      "new": "splice.py lead pause --question QUESTION --reason SHORT_SUMMARY, with --next-actor optional (the originating Assistant's link or private reference)",
+      "adaptation": "Drop --next-actor from scripted pauses or keep passing the originating Assistant's link; pass the full question, which stays in private local state, and keep --reason a short public summary."
+    },
+    {
+      "old": "Assistant final_action.archive_chat naming the Lead chat link",
+      "new": "final_action.archive_chat naming the Lead chat's private reference, its route in private.references, or final_action.archive_by_human when this clone lacks the route",
+      "adaptation": "Archive the route private.references holds for the reference; on archive_by_human, ask the human to archive the named chat."
+    },
+    {
+      "old": "splice.py assistant complete-upgrade result handoff.prompt",
+      "new": "private.handoff_prompt",
+      "adaptation": "Read the successor's starting prompt from the result's private section and never post it on GitHub."
+    },
+    {
+      "old": "Delivery records naming the Lead by <worktree path>#<branch>, chats by link, questions, quoted answers and usage schema 1",
+      "new": "Assignment IDs, private references and usage schema 2 (Budget accounting only), with chats, replies, questions and usage detail in the clone's private local state",
+      "adaptation": "Read owners, chats and answers from the new fields; earlier records stay readable. A Lead continues only in the clone and worktree that started it."
+    },
+    {
+      "old": "splice.py usage detail columns read from usage records",
+      "new": "splice.py usage detail columns filled only from this clone's private local state",
+      "adaptation": "Export from the clone that closed the deliveries to see models, calls, tokens and minutes; other rows keep their public totals."
+    },
+    {
+      "old": "splice.py clean records' worktree, processes and cleanup fields",
+      "new": "The same values under each record's private section",
+      "adaptation": "Read worktree paths, process diagnostics and cleanup commands from private; never publish them."
+    }
+  ]
 }
