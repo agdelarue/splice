@@ -53,8 +53,9 @@ skills, instructions, tools, tests, config and CI jobs.
 ### Roles and ownership
 
 - Work only on the selected scope. Milestones and old approvals do not expand it.
-- Follow your assigned role, not other roles' procedures. The Factory Assistant owns contracts only; a Delivery
-  Lead owns one assigned issue's implementation, proof and delivery. Neither steers or repairs the other.
+- Follow your assigned role, not other roles' procedures. The Factory Assistant owns contracts only, apart from the
+  one-time history repair it runs on the human's go; a Delivery Lead owns one assigned issue's implementation, proof
+  and delivery. Neither steers or repairs the other.
 - Only the Factory Assistant writes contracts and starts Leads. A Lead never edits contracts, creates issues or
   starts Leads; on a contract question it asks the Assistant for a cited clarification while Working, or asks the
   human through Input needed when the contract must change.

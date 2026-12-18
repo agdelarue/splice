@@ -7,15 +7,17 @@ conftest.py would shadow the suite's root `conftest` module."""
 from __future__ import annotations
 
 import itertools
+import json
 import uuid
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 from delivery import lifecycle, queue_step
 from delivery.contract import WorkContract, parse_contract
-from delivery.github import Settings, Worktree
+from delivery.github import Comment, Settings, Worktree
 from delivery.private_state import PrivateState
 from delivery.publication import Locals
 from delivery.queue_step import QueueStep
@@ -25,6 +27,8 @@ from delivery_fakes import (
     OWNER_LOGIN,
     REPO_URL,
     FakeGitHub,
+    FakeIssue,
+    FakePull,
     FakeRepo,
     Objects,
     file_lock,
@@ -36,7 +40,6 @@ from delivery_fakes import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
-    from pathlib import Path
 
 # Legacy work-form gates, for contracts approved before the contract form.
 GATES = "AC-1 | required | Unit tests | fixtures | all pass | run link\nAC-2 | advisory | Review | diff | ok | note"
@@ -507,3 +510,30 @@ def make_world(lock_dir: Path, settings: Settings | None = None) -> World:
     gh = FakeGitHub(objects, main, settings)
     gh.after_write.append(one_at_a_time)
     return World(objects, gh, lock_dir, private=PrivateState(lock_dir / "private", inside=lambda _path: False))
+
+
+# Delivery histories SPLICE 0.36.0's own engine wrote over its own fakes (tests/fixtures/release-0.36.0/generate.py).
+PREVIOUS_RELEASE = Path(__file__).resolve().parents[1] / "fixtures/release-0.36.0/records.json"
+
+
+def previous_release(lock_dir: Path, scenario: str) -> tuple[World, Lead]:
+    """A profiled world continuing a scenario where 0.36.0 left it, with the Lead in its recorded worktree and an
+    empty private local state: 0.36.0 kept nothing private."""
+    data = json.loads(PREVIOUS_RELEASE.read_text())
+    assert data["release"] == "0.36.0"
+    state = data["scenarios"][scenario]
+    world = make_world(lock_dir, profiled_settings())
+    gh, objects = world.gh, world.objects
+    objects.commits.update({sha: (tuple(parents), files) for sha, (parents, files) in state["commits"].items()})
+    objects.config.update(state["config"])
+    gh.branches = dict(state["branches"])
+    gh.issues = {i["number"]: FakeIssue(**{**i, "labels": set(i["labels"])}) for i in state["issues"]}
+    gh.pulls = {p["number"]: FakePull(**{**p, "labels": set(p["labels"])}) for p in state["pulls"]}
+    gh.comments_by_issue = {int(n): [Comment(**c) for c in items] for n, items in state["comments"].items()}
+    gh.fields = {int(n): values for n, values in state["fields"].items()}
+    gh.number, gh.comment_id, gh.clock = state["number"], state["comment_id"], state["clock"]
+    issue = int(state["issue"])
+    repo = lead_checkout(objects, issue, gh.branches.get(f"agents/issue-{issue}", gh.branches[DEFAULT_BRANCH]))
+    world.trees.append(Worktree(repo.top, repo.current_branch))
+    repo.trees = list(world.trees)
+    return world, Lead(world, issue, repo, state["lead_chat"])

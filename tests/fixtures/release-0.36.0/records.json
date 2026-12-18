@@ -1,0 +1,431 @@
+{
+ "release": "0.36.0",
+ "scenarios": {
+  "done": {
+   "branches": {
+    "401": "8a2c641e3173b945b71e5486299fe42aa44acf3f",
+    "agents/issue-401": "8a2c641e3173b945b71e5486299fe42aa44acf3f",
+    "trunk": "8a2c641e3173b945b71e5486299fe42aa44acf3f"
+   },
+   "clock": 51,
+   "comment_id": 1014,
+   "comments": {
+    "401": [
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"assistant\",\"approval\":{\"authority\":\"human\",\"decision\":\"approved\",\"delegation\":null,\"revision\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"source\":\"agent-host-session://human/approval\"},\"classification\":{\"kind\":\"afk-deliver\"},\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"evidence\":[],\"from\":\"Draft\",\"issue\":401,\"kind\":\"approval\",\"operation\":\"00000000-0000-0000-0000-000000000001\",\"owner\":null,\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Approved\"}\n```\n",
+      "created_at": "2026-11-09T00:00:01Z",
+      "id": 1001,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1001"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"assistant\",\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"dispatch\":{\"assistant\":\"agent-host-session://assistant\",\"phase\":\"reservation\",\"revision\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"supersedes\":null,\"token\":\"sha256:3f08aace122ee2368432c1ca23a049bc640bafbf00fdf33a52429f38ba12dbf9\"},\"evidence\":[],\"from\":\"Approved\",\"issue\":401,\"kind\":\"dispatch\",\"operation\":\"00000000-0000-0000-0000-000000000003\",\"owner\":null,\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Approved\"}\n```\n",
+      "created_at": "2026-11-09T00:00:02Z",
+      "id": 1002,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1002"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"assistant\",\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"dispatch\":{\"assistant\":\"agent-host-session://assistant\",\"lead\":\"agent-host-session://lead/401\",\"phase\":\"lead\",\"revision\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\"},\"evidence\":[],\"from\":\"Approved\",\"issue\":401,\"kind\":\"dispatch\",\"operation\":\"00000000-0000-0000-0000-000000000004\",\"owner\":null,\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Approved\"}\n```\n",
+      "created_at": "2026-11-09T00:00:03Z",
+      "id": 1003,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1003"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"acknowledgement\":{\"assignment\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1002\",\"binding\":{\"branch\":\"agents/issue-401\",\"worktree\":\"/repo.worktrees/issue-401\"},\"revision\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\"},\"actor\":\"lead\",\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"evidence\":[],\"from\":\"Approved\",\"issue\":401,\"kind\":\"acknowledgement\",\"operation\":\"00000000-0000-0000-0000-000000000005\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Working\"}\n```\n",
+      "created_at": "2026-11-09T00:00:04Z",
+      "id": 1004,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1004"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"lead\",\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"evidence\":[],\"from\":\"Working\",\"intervention\":{\"case\":\"boundary-expansion\",\"lead_chat\":\"agent-host-session://lead/401\",\"notification_required\":true,\"question\":\"Expand the scope?\"},\"issue\":401,\"kind\":\"pause\",\"next_actor\":\"agent-host-session://assistant\",\"operation\":\"00000000-0000-0000-0000-000000000006\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"reason\":\"Scope question\",\"schema\":1,\"subject\":null,\"to\":\"Input needed\"}\n```\n",
+      "created_at": "2026-11-09T00:00:05Z",
+      "id": 1005,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1005"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"lead\",\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"evidence\":[\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1005\"],\"from\":\"Input needed\",\"issue\":401,\"kind\":\"report\",\"operation\":\"00000000-0000-0000-0000-000000000007\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"reason\":null,\"report\":{\"assistant\":\"agent-host-session://assistant\",\"content\":{\"issue\":\"https://github.com/example-owner/example-repo/issues/401\",\"lead_chat\":\"agent-host-session://lead/401\",\"summary\":\"Notified the Assistant before the form.\"},\"event\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1005\",\"flag\":\"pause-unreported\",\"notification\":{\"lead_chat\":\"agent-host-session://lead/401\",\"question\":\"Expand the scope?\",\"source\":\"message://lead-to-assistant/1\"}},\"schema\":1,\"subject\":null,\"to\":\"Input needed\"}\n```\n",
+      "created_at": "2026-11-09T00:00:06Z",
+      "id": 1006,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1006"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"lead\",\"affected\":[],\"answer\":{\"amendment\":\"none\",\"event\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1005\",\"quote\":\"Stay inside the scope.\",\"revision\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"source\":\"agent-host-session://lead/401\"},\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"evidence\":[\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1005\"],\"from\":\"Input needed\",\"issue\":401,\"kind\":\"answer\",\"operation\":\"00000000-0000-0000-0000-000000000008\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Input needed\"}\n```\n",
+      "created_at": "2026-11-09T00:00:07Z",
+      "id": 1007,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1007"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"lead\",\"affected\":[],\"answer\":{\"event\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1005\",\"quote\":\"Stay inside the scope.\",\"response\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1007\",\"revision\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"source\":\"agent-host-session://lead/401\"},\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"evidence\":[\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1005\",\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1007\"],\"from\":\"Input needed\",\"issue\":401,\"kind\":\"answer\",\"operation\":\"00000000-0000-0000-0000-000000000009\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Working\"}\n```\n",
+      "created_at": "2026-11-09T00:00:08Z",
+      "id": 1008,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1008"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"lead\",\"commands\":[],\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"criteria\":[{\"evidence\":[\"log://unit\"],\"id\":\"AC-1\",\"subject\":\"Fixtures pass; no specified behavior changes\",\"verdict\":\"pass\"}],\"evidence\":[],\"from\":\"Working\",\"issue\":401,\"kind\":\"proof\",\"operation\":\"00000000-0000-0000-0000-00000000000a\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"proof\":{\"base\":\"323ea40e81a4a235b6664e3a9921433de34383aa\",\"diff\":\"sha256:ff50d94ace56c4e848ac63e42ea9fa5693be1a01e8a5ce5b7f917f44741c6bd4\",\"tip\":\"8a2c641e3173b945b71e5486299fe42aa44acf3f\"},\"reason\":null,\"schema\":1,\"subject\":{\"diff\":\"sha256:ff50d94ace56c4e848ac63e42ea9fa5693be1a01e8a5ce5b7f917f44741c6bd4\",\"head\":\"8a2c641e3173b945b71e5486299fe42aa44acf3f\",\"proof\":null},\"to\":\"Working\"}\n```\n",
+      "created_at": "2026-11-09T00:00:09Z",
+      "id": 1009,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1009"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"lead\",\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"evidence\":[\"https://github.com/example-owner/example-repo/pull/402\",\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1009\"],\"from\":\"Working\",\"issue\":401,\"kind\":\"queue\",\"operation\":\"00000000-0000-0000-0000-00000000000b\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"pr\":402,\"proof\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1009\",\"queued_at\":\"2026-11-09T00:00:11Z\",\"reason\":null,\"schema\":1,\"subject\":{\"diff\":\"sha256:ff50d94ace56c4e848ac63e42ea9fa5693be1a01e8a5ce5b7f917f44741c6bd4\",\"head\":\"8a2c641e3173b945b71e5486299fe42aa44acf3f\",\"proof\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1009\"},\"to\":\"Merging\"}\n```\n",
+      "created_at": "2026-11-09T00:00:12Z",
+      "id": 1010,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1010"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"workflow\",\"ci\":\"https://github.com/example-owner/example-repo/actions/runs/9001\",\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"criteria\":[{\"evidence\":[\"log://unit\"],\"id\":\"AC-1\",\"subject\":\"Fixtures pass; no specified behavior changes\",\"verdict\":\"pass\"}],\"evidence\":[\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1010\",\"https://github.com/example-owner/example-repo/pull/402\",\"https://github.com/example-owner/example-repo/commit/8a2c641e3173b945b71e5486299fe42aa44acf3f\"],\"from\":\"Merging\",\"integration\":\"https://github.com/example-owner/example-repo/commit/8a2c641e3173b945b71e5486299fe42aa44acf3f\",\"issue\":401,\"kind\":\"acceptance\",\"operation\":\"b0c62f2b-e0fb-5c8d-8160-9b19357bc4c5\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"pr\":402,\"premerge\":\"https://github.com/example-owner/example-repo/actions/runs/9001\",\"reason\":null,\"schema\":1,\"subject\":{\"diff\":\"sha256:ff50d94ace56c4e848ac63e42ea9fa5693be1a01e8a5ce5b7f917f44741c6bd4\",\"head\":\"8a2c641e3173b945b71e5486299fe42aa44acf3f\",\"proof\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1009\"},\"to\":\"Done\"}\n```\n",
+      "created_at": "2026-11-09T00:00:47Z",
+      "id": 1011,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1011"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"lead\",\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"evidence\":[\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1011\"],\"from\":\"Done\",\"issue\":401,\"kind\":\"learnings\",\"learnings\":{\"entries\":[{\"category\":\"slow-or-flaky\",\"cost\":\"4 min\",\"evidence\":\"python3 -m pytest tests/unit\",\"fix\":\"Fake the stub\",\"fix_owner\":\"tests/delivery/delivery_world.py\",\"what\":\"The unit suite waited on a stub\"}],\"event\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1011\"},\"operation\":\"00000000-0000-0000-0000-00000000000f\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Done\"}\n```\n",
+      "created_at": "2026-11-09T00:00:49Z",
+      "id": 1012,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1012"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"lead\",\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"evidence\":[\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1011\"],\"from\":\"Done\",\"issue\":401,\"kind\":\"usage\",\"operation\":\"00000000-0000-0000-0000-00000000000f\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Done\",\"usage\":{\"active_min\":35.25,\"budget_credits\":500,\"budget_pauses\":0,\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"coverage\":\"complete\",\"credits_used\":120.5,\"elapsed_min\":0.72,\"event\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1011\",\"issue\":401,\"model\":\"example-model-medium\",\"model_calls\":40,\"models_used\":{\"example-model-medium\":120.5},\"rework_cycles\":0,\"schema\":1,\"tier\":\"standard\",\"tokens\":{\"cached_input\":800000,\"input\":900000,\"output\":20000}}}\n```\n",
+      "created_at": "2026-11-09T00:00:50Z",
+      "id": 1013,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1013"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"lead\",\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"evidence\":[\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1011\"],\"from\":\"Done\",\"issue\":401,\"kind\":\"report\",\"operation\":\"00000000-0000-0000-0000-00000000000f\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"reason\":null,\"report\":{\"assistant\":\"agent-host-session://assistant\",\"content\":{\"criteria\":[{\"evidence\":[\"log://unit\"],\"id\":\"AC-1\",\"subject\":\"Fixtures pass; no specified behavior changes\",\"verdict\":\"pass\"}],\"flag\":\"completion-unreported\",\"issue\":\"https://github.com/example-owner/example-repo/issues/401\",\"lead\":\"/repo.worktrees/issue-401#agents/issue-401\",\"merge_commit\":\"8a2c641e3173b945b71e5486299fe42aa44acf3f\",\"pr\":\"https://github.com/example-owner/example-repo/pull/402\",\"reason\":null,\"summary\":\"Delivered.\"},\"event\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1011\",\"flag\":\"completion-unreported\"},\"schema\":1,\"subject\":null,\"to\":\"Done\",\"usage_recorded\":true}\n```\n",
+      "created_at": "2026-11-09T00:00:51Z",
+      "id": 1014,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1014"
+     }
+    ]
+   },
+   "commits": {
+    "323ea40e81a4a235b6664e3a9921433de34383aa": [
+     [],
+     {
+      "README.md": "sample\n"
+     }
+    ],
+    "8a2c641e3173b945b71e5486299fe42aa44acf3f": [
+     [
+      "323ea40e81a4a235b6664e3a9921433de34383aa"
+     ],
+     {
+      "README.md": "sample\n",
+      "src/issue_401.py": "x = 1\n"
+     }
+    ]
+   },
+   "config": {
+    "branch.agents/issue-401.splice-issue": [
+     "401"
+    ]
+   },
+   "fields": {
+    "401": {
+     "AI credits used": 120.5,
+     "Agent-min": 35.25,
+     "Budget": 500.0,
+     "Elapsed min": 0.72,
+     "Model": "example-model-medium",
+     "Resource coverage": "Complete",
+     "Tier": "standard"
+    }
+   },
+   "issue": 401,
+   "issues": [
+    {
+     "blocked_by": [],
+     "body": "### Goal\nSynthetic delivery.\n\n### Kind\nafk-deliver\n\n### Boundaries\n**Decided:**\n- None\n\n**In scope:**\n- Synthetic fixtures only.\n\n**Out of scope:**\n- Everything else.\n\n### Acceptance criteria\n| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n| AC-1 | Fixtures pass; no specified behavior changes | hard: unit tests | run link |\n\n### References\nNone.\n\n### Tier and Budget\nmedium, 500\n",
+     "has_item": true,
+     "labels": [
+      "agent-ready",
+      "agent-taken"
+     ],
+     "lane": "Done",
+     "milestone": null,
+     "number": 401,
+     "reason": "completed",
+     "state": "closed",
+     "sub_issues": [],
+     "title": "Synthetic issue 401"
+    }
+   ],
+   "lead_chat": "agent-host-session://lead/401",
+   "number": 402,
+   "pulls": [
+    {
+     "base_ref": "trunk",
+     "body": "Closes #401\n",
+     "closing": [
+      401
+     ],
+     "created_at": "2026-11-09T00:00:10Z",
+     "draft": false,
+     "head_ref": "401",
+     "head_sha": "8a2c641e3173b945b71e5486299fe42aa44acf3f",
+     "labels": [],
+     "merge_commit": "8a2c641e3173b945b71e5486299fe42aa44acf3f",
+     "number": 402,
+     "state": "merged",
+     "title": "Synthetic issue 401"
+    }
+   ]
+  },
+  "paused": {
+   "branches": {
+    "agents/issue-401": "323ea40e81a4a235b6664e3a9921433de34383aa",
+    "trunk": "323ea40e81a4a235b6664e3a9921433de34383aa"
+   },
+   "clock": 5,
+   "comment_id": 1005,
+   "comments": {
+    "401": [
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"assistant\",\"approval\":{\"authority\":\"human\",\"decision\":\"approved\",\"delegation\":null,\"revision\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"source\":\"agent-host-session://human/approval\"},\"classification\":{\"kind\":\"afk-deliver\"},\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"evidence\":[],\"from\":\"Draft\",\"issue\":401,\"kind\":\"approval\",\"operation\":\"00000000-0000-0000-0000-000000000001\",\"owner\":null,\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Approved\"}\n```\n",
+      "created_at": "2026-11-09T00:00:01Z",
+      "id": 1001,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1001"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"assistant\",\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"dispatch\":{\"assistant\":\"agent-host-session://assistant\",\"phase\":\"reservation\",\"revision\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"supersedes\":null,\"token\":\"sha256:3f08aace122ee2368432c1ca23a049bc640bafbf00fdf33a52429f38ba12dbf9\"},\"evidence\":[],\"from\":\"Approved\",\"issue\":401,\"kind\":\"dispatch\",\"operation\":\"00000000-0000-0000-0000-000000000003\",\"owner\":null,\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Approved\"}\n```\n",
+      "created_at": "2026-11-09T00:00:02Z",
+      "id": 1002,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1002"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"assistant\",\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"dispatch\":{\"assistant\":\"agent-host-session://assistant\",\"lead\":\"agent-host-session://lead/401\",\"phase\":\"lead\",\"revision\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\"},\"evidence\":[],\"from\":\"Approved\",\"issue\":401,\"kind\":\"dispatch\",\"operation\":\"00000000-0000-0000-0000-000000000004\",\"owner\":null,\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Approved\"}\n```\n",
+      "created_at": "2026-11-09T00:00:03Z",
+      "id": 1003,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1003"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"acknowledgement\":{\"assignment\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1002\",\"binding\":{\"branch\":\"agents/issue-401\",\"worktree\":\"/repo.worktrees/issue-401\"},\"revision\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\"},\"actor\":\"lead\",\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"evidence\":[],\"from\":\"Approved\",\"issue\":401,\"kind\":\"acknowledgement\",\"operation\":\"00000000-0000-0000-0000-000000000005\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Working\"}\n```\n",
+      "created_at": "2026-11-09T00:00:04Z",
+      "id": 1004,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1004"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"lead\",\"contract\":\"sha256:c8fbabac3c767bda68c3baf3337ad4e899627d26ddd4813c006c344462a19bcb\",\"evidence\":[],\"from\":\"Working\",\"intervention\":{\"case\":\"boundary-expansion\",\"lead_chat\":\"agent-host-session://lead/401\",\"notification_required\":true,\"question\":\"Expand the scope?\"},\"issue\":401,\"kind\":\"pause\",\"next_actor\":\"agent-host-session://assistant\",\"operation\":\"00000000-0000-0000-0000-000000000006\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"reason\":\"Scope question\",\"schema\":1,\"subject\":null,\"to\":\"Input needed\"}\n```\n",
+      "created_at": "2026-11-09T00:00:05Z",
+      "id": 1005,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1005"
+     }
+    ]
+   },
+   "commits": {
+    "323ea40e81a4a235b6664e3a9921433de34383aa": [
+     [],
+     {
+      "README.md": "sample\n"
+     }
+    ]
+   },
+   "config": {
+    "branch.agents/issue-401.splice-issue": [
+     "401"
+    ]
+   },
+   "fields": {},
+   "issue": 401,
+   "issues": [
+    {
+     "blocked_by": [],
+     "body": "### Goal\nSynthetic delivery.\n\n### Kind\nafk-deliver\n\n### Boundaries\n**Decided:**\n- None\n\n**In scope:**\n- Synthetic fixtures only.\n\n**Out of scope:**\n- Everything else.\n\n### Acceptance criteria\n| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n| AC-1 | Fixtures pass; no specified behavior changes | hard: unit tests | run link |\n\n### References\nNone.\n\n### Tier and Budget\nmedium, 500\n",
+     "has_item": true,
+     "labels": [
+      "agent-ready",
+      "agent-taken"
+     ],
+     "lane": "Input needed",
+     "milestone": null,
+     "number": 401,
+     "reason": null,
+     "state": "open",
+     "sub_issues": [],
+     "title": "Synthetic issue 401"
+    }
+   ],
+   "lead_chat": "agent-host-session://lead/401",
+   "number": 401,
+   "pulls": []
+  },
+  "upgrade": {
+   "branches": {
+    "401": "3185286bf768032a75e9397f55612f3a060930e3",
+    "agents/issue-401": "3185286bf768032a75e9397f55612f3a060930e3",
+    "trunk": "3185286bf768032a75e9397f55612f3a060930e3"
+   },
+   "clock": 49,
+   "comment_id": 1012,
+   "comments": {
+    "401": [
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"assistant\",\"approval\":{\"authority\":\"human\",\"decision\":\"approved\",\"delegation\":null,\"revision\":\"sha256:083d4f46b4c4d0cc898d86a73a7e3c6a9c4d395aa0287176f63ac7e44c9b21f3\",\"source\":\"agent-host-session://human/approval\"},\"classification\":{\"kind\":\"afk-deliver\"},\"contract\":\"sha256:083d4f46b4c4d0cc898d86a73a7e3c6a9c4d395aa0287176f63ac7e44c9b21f3\",\"evidence\":[],\"from\":\"Draft\",\"issue\":401,\"kind\":\"approval\",\"operation\":\"00000000-0000-0000-0000-000000000001\",\"owner\":null,\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Approved\"}\n```\n",
+      "created_at": "2026-11-09T00:00:01Z",
+      "id": 1001,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1001"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"assistant\",\"contract\":\"sha256:083d4f46b4c4d0cc898d86a73a7e3c6a9c4d395aa0287176f63ac7e44c9b21f3\",\"dispatch\":{\"assistant\":\"agent-host-session://assistant\",\"phase\":\"reservation\",\"revision\":\"sha256:083d4f46b4c4d0cc898d86a73a7e3c6a9c4d395aa0287176f63ac7e44c9b21f3\",\"supersedes\":null,\"token\":\"sha256:3f08aace122ee2368432c1ca23a049bc640bafbf00fdf33a52429f38ba12dbf9\"},\"evidence\":[],\"from\":\"Approved\",\"issue\":401,\"kind\":\"dispatch\",\"operation\":\"00000000-0000-0000-0000-000000000003\",\"owner\":null,\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Approved\"}\n```\n",
+      "created_at": "2026-11-09T00:00:02Z",
+      "id": 1002,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1002"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"assistant\",\"contract\":\"sha256:083d4f46b4c4d0cc898d86a73a7e3c6a9c4d395aa0287176f63ac7e44c9b21f3\",\"dispatch\":{\"assistant\":\"agent-host-session://assistant\",\"lead\":\"agent-host-session://lead/401\",\"phase\":\"lead\",\"revision\":\"sha256:083d4f46b4c4d0cc898d86a73a7e3c6a9c4d395aa0287176f63ac7e44c9b21f3\"},\"evidence\":[],\"from\":\"Approved\",\"issue\":401,\"kind\":\"dispatch\",\"operation\":\"00000000-0000-0000-0000-000000000004\",\"owner\":null,\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Approved\"}\n```\n",
+      "created_at": "2026-11-09T00:00:03Z",
+      "id": 1003,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1003"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"acknowledgement\":{\"assignment\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1002\",\"binding\":{\"branch\":\"agents/issue-401\",\"worktree\":\"/repo.worktrees/issue-401\"},\"revision\":\"sha256:083d4f46b4c4d0cc898d86a73a7e3c6a9c4d395aa0287176f63ac7e44c9b21f3\"},\"actor\":\"lead\",\"contract\":\"sha256:083d4f46b4c4d0cc898d86a73a7e3c6a9c4d395aa0287176f63ac7e44c9b21f3\",\"evidence\":[],\"from\":\"Approved\",\"issue\":401,\"kind\":\"acknowledgement\",\"operation\":\"00000000-0000-0000-0000-000000000005\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Working\"}\n```\n",
+      "created_at": "2026-11-09T00:00:04Z",
+      "id": 1004,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1004"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"lead\",\"budget\":{\"budget\":500,\"completion_pct\":40,\"remaining_credits\":150,\"session_spent\":300.0,\"spent\":300.0},\"contract\":\"sha256:083d4f46b4c4d0cc898d86a73a7e3c6a9c4d395aa0287176f63ac7e44c9b21f3\",\"evidence\":[],\"from\":\"Working\",\"intervention\":{\"case\":\"budget-beyond-delegation\",\"lead_chat\":\"agent-host-session://lead/401\",\"notification_required\":true,\"question\":\"Budget check\"},\"issue\":401,\"kind\":\"pause\",\"next_actor\":\"agent-host-session://assistant\",\"operation\":\"00000000-0000-0000-0000-000000000006\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"reason\":\"Budget check\",\"schema\":1,\"subject\":null,\"to\":\"Input needed\"}\n```\n",
+      "created_at": "2026-11-09T00:00:05Z",
+      "id": 1005,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1005"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"lead\",\"contract\":\"sha256:083d4f46b4c4d0cc898d86a73a7e3c6a9c4d395aa0287176f63ac7e44c9b21f3\",\"evidence\":[\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1005\"],\"from\":\"Input needed\",\"issue\":401,\"kind\":\"report\",\"operation\":\"00000000-0000-0000-0000-000000000007\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"reason\":null,\"report\":{\"assistant\":\"agent-host-session://assistant\",\"content\":{\"issue\":\"https://github.com/example-owner/example-repo/issues/401\",\"lead_chat\":\"agent-host-session://lead/401\",\"summary\":\"Notified the Assistant before the form.\"},\"event\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1005\",\"flag\":\"pause-unreported\",\"notification\":{\"lead_chat\":\"agent-host-session://lead/401\",\"question\":\"Budget check\",\"source\":\"message://lead-to-assistant/1\"}},\"schema\":1,\"subject\":null,\"to\":\"Input needed\"}\n```\n",
+      "created_at": "2026-11-09T00:00:06Z",
+      "id": 1006,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1006"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"lead\",\"affected\":[],\"answer\":{\"amendment\":\"required\",\"event\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1005\",\"quote\":\"Raise the Budget to 700.\",\"revision\":\"sha256:083d4f46b4c4d0cc898d86a73a7e3c6a9c4d395aa0287176f63ac7e44c9b21f3\",\"source\":\"agent-host-session://lead/401\"},\"contract\":\"sha256:083d4f46b4c4d0cc898d86a73a7e3c6a9c4d395aa0287176f63ac7e44c9b21f3\",\"evidence\":[\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1005\"],\"from\":\"Input needed\",\"issue\":401,\"kind\":\"answer\",\"operation\":\"00000000-0000-0000-0000-000000000008\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Input needed\"}\n```\n",
+      "created_at": "2026-11-09T00:00:07Z",
+      "id": 1007,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1007"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"assistant\",\"affected\":[],\"approval\":{\"new\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1007\",\"previous\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1001\"},\"classification\":{\"kind\":\"afk-deliver\"},\"contract\":\"sha256:9d14c2c7382c7a8776141b274dc4d9ffbb9f601f904760a807092b6d7902546c\",\"evidence\":[],\"from\":\"Input needed\",\"issue\":401,\"kind\":\"amendment\",\"operation\":\"00000000-0000-0000-0000-000000000009\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"previous_contract\":\"sha256:083d4f46b4c4d0cc898d86a73a7e3c6a9c4d395aa0287176f63ac7e44c9b21f3\",\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Input needed\"}\n```\n",
+      "created_at": "2026-11-09T00:00:08Z",
+      "id": 1008,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1008"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"lead\",\"affected\":[\"AC1\",\"AC2\",\"AC3\",\"AC4\"],\"answer\":{\"event\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1005\",\"quote\":\"Raise the Budget to 700.\",\"response\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1007\",\"revision\":\"sha256:9d14c2c7382c7a8776141b274dc4d9ffbb9f601f904760a807092b6d7902546c\",\"source\":\"agent-host-session://lead/401\"},\"contract\":\"sha256:9d14c2c7382c7a8776141b274dc4d9ffbb9f601f904760a807092b6d7902546c\",\"evidence\":[\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1005\",\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1007\"],\"from\":\"Input needed\",\"issue\":401,\"kind\":\"answer\",\"operation\":\"00000000-0000-0000-0000-00000000000a\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"reason\":null,\"schema\":1,\"subject\":null,\"to\":\"Working\"}\n```\n",
+      "created_at": "2026-11-09T00:00:09Z",
+      "id": 1009,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1009"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"lead\",\"commands\":[],\"contract\":\"sha256:9d14c2c7382c7a8776141b274dc4d9ffbb9f601f904760a807092b6d7902546c\",\"criteria\":[{\"evidence\":[\"log://upgrade\"],\"id\":\"AC1\",\"subject\":\"`splice.py upgrade 0.37.0` previews nothing left to change after `--apply`\",\"verdict\":\"pass\"},{\"evidence\":[\"log://upgrade\"],\"id\":\"AC2\",\"subject\":\"Before merge, `splice.py doctor` runs the default branch's engine on the upgraded worktree: allowed failures are `release-tags` while immutable releases are off by decision, `version-pin` for the worktree's target release against the default branch's pin, `upgrade-release`, whose target-release checks `lead proof` and `lead queue` themselves run and enforce, and diagnostics caused by the upgrade's authorized configuration migrations that the old engine cannot recognize; each such diagnostic is explained with its migration and target-release evidence. Every other check passes\",\"verdict\":\"pass\"},{\"evidence\":[\"log://upgrade\"],\"id\":\"AC3\",\"subject\":\"The project's tests pass on the upgraded worktree: every local command of its test plan\",\"verdict\":\"pass\"},{\"evidence\":[\"log://upgrade\"],\"id\":\"AC4\",\"subject\":\"No specified behavior changes\",\"verdict\":\"pass\"}],\"evidence\":[],\"from\":\"Working\",\"issue\":401,\"kind\":\"proof\",\"operation\":\"00000000-0000-0000-0000-00000000000b\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"proof\":{\"base\":\"323ea40e81a4a235b6664e3a9921433de34383aa\",\"diff\":\"sha256:ee06b06e499a01f6b5aba4c231c39d4aaf8e6aef4010ab4f3b019ec959fb936e\",\"tip\":\"3185286bf768032a75e9397f55612f3a060930e3\"},\"reason\":null,\"schema\":1,\"subject\":{\"diff\":\"sha256:ee06b06e499a01f6b5aba4c231c39d4aaf8e6aef4010ab4f3b019ec959fb936e\",\"head\":\"3185286bf768032a75e9397f55612f3a060930e3\",\"proof\":null},\"to\":\"Working\"}\n```\n",
+      "created_at": "2026-11-09T00:00:10Z",
+      "id": 1010,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1010"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"lead\",\"contract\":\"sha256:9d14c2c7382c7a8776141b274dc4d9ffbb9f601f904760a807092b6d7902546c\",\"evidence\":[\"https://github.com/example-owner/example-repo/pull/402\",\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1010\"],\"from\":\"Working\",\"issue\":401,\"kind\":\"queue\",\"operation\":\"00000000-0000-0000-0000-00000000000c\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"pr\":402,\"proof\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1010\",\"queued_at\":\"2026-11-09T00:00:12Z\",\"reason\":null,\"schema\":1,\"subject\":{\"diff\":\"sha256:ee06b06e499a01f6b5aba4c231c39d4aaf8e6aef4010ab4f3b019ec959fb936e\",\"head\":\"3185286bf768032a75e9397f55612f3a060930e3\",\"proof\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1010\"},\"to\":\"Merging\"}\n```\n",
+      "created_at": "2026-11-09T00:00:13Z",
+      "id": 1011,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1011"
+     },
+     {
+      "author": "example-owner",
+      "body": "<!-- splice-delivery:v1 -->\n```json\n{\"actor\":\"workflow\",\"ci\":\"https://github.com/example-owner/example-repo/actions/runs/9001\",\"contract\":\"sha256:9d14c2c7382c7a8776141b274dc4d9ffbb9f601f904760a807092b6d7902546c\",\"criteria\":[{\"evidence\":[\"log://upgrade\"],\"id\":\"AC1\",\"subject\":\"`splice.py upgrade 0.37.0` previews nothing left to change after `--apply`\",\"verdict\":\"pass\"},{\"evidence\":[\"log://upgrade\"],\"id\":\"AC2\",\"subject\":\"Before merge, `splice.py doctor` runs the default branch's engine on the upgraded worktree: allowed failures are `release-tags` while immutable releases are off by decision, `version-pin` for the worktree's target release against the default branch's pin, `upgrade-release`, whose target-release checks `lead proof` and `lead queue` themselves run and enforce, and diagnostics caused by the upgrade's authorized configuration migrations that the old engine cannot recognize; each such diagnostic is explained with its migration and target-release evidence. Every other check passes\",\"verdict\":\"pass\"},{\"evidence\":[\"log://upgrade\"],\"id\":\"AC3\",\"subject\":\"The project's tests pass on the upgraded worktree: every local command of its test plan\",\"verdict\":\"pass\"},{\"evidence\":[\"log://upgrade\"],\"id\":\"AC4\",\"subject\":\"No specified behavior changes\",\"verdict\":\"pass\"}],\"evidence\":[\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1011\",\"https://github.com/example-owner/example-repo/pull/402\",\"https://github.com/example-owner/example-repo/commit/3185286bf768032a75e9397f55612f3a060930e3\"],\"from\":\"Merging\",\"integration\":\"https://github.com/example-owner/example-repo/commit/3185286bf768032a75e9397f55612f3a060930e3\",\"issue\":401,\"kind\":\"acceptance\",\"operation\":\"a693aec7-8807-5c4a-94ae-af7d8b64c48e\",\"owner\":\"/repo.worktrees/issue-401#agents/issue-401\",\"pr\":402,\"premerge\":\"https://github.com/example-owner/example-repo/actions/runs/9001\",\"reason\":null,\"schema\":1,\"subject\":{\"diff\":\"sha256:ee06b06e499a01f6b5aba4c231c39d4aaf8e6aef4010ab4f3b019ec959fb936e\",\"head\":\"3185286bf768032a75e9397f55612f3a060930e3\",\"proof\":\"https://github.com/example-owner/example-repo/issues/401#issuecomment-1010\"},\"to\":\"Done\"}\n```\n",
+      "created_at": "2026-11-09T00:00:48Z",
+      "id": 1012,
+      "url": "https://github.com/example-owner/example-repo/issues/401#issuecomment-1012"
+     }
+    ]
+   },
+   "commits": {
+    "3185286bf768032a75e9397f55612f3a060930e3": [
+     [
+      "323ea40e81a4a235b6664e3a9921433de34383aa"
+     ],
+     {
+      ".splice/config.json": "{\"spliceVersion\": \"0.37.0\"}\n",
+      "README.md": "sample\n"
+     }
+    ],
+    "323ea40e81a4a235b6664e3a9921433de34383aa": [
+     [],
+     {
+      "README.md": "sample\n"
+     }
+    ]
+   },
+   "config": {
+    "branch.agents/issue-401.splice-issue": [
+     "401"
+    ]
+   },
+   "fields": {},
+   "issue": 401,
+   "issues": [
+    {
+     "blocked_by": [],
+     "body": "## Goal\n\nThis repository runs SPLICE 0.37.0 instead of 0.36.0: its SPLICE files, reusable workflows included, and pin are\nthat release's, and its thin workflows call the installed reusable workflows locally, so every Lead and CI run uses it. Adopt the privacy release.\n\n## Kind\n\nafk-deliver\n\n## Boundaries\n\n**Decided**\n\n- Target release 0.37.0 (a release `X.Y.Z` or a preview release `X.Y.Z-preview.N`), approved by the human https://example.test/approval.\n  A rollback is this same contract with an older target.\n- `splice.py upgrade 0.37.0 --apply` in the Lead's worktree writes SPLICE's files, its reusable workflows included,\n  the pin and its commit, and rewrites remote SPLICE workflow calls to local ones; nothing else edits SPLICE's files.\n\n**In scope**\n\n- Working the upgrade and the migrations it previews, and adapting the project layer to the breaking changes the\n  release notes list.\n- Adapting project tests that read the installed SPLICE files while preserving the requirements they prove.\n- Before merge, commands other than `upgrade` keep running the default branch's engine; target-release setup and\n  doctor run only after merge and are not pre-merge criteria.\n\n**Out of scope**\n\n- Any other change, and editing SPLICE's own files by hand.\n\n## Acceptance criteria\n\n| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n| AC1 | `splice.py upgrade 0.37.0` previews nothing left to change after `--apply` | hard: `python3 .github/skills/splice-cli/scripts/splice.py upgrade 0.37.0` | the preview output |\n| AC2 | Before merge, `splice.py doctor` runs the default branch's engine on the upgraded worktree: allowed failures are `release-tags` while immutable releases are off by decision, `version-pin` for the worktree's target release against the default branch's pin, `upgrade-release`, whose target-release checks `lead proof` and `lead queue` themselves run and enforce, and diagnostics caused by the upgrade's authorized configuration migrations that the old engine cannot recognize; each such diagnostic is explained with its migration and target-release evidence. Every other check passes | hard: `python3 .github/skills/splice-cli/scripts/splice.py doctor` | the doctor output, the decision keeping immutable releases off if applicable, and each migration diagnostic mapped to its authorized configuration change and target-release notes or source |\n| AC3 | The project's tests pass on the upgraded worktree: every local command of its test plan | hard: `python3 .github/skills/splice-cli/scripts/splice.py plan` and every local command it lists | each listed local command passing |\n| AC4 | No specified behavior changes | hard: review of the upgrade diff against the specs | the diff review |\n\n## References\n\n- Release notes 0.36.0..0.37.0: https://example.test/approval; the Dependency Dashboard https://example.test/approval.\n\n## Tier and Budget\n\nstandard, 700\n",
+     "has_item": true,
+     "labels": [
+      "agent-ready",
+      "agent-taken",
+      "splice-upgrade"
+     ],
+     "lane": "Done",
+     "milestone": null,
+     "number": 401,
+     "reason": "completed",
+     "state": "closed",
+     "sub_issues": [],
+     "title": "Synthetic issue 401"
+    }
+   ],
+   "lead_chat": "agent-host-session://lead/401",
+   "number": 402,
+   "pulls": [
+    {
+     "base_ref": "trunk",
+     "body": "Closes #401\n",
+     "closing": [
+      401
+     ],
+     "created_at": "2026-11-09T00:00:11Z",
+     "draft": false,
+     "head_ref": "401",
+     "head_sha": "3185286bf768032a75e9397f55612f3a060930e3",
+     "labels": [],
+     "merge_commit": "3185286bf768032a75e9397f55612f3a060930e3",
+     "number": 402,
+     "state": "merged",
+     "title": "Synthetic issue 401"
+    }
+   ]
+  }
+ }
+}

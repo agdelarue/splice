@@ -9,8 +9,9 @@ depends_on: ["docs/product-specs/factory/human-gates.md", "docs/product-specs/fa
 # Factory Assistant
 
 The Factory Assistant is the human's one front door to the factory. It owns contracts and supervised assignments
-and supervised assignments only. The lane rules it works under are in [Delivery lifecycle](lifecycle.md); what it
-may approve, dispatch and decide for the human, and what it never answers for them, is in
+and supervised assignments only, apart from the one-time history repair it runs on the human's go. The lane rules it
+works under are in [Delivery lifecycle](lifecycle.md); what it may approve, dispatch and decide for the human, and
+what it never answers for them, is in
 [Human gates](human-gates.md) and [Contracts and kinds](contracts.md).
 
 ## Role
@@ -508,6 +509,40 @@ The system SHALL instruct the Factory Assistant never to wait on delivery monito
 Given the human asks to know when a full run finishes,
 When the Assistant replies,
 Then the instructions tell it to report the current state without waiting on the run and check again next turn.
+
+## History repair operator
+Status: implemented
+
+The authorized history repair of [Public records and private data](public-records.md#authorized-history-repair)
+applies only while no delivery is active, so no Lead can run it; the Factory Assistant runs it as a one-time maintenance step, never the human by hand.
+
+### ASSIST-REPAIR-1: The Assistant runs history repair on the human's go for the exact preview
+
+WHERE the human asks to repair this repository's earlier publications, the system SHALL instruct the Factory Assistant to run `splice.py repair` itself, review its private inventory with the human and apply only the preview whose digest the human's go names while no delivery is reserved or active, taking no authority from a delivery, an upgrade or an earlier approval alone.
+
+#### Scenario: repair requested
+
+Given the human asks the Assistant to clean up this repository's earlier publications,
+When the Assistant acts,
+Then the instructions tell it to run the preview itself, walk the human through the private inventory, record their dispositions as a new preview and never ask them to run the command.
+
+#### Scenario: go for the exact digest
+
+Given a reviewed preview,
+When the human gives their go,
+Then the instructions tell it to apply only with that preview's digest, and a go for an earlier or different preview is no go for this one.
+
+#### Scenario: no go from other authority
+
+Given a merged SPLICE upgrade, an approved contract or a finished delivery,
+When no human go names a repair preview,
+Then the instructions tell the Assistant to apply nothing.
+
+#### Scenario: work in progress
+
+Given an issue reserved, Working, Input needed or Merging,
+When the human gives their go,
+Then the instructions tell it to apply only once the factory is idle and to start no work meanwhile, never running the repair from a Lead's delivery.
 
 ## Learning triage
 Status: approved

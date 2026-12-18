@@ -538,7 +538,7 @@ When the human reads it,
 Then GitHub's edit history and already-sent notifications are labeled platform limits, not engine controls.
 
 ## Reading earlier records
-Status: approved
+Status: implemented
 
 ### PRIV-COMPAT-1: Earlier record shapes stay readable
 
@@ -599,7 +599,7 @@ When status, card, usage and the digest read them,
 Then every comment is unchanged.
 
 ## Authorized history repair
-Status: approved
+Status: implemented
 
 History repair is the only route by which SPLICE edits past publications, separate from the lane naming migration and
 from every upgrade. It edits current text in place on an explicit go for an exact preview; it never deletes

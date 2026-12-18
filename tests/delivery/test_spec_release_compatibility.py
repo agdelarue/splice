@@ -21,6 +21,8 @@ FIXTURE = ROOT / "tests/fixtures/release-0.28.1"
 CALL = re.compile(r"^\./\.github/workflows/(splice-[\w-]+\.yml)$")
 # The previous minor's seeded workflows, which call SPLICE's reusable workflows remotely at its tag.
 PREVIOUS_MINOR = ROOT / "tests/fixtures/release-0.32.0"
+# The release this one upgrades from: its seeded workflows and the delivery histories its engine wrote.
+PREVIOUS_RELEASE = ROOT / "tests/fixtures/release-0.36.0"
 
 
 def previous_records() -> tuple[int, list[dict[str, Any]]]:
@@ -57,7 +59,7 @@ def inputs(workflow: Path) -> tuple[set[str], set[str], set[str]]:
 
 
 @pytest.mark.spec("INSTALL-UPGRADE-4", "INSTALL-UPGRADE-10")
-@pytest.mark.parametrize("fixture", [FIXTURE, PREVIOUS_MINOR], ids=lambda path: path.name)
+@pytest.mark.parametrize("fixture", [FIXTURE, PREVIOUS_MINOR, PREVIOUS_RELEASE], ids=lambda path: path.name)
 def test_every_call_a_previous_release_seeded_is_migrated_to_this_releases_installed_workflows(fixture: Path) -> None:
     from delivery.kit import localized
 

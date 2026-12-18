@@ -26,6 +26,7 @@ Reading a fact never grants authority to write it, and no command silently repai
 | `clean [--apply] [--issue N]` | Hook, Factory Assistant | The [Cleanup sweep](cleanup-sweep.md) |
 | `learnings [--dry-run]` | Reusable workflow | The learnings digest |
 | `usage [--since DATE] [--output FILE]` | Factory Assistant | Every recorded usage record as CSV |
+| `repair [--decide ID=replace\|keep ...]`, `repair --apply --preview DIGEST` | Factory Assistant, once, on the human's go for the exact preview | The repair tool of [Private state and publication checks](private-state.md#repair-tool): a private inventory and preview of earlier publications, applied only while idle |
 | `specs [--base REV] [--contract FILE]` | Lead, reusable workflow | The [Spec check](spec-check.md) |
 | `plan [--base REV] [--issue N]`, `plan --propose`, `plan --explain [PATH ...]` | Lead, Factory Assistant | The test plan for a diff, a drafted test plan, a dry run of path selection |
 | `doctor [--target DIR]` | Installer, Factory Assistant, Lead | Readiness checks; keeps this clone's hook current |
