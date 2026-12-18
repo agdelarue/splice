@@ -2,7 +2,8 @@
 
 It lives in `splice/private/` inside the Git common directory: assignments (assignment ID to issue, the worktree's
 absolute Git directory and branch), private references (reference to issue, kind and value: chat routes, human
-replies, questions, sent messages), detailed usage per acceptance and this clone's queue lease IDs. Public records
+replies, questions, sent messages), detailed usage per acceptance, this clone's queue lease IDs and the history
+repair's previews (with the exact bytes they digest) and journal. Public records
 cite its facts only by random identifiers; a missing or unreadable fact grants nothing.
 """
 
@@ -266,3 +267,31 @@ class PrivateState:
 
     def owns_lease(self, lease: str) -> bool:
         return lease in self._lookup("leases.json").get("leases", [])
+
+    # The history repair's previews and journal (REPAIR-1, REPAIR-3).
+
+    def save_preview(self, digest: str, preview: dict[str, Any]) -> None:
+        """A repair preview by its digest: its items and the exact original and replacement bytes they digest."""
+
+        def change(data: dict[str, Any]) -> None:
+            data[digest] = preview
+
+        self._update("repair-previews.json", change)
+
+    def preview(self, digest: str) -> dict[str, Any] | None:
+        value = self._read("repair-previews.json").get(digest)
+        return value if isinstance(value, dict) else None
+
+    def journal(self, digest: str, key: str, step: str) -> None:
+        """Persist one item's `intent` before its edit or its `verified` readback after; refuses when unwritten."""
+
+        def change(data: dict[str, Any]) -> None:
+            entry = data.setdefault(digest, {}).setdefault(key, [])
+            if step not in entry:
+                entry.append(step)
+
+        self._update("repair-journal.json", change)
+
+    def journaled(self, digest: str) -> dict[str, list[str]]:
+        value = self._read("repair-journal.json").get(digest)
+        return value if isinstance(value, dict) else {}

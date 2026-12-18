@@ -163,7 +163,7 @@ When the digest renders it,
 Then the page shows `withheld:chat-route` linking the source checkpoint and no part of the entry text.
 
 ## Legacy owners
-Status: approved
+Status: implemented
 
 A legacy owner reference is `legacy:` followed by the decimal comment id of the start checkpoint that established an
 owner recorded by an earlier release as `<worktree path>#<branch>`.
@@ -179,7 +179,7 @@ When its Lead runs `close` under the new release,
 Then the closure records carry `owner: "legacy:7823"` and the readers treat them as that start's owner.
 
 ## Repair tool
-Status: approved
+Status: implemented
 
 `splice.py repair` previews by default and applies with `--apply --preview DIGEST`. Its inventory reads issue and pull
 request bodies and comments of the configured repository through `gh`, runs the publication check on them and keeps

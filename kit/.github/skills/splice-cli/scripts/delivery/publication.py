@@ -177,6 +177,68 @@ def categories(text: str, facts: Locals | None = None) -> list[str]:
     return _string_findings(text, facts or local_facts())
 
 
+_ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~])?")
+_FILE_SPAN = re.compile(r"\bfile:\S*", re.IGNORECASE)
+_DRIVE_SPAN = re.compile(r"(?<![\w])[A-Za-z]:[\\/]\S*")
+_HOME_SPAN = re.compile(r"(?<![\w])~[\\/]\S*")
+
+
+def _occurrences(text: str, value: str) -> list[tuple[int, int]]:
+    found, start = [], text.find(value)
+    while value and start >= 0:
+        found.append((start, start + len(value)))
+        start = text.find(value, start + 1)
+    return found
+
+
+def spans(text: str, facts: Locals | None = None) -> list[tuple[int, int, str]]:
+    """The failing spans of one string, in text order, overlapping spans merged under the category of the one that
+    starts first (the longer on a tie): what the separately authorized history repair replaces with
+    `withheld:<category>`, leaving every other byte (PRIV-REPAIR-7)."""
+    facts = facts or local_facts()
+    found: list[tuple[int, int, str]] = []
+    found += [(m.start(), m.end(), "terminal-control") for m in _ANSI.finditer(text)]
+    found += [(m.start(), m.end(), "terminal-control") for m in _CONTROL.finditer(text)]
+    for match in _URL.finditer(text):
+        scheme = match[0].split(":", 1)[0].lower()
+        if _USERINFO.match(text, match.start()):
+            found.append((match.start(), match.end(), "credential"))
+        elif scheme not in _ALLOWED_SCHEMES and scheme != "file":
+            found.append((match.start(), match.end(), "chat-route"))
+    found += [(m.start(), m.end(), "credential") for m in _TOKENS.finditer(text)]
+    found += [(s, e, "chat-route") for route in facts.routes for s, e in _occurrences(text, route)]
+    outside = _URL.sub(lambda match: " " * len(match[0]), text)
+    for pattern, where in ((_FILE_SPAN, text), (_ABSOLUTE, outside), (_DRIVE_SPAN, outside), (_HOME_SPAN, outside)):
+        found += [(m.start(), m.end(), "local-path") for m in pattern.finditer(where)]
+    for value in (facts.home, facts.clone):
+        if len(value) > 1:
+            found += [(s, e, "local-path") for s, e in _occurrences(text, value)]
+    if facts.hostname and facts.hostname != "localhost":
+        host = re.compile(rf"(?<![\w.-]){re.escape(facts.hostname)}(?![\w-])")
+        found += [(m.start(), m.end(), "local-identity") for m in host.finditer(text)]
+    if facts.user:
+        user = re.escape(facts.user)
+        for pattern in (rf"[\\/]{user}(?=[\\/]|$)", rf"(?<![\w.-]){user}@"):
+            found += [(m.start(), m.end(), "local-identity") for m in re.finditer(pattern, text)]
+    found += [
+        (m.start(), m.end(), "private-contact") for m in _EMAIL.finditer(text) if not m[0].lower().endswith(_NOREPLY)
+    ]
+    merged: list[tuple[int, int, str]] = []
+    for start, end, category in sorted(found, key=lambda span: (span[0], -span[1])):
+        if merged and start < merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(end, merged[-1][1]), merged[-1][2])
+        else:
+            merged.append((start, end, category))
+    return merged
+
+
+def withhold_spans(text: str, facts: Locals | None = None) -> str:
+    """The text with each failing span replaced by `withheld:<category>`."""
+    for start, end, category in reversed(spans(text, facts)):
+        text = text[:start] + f"withheld:{category}" + text[end:]
+    return text
+
+
 def holds_token(text: str) -> bool:
     """Whether the text holds a token in a format GitHub documents for its tokens."""
     return _TOKENS.search(text) is not None

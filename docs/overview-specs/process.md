@@ -32,7 +32,7 @@ flowchart LR
 
 | Who | Does | With |
 |---|---|---|
-| Factory Assistant | Writes, approves (on your go, or itself when the contract traces to something you accepted), dispatches, amends and shelves contracts; closes grouping parents once their sub-issues are completed; archives finished Lead chats; triages the learnings digest | `splice.py assistant` |
+| Factory Assistant | Writes, approves (on your go, or itself when the contract traces to something you accepted), dispatches, amends and shelves contracts; closes grouping parents once their sub-issues are completed; archives finished Lead chats; triages the learnings digest; once, on your go for its exact preview and while nothing is active, runs the repair of earlier publications | `splice.py assistant`, `splice.py repair` |
 | Delivery Lead | Works inside its contract, with you in its chat (`hitl-`) or alone (`afk-`): produces its Kind's output, proves every criterion, submits proven work; pauses at the contract's edge; closes with learnings and a report | `splice.py lead` |
 | Queue step | Everything inside Merging: CI turn, current default branch, premerge, merge, release | Run inside every mutating CLI command |
 | You | Approve research, decision and spec shaping contracts, make every decision, sign off `human:` criteria, give the go for each dispatch, grant permissions | Native chat answers |

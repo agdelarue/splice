@@ -312,7 +312,9 @@ def chat_target(link: str) -> tuple[str, str, tuple[tuple[str, str], ...]] | Non
 
 
 def _same_chat(source: str | None, chat: str) -> bool:
-    """An answer source names this exact native chat."""
+    """An answer source names this exact native chat, or both are the chat link the history repair withheld."""
+    if source == chat == WITHHELD_CHAT:
+        return True
     return isinstance(source, str) and chat_target(source) is not None and chat_target(source) == chat_target(chat)
 
 
@@ -415,7 +417,9 @@ def _check_extension(data: dict[str, Any]) -> None:
             _require(isinstance(intervention, dict) and set(intervention) in shapes)
             _require(intervention["case"] in INTERVENTION_CASES and intervention["notification_required"] is True)
             if "lead_chat" in intervention:
-                _require(isinstance(intervention["lead_chat"], str) and chat_target(intervention["lead_chat"]))
+                # The history repair withholds the chat link an earlier release recorded (REPAIR-2).
+                lead_chat = intervention["lead_chat"]
+                _require(lead_chat == WITHHELD_CHAT or (isinstance(lead_chat, str) and chat_target(lead_chat)))
                 _require(_strings(intervention["question"]))
             else:
                 _require(_reference(intervention["question"]))
@@ -974,16 +978,17 @@ def legacy(record: Record) -> bool:
 
 def notification_report(records: list[Record], pause: Record) -> Record | None:
     """The pause's owner's report attesting the already-sent notification to the dispatch Assistant: by a private
-    reference, or, for a pause in an earlier release's shape, with the pause's Lead chat and question."""
+    reference, or, as an earlier release wrote it for a pause in its shape, with the pause's Lead chat and question.
+    A pause an earlier release recorded is also attested by this release's private reference (PRIV-COMPAT-3)."""
     if legacy(pause):
         return None
     intervention = pause.data["intervention"]
     assistant = assistant_for(records, pause)
 
     def attests(notification: dict[str, Any]) -> bool:
-        if "lead_chat" not in intervention:
-            return set(notification) == {"source"}
-        return (
+        if set(notification) == {"source"}:
+            return True
+        return "lead_chat" in intervention and (
             notification.get("lead_chat") == intervention["lead_chat"]
             and notification.get("question") == intervention["question"]
         )
@@ -1531,30 +1536,50 @@ def archive_action(observed: Observed, store: pstate.PrivateState | None = None)
     }
 
 
-def report_content(observed: Observed, event: Record) -> dict[str, Any]:
-    """Attention-only pause notification, or the full completion report."""
+def withheld_copy(value: Any, source: str, facts: publication.Locals | None = None) -> Any:
+    """An earlier record's value the engine copies into new content: itself when it passes the publication check,
+    otherwise the placeholder naming its categories and linking the record it stays discoverable at, so a record an
+    earlier release wrote is never republished nor blocks the closure it belongs to (PRIV-COMPAT-1, PUBCHECK-4)."""
+    if isinstance(value, dict):
+        return {key: withheld_copy(item, source, facts) for key, item in value.items()}
+    if isinstance(value, list):
+        return [withheld_copy(item, source, facts) for item in value]
+    if isinstance(value, str):
+        found = publication.categories(value, facts)
+        return value if not found else " ".join(publication.withheld(category, source) for category in found)
+    return value
+
+
+def report_content(observed: Observed, event: Record, facts: publication.Locals | None = None) -> dict[str, Any]:
+    """Attention-only pause notification, or the full completion report, whose values copied from the event are
+    withheld where they fail the publication check."""
     if event.kind == "pause":
         return {"issue": observed.issue.url, "lead_chat": shown_chat(observed.lead_chat)}
     pr = observed.pr
     integration = event.data.get("integration")
     merged_pr = event.data.get("pr") if event.kind == "acceptance" else None
+    copied = withheld_copy(
+        {key: event.data[key] for key in ("reason", "criteria", "budget") if key in event.data}, event.url, facts
+    )
     return {
         "issue": observed.issue.url,
         "lead": shown_owner(event.data["owner"]),
         "flag": "completion-unreported" if event.kind == "acceptance" else "pause-unreported",
-        "reason": event.data["reason"],
+        "reason": copied["reason"],
         "pr": f"https://github.com/{observed.settings.repository}/pull/{merged_pr}"
         if merged_pr
         else (pr.url if pr is not None else None),
         "merge_commit": integration.rsplit("/", 1)[-1] if integration else None,
-        "criteria": event.data.get("criteria", []),
-        **({"budget": event.data["budget"]} if "budget" in event.data else {}),
+        "criteria": copied.get("criteria", []),
+        **({"budget": copied["budget"]} if "budget" in copied else {}),
     }
 
 
-def shown_content(content: dict[str, Any]) -> dict[str, Any]:
-    """Recorded report content as outputs show it, an earlier release's owner path or chat link withheld."""
-    shown = dict(content)
+def shown_content(content: dict[str, Any], source: str) -> dict[str, Any]:
+    """Recorded report content as outputs show it: an earlier release's owner path or chat link withheld, and any
+    other value failing the publication check (content an earlier release copied unchecked) withheld with a link to
+    the report `source`."""
+    shown = withheld_copy(dict(content), source)
     if "lead" in shown:
         shown["lead"] = shown_owner(shown["lead"])
     if "lead_chat" in shown:
@@ -1652,7 +1677,7 @@ def reporting(observed: Observed, role: str, store: pstate.PrivateState | None =
                 "rename_chat": f"Done #{issue} {observed.issue.title}",
                 "send_message": {
                     "session": shown_chat(message["assistant"]),
-                    "message": shown_content(message["content"]),
+                    "message": shown_content(message["content"], report.url),
                 },
             }
     private = revealed(store, issue, *refs) if (action or form or archive or closing.get("closed_action")) else {}
@@ -3552,7 +3577,7 @@ def report(ctx: Context, body: str, notification: str | None = None) -> dict[str
             "event": event.url,
             "flag": flag,
             "assistant": copied_chat(assistant),
-            "content": {**report_content(observed, event), "summary": summary},
+            "content": {**report_content(observed, event, ctx.facts), "summary": summary},
             **attested,
         },
     )
@@ -3809,7 +3834,7 @@ def close(ctx: Context, learnings_body: object, report_body: object) -> dict[str
     if assistant is None or not _chat_or_reference(assistant):
         reason = "Dispatch has no Assistant destination; notify the Assistant for ack --source"
         raise RefusalError("invalid-report", reason)
-    content = {**report_content(observed, acceptance), "summary": str(report_body["summary"]).strip()}
+    content = {**report_content(observed, acceptance, ctx.facts), "summary": str(report_body["summary"]).strip()}
     learned, used, reported = (
         observed.learnings_for(acceptance),
         observed.usage_for(acceptance),
@@ -4123,8 +4148,9 @@ _URI_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
 
 
 def public_view(record: Record) -> dict[str, Any]:
-    """A record's data as outputs show it (REC-CARD-1): private references stay references, and an earlier release's
-    path owner, chat links, question summary, quote, worktree binding and detailed usage become withheld values."""
+    """A record's data as outputs show it (REC-CARD-1): private references stay references, an earlier release's
+    path owner, chat links, question summary, quote, worktree binding and detailed usage become withheld values, and
+    any other value failing the publication check its source-linked placeholder."""
     data = json.loads(compact(record.data))
     data["owner"] = "withheld:local-path" if record.raw_owner is not None else shown_owner(data.get("owner"))
     kind = record.kind
@@ -4159,7 +4185,7 @@ def public_view(record: Record) -> dict[str, Any]:
     elif kind == "report":
         report = data["report"]
         report["assistant"] = shown_chat(report["assistant"])
-        report["content"] = shown_content(report["content"])
+        report["content"] = shown_content(report["content"], record.url)
         notification = report.get("notification")
         if notification is not None and set(notification) != {"source"}:
             report["notification"] = {
@@ -4175,7 +4201,8 @@ def public_view(record: Record) -> dict[str, Any]:
     elif kind == "usage" and data["usage"].get("schema") == 1:
         for key in session_usage.DETAIL_FIELDS:
             data["usage"][key] = "withheld:usage-detail"
-    return data
+    # Any other value an earlier release recorded unchecked is shown only as its placeholder (PRIV-COMPAT-1).
+    return dict(withheld_copy(data, record.url))
 
 
 def _recorded_review_card(observed: Observed, contract: WorkContract, profile: dict[str, Any]) -> str:
