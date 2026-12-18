@@ -145,8 +145,17 @@ def dispatch(command: str, arguments: list[str]) -> Path | None:
     if running == pin and not common.moves_pin(config, default_config):
         return None
     if version_key(running) < version_key(pin):
+        if completing_upgrade(command, arguments):
+            # The outgoing Assistant finishes the upgrade that moved the pin with its own, older SPLICE.
+            return None
         raise BlockedError(str(pin_skew(pin, running, default=pin, branch=branch)))
     return default_engine(root, branch, pin)
+
+
+def completing_upgrade(command: str, arguments: list[str]) -> bool:
+    """Whether this is explicit upgrade completion, `assistant --issue N complete-upgrade`: the one command an older
+    checkout runs (PIN-COMPLETE-3)."""
+    return command == "assistant" and "complete-upgrade" in arguments
 
 
 def hand_over(entry: Path, command: str, arguments: list[str]) -> None:
@@ -157,7 +166,7 @@ def hand_over(entry: Path, command: str, arguments: list[str]) -> None:
 
 def tag_commit(version: str, source: str) -> str:
     """The commit SPLICE's tag v<version> points to, peeled, from `source` (a Git URL)."""
-    result = git("ls-remote", source, f"refs/tags/v{version}", f"refs/tags/v{version}^{{}}")
+    result = git(*fetch_auth(source), "ls-remote", source, f"refs/tags/v{version}", f"refs/tags/v{version}^{{}}")
     refs = dict(reversed(line.split("\t", 1)) for line in result.stdout.splitlines() if "\t" in line)
     sha = refs.get(f"refs/tags/v{version}^{{}}") or refs.get(f"refs/tags/v{version}")
     if result.returncode:
@@ -169,12 +178,19 @@ def tag_commit(version: str, source: str) -> str:
 
 
 def source_url(repo: str) -> str:
+    """SPLICE's repository as a plain URL: Git authenticates to GitHub through gh's credential helper (`fetch_auth`),
+    never through a credential embedded in the URL (PRIV-SETUP-3)."""
     if os.environ.get(SOURCE):
         return os.environ[SOURCE]
-    token = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, timeout=30, check=False)
-    if token.returncode == 0 and token.stdout.strip():
-        return f"https://x-access-token:{token.stdout.strip()}@github.com/{repo}.git"
     return f"https://github.com/{repo}.git"
+
+
+def fetch_auth(url: str) -> tuple[str, ...]:
+    """Git options authenticating a fetch from GitHub through gh's credential helper alone."""
+    if not url.startswith("https://github.com/"):
+        return ()
+    scope = "credential.https://github.com"
+    return ("-c", f"{scope}.helper=", "-c", f"{scope}.helper=!gh auth git-credential")
 
 
 @contextmanager
@@ -191,7 +207,7 @@ def release_checkout(version: str, commit: str | None = None, *, repo: str | Non
     scratch = Path(tempfile.mkdtemp(prefix="splice-release-"))
     try:
         clone = scratch / "release"
-        result = git("clone", "--quiet", "--depth", "1", "--branch", f"v{version}", url, str(clone))
+        result = git(*fetch_auth(url), "clone", "--quiet", "--depth", "1", "--branch", f"v{version}", url, str(clone))
         if result.returncode:
             detail = (result.stderr or result.stdout).replace(url, "<splice>").strip().splitlines()[-1:] or [""]
             raise BlockedError(f"Cannot fetch SPLICE {version}: {detail[0]}")

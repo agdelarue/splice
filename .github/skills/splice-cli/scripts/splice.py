@@ -5,8 +5,8 @@ Usage: splice.py <command> [arguments]   (splice.py <command> --help for each)
 
   lead          Delivery Lead lifecycle, in the Lead's own worktree: status, start, proof, queue, pause, report,
                 resume, complete, watch, close
-  assistant     Factory Assistant lifecycle, in the primary checkout: status, validate, approve, dispatch, amend,
-                shelve, ack
+  assistant     Factory Assistant lifecycle, in the primary checkout: status, validate, approve, authorize,
+                dispatch, amend, shelve, ack, complete-upgrade
   status        Read-only lifecycle state and the commands a role may run now
   ci            Used by SPLICE's reusable workflows: PR scope and gate, full-run selection, preview tags, promote and
                 failure reports
@@ -14,6 +14,8 @@ Usage: splice.py <command> [arguments]   (splice.py <command> --help for each)
   learnings     Aggregate closure learnings into the learnings digest issue
   dependencies  Publish Renovate lookup results and maintain Draft ecosystem upgrade contracts
   usage         Export every recorded delivery usage record as CSV
+  repair        Preview (default) or, on the human's go for that exact preview, apply the authorized repair of
+                this repository's past publications: current text only, never Git history
   plan          The test plan for your diff: local commands to run before proof, PR checks CI will run;
                 --propose drafts a test plan from an existing repository's workflows
   specs         The spec check: schema, requirements and scenarios, links, index coverage and conformance
@@ -53,6 +55,7 @@ COMMANDS = {
     "learnings": ("delivery.digest", "main"),
     "dependencies": ("delivery.dependencies", "main"),
     "usage": ("delivery.usage_cli", "main"),
+    "repair": ("delivery.repair", "main"),
     "specs": ("delivery.specs", "main"),
     "plan": ("delivery.plan", "main"),
     "doctor": ("delivery.install", "doctor_main"),

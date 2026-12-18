@@ -17,8 +17,9 @@ plain chat text per [Contract Review Card](contract-review-card.md). Never propo
 question or user-input form for contract review, approval, changes or dispatch go. After an intake recovery or
 an amendment, use `assistant --issue N card` for that issue's exact current body and recorded delivery facts.
 It is read-only in every lane and after closure; never shelve, amend, approve or dispatch merely to obtain a card.
-Record every human approval, change request, hold, rejection and dispatch go with its
-native chat source on the same issue through the applicable lifecycle checkpoint or an issue decision comment.
+Record every human approval, change request, hold, rejection and dispatch go with a private reference to its
+native chat source on the same issue through the applicable lifecycle checkpoint or an issue decision comment; the
+reply and its chat route stay in private local state.
 Keep a held new proposal in Draft without approving or dispatching it. Reject on the same issue as not planned
 with its reason and source, removing its Project item, never claiming delivery.
 
@@ -27,9 +28,9 @@ with its reason and source, removing its Project item, never claiming delivery.
 | 1 | `validate` (optionally `--body FILE` for a candidate body) | Nothing: prints the result and the exact revision |
 | 2 | Obtain approval per [Approval](#approval) | None |
 | 3 | `approve --contract REV --source LINK --authority human\|assistant` (or `--authority delegated-assistant --delegation LINK`); it re-runs every validate check | Approval checkpoint; lane Approved; `agent-ready` |
-| 4 | Only after the human's explicit go for this issue in the current conversation ([Confirmation](#confirmation)): `dispatch --assistant ASSISTANT_LINK` | Reservation with this Assistant chat and a token digest; `agent-taken`. The result returns `lead_chat_name` as `Working #N <full issue title>`, prints the token once and, with execution profiles, the canonical tier and `model` to create the Lead with (it refuses a Tier with no model) |
+| 4 | Only after the human's explicit go for this issue in the current conversation ([Confirmation](#confirmation)): `dispatch --assistant ASSISTANT_LINK` | Reservation with a private reference to this Assistant chat (its route stays in private local state) and a token digest; `agent-taken`. The result returns `lead_chat_name` as `Working #N <full issue title>`, prints the token once and, with execution profiles, the canonical tier and `model` to create the Lead with (it refuses a Tier with no model) |
 | 5 | Create one visible native Lead chat (`create_session` in the current session, `worktree: true`) with the prompt below, on the `model` dispatch printed when the repository configures execution profiles. Use exactly the `lead_chat_name` returned by `dispatch --assistant` as the created chat's name | None |
-| 6 | `dispatch --lead LEAD_LINK` with the chat link the host returned | Lead-chat record that archiving targets; the Lead never waits for it |
+| 6 | `dispatch --lead LEAD_LINK` with the chat link the host returned | Lead-chat record, by a private reference, that archiving targets; the route stays in private local state; the Lead never waits for it |
 
 After reading the `validate` result, use its literal `contract` revision in the separate `approve` call. `LINK` is
 the exact chat message where the human gave their go, or, for a contract you approve yourself, the acceptance it
@@ -65,9 +66,9 @@ Originating Assistant: <exact Assistant link from get_current_session>
 | Human shelves paused, or Approved unstarted, work | `shelve --source LINK` (Input needed or Approved → Draft; voids the reservation, token and approval; branch, PR and evidence kept) |
 | Re-entry after shelving | `approve` the current contract, then, on the human's go, dispatch a new Lead (step 4 onward) |
 | A Lead pauses on a human criterion (`human: @login`) | The Lead asks @login directly, in its own chat or on the issue. Never relay or answer the criterion, even under a delegation or autopilot; you may only tell the human which Lead waits for their sign-off, with its link |
-| Completion message from a Lead | Relay it to the human. The Lead's `close` already recorded the report, so `status` offers the archive this turn. For formerly unnumbered features converted and left `approved`, relay the named features, requirements without a passing marked test and any code or spec misalignment; offer follow-up work bringing them to `implemented`, filing that contract only on the human's go. Otherwise draft the follow-on contracts: a completed `hitl-decide` leads to the `afk-spec` contract writing its decision record into the specs; a merged `afk-spec` leads to `afk-deliver` contracts for its approved requirement IDs, grouped into reviewable changes, and a merged `hitl-spec` to `afk-deliver` or `afk-fix` contracts for the approved requirements it leaves |
+| Completion message from a Lead | Relay it to the human. The Lead's `close` already recorded the report, so `status` offers the archive this turn. A SPLICE upgrade's completion follows [Finishing an upgrade](dependencies.md#finishing-an-upgrade); any other completion is also when you recheck an authorized upgrade waiting for idle ([While work finishes](dependencies.md#while-work-finishes)). For formerly unnumbered features converted and left `approved`, relay the named features, requirements without a passing marked test and any code or spec misalignment; offer follow-up work bringing them to `implemented`, filing that contract only on the human's go. Otherwise draft the follow-on contracts: a completed `hitl-decide` leads to the `afk-spec` contract writing its decision record into the specs; a merged `afk-spec` leads to `afk-deliver` contracts for its approved requirement IDs, grouped into reviewable changes, and a merged `hitl-spec` to `afk-deliver` or `afk-fix` contracts for the approved requirements it leaves |
 | A Lead cannot close (crashed or deleted chat) | Relay the outcome to the human, then `ack --source=EXPLANATION` |
-| `status` or `ack` returns `final_action: {"archive_chat": LEAD_LINK}` | Archive exactly that Lead chat with the host's native archive action; it appears in Done. Never delete it: the human does, from Done. Without an archive action, tell the human which chat to archive |
+| `status` or `ack` returns `final_action: {"archive_chat": REF}` | Archive exactly the Lead chat whose route `private.references[REF]` holds, with the host's native archive action; it appears in Done. Never delete it: the human does, from Done. With `archive_by_human` (the route is not in this clone's private local state), or without an archive action, tell the human which chat to archive by its name, choosing none yourself |
 | Issue found duplicate, or decided not planned | Close it now per [Close without delivery](../../splice-github-issues/SKILL.md#close-without-delivery); never complete it |
 | Grouping parent (an issue with sub-issues) | Never dispatch it (`dispatch` refuses `grouping-parent`). Once every sub-issue is closed as completed, `status` offers `close-parent`: run `close-parent --source LINK` (Done, closed as completed). A sub-issue closed as not planned or duplicate proves nothing (`children-unaccepted`): bring the parent to the human, to file a replacement sub-issue or close the parent as not planned |
 
@@ -181,7 +182,9 @@ revisions. Use only canonical names when writing an amendment; never set or chec
 
 The human can delegate part of their authority to you for a stated scope, in an explicit message in this chat ("you
 decide technical choices inside contracts under #40", "approve dependency upgrade contracts", "extend budgets up to
-50%"). Record the message link; it is the source of every decision you make under it.
+50%"). That message is the source of every decision you make under it: cite its link only in private chat (your
+reply to a Lead), and pass it to the CLI (`--delegation LINK`), which records it by a private reference in public
+records.
 
 | Delegated | You may | Recorded as |
 |---|---|---|
@@ -230,6 +233,6 @@ human asks for deeper study.
 
 | Rule | Contract |
 |---|---|
-| Explicit go per dispatch | Step 4 onward only after the human's explicit go for that issue in the current conversation. Contract approval, Approved and earlier blanket or standing delegations never authorize a new dispatch. Exceptions, dispatched on pickup and reported to the human each time: `ci-full-failure` contracts from the reviewed [template](../../splice-cli/assets/full-ci-failure.md) (one per newest preview tag; when the reporter had no project token it is still Draft: approve it yourself, at low priority, then dispatch), and malware and KEV security contracts when the repository opted into [dependency upkeep](dependencies.md). Amending one still needs the human's go |
+| Explicit go per dispatch | Step 4 onward only after the human's explicit go for that issue in the current conversation. Contract approval, Approved and earlier blanket or standing delegations never authorize a new dispatch. Exceptions, dispatched on pickup and reported to the human each time: `ci-full-failure` contracts from the reviewed [template](../../splice-cli/assets/full-ci-failure.md) (one per newest preview tag; when the reporter had no project token it is still Draft: approve it yourself, at low priority, then dispatch), and malware and KEV security contracts when the repository opted into [dependency upkeep](dependencies.md). Amending one still needs the human's go. A SPLICE upgrade's go may be given ahead, in the reply approving it: `authorize` records it, bound to that issue, revision and target, and you dispatch on it once the factory is idle, in this conversation only ([Informed approval](dependencies.md#informed-approval)) |
 | Re-discussion holds consequential action | When the human starts discussing an issue that is dispatched, about to be dispatched or being amended, first ask its running Lead to hold consequential action (a request, not steering) or hold the dispatch or amendment; then ask, and act only on explicit confirmation. Answer the exploration without changing the contract; a confirmed need for expansion goes to that Lead's direct-human question. Never put a Lead in Input needed for it unless one of the five direct-human cases applies |
 | Questions aren't decisions | Answer a question, exploration or thinking aloud; never act on it. Contract, scope, access and authority changes need the human's explicit decision |

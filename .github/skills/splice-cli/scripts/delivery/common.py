@@ -88,7 +88,7 @@ DEFAULTS: dict[str, Any] = {
         "gateJob": "gate / CI gate",
         "alwaysJobs": ["scope"],
         # The test plan: suite -> {"jobs", "stages" (local, pr, full), "local" command, "narrow" command}, or the
-        # earlier job list with fullOnlySuites and localCommands; see docs/ci.md, Test plan.
+        # earlier job list with fullOnlySuites and localCommands; see docs/overview-specs/ci.md, Test plan.
         "suites": {"checks": ["test"]},
         # Suites that run only in full runs on the default branch, never in the PR fast gate.
         "fullOnlySuites": [],
@@ -343,9 +343,10 @@ def merged_config(data: dict[str, Any]) -> dict[str, Any]:
     return merged
 
 
-def load_config(root: Path | None = None, *, required: bool = False) -> dict[str, Any]:
+def load_config(root: Path | None = None, *, required: bool = False, pinned: bool = True) -> dict[str, Any]:
     """Return the repository configuration merged over defaults. `required` (every CLI working on a SPLICE
-    repository) also refuses a missing configuration and a SPLICE version other than the repository's pin."""
+    repository) also refuses a missing configuration and, unless not `pinned` (explicit upgrade completion), a SPLICE
+    version other than the repository's pin."""
     root = root if root is not None else repo_root()
     path = root / CONFIG_PATH
     if not path.is_file():
@@ -355,7 +356,7 @@ def load_config(root: Path | None = None, *, required: bool = False) -> dict[str
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or data.get("schemaVersion") != 1:
         raise BlockedError(f"{CONFIG_PATH} must be a JSON object with schemaVersion 1")
-    if required:
+    if required and pinned:
         check_pin(data, root)
     return merged_config(data)
 
@@ -398,6 +399,13 @@ class Gh:
         self._env = {**os.environ, "GH_TOKEN": token} if token else None
 
     def api(self, path: str, data: dict[str, Any] | None = None, *, method: str | None = None) -> Any:
+        """One request; what it sends passes the publication check first (PRIV-OUT-1)."""
+        from delivery import publication
+
+        try:
+            publication.require({"path": path, "data": data}, "request")
+        except publication.UnsafeContent as error:
+            raise BlockedError(str(error)) from error
         args = ["gh", "api", path, "--method", method or ("POST" if data is not None else "GET")]
         if data is not None:
             args += ["--input", "-"]

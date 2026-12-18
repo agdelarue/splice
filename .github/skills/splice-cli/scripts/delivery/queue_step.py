@@ -11,9 +11,7 @@ CI to completion: a still-running authorized run occupies the slot until a later
 
 from __future__ import annotations
 
-import os
 import re
-import socket
 import threading
 import time
 import uuid
@@ -21,6 +19,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from delivery import private_state, publication
 from delivery.common import CONFIG_PATH, owned
 from delivery.contract import proof_problems
 from delivery.github import (
@@ -71,6 +70,7 @@ from delivery.lifecycle import (
     status_json,
     status_step,
     transported,
+    unsafe,
     with_final_action,
 )
 
@@ -299,6 +299,9 @@ class QueueStep:
             if find_operation(self.gh, issue, operation, kind) is not None:
                 return False
             data = new_record(kind, issue=issue, actor="workflow", operation=operation, **fields)
+            found = publication.findings(data, publication.local_facts())
+            if found:
+                raise unsafe(found)
             self.gh.comment(issue, format_record(data))
             written = find_operation(self.gh, issue, operation, kind)
             if written is None:
@@ -723,6 +726,7 @@ def github_lease(
     now: Callable[[], float] = time.time,
     sleep: Callable[[float], None] = time.sleep,
     renew_every: float = LEASE_RENEW_SECONDS,
+    owns: Callable[[str], bool] = lambda _lease: False,
 ) -> Iterator[None]:
     """The repository's queue lease (K3): taken when absent or expired, by compare-and-swap on GitHub, renewed the
     same way every `renew_every` seconds while the step runs (so a slow step is never overlapped), and released when
@@ -741,8 +745,21 @@ def github_lease(
             taken = current.sha
             break
         if now() >= deadline:
-            who = current.holder if current is not None else "another queue step"
-            raise UnavailableError(f"the queue lease is held by {who}; the next command retries the queue step")
+            # Diagnostics name the lease ID and expiry only, and whether this clone took that lease (PRIV-ASSIGN-7).
+            if current is not None and current.expires > now():
+                detail = (
+                    f"the queue lease is held by {current.holder} ({_taken_by(current.holder, owns)}); observed "
+                    f"expiry {current.expires} (epoch seconds)"
+                )
+            else:
+                observation = (
+                    "no lease was observed"
+                    if current is None
+                    else f"last observed lease {current.holder} ({_taken_by(current.holder, owns)}), observed expiry "
+                    f"{current.expires} (epoch seconds)"
+                )
+                detail = f"the queue lease acquisition is unconfirmed; no live holder was observed; {observation}"
+            raise UnavailableError(f"{detail}; the next command retries the queue step")
         sleep(LEASE_POLL_SECONDS)
     held, stop = [taken], threading.Event()
 
@@ -767,12 +784,16 @@ def github_lease(
             gh.swap_lease(held[0], None)
 
 
+def _taken_by(lease: str, owns: Callable[[str], bool]) -> str:
+    return "taken by this clone" if owns(lease) else "not taken by this clone"
+
+
 def queue_context(repo: Repo, gh: GitHub) -> None:
     """Context proof: a registered checkout of this repository and `gh` authenticated as the trusted owner."""
     try:
         top, trees, remote = repo.toplevel(), repo.worktrees(), repo.remote_url()
     except UnavailableError as error:
-        raise RefusalError("wrong-context", f"Git context is unreadable: {error}") from error
+        raise RefusalError("wrong-context", "Git context is unreadable") from error
     if top not in {tree.path for tree in trees}:
         raise RefusalError("wrong-context", "the queue step runs only in a registered checkout of this repository")
     if not remote_matches(remote, gh.settings.repository):
@@ -796,8 +817,15 @@ def local_step(ctx: Context) -> dict[str, Any]:
     raises: a refused or unavailable step is reported, and the next step reconciles whatever it left."""
     try:
         queue_context(ctx.repo, ctx.gh)
-        holder = f"{ctx.gh.viewer()}@{socket.gethostname()}:{os.getpid()}:{ctx.new_id()}"
-        lock = ctx.queue_lock() if ctx.queue_lock is not None else github_lease(ctx.gh, holder)
+        if ctx.queue_lock is not None:
+            lock = ctx.queue_lock()
+        else:
+            # A fresh random lease ID per step, recorded privately before the lease names it (PRIV-ASSIGN-6); no
+            # login, host or process identifier is published.
+            lease = private_state.new_lease()
+            store = ctx.store
+            ctx.remember(lambda private: private.remember_lease(lease) or lease)
+            lock = github_lease(ctx.gh, lease, owns=store.owns_lease)
         with lock:
             return QueueStep(ctx.gh, ctx.repo, new_id=ctx.new_id, now=ctx.now).step()
     except RefusalError as refusal:

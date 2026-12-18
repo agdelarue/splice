@@ -1,6 +1,8 @@
 """`splice.py usage`: every recorded usage record of this repository's deliveries as CSV, one row per closure,
 read from the trusted `usage` records on every issue (open, closed or reopened) with one paginated read of the
-repository's issue comments. Read-only."""
+repository's issue comments. Detailed columns (models, calls, tokens and minutes) are filled only from this clone's
+private local state, so closures recorded on another workstation leave them empty. Read-only; the CSV is private
+output for the local caller."""
 
 from __future__ import annotations
 
@@ -12,8 +14,9 @@ from typing import Any, Protocol
 
 from delivery.common import BlockedError, Gh, load_config, repository
 from delivery.digest import GitHubSource
-from delivery.github import Comment, Settings
+from delivery.github import Comment, GitRepo, Settings, UnavailableError
 from delivery.lifecycle import MARKER, read_records
+from delivery.private_state import PrivateState
 from delivery.usage import csv_rows
 
 
@@ -34,6 +37,25 @@ def usage_records(source: Source, trusted: frozenset[str], since: str | None = N
     return sorted(found, key=lambda usage: (usage["issue"], usage["event"]))
 
 
+def private_details(records: list[dict[str, Any]], store: PrivateState | None) -> dict[str, dict[str, Any]]:
+    """This clone's private usage detail of each record's acceptance, where it holds one (PRIV-USAGE-5)."""
+    if store is None:
+        return {}
+    found = {}
+    for record in records:
+        detail = store.usage(str(record["event"]))
+        if detail is not None and detail.get("issue") == record["issue"]:
+            found[str(record["event"])] = detail
+    return found
+
+
+def clone_store() -> PrivateState | None:
+    try:
+        return PrivateState.for_common_dir(GitRepo(str(Path.cwd())).common_dir())
+    except UnavailableError:
+        return None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="splice.py usage", description=__doc__)
     parser.add_argument("--since", help="Only usage recorded on or after this date (YYYY-MM-DD)")
@@ -43,7 +65,8 @@ def main(argv: list[str] | None = None) -> int:
         config = load_config(required=True)
         repo = repository()
         trusted = Settings.from_config(config, repo).trusted_authors
-        text = csv_rows(usage_records(GitHubSource(Gh(repo)), trusted, args.since))
+        records = usage_records(GitHubSource(Gh(repo)), trusted, args.since)
+        text = csv_rows(records, private_details(records, clone_store()))
     except (BlockedError, KeyError, ValueError, OSError) as error:
         print(json.dumps({"state": "blocked", "reason": str(error)}))
         return 2

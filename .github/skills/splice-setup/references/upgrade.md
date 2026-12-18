@@ -6,7 +6,10 @@ Dependency Dashboard lists a newer SPLICE release (its pin in `.splice/config.js
 asks to upgrade or roll back SPLICE, the Factory Assistant shows the release notes between the pinned and the target
 release (every breaking change to the project layer included) when it can read them; when it cannot (SPLICE's
 repository unreachable), it says the notes are unavailable and goes on. On the human's go, it files this contract with the
-label `splice-upgrade`, adapting only the bracketed parts. The upgrade runs alone: `dispatch` refuses it while any
+label `splice-upgrade`, adapting only the bracketed parts, and asks for approval with the validated contract's card
+and those notes ([Dependencies](../../splice-factory-assistant/references/dependencies.md#splice-itself)). Unavailable
+notes never block filing, but the References then say so and no project adaptation passes proof until the documented
+mappings are available. The upgrade runs alone: `dispatch` refuses it while any
 other issue is reserved, Working, Input needed or Merging (`upgrade-not-idle`), and refuses every other dispatch while it is
 active (`upgrade-active`). Nothing else installs: no branch, commit or other tag (`upgrade` refuses them).
 
@@ -47,6 +50,9 @@ afk-deliver
 
 - Working the upgrade and the migrations it previews, and adapting the project layer to the breaking changes the
   release notes list.
+- Adapting every affected project configuration, workflow, code, test and spec reference, including references this
+  diff would not otherwise touch, to the documented old-to-new interface changes of every release after [pinned] up to
+  [target], while preserving the project's intended behavior.
 - Adapting project tests that read the installed SPLICE files while preserving the requirements they prove.
 - Before merge, commands other than `upgrade` keep running the default branch's engine; target-release setup and
   doctor run only after merge and are not pre-merge criteria.
@@ -62,7 +68,7 @@ afk-deliver
 | AC1 | `splice.py upgrade [target]` previews nothing left to change after `--apply` | hard: `python3 .github/skills/splice-cli/scripts/splice.py upgrade [target]` | the preview output |
 | AC2 | Before merge, `splice.py doctor` runs the default branch's engine on the upgraded worktree: allowed failures are `release-tags` while immutable releases are off by decision, `version-pin` for the worktree's target release against the default branch's pin, `upgrade-release`, whose target-release checks `lead proof` and `lead queue` themselves run and enforce, and diagnostics caused by the upgrade's authorized configuration migrations that the old engine cannot recognize; each such diagnostic is explained with its migration and target-release evidence. Every other check passes | hard: `python3 .github/skills/splice-cli/scripts/splice.py doctor` | the doctor output, the decision keeping immutable releases off if applicable, and each migration diagnostic mapped to its authorized configuration change and target-release notes or source |
 | AC3 | The project's tests pass on the upgraded worktree: every local command of its test plan | hard: `python3 .github/skills/splice-cli/scripts/splice.py plan` and every local command it lists | each listed local command passing |
-| AC4 | No specified behavior changes | hard: review of the upgrade diff against the specs | the diff review |
+| AC4 | No specified behavior changes: every project adaptation, spec text included, follows a documented old-to-new interface mapping of the releases after [pinned] up to [target]; every affected configuration, workflow, code, test and spec reference, outside the diff included, is adapted; and intended product behavior is preserved | agentic: independent read-only review of the candidate project against those releases' documented mappings | the `interface-only` upgrade review that proof checks (`upgrade_review` and each spec candidate's `interface-only` verdict), with a `mirrors` verdict for each changed implemented feature, cited in this criterion's evidence |
 
 ## References
 
@@ -73,9 +79,15 @@ afk-deliver
 standard, [credits]
 ```
 
-After the upgrade merges, every other checkout refuses until pulled: tell everyone working here to pull the default
-branch and start a new chat. When the release changes the contract form, rewrite every open contract into it through
-a normal amendment.
+When its Lead reports completion, the outgoing Factory Assistant finishes the upgrade with
+`splice.py assistant --issue N complete-upgrade` in the primary checkout, which works even though that checkout's
+SPLICE is now older than the default branch's pin; every other command still refuses there until pulled. It
+fast-forwards the primary checkout to the remote default branch only when the checkout is clean, on that branch and
+strictly behind it, and otherwise leaves it untouched; it reports `advanced`, `current` or `untouched` with the manual
+recovery, and offers the finished Lead chat's `archive_chat` action and the handoff versions
+([Dependencies](../../splice-factory-assistant/references/dependencies.md#finishing-an-upgrade)). Every other checkout
+refuses until pulled: tell everyone working here to pull the default branch and start a new chat. When the release
+changes the contract form, rewrite every open contract into it through a normal amendment.
 
 A delivery stuck in Merging, phase `finalizing`, after its PR merged, with `lead watch` reporting `state-unavailable`
 for its deleted head branch (SPLICE 0.35.0 and earlier with GitHub's "Automatically delete head branches" on), blocks
