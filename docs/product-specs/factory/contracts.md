@@ -616,13 +616,19 @@ Then amendment refuses with `approval-missing` and preserves the existing body a
 
 ### CONTRACT-APPROVE-8: Unapproved edits stop the lifecycle
 
-IF a contract body is edited other than through `amend`, THEN every later lifecycle command on that issue SHALL refuse with `revision-mismatch`.
+IF a contract body is edited other than through `amend` or a history repair attested on the issue, THEN every later lifecycle command on that issue SHALL refuse with `revision-mismatch`.
 
 #### Scenario: hand edit
 
 Given a Working contract whose body someone edits on GitHub,
 When its Lead runs `proof`,
 Then proof refuses with `revision-mismatch`.
+
+#### Scenario: attested repair of an Approved body
+
+Given an Approved contract whose body a history repair changed and attested,
+When the Assistant runs `status`,
+Then the new revision is reported unapproved and approving it again is allowed rather than refused with `revision-mismatch`.
 
 ## Tier and Budget
 Status: implemented

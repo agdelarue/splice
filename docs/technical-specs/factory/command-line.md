@@ -18,7 +18,7 @@ Reading a fact never grants authority to write it, and no command silently repai
 | Command | Run by | Use |
 |---|---|---|
 | `lead --issue N <command>` | Delivery Lead | `status`, `start`, `proof`, `queue`, `pause`, `report`, `answer`, `resume`, `complete`, `watch`, `close` |
-| `assistant --issue N <command>` | Factory Assistant | `status`, `card`, `validate`, `approve`, `authorize`, `dispatch`, `amend`, `shelve`, `ack`, `close-parent`, `learning-outcome`, `complete-upgrade` |
+| `assistant --issue N <command>` | Factory Assistant | `status`, `card`, `validate`, `approve`, `authorize`, `dispatch`, `amend`, `shelve`, `ack`, `close-parent`, `learning-outcome`, `learnings-review`, `complete-upgrade` |
 | `assistant file --title TITLE --body FILE` | Factory Assistant | Create a contract in Draft and output its generated issue-linked review card |
 | `assistant intake --issue N` | Factory Assistant | Recover filing or intake an externally filed contract into Draft |
 | `status --issue N --role lead\|assistant` | Either role | Read-only lifecycle state and the role's allowed commands |

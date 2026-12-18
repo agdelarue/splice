@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "The host-only private local state a clone keeps off GitHub, the random identifiers and route references that stand for host bindings in public records, the publication check every publisher runs and the repair tool's preview, apply and journal."
-implements: ["PRIV-ASSIGN-1", "PRIV-ASSIGN-2", "PRIV-ASSIGN-3", "PRIV-ASSIGN-6", "PRIV-ROUTE-1", "PRIV-ROUTE-2", "PRIV-ROUTE-6", "PRIV-USAGE-1", "PRIV-USAGE-5", "PRIV-USAGE-7", "PRIV-USAGE-8", "PRIV-USAGE-9", "PRIV-LOCAL-1", "PRIV-LOCAL-2", "PRIV-LOCAL-3", "PRIV-PUB-1", "PRIV-PUB-2", "PRIV-PUB-3", "PRIV-PUB-4", "PRIV-PUB-5", "PRIV-PUB-6", "PRIV-OUT-1", "PRIV-OUT-2", "PRIV-OUT-4", "PRIV-OUT-5", "PRIV-SETUP-2", "PRIV-SETUP-3", "PRIV-COMPAT-1", "PRIV-COMPAT-2", "PRIV-REPAIR-2", "PRIV-REPAIR-6", "PRIV-REPAIR-7", "PRIV-REPAIR-9", "PRIV-REPAIR-11", "PRIV-REPAIR-12", "PRIV-REPAIR-15", "PRIV-REPAIR-16", "PRIV-REPAIR-17"]
+implements: ["PRIV-ASSIGN-1", "PRIV-ASSIGN-2", "PRIV-ASSIGN-3", "PRIV-ASSIGN-6", "PRIV-ROUTE-1", "PRIV-ROUTE-2", "PRIV-ROUTE-6", "PRIV-USAGE-1", "PRIV-USAGE-5", "PRIV-USAGE-7", "PRIV-USAGE-8", "PRIV-USAGE-9", "PRIV-LOCAL-1", "PRIV-LOCAL-2", "PRIV-LOCAL-3", "PRIV-PUB-1", "PRIV-PUB-2", "PRIV-PUB-3", "PRIV-PUB-4", "PRIV-PUB-5", "PRIV-PUB-6", "PRIV-OUT-1", "PRIV-OUT-2", "PRIV-OUT-4", "PRIV-OUT-5", "PRIV-SETUP-2", "PRIV-SETUP-3", "PRIV-COMPAT-1", "PRIV-COMPAT-2", "PRIV-REPAIR-2", "PRIV-REPAIR-6", "PRIV-REPAIR-7", "PRIV-REPAIR-8", "PRIV-REPAIR-9", "PRIV-REPAIR-11", "PRIV-REPAIR-12", "PRIV-REPAIR-15", "PRIV-REPAIR-16", "PRIV-REPAIR-17"]
 depends_on: ["docs/product-specs/factory/public-records.md", "docs/technical-specs/factory/delivery-records.md", "docs/technical-specs/factory/command-line.md", "docs/technical-specs/factory/ci-queue.md"]
 ---
 
@@ -181,7 +181,7 @@ Then the refusal lists `{"field": "criteria[1].evidence[0]", "category": "local-
 
 ### PUBCHECK-3: Repository citations and technical content pass
 
-The publication check SHALL pass `https://github.com/<owner>/<repo>/...` links into the configured repository and SPLICE's repository, other `https` links, `#N` references, repository-relative paths, absolute paths outside the `local-path` category, usage measurements and the `asg_`, `lease_`, `private:`, `legacy:` and `withheld:` identifiers.
+The publication check SHALL pass `https://github.com/<owner>/<repo>/...` links into the configured repository and SPLICE's repository, other `https` links outside its categories, `#N` references, repository-relative paths, absolute paths outside the `local-path` category, usage measurements, the `asg_`, `lease_`, `private:`, `legacy:` and `withheld:` identifiers and the `agent-host-session://withheld/<32 lowercase hex>` repair placeholder.
 
 #### Scenario: repository-relative path
 
@@ -213,7 +213,7 @@ Then the page shows `withheld:chat-route` linking the source checkpoint and no p
 
 ### PUBCHECK-5: Review verdicts name one entry
 
-WHEN the Assistant runs `assistant --issue N learnings-review --learnings URL --entry K --verdict publishable|withheld [--category CATEGORY]`, the system SHALL write one `learnings-review` record naming that source checkpoint URL and one-based entry index, running the publication check on that entry's current text before accepting `publishable`.
+WHEN the Assistant runs `assistant --issue N learnings-review --learnings URL --entry K --verdict publishable|withheld [--category CATEGORY]`, the system SHALL write one `learnings-review` record naming that source checkpoint URL, the one-based entry index and the digest of the entry's current text, running the publication check on that text before accepting `publishable`.
 
 #### Scenario: verdict for an entry that fails
 
@@ -242,36 +242,60 @@ Status: approved
 
 `splice.py repair` previews by default and applies with `--apply --preview DIGEST`. Its inventory reads issue and pull
 request bodies and comments of the configured repository through `gh` and runs the publication check on them. A
-preview item is `{url, id, kind, categories, disposition, original, replacement}` where `kind` is `current`,
-`history`, `ambiguous`, `unreachable`, `committed`, `usage-restore` or `usage-unavailable`, and `original` and
-`replacement` are `sha256:` digests of the exact bytes; the preview digest is `sha256:` of the canonical JSON list of
-items in comment-id order. The stored preview holds only the items and, for a decision summary the human approved,
-its text; the original bytes, the proposed replacement text and held usage values appear only in the preview's
-private output and are recomputed from the current bytes on apply.
+preview item is `{url, id, kind, categories, disposition, original, replacement, plan}` where `kind` is `current`,
+`history`, `ambiguous`, `unreachable`, `committed`, `usage-restore`, `usage-unavailable` or `usage-nulled`,
+`original` and `replacement` are `sha256:` digests of the exact bytes, and `plan` lists each span to change as a JSON
+field path or character range of the current bytes with its replacement value; the preview digest is `sha256:` of
+the canonical JSON list of items in comment-id order. Only `current` items and `usage-restore` items are ever edited;
+the other kinds are reported. The stored preview holds the items, whose plans carry only replacement values
+(placeholders, `legacy:` ids and decision summaries the human approved, never an original span), and a mapping from
+the `sha256:` digest of each replaced owner or chat route on an issue to its replacement, so every later item and a
+resumed or repeated run replace one original by the same value. The original bytes and held usage values appear only
+in the preview's private output and are recomputed from the current bytes on apply.
 
 | Finding | Replacement |
 |---|---|
 | A legacy `owner` | `legacy:<id>` of the latest start checkpoint at or before the record whose own owner equals that original value; an item with no such start is `ambiguous` |
 | `acknowledgement.binding.worktree` | `withheld:local-path` |
-| A chat link in `dispatch`, `pause`, `answer`, `report`, `approval` or `ack` | `withheld:chat-route` |
-| `intervention.question` and `answer.quote` | The human's disposition: `keep`, a decision summary they approved, or `withheld:raw-question` and `withheld:raw-reply`; no default |
+| A chat link in `dispatch`, `pause`, `answer`, `report`, `approval` or `ack` | `agent-host-session://withheld/<32 lowercase hex>`, drawn fresh per distinct original route on an issue and reused for every occurrence of that route there, so readers that require a chat URI accept it and readers comparing two chat fields find them equal exactly when their originals were |
+| `intervention.question` and `answer.quote` | The human's disposition: `keep`, or a decision summary they approved; `withheld:raw-question` or `withheld:raw-reply` only when the record's other public fields or an approved summary elsewhere already state the decision, its authority and effect; no default |
 | A failing span inside free text, or a span the human marked protected | `withheld:<category>`, `withheld:human-marked` for a marked span |
 | A usage record of schema 2 whose detail this clone holds (`usage-restore`) | The same record with `schema: 1` and the held `model`, `models_used`, `model_calls`, `tokens`, `active_min` and `elapsed_min` added, every other field unchanged; disposition `restore` or `decline`, no default |
 
-Usage measurements, decision summaries, `https` links and absolute paths outside the `local-path` category are never
-findings. The `withheld:`, `legacy:` and `private:` values an earlier repair wrote are repaired spans, not findings; a
-schema 1 usage record with `coverage: complete` and a null detailed field was nulled by an earlier repair and is
-reported as `usage-nulled`, its measurement missing.
+Usage measurements, decision summaries, `https` links and absolute paths outside the publication check's categories
+are never findings unless the human marks them protected; a credential in a URL and a recorded chat route stay
+findings whatever their scheme. The `withheld:`, `legacy:`, `private:` and `agent-host-session://withheld/` values an
+earlier repair wrote are repaired spans, not findings, and the publication check passes them; a schema 1 usage record
+with `coverage: complete` and a null detailed field was nulled by an earlier repair and is reported as `usage-nulled`,
+its measurement missing.
+
+After the verified readback of an edited issue body, repair posts one comment starting with
+`<!-- splice-repair:v1 -->` holding `{"issue", "previous", "revision", "preview"}`: the body's earlier and new
+contract revisions and the preview digest. Delivery-record readers ignore this marker, so earlier releases are
+unaffected; readers of this release treat a trusted attestation as an authorized revision change rather than an
+unapproved edit.
 
 ### REPAIR-1: Preview digest binds the apply
 
-WHEN `repair --apply --preview DIGEST` runs, it SHALL recompute each item's current original digest and apply only items of `current` kind whose original and replacement digests equal those of the stored preview with that digest, refusing with `preview-stale` when no stored preview has that digest.
+WHEN `repair --apply --preview DIGEST` runs, it SHALL recompute each item's current original digest and apply only items of `current` kind, and `usage-restore` items whose disposition is `restore`, whose original and replacement digests equal those of the stored preview with that digest, refusing with `preview-stale` when no stored preview has that digest.
 
 #### Scenario: unknown digest
 
 Given a preview digest that no stored preview has,
 When `repair --apply` runs,
 Then it refuses with `preview-stale` and edits nothing.
+
+#### Scenario: approved restoration passes the apply gate
+
+Given an idle factory and the exact approved preview holding a `usage-restore` item with disposition `restore` and matching held detail,
+When repair applies that digest,
+Then it rewrites and verifies the record in place, mirrors its measurements and leaves its Budget accounting and the issue's counted spend unchanged.
+
+#### Scenario: restoration left undecided
+
+Given the same preview with that item's disposition unset,
+When repair applies that digest,
+Then the record is unchanged and the item is reported undecided.
 
 ### REPAIR-2: Replacements keep records valid
 
@@ -291,7 +315,7 @@ Then the late record carries A's start id and stays inert for B's ownership.
 
 ### REPAIR-3: Journal before and after each edit
 
-WHILE `repair --apply` runs, it SHALL persist each item's intent in its private journal, holding only the item's URL, id and original and replacement digests, before editing it and its verified readback after, a later run editing a journaled item only when its current bytes still equal the preview's original and reporting it stale when they equal neither original nor replacement.
+WHILE `repair --apply` runs, it SHALL persist each item's intent in its private journal, holding only the item's URL, id, original and replacement digests and its plan, before editing it and its verified readback after, a later run editing a journaled item only when its current bytes still equal the preview's original and reporting it stale when they equal neither original nor replacement.
 
 #### Scenario: crash between edit and readback
 
@@ -313,13 +337,19 @@ Then it edits nothing and stops.
 
 ### REPAIR-4: Usage restoration binds to the held detail
 
-WHEN repair lists or applies a `usage-restore` item, it SHALL require held detail whose issue, acceptance event and contract revision equal the record's and whose credits total equals its `credits_used`, computing the replacement from those held values alone and listing any other schema 2 record as `usage-unavailable` with its missing fields.
+WHEN repair lists or applies a `usage-restore` item, it SHALL require held detail stored under the record's own acceptance `event` whose `issue` equals the record's and, when both its `models_used` and the record's `credits_used` are recorded, whose per-model credits sum to `credits_used` at the recorded precision, computing the replacement from those held values alone and listing any other schema 2 record as `usage-unavailable` with its missing fields and, for a disagreeing sum, the reason `detail-mismatch`.
 
 #### Scenario: same totals, other acceptance
 
 Given held detail for issue 41's first acceptance and a usage record for its second,
 When the preview runs,
 Then the second record is `usage-unavailable` and no detail of the first is offered for it.
+
+#### Scenario: per-model credits disagree
+
+Given held detail under the record's acceptance whose per-model credits sum to 412 while the record's `credits_used` is 420,
+When the preview runs,
+Then the record is `usage-unavailable` with `detail-mismatch`, nothing is offered for publication and the held detail is kept until the human declines it.
 
 #### Scenario: restored record read back
 
@@ -336,3 +366,35 @@ WHEN the human approves a decision summary for a quoted question or reply, the s
 Given a go for a preview digest and a summary changed afterwards,
 When repair applies with that digest,
 Then no stored preview has it, repair refuses with `preview-stale` and edits nothing.
+
+### REPAIR-6: Body repairs are attested
+
+WHEN repair has verified the readback of an edited issue body, it SHALL post one trusted `splice-repair:v1` attestation naming the previous and new contract revisions and the preview digest before recording the item verified, a resumed run posting a missing attestation without editing the body again.
+
+#### Scenario: closed contract repaired
+
+Given a Done issue whose body repair is verified,
+When the attestation is posted and `status` and `card` read the issue,
+Then they keep its approval, proof and acceptance on the previous revision and report the body as repaired, not as an unapproved edit.
+
+#### Scenario: interrupted before the attestation
+
+Given a body edited and verified whose attestation was not posted,
+When repair runs again with the same preview,
+Then it posts the attestation once and does not edit the body.
+
+#### Scenario: attestation by an outside account
+
+Given a `splice-repair:v1` comment by an account outside the trusted authors,
+When `status` reads the issue,
+Then it is ignored and a body differing from the recorded revision is an unapproved edit.
+
+### REPAIR-7: Chat placeholders keep equality
+
+WHEN repair replaces chat links, it SHALL give every occurrence of one original route on an issue the same `agent-host-session://withheld/` placeholder from its stored mapping and different originals different placeholders, including across resumed and repeated runs.
+
+#### Scenario: pause and answer naming the same Lead chat
+
+Given a legacy pause whose `lead_chat` and a legacy answer whose `source` name the same Lead chat,
+When repair replaces both, in two runs,
+Then both fields hold the same placeholder and the earlier release's reader still matches the answer to that pause.

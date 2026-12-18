@@ -59,7 +59,7 @@ Its JSON object is compact with sorted keys. Every record carries exactly these 
 | `report` | `report: {event, flag, assistant: <private reference>, content, notification?: {sent: true}}`, `usage_recorded?`; `notification` is required for a pause report and attests a message already sent to the Assistant route `assistant` names, not a future form; no copy of the message is kept |
 | `ack` | `ack: {event, source}` |
 | `learnings` | `learnings: {event, entries, reviewed: true}`; `reviewed` attests that the entries passed the publication check and the Lead's review, and a legacy record lacks it |
-| `learnings-review` | `review: {learnings, entry, verdict: publishable \| withheld, category?}` by the Assistant on the source checkpoint's issue, `from` and `to` the observed lane; `learnings` is the source checkpoint URL, `entry` its one-based entry index and `category` required for `withheld` |
+| `learnings-review` | `review: {learnings, entry, digest, verdict: publishable \| withheld, category?}` by the Assistant on the source checkpoint's issue, `from` and `to` the observed lane; `learnings` is the source checkpoint URL, `entry` its one-based entry index, `digest` the `sha256:` of the entry's canonical JSON when reviewed, and `category` required for `withheld`; a verdict applies only while the entry's current digest equals it |
 | `usage` | `usage: {event, schema: 1, issue, contract, tier, budget_credits, model, models_used, credits_used, model_calls, tokens: {input, cached_input, output}, active_min, elapsed_min, rework_cycles, budget_pauses, coverage}`; `models_used` maps each model to its credits, and an unavailable measurement is null with `coverage: partial` |
 
 Every new record passes the publication check of

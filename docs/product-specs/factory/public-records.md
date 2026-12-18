@@ -334,7 +334,7 @@ Then the token counts are null rather than the main session's counts alone, the 
 
 ### PRIV-USAGE-4: Every Project mirrors every measurement
 
-WHERE the delivery Project mirrors usage, the Lead CLI SHALL write its Tier, Budget, AI credits used, Resource coverage, Model, Agent-min and Elapsed min fields from the public usage record whatever the Project's visibility, leaving a field empty for a null measurement.
+WHERE the delivery Project mirrors usage, the Lead CLI SHALL write its Tier, Budget, AI credits used, Resource coverage, Model, Agent-min and Elapsed min fields from the public usage record whatever the Project's visibility, leaving a field empty for a null measurement, the usage record and the export remaining the complete measurement.
 
 #### Scenario: public Project
 
@@ -383,7 +383,7 @@ invented values.
 
 ### PRIV-USAGE-7: Held detail is accounted for
 
-WHEN the repair preview reads a usage record that publishes only Budget accounting, it SHALL list it as a usage restoration when this clone's private local state holds detail recorded for that same issue, acceptance and contract revision whose total credits equal the record's, and otherwise as unavailable usage naming the missing measurements.
+WHEN the repair preview reads a usage record that publishes only Budget accounting, it SHALL list it as a usage restoration when this clone's private local state holds detail stored under that record's own acceptance for the same issue whose per-model credits, when both are recorded, sum to the record's total credits, and otherwise as unavailable usage naming the missing measurements.
 
 #### Scenario: detail held in this clone
 
@@ -399,9 +399,9 @@ Then the record is listed as unavailable usage naming its missing measurements, 
 
 #### Scenario: held detail disagrees with the record
 
-Given held detail whose total credits differ from the public record's,
+Given held detail whose per-model credits sum to a different total than the public record's,
 When the preview runs,
-Then the record is listed as unavailable usage and the held detail is not offered for publication.
+Then the record is listed as unavailable usage, the held detail is not offered for publication and it stays in private local state until the human declines it.
 
 ### PRIV-USAGE-8: Restored only on the human's go
 
@@ -511,7 +511,7 @@ WHEN a lifecycle command is about to write a public record (a delivery record wi
 
 #### Scenario: learnings naming a local path
 
-Given a learnings file whose evidence names an absolute path on the workstation,
+Given a learnings file whose evidence names a path under the running user's home directory,
 When the Lead runs `close`,
 Then the check fails before any closure record is written.
 
@@ -553,7 +553,7 @@ Then the retry refuses with `unsafe-content` and the learnings already written a
 
 ### PRIV-PUB-5: Useful citations and technical content pass
 
-The publication check SHALL pass links and references to this repository's issues, pull requests, comments, commits, workflow runs and files, SPLICE's repository, other `https` links, repository-relative paths, absolute paths outside any personal home directory, requirement IDs, refusal codes, usage measurements and summarized command results.
+The publication check SHALL pass links and references to this repository's issues, pull requests, comments, commits, workflow runs and files, SPLICE's repository, other `https` links outside the check's categories, repository-relative paths, absolute paths outside any personal home directory, requirement IDs, refusal codes, usage measurements and summarized command results.
 
 #### Scenario: proof evidence
 
@@ -630,9 +630,15 @@ WHEN SPLICE's workflows or tool commands publish the learnings digest, a release
 
 #### Scenario: release notes naming a workstation path
 
-Given generated release notes whose interface mapping names an absolute path,
+Given generated release notes whose interface mapping names `/home/alice/private/report.log`,
 When the release workflow publishes them,
 Then publication refuses with the field and category and creates no release.
+
+#### Scenario: release notes naming a system path
+
+Given generated release notes whose only absolute path is `/usr/bin/python3`,
+When the release workflow publishes them,
+Then the path passes and does not prevent publication.
 
 ### PRIV-OUT-2: Earlier content is withheld, not republished
 
@@ -640,7 +646,7 @@ WHEN a publisher copies an entry from an earlier record that fails the publicati
 
 #### Scenario: legacy learnings in the digest
 
-Given a completed issue whose recorded learnings evidence names an absolute path,
+Given a completed issue whose recorded learnings evidence names a path under `/home/alice/`,
 When the digest publishes that entry,
 Then the page shows a withheld placeholder linking the source checkpoint with category `local-path`, the entry stays unresolved and its source is still collected only after verified publication.
 
@@ -652,13 +658,13 @@ Then the page shows `withheld:unreviewed` linking the source checkpoint instead 
 
 ### PRIV-OUT-4: Older learnings are reviewed one entry at a time
 
-WHEN the Factory Assistant reviews a learnings entry recorded before author review existed, the Assistant CLI SHALL record a verdict for that single entry on its source issue, `publishable` or `withheld` with a category, refusing `publishable` for an entry that fails the publication check.
+WHEN the Factory Assistant reviews a learnings entry recorded before author review existed, the Assistant CLI SHALL record a verdict for that single entry on its source issue, bound to the entry's current text, `publishable` or `withheld` with a category, refusing `publishable` for an entry that fails the publication check.
 
 #### Scenario: useful entry
 
 Given an earlier learnings entry with a reproducible finding and no protected material,
 When the Assistant reviews it and records `publishable`,
-Then the source issue carries a verdict naming that checkpoint and entry index only.
+Then the source issue carries a verdict naming that checkpoint, the entry index and the digest of the text reviewed only.
 
 #### Scenario: entry holding a path
 
@@ -674,13 +680,25 @@ Then only the first carries a verdict and the other two stay unreviewed.
 
 ### PRIV-OUT-5: Reviewed entries are published
 
-WHEN the digest renders an entry recorded before author review existed, it SHALL publish its text only when a trusted `publishable` verdict for that exact entry exists and the text still passes the publication check, otherwise rendering the withheld placeholder with the verdict's category or `unreviewed`.
+WHEN the digest renders an entry recorded before author review existed, it SHALL publish its text only when a trusted `publishable` verdict bound to that entry's current text exists and the text still passes the publication check, otherwise rendering the withheld placeholder with the verdict's category or `unreviewed`.
 
 #### Scenario: publishable verdict
 
-Given an earlier entry with a trusted `publishable` verdict,
+Given an earlier entry with a trusted `publishable` verdict whose current text still passes the publication check,
 When the digest publishes it,
 Then the page shows the entry's text like any reviewed entry.
+
+#### Scenario: reviewed entry changed to unsafe text
+
+Given an entry with a trusted `publishable` verdict whose text was later edited to name a path under `/home/alice/`,
+When the digest renders it,
+Then it publishes a source-linked withheld placeholder and none of the entry's text.
+
+#### Scenario: reviewed entry edited in prose
+
+Given an entry with a trusted `publishable` verdict whose text was later edited in a way the engine passes,
+When the digest renders it,
+Then the verdict no longer matches the text and the page shows `withheld:unreviewed` until a new verdict is recorded.
 
 #### Scenario: verdict by an outside account
 
@@ -926,7 +944,7 @@ Then its state, owner equality, usage measurements, proof subjects and accepted 
 #### Scenario: closed contract body repaired
 
 Given a Done issue whose body cites a chat link and whose approval, proof and acceptance name the original revision,
-When repair replaces that link,
+When repair replaces that link and attests the change on the issue,
 Then the issue stays Done with those records valid, and no amendment or fresh approval is reported for it.
 
 ### PRIV-REPAIR-8: Changed open contracts need fresh approval
@@ -947,7 +965,7 @@ Then that body is reported stale and left unchanged, and the amendment's approva
 
 ### PRIV-REPAIR-9: Decisions, quotes and copies need their own disposition
 
-The repair preview SHALL list each decision record, each quoted human question or reply, each full-text copy in an acceptance record and each digest copy as separate items whose disposition the human states explicitly (keep, replace with a decision summary the human approves, or withhold), applying no default or bulk replacement to them.
+The repair preview SHALL list each decision record, each quoted human question or reply, each full-text copy in an acceptance record and each digest copy as separate items whose disposition the human states explicitly (keep, replace with a decision summary the human approves, or withhold only when other public fields already state the decision, its authority and effect), applying no default or bulk replacement to them.
 
 #### Scenario: decision record with a chat link
 
@@ -960,6 +978,12 @@ Then both are listed for an explicit decision, and an apply without that decisio
 Given an answer record written by an earlier release whose `quote` holds the human's reply,
 When the human chooses a decision summary for it and repair applies,
 Then the quote is replaced by that summary and the answer's event, amendment need and resume history derive exactly as before.
+
+#### Scenario: withholding the only statement of a decision
+
+Given a legacy answer whose quote is the only public statement of what the human decided,
+When the human asks to withhold it without a decision summary,
+Then the preview refuses that disposition for the item and it stays undecided.
 
 #### Scenario: digest copy
 
@@ -1025,7 +1049,7 @@ Then the finding is reported as committed content and no Git history changes.
 
 ### PRIV-REPAIR-15: Only protected values are findings
 
-The repair preview SHALL list as findings only values failing the publication check, quoted human questions and replies in earlier record fields and spans the human adds to the preview as protected (raw logs, private contacts in prose or unrelated project details), never a usage measurement, decision summary, same-repository citation, absolute path outside a personal home directory or other `https` link.
+The repair preview SHALL list as findings only values failing the publication check, quoted human questions and replies in earlier record fields and spans the human adds to the preview as protected (raw logs, private contacts in prose or unrelated project details), never a usage measurement, decision summary, same-repository citation, absolute path outside a personal home directory or other `https` link that the human has not marked and that falls in no publication-check category.
 
 #### Scenario: usage and technical content
 
@@ -1041,13 +1065,13 @@ Then the Assistant records a new preview listing it as its own item and its dige
 
 ### PRIV-REPAIR-16: Repaired records stay readable
 
-WHEN repair edits a delivery record, it SHALL keep the record's kind, value types and a field set that the release which wrote it accepts, so that release and every later one read the record as before.
+WHEN repair edits a delivery record, it SHALL keep the record's kind, value types, a field set that the release which wrote it accepts and the equality of fields that named the same original value, so that release and every later one read the record as before.
 
 #### Scenario: pause written by SPLICE 0.36.0
 
-Given a pause record written by SPLICE 0.36.0 holding a chat link,
-When repair replaces the link,
-Then the 0.36.0 reader and the current reader both accept the record with the same lane and obligations.
+Given a pause record written by SPLICE 0.36.0 whose `lead_chat` names a chat link that its later answer and report also name,
+When repair replaces the link in all three,
+Then the 0.36.0 reader and the current reader both accept the records, still match the answer and report to that pause and derive the same lane and obligations.
 
 #### Scenario: restored usage read by the release that wrote it
 
