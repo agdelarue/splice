@@ -136,7 +136,9 @@ def check(files: Mapping[str, str], before: Mapping[str, str]) -> tuple[list[dic
     except ValueError as error:
         return [], [str(error)]
     errors = [
-        f"{RECORD}: recorded mapping {item['old']!r} was edited or removed" for item in earlier if item not in now
+        f"{RECORD}: recorded mapping {index} (changes[{index}]) was edited or removed"
+        for index, item in enumerate(earlier)
+        if item not in now
     ]
     added = [item for item in now if item not in earlier]
     # Release notes publish every recorded mapping, so each one passes the publication check when recorded; a failing

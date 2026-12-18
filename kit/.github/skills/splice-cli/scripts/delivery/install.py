@@ -1166,7 +1166,7 @@ def previews_folder(root: Path) -> Path:
     return Path(common) / "splice" / "previews"
 
 
-def record_preview(root: Path, plan: dict[str, dict[str, str | None]]) -> str:
+def record_preview(root: Path, plan: dict[str, Any]) -> str:
     """Keep the plan beside the clone's Git data (never in a working tree) and return its digest."""
     text = json.dumps(plan, sort_keys=True)
     digest = "sha256:" + hashlib.sha256(text.encode()).hexdigest()
@@ -1176,14 +1176,19 @@ def record_preview(root: Path, plan: dict[str, dict[str, str | None]]) -> str:
     return digest
 
 
-def approved_plan(root: Path, preview: str) -> dict[str, dict[str, str | None]] | None:
+def approved_plan(root: Path, preview: str) -> dict[str, Any] | None:
+    """The recorded plan with this digest, only when its content still has that digest."""
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", preview):
         return None
     path = previews_folder(root) / f"{preview.removeprefix('sha256:')}.json"
     try:
-        return dict(json.loads(path.read_text(encoding="utf-8")))
+        plan = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    canonical = json.dumps(plan, sort_keys=True).encode()
+    if not isinstance(plan, dict) or "sha256:" + hashlib.sha256(canonical).hexdigest() != preview:
+        return None
+    return plan
 
 
 def unapproved(
@@ -1193,15 +1198,20 @@ def unapproved(
     recorded preview or the planned writes are not what it showed; then nothing is written and this run's preview is
     shown instead, to approve before writing."""
     plan = preview_plan(root, actions)
+    approved = approved_plan(root, preview) if apply and preview is not None else None
     digest = record_preview(root, plan)
     if not apply:
         return False, digest
-    approved = approved_plan(root, preview) if preview is not None else None
-    if approved is not None and all(
-        path in approved and approved[path]["after"] == step["after"] for path, step in plan.items()
+    valid = approved is not None and all(
+        isinstance(step, dict) and set(step) == {"before", "after"} for step in approved.values()
+    )
+    if (
+        approved is not None
+        and valid
+        and all(path in approved and approved[path]["after"] == step["after"] for path, step in plan.items())
+        and all(_state(root / path) in (step["before"], step["after"]) for path, step in approved.items())
     ):
-        if all(_state(root / path) in (step["before"], step["after"]) for path, step in approved.items()):
-            return False, digest
+        return False, digest
     reason = (
         "no approved preview: show this preview to the human, then rerun with --apply --preview DIGEST"
         if preview is None
@@ -1589,41 +1599,64 @@ def upgrade(target: Path, version: str, *, apply: bool, preview: str | None = No
             command += ["--version", version]
         environment = {key: value for key, value in os.environ.items() if key != splice_common.DISPATCHED}
         environment["PYTHONDONTWRITEBYTECODE"] = "1"
-        shown = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=600, check=False)
-        lines = [line for line in shown.stdout.splitlines() if line.strip()]
-        for line in lines:
-            parsed = _json(line)
-            print(publication.dumps(parsed) if parsed is not None else publication.screened(line))
-        if shown.stderr.strip():
-            print(publication.screened(shown.stderr.strip()), file=sys.stderr)
+        approved = approved_plan(root, preview) if apply and preview is not None else None
+        if (
+            approved is not None
+            and approved.get("upgrade") == version
+            and approved.get("commit") == sha
+            and (approved.get("inner") or approved.get("fingerprint") == checkout_fingerprint(root))
+        ):
+            # The approved preview: the release's own install validates its recorded plan, resuming an interrupted
+            # apply; a release whose install reports no plan was bound to this checkout's unchanged state.
+            inner = approved.get("inner")
+            written = [*command, "--apply", *(["--preview", str(inner)] if inner else [])]
+            result = _relay(
+                subprocess.run(written, env=environment, capture_output=True, text=True, timeout=600, check=False)
+            )
+            stale = any(
+                isinstance(item := _json(line), dict) and item.get("refusal") == STALE
+                for line in result.stdout.splitlines()
+            )
+            if not stale:
+                return result.returncode
+        shown = _relay(
+            subprocess.run(command, env=environment, capture_output=True, text=True, timeout=600, check=False)
+        )
         if shown.returncode:
             return shown.returncode
+        lines = [line for line in shown.stdout.splitlines() if line.strip()]
         summaries = [item for line in lines if isinstance(item := _json(line), dict) and "summary" in item]
         inner = str(summaries[-1].get("preview") or "") if summaries else ""
-        bound = inner or checkout_fingerprint(root)
-        digest = "sha256:" + hashlib.sha256(f"{version}\n{sha}\n{bound}".encode()).hexdigest()
+        record = {
+            "upgrade": version,
+            "commit": sha,
+            "inner": inner or None,
+            "fingerprint": None if inner else checkout_fingerprint(root),
+        }
+        digest = record_preview(root, record)
         summary = {"upgrade": version, "spliceCommit": sha, "preview": digest}
         if not apply:
             print(publication.dumps({**summary, "next": "rerun with --apply --preview DIGEST once approved"}))
             return 0
-        if preview != digest:
-            reason = (
-                "no approved preview: show this preview to the human, then rerun with --apply --preview DIGEST"
-                if preview is None
-                else "the release, its files or this checkout changed since the approved preview; nothing was "
-                "written: approve this preview, then rerun with --apply --preview DIGEST"
-            )
-            print(publication.dumps({**summary, "refusal": STALE, "reason": reason}))
-            return 1
-        written = [*command, "--apply", *(["--preview", inner] if inner else [])]
-        result = subprocess.run(written, env=environment, capture_output=True, text=True, timeout=600, check=False)
-        for line in result.stdout.splitlines():
-            if line.strip():
-                parsed = _json(line)
-                print(publication.dumps(parsed) if parsed is not None else publication.screened(line))
-        if result.stderr.strip():
-            print(publication.screened(result.stderr.strip()), file=sys.stderr)
-    return result.returncode
+        reason = (
+            "no approved preview: show this preview to the human, then rerun with --apply --preview DIGEST"
+            if preview is None
+            else "the release, its files or this checkout changed since the approved preview; nothing was written: "
+            "approve this preview, then rerun with --apply --preview DIGEST"
+        )
+        print(publication.dumps({**summary, "refusal": STALE, "reason": reason}))
+        return 1
+
+
+def _relay(result: subprocess.CompletedProcess[str]) -> subprocess.CompletedProcess[str]:
+    """Print a release's install output as this command's, through the publication check."""
+    for line in result.stdout.splitlines():
+        if line.strip():
+            parsed = _json(line)
+            print(publication.dumps(parsed) if parsed is not None else publication.screened(line))
+    if result.stderr.strip():
+        print(publication.screened(result.stderr.strip()), file=sys.stderr)
+    return result
 
 
 def _json(line: str) -> Any:

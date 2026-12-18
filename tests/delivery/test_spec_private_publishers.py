@@ -18,6 +18,7 @@ from test_spec_upgrade_integration import record_at
 
 from conftest import VERSION, approved, preview_of, run_git
 from delivery import ci, dependencies, digest, github_setup, install, interfaces, publication
+from delivery import common as ci_common
 from delivery import release as splice_release
 from delivery.common import BlockedError
 from delivery.learnings import SPLICE_OWNER
@@ -84,6 +85,20 @@ def test_workflow_outputs_and_github_setup_requests_are_checked_before_they_are_
     with pytest.raises(github_setup.SetupError, match=r"request.args\[3\] \(local-path\)") as refused:
         github_setup.gh("label", "create", "x", HOME_PATH)
     assert sent == [] and HOME_PATH not in str(refused.value)
+    monkeypatch.setattr(ci_common.subprocess, "run", lambda *args, **_kwargs: sent.append(args))
+    with pytest.raises(BlockedError, match=r"request.data.labels\[0\] \(chat-route\)"):
+        ci_common.Gh(REPO).api(f"repos/{REPO}/issues", {"title": "Digest", "labels": [ROUTE]})
+    assert sent == []
+    # An earlier recorded mapping edited away is named by its index, never by its text.
+    mapping = {"old": HOME_PATH, "new": "x", "adaptation": "y"}
+    before = {
+        interfaces.MANIFEST: json.dumps({"name": "splice"}),
+        interfaces.RECORD: json.dumps({"schema": 1, "changes": [mapping]}),
+    }
+    after = {**before, interfaces.RECORD: json.dumps({"schema": 1, "changes": []})}
+    _added, errors = interfaces.check(after, before)
+    assert any("recorded mapping 0 (changes[0])" in error for error in errors)
+    assert not any(HOME_PATH in error for error in errors)
 
 
 @pytest.fixture
@@ -259,6 +274,17 @@ def test_setup_and_doctor_under_the_home_directory_print_repository_relative_pat
 
 
 @pytest.mark.spec("PRIV-OUT-3")
+def test_installer_diagnostics_quote_command_output_only_through_the_releases_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = installer(monkeypatch)
+    missing = tmp_path / "someone" / "private-project"
+    assert module.main(["--target", str(missing)]) == 1
+    out = capsys.readouterr().out
+    assert str(missing) not in out and "details withheld" in out
+
+
+@pytest.mark.spec("PRIV-OUT-3")
 def test_the_installer_checks_its_setup_pull_request_text_before_pushing(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -352,6 +378,12 @@ def test_a_deletion_or_overwrite_the_preview_did_not_show_is_never_applied(
     assert install.install_main([*args, "--apply", "--preview", shown]) == 1
     assert skill.read_text() == original + "my edit\n"
     skill.write_text(original)
+    # A recorded preview edited after the approval no longer has the approved digest, so it authorizes nothing.
+    stored = install.previews_folder(repo) / f"{shown.removeprefix('sha256:')}.json"
+    text = stored.read_text()
+    stored.write_text(text.replace('"after": null', '"after": "0"', 1) if '"after": null' in text else "{}")
+    assert install.install_main([*args, "--apply", "--preview", shown]) == 1
+    stored.write_text(text)
     assert install.install_main([*args, "--apply", "--preview", shown]) == 0
 
 
@@ -374,7 +406,22 @@ def test_an_upgrade_applies_only_the_previewed_release_and_checkout(
     assert install.upgrade_main([*args, "--apply", "--preview", shown]) == 1
     assert lines(capsys.readouterr().out)[-1]["refusal"] == "preview-stale"
     run_git(repo, "checkout", "--", ".splice/config.json")
+    # Interrupted after writing part of the approved release: the same approval resumes it.
+    capsys.readouterr()
+    real = subprocess.run
+
+    def interrupted(command: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if "install" in command and "--apply" in command:
+            (repo / ".splice/config.json").write_text((repo / ".splice/config.json").read_text().replace("c" * 40, sha))
+            raise subprocess.TimeoutExpired(command, 600)
+        return real(command, *args, **kwargs)
+
+    monkeypatch.setattr(install.subprocess, "run", interrupted)
+    with pytest.raises(subprocess.TimeoutExpired):
+        install.upgrade_main([*args, "--apply", "--preview", shown])
+    monkeypatch.setattr(install.subprocess, "run", real)
     assert install.upgrade_main([*args, "--apply", "--preview", shown]) == 0
+    assert json.loads((repo / ".splice/config.json").read_text())["spliceCommit"] == sha
 
 
 @pytest.mark.spec("PRIV-SETUP-1")

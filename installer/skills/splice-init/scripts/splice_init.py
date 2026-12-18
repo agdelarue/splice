@@ -118,6 +118,19 @@ class Stop(Exception):
         self.code = code
 
 
+# Command output quoted in diagnostics: shown only through the release's publication check, so withheld until the
+# release is fetched (PRIV-OUT-3).
+QUOTED: set[str] = set()
+WITHHELD = "(details withheld until SPLICE's release is fetched)"
+
+
+def unquoted(text: str) -> str:
+    """A diagnostic without the command output it quotes."""
+    for quoted in sorted(QUOTED, key=len, reverse=True):
+        text = text.replace(quoted, WITHHELD)
+    return text
+
+
 def run(*args: str, cwd: Path | None = None, check: bool = True) -> str:
     try:
         result = subprocess.run(list(args), cwd=cwd, capture_output=True, text=True, timeout=600, check=False)
@@ -125,6 +138,8 @@ def run(*args: str, cwd: Path | None = None, check: bool = True) -> str:
         raise InitError(f"{args[0]} is not installed") from error
     if check and result.returncode:
         detail = (result.stderr or result.stdout).strip().splitlines()[-1:] or [""]
+        if detail[0]:
+            QUOTED.add(detail[0])
         raise InitError(f"{args[0]} {subcommand(args)} failed: {detail[0]}")
     return result.stdout.strip()
 
@@ -351,11 +366,12 @@ class Init:
 
     def commit(self, message: str, paths: list[str]) -> None:
         """Commit exactly the paths this step wrote; anything else in the checkout stays as it is, uncommitted."""
+        paths = [path for path in paths if (self.root / path).exists() or self.git("ls-files", "--", path)]
         if not paths:
             return
         self.git("add", "-A", "--", *paths)
-        if self.git("diff", "--cached", "--name-only"):
-            self.git("commit", "--quiet", "-m", message)
+        if self.git("diff", "--cached", "--name-only", "--", *paths):
+            self.git("commit", "--quiet", "-m", message, "--", *paths)
 
     def rollback(self, paths: list[str]) -> None:
         """Undo a failed write of exactly these paths: tracked ones return to the last commit, new ones go."""
@@ -381,7 +397,7 @@ class Init:
     def screened(self, text: str) -> str:
         """A shown detail with any value the publication check refuses replaced by its categories."""
         check = self.publication()
-        return str(check.screened(text, check.local_facts(str(self.root)))) if check is not None else text
+        return str(check.screened(text, check.local_facts(str(self.root)))) if check is not None else unquoted(text)
 
     def require_clean(self, step: str) -> None:
         """A writing step starts from a clean checkout, so it commits only its own files and undoing a failed write
@@ -817,7 +833,7 @@ def verify_wiring(init: Init) -> None:
     wiring = (str(CONFIG), ".github/workflows/")
     changed = init.git("diff", "--name-only", "HEAD").splitlines()
     changed += init.git("ls-files", "--others", "--exclude-standard").splitlines()
-    other = [path for path in changed if not path.startswith(wiring)]
+    other = [path for path in changed if path != str(CONFIG) and not path.startswith(".github/workflows/")]
     if other:
         raise init.fail(
             step,
@@ -1391,13 +1407,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         root = Path(run("git", "-C", str(args.target), "rev-parse", "--show-toplevel"))
     except InitError as error:
-        print(json.dumps({"error": f"not a Git repository: {error}"}))
+        print(json.dumps({"error": f"not a Git repository: {unquoted(str(error))}"}))
         return 1
     if args.apply and args.no_pr:
         try:
             return migrate_layout(root, args.version)
         except (InitError, OSError, ValueError, subprocess.SubprocessError) as error:
-            print(json.dumps({"error": str(error)}))
+            print(json.dumps({"error": unquoted(str(error))}))
             return 2
     state = load_state(root)
     init = Init(root=root, args=args, state=state or {"done": []})
