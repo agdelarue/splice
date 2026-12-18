@@ -1141,3 +1141,30 @@ def test_every_serialized_output_from_filing_to_closure_keeps_private_markers_pr
     text = comments(world, issue)
     assert not [marker for marker in markers if marker in text]
     assert any(value.get("private") for value in outputs)  # private values reached only the local caller
+
+
+@pytest.mark.spec("PRIV-ROUTE-6")
+def test_an_answer_is_refused_when_the_lead_chat_route_does_not_resolve(world: World) -> None:
+    lead = paused(world)
+    assert lead.notify()["ok"]
+    references = json.loads(store(world).directory.joinpath("references.json").read_text())
+    del references[str(lifecycle.observe(world.gh, lead.issue).lead_chat)]
+    store(world).directory.joinpath("references.json").write_text(json.dumps(references))
+    assert refusal(lead.respond()) == "answer-missing" and "answer" not in kinds(world, lead.issue)
+
+
+def test_a_pause_report_under_an_earlier_reservation_records_the_withheld_assistant(world: World) -> None:
+    lead = world.lead()
+    rewrite(world, lead.issue, "dispatch", lambda d: d)  # the Lead-chat record stays as written
+    reservation = lifecycle.observe(world.gh, lead.issue).reservation
+    assert reservation is not None
+    comments_ = world.gh.comments_by_issue[lead.issue]
+    for index, comment in enumerate(comments_):
+        if comment.url == reservation.url:
+            data = {**reservation.data, "dispatch": {**reservation.data["dispatch"], "assistant": ASSISTANT_LINK}}
+            comments_[index] = replace(comment, body=lifecycle.format_record(data))
+    paused(world, lead)
+    reported = lead.notify()
+    assert reported["ok"], reported
+    assert world.gh.records(lead.issue)[-1]["report"]["assistant"] == "withheld:chat-route"
+    assert "pause-unreported" not in reported["flags"]

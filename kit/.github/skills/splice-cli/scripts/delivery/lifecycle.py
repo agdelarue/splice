@@ -479,7 +479,8 @@ def _check_extension(data: dict[str, Any]) -> None:
             notification = report["notification"]
             _require(report["flag"] == "pause-unreported" and isinstance(notification, dict))
             if set(notification) == {"source"}:
-                _require(_reference(notification["source"]) and _reference(report["assistant"]))
+                _require(_reference(notification["source"]))
+                _require(_reference(report["assistant"]) or report["assistant"] == WITHHELD_CHAT)
             else:
                 _require(set(notification) == {"source", "lead_chat", "question"})
                 _require(all(_strings(value) for value in notification.values()))
@@ -3297,7 +3298,8 @@ def answer(ctx: Context, body: dict[str, Any]) -> dict[str, Any]:
         if "lead_chat" in intervention
         else (store.route(observed.lead_chat, ctx.issue, "lead-chat") if store is not None else None)
     )
-    if (chat is not None and not _same_chat(body["source"], chat)) or chat_target(body["source"]) is None:
+    # A missing private route grants nothing: the answer must name the recorded waiting Lead chat.
+    if chat is None or not _same_chat(body["source"], chat):
         raise RefusalError(
             "answer-missing", "The source is the waiting Lead chat where the human answered: your own chat"
         )
