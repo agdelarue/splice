@@ -1101,6 +1101,25 @@ def promote_candidate(github: Gh, ci: CiConfig, preview: str) -> dict[str, str]:
     return {"candidate": subject["commit"], "version": subject["version"]}
 
 
+def generated_notes(github: Gh, version: str, sha: str) -> str:
+    """The notes GitHub generates for the release, generated before publishing so its copies of pull request titles
+    are checked: a line failing the check is published as its withheld placeholder linking the pull request it copied
+    (else the release commit) instead (PRIV-OUT-2)."""
+    generated = github.api(
+        f"repos/{github.repo}/releases/generate-notes", {"tag_name": version, "target_commitish": sha}
+    )
+    lines = []
+    for line in str((generated or {}).get("body") or "").splitlines():
+        failing = publication.categories(line)
+        if not failing:
+            lines.append(line)
+            continue
+        pull = re.search(rf"https://github\.com/{re.escape(github.repo)}/pull/\d+", line)
+        source = pull[0] if pull else f"https://github.com/{github.repo}/commit/{sha}"
+        lines.append(f"* {publication.withheld(failing[0], source)}")
+    return ("\n" + "\n".join(lines) + "\n") if lines else ""
+
+
 def promote(
     github: Gh,
     ci: CiConfig,
@@ -1132,20 +1151,20 @@ def promote(
         raise BlockedError(f"Release {version} not published: {error}") from error
     if before_publish is not None:
         before_publish()
+    if not existing:
+        notes += generated_notes(github, version, sha)
+        try:
+            publication.require(notes, "notes")
+        except publication.UnsafeContent as error:
+            raise BlockedError(f"Release {version} not published: {error}") from error
     if not subject["released"]:
         create_tag(github, version, sha, message)
     if existing:
         published = existing[0]
     else:
-        # GitHub prepends `body` to the notes it generates.
         published = github.api(
             f"repos/{github.repo}/releases",
-            {
-                "tag_name": version,
-                "name": version,
-                "generate_release_notes": True,
-                **({"body": notes} if notes else {}),
-            },
+            {"tag_name": version, "name": version, "generate_release_notes": False, "body": notes},
         )
     return {"state": "promoted", "version": version, "commit": sha, "preview": preview, "url": published["html_url"]}
 
@@ -1517,6 +1536,8 @@ def annotate(level: str, title: str, message: str) -> None:
 
 
 def _output(values: dict[str, str]) -> None:
+    """Workflow outputs are retained with the run: they pass the publication check before they are written."""
+    publication.require(values, "outputs")
     if path := os.environ.get("GITHUB_OUTPUT"):
         with Path(path).open("a", encoding="utf-8") as output:
             output.write("".join(f"{key}={value}\n" for key, value in values.items()))

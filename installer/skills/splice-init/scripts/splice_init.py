@@ -303,11 +303,11 @@ class Init:
         self.started = True
 
     def result(self, mark: str, step: str, detail: str) -> None:
-        self.emit(f"{mark} {step} {NAMES[step]}: {detail}")
+        self.emit(f"{mark} {step} {NAMES[step]}: {self.screened(detail)}")
 
     def wait(self, step: str, detail: str) -> None:
         """A waiting line, shown again only when what it waits on changes."""
-        line = f"{WAITING} {step} {NAMES[step]}: {detail}"
+        line = f"{WAITING} {step} {NAMES[step]}: {self.screened(detail)}"
         if line == self.waiting:
             return
         if sys.stdout.isatty():
@@ -317,7 +317,7 @@ class Init:
         self.waiting = line
 
     def fail(self, step: str, problem: str, fix: str) -> Stop:
-        self.result(FAILED, step, f"{problem}. Fix: {fix}, then rerun /splice-init to resume at {step}.")
+        self.result(FAILED, step, f"{self.screened(problem)}. Fix: {fix}, then rerun /splice-init to resume at {step}.")
         return Stop(1)
 
     # Progress.
@@ -349,10 +349,39 @@ class Init:
         )
         return result.returncode, result.stdout
 
-    def commit(self, message: str) -> None:
-        if self.git("status", "--porcelain"):
-            self.git("add", "-A")
+    def commit(self, message: str, paths: list[str]) -> None:
+        """Commit exactly the paths this step wrote; anything else in the checkout stays as it is, uncommitted."""
+        if not paths:
+            return
+        self.git("add", "-A", "--", *paths)
+        if self.git("diff", "--cached", "--name-only"):
             self.git("commit", "--quiet", "-m", message)
+
+    def rollback(self, paths: list[str]) -> None:
+        """Undo a failed write of exactly these paths: tracked ones return to the last commit, new ones go."""
+        if not paths:
+            return
+        tracked = [path for path in paths if self.git("ls-files", "--", path)]
+        if tracked:
+            self.git("restore", "--quiet", "--source=HEAD", "--staged", "--worktree", "--", *tracked, check=False)
+        self.git("clean", "--quiet", "-fd", "--", *paths, check=False)
+
+    def publication(self) -> Any:
+        """The release's shared publication check: the installed checkout's, else the fetched release's; None before
+        either exists."""
+        for base in (self.root, self.clone):
+            if base is None:
+                continue
+            scripts = base / (INSTALLED if base == self.root else ENTRY).parent
+            module = scripts / "delivery/publication.py"
+            if module.is_file():
+                return load_publication(module)
+        return None
+
+    def screened(self, text: str) -> str:
+        """A shown detail with any value the publication check refuses replaced by its categories."""
+        check = self.publication()
+        return str(check.screened(text, check.local_facts(str(self.root)))) if check is not None else text
 
     def require_clean(self, step: str) -> None:
         """A writing step starts from a clean checkout, so it commits only its own files and undoing a failed write
@@ -557,6 +586,13 @@ def ask_record_keys(init: Init, keys: list[dict[str, Any]]) -> Stop:
     return Stop(2)
 
 
+def planned(lines: list[dict[str, Any]]) -> list[str]:
+    """The paths a preview says its apply writes."""
+    return sorted(
+        {str(line["path"]).rstrip("/") for line in lines if line.get("action") in {"create", "update", "remove"}}
+    )
+
+
 def approved_preview(lines: list[dict[str, Any]]) -> list[str]:
     """`--preview DIGEST` binding an apply to the preview just made, when the release reports its digest (earlier
     releases report none)."""
@@ -564,9 +600,9 @@ def approved_preview(lines: list[dict[str, Any]]) -> list[str]:
     return ["--preview", digest] if digest.startswith("sha256:") else []
 
 
-def preview_install(init: Init, entry: Path, command: list[str]) -> tuple[list[dict[str, Any]], list[str]]:
-    """Step 2.1's preview on the new setup branch: its questions, a numbered Project's check and the preview's binding,
-    before any write."""
+def preview_install(init: Init, entry: Path, command: list[str]) -> tuple[list[dict[str, Any]], list[str], list[str]]:
+    """Step 2.1's preview on the new setup branch: its questions, a numbered Project's check, the preview's binding and
+    the paths it writes, before any write."""
     step = "2.1"
     code, out = init.splice(*command, entry=entry)
     lines = json_lines(out)
@@ -602,7 +638,7 @@ def preview_install(init: Init, entry: Path, command: list[str]) -> tuple[list[d
                 refusal or f"Project #{number} cannot be checked",
                 "omit the Project number so installation creates a new complete SPLICE Project",
             )
-    return keys, approved_preview(lines)
+    return keys, approved_preview(lines), planned(lines)
 
 
 def splice_files(init: Init) -> None:
@@ -620,7 +656,7 @@ def splice_files(init: Init) -> None:
     except InitError as error:
         raise init.fail(step, str(error), f"make sure origin/{init.state['defaultBranch']} can be fetched") from error
     try:
-        keys, binding = preview_install(init, entry, command)
+        keys, binding, paths = preview_install(init, entry, command)
     except Stop:
         if created:
             # Nothing was written: the checkout returns to its branch, without an empty setup branch.
@@ -631,12 +667,13 @@ def splice_files(init: Init) -> None:
     applied = json_lines(out)
     error = next((line["error"] for line in applied if "error" in line), None)
     if error or code:
-        # Nothing of this step is kept: the branch returns to its last completed step for the rerun.
-        init.git("reset", "--quiet", "--hard", check=False)
-        init.git("clean", "--quiet", "-fd", check=False)
+        # Nothing of this step is kept: what it wrote returns to the last completed step for the rerun; a refused
+        # stale preview wrote nothing, and nothing else in the checkout is touched.
+        if not any(line.get("refusal") == "preview-stale" for line in applied):
+            init.rollback(paths)
         raise init.fail(step, error or f"the release's install exited {code}", "fix the cause shown")
     files = [line for line in applied if line.get("kind") == "splice" and line.get("applied")]
-    init.commit(f"Install SPLICE {init.state['version']}: SPLICE files")
+    init.commit(f"Install SPLICE {init.state['version']}: SPLICE files", paths)
     version, sha = init.state["version"], init.state["commit"]
     init.result(
         DONE,
@@ -714,14 +751,16 @@ def project_files(init: Init) -> None:
     test_command = init.options.get("testCommand")
     preview = ["setup", "--target", str(init.root), *([f"--test-command={test_command}"] if test_command else [])]
     binding: list[str] = []
+    paths = [str(CONFIG)]
     for apply in (False, True):
         code, out = init.splice(*preview, *(["--apply", *binding] if apply else []))
         lines = json_lines(out)
-        binding = approved_preview(lines)
+        if not apply:
+            binding, paths = approved_preview(lines), sorted({*paths, *planned(lines)})
         error = next((line["error"] for line in lines if "error" in line), None)
         if error or code:
-            init.git("reset", "--quiet", "--hard", check=False)
-            init.git("clean", "--quiet", "-fd", check=False)
+            if not any(line.get("refusal") == "preview-stale" for line in lines):
+                init.rollback(paths)
             raise init.fail(step, error or f"setup exited {code}", "fix the cause shown")
     kept: list[str] = []
     merge_lacks = False
@@ -750,7 +789,7 @@ def project_files(init: Init) -> None:
         if match:
             init.result(DONE, step, f"kept job {match[2]} in .github/workflows/{match[1]} as it is: it runs no tests")
     init.state["kept"] = kept
-    init.commit(f"Install SPLICE {init.state['version']}: project files")
+    init.commit(f"Install SPLICE {init.state['version']}: project files", paths)
     suites = draft.get("suites") or {}
     if suites or merge_lacks:
         for name, suite in suites.items():
@@ -775,6 +814,17 @@ def project_files(init: Init) -> None:
 
 def verify_wiring(init: Init) -> None:
     step = "2.2"
+    wiring = (str(CONFIG), ".github/workflows/")
+    changed = init.git("diff", "--name-only", "HEAD").splitlines()
+    changed += init.git("ls-files", "--others", "--exclude-standard").splitlines()
+    other = [path for path in changed if not path.startswith(wiring)]
+    if other:
+        raise init.fail(
+            step,
+            f"{len(other)} uncommitted change{'s' if len(other) > 1 else ''} outside the CI wiring "
+            f"({CONFIG} and .github/workflows/)",
+            "commit or stash them elsewhere so only the wiring is committed (they stay yours)",
+        )
     _code, out = init.splice("doctor", "--target", str(init.root))
     checks = {line["check"]: line for line in json_lines(out) if "check" in line}
     failing = []
@@ -801,7 +851,7 @@ def verify_wiring(init: Init) -> None:
             + (", ".join(suites) if suites else "no suite")
             + " in PR CI",
         )
-    init.commit(f"Install SPLICE {init.state['version']}: existing CI wired under the gate")
+    init.commit(f"Install SPLICE {init.state['version']}: existing CI wired under the gate", list(wiring))
     init.state["wiring"]["status"] = "done"
     init.result(DONE, step, "existing CI wired under SPLICE's scope and gate")
 
@@ -880,7 +930,7 @@ def project(init: Init) -> None:
         elif line.get("recommendation") == "auto-add-sub-issues":
             init.state["guidance"] = line["detail"]
     init.result(DONE, step, "other Projects linked to the repository, their cards and records are left untouched")
-    init.commit(f"Install SPLICE {init.state['version']}: delivery Project")
+    init.commit(f"Install SPLICE {init.state['version']}: delivery Project", [str(CONFIG)])
 
 
 def security(init: Init) -> None:
@@ -953,7 +1003,7 @@ def approval(init: Init) -> None:
         f"Ruleset (step 4.1, after the merge): require `{gate}` on {branch}, updating an existing default-branch "
         "ruleset rather than adding another",
     ]
-    init.emit("\n".join(f"- {detail}" for detail in details))
+    init.emit("\n".join(f"- {init.screened(detail)}" for detail in details))
     init.state["approvalAsked"] = True
     init.state["approvedTree"] = init.tree()
     raise Stop(2)
@@ -981,12 +1031,7 @@ def pr_body(init: Init) -> str:
     )
 
 
-def publication_problem(init: Init, content: dict[str, str]) -> str | None:
-    """The installed release's publication check of what the installer is about to publish (PRIV-OUT-3), naming only
-    fields and categories; a release without the check publishes only fixed text and validated identifiers."""
-    module = init.root / INSTALLED.parent / "delivery/publication.py"
-    if not module.is_file():
-        return None
+def load_publication(module: Path) -> Any:
     spec = importlib.util.spec_from_file_location("splice_publication", module)
     if spec is None or spec.loader is None:
         return None
@@ -998,6 +1043,15 @@ def publication_problem(init: Init, content: dict[str, str]) -> str | None:
     finally:
         sys.dont_write_bytecode = previous
         sys.modules.pop(spec.name, None)
+    return publication
+
+
+def publication_problem(init: Init, content: dict[str, str]) -> str | None:
+    """The installed release's publication check of what the installer is about to publish (PRIV-OUT-3), naming only
+    fields and categories; a release without the check publishes only fixed text and validated identifiers."""
+    publication = init.publication()
+    if publication is None:
+        return None
     found = publication.findings(content, publication.local_facts(str(init.root)))
     if not found:
         return None
@@ -1144,6 +1198,16 @@ def review(init: Init) -> None:
 def merge(init: Init) -> None:
     step = "3.3"
     number = str(init.state["pr"]["number"])
+    head = init.state["pr"].get("head")
+    if pull_request(init)["state"] != "MERGED" and not head:
+        # A run saved before approvals were bound to the pushed head: approve the current content again.
+        init.state["done"] = [done for done in init.state["done"] if done not in {"2.6", "2.7", "3.1", "3.2"}]
+        init.state["approvalAsked"] = False
+        raise init.fail(
+            step,
+            "this run's approval is not bound to the setup PR's head, so nothing was merged",
+            "rerun to review the summary and approve again",
+        )
     if pull_request(init)["state"] != "MERGED":
         allowed = init.gh_json("repo", "view", "--json", "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed")
         method = next(
@@ -1159,9 +1223,8 @@ def merge(init: Init) -> None:
             "--squash",
         )
         try:
-            head = init.state["pr"].get("head")
             # Only the pushed, approved head merges; a later push to the setup branch makes the merge refuse.
-            run("gh", "pr", "merge", number, method, *(["--match-head-commit", head] if head else []), cwd=init.root)
+            run("gh", "pr", "merge", number, method, "--match-head-commit", head, cwd=init.root)
         except InitError as error:
             raise init.fail(step, str(error), "resolve what blocks the merge on GitHub") from error
         if pull_request(init)["state"] != "MERGED":

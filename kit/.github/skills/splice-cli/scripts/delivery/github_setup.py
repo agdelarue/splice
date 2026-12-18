@@ -69,6 +69,11 @@ class SetupError(RuntimeError):
 
 
 def gh(*args: str, data: dict[str, Any] | None = None, cwd: Path | None = None) -> Any:
+    """One `gh` request; what it would send to GitHub passes the publication check first (PRIV-OUT-3)."""
+    try:
+        publication.require({"args": list(args), "data": data}, "request")
+    except publication.UnsafeContent as error:
+        raise SetupError(str(error)) from error
     result = subprocess.run(
         ["gh", *args],
         input=json.dumps(data) if data is not None else None,

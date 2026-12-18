@@ -17,7 +17,7 @@ from test_learnings import COLLECTED, ENTRY, FakeSource, issue, learnings_commen
 from test_spec_upgrade_integration import record_at
 
 from conftest import VERSION, approved, preview_of, run_git
-from delivery import ci, dependencies, digest, install, interfaces, publication
+from delivery import ci, dependencies, digest, github_setup, install, interfaces, publication
 from delivery import release as splice_release
 from delivery.common import BlockedError
 from delivery.learnings import SPLICE_OWNER
@@ -50,9 +50,40 @@ def test_release_notes_whose_mapping_names_a_workstation_path_create_no_release(
         interfaces.MANIFEST: json.dumps({"name": "splice"}),
         interfaces.RECORD: json.dumps({"schema": 1, "changes": [mapping]}),
     }
-    _added, errors = interfaces.check(files, {**files, interfaces.RECORD: json.dumps({"schema": 1, "changes": []})})
+    added, errors = interfaces.check(files, {**files, interfaces.RECORD: json.dumps({"schema": 1, "changes": []})})
     assert any("adaptation fails the publication check (local-path)" in error for error in errors)
-    assert not any(HOME_PATH in error for error in errors)
+    assert not any(HOME_PATH in error for error in errors) and added == []  # the spec check never prints it
+
+
+@pytest.mark.spec("PRIV-OUT-1", "PRIV-OUT-2")
+def test_generated_release_notes_withhold_a_copied_title_by_its_pull_request() -> None:
+    gh = promote_gh([release("v0.1.0", OLD), preview("v0.2.0-preview.1", HEAD)])
+    record_at(gh, OLD, [])
+    record_at(gh, HEAD, [])
+    pull = f"https://github.com/{REPO}/pull/9"
+    generated = f"## What's Changed\n* Fix {HOME_PATH} by @octo in {pull}\n* Add docs by @octo in {pull}0\n"
+    original = gh._write
+    gh._write = lambda path, data: {"body": generated} if path.endswith("/generate-notes") else original(path, data)
+    ci.promote(gh, config(), "v0.2.0-preview.1", "minor", 11)
+    (published,) = gh.writes("/releases")
+    assert published["generate_release_notes"] is False and HOME_PATH not in published["body"]
+    assert f"* `withheld:local-path` ([source]({pull}))" in published["body"] and "Add docs" in published["body"]
+
+
+@pytest.mark.spec("PRIV-OUT-1")
+def test_workflow_outputs_and_github_setup_requests_are_checked_before_they_are_sent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outputs = tmp_path / "outputs"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
+    with pytest.raises(publication.UnsafeContent, match=r"outputs.suites \(local-path\)"):
+        ci._output({"suites": f'["{HOME_PATH}"]'})
+    assert not outputs.exists()
+    sent: list[Any] = []
+    monkeypatch.setattr(github_setup.subprocess, "run", lambda *args, **_kwargs: sent.append(args))
+    with pytest.raises(github_setup.SetupError, match=r"request.args\[3\] \(local-path\)") as refused:
+        github_setup.gh("label", "create", "x", HOME_PATH)
+    assert sent == [] and HOME_PATH not in str(refused.value)
 
 
 @pytest.fixture
@@ -297,9 +328,31 @@ def test_a_resumed_setup_writes_only_the_remaining_approved_steps(
     stamp = written.stat().st_mtime_ns
     assert install.setup_main([*args, "--apply", "--preview", shown]) == 0
     output = lines(capsys.readouterr().out)
-    assert output[-1]["summary"] == "applied" and output[-1]["preview"] == shown
+    assert output[-1]["summary"] == "applied"
     assert written.stat().st_mtime_ns == stamp and written.read_text() == first["content"]
     assert (repo / ".github/workflows/pr-merge.yml").is_file()
+
+
+@pytest.mark.spec("PRIV-SETUP-1")
+def test_a_deletion_or_overwrite_the_preview_did_not_show_is_never_applied(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    install_files(repo)
+    capsys.readouterr()
+    args = ["--target", str(repo), "--commit", "d" * 40]
+    shown = previewed(install.install_main, args, capsys)
+    late = repo / ".github/skills/splice-cli/late-notes.md"
+    late.write_text("mine\n")  # a late file the release would remove as not part of it
+    assert install.install_main([*args, "--apply", "--preview", shown]) == 1
+    assert lines(capsys.readouterr().out)[-1]["refusal"] == "preview-stale" and late.read_text() == "mine\n"
+    late.unlink()
+    skill = repo / ".github/skills/splice-cli/SKILL.md"
+    original = skill.read_text()
+    skill.write_text(original + "my edit\n")  # an overwrite of bytes the preview did not show
+    assert install.install_main([*args, "--apply", "--preview", shown]) == 1
+    assert skill.read_text() == original + "my edit\n"
+    skill.write_text(original)
+    assert install.install_main([*args, "--apply", "--preview", shown]) == 0
 
 
 @pytest.mark.spec("PRIV-SETUP-1")

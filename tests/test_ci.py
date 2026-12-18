@@ -1044,7 +1044,9 @@ def test_promote_tags_the_preview_commit_and_publishes_the_release(bump: str) ->
     assert tag["tag"] == "v0.1.0" and tag["object"] == HEAD
     assert f"Next version bump: {bump}\n" in tag["message"] and "Preview: v0.1.0-preview.2" in tag["message"]
     assert "actions/runs/11" in tag["message"]
-    assert gh.writes("/releases") == [{"tag_name": "v0.1.0", "name": "v0.1.0", "generate_release_notes": True}]
+    assert gh.writes("/releases") == [
+        {"tag_name": "v0.1.0", "name": "v0.1.0", "generate_release_notes": False, "body": ""}
+    ]
     assert not any("/jobs" in path or "/rerun" in path for path, _ in gh.posted)
 
 

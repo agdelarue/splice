@@ -189,7 +189,7 @@ def test_generated_release_notes_carry_every_mapping_recorded_since_the_previous
     result = ci.promote(gh, config(), "v0.2.0-preview.1", "minor", 11)
     assert result["state"] == "promoted"
     (published,) = gh.writes("/releases")
-    assert published["generate_release_notes"] is True
+    assert published["generate_release_notes"] is False  # generated before publishing, then checked
     body = published["body"]
     assert all(f"| {item['old']} | {item['new']} |" in body for item in FOUR)
     assert "skill splice-old" not in body

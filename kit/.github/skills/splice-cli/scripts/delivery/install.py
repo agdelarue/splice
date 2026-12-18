@@ -1122,14 +1122,17 @@ def report(actions: list[dict[str, Any]], apply: bool, summary: dict[str, Any]) 
     print(publication.dumps({"summary": "applied" if apply else "preview (rerun with --apply)", **summary}))
 
 
-# Approved previews (PRIV-SETUP-1). A preview's digest covers the bytes every path it touches holds once applied, so a
-# rerun after an interrupted apply computes the same digest and writes only the remaining steps, while any late change
-# to a planned file or value computes another one.
+# Approved previews (PRIV-SETUP-1). A preview records its plan, the bytes each path it writes holds now and once
+# applied, in the clone's Git directory, and prints the plan's digest. `--apply --preview DIGEST` writes only when every
+# planned write is in that plan with the same result and every planned path still holds its original or its applied
+# bytes: a rerun after an interrupted apply writes only the remaining steps, while a late change to a planned file or
+# value, or a write the preview did not show (a deletion included), shows a new preview instead.
 STALE = "preview-stale"
+WRITES = frozenset({"create", "update", "remove"})
 
 
 def _tree(path: Path) -> bytes:
-    """A folder's files and their bytes, for a folder the preview removes or keeps."""
+    """A folder's files and their bytes, for a folder the preview removes."""
     return json.dumps(
         {
             item.relative_to(path).as_posix(): hashlib.sha256(item.read_bytes()).hexdigest()
@@ -1140,38 +1143,65 @@ def _tree(path: Path) -> bytes:
     ).encode()
 
 
-def _current(path: Path) -> bytes | None:
+def _state(path: Path) -> str | None:
     if path.is_dir() and not path.is_symlink():
-        return _tree(path)
-    return path.read_bytes() if path.is_file() else None
+        return hashlib.sha256(_tree(path)).hexdigest()
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
 
-def preview_digest(root: Path, actions: list[dict[str, Any]], domain: list[str] | tuple[str, ...] = ()) -> str:
-    """`sha256:` of the final bytes of every path the actions or `domain` name, absent paths left out."""
-    final: dict[str, bytes | None] = {}
-    for path in sorted({*domain, *(action["path"] for action in actions)}):
-        written = [action for action in actions if action["path"] == path and action["action"] in WRITES]
-        if not written:
-            final[path] = _current(root / path)
-        elif written[-1]["action"] == "remove":
-            final[path] = None
-        else:
-            action = written[-1]
-            final[path] = action["data"] if "data" in action else str(action["content"]).encode("utf-8")
-    state = {path: hashlib.sha256(data).hexdigest() for path, data in final.items() if data is not None}
-    return "sha256:" + hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
+def preview_plan(root: Path, actions: list[dict[str, Any]]) -> dict[str, dict[str, str | None]]:
+    """Each path the actions write: its bytes now (`before`) and once applied (`after`), as digests."""
+    plan: dict[str, dict[str, str | None]] = {}
+    for action in actions:
+        if action["action"] not in WRITES:
+            continue
+        data = action.get("data", str(action.get("content", "")).encode("utf-8"))
+        after = None if action["action"] == "remove" else hashlib.sha256(data).hexdigest()
+        plan[action["path"]] = {"before": _state(root / action["path"]), "after": after}
+    return plan
 
 
-WRITES = frozenset({"create", "update", "remove"})
+def previews_folder(root: Path) -> Path:
+    common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return Path(common) / "splice" / "previews"
+
+
+def record_preview(root: Path, plan: dict[str, dict[str, str | None]]) -> str:
+    """Keep the plan beside the clone's Git data (never in a working tree) and return its digest."""
+    text = json.dumps(plan, sort_keys=True)
+    digest = "sha256:" + hashlib.sha256(text.encode()).hexdigest()
+    folder = previews_folder(root)
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    (folder / f"{digest.removeprefix('sha256:')}.json").write_text(text + "\n", encoding="utf-8")
+    return digest
+
+
+def approved_plan(root: Path, preview: str) -> dict[str, dict[str, str | None]] | None:
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", preview):
+        return None
+    path = previews_folder(root) / f"{preview.removeprefix('sha256:')}.json"
+    try:
+        return dict(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return None
 
 
 def unapproved(
-    actions: list[dict[str, Any]], apply: bool, preview: str | None, digest: str, summary: dict[str, Any]
-) -> bool:
-    """With `--apply`, whether `--preview` names another digest than this run's: then nothing is written and this
-    preview is shown instead, to approve before writing."""
-    if not apply or preview == digest:
-        return False
+    root: Path, actions: list[dict[str, Any]], apply: bool, preview: str | None, summary: dict[str, Any]
+) -> tuple[bool, str]:
+    """(whether this `--apply` is refused, the digest of this run's preview). Refused when `--preview` names no
+    recorded preview or the planned writes are not what it showed; then nothing is written and this run's preview is
+    shown instead, to approve before writing."""
+    plan = preview_plan(root, actions)
+    digest = record_preview(root, plan)
+    if not apply:
+        return False, digest
+    approved = approved_plan(root, preview) if preview is not None else None
+    if approved is not None and all(
+        path in approved and approved[path]["after"] == step["after"] for path, step in plan.items()
+    ):
+        if all(_state(root / path) in (step["before"], step["after"]) for path, step in approved.items()):
+            return False, digest
     reason = (
         "no approved preview: show this preview to the human, then rerun with --apply --preview DIGEST"
         if preview is None
@@ -1179,14 +1209,7 @@ def unapproved(
         "then rerun with --apply --preview DIGEST"
     )
     report(actions, False, {**summary, "preview": digest, "refusal": STALE, "reason": reason})
-    return True
-
-
-def install_domain(root: Path, kit: Path) -> list[str]:
-    """Every path installing may write, so a resumed apply accounts for what an interrupted one already wrote."""
-    paths = {*splice_kit.kit_files(kit), *splice_kit.owned_files(root), str(CONFIG), str(LEGACY_CONFIG)}
-    paths |= {str(path) for path in (LEGACY_INSTRUCTIONS, LEGACY_FORM, LEGACY_SETTINGS)} | {".github/renovate.json"}
-    return sorted(paths | {str(path.relative_to(root)) for path in workflow_files(root)})
+    return True, digest
 
 
 def install(
@@ -1242,10 +1265,10 @@ def install(
         if fresh
         else "commit these files with the change that moves the pin",
     }
-    digest = preview_digest(root, actions, install_domain(root, kit))
     # Its callers bind approval: `upgrade` and /splice-init pass the preview they showed; an earlier release's upgrade
     # passes none.
-    if preview is not None and unapproved(actions, apply, preview, digest, summary):
+    refused, digest = unapproved(root, actions, apply and preview is not None, preview, summary)
+    if refused:
         return 1
     configuration_path = root / (CONFIG if (root / CONFIG).is_file() else LEGACY_CONFIG)
     prior_configuration = json.loads(read(configuration_path)) if configuration_path.is_file() else {}
@@ -1521,8 +1544,8 @@ def setup(
         "testCommand": json.loads(values["TEST_COMMAND"]),
         "privacy": privacy_guidance()["safeguards"],
     }
-    digest = preview_digest(root, actions, [str(CONFIG)])
-    if unapproved(actions, apply, preview, digest, summary):
+    refused, digest = unapproved(root, actions, apply, preview, summary)
+    if refused:
         return 1
     migrate_project_tiers(config, apply=apply)
     if apply:
