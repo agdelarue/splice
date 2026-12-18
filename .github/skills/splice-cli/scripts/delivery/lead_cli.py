@@ -59,16 +59,25 @@ def parser() -> argparse.ArgumentParser:
     pause = commands.add_parser(
         "pause", help="Direct-human wait: Working to Input needed, or a durable pause request in Merging"
     )
-    pause.add_argument("--reason", required=True, help="Literal explanation of why delivery must pause")
     pause.add_argument(
-        "--next-actor", required=True, help="Literal originating Assistant link, notified before the native form"
+        "--reason",
+        required=True,
+        help="Literal short public reason for the pause; it must pass the publication check (no paths or chat links)",
+    )
+    pause.add_argument(
+        "--next-actor",
+        help="Optional literal originating Assistant link or its private reference, notified before the native form; "
+        "the record names the Assistant's private reference",
     )
     pause.add_argument(
         "--case",
         help=f"Literal direct-human case, one of {', '.join(lifecycle.INTERVENTION_CASES)}; a question another agent "
         "can answer is a clarification while Working, not a pause",
     )
-    pause.add_argument("--question", help="Literal summary of the question the native form asks")
+    pause.add_argument(
+        "--question",
+        help="Literal question the native form asks; kept in private local state, cited by a private reference",
+    )
     pause.add_argument("--budget", action="store_true", help="Flag, no value: spend reached the contract Budget")
     pause.add_argument(
         "--review", help="Literal criterion id of the human: @login criterion this pause waits for, e.g. AC-3"
@@ -85,7 +94,9 @@ def parser() -> argparse.ArgumentParser:
         type=Path,
         required=True,
         help='File path to JSON: {"quote": "<the human answer>", "source": "<this Lead chat>", "amendment": '
-        '"required" | "none"}; in Working {"quote", "source", "event", "budget": {"limit", "authority", "delegation"}}',
+        '"required" | "none"}; in Working {"quote", "source", "event": "<short request summary>", '
+        '"budget": {"limit", "authority", "delegation"}}. '
+        "The quote and chat stay in private local state; the record cites them by a private reference",
     )
     resume = commands.add_parser("resume", help="Input needed to Working on the recorded answer and exact revision")
     resume.add_argument("--contract", required=True, help=REVISION_HELP)
@@ -95,7 +106,9 @@ def parser() -> argparse.ArgumentParser:
     report = commands.add_parser("report", help="Record the pause report sent to the dispatch Assistant")
     report.add_argument("--body", type=Path, required=True, help="File path to UTF-8 text with the report content")
     report.add_argument(
-        "--notification", help="Literal reference of the notification message already sent to the Assistant"
+        "--notification",
+        help="Literal reference of the notification message already sent to the Assistant; kept in private local "
+        "state, cited by a private reference",
     )
     close = commands.add_parser("close", help="Done: record learnings, usage and the completion report")
     close.add_argument(
@@ -126,7 +139,9 @@ def read_json(path: Path, code: str) -> object:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, ValueError) as error:
-        raise lifecycle.RefusalError(code, f"{path} is not readable JSON: {error}") from error
+        raise lifecycle.RefusalError(
+            code, f"{path.name} is not readable JSON: {lifecycle.error_text(error)}"
+        ) from error
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -158,7 +173,9 @@ def main(argv: list[str] | None = None) -> int:
                 try:
                     body = args.body_file.read_text(encoding="utf-8")
                 except (OSError, UnicodeError) as error:
-                    raise lifecycle.RefusalError("invalid-pr", f"{args.body_file} is unreadable: {error}") from error
+                    raise lifecycle.RefusalError(
+                        "invalid-pr", f"{args.body_file.name} is unreadable: {lifecycle.error_text(error)}"
+                    ) from error
             return lifecycle.queue(ctx, body)
         if args.command == "pause":
             estimate = {"completion_pct": args.completion, "remaining_credits": args.remaining_credits}
@@ -182,7 +199,9 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 text = args.body.read_text(encoding="utf-8")
             except (OSError, UnicodeError) as error:
-                raise lifecycle.RefusalError("invalid-report", f"{args.body} is unreadable: {error}") from error
+                raise lifecycle.RefusalError(
+                    "invalid-report", f"{args.body.name} is unreadable: {lifecycle.error_text(error)}"
+                ) from error
             return lifecycle.report(ctx, text, args.notification)
         if args.command == "close":
             return lifecycle.close(

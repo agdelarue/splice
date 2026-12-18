@@ -53,8 +53,9 @@ skills, instructions, tools, tests, config and CI jobs.
 ### Roles and ownership
 
 - Work only on the selected scope. Milestones and old approvals do not expand it.
-- Follow your assigned role, not other roles' procedures. The Factory Assistant owns contracts only; a Delivery
-  Lead owns one assigned issue's implementation, proof and delivery. Neither steers or repairs the other.
+- Follow your assigned role, not other roles' procedures. The Factory Assistant owns contracts only, apart from the
+  one-time history repair it runs on the human's go; a Delivery Lead owns one assigned issue's implementation, proof
+  and delivery. Neither steers or repairs the other.
 - Only the Factory Assistant writes contracts and starts Leads. A Lead never edits contracts, creates issues or
   starts Leads; on a contract question it asks the Assistant for a cited clarification while Working, or asks the
   human through Input needed when the contract must change.
@@ -117,6 +118,11 @@ skills, instructions, tools, tests, config and CI jobs.
 - Issue comments carry only lifecycle checkpoints, amendments, decisions and blockers; timing and progress stay in
   the Lead's chat.
 - Commit messages and PR text are authored from the diff. No raw terminal output, secrets or personal data.
+- Public records carry no local paths, chat links, host or user identities, quoted human questions or replies, or
+  detailed usage: the lifecycle commands keep those in the clone's private local state behind private references and
+  refuse `unsafe-content` before writing anything else. Review what you author for what that check cannot recognize
+  (private contacts, unrelated project references, raw logs), citing a same-repository source or a short summary
+  instead, and never copy a result's `private` section into a public record. A private fact grants no authority.
 
 ### Safety and hygiene
 

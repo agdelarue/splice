@@ -381,7 +381,11 @@ def close_upgrade(ctx: Context, confirmation: str | None) -> dict[str, Any] | No
         data = json.loads(re.fullmatch(re.escape(MARKER) + r"\n```json\n(.*)\n```\n?", updated, re.DOTALL)[1])
         if data["kind"] == "acceptance":
             acceptance = data
-    if acceptance is None or acceptance["owner"] != f"{top}#{branch}" or acceptance["to"] != "Done":
+    # This worktree's own acceptance: its private assignment, or the owner path an earlier release recorded, which
+    # is matched locally and never copied.
+    store = lifecycle.readable_store(ctx)
+    own_owners = {f"{top}#{branch}", *(store.assignments(ctx.issue, ctx.repo.git_dir(), branch) if store else [])}
+    if acceptance is None or acceptance["owner"] not in own_owners or acceptance["to"] != "Done":
         raise lifecycle.RefusalError("wrong-context", "lane migration requires this bound Lead's accepted upgrade")
     if not isinstance(acceptance.get("pr"), int) or ctx.gh.pull(acceptance["pr"]).state != "merged":
         raise lifecycle.RefusalError("wrong-context", "lane migration requires the upgrade's merged pull request")

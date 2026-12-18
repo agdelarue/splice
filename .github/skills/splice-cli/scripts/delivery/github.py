@@ -146,13 +146,15 @@ class Settings:
         return project["id"], status["id"], {lane: str(options[lane]) for lane in LANES}
 
 
-def load_settings(cwd: str) -> Settings:
-    """Settings for the checkout at `cwd`: its installed configuration and origin (or GITHUB_REPOSITORY)."""
+def load_settings(cwd: str, *, pinned: bool = True) -> Settings:
+    """Settings for the checkout at `cwd`: its installed configuration and origin (or GITHUB_REPOSITORY). `pinned`
+    refuses a SPLICE other than the repository's pin."""
     from delivery import common as splice_common
 
     try:
         root = splice_common.repo_root(Path(cwd))
-        return Settings.from_config(splice_common.load_config(root, required=True), splice_common.repository(root))
+        config = splice_common.load_config(root, required=True, pinned=pinned)
+        return Settings.from_config(config, splice_common.repository(root))
     except splice_common.VersionSkewError:
         raise
     except (splice_common.BlockedError, KeyError, TypeError, ValueError) as error:
@@ -330,6 +332,7 @@ class GitHub(Protocol):
     def project_fields(self, number: int) -> dict[str, FieldValue]: ...
     def set_project_fields(self, number: int, values: dict[str, FieldValue]) -> list[str]: ...
     def project_field_types(self) -> list[dict[str, Any]]: ...
+    def project_public(self) -> bool: ...
 
 
 @dataclass(frozen=True)
@@ -1026,6 +1029,15 @@ class GhClient:
         if "fields" not in node or node["fields"]["pageInfo"]["hasNextPage"]:
             raise UnavailableError(f"Delivery project fields are unreadable; {PROJECT_SETUP}")
         return [{**f, "options": f.get("options") or []} for f in node["fields"]["nodes"] if f.get("name")]
+
+    def project_public(self) -> bool:
+        """Whether the configured delivery Project is public; unreadable visibility is unavailable."""
+        project = self.settings.lane_field()[0]
+        data = self.graphql("""query($project:ID!){node(id:$project){... on ProjectV2{public}}}""", project=project)
+        value = (data.get("node") or {}).get("public")
+        if not isinstance(value, bool):
+            raise UnavailableError("The delivery Project's visibility is unreadable")
+        return value
 
     def set_project_fields(self, number: int, values: dict[str, FieldValue]) -> list[str]:
         """Set or clear (None) the named fields of the issue's configured-Project item, looked up by name at runtime.
