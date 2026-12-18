@@ -148,6 +148,11 @@ def bodies(world: World) -> dict[str, str]:
     return found
 
 
+def first_edited(preview: dict[str, Any]) -> dict[str, Any]:
+    """The item apply edits first in a one-issue preview: the newest."""
+    return max(items(preview, "current"), key=lambda item: item["id"])
+
+
 def items(preview: dict[str, Any], kind: str | None = None) -> list[dict[str, Any]]:
     return [item for item in preview["private"]["inventory"] if kind is None or item["kind"] == kind]
 
@@ -587,7 +592,7 @@ def test_a_readback_that_differs_stops_the_repair(done: tuple[World, Lead]) -> N
     preview = harness.preview()
     harness.source.on_write = lambda _text, body: body + "\n"
     applied = harness.apply(preview["preview"])
-    first = items(preview, "current")[0]
+    first = first_edited(preview)
     assert applied["refusal"]["code"] == "state-unavailable" and not applied["ok"], applied
     assert applied["private"]["report"]["stopped"] == [first["url"]] and len(harness.source.writes) == 1
     assert applied["counts"]["repaired"] == 0
@@ -596,6 +601,7 @@ def test_a_readback_that_differs_stops_the_repair(done: tuple[World, Lead]) -> N
 @pytest.mark.spec("PRIV-REPAIR-12", "REPAIR-3")
 def test_an_interrupted_repair_resumes_and_a_repeat_changes_nothing(done: tuple[World, Lead]) -> None:
     world, _lead = done
+    before = derived(world, _lead.issue)
     harness = Harness(world)
     preview = harness.preview()
     current = items(preview, "current")
@@ -611,13 +617,17 @@ def test_an_interrupted_repair_resumes_and_a_repeat_changes_nothing(done: tuple[
         harness.apply(preview["preview"])
     harness.ref.current = None  # the interrupted holder's lease expired
     edited = dict(bodies(world))
+    done_half = [item for item in current if repair.digest(edited[f"comment:{item['id']}"]) == item["replacement"]]
+    assert len(done_half) == half
+    # Edited newest first, the start checkpoint last: owners stay equal at any stopping point.
+    assert derived(world, _lead.issue) == before
     harness.source.on_write, harness.source.writes = (lambda _text, body: body), []
     resumed = harness.apply(preview["preview"])
     assert resumed["ok"], resumed
     report = resumed["private"]["report"]
-    assert sorted(report["verified"]) == sorted(item["url"] for item in current[:half])
+    assert sorted(report["verified"]) == sorted(item["url"] for item in done_half)
     assert len(report["repaired"]) == len(current) - half
-    assert all(bodies(world)[f"comment:{item['id']}"] == edited[f"comment:{item['id']}"] for item in current[:half])
+    assert all(bodies(world)[f"comment:{item['id']}"] == edited[f"comment:{item['id']}"] for item in done_half)
     repeated = harness.apply(preview["preview"])
     assert repeated["ok"] and repeated["counts"]["repaired"] == 0
     assert repeated["counts"]["verified"] == len(current) and len(harness.source.writes) == len(current) - half
@@ -628,7 +638,7 @@ def test_a_crash_between_edit_and_readback_is_verified_on_the_next_run(done: tup
     world, _lead = done
     harness = Harness(world)
     preview = harness.preview()
-    first = items(preview, "current")[0]
+    first = first_edited(preview)
 
     def lost(_text: repair.Text) -> None:
         raise RuntimeError("crashed before the readback")
@@ -652,7 +662,7 @@ def test_an_interrupted_item_changed_externally_is_stale(done: tuple[World, Lead
     world, lead = done
     harness = Harness(world)
     preview = harness.preview()
-    first = items(preview, "current")[0]
+    first = first_edited(preview)
 
     def lost(_text: repair.Text) -> None:
         raise RuntimeError("crashed before the readback")

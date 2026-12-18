@@ -680,6 +680,9 @@ class Repair:
             plan.append((item, key, replacement, text))
             landing[key] = replacement
         held = dependent(snapshot, landing, self.settings)
+        # Newest first: an issue's start checkpoint is edited after every record naming its owner, so a run stopped at
+        # any point leaves owners equal, the later records already naming `legacy:<start id>` the start still maps to.
+        plan.sort(key=lambda step: (step[3].issue, -step[3].id))
         reapproval: set[int] = set()
         stopped: tuple[str, str] | None = None
         for item, key, replacement, text in plan:
