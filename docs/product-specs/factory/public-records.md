@@ -334,13 +334,13 @@ Then the token counts are null rather than the main session's counts alone, the 
 
 ### PRIV-USAGE-4: Every Project mirrors every measurement
 
-WHERE the delivery Project mirrors usage, the Lead CLI SHALL write its Tier, Budget, AI credits used, Resource coverage, Model, Agent-min and Elapsed min fields from the public usage record whatever the Project's visibility, leaving a field empty for a null measurement, the usage record and the export remaining the complete measurement.
+WHERE the delivery Project mirrors usage, the Lead CLI SHALL write every usage measurement of the public usage record to the issue's Project item whatever the Project's visibility (Tier, Budget, Budget extensions, AI credits used, Models used with each model's credits, Model, Model calls, Input tokens, Cached-input tokens, Output tokens, Agent-min, Elapsed min, Rework cycles, Budget pauses and Resource coverage), leaving a field empty for a null measurement.
 
 #### Scenario: public Project
 
 Given a public delivery Project with every usage field,
 When a Lead closes,
-Then every usage field is mirrored from the usage record, Model, Agent-min and Elapsed min included.
+Then every usage field is mirrored from the usage record, per-model credits, calls, the three token counts and both minute counts included.
 
 #### Scenario: active minutes unavailable
 
@@ -965,7 +965,7 @@ Then that body is reported stale and left unchanged, and the amendment's approva
 
 ### PRIV-REPAIR-9: Decisions, quotes and copies need their own disposition
 
-The repair preview SHALL list each decision record, each quoted human question or reply, each full-text copy in an acceptance record and each digest copy as separate items whose disposition the human states explicitly (keep, replace with a decision summary the human approves, or withhold only when other public fields already state the decision, its authority and effect), applying no default or bulk replacement to them.
+The repair preview SHALL list each decision record, each quoted human question or reply, each full-text copy in an acceptance record and each digest copy as separate items whose disposition the human states explicitly (keep, replace with a decision summary the human approves, or withhold only when other public fields already state the decision, its authority, its effect and the reason given), applying no default or bulk replacement to them.
 
 #### Scenario: decision record with a chat link
 
@@ -981,7 +981,7 @@ Then the quote is replaced by that summary and the answer's event, amendment nee
 
 #### Scenario: withholding the only statement of a decision
 
-Given a legacy answer whose quote is the only public statement of what the human decided,
+Given a legacy answer whose quote is the only public statement of what the human decided or why,
 When the human asks to withhold it without a decision summary,
 Then the preview refuses that disposition for the item and it stays undecided.
 

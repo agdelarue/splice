@@ -142,7 +142,7 @@ pauses for the human's extend-or-stop decision. Every closure records its Budget
 credits, rework, Budget pauses and coverage) on the issue and the Project without writing an Effort field, so costs
 can be compared across deliveries; today models, tokens and minutes stay on the workstation that closed it.
 Planned: the issue's usage record also holds the models used with their AI credits, model calls, input,
-cached-input and output tokens and active and elapsed minutes, the Project mirrors the model and both minute counts,
+cached-input and output tokens and active and elapsed minutes, the Project mirrors every one of them,
 and an unavailable value stays empty rather than zero, so every clone exports the same measurements. Renaming tiers changes
 neither spend accounting nor approved budget extensions, and a model mapping never replaces the human's explicit
 go to dispatch an issue. See

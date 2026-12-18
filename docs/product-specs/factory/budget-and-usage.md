@@ -276,7 +276,7 @@ Then the issue carries one usage record with `rework_cycles` 1 and the credits o
 
 ### BUDGET-USAGE-6: Usage on the Project
 
-WHEN a usage record is recorded, the Lead CLI SHALL mirror its tier, budget, credits used, coverage, model, active minutes and elapsed minutes to that issue's own Project fields Tier, Budget, AI credits used, Resource coverage, Model, Agent-min and Elapsed min, whatever the Project's visibility.
+WHEN a usage record is recorded, the Lead CLI SHALL mirror every usage measurement it holds to that issue's own Project fields of the same names (Tier, Budget, Budget extensions, AI credits used, Models used, Model, Model calls, Input tokens, Cached-input tokens, Output tokens, Agent-min, Elapsed min, Rework cycles, Budget pauses and Resource coverage), whatever the Project's visibility.
 
 #### Scenario: board mirror
 
@@ -354,7 +354,7 @@ Then the closure counts as complete without a usage record and the `Done` rename
 
 ### BUDGET-USAGE-10: The Project gets its usage fields
 
-WHEN `github-setup project --apply` runs, the system SHALL create each missing usage field with its type and options (Tier offering canonical configured tier names, else routine, standard and critical, and Resource coverage offering Complete and Partial), and only report an existing field of another type or lacking options except for the Tier alias migration.
+WHEN `github-setup project --apply` runs, the system SHALL create each missing usage field with its type and options (Tier offering canonical configured tier names, else routine, standard and critical, Resource coverage offering Complete and Partial, Models used and Budget extensions as text listing each model with its credits and each extension's limit, and the counts and minutes as numbers), and only report an existing field of another type or lacking options except for the Tier alias migration.
 
 #### Scenario: existing project
 
