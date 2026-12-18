@@ -1089,3 +1089,55 @@ def test_both_roles_review_authored_public_text_for_what_the_engine_cannot_see(s
         assert "state a human decision and cite its answer record, never quote it" in text
     instructions = " ".join((root / "instructions/splice.instructions.md").read_text(encoding="utf-8").split())
     assert "never copy a result's `private` section into a public record" in instructions
+
+
+def test_every_serialized_output_from_filing_to_closure_keeps_private_markers_private(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC-6: every result and every comment, through unsafe nested input, a partial failure, its retry and an earlier
+    record, holds none of the synthetic private markers outside a result's private section."""
+    question, quote = "SECRET-QUESTION about the excluded service", "SECRET-QUOTE expand it"
+    ctx = world.context(world.assistant_repo, 0, "assistant")
+    outputs = [lifecycle.execute(ctx, "file", lambda: lifecycle.file_contract(ctx, "Synthetic", contract_body()))]
+    issue = ctx.issue
+    revision = lifecycle.revision(world.gh.issues[issue].body)
+    outputs.append(
+        world.assistant("approve", issue, revision, "agent-host-session://human/SECRET-REPLY", "human", None)
+    )
+    lead = world.dispatch(issue)
+    outputs += [
+        lead.cli("start"),
+        lead.run("proof", {"criteria": [{**RESULTS["criteria"][0], "evidence": [HOME_PATH]}]}),
+    ]
+    outputs.append(lead.run("pause", "Scope question", None, None, None, "boundary-expansion", question))
+    original = world.gh.comment
+    monkeypatch.setattr(world.gh, "comment", lambda *_a: (_ for _ in ()).throw(UnavailableError("write failed")))
+    outputs.append(lead.run("report", "Notified the Assistant.", "message://SECRET-NOTE"))
+    monkeypatch.setattr(world.gh, "comment", original)
+    outputs.append(lead.run("report", "Notified the Assistant.", "message://SECRET-NOTE"))
+    outputs += [lead.cli("status"), world.assistant("status", issue)]
+    outputs.append(lead.run("answer", {"quote": quote, "source": lead.owner, "amendment": "none"}))
+    outputs.append(lead.cli("resume", lifecycle.revision(world.gh.issues[issue].body)))
+    assert lead.deliver()["ok"]
+    outputs += [lead.cli("watch"), lead.close([LEARNING], "Delivered."), lead.cli("status")]
+    outputs += [
+        world.assistant("status", issue),
+        lifecycle.execute(ctx, "card", lambda: lifecycle.card(world.context(world.assistant_repo, issue, "assistant"))),
+    ]
+    rewrite(world, issue, "acknowledgement", lambda d: d)  # an unchanged earlier comment stays readable
+    markers = (
+        "SECRET-",
+        "agent-host-session",
+        lead.repo.top,
+        lead.repo.gitdir,
+        LOCAL.home,
+        SESSION.model,
+        "cached_input",
+    )
+    for value in outputs:
+        visible = json.dumps({key: item for key, item in value.items() if key != "private"})
+        assert not [marker for marker in markers if marker in visible], value
+        assert public(value) == []
+    text = comments(world, issue)
+    assert not [marker for marker in markers if marker in text]
+    assert any(value.get("private") for value in outputs)  # private values reached only the local caller
