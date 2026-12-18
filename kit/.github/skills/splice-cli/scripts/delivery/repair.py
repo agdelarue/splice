@@ -519,6 +519,29 @@ def counts(items: list[dict[str, Any]]) -> dict[str, int]:
 # The repair command ---------------------------------------------------------------------------------------------------
 
 
+def dependent(snapshot: list[Text], landing: dict[str, str], settings: Settings) -> set[str]:
+    """The record edits to hold: every pending record edit of an issue whose records, with exactly the edits that would
+    land (not the ones skipped as undecided, kept, stale or refused), would derive a different state than as
+    previewed. A start checkpoint repaired without a record naming the same earlier owner would strand that record's
+    owner (REPAIR-2)."""
+    held: set[str] = set()
+    grouped: dict[int, list[Text]] = {}
+    for text in snapshot:
+        grouped.setdefault(text.issue, []).append(text)
+    for texts in grouped.values():
+        edits = {
+            t.key: landing[t.key]
+            for t in texts
+            if not t.is_body and t.key in landing and t.body.startswith(lifecycle.MARKER)
+        }
+        if not edits:
+            continue
+        issue = _issue_of(texts)
+        if derivation(settings, issue, _comments(texts)) != derivation(settings, issue, _comments(texts, edits)):
+            held |= set(edits)
+    return held
+
+
 @dataclass
 class Repair:
     """One repair run over this repository: its texts, lanes and lease on GitHub, its clone's private local state
@@ -552,6 +575,14 @@ class Repair:
         snapshot = {t.key: {"body": t.body, **_meta(t)} for t in texts if t.issue in affected}
         value = preview_digest(items)
         replacements = {key: proposals[key].replacement for key in keys.values()}
+        landing = {
+            keys[json.dumps([item["id"], "current", item["url"]])]: str(
+                replacements[keys[json.dumps([item["id"], "current", item["url"]])]]
+            )
+            for item in items
+            if item["kind"] == "current" and item["disposition"] == "replace"
+        }
+        held = len(dependent([t for t in texts if t.issue in affected], landing, self.settings))
         try:
             self.store.save_preview(
                 value, {"items": items, "keys": keys, "texts": snapshot, "replacements": replacements}
@@ -564,7 +595,7 @@ class Repair:
             "command": "repair",
             "applied": False,
             "preview": value,
-            "counts": counts(items),
+            "counts": {**counts(items), "dependent": held},
             "statement": STATEMENT,
             "next": (
                 "Walk the human through the private inventory item by item; record their dispositions with --decide "
@@ -623,17 +654,15 @@ class Repair:
         recomputed = propose(snapshot, self.settings, self.facts)
         fresh = by_key(self.source.texts())
         report: dict[str, list[str]] = {
-            name: [] for name in ("repaired", "verified", "refused", "stale", "undecided", "kept")
+            name: [] for name in ("repaired", "verified", "refused", "stale", "undecided", "kept", "dependent")
         }
-        reapproval: set[int] = set()
-        stopped: tuple[str, str] | None = None
+        # First classify every item without editing, so the edits that will land are known before the first one.
+        plan: list[tuple[dict[str, Any], str, str, Text]] = []
+        landing: dict[str, str] = {}
         for item in current:
             key = stored["keys"][json.dumps([item["id"], "current", item["url"]])]
-            if item["disposition"] == "decide":
-                report["undecided"].append(item["url"])
-                continue
-            if item["disposition"] == "keep":
-                report["kept"].append(item["url"])
+            if item["disposition"] in ("decide", "keep"):
+                report["undecided" if item["disposition"] == "decide" else "kept"].append(item["url"])
                 continue
             proposal = recomputed.get(key)
             replacement = None if proposal is None else proposal.replacement
@@ -642,7 +671,19 @@ class Repair:
                 report["stale"].append(item["url"])
                 continue
             now = digest(text.body)
-            if now == item["replacement"]:
+            if now not in (item["original"], item["replacement"]):
+                report["stale"].append(item["url"])
+                continue
+            if now == item["original"] and not self.source.can_edit(text):
+                report["refused"].append(item["url"])
+                continue
+            plan.append((item, key, replacement, text))
+            landing[key] = replacement
+        held = dependent(snapshot, landing, self.settings)
+        reapproval: set[int] = set()
+        stopped: tuple[str, str] | None = None
+        for item, key, replacement, text in plan:
+            if digest(text.body) == item["replacement"]:
                 try:
                     self.store.journal(value, key, "verified")
                 except pstate.PrivateStateError:
@@ -650,11 +691,8 @@ class Repair:
                     break
                 report["verified"].append(item["url"])
                 continue
-            if now != item["original"]:
-                report["stale"].append(item["url"])
-                continue
-            if not self.source.can_edit(text):
-                report["refused"].append(item["url"])
+            if key in held:
+                report["dependent"].append(item["url"])
                 continue
             try:
                 self.store.journal(value, key, "intent")

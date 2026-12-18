@@ -22,5 +22,7 @@ removes the tool once this repository is repaired.
 - **Report.** Relay the counts and the result's statement: edit history, notifications already sent, copies elsewhere
   and Git history may still hold the original values; never claim anything is erased. Issues listed in `reapproval`
   had their open contract body changed: they need a fresh approval before dispatch. `stale` items changed since the
-  preview: preview again if the human wants them. On a `state-unavailable` or `private-state-unavailable` stop, rerun
+  preview: preview again if the human wants them. `dependent` items were held because, without records kept, undecided,
+  stale or refused in the same issue, they would change what readers derive: preview again once those are decided.
+  On a `state-unavailable` or `private-state-unavailable` stop, rerun
   the same `--apply --preview DIGEST`: it verifies what was applied and finishes the rest.

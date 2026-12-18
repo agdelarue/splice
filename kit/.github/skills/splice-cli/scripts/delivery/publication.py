@@ -179,7 +179,7 @@ def categories(text: str, facts: Locals | None = None) -> list[str]:
 
 _ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~])?")
 _FILE_SPAN = re.compile(r"\bfile:\S*", re.IGNORECASE)
-_DRIVE_SPAN = re.compile(r"(?<![\w])[A-Za-z]:[\\/]\S*")
+_DRIVE_SPAN = re.compile(r"(?<![\w])[A-Za-z]:[\\/]\S+")
 _HOME_SPAN = re.compile(r"(?<![\w])~[\\/]\S*")
 
 

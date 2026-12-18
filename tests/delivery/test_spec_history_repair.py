@@ -882,3 +882,28 @@ def test_the_assistant_applies_only_once_idle(done: tuple[World, Lead]) -> None:
     preview = harness.preview()
     world.lead()  # a Lead's own Working issue: no delivery can run the repair
     assert harness.apply(preview["preview"])["refusal"]["code"] == repair.NOT_IDLE
+
+
+@pytest.mark.spec("REPAIR-2", "PRIV-REPAIR-7")
+def test_record_edits_that_would_strand_a_kept_record_are_held(done: tuple[World, Lead]) -> None:
+    world, lead = done
+    acceptance = next(c for c in record_comments(world, lead.issue) if '"kind":"acceptance"' in c.body)
+    note = world.gh.comment(lead.issue, f"Context: {CHAT}")
+    before = derived(world, lead.issue)
+    harness = Harness(world)
+    preview = harness.preview({acceptance.id: "keep"})
+    assert preview["counts"]["dependent"] > 0
+    unchanged = bodies(world)
+    applied = harness.apply(preview["preview"])
+    assert applied["ok"], applied
+    report = applied["private"]["report"]
+    assert report["kept"] == [acceptance.url] and report["repaired"] == [note.url]
+    held = {c.url for c in record_comments(world, lead.issue) if c.id != acceptance.id and c.url in report["dependent"]}
+    assert held and all(bodies(world)[key] == unchanged[key] for key in unchanged if key != f"comment:{note.id}")
+    assert derived(world, lead.issue) == before
+
+
+@pytest.mark.spec("PRIV-REPAIR-7")
+def test_only_failing_spans_of_free_text_change() -> None:
+    text = "Saved to C:\\ then see agent-host-session://x/y and docs/a.md, ~ fine"
+    assert publication.withhold_spans(text, LOCAL) == "Saved to C:\\ then see withheld:chat-route and docs/a.md, ~ fine"
