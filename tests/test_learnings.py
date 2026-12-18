@@ -45,7 +45,9 @@ def issue(
     }
 
 
-def learnings_comment(number: int, entries: list[dict[str, str]], *, author: str = OWNER) -> Comment:
+def learnings_comment(
+    number: int, entries: list[dict[str, str]], *, author: str = OWNER, reviewed: bool = True
+) -> Comment:
     data = lifecycle.new_record(
         "learnings",
         issue=number,
@@ -55,7 +57,11 @@ def learnings_comment(number: int, entries: list[dict[str, str]], *, author: str
         source=DONE,
         target=DONE,
         operation=str(uuid.uuid4()),
-        learnings={"event": f"https://github.com/{REPO}/issues/{number}#issuecomment-1", "entries": entries},
+        learnings={
+            "event": f"https://github.com/{REPO}/issues/{number}#issuecomment-1",
+            "entries": entries,
+            **({"reviewed": True} if reviewed else {}),
+        },
     )
     return Comment(number * 10, f"https://example.test/{number}", lifecycle.format_record(data), author, "")
 
@@ -101,6 +107,9 @@ class FakeSource:
     def add_label(self, number: int, label: str) -> None:
         self.writes.append(("add", number, label))
         next(item for item in self.issues if item["number"] == number)["labels"].append({"name": label})
+
+    def issue_body(self, number: int) -> str:
+        return str(next(item for item in self.issues if item["number"] == number).get("body") or "")
 
 
 def labels(item: dict[str, Any]) -> set[str]:

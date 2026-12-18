@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from test_install import COMMIT, doctor_checks, release_source, run
 
-from conftest import ROOT, VERSION, command, run_git
+from conftest import ROOT, VERSION, approved, command, run_git
 from delivery import clean as splice_clean
 from delivery import common as splice_common
 from delivery import github_setup, install, lifecycle, release, specs
@@ -117,7 +117,7 @@ def test_an_invalid_runner_setting_is_refused_by_install_and_failed_by_doctor(
     config_path.write_text(json.dumps(config))
     check = doctor_checks(repo, capsys, monkeypatch)["workflow-runners"]
     assert check["ok"] is False and "ci.runsOn" in str(check["detail"])
-    assert install.install_main(["--target", str(repo), "--commit", COMMIT, "--apply"]) == 2
+    assert approved(install.install_main, ["--target", str(repo), "--commit", COMMIT, "--apply"]) == 2
     assert "ci.runsOn" in json.loads(capsys.readouterr().out)["error"]
 
 

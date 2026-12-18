@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from conftest import ENTRY, ROOT, VERSION, run_git
+from conftest import ENTRY, ROOT, VERSION, approved, run_git
 from delivery import ci as splice_ci
 from delivery import install
 from delivery.github import GitRepo
@@ -61,7 +61,8 @@ def test_a_blocked_ci_action_prints_the_reason_and_annotates_the_run(
 def doctor_lines(repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> tuple[int, list]:
     """Doctor on an installed repository with `gh` unavailable, as its JSON lines."""
     assert (
-        install.install_main(
+        approved(
+            install.install_main,
             [
                 "--target",
                 str(repo),
@@ -72,11 +73,11 @@ def doctor_lines(repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Cap
                 "splice/delivery",
                 "--issue-binding-key",
                 "splice-issue",
-            ]
+            ],
         )
         == 0
     )
-    assert install.setup_main(["--target", str(repo), "--apply"]) == 0
+    assert approved(install.setup_main, ["--target", str(repo), "--apply"]) == 0
     capsys.readouterr()
     real = subprocess.run
 

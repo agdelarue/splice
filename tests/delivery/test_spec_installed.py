@@ -17,7 +17,7 @@ from test_init_procedure import GitHub
 from test_init_procedure import installer as init_installer
 from test_install import release_source
 
-from conftest import ROOT, VERSION, run_git
+from conftest import ROOT, VERSION, approved, run_git
 from delivery import install, release
 from delivery.kit import kit_files, owned_files, remote_calls, splice_calls
 
@@ -194,7 +194,7 @@ def test_a_previous_minor_repository_upgraded_ends_with_only_local_calls_and_its
     assert (".github/workflows/pr-merge.yml", "gate") in rewrites
     assert (".github/workflows/preview-release.yml", "select") in rewrites
     assert run_git(repo, "status", "--porcelain") == ""
-    assert install.upgrade_main(["0.33.0", "--target", str(repo), "--apply"]) == 0
+    assert approved(install.upgrade_main, ["0.33.0", "--target", str(repo), "--apply"]) == 0
     capfd.readouterr()
     assert remote_calls(repo) == []
     for name, text in texts.items():

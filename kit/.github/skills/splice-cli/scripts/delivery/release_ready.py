@@ -6,7 +6,7 @@ import json
 import re
 from typing import Any
 
-from delivery import ci
+from delivery import ci, publication
 from delivery.common import BlockedError, Gh
 from delivery.github import Settings
 
@@ -114,6 +114,7 @@ def notify(github: Gh, config: ci.CiConfig, run_id: int) -> dict[str, Any]:
     if len(issues) > 1:
         raise BlockedError(f"Multiple release-ready issues for {wanted['version']}")
     data = {"title": f"Release ready: {wanted['version']}", "body": body(github, wanted)}
+    publication.require(data)
     if issues:
         issue = issues[0]
         named = notification(issue)
@@ -168,15 +169,14 @@ def promote(
         github.api(path + "/comments", {"body": f"Release refused: {ci.issue_text(str(error))}"})
         raise
     base = f"https://github.com/{github.repo}"
-    github.api(
-        path + "/comments",
-        {
-            "body": (
-                f"Released {bound['preview']} ({bound['commit']}, full run {ci.run_url(github, bound['run'])}) "
-                f"at the request of {ci.issue_text(author)}: {comment['html_url']}\n\n"
-                f"Tag: {base}/tree/{result['version']}\nRelease: {result['url']}"
-            )
-        },
-    )
+    released = {
+        "body": (
+            f"Released {bound['preview']} ({bound['commit']}, full run {ci.run_url(github, bound['run'])}) "
+            f"at the request of {ci.issue_text(author)}: {comment['html_url']}\n\n"
+            f"Tag: {base}/tree/{result['version']}\nRelease: {result['url']}"
+        )
+    }
+    publication.require(released)
+    github.api(path + "/comments", released)
     github.api(path, {"state": "closed", "state_reason": "completed"}, method="PATCH")
     return result

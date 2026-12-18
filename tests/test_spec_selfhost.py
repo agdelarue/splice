@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from test_ci import HEAD, OLD, REPO, config, preview, promote_gh
 
-from conftest import KIT, ROOT, TEMPLATE, VERSION, run_git
+from conftest import KIT, ROOT, TEMPLATE, VERSION, approved, run_git
 from delivery import install, plan, wiring
 from delivery.ci import CiConfig, aggregate, declared_version
 from delivery.common import BlockedError, merged_config
@@ -234,7 +234,7 @@ def test_an_upgrade_installs_splices_own_workflows_from_the_kit_and_makes_its_ca
     preview = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     rewrites = {(r["path"], w["job"]) for r in preview for w in r.get("rewrites", [])}
     assert (".github/workflows/pr-merge.yml", "gate") in rewrites and run_git(repo, "status", "--porcelain") == ""
-    assert install.install_main(["--target", str(repo), "--commit", "e" * 40, "--apply"]) == 0
+    assert approved(install.install_main, ["--target", str(repo), "--commit", "e" * 40, "--apply"]) == 0
     capsys.readouterr()
     assert owned_files(repo) == kit_files(KIT)
     for name in sources:

@@ -450,7 +450,7 @@ When the sweep reports it,
 Then the worktree path and process diagnostics are private output and the public part names only the issue and branch.
 
 ## Publication check for other publishers
-Status: approved
+Status: implemented
 
 ### PRIV-OUT-1: Workflows and tools publish through the same check
 
@@ -489,7 +489,7 @@ When setup writes its pull request body,
 Then the body names repository-relative paths only.
 
 ## Private setup and Git attribution
-Status: approved
+Status: implemented
 
 ### PRIV-SETUP-1: Only approved setup contents
 

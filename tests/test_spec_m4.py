@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from conftest import ROOT, TEMPLATE
+from conftest import ROOT, TEMPLATE, approved
 from delivery import contract, github_setup, install, specs
 from delivery import digest as learnings_digest
 from delivery.ci import CiConfig, select_suites
@@ -198,7 +198,8 @@ def test_the_research_root_is_configurable_and_off_refuses_research_contracts() 
 
 def installed(repo: Path, capsys: pytest.CaptureFixture[str]) -> Path:
     assert (
-        install.install_main(
+        approved(
+            install.install_main,
             [
                 "--target",
                 str(repo),
@@ -209,11 +210,11 @@ def installed(repo: Path, capsys: pytest.CaptureFixture[str]) -> Path:
                 "splice/delivery",
                 "--issue-binding-key",
                 "splice-issue",
-            ]
+            ],
         )
         == 0
     )
-    assert install.setup_main(["--target", str(repo), "--apply"]) == 0
+    assert approved(install.setup_main, ["--target", str(repo), "--apply"]) == 0
     capsys.readouterr()
     return repo
 
@@ -387,6 +388,9 @@ class Source:
 
     def add_label(self, _number: int, _label: str) -> None:
         pass
+
+    def issue_body(self, _number: int) -> str:
+        return self.created[-1][1]
 
 
 @pytest.mark.spec("LEARN-DIGEST-3")

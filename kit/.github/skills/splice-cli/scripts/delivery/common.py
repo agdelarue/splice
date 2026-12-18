@@ -399,6 +399,13 @@ class Gh:
         self._env = {**os.environ, "GH_TOKEN": token} if token else None
 
     def api(self, path: str, data: dict[str, Any] | None = None, *, method: str | None = None) -> Any:
+        """One request; what it sends passes the publication check first (PRIV-OUT-1)."""
+        from delivery import publication
+
+        try:
+            publication.require({"path": path, "data": data}, "request")
+        except publication.UnsafeContent as error:
+            raise BlockedError(str(error)) from error
         args = ["gh", "api", path, "--method", method or ("POST" if data is not None else "GET")]
         if data is not None:
             args += ["--input", "-"]

@@ -14,6 +14,8 @@ import json
 import re
 from collections.abc import Mapping
 
+from delivery import publication
+
 KIT = "kit/.github"
 CLI = f"{KIT}/skills/splice-cli"
 RECORD = f"{CLI}/interface-changes.json"
@@ -134,9 +136,20 @@ def check(files: Mapping[str, str], before: Mapping[str, str]) -> tuple[list[dic
     except ValueError as error:
         return [], [str(error)]
     errors = [
-        f"{RECORD}: recorded mapping {item['old']!r} was edited or removed" for item in earlier if item not in now
+        f"{RECORD}: recorded mapping {index} (changes[{index}]) was edited or removed"
+        for index, item in enumerate(earlier)
+        if item not in now
     ]
     added = [item for item in now if item not in earlier]
+    # Release notes publish every recorded mapping, so each one passes the publication check when recorded; a failing
+    # one is reported by field and category and never shown.
+    facts = publication.local_facts()
+    unsafe = [item for item in added if publication.findings(item, facts)]
+    errors += [
+        f"{RECORD}: {finding['field']} fails the publication check ({finding['category']})"
+        for finding in publication.findings({"changes": {str(now.index(item)): item for item in unsafe}}, facts)
+    ]
+    added = [item for item in added if item not in unsafe]
     recorded = {item["old"] for item in now}
     removed = sorted(inventory(before) - inventory(files))
     errors += [
@@ -154,6 +167,7 @@ def notes_section(current: str | None, previous: str | None) -> str:
     added = [item for item in entries(current) if item not in known]
     if not added:
         return ""
+    publication.require(added, "changes")
 
     def cell(value: str) -> str:
         return " ".join(value.split()).replace("|", "\\|")

@@ -150,7 +150,9 @@ def test_trusted_human_releases_the_named_commit_and_records_the_result_before_c
     result = ready.promote(gh, config(), settings(authors), request, 11)
     assert result["version"] == "v0.1.0" and result["commit"] == HEAD
     assert gh.writes("/git/tags")[0]["object"] == HEAD
-    assert gh.writes("/releases") == [{"tag_name": "v0.1.0", "name": "v0.1.0", "generate_release_notes": True}]
+    assert gh.writes("/releases") == [
+        {"tag_name": "v0.1.0", "name": "v0.1.0", "generate_release_notes": False, "body": ""}
+    ]
     comment = gh.writes("/comments")[0]["body"]
     for value in (author, request["comment"]["html_url"], PREVIEW, HEAD, "/tree/v0.1.0", "/releases/tag/v0.1.0"):
         assert value in comment

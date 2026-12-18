@@ -1,14 +1,18 @@
-"""The publication check every publisher applies before content becomes a public record (PUBCHECK-1..3).
+"""The publication check every publisher applies before content becomes a public record (PUBCHECK-1..4).
 
 One function walks the complete content with the field path of each string, including nested JSON values and copied
 earlier values, and reports `{field, category}` findings without any of the failing text. It recognizes the engine
 categories below and passes everything else; private contacts in prose, unrelated project references and raw logs
 remain the authoring agent's review. A command result's `private` section is private output and is not checked.
+Workflows and tool commands refuse failing new content (`require`), publish an earlier entry failing the check as its
+source-linked `withheld:<category>` placeholder (`withheld`) and print diagnostics naming only categories
+(`screened`) (PRIV-OUT-1..3).
 """
 
 from __future__ import annotations
 
 import getpass
+import json
 import os
 import re
 import socket
@@ -142,3 +146,78 @@ def findings(content: Any, facts: Locals, path: str = "") -> list[dict[str, str]
 def result_findings(value: dict[str, Any], facts: Locals) -> list[dict[str, str]]:
     """A command result's findings outside its private section."""
     return findings({key: item for key, item in value.items() if key != PRIVATE}, facts)
+
+
+# Every other publisher: workflows and tool commands (PRIV-OUT-1..3, PUBCHECK-4).
+
+
+def described(found: list[dict[str, str]]) -> str:
+    """The findings as `field (category)` text, never the failing content."""
+    return ", ".join(f"{item['field']} ({item['category']})" for item in found)
+
+
+class UnsafeContent(RuntimeError):
+    """New content failed the publication check; nothing of it was written. The message names only field paths and
+    categories (PUBCHECK-2)."""
+
+    def __init__(self, found: list[dict[str, str]]) -> None:
+        self.findings = found
+        super().__init__(f"{UNSAFE}: content failed the publication check: {described(found)}; nothing was written")
+
+
+def require(content: Any, path: str = "content", facts: Locals | None = None) -> None:
+    """Refuse content about to be sent or printed when any of it fails the check (PUBCHECK-1)."""
+    found = findings(content, facts or local_facts(), path)
+    if found:
+        raise UnsafeContent(found)
+
+
+def categories(text: str, facts: Locals | None = None) -> list[str]:
+    """The categories one copied value fails, in check order; empty when it passes."""
+    return _string_findings(text, facts or local_facts())
+
+
+def holds_token(text: str) -> bool:
+    """Whether the text holds a token in a format GitHub documents for its tokens."""
+    return _TOKENS.search(text) is not None
+
+
+def withheld(category: str, source: str) -> str:
+    """The placeholder a publisher writes in place of a whole earlier entry that fails the check (`<category>`) or
+    predates it and the author's review (`unreviewed`), linking the record it stays discoverable at (PUBCHECK-4)."""
+    return f"`withheld:{category}` ([source]({source}))"
+
+
+def screened(text: str, facts: Locals | None = None) -> str:
+    """A diagnostic or copied external value as it may be printed or published: itself when it passes, otherwise
+    `withheld:<category>` naming only what failed, never any of the text."""
+    found = categories(text, facts)
+    return text if not found else " ".join(f"withheld:{category}" for category in found)
+
+
+def safe_result(value: dict[str, Any], facts: Locals | None = None) -> dict[str, Any]:
+    """A tool command's printed result: itself when its public part passes, else an `unsafe-content` refusal naming
+    only field paths and categories (PRIV-PUB-6)."""
+    found = result_findings(value, facts or local_facts())
+    if not found:
+        return value
+    return {"ok": False, "refusal": UNSAFE, "findings": found}
+
+
+def screened_value(value: Any, facts: Locals | None = None) -> Any:
+    """A report line with each string failing the check replaced by its categories, keeping its shape; a `private`
+    section stays with the local caller unchanged."""
+    facts = facts or local_facts()
+    if isinstance(value, dict):
+        return {key: item if key == PRIVATE else screened_value(item, facts) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [screened_value(item, facts) for item in value]
+    if isinstance(value, str):
+        return screened(value, facts)
+    return value
+
+
+def dumps(value: Any, **options: Any) -> str:
+    """One printed report line of setup, install, upgrade, doctor or GitHub setup: JSON whose strings pass the check
+    (PRIV-OUT-3)."""
+    return json.dumps(screened_value(value), **options)

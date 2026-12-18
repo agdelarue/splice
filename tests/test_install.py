@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -12,7 +14,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from conftest import KIT, ROOT, TEMPLATE, VERSION, run_git
+from conftest import KIT, ROOT, TEMPLATE, VERSION, approved, preview_of, run_git
 from delivery import common as splice_common
 from delivery import github_setup, install, release
 from delivery.kit import kit_files, owned_files
@@ -30,7 +32,7 @@ RECORD_KEYS = ["--status-prefix", "splice/delivery", "--issue-binding-key", "spl
 def run(repo: Path, capsys: pytest.CaptureFixture[str], *extra: str, commit: str = COMMIT) -> list[dict]:
     """SPLICE's whole setup from its kit: install (SPLICE's files and the pinned configuration), then, once SPLICE is
     installed, setup (the seeded project files). Both print their JSON lines; install's come first."""
-    assert install.install_main(["--target", str(repo), "--commit", commit, *RECORD_KEYS, *extra]) == 0
+    assert approved(install.install_main, ["--target", str(repo), "--commit", commit, *RECORD_KEYS, *extra]) == 0
     options, skip = [], False
     for argument in extra:
         if skip:
@@ -45,7 +47,7 @@ def run(repo: Path, capsys: pytest.CaptureFixture[str], *extra: str, commit: str
             options += RECORD_KEYS[:2]
         if not config.get("issueBindingKey"):
             options += RECORD_KEYS[2:]
-        assert install.setup_main(["--target", str(repo), *options]) == 0
+        assert approved(install.setup_main, ["--target", str(repo), *options]) == 0
     return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
 
 
@@ -125,7 +127,7 @@ def test_apply_writes_splices_files_the_pin_and_thin_workflows_and_is_idempotent
 def test_setup_seeds_from_the_templates_installed_in_the_checkout(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    assert install.install_main(["--target", str(repo), "--commit", COMMIT, "--apply", *RECORD_KEYS]) == 0
+    assert approved(install.install_main, ["--target", str(repo), "--commit", COMMIT, "--apply", *RECORD_KEYS]) == 0
     installed = repo / install.TEMPLATES_PATH
     assert (
         kit_files(KIT)[f"{install.TEMPLATES_PATH}/.github/pull_request_template.md"]
@@ -142,7 +144,7 @@ def test_setup_seeds_from_the_templates_installed_in_the_checkout(
         if r.get("path", "").endswith("pull_request_template.md")
     )
     assert seeded["action"] == "create" and not (repo / ".github/pull_request_template.md").exists()
-    assert install.setup_main(["--target", str(repo), "--apply", *RECORD_KEYS[:4]]) == 0
+    assert approved(install.setup_main, ["--target", str(repo), "--apply", *RECORD_KEYS[:4]]) == 0
     assert (repo / ".github/pull_request_template.md").read_text().endswith("<!-- seeded from this checkout -->\n")
     shutil.rmtree(installed)
     assert install.setup_main(["--target", str(repo)]) == 2
@@ -210,7 +212,7 @@ def test_upgrade_pins_an_unpinned_configuration_keeping_it_as_written(
     kit = repo / ".splice"
     kit.mkdir(parents=True)
     (kit / "config.json").write_text('{\n  "schemaVersion": 1,\n  "branchPrefix": "work/"\n}\n')
-    assert install.install_main(["--target", str(repo), "--commit", COMMIT, "--apply"]) == 0
+    assert approved(install.install_main, ["--target", str(repo), "--commit", COMMIT, "--apply"]) == 0
     text = (kit / "config.json").read_text()
     pin = f'"spliceVersion": "{VERSION}",\n  "spliceCommit": "{COMMIT}"'
     assert text == f'{{\n  {pin},\n  "schemaVersion": 1,\n  "branchPrefix": "work/"\n}}\n'
@@ -233,7 +235,10 @@ def test_first_install_leaves_existing_project_workflows_untouched(
     )
     workflow.write_text(text)
     assert (
-        install.install_main(["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS, *(["--apply"] if apply else [])])
+        approved(
+            install.install_main,
+            ["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS, *(["--apply"] if apply else [])],
+        )
         == 0
     )
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
@@ -265,7 +270,10 @@ def test_upgrade_only_changes_downstream_selectors_in_non_splice_workflows(
     unrelated = directory / "unrelated.yaml"
     unrelated.write_text("# See preview-release-bless.yml\nname: Preview Release Bless\njobs: {}\n")
     for apply in [False, True]:
-        assert install.install_main(["--target", str(repo), "--commit", COMMIT, *(["--apply"] if apply else [])]) == 0
+        assert (
+            approved(install.install_main, ["--target", str(repo), "--commit", COMMIT, *(["--apply"] if apply else [])])
+            == 0
+        )
         capsys.readouterr()
         assert downstream.read_text() == (
             original.replace("['Preview Release Bless']", "['Preview Release Manual Promote']") if apply else original
@@ -304,7 +312,7 @@ def test_release_migration_preserves_custom_filenames_and_is_idempotent(
     assert install.install_main(["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS]) == 0
     capsys.readouterr()
     assert "splice-bless.yml@" in original.read_text()
-    assert install.install_main(["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS, "--apply"]) == 0
+    assert approved(install.install_main, ["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS, "--apply"]) == 0
     capsys.readouterr()
     destination = directory / (
         "preview-release-manual-promote.yml" if filename == "preview-release-bless.yml" else filename
@@ -336,7 +344,10 @@ def test_release_migration_reports_collisions_without_writing_any_files(
     original.write_text(text)
     before = {path: path.read_bytes() for path in directory.iterdir()}
     assert (
-        install.install_main(["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS, *(["--apply"] if apply else [])])
+        approved(
+            install.install_main,
+            ["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS, *(["--apply"] if apply else [])],
+        )
         == 2
     )
     assert "conflicts with existing" in json.loads(capsys.readouterr().out)["error"]
@@ -403,7 +414,7 @@ def test_release_display_name_migrations_follow_downstream_selectors_without_cha
     assert install.install_main(["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS]) == 0
     preview = capsys.readouterr().out
     assert "downstream.yml" in preview and follow.read_text() == original_text
-    assert install.install_main(["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS, "--apply"]) == 0
+    assert approved(install.install_main, ["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS, "--apply"]) == 0
     capsys.readouterr()
     updated = yaml.safe_load(follow.read_text())
     new_name = yaml.safe_load(caller.read_text())["name"]
@@ -433,7 +444,7 @@ def test_release_selectors_decode_yaml_escapes_even_in_unrelated_workflow_names(
     selectors = f"on: {{workflow_run: {{workflows: [{json.dumps(value)}], types: [completed]}}}}\n"
     downstream = directory / "downstream.yml"
     downstream.write_text(selectors)
-    assert install.install_main(["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS, "--apply"]) == 0
+    assert approved(install.install_main, ["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS, "--apply"]) == 0
     capsys.readouterr()
     expected = yaml.safe_load(caller.read_text())["name"]
     assert "Bless" not in expected and "Promote" in expected
@@ -451,7 +462,7 @@ def test_install_moves_the_pin_back_for_a_rollback_and_runs_only_from_a_release_
     run(repo, capsys, "--apply")
     assert json.loads((kit / "config.json").read_text())["spliceVersion"] == VERSION
     with pytest.raises(SystemExit):
-        install.install_main(["--target", str(repo), "--apply"])  # the release commit is required
+        approved(install.install_main, ["--target", str(repo), "--apply"])  # the release commit is required
     capsys.readouterr()
     monkeypatch.setattr(install, "KIT_ROOT", tmp_path)
     assert install.install_main(["--target", str(repo), "--commit", COMMIT]) == 2
@@ -557,7 +568,7 @@ def test_unknown_existing_tests_need_a_command_before_install_writes(
     (repo / "tests/check.py").write_text("assert True\n")
     args = ["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS]
     for mode in ([], ["--apply"]):
-        assert install.install_main([*args, *mode]) == 2
+        assert approved(install.install_main, [*args, *mode]) == 2
         assert "step 2.1 needs their command" in capsys.readouterr().out
         assert not (repo / ".splice").exists()
     run(repo, capsys, "--apply", "--test-command", "python3 tests/check.py")
@@ -586,7 +597,7 @@ def test_existing_custom_test_plan_needs_no_command_question_on_reinstall(
         old = repo / install.LEGACY_CONFIG
         old.parent.mkdir(parents=True)
         (repo / CONFIG).rename(old)
-    assert install.install_main(["--target", str(repo), "--commit", COMMIT, "--apply", *RECORD_KEYS]) == 0
+    assert approved(install.install_main, ["--target", str(repo), "--commit", COMMIT, "--apply", *RECORD_KEYS]) == 0
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert not any("question" in record for record in records)
     assert json.loads((repo / CONFIG).read_text()) == before
@@ -687,7 +698,7 @@ def test_worktree_inspection_and_unrelated_cleanup_are_not_a_sweep(
     hook = repo / ".git/hooks/post-checkout"
     original = "#!/bin/sh\n" + content
     hook.write_text(original)
-    assert str(hook) not in {asset["path"] for asset in install.competing_assets(repo)}
+    assert "Git hooks/post-checkout" not in {asset["path"] for asset in install.competing_assets(repo)}
     assert doctor_checks(repo, capsys, monkeypatch)["git-hook"]["ok"] is True
     assert hook.read_text() == install.hook_wrapper()
     assert hook.with_suffix(".pre-splice").read_text() == original
@@ -729,7 +740,7 @@ def test_doctor_and_setup_inventory_competing_delivery_assets_without_changing_t
     expected = (set(files) - {".delivery/config.json", ".factory/config.yaml", ".git/hooks/post-checkout"}) | {
         ".delivery/",
         ".factory/",
-        str(repo / ".git/hooks/post-checkout"),
+        "Git hooks/post-checkout",
     }
     assert {asset["path"] for asset in assets} == expected
     for asset in assets:
@@ -737,7 +748,7 @@ def test_doctor_and_setup_inventory_competing_delivery_assets_without_changing_t
         assert "preserving default" in asset["guidance"].lower()
         assert "keep" in asset["guidance"]
     for apply in (False, True):
-        assert install.setup_main(["--target", str(repo), *(["--apply"] if apply else [])]) == 0
+        assert approved(install.setup_main, ["--target", str(repo), *(["--apply"] if apply else [])]) == 0
         records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
         inventory = [record for record in records if record.get("kind") == "adoption"]
         assert {record["path"] for record in inventory} == expected
@@ -781,9 +792,9 @@ def test_sweeping_hook_is_chained_by_default_preserving_both_hook_files(
         old.chmod(0o750)
     before = {path: (path.read_bytes(), path.stat().st_mode) for path in (hook, old) if path.exists()}
     for apply in (False, True):
-        assert install.setup_main(["--target", str(repo), *(["--apply"] if apply else [])]) == 0
+        assert approved(install.setup_main, ["--target", str(repo), *(["--apply"] if apply else [])]) == 0
         records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-        note = next(record["note"] for record in records if record.get("path") == str(hook))
+        note = next(record["note"] for record in records if record.get("path") == "Git hooks/post-checkout")
         assert "preserving default" in note and "post-checkout.pre-splice" in note
         assert "No integration question" in note
     check = doctor_checks(repo, capsys, monkeypatch)["git-hook"]
@@ -1326,21 +1337,26 @@ def test_setup_and_upgrade_preview_then_apply_configuration_and_project_tier_mig
 
     def target_install(args: list[str], **kwargs: object) -> subprocess.CompletedProcess:
         if len(args) > 2 and args[2] == "install":
-            result = install.install_main(args[3:])
-            return subprocess.CompletedProcess(args, result)
+            shown = io.StringIO()
+            with contextlib.redirect_stdout(shown):
+                result = install.install_main(args[3:])
+            return subprocess.CompletedProcess(args, result, shown.getvalue(), "")
         return real_run(args, **kwargs)
 
     monkeypatch.setattr(subprocess, "run", target_install)
+    digest: str | None = None
 
     def execute(apply: bool) -> int:
         if command == "setup":
-            return install.setup(repo, apply=apply)
+            return install.setup(repo, apply=apply, preview=digest)
         if command == "install":
-            return install.install(repo, apply=apply, commit=COMMIT)
-        return install.upgrade(repo, VERSION, apply=apply)
+            return install.install(repo, apply=apply, commit=COMMIT, preview=digest)
+        return install.upgrade(repo, VERSION, apply=apply, preview=digest)
 
     assert execute(False) == 0
-    preview = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    output = capsys.readouterr().out
+    digest = preview_of(output)
+    preview = [json.loads(line) for line in output.splitlines()]
     migration = next(item for item in preview if "tierMigration" in item)
     assert migration["tierMigration"] == {"low": "routine", "medium": "standard", "high": "critical"}
     assert migration["removeStoredEffort"] == ["low", "medium", "high"]
@@ -1609,7 +1625,7 @@ def test_doctor_requires_every_splice_workflow_call_to_be_the_installed_local_wo
 def test_doctor_reports_missing_setup_as_ordinary_failed_checks(
     repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    assert install.install_main(["--target", str(repo), "--commit", COMMIT, "--apply", *RECORD_KEYS]) == 0
+    assert approved(install.install_main, ["--target", str(repo), "--commit", COMMIT, "--apply", *RECORD_KEYS]) == 0
     run_git(repo, "add", "-A")
     run_git(repo, "commit", "-qm", "Install SPLICE")
     run_git(repo, "push", "-q", "origin", "main")

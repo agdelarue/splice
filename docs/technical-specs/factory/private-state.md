@@ -147,7 +147,7 @@ When the check runs,
 Then it passes.
 
 ## Withheld placeholders
-Status: approved
+Status: implemented
 
 Publishers other than the lifecycle commands account for earlier content that fails the check without republishing
 it.

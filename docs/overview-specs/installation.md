@@ -209,8 +209,10 @@ can also just ask: *"Upgrade SPLICE."*
 
 1. The Assistant shows the release notes since your version when it can read them, and files the upgrade contract from its fixed template,
    labelled `splice-upgrade`. You approve it and say go; it dispatches once nothing else is in progress.
-2. The Lead, in a worktree from the default branch, runs `splice.py upgrade <version>` (a preview), then with
-   `--apply`. It is the one command that runs another release: it fetches the target by its tag, verifies its commit
+2. The Lead, in a worktree from the default branch, runs `splice.py upgrade <version>` (a preview), then, on your
+   approval of that preview, with `--apply --preview DIGEST`: the digest binds the release, its verified commit and
+   the files it writes, so any later change shows a new preview instead. It is the one command that runs another
+   release: it fetches the target by its tag, verifies its commit
    and version, and runs the target's `install`, which writes exactly the target's SPLICE files (deleting stale ones),
    its reusable workflows included, the pin and its commit, and any migration the release carries, all previewed.
    Upgrading from a release whose thin workflows called SPLICE remotely also rewrites those calls to the local
@@ -325,7 +327,17 @@ sets both, releases through promoted previews like SPLICE ([Publishing SPLICE](p
 ### Commands
 
 Run as `python3 .github/skills/splice-cli/scripts/splice.py <command>` by the Assistant or a Lead; each previews until
-`--apply`, on your go for that step.
+`--apply`, on your go for that step. `setup` and `upgrade` apply only the preview you approved, named by the
+`--preview DIGEST` its summary prints; a late change to a planned file or value shows a new preview instead, and an
+interrupted `setup` rerun with the same digest writes only its remaining steps. `/splice-init` likewise pushes and
+merges only the setup branch content its step 2.6 summary showed.
+
+Doctor also reports a remote URL or configuration value embedding a credential (by name, never the credential) and
+whether commits are authored with a GitHub no-reply address, changing no Git configuration. Its privacy guidance
+labels each safeguard as an engine control (the publication check every publisher applies, private local state,
+approved previews, these doctor checks), a human review (what authors read before writing public text, the author
+address and remote URLs you set) or a platform limit (GitHub's edit history, notifications already sent and the
+addresses in pushed commits).
 
 | Step | Command |
 |---|---|

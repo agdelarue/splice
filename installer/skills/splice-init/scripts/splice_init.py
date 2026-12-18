@@ -19,6 +19,7 @@ without rolling back completed work. `--continue` resumes in the same chat witho
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import platform
@@ -117,6 +118,19 @@ class Stop(Exception):
         self.code = code
 
 
+# Command output quoted in diagnostics: shown only through the release's publication check, so withheld until the
+# release is fetched (PRIV-OUT-3).
+QUOTED: set[str] = set()
+WITHHELD = "(details withheld until SPLICE's release is fetched)"
+
+
+def unquoted(text: str) -> str:
+    """A diagnostic without the command output it quotes."""
+    for quoted in sorted(QUOTED, key=len, reverse=True):
+        text = text.replace(quoted, WITHHELD)
+    return text
+
+
 def run(*args: str, cwd: Path | None = None, check: bool = True) -> str:
     try:
         result = subprocess.run(list(args), cwd=cwd, capture_output=True, text=True, timeout=600, check=False)
@@ -124,8 +138,18 @@ def run(*args: str, cwd: Path | None = None, check: bool = True) -> str:
         raise InitError(f"{args[0]} is not installed") from error
     if check and result.returncode:
         detail = (result.stderr or result.stdout).strip().splitlines()[-1:] or [""]
-        raise InitError(f"{args[0]} {args[1]} failed: {detail[0]}")
+        if detail[0]:
+            QUOTED.add(detail[0])
+        raise InitError(f"{args[0]} {subcommand(args)} failed: {detail[0]}")
     return result.stdout.strip()
+
+
+def subcommand(args: tuple[str, ...]) -> str:
+    """The command's first word after its leading `-c`/`-C` options and their values (a path or helper)."""
+    index = 1
+    while index < len(args) and args[index] in {"-c", "-C"}:
+        index += 2
+    return args[index] if index < len(args) else ""
 
 
 def platform_problem() -> str | None:
@@ -150,10 +174,18 @@ def repository() -> str:
 
 
 def source_url(repo: str) -> str:
+    """SPLICE's repository as a plain URL: Git authenticates through gh's credential helper (`fetch_auth`), never
+    through a credential in the URL, so none is stored, shown or passed on a command line."""
     if os.environ.get(SOURCE):
         return os.environ[SOURCE]
-    token = run("gh", "auth", "token", check=False)
-    return f"https://x-access-token:{token}@github.com/{repo}.git" if token else f"https://github.com/{repo}.git"
+    return f"https://github.com/{repo}.git"
+
+
+def fetch_auth(url: str) -> tuple[str, ...]:
+    if not url.startswith("https://github.com/"):
+        return ()
+    scope = "credential.https://github.com"
+    return ("-c", f"{scope}.helper=", "-c", f"{scope}.helper=!gh auth git-credential")
 
 
 def latest(repo: str, url: str) -> str:
@@ -162,14 +194,18 @@ def latest(repo: str, url: str) -> str:
         tag = run("gh", "release", "view", "--repo", repo, "--json", "tagName", "--jq", ".tagName", check=False)
         if re.fullmatch(r"v\d+\.\d+\.\d+", tag):
             return tag[1:]
-    tags = re.findall(r"refs/tags/v(\d+\.\d+\.\d+)$", run("git", "ls-remote", "--tags", url), flags=re.M)
+    tags = re.findall(
+        r"refs/tags/v(\d+\.\d+\.\d+)$", run("git", *fetch_auth(url), "ls-remote", "--tags", url), flags=re.M
+    )
     if not tags:
         raise InitError("SPLICE has no release yet")
     return max(tags, key=lambda version: tuple(int(part) for part in version.split(".")))
 
 
 def tag_commit(url: str, version: str) -> str:
-    lines = run("git", "ls-remote", url, f"refs/tags/v{version}", f"refs/tags/v{version}^{{}}").splitlines()
+    lines = run(
+        "git", *fetch_auth(url), "ls-remote", url, f"refs/tags/v{version}", f"refs/tags/v{version}^{{}}"
+    ).splitlines()
     refs = {ref: sha for sha, ref in (line.split("\t", 1) for line in lines if "\t" in line)}
     sha = refs.get(f"refs/tags/v{version}^{{}}") or refs.get(f"refs/tags/v{version}")
     if not sha:
@@ -282,11 +318,11 @@ class Init:
         self.started = True
 
     def result(self, mark: str, step: str, detail: str) -> None:
-        self.emit(f"{mark} {step} {NAMES[step]}: {detail}")
+        self.emit(f"{mark} {step} {NAMES[step]}: {self.screened(detail)}")
 
     def wait(self, step: str, detail: str) -> None:
         """A waiting line, shown again only when what it waits on changes."""
-        line = f"{WAITING} {step} {NAMES[step]}: {detail}"
+        line = f"{WAITING} {step} {NAMES[step]}: {self.screened(detail)}"
         if line == self.waiting:
             return
         if sys.stdout.isatty():
@@ -296,7 +332,7 @@ class Init:
         self.waiting = line
 
     def fail(self, step: str, problem: str, fix: str) -> Stop:
-        self.result(FAILED, step, f"{problem}. Fix: {fix}, then rerun /splice-init to resume at {step}.")
+        self.result(FAILED, step, f"{self.screened(problem)}. Fix: {fix}, then rerun /splice-init to resume at {step}.")
         return Stop(1)
 
     # Progress.
@@ -328,10 +364,56 @@ class Init:
         )
         return result.returncode, result.stdout
 
-    def commit(self, message: str) -> None:
-        if self.git("status", "--porcelain"):
-            self.git("add", "-A")
-            self.git("commit", "--quiet", "-m", message)
+    def commit(self, message: str, paths: list[str]) -> None:
+        """Commit exactly the paths this step wrote; anything else in the checkout stays as it is, uncommitted."""
+        paths = [path for path in paths if (self.root / path).exists() or self.git("ls-files", "--", path)]
+        if not paths:
+            return
+        self.git("add", "-A", "--", *paths)
+        if self.git("diff", "--cached", "--name-only", "--", *paths):
+            self.git("commit", "--quiet", "-m", message, "--", *paths)
+
+    def rollback(self, paths: list[str]) -> None:
+        """Undo a failed write of exactly these paths: tracked ones return to the last commit, new ones go."""
+        if not paths:
+            return
+        tracked = [path for path in paths if self.git("ls-files", "--", path)]
+        if tracked:
+            self.git("restore", "--quiet", "--source=HEAD", "--staged", "--worktree", "--", *tracked, check=False)
+        self.git("clean", "--quiet", "-fd", "--", *paths, check=False)
+
+    def publication(self) -> Any:
+        """The release's shared publication check: the installed checkout's, else the fetched release's; None before
+        either exists."""
+        for base in (self.root, self.clone):
+            if base is None:
+                continue
+            scripts = base / (INSTALLED if base == self.root else ENTRY).parent
+            module = scripts / "delivery/publication.py"
+            if module.is_file():
+                return load_publication(module)
+        return None
+
+    def screened(self, text: str) -> str:
+        """A shown detail with any value the publication check refuses replaced by its categories."""
+        check = self.publication()
+        return str(check.screened(text, check.local_facts(str(self.root)))) if check is not None else unquoted(text)
+
+    def require_clean(self, step: str) -> None:
+        """A writing step starts from a clean checkout, so it commits only its own files and undoing a failed write
+        never touches the person's changes."""
+        dirty = self.git("status", "--porcelain").splitlines()
+        if dirty:
+            raise self.fail(
+                step,
+                f"the checkout has {len(dirty)} uncommitted change{'s' if len(dirty) > 1 else ''} outside the "
+                "installation",
+                "commit or stash them elsewhere so only the installation is committed (they stay yours)",
+            )
+
+    def tree(self) -> str:
+        """The setup branch's committed content, which approval at 2.6 binds."""
+        return self.git("rev-parse", "HEAD^{tree}")
 
     def on_setup_branch(self) -> None:
         """Switch to the setup branch, creating it from the remote default branch, never from the local checkout, so
@@ -435,7 +517,7 @@ def fetch_release(init: Init, url: str, version: str, sha: str) -> None:
     scratch = Path(tempfile.mkdtemp(prefix=f"splice-{version}-"))
     init.scratch.append(scratch)
     clone = scratch / "release"
-    run("git", "clone", "--quiet", "--depth", "1", "--branch", f"v{version}", url, str(clone))
+    run("git", *fetch_auth(url), "clone", "--quiet", "--depth", "1", "--branch", f"v{version}", url, str(clone))
     head = run("git", "-C", str(clone), "rev-parse", "HEAD")
     if not (clone / MANIFEST).is_file() or not (clone / ENTRY).is_file():
         raise InitError(f"SPLICE {version} predates /splice-init: install 0.28.0 or later")
@@ -452,7 +534,7 @@ def release(init: Init) -> None:
         url = source_url(repo)
         version = init.state.get("version") or (init.args.version or latest(repo, url)).removeprefix("v")
         if not re.fullmatch(r"\d+\.\d+\.\d+", version):
-            raise InitError(f"{version!r} is not a SPLICE release version")
+            raise InitError("the version given is not a SPLICE release version X.Y.Z")
         if tuple(int(part) for part in version.split(".")) < FIRST_RELEASE:
             raise InitError(f"SPLICE versions before 0.28.0 can't be installed with /splice-init, not {version}")
         sha = tag_commit(url, version)
@@ -520,8 +602,23 @@ def ask_record_keys(init: Init, keys: list[dict[str, Any]]) -> Stop:
     return Stop(2)
 
 
-def preview_install(init: Init, entry: Path, command: list[str]) -> list[dict[str, Any]]:
-    """Step 2.1's preview on the new setup branch: its questions and a numbered Project's check, before any write."""
+def planned(lines: list[dict[str, Any]]) -> list[str]:
+    """The paths a preview says its apply writes."""
+    return sorted(
+        {str(line["path"]).rstrip("/") for line in lines if line.get("action") in {"create", "update", "remove"}}
+    )
+
+
+def approved_preview(lines: list[dict[str, Any]]) -> list[str]:
+    """`--preview DIGEST` binding an apply to the preview just made, when the release reports its digest (earlier
+    releases report none)."""
+    digest = next((str(line["preview"]) for line in reversed(lines) if "summary" in line and "preview" in line), "")
+    return ["--preview", digest] if digest.startswith("sha256:") else []
+
+
+def preview_install(init: Init, entry: Path, command: list[str]) -> tuple[list[dict[str, Any]], list[str], list[str]]:
+    """Step 2.1's preview on the new setup branch: its questions, a numbered Project's check, the preview's binding and
+    the paths it writes, before any write."""
     step = "2.1"
     code, out = init.splice(*command, entry=entry)
     lines = json_lines(out)
@@ -557,7 +654,7 @@ def preview_install(init: Init, entry: Path, command: list[str]) -> list[dict[st
                 refusal or f"Project #{number} cannot be checked",
                 "omit the Project number so installation creates a new complete SPLICE Project",
             )
-    return keys
+    return keys, approved_preview(lines), planned(lines)
 
 
 def splice_files(init: Init) -> None:
@@ -569,28 +666,30 @@ def splice_files(init: Init) -> None:
     command = install_command(init)
     original = init.git("branch", "--show-current")
     created = not init.git("branch", "--list", SETUP_BRANCH)
+    init.require_clean(step)
     try:
         init.on_setup_branch()
     except InitError as error:
         raise init.fail(step, str(error), f"make sure origin/{init.state['defaultBranch']} can be fetched") from error
     try:
-        keys = preview_install(init, entry, command)
+        keys, binding, paths = preview_install(init, entry, command)
     except Stop:
         if created:
             # Nothing was written: the checkout returns to its branch, without an empty setup branch.
             init.git("switch", "--quiet", original or init.state["defaultBranch"], check=False)
             init.git("branch", "--quiet", "-D", SETUP_BRANCH, check=False)
         raise
-    code, out = init.splice(*command, "--apply", entry=entry)
+    code, out = init.splice(*command, "--apply", *binding, entry=entry)
     applied = json_lines(out)
     error = next((line["error"] for line in applied if "error" in line), None)
     if error or code:
-        # Nothing of this step is kept: the branch returns to its last completed step for the rerun.
-        init.git("reset", "--quiet", "--hard", check=False)
-        init.git("clean", "--quiet", "-fd", check=False)
+        # Nothing of this step is kept: what it wrote returns to the last completed step for the rerun; a refused
+        # stale preview wrote nothing, and nothing else in the checkout is touched.
+        if not any(line.get("refusal") == "preview-stale" for line in applied):
+            init.rollback(paths)
         raise init.fail(step, error or f"the release's install exited {code}", "fix the cause shown")
     files = [line for line in applied if line.get("kind") == "splice" and line.get("applied")]
-    init.commit(f"Install SPLICE {init.state['version']}: SPLICE files")
+    init.commit(f"Install SPLICE {init.state['version']}: SPLICE files", paths)
     version, sha = init.state["version"], init.state["commit"]
     init.result(
         DONE,
@@ -645,6 +744,7 @@ def project_files(init: Init) -> None:
     if wiring and wiring.get("status") == "pending":
         verify_wiring(init)
         return
+    init.require_clean(step)
     # The draft reads only the project's own workflows, not SPLICE's installed reusable ones.
     own = Path(tempfile.mkdtemp(prefix="splice-init-workflows-"))
     init.scratch.append(own)
@@ -666,13 +766,17 @@ def project_files(init: Init) -> None:
         init.result(DONE, step, f"kept your CI runner {json.dumps(runner)} as ci.runsOn for SPLICE's jobs")
     test_command = init.options.get("testCommand")
     preview = ["setup", "--target", str(init.root), *([f"--test-command={test_command}"] if test_command else [])]
+    binding: list[str] = []
+    paths = [str(CONFIG)]
     for apply in (False, True):
-        code, out = init.splice(*preview, *(["--apply"] if apply else []))
+        code, out = init.splice(*preview, *(["--apply", *binding] if apply else []))
         lines = json_lines(out)
+        if not apply:
+            binding, paths = approved_preview(lines), sorted({*paths, *planned(lines)})
         error = next((line["error"] for line in lines if "error" in line), None)
         if error or code:
-            init.git("reset", "--quiet", "--hard", check=False)
-            init.git("clean", "--quiet", "-fd", check=False)
+            if not any(line.get("refusal") == "preview-stale" for line in lines):
+                init.rollback(paths)
             raise init.fail(step, error or f"setup exited {code}", "fix the cause shown")
     kept: list[str] = []
     merge_lacks = False
@@ -701,7 +805,7 @@ def project_files(init: Init) -> None:
         if match:
             init.result(DONE, step, f"kept job {match[2]} in .github/workflows/{match[1]} as it is: it runs no tests")
     init.state["kept"] = kept
-    init.commit(f"Install SPLICE {init.state['version']}: project files")
+    init.commit(f"Install SPLICE {init.state['version']}: project files", paths)
     suites = draft.get("suites") or {}
     if suites or merge_lacks:
         for name, suite in suites.items():
@@ -726,6 +830,17 @@ def project_files(init: Init) -> None:
 
 def verify_wiring(init: Init) -> None:
     step = "2.2"
+    wiring = (str(CONFIG), ".github/workflows/")
+    changed = init.git("diff", "--name-only", "HEAD").splitlines()
+    changed += init.git("ls-files", "--others", "--exclude-standard").splitlines()
+    other = [path for path in changed if path != str(CONFIG) and not path.startswith(".github/workflows/")]
+    if other:
+        raise init.fail(
+            step,
+            f"{len(other)} uncommitted change{'s' if len(other) > 1 else ''} outside the CI wiring "
+            f"({CONFIG} and .github/workflows/)",
+            "commit or stash them elsewhere so only the wiring is committed (they stay yours)",
+        )
     _code, out = init.splice("doctor", "--target", str(init.root))
     checks = {line["check"]: line for line in json_lines(out) if "check" in line}
     failing = []
@@ -752,7 +867,7 @@ def verify_wiring(init: Init) -> None:
             + (", ".join(suites) if suites else "no suite")
             + " in PR CI",
         )
-    init.commit(f"Install SPLICE {init.state['version']}: existing CI wired under the gate")
+    init.commit(f"Install SPLICE {init.state['version']}: existing CI wired under the gate", list(wiring))
     init.state["wiring"]["status"] = "done"
     init.result(DONE, step, "existing CI wired under SPLICE's scope and gate")
 
@@ -786,6 +901,7 @@ def labels(init: Init) -> None:
 def project(init: Init) -> None:
     step = "2.4"
     init.on_setup_branch()
+    init.require_clean(step)
     number = init.options.get("projectNumber")
     command = ["github-setup", "project", "--target", str(init.root)]
     selection = ["--number", str(number)] if number is not None else []
@@ -830,7 +946,7 @@ def project(init: Init) -> None:
         elif line.get("recommendation") == "auto-add-sub-issues":
             init.state["guidance"] = line["detail"]
     init.result(DONE, step, "other Projects linked to the repository, their cards and records are left untouched")
-    init.commit(f"Install SPLICE {init.state['version']}: delivery Project")
+    init.commit(f"Install SPLICE {init.state['version']}: delivery Project", [str(CONFIG)])
 
 
 def security(init: Init) -> None:
@@ -853,11 +969,19 @@ def security(init: Init) -> None:
 
 def approval(init: Init) -> None:
     step = "2.6"
-    # An answer counts only once the person has seen this summary.
+    # An answer counts only once the person has seen this summary, and only for the content it showed: a late change
+    # to the setup branch or the checkout shows a new summary instead (PRIV-SETUP-1).
     asked = init.state.get("approvalAsked")
-    if asked and init.args.approve:
+    if asked and init.args.approve and unchanged(init):
         init.result(DONE, step, "approved: the installer opens and merges the setup PR, then requires the gate")
         return
+    if asked and init.args.approve:
+        init.result(
+            QUESTION,
+            step,
+            "the setup branch or checkout changed after the summary you approved, so nothing is submitted: review "
+            "this new summary",
+        )
     if asked and init.args.decline:
         init.result(
             SKIPPED,
@@ -866,6 +990,7 @@ def approval(init: Init) -> None:
             "are. Rerun /splice-init to resume at 2.6.",
         )
         raise Stop(1)
+    init.require_clean(step)
     branch = init.state["defaultBranch"]
     init.git("fetch", "--quiet", "origin", branch, check=False)
     files = init.git("diff", "--name-only", f"origin/{branch}...HEAD").splitlines()
@@ -894,9 +1019,20 @@ def approval(init: Init) -> None:
         f"Ruleset (step 4.1, after the merge): require `{gate}` on {branch}, updating an existing default-branch "
         "ruleset rather than adding another",
     ]
-    init.emit("\n".join(f"- {detail}" for detail in details))
+    init.emit("\n".join(f"- {init.screened(detail)}" for detail in details))
     init.state["approvalAsked"] = True
+    init.state["approvedTree"] = init.tree()
     raise Stop(2)
+
+
+def unchanged(init: Init) -> bool:
+    """Whether the setup branch still holds exactly the content summarized at 2.6, with nothing else staged or
+    changed in the checkout."""
+    return (
+        init.git("branch", "--show-current") == SETUP_BRANCH
+        and not init.git("status", "--porcelain")
+        and init.tree() == init.state.get("approvedTree")
+    )
 
 
 def pr_body(init: Init) -> str:
@@ -911,10 +1047,50 @@ def pr_body(init: Init) -> str:
     )
 
 
+def load_publication(module: Path) -> Any:
+    spec = importlib.util.spec_from_file_location("splice_publication", module)
+    if spec is None or spec.loader is None:
+        return None
+    publication = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = publication
+    sys.dont_write_bytecode, previous = True, sys.dont_write_bytecode
+    try:
+        spec.loader.exec_module(publication)
+    finally:
+        sys.dont_write_bytecode = previous
+        sys.modules.pop(spec.name, None)
+    return publication
+
+
+def publication_problem(init: Init, content: dict[str, str]) -> str | None:
+    """The installed release's publication check of what the installer is about to publish (PRIV-OUT-3), naming only
+    fields and categories; a release without the check publishes only fixed text and validated identifiers."""
+    publication = init.publication()
+    if publication is None:
+        return None
+    found = publication.findings(content, publication.local_facts(str(init.root)))
+    if not found:
+        return None
+    shown = ", ".join(f"{item['field']} ({item['category']})" for item in found)
+    return f"the setup PR's text failed SPLICE's publication check: {shown}; nothing was pushed"
+
+
 def setup_pr(init: Init) -> None:
     step = "2.7"
     init.on_setup_branch()
-    init.commit(f"Install SPLICE {init.state['version']}")
+    if not unchanged(init):
+        # Only the approved content is published: a late change needs a new summary and approval.
+        init.state["done"] = [done for done in init.state["done"] if done != "2.6"]
+        init.state["approvalAsked"] = False
+        raise init.fail(
+            step,
+            "the setup branch or checkout changed after your approval at 2.6, so nothing was pushed",
+            "commit or stash changes that are not part of the installation, then rerun to review a new summary",
+        )
+    title, body = f"Install SPLICE {init.state['version']}", pr_body(init)
+    problem = publication_problem(init, {"title": title, "body": body})
+    if problem:
+        raise init.fail(step, problem, "report this to SPLICE's maintainers")
     try:
         init.git("push", "--quiet", "-u", "origin", SETUP_BRANCH)
         found = init.gh_json("pr", "list", "--head", SETUP_BRANCH, "--state", "open", "--json", "number,url")
@@ -930,15 +1106,15 @@ def setup_pr(init: Init) -> None:
                 "--head",
                 SETUP_BRANCH,
                 "--title",
-                f"Install SPLICE {init.state['version']}",
+                title,
                 "--body",
-                pr_body(init),
+                body,
                 cwd=init.root,
             ).splitlines()[-1]
             number, verb = int(url.rstrip("/").rsplit("/", 1)[-1]), "opened the setup PR"
     except (InitError, ValueError) as error:
         raise init.fail(step, str(error), "check push access and `gh pr create`") from error
-    init.state["pr"] = {"number": number, "url": url}
+    init.state["pr"] = {"number": number, "url": url, "head": init.git("rev-parse", "HEAD")}
     init.result(DONE, step, f"{verb} {url}")
 
 
@@ -1038,6 +1214,16 @@ def review(init: Init) -> None:
 def merge(init: Init) -> None:
     step = "3.3"
     number = str(init.state["pr"]["number"])
+    head = init.state["pr"].get("head")
+    if pull_request(init)["state"] != "MERGED" and not head:
+        # A run saved before approvals were bound to the pushed head: approve the current content again.
+        init.state["done"] = [done for done in init.state["done"] if done not in {"2.6", "2.7", "3.1", "3.2"}]
+        init.state["approvalAsked"] = False
+        raise init.fail(
+            step,
+            "this run's approval is not bound to the setup PR's head, so nothing was merged",
+            "rerun to review the summary and approve again",
+        )
     if pull_request(init)["state"] != "MERGED":
         allowed = init.gh_json("repo", "view", "--json", "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed")
         method = next(
@@ -1053,7 +1239,8 @@ def merge(init: Init) -> None:
             "--squash",
         )
         try:
-            run("gh", "pr", "merge", number, method, cwd=init.root)
+            # Only the pushed, approved head merges; a later push to the setup branch makes the merge refuse.
+            run("gh", "pr", "merge", number, method, "--match-head-commit", head, cwd=init.root)
         except InitError as error:
             raise init.fail(step, str(error), "resolve what blocks the merge on GitHub") from error
         if pull_request(init)["state"] != "MERGED":
@@ -1128,6 +1315,13 @@ def doctor(init: Init) -> None:
                 failing.append(line["check"])
         elif line.get("recommendation") == "auto-add-sub-issues":
             init.state["guidance"] = line["detail"]
+        elif line.get("recommendation") == "git-attribution" and not line.get("enabled"):
+            init.result(DONE, step, f"git-attribution (recommendation): {line.get('detail')}")
+        elif line.get("recommendation") == "privacy":
+            for kind in ("engine control", "human review", "platform limit"):
+                named = [item["safeguard"] for item in line.get("safeguards") or [] if item.get("kind") == kind]
+                if named:
+                    init.result(DONE, step, f"privacy, {kind}: " + "; ".join(named))
     if failing or not lines:
         raise init.fail(
             step, "doctor found " + (", ".join(failing) if failing else "no checks"), "fix each failing check above"
@@ -1213,13 +1407,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         root = Path(run("git", "-C", str(args.target), "rev-parse", "--show-toplevel"))
     except InitError as error:
-        print(json.dumps({"error": f"not a Git repository: {error}"}))
+        print(json.dumps({"error": f"not a Git repository: {unquoted(str(error))}"}))
         return 1
     if args.apply and args.no_pr:
         try:
             return migrate_layout(root, args.version)
         except (InitError, OSError, ValueError, subprocess.SubprocessError) as error:
-            print(json.dumps({"error": str(error)}))
+            print(json.dumps({"error": unquoted(str(error))}))
             return 2
     state = load_state(root)
     init = Init(root=root, args=args, state=state or {"done": []})

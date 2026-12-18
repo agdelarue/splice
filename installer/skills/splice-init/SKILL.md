@@ -70,6 +70,11 @@ as `ci.runsOn`, seeded SPLICE's thin workflows and saved `splice.py plan --propo
 
 ## Rules
 
+- The 2.6 approval covers exactly the setup branch content its summary showed: a change made afterwards, staged,
+  unstaged or committed, makes the script show a new summary instead of pushing, and it merges only the head it
+  pushed. Its writing steps refuse a checkout holding changes outside the installation, so your own changes are
+  never committed, pushed or undone. It checks the setup PR's text with the release's publication check, signs in
+  only through `gh`, and step 4.2 relays doctor's author-address and privacy guidance.
 - Write nothing beyond what the script writes and the step 2.2 wiring. Never merge the setup PR, push to the default
   branch or change GitHub settings yourself: the script does it after the 2.6 approval.
 - The delivery Project is a new one titled `SPLICE - <repository name>`, with its six lanes and Board, whatever
