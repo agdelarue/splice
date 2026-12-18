@@ -1,8 +1,8 @@
 ---
 type: technical-spec
 domain: factory
-summary: "The private local state a clone keeps off GitHub, the random identifiers and private references that replace private facts in public records, the publication check every publisher runs and the repair tool's preview, apply and journal."
-implements: ["PRIV-ASSIGN-1", "PRIV-ASSIGN-2", "PRIV-ASSIGN-3", "PRIV-ASSIGN-6", "PRIV-ROUTE-1", "PRIV-ROUTE-2", "PRIV-ROUTE-6", "PRIV-USAGE-1", "PRIV-USAGE-5", "PRIV-PUB-1", "PRIV-PUB-2", "PRIV-PUB-3", "PRIV-PUB-4", "PRIV-PUB-5", "PRIV-PUB-6", "PRIV-OUT-1", "PRIV-OUT-2", "PRIV-SETUP-2", "PRIV-SETUP-3", "PRIV-COMPAT-1", "PRIV-COMPAT-2", "PRIV-REPAIR-2", "PRIV-REPAIR-6", "PRIV-REPAIR-7", "PRIV-REPAIR-11", "PRIV-REPAIR-12"]
+summary: "The host-only private local state a clone keeps off GitHub, the random identifiers and route references that stand for host bindings in public records, the publication check every publisher runs and the repair tool's preview, apply and journal."
+implements: ["PRIV-ASSIGN-1", "PRIV-ASSIGN-2", "PRIV-ASSIGN-3", "PRIV-ASSIGN-6", "PRIV-ROUTE-1", "PRIV-ROUTE-2", "PRIV-ROUTE-6", "PRIV-USAGE-1", "PRIV-USAGE-5", "PRIV-USAGE-7", "PRIV-USAGE-8", "PRIV-USAGE-9", "PRIV-LOCAL-1", "PRIV-LOCAL-2", "PRIV-LOCAL-3", "PRIV-PUB-1", "PRIV-PUB-2", "PRIV-PUB-3", "PRIV-PUB-4", "PRIV-PUB-5", "PRIV-PUB-6", "PRIV-OUT-1", "PRIV-OUT-2", "PRIV-OUT-4", "PRIV-OUT-5", "PRIV-SETUP-2", "PRIV-SETUP-3", "PRIV-COMPAT-1", "PRIV-COMPAT-2", "PRIV-REPAIR-2", "PRIV-REPAIR-6", "PRIV-REPAIR-7", "PRIV-REPAIR-9", "PRIV-REPAIR-11", "PRIV-REPAIR-12", "PRIV-REPAIR-15", "PRIV-REPAIR-16", "PRIV-REPAIR-17"]
 depends_on: ["docs/product-specs/factory/public-records.md", "docs/technical-specs/factory/delivery-records.md", "docs/technical-specs/factory/command-line.md", "docs/technical-specs/factory/ci-queue.md"]
 ---
 
@@ -13,14 +13,14 @@ record shapes that carry the identifiers below are in [Delivery records](deliver
 lease that carries a lease ID is in [CI queue](ci-queue.md#queue-step).
 
 ## Private local state
-Status: implemented
+Status: approved
 
 The private local state is the directory `splice/private/` inside the clone's Git common directory
 (`git rev-parse --git-common-dir`), shared by every worktree of the clone and never part of a working tree. It holds
-JSON files: assignments (assignment ID to issue, the worktree's absolute Git directory and branch), chat routes and
-private references (reference to issue, kind and value), detailed usage per acceptance, this clone's lease IDs and the
-repair inventory, previews and journal. Nothing in it is authority; it is never pushed, uploaded or copied into a
-public record.
+JSON files of exactly three kinds: host bindings (assignment ID to issue, the worktree's absolute Git directory and
+branch; route references to issue, kind `assistant` or `lead` and the chat route; this clone's lease IDs), the
+repair preview and journal, and preview-only usage detail by acceptance. Nothing in it is authority or a lifecycle
+fact; it is never pushed, uploaded or copied into a public record.
 
 ### PSTATE-STORE-1: Verified location and permissions
 
@@ -64,13 +64,50 @@ Given an assignment recorded for one worktree,
 When a Lead command runs in a different worktree whose Git directory differs but whose branch has the recorded name,
 Then the Git directory differs and the command refuses with `wrong-context`.
 
+### PSTATE-STORE-4: Reduction of earlier state
+
+WHEN a command opens private local state holding entries of a kind outside the three above (private references of kind `reply`, `question`, `message` or `delegation`, or a repair inventory holding original bytes), it SHALL delete those entries and read the store back before any other write, reporting `private_state_reduced: {<kind>: <count>}` and refusing with `private-state-unavailable` when deletion or readback fails.
+
+#### Scenario: store with quoted answers
+
+Given a store holding two `reply` references, one `question` reference, one assignment and the usage detail of one acceptance,
+When a Lead runs `status`,
+Then the result reports `{"reply": 2, "question": 1}`, the assignment and usage detail remain and no reply or question text is printed.
+
+#### Scenario: deletion fails
+
+Given a store whose `reply` entries cannot be deleted,
+When a command that writes a public record runs,
+Then it refuses with `private-state-unavailable` and writes nothing.
+
+### PSTATE-STORE-5: Expiry by the sweep
+
+WHEN `clean --apply` reports a target `removed`, it SHALL delete the assignment bindings and route references of that target's issues, leaving their preview-only usage detail and any repair journal.
+
+#### Scenario: removed and partial targets
+
+Given done issue 41 removed and done issue 42 reported `partial`,
+When the sweep finishes,
+Then issue 41's bindings and routes are deleted and issue 42's remain.
+
+### PSTATE-STORE-6: Usage detail is held only until settled
+
+WHILE the store holds an acceptance's usage detail, the system SHALL delete it only after repair verifies that acceptance's restored usage record or applies a preview whose disposition for it is `decline`.
+
+#### Scenario: verified restoration
+
+Given held detail and an applied restoration whose readback equals the replacement,
+When repair records the item verified,
+Then the held detail is deleted.
+
 ## Identifiers and private references
-Status: implemented
+Status: approved
 
 Assignment IDs are `asg_` followed by 32 lowercase hex, lease IDs `lease_` followed by 32 lowercase hex and private
 references `private:` followed by 32 lowercase hex, each from 16 bytes of the operating system's secure random
 source: 128 bits make an accidental collision negligible and a guess infeasible, the same source and length as the
-start token.
+start token. A new private reference stands only for a chat route, of kind `assistant` or `lead`; human decisions are
+recorded by their public decision summaries, never by a reference.
 
 ### PSTATE-ID-1: Identifiers carry no derived information
 
@@ -88,32 +125,38 @@ WHEN a command resolves a private reference, it SHALL accept it only when the pr
 
 #### Scenario: reference from another issue
 
-Given a private reference recorded for issue 40 cited by an answer on issue 41,
+Given an Assistant route reference recorded for issue 40 cited as the notified Assistant by a pause report on issue 41,
 When issue 41's Lead resumes,
 Then the reference is reported unresolved and the decision rests on issue 41's public records alone.
 
 #### Scenario: reference of another kind
 
-Given a private reference recorded on issue 41 for a chat route,
-When an answer record on issue 41 cites it as its answer source,
+Given a private reference recorded on issue 41 for its Lead chat route,
+When a pause report on issue 41 cites it as the Assistant route it notified,
 Then it is reported unresolved and grants nothing.
 
+#### Scenario: reference whose entry was reduced
+
+Given an answer record citing a `reply` reference deleted by the reduction of earlier state,
+When its Lead resumes,
+Then the reference is reported unresolved and resume is judged from the public answer and amendment records.
+
 ## Publication check
-Status: implemented
+Status: approved
 
 The publication check is one function every publisher calls with the complete content and the field path of each
 string, including nested JSON values, Markdown bodies and copied earlier values. It runs the engine categories below
-and passes everything else; private contacts in prose, unrelated project references and raw logs remain the authoring
-agent's review ([Public records and private data](../../product-specs/factory/public-records.md#publication-check-for-delivery-records)).
+and passes everything else, usage measurements and `https` links included; private contacts in prose, unrelated
+project references, raw logs and quoted human questions or replies remain the authoring agent's review
+([Public records and private data](../../product-specs/factory/public-records.md#publication-check-for-delivery-records)).
 
 | Category | Content refused |
 |---|---|
-| `local-path` | An absolute filesystem path (`/` followed by two or more segments outside a URL, a drive-letter path, `~/`, or a `file:` URI), and any occurrence of the running user's home directory or the clone's absolute path |
+| `local-path` | A path under a personal home directory (`/home/<name>/` other than a hosted runner's `/home/runner/`, `/Users/<name>/`, `/root/` or a drive-letter `\Users\<name>\`), `~/`, a `file:` URI, and any occurrence of the running user's home directory or the clone's absolute path; other absolute paths (`/usr/bin/python3`, `/tmp/check.log`) pass |
 | `chat-route` | A URI whose scheme is not `https`, `http` or `mailto`, and any value recorded as a chat route in private local state |
 | `local-identity` | The running host's name, the local user name as a path or `user@host` segment, and a process identifier in a holder or diagnostic field |
 | `credential` | A URL with user information, and token formats GitHub documents for its tokens |
 | `private-contact` | An email address other than a GitHub no-reply address |
-| `usage-detail` | A model, per-model credit, call, token or minute field in a public usage record or Project field outside a verified private Project |
 | `terminal-control` | ANSI escape sequences and other control characters except tab and newline |
 
 ### PUBCHECK-1: One check before every send
@@ -136,9 +179,9 @@ Given proof results whose `criteria[1].evidence[0]` holds a home-directory path,
 When `proof` runs,
 Then the refusal lists `{"field": "criteria[1].evidence[0]", "category": "local-path"}` and nothing of the path.
 
-### PUBCHECK-3: Repository citations pass
+### PUBCHECK-3: Repository citations and technical content pass
 
-The publication check SHALL pass `https://github.com/<owner>/<repo>/...` links into the configured repository and SPLICE's repository, `#N` references, repository-relative paths and the `asg_`, `lease_`, `private:`, `legacy:` and `withheld:` identifiers.
+The publication check SHALL pass `https://github.com/<owner>/<repo>/...` links into the configured repository and SPLICE's repository, other `https` links, `#N` references, repository-relative paths, absolute paths outside the `local-path` category, usage measurements and the `asg_`, `lease_`, `private:`, `legacy:` and `withheld:` identifiers.
 
 #### Scenario: repository-relative path
 
@@ -146,21 +189,37 @@ Given evidence naming `kit/.github/skills/splice-cli/scripts/splice.py` and an i
 When the check runs,
 Then it passes.
 
+#### Scenario: runner and system paths
+
+Given a workflow summary naming `/home/runner/work/app/app/report.xml` and `/usr/bin/python3`, run on a host whose user is not `runner`,
+When the check runs,
+Then it passes.
+
 ## Withheld placeholders
-Status: implemented
+Status: approved
 
 Publishers other than the lifecycle commands account for earlier content that fails the check without republishing
 it.
 
 ### PUBCHECK-4: Withheld placeholders for earlier content
 
-WHEN a publisher copies an earlier entry that fails the check, or a learnings entry from a record without `reviewed: true`, into a publication that must account for it, it SHALL render `withheld:<category>`, or `withheld:unreviewed`, with a link to the source record in place of the whole entry.
+WHEN a publisher copies an earlier entry that fails the check, or a learnings entry from a record without `reviewed: true` that has no trusted `publishable` verdict, into a publication that must account for it, it SHALL render `withheld:<category>`, or `withheld:unreviewed`, with a link to the source record in place of the whole entry.
 
 #### Scenario: digest entry
 
 Given a learnings entry whose `what` holds a chat route,
 When the digest renders it,
 Then the page shows `withheld:chat-route` linking the source checkpoint and no part of the entry text.
+
+### PUBCHECK-5: Review verdicts name one entry
+
+WHEN the Assistant runs `assistant --issue N learnings-review --learnings URL --entry K --verdict publishable|withheld [--category CATEGORY]`, the system SHALL write one `learnings-review` record naming that source checkpoint URL and one-based entry index, running the publication check on that entry's current text before accepting `publishable`.
+
+#### Scenario: verdict for an entry that fails
+
+Given an earlier entry whose `evidence` holds a home-directory path,
+When the Assistant requests a `publishable` verdict for it,
+Then the command refuses with `unsafe-content` and lists `{"field": "entries[2].evidence[0]", "category": "local-path"}` without the path.
 
 ## Legacy owners
 Status: implemented
@@ -179,23 +238,30 @@ When its Lead runs `close` under the new release,
 Then the closure records carry `owner: "legacy:7823"` and the readers treat them as that start's owner.
 
 ## Repair tool
-Status: implemented
+Status: approved
 
 `splice.py repair` previews by default and applies with `--apply --preview DIGEST`. Its inventory reads issue and pull
-request bodies and comments of the configured repository through `gh`, runs the publication check on them and keeps
-items, original bytes and proposed replacements only in private local state. A preview item is `{url, id, kind,
-categories, disposition, original, replacement}` where `kind` is `current`, `history`, `ambiguous`, `unreachable` or
-`committed`, and `original` and `replacement` are `sha256:` digests of the exact bytes; the preview digest is
-`sha256:` of the canonical JSON list of items in comment-id order.
+request bodies and comments of the configured repository through `gh` and runs the publication check on them. A
+preview item is `{url, id, kind, categories, disposition, original, replacement}` where `kind` is `current`,
+`history`, `ambiguous`, `unreachable`, `committed`, `usage-restore` or `usage-unavailable`, and `original` and
+`replacement` are `sha256:` digests of the exact bytes; the preview digest is `sha256:` of the canonical JSON list of
+items in comment-id order. The stored preview holds only the items and, for a decision summary the human approved,
+its text; the original bytes, the proposed replacement text and held usage values appear only in the preview's
+private output and are recomputed from the current bytes on apply.
 
-| Original value | Deterministic replacement |
+| Finding | Replacement |
 |---|---|
 | A legacy `owner` | `legacy:<id>` of the latest start checkpoint at or before the record whose own owner equals that original value; an item with no such start is `ambiguous` |
 | `acknowledgement.binding.worktree` | `withheld:local-path` |
 | A chat link in `dispatch`, `pause`, `answer`, `report`, `approval` or `ack` | `withheld:chat-route` |
-| `intervention.question` and `answer.quote` | `withheld:raw-question` and `withheld:raw-reply` |
-| A usage `model`, `models_used`, `model_calls`, `tokens`, `active_min` or `elapsed_min` value | `null` |
-| A failing span inside free text | `withheld:<category>` |
+| `intervention.question` and `answer.quote` | The human's disposition: `keep`, a decision summary they approved, or `withheld:raw-question` and `withheld:raw-reply`; no default |
+| A failing span inside free text, or a span the human marked protected | `withheld:<category>`, `withheld:human-marked` for a marked span |
+| A usage record of schema 2 whose detail this clone holds (`usage-restore`) | The same record with `schema: 1` and the held `model`, `models_used`, `model_calls`, `tokens`, `active_min` and `elapsed_min` added, every other field unchanged; disposition `restore` or `decline`, no default |
+
+Usage measurements, decision summaries, `https` links and absolute paths outside the `local-path` category are never
+findings. The `withheld:`, `legacy:` and `private:` values an earlier repair wrote are repaired spans, not findings; a
+schema 1 usage record with `coverage: complete` and a null detailed field was nulled by an earlier repair and is
+reported as `usage-nulled`, its measurement missing.
 
 ### REPAIR-1: Preview digest binds the apply
 
@@ -209,7 +275,7 @@ Then it refuses with `preview-stale` and edits nothing.
 
 ### REPAIR-2: Replacements keep records valid
 
-WHEN repair replaces a span in a delivery record, the resulting comment SHALL remain a well-formed record whose state derivation, owner equality, usage totals, proof subjects and recorded revisions equal those of the original.
+WHEN repair replaces a span in a delivery record, the resulting comment SHALL remain a well-formed record of the same kind whose state derivation, owner equality, usage measurements, Budget accounting, proof subjects and recorded revisions equal those of the original.
 
 #### Scenario: two starts by the same worktree
 
@@ -225,7 +291,7 @@ Then the late record carries A's start id and stays inert for B's ownership.
 
 ### REPAIR-3: Journal before and after each edit
 
-WHILE `repair --apply` runs, it SHALL persist each item's intent in its private journal before editing it and its verified readback after, a later run editing a journaled item only when its current bytes still equal the preview's original and reporting it stale when they equal neither original nor replacement.
+WHILE `repair --apply` runs, it SHALL persist each item's intent in its private journal, holding only the item's URL, id and original and replacement digests, before editing it and its verified readback after, a later run editing a journaled item only when its current bytes still equal the preview's original and reporting it stale when they equal neither original nor replacement.
 
 #### Scenario: crash between edit and readback
 
@@ -244,3 +310,29 @@ Then the item is reported stale and left unchanged.
 Given an item whose intent cannot be persisted in the journal,
 When repair would edit it,
 Then it edits nothing and stops.
+
+### REPAIR-4: Usage restoration binds to the held detail
+
+WHEN repair lists or applies a `usage-restore` item, it SHALL require held detail whose issue, acceptance event and contract revision equal the record's and whose credits total equals its `credits_used`, computing the replacement from those held values alone and listing any other schema 2 record as `usage-unavailable` with its missing fields.
+
+#### Scenario: same totals, other acceptance
+
+Given held detail for issue 41's first acceptance and a usage record for its second,
+When the preview runs,
+Then the second record is `usage-unavailable` and no detail of the first is offered for it.
+
+#### Scenario: restored record read back
+
+Given an applied `usage-restore` item,
+When repair reads the record back,
+Then it is schema 1 with the held values and the record's original Budget accounting, and the issue's Project item is mirrored before the item is recorded verified.
+
+### REPAIR-5: Approved summaries bind the digest
+
+WHEN the human approves a decision summary for a quoted question or reply, the system SHALL store that summary text with its item, check it with the publication check and include its digest as the item's replacement, so a changed summary changes the preview digest.
+
+#### Scenario: summary edited after the go
+
+Given a go for a preview digest and a summary changed afterwards,
+When repair applies with that digest,
+Then no stored preview has it, repair refuses with `preview-stale` and edits nothing.

@@ -26,7 +26,7 @@ Reading a fact never grants authority to write it, and no command silently repai
 | `clean [--apply] [--issue N]` | Hook, Factory Assistant | The [Cleanup sweep](cleanup-sweep.md) |
 | `learnings [--dry-run]` | Reusable workflow | The learnings digest |
 | `usage [--since DATE] [--output FILE]` | Factory Assistant | Every recorded usage record as CSV |
-| `repair [--decide ID=replace\|keep ...]`, `repair --apply --preview DIGEST` | Factory Assistant, once, on the human's go for the exact preview | The repair tool of [Private state and publication checks](private-state.md#repair-tool): a private inventory and preview of earlier publications, applied only while idle |
+| `repair [--decide ID=DISPOSITION ...] [--summary ID=FILE ...] [--protect ID=START:END ...]`, `repair --apply --preview DIGEST` | Factory Assistant, once, on the human's go for the exact preview | The repair tool of [Private state and publication checks](private-state.md#repair-tool): a preview of earlier publications whose original values appear only in its private output, recording the human's per-item dispositions, approved decision summaries and protected spans by character range, applied only while idle |
 | `specs [--base REV] [--contract FILE]` | Lead, reusable workflow | The [Spec check](spec-check.md) |
 | `plan [--base REV] [--issue N]`, `plan --propose`, `plan --explain [PATH ...]` | Lead, Factory Assistant | The test plan for a diff, a drafted test plan, a dry run of path selection |
 | `doctor [--target DIR]` | Installer, Factory Assistant, Lead | Readiness checks; keeps this clone's hook current |
@@ -250,7 +250,7 @@ When the remote branch moves before the local fetch finishes,
 Then the comparison uses the exact commit it read and fetched.
 
 ## Human input operations
-Status: implemented
+Status: approved
 
 The pause, notification and answer payloads are defined in
 [Delivery records](delivery-records.md#human-intervention-ordering). Native messaging and question forms remain host
@@ -263,7 +263,7 @@ WHEN `pause` accepts a direct-human case, the CLI SHALL record the required Assi
 #### Scenario: pause succeeds
 
 Given a Working Lead needing a boundary expansion,
-When it pauses with the case, reason and a question kept in private local state,
+When it pauses with the case and a reason stating the decision needed, the question staying in its own chat,
 Then the result identifies the notification obligation and does not claim that a message was sent or a form is blocking.
 
 #### Scenario: ordinary clarification submitted
@@ -278,7 +278,7 @@ WHEN `report` verifies evidence of the completed Assistant notification for an o
 
 #### Scenario: notification recorded
 
-Given Input needed and a valid sent-message reference,
+Given Input needed and a notification already sent to the recorded Assistant route,
 When `report` records that notification,
 Then the result offers the native form as a future host action only after the rename, not a completed action.
 
@@ -290,13 +290,13 @@ Then it does not offer a blocking form until Input needed and the notification r
 
 ### CLI-INPUT-3: Record an answer separately from resume
 
-WHEN the same Lead runs `answer --answer FILE` with a valid human answer, kept in private local state under a private reference, in Input needed after the verified prior notification report, or an authorized delegated Budget extension in Working, the CLI SHALL write the corresponding answer record without a lane transition.
+WHEN the same Lead runs `answer --answer FILE` with a valid human answer stated by its decision summary in Input needed after the verified prior notification report, or an authorized delegated Budget extension in Working, the CLI SHALL write the corresponding answer record without a lane transition, keeping no copy of the human's words.
 
 #### Scenario: human answer ready for amendment
 
 Given Input needed with the human response available from the Lead's native form,
-When `answer --answer FILE` records the pause event, the amendment need and a private reference to the answer,
-Then the issue stays Input needed and its reportable answer is available to the Assistant before amendment.
+When `answer --answer FILE` records the pause event, the amendment need and the decision summary,
+Then the issue stays Input needed, its reportable answer is available to the Assistant before amendment and private local state holds no copy of the response.
 
 #### Scenario: extension within existing delegation
 
@@ -515,7 +515,7 @@ When `splice.py assistant --issue 4 status` runs,
 Then it refuses `version-skew`: this checkout has SPLICE 1.3.0 but main pins 1.4.0, pull main and start a new chat.
 
 ## Refusal codes
-Status: implemented
+Status: approved
 
 A lifecycle refusal carries one of these codes:
 
@@ -549,7 +549,7 @@ A lifecycle refusal carries one of these codes:
 | `proof-missing` | No current passing proof for every criterion or required local command |
 | `proof-stale` | Proof predates the revision, the own diff changed, or a human sign-off predates its latest review pause |
 | `reason-missing` | `pause` without a reason, next actor or one of the five direct-human cases |
-| `answer-missing` | `answer` or `resume` without the required quoted answer, source or prior human response |
+| `answer-missing` | `answer` or `resume` without the required decision summary or prior human response |
 | `not-evidence-only` | `complete` on a contract that merges a PR |
 | `unresolved-wait` | An unsettled pause blocks the command |
 | `queue-active` | A queue entry, slot or PR run is still active |

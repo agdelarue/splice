@@ -210,12 +210,13 @@ When the Assistant authorizes it with that delegation as source,
 Then an extension record preserves Working and the contract revision, with no pause or human form and no change to default Budget caps.
 
 ## Usage records
-Status: implemented
+Status: approved
 
-At closure each Lead records one usage record on its issue: schema, issue, contract revision, tier, effective
-budget, total credits, rework cycles, budget pauses and coverage. The model, credits per model, model calls, input,
-cached-input and output tokens, active minutes and elapsed minutes of the same usage are kept in the clone's private
-local state ([Public records and private data](public-records.md#private-usage-detail)).
+At closure each Lead records one usage record on its issue holding every usage measurement: schema, issue, contract
+revision, tier, effective budget, the model observed and the credits of each model used, total credits, model
+calls, input, cached-input and output tokens, active minutes, elapsed minutes, rework cycles, budget pauses and
+coverage ([Public records and private data](public-records.md#public-usage-measurements)). The usage record is
+public; nothing of it is kept in private local state.
 
 ### BUDGET-USAGE-1: Every closure records usage
 
@@ -225,21 +226,21 @@ WHEN a Lead runs `close`, the Lead CLI SHALL record one usage record for its acc
 
 Given a delivery merged to the default branch,
 When its Lead runs `close --learnings FILE --report FILE`,
-Then the issue carries learnings, then a usage record with every public usage field, then the completion report, and the detailed usage is in private local state.
+Then the issue carries learnings, then a usage record with every usage measurement, then the completion report.
 
 ### BUDGET-USAGE-2: Observed model, not declared model
 
-The private usage detail SHALL name the model observed in the Lead's session log, not the model the contract's Tier declares.
+The usage record SHALL name the model observed in the Lead's session log, not the model the contract's Tier declares.
 
 #### Scenario: model changed during the session
 
 Given a Lead whose session log shows a model change away from the Tier's model,
 When its usage is computed,
-Then the private usage detail names the model from the session log.
+Then the usage record names the model from the session log and the credits of each model used.
 
 ### BUDGET-USAGE-3: Separate token counters
 
-The private usage detail SHALL keep input, cached-input and output tokens as separate counts.
+The usage record SHALL keep input, cached-input and output tokens as separate counts.
 
 #### Scenario: cached input
 
@@ -275,13 +276,13 @@ Then the issue carries one usage record with `rework_cycles` 1 and the credits o
 
 ### BUDGET-USAGE-6: Usage on the Project
 
-WHEN a usage record is recorded, the Lead CLI SHALL mirror its tier, budget, credits used and coverage to that issue's own Project fields Tier, Budget, AI credits used and Resource coverage, adding the model, active minutes and elapsed minutes to Model, Agent-min and Elapsed min only on a Project verified private.
+WHEN a usage record is recorded, the Lead CLI SHALL mirror its tier, budget, credits used, coverage, model, active minutes and elapsed minutes to that issue's own Project fields Tier, Budget, AI credits used, Resource coverage, Model, Agent-min and Elapsed min, whatever the Project's visibility.
 
 #### Scenario: board mirror
 
-Given a recorded usage record on a Project verified private,
+Given a recorded usage record on a public Project,
 When the issue's Project item is read,
-Then its usage fields equal the record's values and the private usage detail.
+Then its usage fields equal the record's values.
 
 #### Scenario: parent of completed children
 
@@ -291,13 +292,13 @@ Then its usage fields are blank.
 
 ### BUDGET-USAGE-11: No effort in new usage
 
-WHEN recording usage, the Lead CLI SHALL omit reasoning effort from the usage record and its private detail.
+WHEN recording usage, the Lead CLI SHALL omit reasoning effort from the usage record.
 
 #### Scenario: session log contains effort
 
 Given a completed Lead whose session log contains a reasoning-effort value,
 When the Lead closes,
-Then the usage record and its private detail contain no effort field.
+Then the usage record contains no effort field.
 
 ### BUDGET-USAGE-12: The Project's Effort field is unused
 
@@ -382,17 +383,23 @@ When Project setup applies,
 Then those options and issue selections use the new names, unrelated Project data is unchanged, and another preview reports no remaining tier alias migration.
 
 ## Usage export
-Status: implemented
+Status: approved
 
 ### BUDGET-EXPORT-1: Every usage record as CSV
 
-WHEN the Factory Assistant runs `splice.py usage`, the system SHALL print one CSV header and one row per usage record on every issue of the repository, open or closed, with one column per usage field, filling detailed columns only from this clone's private local state, reading the repository's issue comments in one paginated read and writing nothing to GitHub.
+WHEN the Factory Assistant runs `splice.py usage`, the system SHALL print one CSV header and one row per usage record on every issue of the repository, open or closed, with one column per usage measurement and the effective Budget's recorded extensions, taking every value from the public records in one paginated read of the repository's issue comments, reading no private local state and writing nothing to GitHub.
 
 #### Scenario: export
 
 Given three issues with usage records,
 When the Assistant runs `splice.py usage`,
 Then the output has a header and three rows with identical columns.
+
+#### Scenario: extended Budget
+
+Given a delivery whose Budget of 600 was extended to 900 by a delegated extension before its acceptance,
+When the Assistant exports usage,
+Then its row shows budget 900 and the extension to 900.
 
 #### Scenario: since a date
 
