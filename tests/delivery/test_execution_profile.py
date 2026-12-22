@@ -60,6 +60,7 @@ def test_each_tier_validates_with_its_model_and_reports_the_profile(profiled: Wo
         ("", "needs Tier and Budget"),
         ("standard", "must read `<tier>, <AI credits>`"),
         ("extreme, 500", "Unknown Tier 'extreme'"),
+        ("xl, 400", "Unknown Tier 'xl'"),
         ("standard, 0", "positive whole number"),
         ("standard, lots", "positive whole number"),
     ],

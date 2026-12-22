@@ -1,7 +1,7 @@
 ---
 type: overview-spec
 summary: "The issue contract: its six sections, the Kinds, acceptance criteria and their judges, tier and budget."
-covers: ["docs/product-specs/factory/contracts.md", "docs/product-specs/factory/budget-and-usage.md", "docs/product-specs/factory/human-gates.md"]
+covers: ["docs/product-specs/factory/contracts.md", "docs/product-specs/factory/budget-and-usage.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/lead-settings.md", "docs/technical-specs/factory/configuration.md"]
 ---
 
 # Work Contract
@@ -110,6 +110,12 @@ are never changed.
 | `evidence` / `none` investigation | `afk-research` (a findings folder) or `hitl-decide` (a discussion) |
 
 ### Execution profile
+
+On a pin providing [Lead settings](../product-specs/factory/lead-settings.md), invoke `/splice-config` in the
+Factory Assistant to compare repository models and AI credit ranges. Suggestions depend on your signed-in
+profile; teammates may have different access. You can choose any verified model ID. Confirmation requests a
+Draft, not approval, dispatch or a Budget extension. Only the reviewed configuration PR changes shared defaults.
+The Assistant's own model remains with Copilot.
 
 Every contract declares Tier and Budget: `<tier>, <AI credits>`, for example `standard, 600`. The Tier expresses
 complexity and criticality, from `routine` (low complexity and low risk: wording, guidance and small changes)

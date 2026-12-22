@@ -453,6 +453,16 @@ def test_cli_in_a_checkout_without_the_kit_is_unavailable(repo: Path) -> None:
     assert "config.json is missing" in value["refusal"]["reason"]
 
 
+@pytest.mark.spec("CONFIG-TIER-1")
+def test_validate_names_tier_without_a_model(repo: Path) -> None:
+    run_git(repo, "remote", "set-url", "origin", f"https://github.com/{REPOSITORY}.git")
+    config = sample_config(spliceVersion=VERSION, executionProfiles={"tiers": {"routine": {}}})
+    (repo / ".splice").mkdir(parents=True)
+    (repo / ".splice/config.json").write_text(json.dumps(config) + "\n")
+    code, value = run_cli(repo, "assistant.py", "--issue", "7", "validate")
+    assert code == 3 and "tier 'routine' needs a model" in value["refusal"]["reason"]
+
+
 def test_cli_without_a_configured_project_is_unavailable_naming_the_setup_step(repo: Path) -> None:
     run_git(repo, "remote", "set-url", "origin", f"https://github.com/{REPOSITORY}.git")
     config = {**copy.deepcopy(splice_common.DEFAULTS), "spliceVersion": VERSION}

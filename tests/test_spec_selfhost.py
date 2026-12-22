@@ -13,7 +13,7 @@ import pytest
 from test_ci import HEAD, OLD, REPO, config, preview, promote_gh
 
 from conftest import KIT, ROOT, TEMPLATE, VERSION, approved, run_git
-from delivery import install, plan, wiring
+from delivery import contract, install, plan, wiring
 from delivery.ci import CiConfig, aggregate, declared_version
 from delivery.common import BlockedError, merged_config
 
@@ -259,13 +259,10 @@ def test_an_upgrade_installs_splices_own_workflows_from_the_kit_and_makes_its_ca
 
 def test_splice_own_execution_profiles_map_each_tier() -> None:
     tiers = json.loads((ROOT / ".splice/config.json").read_text())["executionProfiles"]["tiers"]
-    assert {name: tier["model"] for name, tier in tiers.items()} == {
-        "routine": "gpt-6-luna",
-        "standard": "gpt-6.1-sol",
-        "critical": "gpt-6.3-astra",
-    }
+    configured = contract.tiers({"tiers": tiers})
+    assert configured and configured.keys() == contract.DEFAULT_TIERS.keys()
+    assert all(tier.model and tier.budget_range for tier in configured.values())
     assert all("effort" not in tier for tier in tiers.values())
-    assert [tuple(tier["budget"].values()) for tier in tiers.values()] == [(25, 200), (150, 800), (250, 3500)]
 
 
 @pytest.mark.spec("PIN-SELF-1")

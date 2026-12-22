@@ -130,8 +130,21 @@ def test_splice_runs_its_factory_from_root_github_and_never_the_kit_under_develo
     # product under development) holds the next version.
     assert json.loads(installed.read_text())["version"] == common.release_version(config["spliceVersion"])
     assert len(config["spliceCommit"]) == 40
-    factory = {path.relative_to(ROOT / ".github").as_posix() for path in (ROOT / ".github/skills").iterdir()}
-    assert factory == {path.relative_to(KIT / ".github").as_posix() for path in (KIT / ".github/skills").iterdir()}
+    # Check the installed surface independently: the next release can add project skills.
+    factory = ROOT / ".github/skills"
+    required = {
+        "cli",
+        "delivery-lead",
+        "delivery-workflow",
+        "factory-assistant",
+        "github-issues",
+        "setup",
+        "spec-authoring",
+    }
+    assert {f"splice-{name}" for name in required} <= {p.parent.name for p in factory.glob("splice-*/SKILL.md")}
+    for skill in factory.glob("splice-*"):
+        assert not skill.is_symlink() and (skill / "SKILL.md").resolve().is_relative_to(factory)
+        assert (skill / "SKILL.md").is_file()
     assert (ROOT / ".github/agents/splice-factory-assistant.agent.md").is_file()
     assert not (ROOT / "kit/.vscode").exists() and not (ROOT / ".github/skills/kit").exists()
     settings = ROOT / ".vscode/settings.json"
