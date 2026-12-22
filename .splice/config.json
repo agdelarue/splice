@@ -59,7 +59,7 @@
         "use": "Features and fixes; the usual default"
       },
       "critical": {
-        "model": "claude-opus-5.5",
+        "model": "gpt-6.3-astra",
         "budget": {
           "minimum": 250,
           "maximum": 3500

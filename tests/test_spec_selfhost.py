@@ -262,7 +262,7 @@ def test_splice_own_execution_profiles_map_each_tier() -> None:
     assert {name: tier["model"] for name, tier in tiers.items()} == {
         "routine": "gpt-6-luna",
         "standard": "gpt-6.1-sol",
-        "critical": "claude-opus-5.5",
+        "critical": "gpt-6.3-astra",
     }
     assert all("effort" not in tier for tier in tiers.values())
     assert [tuple(tier["budget"].values()) for tier in tiers.values()] == [(25, 200), (150, 800), (250, 3500)]
