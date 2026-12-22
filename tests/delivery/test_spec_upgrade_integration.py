@@ -32,6 +32,8 @@ AGENT = "kit/.github/agents/splice-factory-assistant.agent.md"
 LEAD_SPECS = "kit/.github/skills/splice-delivery-lead/references/specs.md"
 NOTES = "https://example.test/splice/releases/v1.5.0"
 REPLY = "agent-host-session://human/upgrade-reply"
+# The decision summary of the human\'s go to start when idle, never their words.
+GO = "The human authorized starting this upgrade once the factory is idle."
 OLD_COMMAND, NEW_COMMAND = "splice.py lead watch", "splice.py lead follow"
 HOOK = "scripts/install-hook.sh"
 CONFIG = ".splice/config.json"
@@ -486,7 +488,7 @@ def test_ordinary_deliveries_keep_their_existing_review_rules(world: World) -> N
 # Informed approval and the deferred go ----------------------------------------------------------------------------
 
 
-def approved_upgrade(world: World, body: str | None = None, source: str = REPLY) -> int:
+def approved_upgrade(world: World, body: str | None = None, source: str = APPROVAL) -> int:
     issue = world.issue(body or upgrade_body(), labels={UPGRADE_LABEL})
     revision = lifecycle.revision(world.gh.issues[issue].body)
     assert world.assistant("validate", issue, None)["ok"]
@@ -494,7 +496,7 @@ def approved_upgrade(world: World, body: str | None = None, source: str = REPLY)
     return issue
 
 
-def authorize(world: World, issue: int, source: str = REPLY) -> dict[str, Any]:
+def authorize(world: World, issue: int, source: str = GO) -> dict[str, Any]:
     ctx = world.context(world.assistant_repo, issue, "assistant")
     return lifecycle.execute(ctx, "authorize", lambda: lifecycle.authorize(ctx, source, ASSISTANT_LINK))
 
@@ -506,11 +508,12 @@ def test_one_reply_records_approval_and_the_go_as_two_sourced_decisions(world: W
     authorized = authorize(world, issue)
     assert authorized["ok"] and authorized["upgrade_go"]["authorized"] is True
     approval, go = [r for r in world.gh.records(issue) if r["kind"] in {"approval", "dispatch"}]
-    # One reply: two distinct decisions citing the same private reference, with no reply or chat route published.
-    reply = approval["approval"]["source"]
-    assert world.resolved(reply, issue, "human-reply") == REPLY and approval["approval"]["authority"] == "human"
+    # One reply: two distinct decisions, each with its own decision summary, with no reply or chat route published.
+    assert (approval["approval"]["source"], approval["approval"]["authority"]) == ("session", "human")
+    assert approval["approval"]["summary"] != GO
+    reply = GO
     chat = go["dispatch"]["assistant"]
-    assert world.resolved(chat, issue, "assistant-chat") == ASSISTANT_LINK
+    assert world.resolved(chat, issue, "assistant") == ASSISTANT_LINK
     assert go["dispatch"] == {
         "phase": "authorization",
         "revision": lifecycle.revision(world.gh.issues[issue].body),
@@ -519,6 +522,7 @@ def test_one_reply_records_approval_and_the_go_as_two_sourced_decisions(world: W
         "target": "1.5.0",
     }
     assert "agent-host-session" not in json.dumps(world.gh.records(issue))
+    assert REPLY not in json.dumps(world.private_files())
     assert authorize(world, issue)["changed"] is False
     status = world.assistant("status", issue)
     assert status["upgrade_go"]["source"] == reply and status["upgrade_go"]["eligible"] is True
@@ -550,11 +554,11 @@ def test_approval_alone_or_a_changed_proposal_holds_no_go(world: World) -> None:
     world.gh.comment(issue, lifecycle.format_record(other))
     assert world.assistant("status", issue)["upgrade_go"]["authorized"] is False
     assert authorize(world, issue)["ok"]
-    assert world.assistant("shelve", issue, "agent-host-session://human/discuss-again")["ok"]
+    assert world.assistant("shelve", issue, "The human decided to shelve this for now.")["ok"]
     new = upgrade_body(target="1.6.0")
     old = lifecycle.revision(world.gh.issues[issue].body)
     assert world.assistant("amend", issue, new, old, APPROVAL)["ok"]
-    assert world.assistant("approve", issue, lifecycle.revision(new), REPLY, "human", None)["ok"]
+    assert world.assistant("approve", issue, lifecycle.revision(new), APPROVAL, "human", None)["ok"]
     assert world.assistant("status", issue)["upgrade_go"]["authorized"] is False
 
 

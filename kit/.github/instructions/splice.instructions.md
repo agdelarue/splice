@@ -118,11 +118,14 @@ skills, instructions, tools, tests, config and CI jobs.
 - Issue comments carry only lifecycle checkpoints, amendments, decisions and blockers; timing and progress stay in
   the Lead's chat.
 - Commit messages and PR text are authored from the diff. No raw terminal output, secrets or personal data.
-- Public records carry no local paths, chat links, host or user identities, quoted human questions or replies, or
-  detailed usage: the lifecycle commands keep those in the clone's private local state behind private references and
-  refuse `unsafe-content` before writing anything else. Review what you author for what that check cannot recognize
-  (private contacts, unrelated project references, raw logs), citing a same-repository source or a short summary
-  instead, and never copy a result's `private` section into a public record. A private fact grants no authority.
+- Public records carry no local paths, chat links, host or user identities or quoted human questions or replies:
+  the lifecycle commands keep chat routes in the clone's private local state behind private references and refuse
+  `unsafe-content` before writing anything else. A human decision is recorded with its authority and a decision
+  summary (what was decided, its effect and the reason given, in your words, never theirs); no copy of the reply is
+  kept anywhere. Usage measurements are public. Review what you author for what that check cannot recognize (private
+  contacts, unrelated project references, raw logs, quoted human questions or replies, chat links of unfamiliar
+  form), citing a same-repository source, a short summary or a decision summary instead, and never copy a result's
+  `private` section into a public record. A private fact grants no authority.
 
 ### Safety and hygiene
 

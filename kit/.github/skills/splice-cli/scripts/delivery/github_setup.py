@@ -48,14 +48,23 @@ LABELS = {
     ),
     "upgrade": ("splice-upgrade", "5319e7", "SPLICE upgrade contract: dispatched only when the factory is idle, alone"),
 }
-# Project fields a Lead's usage record mirrors, with or without execution profiles: (name, data type).
+# Project fields a Lead's usage record mirrors, every usage measurement whatever the Project's visibility, with or
+# without execution profiles: (name, data type) (BUDGET-USAGE-6, BUDGET-USAGE-10).
 PROFILE_FIELDS = (
     ("Tier", "SINGLE_SELECT"),
-    ("Model", "TEXT"),
     ("Budget", "NUMBER"),
+    ("Budget extensions", "TEXT"),
     ("AI credits used", "NUMBER"),
+    ("Models used", "TEXT"),
+    ("Model", "TEXT"),
+    ("Model calls", "NUMBER"),
+    ("Input tokens", "NUMBER"),
+    ("Cached-input tokens", "NUMBER"),
+    ("Output tokens", "NUMBER"),
     ("Agent-min", "NUMBER"),
     ("Elapsed min", "NUMBER"),
+    ("Rework cycles", "NUMBER"),
+    ("Budget pauses", "NUMBER"),
     ("Resource coverage", "SINGLE_SELECT"),
 )
 # The usage record's coverage (complete or partial), as the lifecycle writes it to the Project.

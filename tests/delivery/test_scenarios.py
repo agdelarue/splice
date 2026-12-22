@@ -82,7 +82,7 @@ def test_escalation_approved_amendment_and_resume(world: World) -> None:
     lead.commit(src__work_py="work\n")
     lead.push()
     lead.prove()
-    paused = lead.run("pause", "AC-1 contradicts the spec", ASSISTANT_LINK, None, None, "intent-change", "Which holds?")
+    paused = lead.run("pause", "AC-1 contradicts the spec", ASSISTANT_LINK, None, None, "intent-change")
     assert paused["state"] == "Input needed"
     old = lifecycle.revision(world.gh.issues[lead.issue].body)
     amended = contract_body("Synthetic delivery, clarified.")
@@ -135,7 +135,7 @@ def test_shelve_and_later_reenter(world: World) -> None:
     lead.commit(src__shelved_py="kept\n")
     lead.push()
     lead.run("pause", "deprioritized", ASSISTANT_LINK)
-    assert world.assistant("shelve", lead.issue, "agent-host-session://human/shelve")["state"] == "Draft"
+    assert world.assistant("shelve", lead.issue, "The human decided to shelve this for now.")["state"] == "Draft"
     assert world.gh.issues[lead.issue].state == "open"
     assert world.gh.branches[lead.repo.current_branch or ""] == lead.repo.head  # source retained
     assert lead.run("status")["refusal"]["code"] == "wrong-context"  # ownership released

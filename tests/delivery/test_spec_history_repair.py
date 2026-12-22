@@ -1,13 +1,18 @@
-"""Authorized history repair: the private inventory and preview, consent bound to the exact preview, eligible actor,
-idle and exclusive application, span replacements that keep records valid, the journal, readback verification and
-the report (docs/product-specs/factory/public-records.md#authorized-history-repair,
-docs/technical-specs/factory/private-state.md#repair-tool). Repairs run on 0.36.0's own synthetic records."""
+"""Authorized history repair: the preview with originals only in its private output, consent bound to the exact
+preview, eligible actor, idle and exclusive application, span replacements that keep records valid and readable by
+the release that wrote them, explicit dispositions for decisions, quotes and copies, the journal, readback
+verification, body attestations, usage restoration and the report
+(docs/product-specs/factory/public-records.md#authorized-history-repair and #preview-only-usage-detail,
+docs/technical-specs/factory/private-state.md#repair-tool). Repairs run on 0.36.0's own synthetic records and on
+records built in the earlier shapes."""
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
+import uuid
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -16,10 +21,11 @@ from test_private_records import LeaseRef
 
 from conftest import ENTRY
 from delivery import lifecycle, publication, queue_step, repair
-from delivery.github import Comment, Lease, UnavailableError
-from delivery.private_state import PrivateStateError
-from delivery_fakes import OWNER_LOGIN, REPO_URL
-from delivery_world import APPROVAL, DECIDE, LOCAL, Lead, World, contract_body, previous_release
+from delivery import usage as session_usage
+from delivery.github import APPROVED, WORKING, Comment, Lease, UnavailableError
+from delivery.private_state import PREVIEW_VERSION, PrivateStateError
+from delivery_fakes import OWNER_LOGIN, REPO_URL, TAKEN_LABEL
+from delivery_world import LOCAL, Lead, World, contract_body, previous_release
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -29,8 +35,24 @@ pytest_plugins = ["delivery_fixtures"]
 
 CHAT = "agent-host-session://human/decision"
 OTHER_REPOSITORY = "https://github.com/other-owner/other-repo/issues/9"
-# The private values 0.36.0 recorded publicly, which no preview or report may repeat.
-EARLIER = ("/repo.worktrees", "agent-host-session", "Expand the scope?", "Stay inside the scope.", "cached_input")
+# The protected values 0.36.0 recorded publicly, which no preview's public part, stored preview or repaired record
+# may repeat once their items are decided.
+EARLIER = (
+    "/repo.worktrees",
+    "agent-host-session://lead/",
+    "agent-host-session://assistant",
+    "agent-host-session://human/",
+    "message://",
+    "log://",
+    "Expand the scope?",
+    "Stay inside the scope.",
+)
+QUOTES = ("Expand the scope?", "Stay inside the scope.")
+# The 0.36.0 `done` scenario's issue and its records by comment id.
+ISSUE = 401
+APPROVAL_ID, PAUSE_ID, NOTICE_ID, RESPONSE_ID, RESUME_ID, USAGE_ID, REPORT_ID = 1001, 1005, 1006, 1007, 1008, 1013, 1014
+QUESTION_SUMMARY = "The Lead asked whether to expand the scope beyond the contract's boundaries."
+REPLY_SUMMARY = "The human decided to stay inside the contract's scope; no amendment was needed."
 
 
 class FakeSource:
@@ -81,14 +103,11 @@ class FakeSource:
                 )
         return found
 
-    def _comments(self, text: repair.Text) -> list[Comment]:
-        return self.gh.comments_by_issue[text.issue]
-
     def read(self, text: repair.Text) -> str:
         self.on_read(text)
         if text.is_body:
             return self.gh.issues[text.issue].body
-        return next(c.body for c in self._comments(text) if c.id == text.id)
+        return next(c.body for c in self.gh.comments_by_issue[text.issue] if c.id == text.id)
 
     def write(self, text: repair.Text, body: str) -> None:
         self.writes.append(text.key)
@@ -96,7 +115,7 @@ class FakeSource:
         if text.is_body:
             self.gh.issues[text.issue].body = body
             return
-        comments = self._comments(text)
+        comments = self.gh.comments_by_issue[text.issue]
         index = next(i for i, c in enumerate(comments) if c.id == text.id)
         comments[index] = replace(comments[index], body=body)
 
@@ -131,8 +150,13 @@ class Harness:
             self.ref, "lease_" + "1" * 32, now=lambda: self.clock[0], sleep=self.tick, renew_every=1e9
         )  # type: ignore[arg-type]
 
-    def preview(self, decisions: dict[int, str] | None = None) -> dict[str, Any]:
-        return self.run.preview(decisions)
+    def preview(
+        self,
+        decisions: dict[int | str, str] | None = None,
+        summaries: dict[int | str, str] | None = None,
+        protect: dict[int, list[tuple[int, int]]] | None = None,
+    ) -> dict[str, Any]:
+        return self.run.preview(decisions, summaries, protect)
 
     def apply(self, value: str) -> dict[str, Any]:
         try:
@@ -148,17 +172,25 @@ def bodies(world: World) -> dict[str, str]:
     return found
 
 
-def first_edited(preview: dict[str, Any]) -> dict[str, Any]:
-    """The item apply edits first in a one-issue preview: the newest."""
-    return max(items(preview, "current"), key=lambda item: item["id"])
-
-
 def items(preview: dict[str, Any], kind: str | None = None) -> list[dict[str, Any]]:
-    return [item for item in preview["private"]["inventory"] if kind is None or item["kind"] == kind]
+    return [item for item in preview["items"] if kind is None or item["kind"] == kind]
+
+
+def item(preview: dict[str, Any], ident: int | str, kind: str = "current") -> dict[str, Any]:
+    return next(i for i in items(preview, kind) if i["id"] == ident)
 
 
 def item_for(preview: dict[str, Any], url: str, kind: str = "current") -> dict[str, Any]:
-    return next(item for item in items(preview, kind) if item["url"] == url)
+    return next(i for i in items(preview, kind) if i["url"] == url)
+
+
+def edited(preview: dict[str, Any]) -> list[str]:
+    """The URLs of the texts apply edits: those with an item whose replacement is set."""
+    return sorted({i["url"] for i in items(preview) if i["replacement"] is not None})
+
+
+def text_of(world: World, ident: int) -> str:
+    return bodies(world)[f"comment:{ident}"]
 
 
 def leaks(value: Any) -> list[str]:
@@ -166,17 +198,16 @@ def leaks(value: Any) -> list[str]:
     return [marker for marker in EARLIER if marker in text]
 
 
-def derived(world: World, issue: int) -> str:
-    texts = [t for t in FakeSource(world).texts() if t.issue == issue]
-    return repair.derivation(world.gh.settings, repair._issue_of(texts), repair._comments(texts))
+def derived(world: World, issue: int = ISSUE) -> str:
+    return repair.fingerprint(world.gh.settings, [t for t in FakeSource(world).texts() if t.issue == issue])
 
 
-def record_comments(world: World, issue: int) -> list[Comment]:
+def record_comments(world: World, issue: int = ISSUE) -> list[Comment]:
     return [c for c in world.gh.comments_by_issue[issue] if c.body.startswith(lifecycle.MARKER)]
 
 
-def add_record(world: World, issue: int, data: dict[str, Any]) -> Comment:
-    return world.gh.comment(issue, lifecycle.format_record(data))
+def data_of(world: World, ident: int, issue: int = ISSUE) -> dict[str, Any]:
+    return dict(repair.record_json(next(c.body for c in world.gh.comments_by_issue[issue] if c.id == ident)))
 
 
 def edit_comment(world: World, issue: int, comment_id: int, change: Callable[[str], str]) -> None:
@@ -185,17 +216,52 @@ def edit_comment(world: World, issue: int, comment_id: int, change: Callable[[st
     comments[index] = replace(comments[index], body=change(comments[index].body))
 
 
-def to_earlier_shape(world: World, issue: int, paths: dict[str, str]) -> None:
-    """Rewrite this release's records as 0.36.0 recorded them: each assignment owner as its `<path>#<branch>`."""
-    for comment in record_comments(world, issue):
-        data = json.loads(comment.body.split("```json\n", 1)[1].rsplit("\n```", 1)[0])
-        owner = data.get("owner")
-        if owner in paths:
-            data["owner"] = paths[owner]
-            if data["kind"] == "acknowledgement":
-                worktree, branch = paths[owner].split("#")
-                data["acknowledgement"]["binding"] = {"branch": branch, "worktree": worktree}
-        edit_comment(world, issue, comment.id, lambda _body, d=data: lifecycle.format_record(d))
+def edit_record(world: World, issue: int, comment_id: int, change: Callable[[dict[str, Any]], None]) -> None:
+    data = data_of(world, comment_id, issue)
+    change(data)
+    edit_comment(world, issue, comment_id, lambda _body: lifecycle.format_record(data))
+
+
+def url_of(ident: int, issue: int = ISSUE) -> str:
+    return f"{REPO_URL}/issues/{issue}#issuecomment-{ident}"
+
+
+def quotes_summarized() -> tuple[dict[int | str, str], dict[int | str, str]]:
+    """Decision summaries for every quoted question and reply of the `done` scenario, the same for equal quotes."""
+    summaries: dict[int | str, str] = {
+        f"{PAUSE_ID}/intervention.question": QUESTION_SUMMARY,
+        f"{NOTICE_ID}/report.notification.question": QUESTION_SUMMARY,
+        f"{RESPONSE_ID}/answer.quote": REPLY_SUMMARY,
+        f"{RESUME_ID}/answer.quote": REPLY_SUMMARY,
+    }
+    return dict.fromkeys(summaries, "summary"), summaries
+
+
+def leaves(value: Any, path: tuple[Any, ...] = ()) -> Iterator[tuple[tuple[Any, ...], Any]]:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield from leaves(item, (*path, key))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from leaves(item, (*path, index))
+    else:
+        yield path, value
+
+
+def shape(data: dict[str, Any]) -> dict[tuple[Any, ...], str]:
+    """A record's field set and value types: what a release's record check accepts."""
+    return {path: type(value).__name__ for path, value in leaves(data)}
+
+
+def interrupt(when: Callable[[repair.Text], bool]) -> Callable[[repair.Text, str], str]:
+    """A write that crashes the run when `when` holds for the text being written."""
+
+    def write(text: repair.Text, body: str) -> str:
+        if when(text):
+            raise RuntimeError("interrupted")
+        return body
+
+    return write
 
 
 @pytest.fixture
@@ -203,70 +269,217 @@ def done(tmp_path: Path) -> Iterator[tuple[World, Lead]]:
     yield previous_release(tmp_path, "done")
 
 
+# Records in an earlier release's shapes, built directly --------------------------------------------------------------
+
+
+class History:
+    """One issue's records written as 0.36.0 wrote them: path owners and chat links."""
+
+    def __init__(self, world: World, body: str | None = None) -> None:
+        self.world = world
+        self.issue = world.issue(body or contract_body())
+        self.revision = lifecycle.revision(world.gh.issues[self.issue].body)
+
+    def add(self, kind: str, actor: str, owner: str | None, lanes: tuple[str, str], **extension: Any) -> Comment:
+        data = {
+            "schema": 1,
+            "operation": str(uuid.uuid4()),
+            "kind": kind,
+            "issue": self.issue,
+            "actor": actor,
+            "owner": owner,
+            "contract": self.revision,
+            "from": lanes[0],
+            "to": lanes[1],
+            "subject": None,
+            "evidence": [],
+            "reason": None,
+            **extension,
+        }
+        lifecycle.check_record(data, self.issue)
+        return self.world.gh.comment(self.issue, lifecycle.format_record(data))
+
+    def approval(self, source: str = CHAT) -> Comment:
+        approval = {
+            "revision": self.revision,
+            "decision": "approved",
+            "source": source,
+            "authority": "human",
+            "delegation": None,
+        }
+        return self.add(
+            "approval",
+            "assistant",
+            None,
+            ("Draft", "Approved"),
+            approval=approval,
+            classification={"kind": "afk-deliver"},
+        )
+
+    def start(self, owner: str, lead_chat: str) -> Comment:
+        reservation = self.add(
+            "dispatch",
+            "assistant",
+            None,
+            ("Approved", "Approved"),
+            dispatch={
+                "phase": "reservation",
+                "revision": self.revision,
+                "assistant": "agent-host-session://assistant",
+                "token": "sha256:" + "a" * 64,
+                "supersedes": None,
+            },
+        )
+        self.add(
+            "dispatch",
+            "assistant",
+            None,
+            ("Approved", "Approved"),
+            dispatch={
+                "phase": "lead",
+                "revision": self.revision,
+                "assistant": "agent-host-session://assistant",
+                "lead": lead_chat,
+            },
+        )
+        worktree, branch = owner.split("#")
+        return self.add(
+            "acknowledgement",
+            "lead",
+            owner,
+            ("Approved", "Working"),
+            acknowledgement={
+                "revision": self.revision,
+                "assignment": reservation.url,
+                "binding": {"branch": branch, "worktree": worktree},
+            },
+        )
+
+    def shelve(self, owner: str) -> Comment:
+        return self.add(
+            "shelve", "assistant", None, ("Working", "Approved"), shelve={"source": CHAT, "previous_owner": owner}
+        )
+
+    def proof(self, owner: str) -> Comment:
+        return self.add(
+            "proof",
+            "lead",
+            owner,
+            ("Working", "Working"),
+            criteria=[
+                {"id": "AC-1", "verdict": "pass", "subject": "Fixtures pass", "evidence": [f"{REPO_URL}/pull/1"]}
+            ],
+            commands=[],
+            proof={"base": "1" * 40, "tip": "2" * 40, "diff": "sha256:" + "b" * 64},
+        )
+
+
+def schema_two(world: World, held: dict[str, Any] | None = None, credits: float | None = None) -> dict[str, Any]:
+    """Turn the `done` scenario's usage record into one 0.37.0-preview.1 wrote (Budget accounting only, schema 2),
+    holding its detail in this clone's private local state unless `held` is `{}`; returns the record's usage."""
+    usage = data_of(world, USAGE_ID)["usage"]
+    detail = {"issue": ISSUE, **{key: usage[key] for key in session_usage.DETAIL_FIELDS}}
+
+    def change(data: dict[str, Any]) -> None:
+        for key in session_usage.DETAIL_FIELDS:
+            del data["usage"][key]
+        data["usage"]["schema"] = 2
+        if credits is not None:
+            data["usage"]["credits_used"] = credits
+
+    edit_record(world, ISSUE, USAGE_ID, change)
+    assert world.private is not None
+    if held != {}:
+        world.private.record_usage(usage["event"], {**detail, **(held or {})})
+    return usage
+
+
 # Preview ------------------------------------------------------------------------------------------------------------
 
 
 @pytest.mark.spec("PRIV-REPAIR-2", "REPAIR-1")
-def test_the_preview_inventories_privately_and_writes_nothing(done: tuple[World, Lead]) -> None:
-    world, lead = done
+def test_the_preview_shows_originals_only_privately_and_stores_no_original_text(done: tuple[World, Lead]) -> None:
+    world, _lead = done
     harness = Harness(world)
     before, writes = bodies(world), len(world.gh.log)
     preview = harness.preview()
     assert preview["ok"] and re.fullmatch(r"sha256:[0-9a-f]{64}", preview["preview"]) and not preview["applied"]
     assert bodies(world) == before and len(world.gh.log) == writes and harness.source.writes == []
-    current = items(preview, "current")
-    records = record_comments(world, lead.issue)
-    assert {item["url"] for item in current} >= {c.url for c in records if "/repo.worktrees" in c.body}
-    for item in preview["private"]["inventory"]:
-        assert set(item) == {"url", "id", "kind", "categories", "disposition", "original", "replacement"}
-        assert item["kind"] in repair.KINDS and item["disposition"] in repair.DISPOSITIONS
-    start = next(item for item in current if "/repo.worktrees" in bodies(world)[f"comment:{item['id']}"])
-    assert {"local-path"} <= set(start["categories"]) and start["disposition"] == "replace"
-    assert start["original"] == repair.digest(bodies(world)[f"comment:{start['id']}"])
-    # The digest binds the canonical list of items in comment-id order; the printed result names no original value.
-    assert preview["preview"] == repair.preview_digest(preview["private"]["inventory"])
-    assert [i["id"] for i in current] == sorted(i["id"] for i in current)
-    assert leaks(preview) == [] and publication.result_findings(preview, LOCAL) == []
-    public = {key: value for key, value in preview.items() if key != "private"}
-    assert "url" not in json.dumps(public) and public["counts"]["current"] == len(current)
+    for found in items(preview):
+        assert set(found) == {"url", "id", "kind", "categories", "disposition", "original", "replacement", "plan"}
+        assert found["kind"] in repair.KINDS and found["disposition"] in repair.DISPOSITIONS
+    start = item(preview, 1004)
+    assert start["categories"] == ["local-path"] and start["disposition"] == "replace"
+    assert start["original"] == repair.digest(text_of(world, 1004))
+    assert {"path": ["owner"], "value": "legacy:1004"} in start["plan"]
+    assert {"path": ["acknowledgement", "binding", "worktree"], "value": "withheld:local-path"} in start["plan"]
+    chat = item(preview, 1003)
+    assert chat["categories"] == ["chat-route"]
+    assert all(publication.WITHHELD_ROUTE.fullmatch(entry["value"]) for entry in chat["plan"])
+    # The original values appear only in the private section; the public part and the stored preview hold none.
+    originals = json.dumps(preview["private"]["originals"])
+    assert all(marker in originals for marker in ("/repo.worktrees", "agent-host-session://lead/401", *QUOTES))
+    assert leaks({key: value for key, value in preview.items() if key != "private"}) == []
+    assert publication.result_findings(preview, LOCAL) == []
     assert world.private is not None
     stored = world.private.preview(preview["preview"])
-    assert (
-        stored is not None
-        and stored["texts"][f"comment:{start['id']}"]["body"] == bodies(world)[f"comment:{start['id']}"]
-    )
+    assert stored is not None and stored["items"] == preview["items"]
+    assert set(stored) == {"items", "mappings", "derived", "version"} and leaks(stored) == []
+    assert all(re.fullmatch(r"sha256:[0-9a-f]{64}", key) for key in stored["mappings"]["routes"][str(ISSUE)])
+    assert stored["mappings"]["owners"][str(ISSUE)] == {
+        "1004": repair.digest("/repo.worktrees/issue-401#agents/issue-401")
+    }
+    # The digest binds the canonical list of items in comment-id order.
+    assert preview["preview"] == repair.preview_digest(items(preview))
+    ids = [repair._text_of(i["id"]) for i in items(preview) if i["kind"] != "committed"]
+    assert ids == sorted(ids)
+
+
+@pytest.mark.spec("PRIV-REPAIR-2")
+def test_an_earlier_inventory_with_originals_is_deleted_before_the_new_preview_is_stored(
+    done: tuple[World, Lead],
+) -> None:
+    world, _lead = done
+    assert world.private is not None
+    directory = world.private.directory
+    directory.mkdir(mode=0o700, parents=True)
+    earlier = {"sha256:" + "e" * 64: {"items": [], "texts": {"comment:1004": {"body": text_of(world, 1004)}}}}
+    descriptor = os.open(directory / "repair-previews.json", os.O_CREAT | os.O_WRONLY, 0o600)
+    with os.fdopen(descriptor, "w") as handle:
+        json.dump(earlier, handle)
+    preview = Harness(world).preview()
+    assert world.private.reduced == {"repair-original": 1}
+    stored = json.loads((directory / "repair-previews.json").read_text())
+    assert list(stored) == [preview["preview"]] and stored[preview["preview"]]["version"] == PREVIEW_VERSION
+    assert "/repo.worktrees" not in json.dumps(stored)
 
 
 @pytest.mark.spec("PRIV-REPAIR-3")
 def test_edit_history_and_copies_elsewhere_are_reported_not_edited(done: tuple[World, Lead]) -> None:
-    world, lead = done
-    comment = world.gh.comment(lead.issue, f"Earlier context: {CHAT}")
-    usage = next(c for c in record_comments(world, lead.issue) if '"kind":"usage"' in c.body)
-    orphan = world.gh.comment(lead.issue, re.sub(r'"owner":"[^"]*"', '"owner":"/elsewhere/x#agents/x"', usage.body))
+    world, _lead = done
+    comment = world.gh.comment(ISSUE, f"Earlier context: {CHAT}")
+    orphan = world.gh.comment(
+        ISSUE, text_of(world, USAGE_ID).replace("/repo.worktrees/issue-401#agents/issue-401", "/elsewhere/x#agents/x")
+    )
     source = FakeSource(world)
     source.history[comment.id] = (f"First draft citing {CHAT}",)
-    source.refs[lead.issue] = [OTHER_REPOSITORY]
+    source.refs[ISSUE] = [OTHER_REPOSITORY]
     harness = Harness(world, source)
     preview = harness.preview()
     assert item_for(preview, comment.url)["categories"] == ["chat-route"]
     history = item_for(preview, comment.url, "history")
     assert history["disposition"] == "report" and history["replacement"] is None
-    unreachable = item_for(preview, OTHER_REPOSITORY, "unreachable")
-    assert unreachable["disposition"] == "report"
+    assert item_for(preview, OTHER_REPOSITORY, "unreachable")["disposition"] == "report"
     # An earlier owner no start checkpoint names has no deterministic replacement: a human decides.
     ambiguous = item_for(preview, orphan.url, "ambiguous")
     assert ambiguous["disposition"] == "report" and ambiguous["replacement"] is None
     applied = harness.apply(preview["preview"])
     assert applied["ok"], applied
-    assert bodies(world)[f"comment:{comment.id}"] == "Earlier context: withheld:chat-route"
-    assert (
-        bodies(world)[f"comment:{orphan.id}"] == orphan.body and orphan.url in applied["private"]["report"]["ambiguous"]
-    )
+    assert text_of(world, comment.id) == "Earlier context: withheld:chat-route"
     report = applied["private"]["report"]
+    assert text_of(world, orphan.id) == orphan.body and orphan.url in report["ambiguous"]
     assert comment.url in report["history"] and OTHER_REPOSITORY in report["unreachable"]
-    assert OTHER_REPOSITORY not in source.writes and all(
-        key.startswith(("issue:", "comment:")) for key in source.writes
-    )
+    assert all(key.startswith(("issue:", "comment:")) for key in source.writes)
 
 
 # Actor, idleness and exclusivity -------------------------------------------------------------------------------------
@@ -274,17 +487,17 @@ def test_edit_history_and_copies_elsewhere_are_reported_not_edited(done: tuple[W
 
 @pytest.mark.spec("PRIV-REPAIR-4")
 def test_an_item_the_login_cannot_edit_is_refused_and_left_unchanged(done: tuple[World, Lead]) -> None:
-    world, lead = done
+    world, _lead = done
     with world.gh.acting("someone-else"):
-        theirs = world.gh.comment(lead.issue, f"My notes: {CHAT}")
+        theirs = world.gh.comment(ISSUE, f"My notes: {CHAT}")
     source = FakeSource(world)
     source.locked.add(theirs.id)
     harness = Harness(world, source)
     preview = harness.preview()
     applied = harness.apply(preview["preview"])
     assert applied["ok"] and applied["private"]["report"]["refused"] == [theirs.url], applied
-    assert bodies(world)[f"comment:{theirs.id}"] == f"My notes: {CHAT}"
-    assert applied["counts"]["repaired"] == len(items(preview, "current")) - 1
+    assert text_of(world, theirs.id) == f"My notes: {CHAT}"
+    assert applied["counts"]["repaired"] == len(edited(preview)) - 1
 
 
 @pytest.mark.spec("PRIV-REPAIR-4")
@@ -296,7 +509,7 @@ def test_an_untrusted_login_has_every_item_refused(done: tuple[World, Lead]) -> 
     world.gh.login = "someone-else"
     applied = harness.apply(preview["preview"])
     assert applied["refusal"]["code"] == "untrusted-author" and not applied["ok"]
-    assert applied["private"]["report"]["refused"] == [item["url"] for item in items(preview, "current")]
+    assert applied["private"]["report"]["refused"] == edited(preview)
     assert bodies(world) == before and harness.source.writes == []
 
 
@@ -306,28 +519,22 @@ def test_repair_applies_only_while_idle(done: tuple[World, Lead], activity: str)
     world, _lead = done
     harness = Harness(world)
     preview = harness.preview()
+    busy = None
     if activity == "Working":
-        busy = world.lead()
+        busy = world.gh.add_issue("Busy", contract_body(), lane=WORKING)
     elif activity == "reserved":
-        busy_issue = world.issue()
-        world.approve(busy_issue)
-        assert world.assistant("dispatch", busy_issue)["ok"]
+        busy = world.gh.add_issue("Reserved", contract_body(), lane=APPROVED, labels={TAKEN_LABEL})
     else:
         harness.ref.current = Lease("f" * 40, "lease_" + "2" * 32, harness.clock[0] + 600)
     before = bodies(world)
     refused = harness.apply(preview["preview"])
     assert refused["refusal"]["code"] == repair.NOT_IDLE, refused
-    if activity == "Working":
-        assert f"#{busy.issue}" in refused["refusal"]["reason"]
-    elif activity == "reserved":
-        assert f"#{busy_issue}" in refused["refusal"]["reason"]
-    else:
-        assert "the queue lease" in refused["refusal"]["reason"]
+    assert (f"#{busy}" if busy else "the queue lease") in refused["refusal"]["reason"]
     assert bodies(world) == before and harness.source.writes == []
 
 
 @pytest.mark.spec("PRIV-REPAIR-10")
-def test_one_repair_at_a_time_under_the_queue_lease(done: tuple[World, Lead], tmp_path: Path) -> None:
+def test_one_repair_at_a_time_under_the_queue_lease(done: tuple[World, Lead]) -> None:
     world, _lead = done
     first = Harness(world)
     preview = first.preview()
@@ -358,16 +565,15 @@ def test_one_repair_at_a_time_under_the_queue_lease(done: tuple[World, Lead], tm
 
 @pytest.mark.spec("PRIV-REPAIR-6", "REPAIR-1")
 def test_an_item_changed_after_the_preview_is_stale_and_the_others_repaired(done: tuple[World, Lead]) -> None:
-    world, lead = done
+    world, _lead = done
+    note = world.gh.comment(ISSUE, f"Context: {CHAT}")
     harness = Harness(world)
     preview = harness.preview()
-    changed = items(preview, "current")[0]
-    edit_comment(world, lead.issue, changed["id"], lambda body: body.replace('"schema":1', '"schema": 1'))
-    after_edit = bodies(world)[f"comment:{changed['id']}"]
+    edit_comment(world, ISSUE, note.id, lambda body: body + " (edited)")
     applied = harness.apply(preview["preview"])
-    assert applied["ok"] and applied["private"]["report"]["stale"] == [changed["url"]], applied
-    assert bodies(world)[f"comment:{changed['id']}"] == after_edit
-    assert applied["counts"]["repaired"] == len(items(preview, "current")) - 1
+    assert applied["ok"] and applied["private"]["report"]["stale"] == [note.url], applied
+    assert text_of(world, note.id) == f"Context: {CHAT} (edited)"
+    assert applied["counts"]["repaired"] == len(edited(preview)) - 1
 
 
 @pytest.mark.spec("PRIV-REPAIR-6", "REPAIR-1")
@@ -377,13 +583,11 @@ def test_an_item_whose_replacement_changed_after_the_preview_is_stale(
     world, _lead = done
     harness = Harness(world)
     preview = harness.preview()
-    quoted = [item for item in items(preview, "current") if "raw-reply" in item["categories"]]
-    assert quoted
-    monkeypatch.setattr(repair, "REPLY", "withheld:a-later-release-reply")  # a later release proposes otherwise
-    before = bodies(world)
+    monkeypatch.setattr(repair, "WORKTREE", "withheld:a-later-release-path")  # a later release proposes otherwise
+    before = text_of(world, 1004)
     applied = harness.apply(preview["preview"])
-    assert sorted(applied["private"]["report"]["stale"]) == sorted(item["url"] for item in quoted)
-    assert all(bodies(world)[f"comment:{item['id']}"] == before[f"comment:{item['id']}"] for item in quoted)
+    assert applied["private"]["report"]["stale"] == [url_of(1004)]
+    assert text_of(world, 1004) == before and url_of(1009) in applied["private"]["report"]["repaired"]
 
 
 @pytest.mark.spec("PRIV-REPAIR-6", "REPAIR-1")
@@ -402,125 +606,204 @@ def test_apply_needs_the_digest_of_a_stored_preview(done: tuple[World, Lead]) ->
 # Repairs keep the record ---------------------------------------------------------------------------------------------
 
 
-@pytest.mark.spec("PRIV-REPAIR-7", "REPAIR-2", "PRIV-REPAIR-13")
+@pytest.mark.spec("PRIV-REPAIR-7", "REPAIR-2", "PRIV-REPAIR-13", "PRIV-USAGE-6")
 def test_a_repaired_closed_delivery_derives_the_same_state(done: tuple[World, Lead]) -> None:
-    world, lead = done
-    observed = lifecycle.observe(world.gh, lead.issue)
+    world, _lead = done
+    observed = lifecycle.observe(world.gh, ISSUE)
     before = {
-        "derived": derived(world, lead.issue),
-        "status": world.assistant("status", lead.issue)["facts"],
-        "urls": [c.url for c in world.gh.comments_by_issue[lead.issue]],
+        "derived": derived(world),
+        "lane": world.gh.issues[ISSUE].lane,
+        "urls": [c.url for c in world.gh.comments_by_issue[ISSUE]],
         "owners": [r.data["owner"] for r in observed.records],
         "subjects": [r.data["subject"] for r in observed.records],
-        "usage": [r.data["usage"]["credits_used"] for r in observed.records if r.kind == "usage"],
+        "usage": [r.data["usage"] for r in observed.records if r.kind == "usage"],
         "revisions": [r.contract for r in observed.records],
+        "spend": lifecycle.earlier_spend(observed, None),
     }
     harness = Harness(world)
-    harness.source.refs[lead.issue] = [OTHER_REPOSITORY]
-    preview = harness.preview()
+    harness.source.refs[ISSUE] = [OTHER_REPOSITORY]
+    decisions, summaries = quotes_summarized()
+    preview = harness.preview(decisions, summaries)
+    # The usage measurements are no finding: the usage record's only item is its earlier owner.
+    usage = item(preview, USAGE_ID)
+    assert usage["plan"] == [{"path": ["owner"], "value": "legacy:1004"}]
     applied = harness.apply(preview["preview"])
-    assert applied["ok"] and applied["counts"]["repaired"] == len(items(preview, "current")), applied
-    repaired = lifecycle.observe(world.gh, lead.issue)
-    assert repaired.malformed == []
-    assert derived(world, lead.issue) == before["derived"]
-    assert world.assistant("status", lead.issue)["facts"] == before["status"]
-    assert [c.url for c in world.gh.comments_by_issue[lead.issue]] == before["urls"]
+    assert applied["ok"] and applied["counts"]["repaired"] == len(edited(preview)), applied
+    repaired = lifecycle.observe(world.gh, ISSUE)
+    assert repaired.malformed == [] and derived(world) == before["derived"]
+    assert world.gh.issues[ISSUE].lane == before["lane"]
+    assert [c.url for c in world.gh.comments_by_issue[ISSUE]] == before["urls"]
     assert [r.data["owner"] for r in repaired.records] == before["owners"]
     assert [r.data["subject"] for r in repaired.records] == before["subjects"]
-    assert [r.data["usage"]["credits_used"] for r in repaired.records if r.kind == "usage"] == before["usage"]
+    assert [r.data["usage"] for r in repaired.records if r.kind == "usage"] == before["usage"]
     assert [r.contract for r in repaired.records] == before["revisions"]
-    text = "\n".join(c.body for c in world.gh.comments_by_issue[lead.issue])
-    assert leaks(text) == [] and "withheld:raw-reply" in text and "legacy:" in text
-    for comment in record_comments(world, lead.issue):
-        record = lifecycle.parse_record(comment, lead.issue, world.gh.settings.trusted_authors)
-        assert record is not None
-        found = publication.findings(record.data, LOCAL)
-        assert {item["category"] for item in found} <= {"usage-detail"}
+    assert lifecycle.earlier_spend(repaired, None) == before["spend"]
+    text = "\n".join(c.body for c in world.gh.comments_by_issue[ISSUE])
+    assert leaks(text) == [] and "legacy:1004" in text and QUESTION_SUMMARY in text and REPLY_SUMMARY in text
+    for comment in record_comments(world):
+        record = lifecycle.parse_record(comment, ISSUE, world.gh.settings.trusted_authors)
+        assert record is not None and publication.findings(record.data, LOCAL) == []
     # The report names what remains and claims no erasure.
     assert OTHER_REPOSITORY in applied["private"]["report"]["unreachable"]
     assert applied["private"]["report"]["history"] and "may still hold the original values" in applied["statement"]
-    assert "erased" not in applied["statement"] and leaks(applied) == []
+    assert "erases none" in applied["statement"] and leaks(applied) == []
 
 
-def two_ownerships(world: World, same_worktree: bool) -> tuple[int, list[int], str, str]:
-    """Owner A started, was shelved, and owner B started and delivered, all rewritten in 0.36.0's owner shape;
-    returns the issue, the two starts' ids and both path owners."""
-    first = world.lead()
-    issue = first.issue
-    assert first.run("pause", "Scope question", None, None, None, "boundary-expansion", "Expand the scope?")["ok"]
-    assert world.assistant("shelve", issue, "Reassign it")["ok"]
-    world.approve(issue)
-    second = world.dispatch(issue, "agents/issue-second", "agent-host-session://lead/second")
-    assert second.run("start")["ok"]
-    assert second.deliver()["ok"] and second.cli("watch")["state"] == lifecycle.DONE
-    a = f"/repo.worktrees/issue-{issue}#agents/issue-{issue}"
+def body_with_chat(world: World, issue: int = ISSUE) -> tuple[str, str]:
+    """The issue's body citing a chat link, with every record naming the new revision instead of the earlier one."""
+    old = world.gh.issues[issue].body
+    new = old.replace("### References\nNone.", f"### References\nThe maintainer's direction: {CHAT}")
+    assert new != old
+    world.gh.issues[issue].body = new
+    for comment in list(world.gh.comments_by_issue[issue]):
+        edit_comment(
+            world, issue, comment.id, lambda body: body.replace(lifecycle.revision(old), lifecycle.revision(new))
+        )
+    return lifecycle.revision(new), new
+
+
+@pytest.mark.spec("PRIV-REPAIR-7", "REPAIR-6")
+def test_a_repaired_closed_contract_body_is_attested_and_its_records_stay_valid(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    revision, _body = body_with_chat(world)
+    status = world.assistant("status", ISSUE)
+    assert status["ok"] and "body" not in status["facts"], status
+    harness = Harness(world)
+    preview = harness.preview()
+    body = item(preview, FakeSource.body_id(ISSUE))
+    assert body["original"] == revision and body["disposition"] == "replace"
+    applied = harness.apply(preview["preview"])
+    assert applied["ok"] and applied["reapproval"] == [], applied
+    assert f"{REPO_URL}/issues/{ISSUE}" in applied["private"]["report"]["attested"]
+    new = lifecycle.revision(world.gh.issues[ISSUE].body)
+    assert new == body["replacement"] and CHAT not in world.gh.issues[ISSUE].body
+    attestations = lifecycle.read_attestations(world.gh.comments(ISSUE), ISSUE, world.gh.settings.trusted_authors)
+    assert [(a["previous"], a["revision"], a["preview"]) for a in attestations] == [(revision, new, preview["preview"])]
+    observed = lifecycle.observe(world.gh, ISSUE)
+    assert observed.repaired is not None and observed.malformed == []
+    assert {r.contract for r in observed.records} == {revision} and observed.latest("acceptance") is not None
+    after = world.assistant("status", ISSUE)
+    assert after["facts"]["body"] == "repaired" and after["facts"]["repair"]["previous"] == revision, after
+    assert after["state"] == status["state"] and world.gh.issues[ISSUE].lane == lifecycle.DONE
+    assert not [r for r in observed.records if r.kind in ("amendment", "approval") and r.contract == new]
+    ctx = world.context(world.assistant_repo, ISSUE, "assistant")
+    shown = lifecycle.execute(ctx, "card", lambda: lifecycle.card(ctx))
+    assert shown["ok"] and shown["state"] == lifecycle.DONE and shown["consistent"], shown
+    assert shown["discrepancies"] == [] and shown["validated"] == new
+
+
+@pytest.mark.spec("REPAIR-6")
+def test_an_attestation_by_an_outside_account_attests_nothing(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    old = lifecycle.revision(world.gh.issues[ISSUE].body)
+    world.gh.issues[ISSUE].body += "\nEdited by hand.\n"
+    new = lifecycle.revision(world.gh.issues[ISSUE].body)
+    attestation = {"issue": ISSUE, "previous": old, "revision": new, "preview": "sha256:" + "0" * 64}
+    with world.gh.acting("someone-else"):
+        world.gh.comment(ISSUE, lifecycle.format_attestation(attestation))
+    assert lifecycle.observe(world.gh, ISSUE).repaired is None
+    assert world.assistant("status", ISSUE)["facts"]["body"] == "unapproved-edit"
+
+
+@pytest.mark.spec("REPAIR-6")
+def test_an_interrupted_attestation_is_posted_once_without_editing_the_body_again(
+    done: tuple[World, Lead], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world, _lead = done
+    body_with_chat(world)
+    harness = Harness(world)
+    preview = harness.preview()
+    real = world.gh.comment
+
+    def lost(number: int, body: str) -> Comment:
+        if body.startswith(lifecycle.REPAIR_MARKER):
+            raise UnavailableError("the attestation was not posted")
+        return real(number, body)
+
+    monkeypatch.setattr(world.gh, "comment", lost)
+    stopped = harness.apply(preview["preview"])
+    assert stopped["refusal"]["code"] == "state-unavailable"
+    assert stopped["private"]["report"]["stopped"] == [f"{REPO_URL}/issues/{ISSUE}"]
+    assert CHAT not in world.gh.issues[ISSUE].body
+    assert lifecycle.read_attestations(world.gh.comments(ISSUE), ISSUE, world.gh.settings.trusted_authors) == []
+    monkeypatch.setattr(world.gh, "comment", real)
+    harness.ref.current = None
+    resumed = harness.apply(preview["preview"])
+    assert resumed["ok"] and f"{REPO_URL}/issues/{ISSUE}" in resumed["private"]["report"]["verified"], resumed
+    assert harness.source.writes.count(f"issue:{ISSUE}") == 1
+    repeated = harness.apply(preview["preview"])
+    assert repeated["private"]["report"]["attested"] == []
+    assert len(lifecycle.read_attestations(world.gh.comments(ISSUE), ISSUE, world.gh.settings.trusted_authors)) == 1
+
+
+def two_ownerships(world: World, same_worktree: bool, late: bool = False) -> tuple[History, list[int], str, str]:
+    """Owner A started, was shelved, and owner B started and proved, in 0.36.0's owner shape, optionally followed by
+    a late record still naming A; returns the history, both starts' ids and both owners."""
+    history = History(world)
+    a = f"/repo.worktrees/issue-{history.issue}#agents/issue-{history.issue}"
     b = a if same_worktree else "/repo.worktrees/issue-second#agents/issue-second"
-    owners = [r.data["owner"] for r in lifecycle.observe(world.gh, issue).records if r.kind == "acknowledgement"]
-    to_earlier_shape(world, issue, {owners[0]: a, owners[1]: b})
-    starts = [r.id for r in lifecycle.observe(world.gh, issue).records if r.kind == "acknowledgement"]
-    return issue, starts, a, b
+    history.approval()
+    first = history.start(a, "agent-host-session://lead/first")
+    history.proof(a)
+    history.shelve(a)
+    second = history.start(b, "agent-host-session://lead/second")
+    history.proof(b)
+    if late:
+        history.proof(a)
+    world.gh.set_lane(history.issue, lifecycle.DONE)
+    return history, [first.id, second.id], a, b
 
 
 @pytest.mark.spec("REPAIR-2")
 def test_two_starts_from_the_same_worktree_keep_their_own_start_ids(world: World) -> None:
-    issue, starts, path, _same = two_ownerships(world, same_worktree=True)
+    history, starts, path, _same = two_ownerships(world, same_worktree=True)
+    issue = history.issue
     before = derived(world, issue)
     harness = Harness(world)
-    applied = harness.apply(harness.preview()["preview"])
-    assert applied["ok"], applied
+    preview = harness.preview()
+    order = sorted(edited(preview), key=lambda url: -int(url.rsplit("-", 1)[1]))
+    # Interrupted after the second start checkpoint is edited, then resumed with the same preview.
+    harness.source.on_write = interrupt(
+        lambda _text: len(harness.source.writes) > order.index(url_of(starts[1], issue)) + 1
+    )
+    with pytest.raises(RuntimeError):
+        harness.apply(preview["preview"])
+    assert data_of(world, starts[1], issue)["owner"] == f"legacy:{starts[1]}"
+    assert data_of(world, starts[0], issue)["owner"] == path
+    harness.ref.current = None
+    harness.source.on_write = lambda _text, body: body
+    assert harness.apply(preview["preview"])["ok"]
     records = lifecycle.observe(world.gh, issue).records
     owners = [(r.id, r.data["owner"]) for r in records if r.data["owner"]]
-    shelve = next(r.id for r in records if r.kind == "shelve")
     assert all(owner == f"legacy:{starts[0]}" for rid, owner in owners if starts[0] <= rid < starts[1])
     assert all(owner == f"legacy:{starts[1]}" for rid, owner in owners if rid >= starts[1])
-    assert shelve < starts[1] and derived(world, issue) == before
+    shelve = next(r for r in records if r.kind == "shelve")
+    assert shelve.data["shelve"]["previous_owner"] == f"legacy:{starts[0]}"
+    assert derived(world, issue) == before
     assert path not in "\n".join(c.body for c in world.gh.comments_by_issue[issue])
 
 
 @pytest.mark.spec("REPAIR-2")
 def test_a_late_record_of_a_superseded_owner_stays_inert(world: World) -> None:
-    issue, starts, a, _b = two_ownerships(world, same_worktree=False)
-    observed = lifecycle.observe(world.gh, issue)
-    acceptance = observed.latest("acceptance")
-    assert acceptance is not None
-    late = lifecycle.new_record(
-        "report", issue=issue, actor="lead", owner=a, contract=observed.revision, source="Done", target="Done",
-        operation=world.new_id(), evidence=[acceptance.url],
-        report={
-            "event": acceptance.url, "flag": "completion-unreported", "assistant": "agent-host-session://assistant",
-            "content": {"summary": "A late report of the earlier Lead."},
-        },
-    )  # fmt: skip
-    late_comment = add_record(world, issue, late)
+    history, starts, _a, _b = two_ownerships(world, same_worktree=False, late=True)
+    issue = history.issue
     before = derived(world, issue)
-    flags = [(flag, event.url) for flag, event in lifecycle.observe(world.gh, issue).unreported]
-    assert ("completion-unreported", acceptance.url) in flags  # the late report does not settle B's completion
+    late = record_comments(world, issue)[-1]
+    observed = lifecycle.observe(world.gh, issue)
+    assert observed.owner == f"legacy:{starts[1]}"
     harness = Harness(world)
     assert harness.apply(harness.preview()["preview"])["ok"]
-    record = lifecycle.parse_record(
-        next(c for c in world.gh.comments_by_issue[issue] if c.id == late_comment.id),
-        issue,
-        world.gh.settings.trusted_authors,
-    )
-    assert record is not None and record.data["owner"] == f"legacy:{starts[0]}"
+    assert data_of(world, late.id, issue)["owner"] == f"legacy:{starts[0]}"
     assert derived(world, issue) == before
-    assert [(flag, event.url) for flag, event in lifecycle.observe(world.gh, issue).unreported] == flags
+    assert lifecycle.observe(world.gh, issue).owner == f"legacy:{starts[1]}"
 
 
 @pytest.mark.spec("PRIV-REPAIR-8")
 def test_a_repaired_open_contract_needs_a_fresh_approval(world: World) -> None:
-    issue = world.issue(contract_body(references=f"The maintainer's direction: {CHAT}"))
-    revision = lifecycle.revision(world.gh.issues[issue].body)
-    # The contract predates the publication check: its approval is recorded as an earlier release did.
-    approval = lifecycle.new_record(
-        "approval", issue=issue, actor="assistant", owner=None, contract=revision, source="Draft", target="Approved",
-        operation=world.new_id(),
-        approval={"revision": revision, "decision": "approved", "source": APPROVAL, "authority": "human",
-                  "delegation": None},
-        classification={"kind": "afk-deliver"},
-    )  # fmt: skip
-    add_record(world, issue, approval)
-    world.gh.set_lane(issue, lifecycle.APPROVED)
+    history = History(world, contract_body(references=f"The maintainer's direction: {CHAT}"))
+    issue, revision = history.issue, history.revision
+    history.approval()
+    world.gh.set_lane(issue, APPROVED)
     assert lifecycle.observe(world.gh, issue).approved(revision) is not None
     harness = Harness(world)
     applied = harness.apply(harness.preview()["preview"])
@@ -529,60 +812,153 @@ def test_a_repaired_open_contract_needs_a_fresh_approval(world: World) -> None:
     assert CHAT not in body and "withheld:chat-route" in body
     observed = lifecycle.observe(world.gh, issue)
     assert observed.revision != revision and observed.approved(observed.revision) is None
+    assert observed.approved(revision) is not None
     dispatch = world.assistant("dispatch", issue)
     assert not dispatch["ok"], dispatch
 
 
-@pytest.mark.spec("PRIV-REPAIR-9")
-def test_a_decision_record_and_its_copy_need_their_own_disposition(world: World) -> None:
-    lead = world.lead(DECIDE)
-    assert lead.complete()["ok"]
-    acceptance = lifecycle.observe(world.gh, lead.issue).latest("acceptance")
-    assert acceptance is not None
-    decision_url = acceptance.data["decision_record"]["url"]
-    decision = next(c for c in world.gh.comments_by_issue[lead.issue] if c.url == decision_url)
-    edit_comment(world, lead.issue, decision.id, lambda body: body + f"\nAgreed in {CHAT}\n")
-    edit_comment(world, lead.issue, acceptance.id, lambda body: body.replace("synthetic.", f"synthetic. {CHAT}", 1))
+@pytest.mark.spec("PRIV-REPAIR-8")
+def test_an_amendment_approved_after_the_preview_stands(world: World) -> None:
+    history = History(world, contract_body(references=f"The maintainer's direction: {CHAT}"))
+    issue = history.issue
+    history.approval()
+    world.gh.set_lane(issue, APPROVED)
     harness = Harness(world)
     preview = harness.preview()
-    decided = {item["url"]: item for item in items(preview, "current") if item["disposition"] == "decide"}
-    assert set(decided) == {decision_url, acceptance.url}
+    amended = contract_body(references="The maintainer's direction is recorded on the issue.")
+    world.gh.issues[issue].body = amended
+    history.revision = lifecycle.revision(amended)
+    history.approval(f"{REPO_URL}/issues/{issue}#issuecomment-1")
+    applied = harness.apply(preview["preview"])
+    assert f"{REPO_URL}/issues/{issue}" in applied["private"]["report"]["stale"] and applied["reapproval"] == []
+    assert world.gh.issues[issue].body == amended
+    assert lifecycle.observe(world.gh, issue).approved(lifecycle.revision(amended)) is not None
+
+
+# Decisions, quotes and copies (PRIV-REPAIR-9, REPAIR-5) --------------------------------------------------------------
+
+
+@pytest.mark.spec("PRIV-REPAIR-9")
+def test_a_decision_record_and_its_copy_need_their_own_disposition(world: World) -> None:
+    history = History(world)
+    issue = history.issue
+    decision = world.gh.comment(issue, f"## Decision record\n\n1. Keep the fixture synthetic, agreed in {CHAT}\n")
+    acceptance = history.add(
+        "acceptance",
+        "workflow",
+        None,
+        ("Merging", "Done"),
+        criteria=[],
+        decision_record={"url": decision.url, "text": decision.body},
+    )
+    harness = Harness(world)
+    preview = harness.preview()
+    copy = f"{acceptance.id}/decision_record.text"
+    assert item(preview, decision.id)["disposition"] == repair.UNDECIDED
+    assert item(preview, copy)["disposition"] == repair.UNDECIDED and item(preview, copy)["url"] == acceptance.url
     before = bodies(world)
     applied = harness.apply(preview["preview"])
-    assert sorted(applied["private"]["report"]["undecided"]) == sorted(decided)
-    assert all(before[f"comment:{item['id']}"] == bodies(world)[f"comment:{item['id']}"] for item in decided.values())
+    assert sorted(applied["private"]["report"]["undecided"]) == sorted([decision.url, acceptance.url])
+    assert bodies(world) == before
+    with pytest.raises(repair.UsageError):
+        harness.preview({decision.id: "summary"})  # a decision record is replaced or kept, never summarized
     chosen = harness.preview({decision.id: "replace"})
     assert chosen["preview"] != preview["preview"]
-    assert item_for(chosen, decision_url)["disposition"] == "replace"
-    assert item_for(chosen, acceptance.url)["disposition"] == "decide"
+    assert item(chosen, decision.id)["disposition"] == "replace"
+    assert item(chosen, copy)["disposition"] == repair.UNDECIDED
     assert harness.apply(chosen["preview"])["ok"]
     assert CHAT not in bodies(world)[f"comment:{decision.id}"]
     assert CHAT in bodies(world)[f"comment:{acceptance.id}"]
 
 
+@pytest.mark.spec("PRIV-REPAIR-9", "REPAIR-5")
+def test_a_legacy_answers_quote_is_replaced_by_the_summary_the_human_approved(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    before = derived(world)
+    answers = {r.id: r.data["answer"] for r in lifecycle.observe(world.gh, ISSUE).records if r.kind == "answer"}
+    harness = Harness(world)
+    undecided = harness.preview()
+    quote = item(undecided, f"{RESPONSE_ID}/answer.quote")
+    assert quote["categories"] == ["raw-reply"] and quote["disposition"] == repair.UNDECIDED
+    assert quote["replacement"] is None and quote["plan"] == [{"path": ["answer", "quote"], "value": None}]
+    decisions, summaries = quotes_summarized()
+    preview = harness.preview(decisions, summaries)
+    chosen = item(preview, f"{RESPONSE_ID}/answer.quote")
+    assert chosen["disposition"] == "summary" and chosen["plan"] == [
+        {"path": ["answer", "quote"], "value": REPLY_SUMMARY}
+    ]
+    assert chosen["replacement"] is not None and chosen["replacement"] == item(preview, RESPONSE_ID)["replacement"]
+    with pytest.raises(lifecycle.RefusalError) as unsafe:
+        harness.preview(decisions, {**summaries, f"{RESPONSE_ID}/answer.quote": "See /home/tester/notes.txt"})
+    assert unsafe.value.code == publication.UNSAFE
+    assert harness.apply(preview["preview"])["ok"]
+    repaired = {r.id: r.data["answer"] for r in lifecycle.observe(world.gh, ISSUE).records if r.kind == "answer"}
+    for ident, answer in repaired.items():
+        assert answer["quote"] == REPLY_SUMMARY
+        assert {k: v for k, v in answer.items() if k not in ("quote", "source")} == {
+            k: v for k, v in answers[ident].items() if k not in ("quote", "source")
+        }
+    assert derived(world) == before
+    # A summary an earlier repair wrote is a repaired value, not a quote to decide again (PRIV-REPAIR-17).
+    assert not [i for i in items(harness.preview()) if i["kind"] == "current"]
+
+
+@pytest.mark.spec("PRIV-REPAIR-9")
+def test_withholding_the_only_statement_of_a_decision_is_refused(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    harness = Harness(world)
+    quote = f"{RESPONSE_ID}/answer.quote"
+    preview = harness.preview({quote: "withhold"})
+    assert preview["refused"] == [{"id": quote, "disposition": "withhold", "reason": preview["refused"][0]["reason"]}]
+    assert item(preview, quote)["disposition"] == repair.UNDECIDED and item(preview, quote)["replacement"] is None
+    applied = harness.apply(preview["preview"])
+    assert url_of(RESPONSE_ID) in applied["private"]["report"]["undecided"]
+    assert "Stay inside the scope." in text_of(world, RESPONSE_ID)
+    # With an approved summary of the same reply elsewhere, the copy may be withheld.
+    resume = f"{RESUME_ID}/answer.quote"
+    allowed = harness.preview({quote: "withhold", resume: "summary"}, {resume: REPLY_SUMMARY})
+    assert allowed["refused"] == [] and item(allowed, quote)["plan"][0]["value"] == repair.REPLY
+
+
+@pytest.mark.spec("REPAIR-5")
+def test_a_summary_edited_after_the_go_makes_the_approved_digest_stale(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    harness = Harness(world)
+    decisions, summaries = quotes_summarized()
+    approved = harness.preview(decisions, summaries)
+    changed = harness.preview(decisions, {**summaries, f"{RESPONSE_ID}/answer.quote": "The human kept the scope."})
+    assert changed["preview"] != approved["preview"]
+    before = bodies(world)
+    stale = harness.apply(approved["preview"])
+    assert stale["refusal"]["code"] == repair.STALE and bodies(world) == before
+
+
 @pytest.mark.spec("PRIV-REPAIR-9")
 def test_a_digest_copy_is_its_own_item(done: tuple[World, Lead]) -> None:
-    world, lead = done
+    world, _lead = done
     path = "/home/tester/notes/log.txt"
-    learnings = next(c for c in record_comments(world, lead.issue) if '"kind":"learnings"' in c.body)
-    edit_comment(
-        world, lead.issue, learnings.id, lambda body: body.replace("The unit suite", f"{path}: the unit suite")
-    )
+    learnings = next(c for c in record_comments(world) if '"kind":"learnings"' in c.body)
+    edit_comment(world, ISSUE, learnings.id, lambda body: body.replace("The unit suite", f"{path}: the unit suite"))
     label = world.gh.settings.config["labels"]["learningsDigest"]
     digest_issue = world.gh.add_issue(
         "Learnings digest", f"- {path}: the unit suite waited on a stub\n", labels={label}
     )
     harness = Harness(world)
     preview = harness.preview()
-    source = item_for(preview, learnings.url)
-    copy = item_for(preview, f"{REPO_URL}/issues/{digest_issue}")
-    assert source["disposition"] == "replace" and copy["disposition"] == "decide" and source["id"] != copy["id"]
+    source = item(preview, learnings.id)
+    copy = item(preview, FakeSource.body_id(digest_issue))
+    assert source["disposition"] == "replace" and copy["disposition"] == repair.UNDECIDED
     assert harness.apply(preview["preview"])["ok"]
-    assert path not in bodies(world)[f"comment:{learnings.id}"]
+    assert path not in text_of(world, learnings.id)
     assert world.gh.issues[digest_issue].body.startswith(f"- {path}")
 
 
 # Verification, the journal and resumption ----------------------------------------------------------------------------
+
+
+def newest(preview: dict[str, Any]) -> str:
+    """The text apply edits first in a one-issue preview: the newest."""
+    return max(edited(preview), key=lambda url: int(url.rsplit("-", 1)[1]))
 
 
 @pytest.mark.spec("PRIV-REPAIR-11")
@@ -592,20 +968,20 @@ def test_a_readback_that_differs_stops_the_repair(done: tuple[World, Lead]) -> N
     preview = harness.preview()
     harness.source.on_write = lambda _text, body: body + "\n"
     applied = harness.apply(preview["preview"])
-    first = first_edited(preview)
     assert applied["refusal"]["code"] == "state-unavailable" and not applied["ok"], applied
-    assert applied["private"]["report"]["stopped"] == [first["url"]] and len(harness.source.writes) == 1
+    assert applied["private"]["report"]["stopped"] == [newest(preview)] and len(harness.source.writes) == 1
     assert applied["counts"]["repaired"] == 0
 
 
 @pytest.mark.spec("PRIV-REPAIR-12", "REPAIR-3")
 def test_an_interrupted_repair_resumes_and_a_repeat_changes_nothing(done: tuple[World, Lead]) -> None:
     world, _lead = done
-    before = derived(world, _lead.issue)
+    before = derived(world)
+    owners = [r.data["owner"] for r in lifecycle.observe(world.gh, ISSUE).records]
     harness = Harness(world)
     preview = harness.preview()
-    current = items(preview, "current")
-    half = len(current) // 2
+    urls = edited(preview)
+    half = len(urls) // 2
 
     def crash(_text: repair.Text, body: str) -> str:
         if len(harness.source.writes) > half:
@@ -616,21 +992,22 @@ def test_an_interrupted_repair_resumes_and_a_repeat_changes_nothing(done: tuple[
     with pytest.raises(RuntimeError):
         harness.apply(preview["preview"])
     harness.ref.current = None  # the interrupted holder's lease expired
-    edited = dict(bodies(world))
-    done_half = [item for item in current if repair.digest(edited[f"comment:{item['id']}"]) == item["replacement"]]
+    halfway = dict(bodies(world))
+    replacements = {i["url"]: i["replacement"] for i in items(preview) if i["replacement"]}
+    done_half = [url for url in urls if repair.digest(halfway[f"comment:{url.rsplit('-', 1)[1]}"]) == replacements[url]]
     assert len(done_half) == half
     # Edited newest first, the start checkpoint last: owners stay equal at any stopping point.
-    assert derived(world, _lead.issue) == before
+    assert [r.data["owner"] for r in lifecycle.observe(world.gh, ISSUE).records] == owners
     harness.source.on_write, harness.source.writes = (lambda _text, body: body), []
     resumed = harness.apply(preview["preview"])
     assert resumed["ok"], resumed
     report = resumed["private"]["report"]
-    assert sorted(report["verified"]) == sorted(item["url"] for item in done_half)
-    assert len(report["repaired"]) == len(current) - half
-    assert all(bodies(world)[f"comment:{item['id']}"] == edited[f"comment:{item['id']}"] for item in done_half)
+    assert report["verified"] == sorted(done_half) and len(report["repaired"]) == len(urls) - half
+    assert all(bodies(world)[key] == halfway[key] for key in halfway if f"#issuecomment-{key[8:]}" in str(done_half))
+    assert derived(world) == before
     repeated = harness.apply(preview["preview"])
     assert repeated["ok"] and repeated["counts"]["repaired"] == 0
-    assert repeated["counts"]["verified"] == len(current) and len(harness.source.writes) == len(current) - half
+    assert repeated["counts"]["verified"] == len(urls) and len(harness.source.writes) == len(urls) - half
 
 
 @pytest.mark.spec("REPAIR-3")
@@ -638,7 +1015,8 @@ def test_a_crash_between_edit_and_readback_is_verified_on_the_next_run(done: tup
     world, _lead = done
     harness = Harness(world)
     preview = harness.preview()
-    first = first_edited(preview)
+    first = newest(preview)
+    key = f"comment:{first.rsplit('-', 1)[1]}"
 
     def lost(_text: repair.Text) -> None:
         raise RuntimeError("crashed before the readback")
@@ -647,22 +1025,27 @@ def test_a_crash_between_edit_and_readback_is_verified_on_the_next_run(done: tup
     with pytest.raises(RuntimeError):
         harness.apply(preview["preview"])
     assert world.private is not None
-    key = f"comment:{first['id']}"
-    assert world.private.journaled(preview["preview"]) == {key: ["intent"]}
+    journal = world.private.journaled(preview["preview"])
+    assert list(journal) == [key] and journal[key]["steps"] == ["intent"]
+    group = [i for i in items(preview) if i["url"] == first and i["replacement"]]
+    assert set(journal[key]) == {"url", "id", "original", "replacement", "plan", "steps"}
+    assert journal[key]["original"] == group[0]["original"] and journal[key]["replacement"] == group[0]["replacement"]
+    assert leaks(journal) == []
     harness.ref.current = None
     harness.source.on_read = lambda _text: None
     resumed = harness.apply(preview["preview"])
-    assert first["url"] in resumed["private"]["report"]["verified"]
+    assert first in resumed["private"]["report"]["verified"]
     assert harness.source.writes.count(key) == 1
-    assert world.private.journaled(preview["preview"])[key] == ["intent", "verified"]
+    assert world.private.journaled(preview["preview"])[key]["steps"] == ["intent", "verified"]
 
 
 @pytest.mark.spec("REPAIR-3")
 def test_an_interrupted_item_changed_externally_is_stale(done: tuple[World, Lead]) -> None:
-    world, lead = done
+    world, _lead = done
     harness = Harness(world)
     preview = harness.preview()
-    first = first_edited(preview)
+    first = newest(preview)
+    ident = int(first.rsplit("-", 1)[1])
 
     def lost(_text: repair.Text) -> None:
         raise RuntimeError("crashed before the readback")
@@ -670,13 +1053,13 @@ def test_an_interrupted_item_changed_externally_is_stale(done: tuple[World, Lead
     harness.source.on_read = lost
     with pytest.raises(RuntimeError):
         harness.apply(preview["preview"])
-    edit_comment(world, lead.issue, first["id"], lambda body: body.replace('"schema":1', '"schema": 1'))
-    changed = bodies(world)[f"comment:{first['id']}"]
+    edit_comment(world, ISSUE, ident, lambda body: body.replace('"schema":1', '"schema": 1'))
+    changed = text_of(world, ident)
     harness.ref.current = None
     harness.source.on_read = lambda _text: None
     resumed = harness.apply(preview["preview"])
-    assert resumed["private"]["report"]["stale"] == [first["url"]]
-    assert bodies(world)[f"comment:{first['id']}"] == changed
+    assert resumed["private"]["report"]["stale"] == [first]
+    assert text_of(world, ident) == changed
 
 
 @pytest.mark.spec("REPAIR-3")
@@ -694,6 +1077,325 @@ def test_an_unwritable_journal_stops_before_any_edit(done: tuple[World, Lead], m
     applied = harness.apply(preview["preview"])
     assert applied["refusal"]["code"] == "private-state-unavailable" and not applied["ok"]
     assert harness.source.writes == [] and bodies(world) == before
+
+
+# Only protected values are findings (PRIV-REPAIR-15, PRIV-REPAIR-17) -------------------------------------------------
+
+
+@pytest.mark.spec("PRIV-REPAIR-15", "PRIV-USAGE-6")
+def test_usage_measurements_and_technical_content_are_never_findings(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    usage = data_of(world, USAGE_ID)["usage"]
+    assert usage["models_used"] and usage["tokens"]
+    docs = "https://docs.python.org/3/library/json.html"
+    edit_record(
+        world,
+        ISSUE,
+        1012,
+        lambda data: data["learnings"]["entries"][0].update(
+            evidence=f"/usr/bin/python3 -m pytest tests/unit, see {docs} and {REPO_URL}/issues/{ISSUE}"
+        ),
+    )
+    preview = Harness(world).preview()
+    for found in items(preview):
+        assert all(not entry.get("path", [""])[0] == "usage" for entry in found["plan"])
+        assert all(entry.get("path") != ["learnings", "entries", 0, "evidence"] for entry in found["plan"])
+    assert "usage-detail" not in json.dumps(items(preview))
+    assert docs not in json.dumps(preview["private"]["originals"])
+    assert "/usr/bin/python3" not in json.dumps(preview["private"]["originals"])
+
+
+@pytest.mark.spec("PRIV-REPAIR-15")
+def test_a_span_the_human_marks_protected_is_its_own_item_in_a_new_preview(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    log = "ERROR worker-7 crashed at step 3"
+    edit_record(
+        world, ISSUE, REPORT_ID, lambda data: data["report"]["content"].update(summary=f"Delivered. Log: {log}")
+    )
+    note = world.gh.comment(ISSUE, f"Run output:\n{log}\n")
+    harness = Harness(world)
+    earlier = harness.preview()
+    assert log not in json.dumps(earlier["private"]["originals"])  # the engine passes it
+    start = text_of(world, REPORT_ID).index(log)
+    plain = note.body.index(log)
+    with pytest.raises(repair.UsageError):
+        harness.preview(protect={REPORT_ID: [(start - 20, start + 4)]})  # across a JSON string's quotes
+    marked = harness.preview(protect={REPORT_ID: [(start, start + len(log))], note.id: [(plain, plain + len(log))]})
+    assert marked["preview"] != earlier["preview"]
+    ident = f"{REPORT_ID}/{start}-{start + len(log)}"
+    found = item(marked, ident)
+    assert found["categories"] == ["human-marked"] and found["disposition"] == "replace"
+    assert marked["private"]["originals"][ident] == [{"at": [start, start + len(log)], "original": log}]
+    assert world.private is not None and world.private.preview(earlier["preview"]) is None
+    assert harness.apply(earlier["preview"])["refusal"]["code"] == repair.STALE
+    assert harness.apply(marked["preview"])["ok"]
+    assert data_of(world, REPORT_ID)["report"]["content"]["summary"] == "Delivered. Log: withheld:human-marked"
+    assert text_of(world, note.id) == "Run output:\nwithheld:human-marked\n"
+
+
+@pytest.mark.spec("PRIV-REPAIR-17")
+def test_a_partly_repaired_record_lists_only_its_remaining_spans(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    edit_record(world, ISSUE, PAUSE_ID, lambda data: data.update(owner="legacy:1004"))
+    preview = Harness(world).preview()
+    pause = item(preview, PAUSE_ID)
+    assert {"path": ["owner"], "value": "legacy:1004"} not in pause["plan"]
+    assert pause["categories"] == ["chat-route"] and {tuple(e["path"]) for e in pause["plan"]} == {
+        ("next_actor",),
+        ("intervention", "lead_chat"),
+    }
+    assert "legacy:1004" not in json.dumps(preview["private"]["originals"][str(PAUSE_ID)])
+
+
+@pytest.mark.spec("PRIV-REPAIR-17")
+def test_usage_nulled_by_an_earlier_repair_is_reported_missing(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    edit_record(world, ISSUE, USAGE_ID, lambda data: data["usage"].update(tokens=None, model_calls=None))
+    preview = Harness(world).preview()
+    nulled = item(preview, f"{USAGE_ID}/usage", "usage-nulled")
+    assert nulled["categories"] == ["model_calls", "tokens"] and nulled["disposition"] == "report"
+    assert item(preview, USAGE_ID, "history")["categories"] == ["model_calls", "tokens"]
+    assert nulled["plan"] == [] and nulled["replacement"] is None
+    records, _malformed = lifecycle.read_records(world.gh.comments(ISSUE), ISSUE, world.gh.settings.trusted_authors)
+    usage = next(r.data["usage"] for r in records if r.kind == "usage")
+    row = dict(
+        zip(session_usage.USAGE_FIELDS, session_usage.csv_rows([usage]).splitlines()[1].split(","), strict=False)
+    )
+    assert row["model_calls"] == "" and row["tokens"] == ""
+
+
+# Readers of the release that wrote a record (PRIV-REPAIR-16, REPAIR-7) -----------------------------------------------
+
+
+@pytest.mark.spec("PRIV-REPAIR-16", "REPAIR-7")
+def test_a_pause_written_by_0_36_0_stays_matched_to_its_answer_and_report(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    before = {c.id: repair.record_json(c.body) for c in record_comments(world)}
+    derived_before = derived(world)
+    decisions, summaries = quotes_summarized()
+    harness = Harness(world)
+    preview = harness.preview(decisions, summaries)
+    # First run interrupted after the answers, the pause left; a new preview then finishes it.
+    harness.source.on_write = interrupt(lambda text: text.id == PAUSE_ID)
+    with pytest.raises(RuntimeError):
+        harness.apply(preview["preview"])
+    harness.ref.current = None
+    harness.source.on_write = lambda _text, body: body
+    first_answer = data_of(world, RESPONSE_ID)["answer"]["source"]
+    assert (
+        publication.WITHHELD_ROUTE.fullmatch(first_answer)
+        and "lead/401" in data_of(world, PAUSE_ID)["intervention"]["lead_chat"]
+    )
+    # The summaries already written are repaired values: only the pause's question is left to decide.
+    remaining = f"{PAUSE_ID}/intervention.question"
+    again = harness.preview({remaining: "summary"}, {remaining: QUESTION_SUMMARY})
+    assert again["ok"] and again["counts"]["dependent"] == 0
+    assert harness.apply(again["preview"])["ok"]
+    after = {c.id: repair.record_json(c.body) for c in record_comments(world)}
+    pause, notice = after[PAUSE_ID], after[NOTICE_ID]
+    chat = pause["intervention"]["lead_chat"]
+    assert publication.WITHHELD_ROUTE.fullmatch(chat) and lifecycle.chat_target(chat) is not None
+    assert (
+        chat == notice["report"]["notification"]["lead_chat"] == after[RESPONSE_ID]["answer"]["source"] == first_answer
+    )
+    assert chat == after[RESUME_ID]["answer"]["source"] == after[1003]["dispatch"]["lead"]
+    assert pause["intervention"]["question"] == notice["report"]["notification"]["question"] == QUESTION_SUMMARY
+    assert after[RESPONSE_ID]["answer"]["event"] == url_of(PAUSE_ID) and pause["next_actor"] != chat
+    # Same kind, field set and value types as 0.36.0 wrote; fields that named one original still name one value.
+    for ident, data in before.items():
+        assert after[ident]["kind"] == data["kind"] and shape(after[ident]) == shape(data), ident
+    old = {(ident, path): value for ident, data in before.items() for path, value in leaves(data)}
+    new = {(ident, path): value for ident, data in after.items() for path, value in leaves(data)}
+    by_value: dict[Any, set[Any]] = {}
+    for key, value in old.items():
+        if isinstance(value, str):
+            by_value.setdefault(value, set()).add(key)
+    for keys in by_value.values():
+        assert len({new[key] for key in keys}) == 1
+    routes = {value for value in old.values() if isinstance(value, str) and value.startswith("agent-host-session://")}
+    placeholders = {new[key] for route in routes for key in by_value[route]}
+    assert len(placeholders) == len(routes)
+    assert derived(world) == derived_before
+    state = world.assistant("status", ISSUE)
+    assert state["ok"] and state["facts"]["pause"] is None and lifecycle.observe(world.gh, ISSUE).unreported == []
+
+
+@pytest.mark.spec("PRIV-REPAIR-16")
+def test_a_restored_usage_record_is_read_as_the_release_that_wrote_it_reads_it(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    schema_two(world)
+    written = data_of(world, USAGE_ID)
+    spend = lifecycle.earlier_spend(lifecycle.observe(world.gh, ISSUE), None)
+    harness = Harness(world)
+    preview = harness.preview({f"{USAGE_ID}/usage": "restore"})
+    assert harness.apply(preview["preview"])["ok"]
+    usage = data_of(world, USAGE_ID)["usage"]
+    # 0.37.0-preview.1 accepted a usage record of schema 1 with exactly every usage field, as it read 0.36.0's.
+    assert usage["schema"] == 1 and set(usage) == {"event", *session_usage.USAGE_FIELDS}
+    assert {k: v for k, v in usage.items() if k in written["usage"] and k != "schema"} == {
+        k: v for k, v in written["usage"].items() if k != "schema"
+    }
+    assert lifecycle.earlier_spend(lifecycle.observe(world.gh, ISSUE), None) == spend
+
+
+# Preview-only usage detail (PRIV-USAGE-7..9, REPAIR-4, PSTATE-STORE-6) -----------------------------------------------
+
+
+@pytest.mark.spec("PRIV-USAGE-7", "REPAIR-4")
+def test_held_detail_for_the_records_own_acceptance_is_a_usage_restoration(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    usage = schema_two(world)
+    preview = Harness(world).preview()
+    restore = item(preview, f"{USAGE_ID}/usage", "usage-restore")
+    assert restore["disposition"] == repair.UNDECIDED and restore["replacement"] is None
+    assert restore["categories"] == list(session_usage.DETAIL_FIELDS)
+    assert restore["plan"] == [{"path": ["usage"], "restore": usage["event"]}]
+    held = preview["private"]["originals"][f"{USAGE_ID}/usage"][0]["held"]
+    assert held["tokens"] == usage["tokens"] and held["models_used"] == usage["models_used"]
+    public = json.dumps({key: value for key, value in preview.items() if key != "private"})
+    assert "example-model-medium" not in public and "900000" not in public
+    assert world.private is not None and "900000" not in json.dumps(world.private.preview(preview["preview"]))
+
+
+@pytest.mark.spec("PRIV-USAGE-7")
+def test_a_record_closed_on_another_workstation_is_unavailable_usage(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    schema_two(world, held={})
+    preview = Harness(world).preview()
+    unavailable = item(preview, f"{USAGE_ID}/usage", "usage-unavailable")
+    assert unavailable["categories"] == list(session_usage.DETAIL_FIELDS) and unavailable["plan"] == []
+    assert not items(preview, "usage-restore") and f"{USAGE_ID}/usage" not in preview["private"]["originals"]
+    with pytest.raises(repair.UsageError):
+        Harness(world).preview({f"{USAGE_ID}/usage": "restore"})
+
+
+@pytest.mark.spec("PRIV-USAGE-7", "REPAIR-4")
+def test_held_detail_disagreeing_with_the_record_is_not_offered_and_kept_until_declined(
+    done: tuple[World, Lead],
+) -> None:
+    world, _lead = done
+    usage = schema_two(world, held={"models_used": {"model-a": 400, "model-b": 12}}, credits=420)
+    harness = Harness(world)
+    preview = harness.preview()
+    unavailable = item(preview, f"{USAGE_ID}/usage", "usage-unavailable")
+    assert unavailable["categories"] == [*session_usage.DETAIL_FIELDS, "detail-mismatch"]
+    assert f"{USAGE_ID}/usage" not in preview["private"]["originals"]
+    before = text_of(world, USAGE_ID)
+    assert harness.apply(preview["preview"])["ok"]
+    assert world.private is not None and world.private.usage(usage["event"]) is not None
+    declined = harness.preview({f"{USAGE_ID}/usage": "decline"})
+    applied = harness.apply(declined["preview"])
+    assert applied["private"]["report"]["declined"] == [url_of(USAGE_ID)]
+    assert world.private.usage(usage["event"]) is None
+    assert data_of(world, USAGE_ID)["usage"] == repair.record_json(before)["usage"]
+
+
+@pytest.mark.spec("REPAIR-4")
+def test_held_detail_of_another_acceptance_is_never_offered(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    usage = schema_two(world, held={})
+    assert world.private is not None
+    first = f"{REPO_URL}/issues/{ISSUE}#issuecomment-1"
+    world.private.record_usage(first, {"issue": ISSUE, **{k: usage[k] for k in session_usage.DETAIL_FIELDS}})
+    preview = Harness(world).preview()
+    unavailable = item(preview, f"{USAGE_ID}/usage", "usage-unavailable")
+    assert "detail-mismatch" not in unavailable["categories"] and not items(preview, "usage-restore")
+    assert f"{USAGE_ID}/usage" not in preview["private"]["originals"]
+    assert world.private.usage(first) is not None
+
+
+@pytest.mark.spec("PRIV-USAGE-8", "REPAIR-1", "REPAIR-4", "PSTATE-STORE-6")
+def test_an_approved_restoration_rewrites_mirrors_and_settles_the_record(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    usage = schema_two(world)
+    observed = lifecycle.observe(world.gh, ISSUE)
+    spend = lifecycle.earlier_spend(observed, None)
+    world.gh.fields[ISSUE] = {"AI credits used": usage["credits_used"], "Budget": 500.0}
+    harness = Harness(world)
+    preview = harness.preview({f"{USAGE_ID}/usage": "restore"})
+    restore = item(preview, f"{USAGE_ID}/usage", "usage-restore")
+    assert restore["disposition"] == "restore" and restore["replacement"] == item(preview, USAGE_ID)["replacement"]
+    seen: list[Any] = []
+
+    def recorded(text: repair.Text, body: str) -> str:
+        assert world.private is not None
+        if text.id == USAGE_ID:
+            seen.append(world.private.usage(usage["event"]))
+        return body
+
+    harness.source.on_write = recorded
+    applied = harness.apply(preview["preview"])
+    assert applied["ok"] and url_of(USAGE_ID) in applied["private"]["report"]["repaired"], applied
+    restored = data_of(world, USAGE_ID)["usage"]
+    assert restored == {**usage, "schema": 1}
+    fields = world.gh.fields[ISSUE]
+    assert fields["Model calls"] == 40.0 and fields["Input tokens"] == 900000.0 and fields["Agent-min"] == 35.25
+    assert fields["Models used"] == "example-model-medium: 120.5"
+    assert lifecycle.earlier_spend(lifecycle.observe(world.gh, ISSUE), None) == spend
+    assert len([r for r in lifecycle.observe(world.gh, ISSUE).records if r.kind == "usage"]) == 1
+    assert seen[-1] is not None and world.private is not None and world.private.usage(usage["event"]) is None
+    assert world.private.journaled(preview["preview"])[f"comment:{USAGE_ID}"]["steps"] == ["intent", "verified"]
+
+
+@pytest.mark.spec("PRIV-USAGE-8", "REPAIR-1")
+def test_a_restoration_left_undecided_publishes_nothing(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    usage = schema_two(world)
+    harness = Harness(world)
+    preview = harness.preview()
+    applied = harness.apply(preview["preview"])
+    assert applied["ok"] and url_of(USAGE_ID) in applied["private"]["report"]["undecided"]
+    assert data_of(world, USAGE_ID)["usage"]["schema"] == 2 and "tokens" not in data_of(world, USAGE_ID)["usage"]
+    assert world.private is not None and world.private.usage(usage["event"]) is not None
+    assert "Model calls" not in world.gh.fields[ISSUE]
+
+
+@pytest.mark.spec("PRIV-USAGE-8", "REPAIR-4")
+def test_a_restoration_interrupted_after_its_edit_is_verified_and_mirrored_once(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    usage = schema_two(world)
+    harness = Harness(world)
+    preview = harness.preview({f"{USAGE_ID}/usage": "restore"})
+
+    def lost(text: repair.Text) -> None:
+        if text.id == USAGE_ID:
+            raise RuntimeError("crashed before the readback and the mirror")
+
+    harness.source.on_read = lost
+    with pytest.raises(RuntimeError):
+        harness.apply(preview["preview"])
+    assert data_of(world, USAGE_ID)["usage"]["schema"] == 1 and "Model calls" not in world.gh.fields[ISSUE]
+    assert world.private is not None and world.private.usage(usage["event"]) is not None
+    # The record reads back restored, but its Project item cannot be mirrored: it is not recorded verified.
+    harness.ref.current = None
+    harness.source.on_read = lambda _text: None
+    world.gh.unavailable_reads.add("project_fields")
+    unmirrored = harness.apply(preview["preview"])
+    assert unmirrored["refusal"]["code"] == "state-unavailable"
+    assert unmirrored["private"]["report"]["stopped"] == [url_of(USAGE_ID)]
+    assert world.private.journaled(preview["preview"])[f"comment:{USAGE_ID}"]["steps"] == ["intent"]
+    assert world.private.usage(usage["event"]) is not None
+    world.gh.unavailable_reads.clear()
+    harness.ref.current = None
+    resumed = harness.apply(preview["preview"])
+    assert resumed["ok"] and url_of(USAGE_ID) in resumed["private"]["report"]["verified"], resumed
+    assert harness.source.writes.count(f"comment:{USAGE_ID}") == 1
+    assert world.gh.fields[ISSUE]["Model calls"] == 40.0 and world.private.usage(usage["event"]) is None
+
+
+@pytest.mark.spec("PRIV-USAGE-9")
+def test_a_declined_restoration_deletes_the_held_detail_and_is_reported(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    usage = schema_two(world)
+    harness = Harness(world)
+    before = text_of(world, USAGE_ID)
+    preview = harness.preview({f"{USAGE_ID}/usage": "decline"})
+    assert item(preview, f"{USAGE_ID}/usage", "usage-restore")["replacement"] is None
+    applied = harness.apply(preview["preview"])
+    assert applied["ok"] and applied["private"]["report"]["declined"] == [url_of(USAGE_ID)], applied
+    assert applied["counts"]["declined"] == 1
+    assert repair.record_json(text_of(world, USAGE_ID))["usage"] == repair.record_json(before)["usage"]
+    assert world.private is not None and world.private.usage(usage["event"]) is None
 
 
 # Git history ---------------------------------------------------------------------------------------------------------
@@ -720,10 +1422,10 @@ def test_a_path_in_an_old_commit_is_reported_and_history_is_untouched(done: tupl
     harness.run.committed = lambda: committed
     preview = harness.preview()
     reported = items(preview, "committed")
-    assert {item["id"] for item in reported} == expected
-    assert all(item["disposition"] == "report" and item["url"].endswith(item["id"]) for item in reported)
+    assert {i["id"] for i in reported} == expected
+    assert all(i["disposition"] == "report" and i["url"].endswith(i["id"]) for i in reported)
     applied = harness.apply(preview["preview"])
-    assert sorted(applied["private"]["report"]["committed"]) == sorted(item["url"] for item in reported)
+    assert sorted(applied["private"]["report"]["committed"]) == sorted(i["url"] for i in reported)
     assert run_git(repo, "for-each-ref", "--format=%(refname) %(objectname)") == refs
     assert run_git(repo, "log", "--all", "--format=%H").split() == shas
 
@@ -813,6 +1515,24 @@ def test_the_inventory_reads_bodies_comments_history_and_cross_references_with_g
     assert all(method in (None, "PATCH") for _path, _data, method in gh.sent)
 
 
+@pytest.mark.spec("PRIV-REPAIR-9", "PRIV-REPAIR-15")
+def test_the_command_line_takes_dispositions_summaries_and_protected_ranges(tmp_path: Path) -> None:
+    summary = tmp_path / "summary.md"
+    summary.write_text(f"{REPLY_SUMMARY}\n")
+    assert repair.parse_decisions(["1007/answer.quote=summary", "1004=keep", "1013/usage=decline"]) == {
+        "1007/answer.quote": "summary",
+        1004: "keep",
+        "1013/usage": "decline",
+    }
+    assert repair.parse_summaries([f"1007/answer.quote={summary}"]) == {"1007/answer.quote": REPLY_SUMMARY}
+    assert repair.parse_protect(["1014=10:42", "1014=50:60"]) == {1014: [(10, 42), (50, 60)]}
+    for bad in (["1004=erase"], ["=keep"]):
+        with pytest.raises(repair.UsageError):
+            repair.parse_decisions(bad)
+    with pytest.raises(repair.UsageError):
+        repair.parse_protect(["1014=10-42"])
+
+
 # The Factory Assistant runs it ----------------------------------------------------------------------------------------
 
 GUIDANCE = "kit/.github/skills/splice-factory-assistant/references/history-repair.md"
@@ -831,8 +1551,8 @@ def test_the_assistant_previews_and_walks_the_human_through_the_inventory() -> N
         "You run it as a one-time maintenance step, never a Lead",
         "and never the human by hand",
         "From the primary checkout run `python3 .github/skills/splice-cli/scripts/splice.py repair`",
-        "Show the human the inventory in this chat, never in a public record.",
-        "Record their dispositions with `splice.py repair --decide ID=replace` or `--decide ID=keep`",
+        "Show the human those originals only from that private output, in this chat, never in a public record.",
+        "Record their decisions with `splice.py repair --decide ID=DISPOSITION`, `--summary ID=FILE`",
     ):
         assert phrase in guidance, phrase
     assert "[history repair](references/history-repair.md), run yourself" in text(
@@ -861,7 +1581,7 @@ def test_only_a_go_for_the_exact_digest_applies(done: tuple[World, Lead]) -> Non
     world, _lead = done
     harness = Harness(world)
     first = harness.preview()
-    kept = harness.preview({items(first, "current")[0]["id"]: "keep"})
+    kept = harness.preview({1004: "keep"})
     assert kept["preview"] != first["preview"]  # each disposition the human states is a different preview
 
 
@@ -890,27 +1610,27 @@ def test_the_assistant_applies_only_once_idle(done: tuple[World, Lead]) -> None:
     world, _lead = done
     harness = Harness(world)
     preview = harness.preview()
-    world.lead()  # a Lead's own Working issue: no delivery can run the repair
+    world.gh.add_issue("Busy", contract_body(), lane=WORKING)  # a Lead's own Working issue: no delivery runs it
     assert harness.apply(preview["preview"])["refusal"]["code"] == repair.NOT_IDLE
 
 
 @pytest.mark.spec("REPAIR-2", "PRIV-REPAIR-7")
 def test_record_edits_that_would_strand_a_kept_record_are_held(done: tuple[World, Lead]) -> None:
-    world, lead = done
-    acceptance = next(c for c in record_comments(world, lead.issue) if '"kind":"acceptance"' in c.body)
-    note = world.gh.comment(lead.issue, f"Context: {CHAT}")
-    before = derived(world, lead.issue)
+    world, _lead = done
+    note = world.gh.comment(ISSUE, f"Context: {CHAT}")
+    before = derived(world)
     harness = Harness(world)
-    preview = harness.preview({acceptance.id: "keep"})
+    preview = harness.preview({1011: "keep"})
     assert preview["counts"]["dependent"] > 0
     unchanged = bodies(world)
     applied = harness.apply(preview["preview"])
     assert applied["ok"], applied
     report = applied["private"]["report"]
-    assert report["kept"] == [acceptance.url] and report["repaired"] == [note.url]
-    held = {c.url for c in record_comments(world, lead.issue) if c.id != acceptance.id and c.url in report["dependent"]}
-    assert held and all(bodies(world)[key] == unchanged[key] for key in unchanged if key != f"comment:{note.id}")
-    assert derived(world, lead.issue) == before
+    assert url_of(1011) in report["kept"] and report["repaired"] == [note.url]
+    assert report["dependent"] and all(
+        bodies(world)[key] == unchanged[key] for key in unchanged if key != f"comment:{note.id}"
+    )
+    assert derived(world) == before
 
 
 @pytest.mark.spec("PRIV-REPAIR-7")

@@ -73,7 +73,7 @@ def test_validate_approve_and_amend_refuse_a_missing_or_mismatched_profile(
     refused = world.assistant("validate", issue, None)
     assert refused["refusal"]["code"] == "invalid-contract" and reason in refused["refusal"]["reason"]
     revision = lifecycle.revision(world.gh.issues[issue].body)
-    assert world.assistant("approve", issue, revision, "agent-host-session://h", "human", None)["refusal"]["code"] == (
+    assert world.assistant("approve", issue, revision, "session", "human", None)["refusal"]["code"] == (
         "invalid-contract"
     )
     valid = world.issue()
@@ -89,17 +89,20 @@ def test_a_budget_outside_its_tiers_range_is_approved_only_with_a_recorded_reaso
     issue = world.issue(contract_body(profile="standard, 1000"))
     assert validated(world, world.gh.issues[issue].body)["ok"]
     revision = lifecycle.revision(world.gh.issues[issue].body)
-    refused = world.assistant("approve", issue, revision, "agent-host-session://h", "human", None)
+    refused = world.assistant("approve", issue, revision, "session", "human", None)
     assert (
         refusal(refused) == "invalid-budget" and "outside Tier standard's range 150-800" in refused["refusal"]["reason"]
     )
     why = "Two migrations measured at 450 credits each"
-    assert world.assistant("approve", issue, revision, "agent-host-session://h", "human", None, why)["ok"]
+    assert world.assistant("approve", issue, revision, "session", "human", None, why)["ok"]
     assert world.gh.records(issue)[-1]["approval"]["budget_reason"] == why
-    assert world.assistant("shelve", issue, "agent-host-session://human/shelve")["ok"]
+    assert world.assistant("shelve", issue, "The human decided to shelve this for now.")["ok"]
     wider = contract_body(profile="standard, 2000")
-    assert refusal(world.assistant("amend", issue, wider, revision, ASSISTANT_LINK)) == "invalid-budget"
-    assert world.assistant("amend", issue, wider, revision, ASSISTANT_LINK, why)["ok"]
+    assert (
+        refusal(world.assistant("amend", issue, wider, revision, "The human approved this change in chat."))
+        == "invalid-budget"
+    )
+    assert world.assistant("amend", issue, wider, revision, "The human approved this change in chat.", why)["ok"]
     amendment = next(r for r in reversed(world.gh.records(issue)) if r["kind"] == "amendment")
     assert amendment["approval"]["budget_reason"] == why
 
@@ -333,17 +336,20 @@ def test_an_amended_budget_resumes_the_lead_past_its_old_budget(profiled: World)
     assert lead.run("pause", "Budget reached", ASSISTANT_LINK, estimate)["ok"]
     previous = lifecycle.revision(world.gh.issues[lead.issue].body)
     assert lead.notify()["ok"]
-    answered = lead.respond("Raise it to 800.", "required")
+    answered = lead.respond("The human raised the Budget to 800.", "required")
     assert answered["ok"] and answered["state"] == "Input needed"
     assert refusal(lead.run("resume", previous)) == "budget-reached"
     extended = contract_body(profile="standard, 800")
-    assert refusal(world.assistant("amend", lead.issue, extended, previous, ASSISTANT_LINK)) == "approval-missing"
+    assert (
+        refusal(world.assistant("amend", lead.issue, extended, previous, "The human approved this change in chat."))
+        == "approval-missing"
+    )
     assert world.assistant("amend", lead.issue, extended, previous, answered["evidence"][0])["ok"]
     resumed = lead.run("resume", lifecycle.revision(extended))
     assert resumed["ok"] and resumed["state"] == "Working"
     answer = world.gh.records(lead.issue)[-1]["answer"]
-    assert "quote" not in answer
-    assert world.resolved(answer["source"], lead.issue, "answer") == {"quote": "Raise it to 800.", "route": lead.owner}
+    assert "quote" not in answer and answer["source"] == "session"
+    assert answer["summary"] == "The human raised the Budget to 800."
     assert answer["response"] == answered["evidence"][0]
     assert lead.run("proof", RESULTS)["ok"]
 
@@ -359,7 +365,7 @@ def test_a_delegated_budget_extension_is_recorded_while_running_until_the_new_li
     refused = lead.run("proof", RESULTS)
     assert refusal(refused) == "budget-reached" and "existing scoped budget delegation" in refused["refusal"]["reason"]
     request = {**ANSWER, "event": "Budget extension requested from the Assistant at 600 AI credits"}
-    delegation = ASSISTANT_LINK + "/budgets"
+    delegation = "Budget extensions up to 1000 AI credits under #40"
     human = {"limit": 900, "authority": "human", "delegation": None}
     with pytest.raises(lifecycle.RefusalError, match="delegated-assistant"):
         lifecycle.answer_body({**request, "budget": human})
@@ -375,15 +381,8 @@ def test_a_delegated_budget_extension_is_recorded_while_running_until_the_new_li
     record = world.gh.records(lead.issue)[-1]
     assert (record["from"], record["to"], record["contract"]) == ("Working", "Working", revision)
     extension = record["answer"]["budget"]
-    assert record["answer"]["event"] == request["event"] and extension == {
-        **covered,
-        "delegation": extension["delegation"],
-    }
-    assert world.resolved(extension["delegation"], lead.issue, "delegation") == delegation
-    assert world.resolved(record["answer"]["source"], lead.issue, "authorization") == {
-        "quote": ANSWER["quote"],
-        "route": ANSWER["source"],
-    }
+    assert record["answer"]["event"] == request["event"] and extension == covered
+    assert (record["answer"]["source"], record["answer"]["summary"]) == ("session", ANSWER["summary"])
     assert not [r for r in world.gh.records(lead.issue) if r["kind"] == "pause"]
     assert lead.run("status")["budget"]["budget"] == 900
     assert lead.run("proof", RESULTS)["ok"]
@@ -399,9 +398,9 @@ def test_a_budget_pause_answered_without_an_amended_budget_cannot_resume(profile
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     world.session = replace(SESSION, credits_used=600.0)
     assert lead.run("pause", "Budget reached", ASSISTANT_LINK, {"completion_pct": 80, "remaining_credits": 200})["ok"]
-    assert lead.notify()["ok"] and lead.respond("Keep going.", "none")["ok"]
+    assert lead.notify()["ok"] and lead.respond("The human decided to keep going.", "none")["ok"]
     assert refusal(lead.run("resume", revision)) == "budget-reached"
-    covered = {"limit": 900, "authority": "delegated-assistant", "delegation": ASSISTANT_LINK + "/budgets"}
+    covered = {"limit": 900, "authority": "delegated-assistant", "delegation": "Budget extensions under #40"}
     late = lead.run("answer", {**ANSWER, "event": "request", "budget": covered})
     assert refusal(late) == "invalid-budget"
     assert lifecycle.observe(world.gh, lead.issue).issue.lane == "Input needed"
@@ -414,7 +413,7 @@ def test_spend_is_cumulative_across_lead_sessions_on_the_issue(profiled: World) 
     first = world.lead()
     world.session = replace(SESSION, credits_used=300.0)
     assert first.run("pause", "Budget check", ASSISTANT_LINK, {"completion_pct": 40, "remaining_credits": 400})["ok"]
-    assert world.assistant("shelve", first.issue, "agent-host-session://human/shelve")["ok"]
+    assert world.assistant("shelve", first.issue, "The human decided to shelve this for now.")["ok"]
     world.approve(first.issue)
     second = world.dispatch(first.issue, "agents/issue-second", "agent-host-session://lead/second")
     started = second.run("start")
@@ -449,7 +448,7 @@ def usage_records(world: World, issue: int) -> list[dict[str, Any]]:
     return [record for record in world.gh.records(issue) if record["kind"] == "usage"]
 
 
-@pytest.mark.spec("BUDGET-USAGE-1", "BUDGET-USAGE-6")
+@pytest.mark.spec("BUDGET-USAGE-1", "BUDGET-USAGE-6", "PRIV-USAGE-1", "PRIV-USAGE-4", "PRIV-LOCAL-1")
 def test_completion_records_the_usage_checkpoint_and_mirrors_it_before_the_report(profiled: World) -> None:
     world = profiled
     lead = completed(world)
@@ -459,44 +458,58 @@ def test_completion_records_the_usage_checkpoint_and_mirrors_it_before_the_repor
     assert kinds == ["usage", "report"]
     (record,) = usage_records(world, lead.issue)
     data = record["usage"]
-    assert set(data) == {"event", *usage.PUBLIC_FIELDS}
+    assert set(data) == {"event", *usage.USAGE_FIELDS}
     acceptance = lifecycle.observe(world.gh, lead.issue).latest("acceptance")
     assert data["event"] == acceptance.url and data["contract"] == acceptance.contract
-    assert data["schema"] == 2 and data["issue"] == lead.issue
+    assert data["schema"] == 1 and data["issue"] == lead.issue
     assert "effort" not in data
     assert (data["tier"], data["budget_credits"], data["credits_used"]) == ("standard", 500, 120.5)
-    assert world.private is not None
-    detail = world.private.usage(acceptance.url)
-    assert detail is not None and "effort" not in detail
-    assert (detail["model"], detail["model_calls"], detail["active_min"]) == ("example-model-medium", 40, 35.25)
-    assert detail["models_used"] == {"example-model-medium": 120.5} and detail["tokens"] == SESSION.tokens
-    assert detail["elapsed_min"] is not None and detail["elapsed_min"] > 0
+    # Every measurement is public, and private local state holds none of it (PRIV-USAGE-1, PRIV-LOCAL-1).
+    assert (data["model"], data["model_calls"], data["active_min"]) == ("example-model-medium", 40, 35.25)
+    assert data["models_used"] == {"example-model-medium": 120.5} and data["tokens"] == SESSION.tokens
+    assert data["elapsed_min"] is not None and data["elapsed_min"] > 0
+    assert world.private is not None and world.private.usage(acceptance.url) is None
     assert (data["rework_cycles"], data["budget_pauses"], data["coverage"]) == (0, 0, "complete")
+    # The Project mirrors every measurement whatever its visibility (PRIV-USAGE-4, BUDGET-USAGE-6).
     assert world.gh.fields[lead.issue] == {
         "Tier": "standard",
-        "Model": "example-model-medium",
         "Budget": 500.0,
         "AI credits used": 120.5,
+        "Models used": "example-model-medium: 120.5",
+        "Model": "example-model-medium",
+        "Model calls": 40.0,
+        "Input tokens": float(SESSION.tokens["input"]),
+        "Cached-input tokens": float(SESSION.tokens["cached_input"]),
+        "Output tokens": float(SESSION.tokens["output"]),
         "Agent-min": 35.25,
-        "Elapsed min": detail["elapsed_min"],
+        "Elapsed min": data["elapsed_min"],
+        "Rework cycles": 0.0,
+        "Budget pauses": 0.0,
         "Resource coverage": "Complete",
     }
     again = lead.close()
     assert again["ok"] and not again["changed"] and len(usage_records(world, lead.issue)) == 1
 
 
-@pytest.mark.spec("BUDGET-USAGE-4")
+@pytest.mark.spec("BUDGET-USAGE-4", "PRIV-USAGE-3", "PRIV-USAGE-4")
 def test_partial_usage_records_nulls_and_clears_the_unavailable_project_fields(profiled: World) -> None:
     world = profiled
     lead = completed(world)
-    world.gh.fields[lead.issue] = {"AI credits used": 9.0}
-    world.session = replace(SESSION, models_used=None, credits_used=None, gaps=("sub-agents without usage: a1",))
+    world.gh.fields[lead.issue] = {"AI credits used": 9.0, "Agent-min": 3.0}
+    world.session = replace(
+        SESSION, models_used=None, credits_used=None, active_min=None, gaps=("sub-agents without usage: a1",)
+    )
     assert lead.close()["ok"]
     data = usage_records(world, lead.issue)[0]["usage"]
-    assert (data["credits_used"], data["coverage"]) == (None, "partial")
-    assert world.private is not None
-    assert (world.private.usage(data["event"]) or {}).get("models_used") is None
-    assert "AI credits used" not in world.gh.fields[lead.issue]
+    assert (data["credits_used"], data["models_used"], data["active_min"], data["coverage"]) == (
+        None,
+        None,
+        None,
+        "partial",
+    )
+    # A null measurement leaves its field empty, never 0; the others are written.
+    assert "AI credits used" not in world.gh.fields[lead.issue] and "Agent-min" not in world.gh.fields[lead.issue]
+    assert world.gh.fields[lead.issue]["Model"] == "example-model-medium"
     assert world.gh.fields[lead.issue]["Resource coverage"] == "Partial"
 
 
@@ -541,7 +554,7 @@ def test_budget_pauses_and_rework_are_counted_in_the_usage_record(profiled: Worl
         target="Working",
         operation=world.new_id(),
         evidence=[paused],
-        answer={"revision": revision, "source": ANSWER["source"], "quote": ANSWER["quote"], "budget": extension},
+        answer={"revision": revision, "source": ASSISTANT_LINK, "quote": "Raise it to 700.", "budget": extension},
         affected=[],
     )
     world.gh.comment(lead.issue, lifecycle.format_record(answer))
@@ -598,7 +611,7 @@ def test_lead_cli_reads_the_named_session_log_and_records_a_budget_pause(
     log = str(complete_log(tmp_path / "events.jsonl"))
     args = ["--issue", str(lead.issue), "--session-log", log, "pause", "--reason", "Budget", "--next-actor"]
     estimate = ["--budget", "--completion", "40", "--remaining-credits", "60"]
-    case = ["--case", "budget-beyond-delegation", "--question", "Extend the Budget or stop?"]
+    case = ["--case", "budget-beyond-delegation"]
     assert main([*args, ASSISTANT_LINK, *estimate, *case]) == 0
     value = json.loads(capsys.readouterr().out)
     assert value["state"] == "Input needed"
@@ -633,11 +646,11 @@ def test_usage_exports_every_recorded_usage_record_as_csv(profiled: World) -> No
 
     trusted = world.gh.settings.trusted_authors
     exported = usage_cli.usage_records(Source(), trusted)
-    assert exported == [record["usage"]]
+    assert exported == [{**record["usage"], "budget_extensions": []}]
     assert usage_cli.usage_records(Source(), trusted, since="2099-01-01") == []
-    assert reads == [None, "2099-01-01"]
+    assert reads == [None, None]
     header, row = usage.csv_rows(exported).splitlines()
-    assert header.split(",") == list(usage.USAGE_FIELDS) and row.startswith(f"2,{lead.issue},")
+    assert header.split(",") == list(usage.EXPORT_FIELDS) and row.startswith(f"1,{lead.issue},")
 
 
 @pytest.mark.spec("CONFIG-TIER-4")
@@ -741,9 +754,7 @@ def test_closing_legacy_contract_omits_log_effort_and_leaves_existing_project_ef
     profiled.gh.fields[lead.issue] = {"Effort": "historical value"}
     assert lead.close()["ok"]
     record = usage_records(profiled, lead.issue)[0]["usage"]
-    assert profiled.private is not None
-    detail = profiled.private.usage(record["event"]) or {}
-    assert record["tier"] == "standard" and detail["model"] == "example-model-high"
-    assert "effort" not in record and "effort" not in detail
+    assert record["tier"] == "standard" and record["model"] == "example-model-high"
+    assert "effort" not in record
     assert record["contract"] == lifecycle.revision(body) and record["budget_credits"] == 500
     assert profiled.gh.fields[lead.issue]["Effort"] == "historical value"

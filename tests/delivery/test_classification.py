@@ -13,7 +13,7 @@ from test_lifecycle_commands import BUILT, REWORDED, review
 from delivery import lifecycle
 from delivery.contract import ContractError, classification, execution_profile, parse_contract, tiers
 from delivery.specs import catalog
-from delivery_fakes import DEFAULT_BRANCH
+from delivery_fakes import DEFAULT_BRANCH, REPO_URL
 from delivery_world import (
     APPROVAL,
     GATES,
@@ -198,7 +198,7 @@ def test_a_kind_change_is_refused_at_approve_unless_amended(world: World) -> Non
     edited = world.issue(contract_body(kind="afk-fix", criteria=HEADER + FIX))
     world.approve(edited)
     assert world.gh.records(edited)[-1]["classification"] == {"kind": "afk-fix"}
-    assert world.assistant("shelve", edited, "agent-host-session://human/shelve")["ok"]
+    assert world.assistant("shelve", edited, "The human decided to shelve this for now.")["ok"]
     world.gh.edit_body(edited, contract_body(kind="hitl-decide"))
     assert world.assistant("validate", edited, None)["ok"]
     digest = lifecycle.revision(world.gh.issues[edited].body)
@@ -207,7 +207,7 @@ def test_a_kind_change_is_refused_at_approve_unless_amended(world: World) -> Non
 
     amended = world.issue(contract_body(kind="afk-fix", criteria=HEADER + FIX))
     world.approve(amended)
-    assert world.assistant("shelve", amended, "agent-host-session://human/shelve")["ok"]
+    assert world.assistant("shelve", amended, "The human decided to shelve this for now.")["ok"]
     previous = lifecycle.revision(world.gh.issues[amended].body)
     assert world.assistant("amend", amended, contract_body(kind="hitl-decide"), previous, APPROVAL)["ok"]
     digest = lifecycle.revision(world.gh.issues[amended].body)
@@ -219,14 +219,14 @@ def test_a_kind_change_is_refused_at_approve_unless_amended(world: World) -> Non
 def test_the_assistant_approves_only_traced_kinds_itself(world: World, kind: str, allowed: bool) -> None:
     issue = world.issue(contract_body(kind=kind))
     digest = lifecycle.revision(world.gh.issues[issue].body)
-    outcome = world.assistant("approve", issue, digest, "https://example.test/decision", "assistant", None)
+    outcome = world.assistant("approve", issue, digest, f"{REPO_URL}/issues/1#issuecomment-1", "assistant", None)
     if allowed:
         assert outcome["ok"], outcome
         assert world.gh.records(issue)[-1]["approval"]["authority"] == "assistant"
     else:
         assert outcome["refusal"]["code"] == "approval-missing"
         assert "show this one to the human" in outcome["refusal"]["reason"]
-        human = world.assistant("approve", issue, digest, "agent-host-session://human/approve", "human", None)
+        human = world.assistant("approve", issue, digest, "session", "human", None)
         assert human["ok"] and world.gh.records(issue)[-1]["approval"]["authority"] == "human"
 
 

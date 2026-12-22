@@ -23,7 +23,23 @@ from test_specs import PRODUCT, spec
 pytest_plugins = ["delivery_fixtures"]
 
 HUMAN_CRITERIA = CRITERIA + "\n| AC-3 | The sample is approved | human: @alice | sample review |"
-USAGE_FIELDS = {"Tier", "Model", "Budget", "AI credits used", "Agent-min", "Elapsed min", "Resource coverage"}
+# Every usage measurement the Project mirrors; `Budget extensions` stays empty without an extension.
+USAGE_FIELDS = {
+    "Tier",
+    "Budget",
+    "AI credits used",
+    "Models used",
+    "Model",
+    "Model calls",
+    "Input tokens",
+    "Cached-input tokens",
+    "Output tokens",
+    "Agent-min",
+    "Elapsed min",
+    "Rework cycles",
+    "Budget pauses",
+    "Resource coverage",
+}
 
 
 def refusal(outcome: dict[str, Any]) -> str:
@@ -116,9 +132,7 @@ def test_the_usage_record_carries_the_whole_sessions_credits_across_rework_round
     (usage,) = usages(world, lead.issue)
     assert (usage["rework_cycles"], usage["budget_pauses"]) == (1, 0)
     # Neither the first round (100), the rework round alone (160) nor a per-round sum (360).
-    assert world.private is not None
-    detail = world.private.usage(usage["event"]) or {}
-    assert usage["credits_used"] == 260.0 and detail["models_used"] == {SESSION.model: 260.0}
+    assert usage["credits_used"] == 260.0 and usage["models_used"] == {SESSION.model: 260.0}
 
 
 @pytest.mark.spec("QUEUE-ORDER-2")
@@ -145,7 +159,7 @@ def test_an_earlier_sessions_pauses_and_usage_count_once(profiled: World) -> Non
     assert first.run("resume", first.amended(contract_body(profile="medium, 800")))["ok"]
     world.session = replace(SESSION, credits_used=450.0)
     assert first.run("pause", "Budget check", ASSISTANT_LINK, {"completion_pct": 60, "remaining_credits": 300})["ok"]
-    assert world.assistant("shelve", first.issue, "agent-host-session://human/shelve")["ok"]
+    assert world.assistant("shelve", first.issue, "The human decided to shelve this for now.")["ok"]
     world.approve(first.issue)
     second = world.dispatch(first.issue, "agents/issue-second", "agent-host-session://lead/second")
     assert second.run("start")["ok"]

@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 pytest_plugins = ["delivery_fixtures"]
 
 # What 0.36.0 recorded publicly that no new record or output may repeat: the Lead worktree's path, chat links, the
-# human's question and replies, and detailed usage (its token counts).
+# human's question and replies.
 EARLIER = (
     "/repo.worktrees",
     "agent-host-session",
@@ -29,7 +29,6 @@ EARLIER = (
     "Stay inside the scope.",
     "Keep going.",
     "Raise the Budget",
-    "cached_input",
 )
 CLOSED_SESSION = replace(SESSION, credits_used=420.0, models_used={SESSION.model: 420.0})
 
@@ -95,8 +94,10 @@ def test_status_and_card_of_a_delivery_the_earlier_release_closed(tmp_path: Path
     assert assistant_status["facts"]["lead_chat"] == assistant_status["facts"]["assistant"] == "withheld:chat-route"
     shown = card(world, lead.issue)
     text = shown["review_card"]
-    for placeholder in ("local-path", "chat-route", "raw-question", "raw-reply", "usage-detail"):
+    for placeholder in ("local-path", "chat-route", "raw-question", "raw-reply"):
         assert f"withheld:{placeholder}" in text, placeholder
+    # The earlier usage record's measurements are reported as recorded (PRIV-COMPAT-1).
+    assert "withheld:usage-detail" not in text and '"models_used":' in text and '"tokens":' in text
     for value in (lead_status, assistant_status, shown):
         assert leaks(value) == [] and publication.result_findings(value, LOCAL) == []
 
@@ -126,13 +127,13 @@ def test_an_upgrade_accepted_by_the_earlier_release_closes_under_this_release(tm
     assert [record.kind for record in added] == ["learnings", "usage", "report"]
     assert {record.data["owner"] for record in added} == {owner}
     usage = added[1].data["usage"]
-    assert usage["schema"] == 2 and usage["credits_used"] == 420.0 and usage["budget_pauses"] == 1
-    assert not set(usage) & publication.USAGE_DETAIL
+    assert usage["schema"] == 1 and usage["credits_used"] == 420.0 and usage["budget_pauses"] == 1
+    assert set(usage) >= publication.USAGE_DETAIL
     report = added[2].data["report"]
     assert report["assistant"] == "withheld:chat-route"
     copied = report["content"]["criteria"][0]["evidence"]
     assert copied == [f"`withheld:chat-route` ([source]({acceptance.url}))"]
-    assert world.private is not None and world.private.usage(acceptance.url) is not None
+    assert world.private is not None and world.private.usage(acceptance.url) is None
     new_text = "\n".join(after[len(earlier) :])
     assert leaks(new_text) == [] and leaks(closed) == []
     observed = lifecycle.observe(world.gh, lead.issue)
@@ -174,8 +175,8 @@ def test_a_pause_the_earlier_release_recorded_is_answered_under_this_release(tmp
     assert pause is not None and "lead_chat" in pause.data["intervention"]
     assert lead.notify()["ok"]
     waiting = lead.cli("status")
-    assert waiting["final_action"]["open_form"]["question"] == "withheld:raw-question"
-    answered = lead.respond("Stay inside the scope.")
+    assert "question" not in waiting["final_action"]["open_form"]
+    answered = lead.respond("The human decided to stay inside the scope.")
     assert answered["ok"], answered
     resumed = lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body))
     assert resumed["ok"] and resumed["state"] == lifecycle.WORKING, resumed

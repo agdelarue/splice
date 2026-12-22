@@ -16,7 +16,7 @@ GitHub is the system of record: SPLICE keeps no shadow ledger, no local task dat
 Labels and Project fields only reflect the recorded state; they are never authority of their own.
 
 ## Record format
-Status: approved
+Status: implemented
 
 A record comment is exactly:
 
@@ -438,7 +438,7 @@ When it considers dispatching that work,
 Then those records supply context but not the fresh go required in the successor's conversation.
 
 ## Review-card projection
-Status: approved
+Status: implemented
 
 The review card in [Command line](command-line.md#review-card-output) is a read-only projection of the current
 filed contract and these existing records, not another record kind or a second lifecycle store.
@@ -610,7 +610,7 @@ When its Lead closes,
 Then the new usage record names tier standard without effort, preserving the acknowledged contract revision and effective Budget.
 
 ## Human intervention ordering
-Status: approved
+Status: implemented
 
 ### REC-INPUT-1: Notification evidence precedes the form
 
