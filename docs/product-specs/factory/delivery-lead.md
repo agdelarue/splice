@@ -276,7 +276,7 @@ When the watch reports,
 Then the instructions tell the Lead to stay paused until it can run `resume` with the answer.
 
 ## At the contract's edge
-Status: implemented
+Status: approved
 
 ### LEAD-EDGE-1: Five direct-human cases
 
@@ -392,13 +392,13 @@ Then it goes straight to the direct-human sequence without sending the question 
 
 ### LEAD-EDGE-8: Record the human's answer
 
-WHEN the human answers the waiting Lead's native form, the system SHALL require the Lead to record that answer by a private reference, keeping the quote with its own chat route in private local state, before any amendment or resume based on it.
+WHEN the human answers the waiting Lead's native form, the system SHALL require the Lead to record that answer by a decision summary of what the human decided and its effect, storing no copy of the human's words on the issue or in private local state, before any amendment or resume based on it.
 
 #### Scenario: expansion accepted in the Lead chat
 
 Given a Lead waiting for a boundary expansion,
 When the human accepts the expansion in its native form,
-Then the Lead records that answer by its private reference, with no quote or chat link on the issue, so the Assistant can amend from it while the issue remains Input needed.
+Then the Lead records the expansion decided, with no quote or chat link on the issue and no copy of the answer kept locally, so the Assistant can amend from it while the issue remains Input needed.
 
 ### LEAD-EDGE-9: Forms ask about the contract impact
 
@@ -413,7 +413,7 @@ Then its form explains the contract problem and offers the applicable contract u
 #### Scenario: clarification resolves the apparent conflict
 
 Given the human's answer clarifies existing intent without changing the contract,
-When the Lead records the quoted answer,
+When the Lead records the answer's decision summary,
 Then it can resume on the unchanged revision without an amendment or new delegated authority.
 
 #### Scenario: sign-off is still the named person's decision
@@ -429,7 +429,7 @@ WHEN the human's recorded answer changes the contract, the system SHALL require 
 #### Scenario: scope update selected
 
 Given the human selected a contract update in the waiting Lead's form,
-When the Lead has recorded the quote and its own chat source,
+When the Lead has recorded the answer and its decision summary,
 Then it sends the recorded decision to the Assistant and remains in Input needed until the approved amendment permits resume.
 
 ## Working with the human (hitl-)

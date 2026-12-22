@@ -608,7 +608,7 @@ When the Lead queues it,
 Then the command refuses with `invalid-pr` and does not stamp or enqueue the pull request.
 
 ## Pause, report and resume
-Status: implemented
+Status: approved
 
 Input needed is a rare, direct-human wait, paired with the waiting Lead chat's native input-needed badge when the host leaves a form open. Agent
 clarifications remain Working; they are neither pauses nor human questions. The applicable cases and question
@@ -659,7 +659,7 @@ WHEN a Lead records its pause report with `report --body FILE`, the Lead CLI SHA
 
 Given issue 900 titled "Fix quotes" in Input needed whose Assistant notification was sent,
 When its Lead runs `report` with a body file,
-Then the checkpoint carries the report text, once it passes the publication check, and a private reference to the completed notification, the result offers `Input needed #900 Fix quotes`, and the form remains the next host action, not an already-completed action.
+Then the checkpoint carries the report text, once it passes the publication check, and attests the completed notification by the Assistant route reference without storing the message, the result offers `Input needed #900 Fix quotes`, and the form remains the next host action, not an already-completed action.
 
 #### Scenario: notification merely planned
 
@@ -669,13 +669,13 @@ Then report refuses with `invalid-report` and `pause-unreported` remains raised.
 
 ### LIFE-PAUSE-5: Resume needs the answer
 
-WHEN the same Lead runs `resume` on an Input needed issue, the Lead CLI SHALL require the verified prior Assistant-notification report, the recorded human answer and its private reference plus the approved contract or Budget amendment that answer requires (`amendment: required`, or a budget pause) before moving the issue to Working and returning `Working #<issue> <title>`, refusing with `answer-missing` for a missing answer.
+WHEN the same Lead runs `resume` on an Input needed issue, the Lead CLI SHALL require the verified prior Assistant-notification report, the recorded human answer with its decision summary plus the approved contract or Budget amendment that answer requires (`amendment: required`, or a budget pause) before moving the issue to Working and returning `Working #<issue> <title>`, refusing with `answer-missing` for a missing answer.
 
 #### Scenario: resumed after input
 
 Given issue 900 in Input needed with its human answer recorded from the waiting Lead's own chat with `amendment: none`,
 When its Lead runs `resume` with the answer file,
-Then the checkpoint cites the answer record and its private reference without the quote, the issue is Working and the result renames the chat `Working #900 Fix quotes`.
+Then the checkpoint cites the answer record and states the decision it acts on without any quote, the issue is Working and the result renames the chat `Working #900 Fix quotes`.
 
 #### Scenario: expansion answered but not amended
 
@@ -685,7 +685,7 @@ Then resume refuses with `revision-mismatch` and preserves Input needed, the bra
 
 #### Scenario: amendment without the answer
 
-Given an approved amended revision but no recorded quoted human answer to the pause,
+Given an approved amended revision but no recorded human answer to the pause,
 When the Lead attempts to resume,
 Then resume refuses with `answer-missing` rather than treating an amendment alone as the human's answer.
 
@@ -735,7 +735,7 @@ Then that turn ends with the question addressed to the human as "you", never a r
 
 ### LIFE-PAUSE-8: Record an answer without resuming
 
-WHEN the human answers the waiting Lead's form after verified Assistant notification, the lifecycle SHALL support recording the answer by a private reference, keeping the quote and Lead chat route in private local state, while preserving Input needed for any Assistant amendment still required.
+WHEN the human answers the waiting Lead's form after verified Assistant notification, the lifecycle SHALL support recording the answer by its public decision summary, storing no copy of the human's words and keeping the Lead chat route only in private local state, while preserving Input needed for any Assistant amendment still required.
 
 #### Scenario: Budget change awaits amendment
 

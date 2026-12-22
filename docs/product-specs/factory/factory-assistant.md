@@ -375,7 +375,7 @@ When the human says go,
 Then the instructions tell it to create the Lead chat on the `critical` tier's model that dispatch printed and record its link, without setting reasoning effort.
 
 ## Supervising Leads
-Status: implemented
+Status: approved
 
 ### ASSIST-SUPERVISE-1: Missing reports are chased
 
@@ -467,7 +467,7 @@ WHEN a paused Lead records a human answer authorizing a contract or Budget chang
 
 #### Scenario: human expands the boundary
 
-Given the Lead recorded the quoted expansion approval with its own chat as source,
+Given the Lead recorded the expansion approval with its decision summary,
 When the Assistant amends,
 Then the amendment cites that recorded answer without asking the human to answer the Lead's question again.
 
@@ -511,20 +511,26 @@ When the Assistant replies,
 Then the instructions tell it to report the current state without waiting on the run and check again next turn.
 
 ## History repair operator
-Status: implemented
+Status: approved
 
 The authorized history repair of [Public records and private data](public-records.md#authorized-history-repair)
 applies only while no delivery is active, so no Lead can run it; the Factory Assistant runs it as a one-time maintenance step, never the human by hand.
 
 ### ASSIST-REPAIR-1: The Assistant runs history repair on the human's go for the exact preview
 
-WHERE the human asks to repair this repository's earlier publications, the system SHALL instruct the Factory Assistant to run `splice.py repair` itself, review its private inventory with the human and apply only the preview whose digest the human's go names while no delivery is reserved or active, taking no authority from a delivery, an upgrade or an earlier approval alone.
+WHERE the human asks to repair this repository's earlier publications, the system SHALL instruct the Factory Assistant to run `splice.py repair` itself, review its preview with the human item by item, original values shown only from its private output, and apply only the preview whose digest the human's go names while no delivery is reserved or active, taking no authority from a delivery, an upgrade or an earlier approval alone.
 
 #### Scenario: repair requested
 
 Given the human asks the Assistant to clean up this repository's earlier publications,
 When the Assistant acts,
-Then the instructions tell it to run the preview itself, walk the human through the private inventory, record their dispositions as a new preview and never ask them to run the command.
+Then the instructions tell it to run the preview itself, walk the human through each item from the preview's private output, record their dispositions, protected spans and approved decision summaries as a new preview and never ask them to run the command.
+
+#### Scenario: usage restoration offered
+
+Given a preview listing a usage restoration from this clone's held detail,
+When the Assistant reviews it with the human,
+Then the instructions tell it to present restoring or declining as the human's decision for that item, never restoring by default.
 
 #### Scenario: go for the exact digest
 

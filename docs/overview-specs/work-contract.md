@@ -75,8 +75,10 @@ Every proposed contract is filed in **Draft** before review. `assistant file --t
 generates and returns its one-screen **contract review card** (Issue, Goal, Kind, Decided, In scope, Out of scope,
 Acceptance criteria, References, Tier and Budget), naming and linking that GitHub issue. The Assistant shows the
 generated summary as plain chat text, never an unfiled draft or a review form. Discuss it conversationally and
-reply in your own words; approval, changes, hold, rejection and dispatch go are recorded on that same issue,
-citing each reply by a private reference, the reply and its chat route staying on your workstation.
+reply in your own words; approval, changes, hold, rejection and dispatch go are recorded on that same issue, today
+citing each reply by a private reference whose reply and chat route stay on your workstation. Planned: each
+decision is recorded with its authority and a short summary of what you decided, never your words, and no copy of
+the reply is kept.
 
 A requested change means revising and validating the same issue and showing its updated card; holding a new
 proposal leaves it in Draft; rejection closes it as not planned with the reason and removes its Project item,
@@ -138,7 +140,10 @@ previews its Tier option and selection migration before apply. Models, budget ra
 needs an extension, an existing scoped budget delegation can authorize it while Working; otherwise the Lead
 pauses for the human's extend-or-stop decision. Every closure records its Budget accounting (tier, Budget, AI
 credits, rework, Budget pauses and coverage) on the issue and the Project without writing an Effort field, so costs
-can be compared across deliveries; models, tokens and minutes stay on the workstation that closed it. Renaming tiers changes
+can be compared across deliveries; today models, tokens and minutes stay on the workstation that closed it.
+Planned: the issue's usage record also holds the models used with their AI credits, model calls, input,
+cached-input and output tokens and active and elapsed minutes, the Project mirrors every one of them,
+and an unavailable value stays empty rather than zero, so every clone exports the same measurements. Renaming tiers changes
 neither spend accounting nor approved budget extensions, and a model mapping never replaces the human's explicit
 go to dispatch an issue. See
 [Contracts and kinds](../product-specs/factory/contracts.md#tier-and-budget) and
