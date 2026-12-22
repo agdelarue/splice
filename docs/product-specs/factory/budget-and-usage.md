@@ -470,13 +470,13 @@ Then it refuses with model-mismatch before reserving the issue.
 
 #### Scenario: changed access
 
-Given the configured model or its active override has become unavailable or the host cannot verify access,
+Given the effective model (the override if set, otherwise the configured model) is unavailable or the host cannot verify access to it,
 When considering dispatch,
 Then no reservation is made and the Assistant explains how to refresh, set or clear an override with `/splice-preferences` before retrying, without silently falling back.
 
 #### Scenario: personal model
 
-Given a shared model A and an available personal choice B,
+Given a configured but unavailable shared model A and an available personal choice B,
 When the Assistant dispatches with authority,
 Then the Lead is requested on B, with no preference document in the reservation.
 
