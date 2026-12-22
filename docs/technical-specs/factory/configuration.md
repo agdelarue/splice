@@ -493,7 +493,7 @@ When the spec check reads it,
 Then no code-root restriction is enabled.
 
 ## Execution profiles
-Status: implemented
+Status: approved
 
 `executionProfiles` is null or `{"tiers": {"<tier>": {"model", "budget": {"minimum", "maximum"}, "use"}}}`.
 Without it every contract still declares a Tier and Budget over the default tiers `routine` (25 to 200 AI credits),
@@ -517,7 +517,13 @@ Then the command does not succeed and names tier `routine` as needing a model.
 ### CONFIG-TIER-2: Configured tiers replace the defaults
 
 WHERE execution profiles are configured, the system SHALL accept only a configured tier name, after resolving legacy aliases, as a contract's Tier
-and run its Lead on that tier's model.
+and use that tier's model as the repository default for its Lead.
+
+#### Scenario: explicit shared change
+
+Given a confirmed configuration-only contract changing the Standard model,
+When its PR changes that one default to another available ID,
+Then configuration validation accepts the new ID without requiring a release-specific list or changing other tiers.
 
 #### Scenario: unknown tier with profiles
 
@@ -570,6 +576,22 @@ WHEN loading a stored execution-profile tier containing `effort`, the system SHA
 Given an existing high tier with model A and a stored effort value,
 When the configuration is loaded for dispatch or start,
 Then the resolved critical profile contains model A and its budget and use, and the stored effort has no effect.
+
+### CONFIG-TIER-7: Selected fields only
+
+The shared guide SHALL limit proposed edits to explicitly selected `model` and `budget` bounds for the three canonical Lead tiers, preserving existing aliases, uses and unrelated fields.
+
+#### Scenario: legacy configuration
+
+Given a `high` key with stored effort and a custom use,
+When changing only Critical's maximum,
+Then only that maximum changes under the existing key, without performing an upgrade migration.
+
+#### Scenario: initial configuration
+
+Given null profiles,
+When proposing to enable them,
+Then the preview explicitly includes creation of the three complete tier mappings with validated models and ranges, not an implicit partial activation.
 
 ## Declared test plan
 Status: implemented

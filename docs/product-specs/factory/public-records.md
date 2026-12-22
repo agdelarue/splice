@@ -16,12 +16,16 @@ Conversations belong to the host session that holds them. SPLICE copies no human
 public record or into any file it keeps; a record states the decision instead. The only facts SPLICE keeps off
 GitHub are those strictly private to the development host and needed to operate it.
 
+Personal Lead settings are user configuration outside Git, not private local state. A selection preview is not
+a delivery record. The public proposal can name shared changes and usage still names the models actually used;
+neither publishes the person's inventory, settings document, credentials or local paths.
+
 Terms used below:
 
 | Term | Meaning |
 |---|---|
 | Public record | Anything SPLICE or its agents write to GitHub (issue and pull request bodies and comments, labels, Project fields, commit statuses, refs, releases, workflow outputs and retained artifacts) and every command result, refusal or status output other than private output, since agents may quote it there |
-| Private output | The result fields a local command hands only to its local caller and marks private: an archive route, the cleanup sweep's worktree paths and process diagnostics, and the original values a repair preview shows |
+| Private output | The result fields a local command hands only to its local caller and marks private: an archive route, the cleanup sweep's worktree paths and process diagnostics, the original values a repair preview shows and private selection previews and diagnostics |
 | Private local state | The per-clone store of host-private operational facts, shared by the clone's worktrees, never tracked by Git ([Private state and publication checks](../../technical-specs/factory/private-state.md)) |
 | Host binding | A fact tying public work to this host: the worktree holding an assignment, a chat route or a queue lease ID this clone drew |
 | Assignment ID | A random identifier naming one Lead's ownership of one issue, derived from nothing about the workstation, checkout, branch, process or issue |

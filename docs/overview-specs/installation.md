@@ -83,7 +83,7 @@ question with its recommended answer.
 | 3 Merge | Each check of the setup PR as it passes, SPLICE's gate included; any required review, naming whom it waits on; the installer's merge; and a pull of the default branch. |
 | 4 Gate | The default-branch ruleset requiring `gate / CI gate` (an existing ruleset is updated, never duplicated; rules SPLICE cannot change are reported with their fix), every doctor check until all pass, including this clone's cleanup hook, and guidance to turn off **Auto-add sub-issues to project** in the Project's **Workflows** settings. It ends with `DONE 4.4 / 4.4`: open a new chat with the SPLICE Factory Assistant. |
 
-Questions come only where no safe default exists: the command of existing tests that cannot be inferred, and which
+Integration questions come only where no safe default exists: the command of existing tests that cannot be inferred, and which
 of several conflicting earlier SPLICE record keys to keep. Everything else keeps what already works and removes
 nothing, and each overlap is shown with that default. If a step fails, it stops there with its fix; rerun
 `/splice-init` to resume at that step, without rolling back what was done or creating anything twice. There is no

@@ -424,10 +424,11 @@ When the Assistant exports usage,
 Then that comment is not a row.
 
 ## Execution profiles
-Status: implemented
+Status: approved
 
-Execution profiles map each Tier to a model, a budget range and its use, with no reasoning-effort setting. They
-change nothing about Tier and Budget.
+Execution profiles map each Tier to a default model, a budget range and its use, with no reasoning-effort setting.
+For Routine, Standard and Critical, a personal model overrides that default at dispatch. A review card's
+configured model remains the repository value, not an assignment. No preference changes Tier or Budget.
 
 ### BUDGET-PROFILE-1: Installing execution profiles
 
@@ -447,7 +448,7 @@ Then it refuses, stating that it needs a model for critical.
 
 ### BUDGET-PROFILE-2: Dispatch names the model
 
-WHERE execution profiles are configured, `dispatch` SHALL state the contract's canonical tier and its model in plain words for the Assistant to create the Lead with, and refuse with `model-mismatch` before reserving the issue when that Tier has no model.
+WHERE execution profiles are configured, `dispatch` SHALL reserve and state the canonical tier's effective model for the Assistant to create the Lead with, refusing with `model-mismatch` before reservation if the tier lacks a configured model or effective availability cannot be verified.
 
 #### Scenario: dispatch model
 
@@ -467,9 +468,27 @@ Given an execution profile whose contract tier has no model,
 When dispatch runs,
 Then it refuses with model-mismatch before reserving the issue.
 
+#### Scenario: changed access
+
+Given the configured model or its active override has become unavailable or the host cannot verify access,
+When considering dispatch,
+Then no reservation is made and the Assistant explains how to refresh, set or clear an override with `/splice-preferences` before retrying, without silently falling back.
+
+#### Scenario: personal model
+
+Given a shared model A and an available personal choice B,
+When the Assistant dispatches with authority,
+Then the Lead is requested on B, with no preference document in the reservation.
+
 ### BUDGET-PROFILE-3: The Lead runs on its Tier's model
 
-WHERE execution profiles are configured, `start` SHALL compare only the Lead's session model against the Tier's model, refusing with `model-mismatch` when that model differs or cannot be read.
+WHERE execution profiles applied at reservation, `start` SHALL check the session model against that reservation's exact selection, refusing with `model-mismatch` for a different or unreadable model.
+
+#### Scenario: preference race
+
+Given dispatch reserved B and a concurrent change now prefers C,
+When starting on the current token,
+Then B passes the model check and C does not; later preference edits never stop the running Lead or replace observed usage.
 
 #### Scenario: wrong model
 
