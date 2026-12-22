@@ -13,16 +13,16 @@ import html
 import json
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 from urllib.parse import quote
 
 from delivery import publication
 from delivery.common import Gh, load_config, repository
 from delivery.github import Comment, Settings
-from delivery.learnings import CATEGORIES, FIELDS, digest_labels, splice_owned
+from delivery.learnings import CATEGORIES, FIELDS, digest_labels, entry_digest, splice_owned
 from delivery.lifecycle import MARKER as MARKER_PREFIX
-from delivery.lifecycle import read_records
+from delivery.lifecycle import Record, read_records
 
 TITLE = "Learnings digest"
 MARKER = re.compile(r"\A<!-- splice-learnings-digest:v1 issues=([0-9,]*) -->\n")
@@ -147,23 +147,40 @@ class Learnings:
     url: str
     reviewed: bool
     entries: list[dict[str, str]]
+    # The Assistant's latest trusted review verdict of each entry of an unreviewed record, by one-based entry index
+    # (PRIV-OUT-4); it applies only while its digest equals the entry's current text.
+    verdicts: dict[int, dict[str, Any]] = field(default_factory=dict)
+
+
+def learnings_of(records: list[Record]) -> list[Learnings]:
+    """The learnings records among one issue's trusted records, each with its entries' review verdicts."""
+    verdicts: dict[str, dict[int, dict[str, Any]]] = {}
+    for record in records:
+        if record.kind == "learnings-review":
+            review = record.data["review"]
+            verdicts.setdefault(review["learnings"], {})[review["entry"]] = review
+    return [
+        Learnings(
+            record.url,
+            record.data["learnings"].get("reviewed") is True,
+            record.data["learnings"]["entries"],
+            verdicts.get(record.url, {}),
+        )
+        for record in records
+        if record.kind == "learnings"
+    ]
 
 
 def recorded(source: Source, number: int, trusted: frozenset[str]) -> list[Learnings] | None:
     """Each trusted learnings record on the issue, or None when it has none (not captured)."""
     records, _malformed = read_records(source.comments(number), number, trusted)
-    found = [
-        Learnings(record.url, record.data["learnings"].get("reviewed") is True, record.data["learnings"]["entries"])
-        for record in records
-        if record.kind == "learnings"
-    ]
-    return found or None
+    return learnings_of(records) or None
 
 
 # A SPLICE-owned entry: its issue, its number among the issue's SPLICE entries, the entry, the recorded outcome
-# (`reported`/`rejected` with its source and the outcome record's `url`) or None while not yet reported, and the
-# learnings record holding the entry.
-SpliceItem = tuple[int, int, dict[str, str], dict[str, Any] | None, Learnings]
+# (`reported`/`rejected` with its source and the outcome record's `url`) or None while not yet reported, the
+# learnings record holding the entry and the entry's one-based index in it.
+SpliceItem = tuple[int, int, dict[str, str], dict[str, Any] | None, Learnings, int]
 
 
 def splice_items(source: Source, trusted: frozenset[str]) -> dict[int, list[SpliceItem]]:
@@ -184,21 +201,14 @@ def splice_items(source: Source, trusted: frozenset[str]) -> dict[int, list[Spli
             if record.kind == "learning-outcome"
         }
         owned = [
-            (
-                Learnings(
-                    record.url, record.data["learnings"].get("reviewed") is True, record.data["learnings"]["entries"]
-                ),
-                index,
-                entry,
-            )
-            for record in records
-            if record.kind == "learnings"
-            for index, entry in enumerate(record.data["learnings"]["entries"], 1)
+            (learnings, index, entry)
+            for learnings in learnings_of(records)
+            for index, entry in enumerate(learnings.entries, 1)
             if splice_owned(entry)
         ]
         if owned:
             found[number] = [
-                (number, position, entry, outcomes.get((learnings.url, index)), learnings)
+                (number, position, entry, outcomes.get((learnings.url, index)), learnings, index)
                 for position, (learnings, index, entry) in enumerate(owned, 1)
             ]
     return found
@@ -209,24 +219,31 @@ def inert(text: str) -> str:
     return html.escape(" ".join(text.split()), quote=False).replace("@", "&#64;")
 
 
-def held(entry: dict[str, str], learnings: Learnings, facts: publication.Locals) -> str | None:
-    """The withheld placeholder replacing a whole entry recorded before the publication check and author review, or
-    failing the check, linking its learnings record; None when the entry may be published (PUBCHECK-4)."""
-    if not learnings.reviewed:
-        return publication.withheld("unreviewed", learnings.url)
+def held(entry: dict[str, str], learnings: Learnings, facts: publication.Locals, index: int) -> str | None:
+    """The withheld placeholder replacing a whole entry, linking its learnings record: one failing the check (its
+    category), or one recorded before author review without a trusted `publishable` verdict bound to its current text
+    (the verdict's category, or `unreviewed`); None when the entry may be published (PUBCHECK-4, PRIV-OUT-5)."""
     found = [category for name in FIELDS for category in publication.categories(entry[name], facts)]
-    return publication.withheld(found[0], learnings.url) if found else None
+    if found:
+        return publication.withheld(found[0], learnings.url)
+    if not learnings.reviewed:
+        verdict = learnings.verdicts.get(index)
+        if verdict is None or verdict["digest"] != entry_digest(entry):
+            return publication.withheld("unreviewed", learnings.url)
+        if verdict["verdict"] != "publishable":
+            return publication.withheld(str(verdict.get("category") or "unreviewed"), learnings.url)
+    return None
 
 
 def _splice_line(item: SpliceItem, carried: bool, facts: publication.Locals) -> str:
-    number, position, entry, outcome, learnings = item
+    number, position, entry, outcome, learnings, index = item
     if outcome is None:
         status = "**Not yet reported**" + (" (from an earlier digest)" if carried else "")
     else:
         failing = publication.categories(outcome["source"], facts)
         source = publication.withheld(failing[0], outcome["url"]) if failing else inert(outcome["source"])
         status = f"{outcome['result'].capitalize()}: {source}"
-    placeholder = held(entry, learnings, facts)
+    placeholder = held(entry, learnings, facts, index)
     if placeholder is not None:
         return f"- #{number} SPLICE entry {position}: {placeholder}. {status}."
     return (
@@ -256,10 +273,10 @@ def render(
         if not any(record.entries for record in found):
             empty.append(number)
         for record in found:
-            for entry in record.entries:
+            for index, entry in enumerate(record.entries, 1):
                 if splice_owned(entry):
                     continue
-                placeholder = held(entry, record, facts)
+                placeholder = held(entry, record, facts, index)
                 if placeholder is not None:
                     withheld.append(f"- #{number}: {placeholder}")
                     continue
@@ -301,9 +318,10 @@ def render(
     sections += [f"## {category}\n\n" + "\n".join(lines) for category, lines in grouped.items() if lines]
     if withheld:
         sections.append(
-            "## Withheld\n\nEntries recorded before the publication check and author review (`unreviewed`), or "
-            "failing the check (its category), stay unresolved at their linked source record instead of being "
-            "republished here.\n\n" + "\n".join(withheld)
+            "## Withheld\n\nEntries recorded before the publication check and author review with no `publishable` "
+            "review verdict for their current text (`unreviewed`), withheld by review, or failing the check (its "
+            "category), stay unresolved at their linked source record instead of being republished here.\n\n"
+            + "\n".join(withheld)
         )
     if empty:
         sections.append("## Recorded no learnings\n\n" + "\n".join(f"- #{number}" for number in empty))

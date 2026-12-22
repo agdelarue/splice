@@ -445,3 +445,36 @@ def test_a_failing_cleanup_command_keeps_the_target_and_reports_it(repo: Path) -
     assert code == 1 and kept["result"] == "kept"
     assert kept["reason"] == "cleanup command failed for #7 (exit 4): stack busy"
     assert path.is_dir() and "agents/issue-7" in branches(repo) and "agents/issue-7" in remote_branches(repo)
+
+
+@pytest.mark.spec("PSTATE-STORE-5", "PRIV-LOCAL-3", "PRIV-USAGE-9")
+def test_a_removed_targets_bindings_expire_and_held_usage_and_kept_targets_stay(repo: Path) -> None:
+    from delivery.private_state import PrivateState
+
+    removed, removed_tip = worktree(repo)
+    kept, kept_tip = worktree(repo, "agents/issue-8")
+    (kept / "scratch.txt").write_text("unsaved\n")
+    store = PrivateState.for_common_dir(run_git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    event = f"https://github.com/{REPO}/issues/7#issuecomment-1"
+    for number, path in ((7, removed), (8, kept)):
+        store.assignment(number, f"https://github.com/{REPO}/issues/{number}#issuecomment-2", str(path), "b")
+        store.reference(number, "lead", {"route": f"agent-host-session://lead/{number}", "reservation": "r"})
+    store.record_usage(event, {"issue": 7, "model": "held-model"})
+    github = FakeGitHub(
+        {
+            "agents/issue-7": [PullRequest(5, removed_tip, (issue(),))],
+            "agents/issue-8": [PullRequest(6, kept_tip, (issue(8),))],
+        },
+        issues={7: issue(), 8: issue(8)},
+    )
+    _code, records = sweep(repo, github, apply=True)
+    assert by_branch(records, "agents/issue-7")["result"] == "removed"
+    assert by_branch(records, "agents/issue-8")["result"] != "removed" and kept.is_dir()
+    fresh = PrivateState(store.directory)
+    issues = {
+        name: {entry["issue"] for entry in json.loads((fresh.directory / name).read_text()).values()}
+        for name in ("assignments.json", "references.json")
+    }
+    assert issues == {"assignments.json": {8}, "references.json": {8}}
+    # Preview-only usage detail outlives the sweep of its delivery's worktree.
+    assert fresh.usage(event) == {"issue": 7, "model": "held-model"}

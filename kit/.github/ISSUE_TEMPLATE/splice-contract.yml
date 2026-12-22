@@ -54,7 +54,7 @@ body:
         overview material the human chose, or none; none never waives aligning pages covering a changed spec.
       value: |
         **Decided:**
-        - The human's decision, with its source, or none
+        - The human's decision, with its source (a same-repository link or a decision summary), or none
 
         **In scope:**
         - Paths, operations and environments the work may touch

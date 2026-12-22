@@ -35,8 +35,13 @@ def parser() -> argparse.ArgumentParser:
     approve.add_argument(
         "--source",
         required=True,
-        help="Literal exact native approval message link, or a link into this repository; a chat reply is kept in "
-        "private local state and the record cites it by a private reference",
+        help="Literal link into this repository, or `session` for a decision the human gave in this chat, stated "
+        "with --summary; never the human's words or a chat link",
+    )
+    approve.add_argument(
+        "--summary",
+        help="Literal decision summary of a `session` decision: what the human decided, its effect and the reason "
+        "given, in your words",
     )
     approve.add_argument(
         "--authority",
@@ -46,7 +51,8 @@ def parser() -> argparse.ArgumentParser:
     )
     approve.add_argument(
         "--delegation",
-        help="Literal scoped human delegation link, for delegated approval; recorded by a private reference",
+        help="Literal scope of the human's delegation, stated as a decision summary (never its words or link), for "
+        "delegated approval",
     )
     approve.add_argument("--budget-reason", help="Why the Budget is outside its Tier's range (required then)")
     dispatch = commands.add_parser(
@@ -67,8 +73,8 @@ def parser() -> argparse.ArgumentParser:
     authorize.add_argument(
         "--source",
         required=True,
-        help="Literal exact native link of the human's reply; the same reply cited by approve shares its private "
-        "reference",
+        help="A link into this repository, or the decision summary of the human's go given in this chat; never their "
+        "words or a chat link",
     )
     authorize.add_argument("--assistant", required=True, help="Literal link of this Assistant chat")
     complete = commands.add_parser(
@@ -84,14 +90,24 @@ def parser() -> argparse.ArgumentParser:
     amend.add_argument(
         "--approval",
         required=True,
-        help="Literal exact native approval link of the new digest (a started delivery: the Lead's answer record "
-        "URL); a chat reply is recorded by a private reference",
+        help="The new digest's approval: a link into this repository (a started delivery: the Lead's answer record "
+        "URL), or the decision summary of the human's approval given in this chat",
     )
     amend.add_argument("--budget-reason", help="Why the new Budget is outside its Tier's range (required then)")
     shelve = commands.add_parser(
         "shelve", help="Input needed, or Approved with no started Lead, to Draft on a recorded human decision"
     )
-    shelve.add_argument("--source", required=True, help="Literal link or text of the human's decision")
+    shelve.add_argument(
+        "--source", required=True, help="A link into this repository, or the decision summary of the human's decision"
+    )
+    review = commands.add_parser(
+        "learnings-review",
+        help="Record the verdict of one learnings entry recorded before author review existed, bound to its text",
+    )
+    review.add_argument("--learnings", required=True, help="Literal URL of the source learnings checkpoint")
+    review.add_argument("--entry", type=int, required=True, help="The entry's one-based index in that checkpoint")
+    review.add_argument("--verdict", required=True, choices=lifecycle.REVIEW_VERDICTS)
+    review.add_argument("--category", help="Why a withheld entry is withheld, e.g. local-path (required for withheld)")
     outcome = commands.add_parser(
         "learning-outcome", help="Record the human's outcome for a SPLICE-owned learnings entry of the issue"
     )
@@ -144,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
             return lifecycle.validate(ctx, body(args.body) if args.body else None)
         if args.command == "approve":
             return lifecycle.approve(
-                ctx, args.contract, args.source, args.authority, args.delegation, args.budget_reason
+                ctx, args.contract, args.source, args.authority, args.delegation, args.budget_reason, args.summary
             )
         if args.command == "dispatch":
             return lifecycle.dispatch(ctx, args.assistant, args.lead)
@@ -154,6 +170,8 @@ def main(argv: list[str] | None = None) -> int:
             return lifecycle.amend(ctx, body(args.body), args.contract, args.approval, args.budget_reason)
         if args.command == "learning-outcome":
             return lifecycle.learning_outcome(ctx, args.entry, args.result, args.source)
+        if args.command == "learnings-review":
+            return lifecycle.learnings_review(ctx, args.learnings, args.entry, args.verdict, args.category)
         if args.command == "ack":
             return lifecycle.ack(ctx, args.source)
         if args.command == "close-parent":

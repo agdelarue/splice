@@ -62,7 +62,8 @@ def parser() -> argparse.ArgumentParser:
     pause.add_argument(
         "--reason",
         required=True,
-        help="Literal short public reason for the pause; it must pass the publication check (no paths or chat links)",
+        help="Literal short public reason stating the decision needed; it must pass the publication check (no paths or "
+        "chat links). The question and its options stay only in your own chat",
     )
     pause.add_argument(
         "--next-actor",
@@ -73,10 +74,6 @@ def parser() -> argparse.ArgumentParser:
         "--case",
         help=f"Literal direct-human case, one of {', '.join(lifecycle.INTERVENTION_CASES)}; a question another agent "
         "can answer is a clarification while Working, not a pause",
-    )
-    pause.add_argument(
-        "--question",
-        help="Literal question the native form asks; kept in private local state, cited by a private reference",
     )
     pause.add_argument("--budget", action="store_true", help="Flag, no value: spend reached the contract Budget")
     pause.add_argument(
@@ -93,22 +90,22 @@ def parser() -> argparse.ArgumentParser:
         "--answer",
         type=Path,
         required=True,
-        help='File path to JSON: {"quote": "<the human answer>", "source": "<this Lead chat>", "amendment": '
-        '"required" | "none"}; in Working {"quote", "source", "event": "<short request summary>", '
-        '"budget": {"limit", "authority", "delegation"}}. '
-        "The quote and chat stay in private local state; the record cites them by a private reference",
+        help='File path to JSON: {"summary": "<decision summary of the human answer, in your words>", "amendment": '
+        '"required" | "none"}; in Working {"summary", "event": "<the Budget request>", '
+        '"budget": {"limit", "authority", "delegation": "<the delegation\'s scope>"}}. '
+        "No copy of the human's words is kept",
     )
     resume = commands.add_parser("resume", help="Input needed to Working on the recorded answer and exact revision")
     resume.add_argument("--contract", required=True, help=REVISION_HELP)
     resume.add_argument(
-        "--answer", type=Path, help="File path to JSON: the recorded human answer {quote, source}, to confirm it"
+        "--answer", type=Path, help="File path to JSON: the recorded answer {summary, amendment}, to confirm it"
     )
     report = commands.add_parser("report", help="Record the pause report sent to the dispatch Assistant")
     report.add_argument("--body", type=Path, required=True, help="File path to UTF-8 text with the report content")
     report.add_argument(
         "--notification",
-        help="Literal reference of the notification message already sent to the Assistant; kept in private local "
-        "state, cited by a private reference",
+        help="Literal host reference of the notification already sent to the originating Assistant; it attests the "
+        "send and nothing of it is stored",
     )
     close = commands.add_parser("close", help="Done: record learnings, usage and the completion report")
     close.add_argument(
@@ -186,7 +183,6 @@ def main(argv: list[str] | None = None) -> int:
                 estimate if args.budget else None,
                 args.review,
                 args.case,
-                args.question,
             )
         if args.command == "answer":
             return lifecycle.answer(ctx, lifecycle.answer_body(read_json(args.answer, "answer-missing")))

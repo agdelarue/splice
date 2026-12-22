@@ -652,7 +652,7 @@ def test_a_run_from_before_the_reservation_is_not_the_holders_run(world: World) 
 def test_contract_amended_while_needs_input_after_release_requires_new_queue_entry(world: World) -> None:
     (lead,) = queued(world, 1)
     world.step()
-    lead.run("pause", "contract gap", ASSISTANT_LINK, None, None, "boundary-expansion", "Widen the scope?")
+    lead.run("pause", "contract gap", ASSISTANT_LINK, None, None, "boundary-expansion")
     world.step()
     old = lifecycle.revision(world.gh.issues[lead.issue].body)
     assert lead.notify()["ok"]

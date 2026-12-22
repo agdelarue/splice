@@ -63,6 +63,7 @@ from delivery.lifecycle import (
     observe,
     offline_report,
     outage_since,
+    reduce_private,
     result,
     role_context,
     run_steps,
@@ -851,6 +852,8 @@ def run_command(
     if command in {"status", "validate", "watch"}:
         return with_final_action(execute(ctx, command, body), ctx.role)
     try:
+        # Earlier private state is reduced before the queue step or the command writes anything (PSTATE-STORE-4).
+        reduce_private(ctx, report=False)
         role_context(ctx, command)
     except RefusalError as refusal:
         return result(

@@ -375,7 +375,7 @@ When the human says go,
 Then the instructions tell it to create the Lead chat on the `critical` tier's model that dispatch printed and record its link, without setting reasoning effort.
 
 ## Supervising Leads
-Status: approved
+Status: implemented
 
 ### ASSIST-SUPERVISE-1: Missing reports are chased
 
@@ -511,7 +511,7 @@ When the Assistant replies,
 Then the instructions tell it to report the current state without waiting on the run and check again next turn.
 
 ## History repair operator
-Status: approved
+Status: implemented
 
 The authorized history repair of [Public records and private data](public-records.md#authorized-history-repair)
 applies only while no delivery is active, so no Lead can run it; the Factory Assistant runs it as a one-time maintenance step, never the human by hand.

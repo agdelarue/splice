@@ -210,7 +210,7 @@ When the Assistant authorizes it with that delegation as source,
 Then an extension record preserves Working and the contract revision, with no pause or human form and no change to default Budget caps.
 
 ## Usage records
-Status: approved
+Status: implemented
 
 At closure each Lead records one usage record on its issue holding every usage measurement: schema, issue, contract
 revision, tier, effective budget, the model observed and the credits of each model used, total credits, model
@@ -383,7 +383,7 @@ When Project setup applies,
 Then those options and issue selections use the new names, unrelated Project data is unchanged, and another preview reports no remaining tier alias migration.
 
 ## Usage export
-Status: approved
+Status: implemented
 
 ### BUDGET-EXPORT-1: Every usage record as CSV
 

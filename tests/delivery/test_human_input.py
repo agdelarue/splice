@@ -35,17 +35,17 @@ def test_an_agent_question_is_not_a_pause(world: World) -> None:
         assert refusal(value) == "reason-missing" and "clarification while Working" in value["refusal"]["reason"]
     ctx = lead.ctx
     missing = lifecycle.execute(
-        ctx, "pause", lambda: lifecycle.pause(ctx, "Why?", ASSISTANT_LINK, None, None, "cannot-converge", " ")
+        ctx, "pause", lambda: lifecycle.pause(ctx, " ", ASSISTANT_LINK, None, None, "cannot-converge")
     )
     assert refusal(missing) == "reason-missing"
-    mismatched = lead.run("pause", "Review", ASSISTANT_LINK, None, "AC-1", "boundary-expansion", "Expand?")
+    mismatched = lead.run("pause", "Review", ASSISTANT_LINK, None, "AC-1", "boundary-expansion")
     assert refusal(mismatched) == "reason-missing"
     assert len(world.gh.log) == mark
     status = lead.run("status")
     assert status["state"] == "Working" and status["facts"]["contract"] == revision and not status["flags"]
     assert not records(world, lead.issue, "pause") and not records(world, lead.issue, "answer")
     # A clarification records no answer either: in Working, answer records only a delegated Budget extension.
-    clarified = lead.run("answer", {"quote": "Use AC-1.", "source": ASSISTANT_LINK})
+    clarified = lead.run("answer", {"summary": "The Assistant clarified that AC-1 applies."})
     assert refusal(clarified) == "invalid-budget" and len(world.gh.log) == mark
 
 
@@ -61,7 +61,7 @@ def test_the_lead_cli_refuses_a_pause_without_a_direct_human_case(
     lead = world.lead()
     monkeypatch.setattr(module.lifecycle, "cli_context", lambda *_args: lead.ctx)
     argv = ["--issue", str(lead.issue), "pause", "--reason", "Which applies?", "--next-actor", ASSISTANT_LINK]
-    argv += ["--question", "Which requirement applies?"] + (["--case", case] if case else [])
+    argv += ["--case", case] if case else []
     assert module.main(argv) == 2
     value = json.loads(capsys.readouterr().out)
     assert value["refusal"]["code"] == "reason-missing" and value["command"] == "pause"
@@ -71,19 +71,13 @@ def test_the_lead_cli_refuses_a_pause_without_a_direct_human_case(
 @pytest.mark.spec("LIFE-PAUSE-1", "CLI-INPUT-1", "REC-FORMAT-5")
 def test_a_boundary_pause_records_the_case_and_requires_the_notification_next(world: World) -> None:
     lead = world.lead()
-    value = lead.run(
-        "pause", "The fix needs the excluded service", ASSISTANT_LINK, None, None, "boundary-expansion", "Expand?"
-    )
+    value = lead.run("pause", "The fix needs the excluded service", ASSISTANT_LINK, None, None, "boundary-expansion")
     assert value["ok"] and value["state"] == "Input needed"
     (pause,) = records(world, lead.issue, "pause")
-    question = pause["intervention"]["question"]
-    assert pause["intervention"] == {
-        "case": "boundary-expansion",
-        "question": question,
-        "notification_required": True,
-    }
-    assert world.resolved(question, lead.issue, "question") == {"question": "Expand?"}
-    assert world.resolved(pause["next_actor"], lead.issue, "assistant-chat") == ASSISTANT_LINK
+    # The question stays in the Lead chat: the record names the case and the decision needed (PRIV-ROUTE-3).
+    assert pause["intervention"] == {"case": "boundary-expansion", "notification_required": True}
+    assert pause["reason"] == "The fix needs the excluded service"
+    assert world.resolved(pause["next_actor"], lead.issue, "assistant") == ASSISTANT_LINK
     # The notification is the next host action; neither it nor the form is claimed done.
     session = value["report_action"]["send_message"]["session"]
     assert value["flags"] == ["pause-unreported"] and value["private"]["references"][session] == ASSISTANT_LINK
@@ -114,7 +108,7 @@ def test_a_pause_requested_during_ci_offers_the_form_only_once_needs_input_is_ap
 @pytest.mark.spec("LIFE-PAUSE-5", "CLI-INPUT-4", "LEAD-EDGE-10", "REC-STATE-4")
 def test_a_contract_changing_answer_resumes_only_on_the_amendment_citing_it(world: World) -> None:
     lead = world.lead()
-    lead.run("pause", "Excluded path", ASSISTANT_LINK, None, None, "boundary-expansion", "Expand to the path?")
+    lead.run("pause", "Excluded path", ASSISTANT_LINK, None, None, "boundary-expansion")
     old = lifecycle.revision(world.gh.issues[lead.issue].body)
     assert lead.notify()["ok"]
     # An agent's cited clarification is no human response.
@@ -138,7 +132,7 @@ def test_a_contract_changing_answer_resumes_only_on_the_amendment_citing_it(worl
 @pytest.mark.spec("LEAD-EDGE-9", "REC-FORMAT-6")
 def test_a_clarifying_answer_resumes_on_the_unchanged_revision(world: World) -> None:
     lead = world.lead()
-    lead.run("pause", "Apparent conflict", ASSISTANT_LINK, None, None, "boundary-expansion", "Expand or not?")
+    lead.run("pause", "Apparent conflict", ASSISTANT_LINK, None, None, "boundary-expansion")
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     assert lead.notify()["ok"] and lead.respond("It is already in scope.", "none")["ok"]
     resumed = lead.run("resume", revision)
@@ -149,7 +143,7 @@ def test_a_clarifying_answer_resumes_on_the_unchanged_revision(world: World) -> 
 @pytest.mark.spec("CONTRACT-APPROVE-7", "LIFE-PAUSE-5", "ASSIST-SUPERVISE-6")
 def test_amending_a_started_contract_needs_the_recorded_human_answer(world: World) -> None:
     lead = world.lead()
-    lead.run("pause", "Excluded path", ASSISTANT_LINK, None, None, "boundary-expansion", "Expand?")
+    lead.run("pause", "Excluded path", ASSISTANT_LINK, None, None, "boundary-expansion")
     old = lifecycle.revision(world.gh.issues[lead.issue].body)
     body = world.gh.issues[lead.issue].body
     assert lead.notify()["ok"]

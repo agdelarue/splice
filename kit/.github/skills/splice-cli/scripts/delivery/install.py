@@ -1991,10 +1991,14 @@ ENGINE, REVIEW, PLATFORM = "engine control", "human review", "platform limit"
 SAFEGUARDS = (
     (
         ENGINE,
-        "the publication check refuses local paths, chat routes, local identities, credentials, private contacts, "
-        "detailed usage and terminal control characters before SPLICE writes to GitHub or prints a result",
+        "the publication check refuses personal home-directory paths, chat routes, local identities, credentials, "
+        "private contacts and terminal control characters before SPLICE writes to GitHub or prints a result",
     ),
-    (ENGINE, "private local state stays in this clone's Git directory, readable only by you, and is never pushed"),
+    (
+        ENGINE,
+        "private local state holds only host bindings, a repair's preview and journal and preview-only usage detail, "
+        "stays in this clone's Git directory, readable only by you, and is never pushed",
+    ),
     (ENGINE, "setup, install and upgrade write only the preview you approved (--apply --preview DIGEST)"),
     (
         ENGINE,
@@ -2004,7 +2008,8 @@ SAFEGUARDS = (
     (
         REVIEW,
         "agents and you review every public text, and every earlier text it copies, for private contacts, unrelated "
-        "project references, raw logs, quoted questions or replies, detailed usage and unfamiliar chat links",
+        "project references, raw logs, quoted questions or replies and unfamiliar chat links; usage measurements are "
+        "public",
     ),
     (REVIEW, "you set a repository-local GitHub no-reply author address and keep credentials out of remote URLs"),
     (PLATFORM, "GitHub keeps the edit history of issue and pull request bodies and comments"),

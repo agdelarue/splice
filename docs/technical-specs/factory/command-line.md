@@ -250,7 +250,7 @@ When the remote branch moves before the local fetch finishes,
 Then the comparison uses the exact commit it read and fetched.
 
 ## Human input operations
-Status: approved
+Status: implemented
 
 The pause, notification and answer payloads are defined in
 [Delivery records](delivery-records.md#human-intervention-ordering). Native messaging and question forms remain host
@@ -515,7 +515,7 @@ When `splice.py assistant --issue 4 status` runs,
 Then it refuses `version-skew`: this checkout has SPLICE 1.3.0 but main pins 1.4.0, pull main and start a new chat.
 
 ## Refusal codes
-Status: approved
+Status: implemented
 
 A lifecycle refusal carries one of these codes:
 

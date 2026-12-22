@@ -156,10 +156,15 @@ RUN_EVIDENCE = f"{REPO_URL}/actions/runs/1"
 RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": [RUN_EVIDENCE]}]}
 LEGACY_RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": "fixtures", "evidence": [RUN_EVIDENCE]}]}
 ASSISTANT_LINK = "agent-host-session://assistant"
-ANSWER = {"quote": "Proceed with the own diff.", "source": ASSISTANT_LINK}
+# The decision summary a Lead records for the human's answer, never their words.
+ANSWER = {"summary": "The human decided to proceed with the own diff."}
+# The human's words an earlier release quoted in its answer records.
+LEGACY_QUOTE = "Proceed with the own diff."
 # The reference of the notification message a Lead sent its Assistant before opening its native form.
 NOTIFICATION = "message://lead-to-assistant/1"
-APPROVAL = "agent-host-session://human/approval"
+# A decision the human gave in the Assistant's own chat, recorded by its decision summary.
+APPROVAL = "session"
+APPROVAL_SUMMARY = "The human approved this exact revision in chat."
 # The synthetic workstation the publication check guards in these tests.
 LOCAL = Locals(home="/home/tester", clone="/home/tester/clone", hostname="ws-test-01", user="tester")
 LEARNING = {
@@ -179,13 +184,27 @@ def _pause(
     budget: dict[str, Any] | None = None,
     review: str | None = None,
     case: str | None = None,
-    question: str | None = None,
 ) -> dict[str, Any]:
-    """`pause` as plumbing: the case follows the extension given (otherwise `cannot-converge`) and the question
-    defaults to the reason. Tests of pause's own guards call `lifecycle.pause` directly."""
+    """`pause` as plumbing: the case follows the extension given (otherwise `cannot-converge`). Tests of pause's own
+    guards call `lifecycle.pause` directly."""
     if case is None:
         case = "budget-beyond-delegation" if budget is not None else "human-signoff" if review else "cannot-converge"
-    return lifecycle.pause(ctx, reason, next_actor, budget, review, case, question or reason)
+    return lifecycle.pause(ctx, reason, next_actor, budget, review, case)
+
+
+def _approve(
+    ctx: lifecycle.Context,
+    contract: str | None,
+    source: str | None,
+    authority: str,
+    delegation: str | None,
+    reason: str | None = None,
+    summary: str | None = None,
+) -> dict[str, Any]:
+    """`approve` as plumbing: a `session` approval states the default decision summary unless one is given."""
+    if source == lifecycle.SESSION and summary is None:
+        summary = APPROVAL_SUMMARY
+    return lifecycle.approve(ctx, contract, source, authority, delegation, reason, summary)
 
 
 def _resume(ctx: lifecycle.Context, contract: str | None, answer: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -207,8 +226,7 @@ def _resume(ctx: lifecycle.Context, contract: str | None, answer: dict[str, Any]
             lifecycle.answer(
                 ctx,
                 {
-                    "quote": answer["quote"],
-                    "source": lead_route(ctx),
+                    "summary": answer["summary"],
                     "amendment": "required" if amended else "none",
                     **({"evidence": evidence} if evidence else {}),
                 },
@@ -219,7 +237,7 @@ def _resume(ctx: lifecycle.Context, contract: str | None, answer: dict[str, Any]
 def lead_route(ctx: lifecycle.Context) -> str:
     """The Lead chat route the Assistant recorded privately with `dispatch --lead`."""
     observed = lifecycle.observe(ctx.gh, ctx.issue)
-    route = ctx.store.route(observed.lead_chat, ctx.issue, "lead-chat")
+    route = ctx.store.route(observed.lead_chat, ctx.issue, "lead")
     assert route is not None
     return route
 
@@ -231,7 +249,8 @@ LEAD_COMMANDS: dict[str, Callable[..., dict[str, Any]]] = {
     "proof": lifecycle.proof,
     "queue": lifecycle.queue,
     "pause": _pause,
-    "answer": lifecycle.answer,
+    # The answer file as `answer --answer FILE` reads it.
+    "answer": lambda ctx, body: lifecycle.answer(ctx, lifecycle.answer_body(body)),
     "resume": _resume,
     "complete": lifecycle.complete,
     "report": lifecycle.report,
@@ -280,11 +299,13 @@ class Lead:
         """Record the pause report attesting the notification already sent to the Assistant."""
         return self.run("report", "Notified the Assistant before the form.", NOTIFICATION)
 
-    def respond(self, quote: str = "Go ahead.", amendment: str = "none", **extra: Any) -> dict[str, Any]:
-        """Record the human's answer from this Lead's own native form."""
-        return self.run("answer", {"quote": quote, "source": self.owner, "amendment": amendment, **extra})
+    def respond(
+        self, summary: str = "The human decided to go ahead.", amendment: str = "none", **extra: Any
+    ) -> dict[str, Any]:
+        """Record the decision summary of the human's answer from this Lead's own native form."""
+        return self.run("answer", {"summary": summary, "amendment": amendment, **extra})
 
-    def amended(self, body: str, quote: str = "Change the contract.") -> str:
+    def amended(self, body: str, summary: str = "The human decided to change the contract.") -> str:
         """While paused: the human's contract-changing answer from this Lead's form (after the notification report),
         then the Assistant's amendment citing that recorded answer. Returns the new revision."""
         observed = lifecycle.observe(self.world.gh, self.issue)
@@ -293,7 +314,7 @@ class Lead:
         if observed.notification(pause) is None:
             assert self.notify()["ok"]
         if lifecycle.observe(self.world.gh, self.issue).response(pause) is None:
-            assert self.respond(quote, "required")["ok"]
+            assert self.respond(summary, "required")["ok"]
         response = lifecycle.observe(self.world.gh, self.issue).response(pause)
         assert response is not None
         old = lifecycle.revision(self.world.gh.issues[self.issue].body)
@@ -367,6 +388,14 @@ class World:
         assert self.private is not None
         return self.private.resolve(reference, issue, kind)
 
+    def private_files(self) -> dict[str, Any]:
+        """Every file of this clone's private local state, by name: what tests check holds no conversation copy."""
+        assert self.private is not None
+        directory = self.private.directory
+        if not directory.exists():
+            return {}
+        return {path.name: json.loads(path.read_text()) for path in sorted(directory.glob("*.json"))}
+
     @contextmanager
     def locked(self) -> Iterator[None]:
         with file_lock(str(self.lock_dir)), self.gh.stepping():
@@ -411,7 +440,7 @@ class World:
         functions: dict[str, Callable[..., dict[str, Any]]] = {
             "status": lifecycle.status,
             "validate": lifecycle.validate,
-            "approve": lifecycle.approve,
+            "approve": _approve,
             "dispatch": lifecycle.dispatch,
             "amend": lifecycle.amend,
             "shelve": lifecycle.shelve,
@@ -488,7 +517,7 @@ def legacy_pause_answered(world: World, lead: Lead, source: str) -> str:
         target="Working",
         operation=world.new_id(),
         evidence=[url],
-        answer={"revision": revision, "source": source, "quote": ANSWER["quote"]},
+        answer={"revision": revision, "source": source, "quote": LEGACY_QUOTE},
         affected=[],
     )
     world.gh.comment(lead.issue, lifecycle.format_record(answer))

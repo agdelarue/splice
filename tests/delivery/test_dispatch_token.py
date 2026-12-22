@@ -282,7 +282,7 @@ def test_the_assistant_records_the_lead_chat_after_start_without_changing_the_la
     reference = record["dispatch"]["lead"]
     reservation = lifecycle.observe(world.gh, issue).reservation
     assert reservation is not None
-    assert world.resolved(reference, issue, "lead-chat") == {"route": LEAD_CHAT, "reservation": reservation.url}
+    assert world.resolved(reference, issue, "lead") == {"route": LEAD_CHAT, "reservation": reservation.url}
     assert record["owner"] == lead.identity and LEAD_CHAT not in json.dumps(world.gh.records(issue))
     status = world.assistant("status", issue)
     assert status["facts"]["lead_chat"] == reference and status["allowed_commands"] == ["status", "card"]

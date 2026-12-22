@@ -69,9 +69,9 @@ def store(world: World) -> PrivateState:
     return world.private
 
 
-def paused(world: World, lead: Lead | None = None, question: str = "Expand the scope?") -> Lead:
+def paused(world: World, lead: Lead | None = None, reason: str = "Scope question") -> Lead:
     lead = lead or world.lead()
-    value = lead.run("pause", "Scope question", None, None, None, "boundary-expansion", question)
+    value = lead.run("pause", reason, None, None, None, "boundary-expansion")
     assert value["ok"], value
     return lead
 
@@ -130,7 +130,7 @@ def test_the_same_worktree_name_on_two_workstations_yields_unrelated_assignments
 def test_identifiers_are_fresh_for_the_same_inputs(tmp_path: Path) -> None:
     state = PrivateState(tmp_path / "private", inside=lambda _path: False)
     route = "agent-host-session://assistant"
-    references = {state.reference(41, "assistant-chat", route) for _ in range(2)}
+    references = {state.reference(41, "assistant", route) for _ in range(2)}
     assignments = {state.assignment(41, f"{REPO_URL}/issues/41#issuecomment-{n}", "/g", "b") for n in (1, 2)}
     leases = {private_state.new_lease() for _ in range(2)}
     assert len(references) == len(assignments) == len(leases) == 2
@@ -378,10 +378,10 @@ def test_a_store_location_git_would_track_is_refused(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     inside = PrivateState(repo / "private")
     with pytest.raises(PrivateStateError, match="inside a working tree"):
-        inside.reference(1, "assistant-chat", "agent-host-session://x")
+        inside.reference(1, "assistant", "agent-host-session://x")
     assert not (repo / "private").exists()
     common = PrivateState.for_common_dir(str(repo / ".git"))
-    assert REFERENCE.fullmatch(common.reference(1, "assistant-chat", "agent-host-session://x"))
+    assert REFERENCE.fullmatch(common.reference(1, "assistant", "agent-host-session://x"))
     assert common.directory == (repo / ".git" / "splice" / "private").resolve()
 
 
@@ -411,18 +411,43 @@ def test_no_reservation_is_written_without_its_private_route(
 @pytest.mark.spec("PSTATE-ID-2", "PRIV-ROUTE-6")
 @pytest.mark.parametrize("foreign", ["issue", "kind"])
 def test_a_reference_resolves_only_for_its_issue_and_kind(world: World, foreign: str) -> None:
+    """An Assistant route reference of another issue, or this issue's Lead route cited as its Assistant, resolves to
+    nothing and attests no notification; the decision rests on this issue's public records alone."""
     lead = paused(world)
-    assert lead.notify()["ok"] and lead.respond()["ok"]
     if foreign == "issue":
-        stray = store(world).reference(lead.issue - 1, "answer", {"quote": "Elsewhere", "route": lead.owner})
+        stray = store(world).reference(lead.issue - 1, "assistant", ASSISTANT_LINK)
     else:
         stray = str(lifecycle.observe(world.gh, lead.issue).lead_chat)
-    rewrite(world, lead.issue, "answer", lambda data: {**data, "answer": {**data["answer"], "source": stray}})
-    assert store(world).resolve(stray, lead.issue, "answer") is None
+    assert store(world).route(stray, lead.issue, "assistant") is None
+    comments_ = world.gh.comments_by_issue[lead.issue]
+    for index, comment in enumerate(comments_):
+        record = lifecycle.parse_record(comment, lead.issue, world.gh.settings.trusted_authors)
+        if record is not None and record.kind == "dispatch" and record.data["dispatch"]["phase"] == "reservation":
+            data = {**record.data, "dispatch": {**record.data["dispatch"], "assistant": stray}}
+            comments_[index] = replace(comment, body=lifecycle.format_record(data))
+    reported = lead.notify()
+    assert refusal(reported) == "invalid-report" and "report" not in kinds(world, lead.issue)
+    assert lifecycle.observe(world.gh, lead.issue).issue.lane == "Input needed"
+
+
+@pytest.mark.spec("PRIV-ROUTE-6", "PSTATE-ID-2")
+def test_a_resume_rests_on_public_records_when_an_earlier_answer_reference_is_lost(world: World) -> None:
+    """An answer an earlier release recorded by a private reference that no longer resolves (or was reduced away):
+    resume is judged from the public answer and amendment records alone, inferring nothing from the reference."""
+    lead = paused(world)
+    assert lead.notify()["ok"] and lead.respond()["ok"]
+    lost = "private:" + "a" * 32
+
+    def earlier(data: dict[str, Any]) -> dict[str, Any]:
+        answer = {key: value for key, value in data["answer"].items() if key != "summary"}
+        return {**data, "answer": {**answer, "source": lost}}
+
+    rewrite(world, lead.issue, "answer", earlier)
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
-    resumed = lead.run("resume", revision, {"quote": "Something else.", "source": lead.owner})
-    # Judged from the public answer record alone; the unresolved reference is reported, nothing is guessed.
-    assert resumed["ok"] and resumed["state"] == "Working" and resumed["unresolved_references"] == [stray]
+    resumed = lead.run("resume", revision, {"summary": "Anything else.", "amendment": "none"})
+    assert resumed["ok"] and resumed["state"] == "Working"
+    resume = world.gh.records(lead.issue)[-1]["answer"]
+    assert resume["source"] == "session" and resume["summary"].startswith("Resumes on the human answer recorded at")
 
 
 # Private routes and human input ---------------------------------------------------------------------------------------
@@ -434,131 +459,160 @@ def test_chat_routes_stay_in_private_local_state(world: World) -> None:
     reservation, chat = [r["dispatch"] for r in world.gh.records(lead.issue) if r["kind"] == "dispatch"]
     assert REFERENCE.fullmatch(reservation["assistant"]) and reservation["token"].startswith("sha256:")
     assert REFERENCE.fullmatch(chat["lead"]) and chat["lead"] != reservation["assistant"]
-    assert store(world).route(chat["lead"], lead.issue, "lead-chat") == lead.owner
+    assert store(world).route(chat["lead"], lead.issue, "lead") == lead.owner
     text = comments(world, lead.issue)
     assert ASSISTANT_LINK not in text and lead.owner not in text and "agent-host-session" not in text
 
 
 @pytest.mark.spec("PRIV-ROUTE-2", "CONTRACT-REVIEW-2", "GATE-DELEG-1")
-def test_human_decisions_publish_their_effect_by_private_reference(world: World) -> None:
+def test_human_decisions_publish_their_decision_summary_and_keep_no_reply(world: World) -> None:
     issue = world.issue()
     revision = lifecycle.revision(world.gh.issues[issue].body)
-    approve = "agent-host-session://human/approve-reply"
-    assert world.assistant("approve", issue, revision, approve, "human", None)["ok"]
+    reply = "Yes, ship it as written!"
+    summary = "The human approved the validated revision for delivery."
+    # The human's words or chat link are never a source; a session decision needs its summary.
+    for source in ("agent-host-session://human/approve-reply", reply):
+        outcome = world.assistant("approve", issue, revision, source, "human", None, None, summary)
+        assert refusal(outcome) == "approval-missing"
+    assert refusal(lifecycle.execute(*approve_without_summary(world, issue, revision))) == "approval-missing"
+    assert world.assistant("approve", issue, revision, "session", "human", None, None, summary)["ok"]
     assert world.assistant("dispatch", issue)["ok"]
     approval, go = [r for r in world.gh.records(issue) if r["kind"] in {"approval", "dispatch"}]
-    assert approval["approval"]["authority"] == "human" and approval["approval"]["revision"] == revision
-    assert approval["approval"]["source"] != go["dispatch"]["assistant"]
-    assert world.resolved(approval["approval"]["source"], issue, "human-reply") == approve
-    assert "agent-host-session" not in comments(world, issue)
+    assert approval["approval"] == {
+        "revision": revision,
+        "decision": "approved",
+        "authority": "human",
+        "source": "session",
+        "summary": summary,
+        "delegation": None,
+    }
+    assert "agent-host-session" not in comments(world, issue) and reply not in comments(world, issue)
+    assert reply not in json.dumps(world.private_files()) and "human-reply" not in json.dumps(world.private_files())
+    # A delegated approval states the delegation's scope, never the message's words or link (GATE-DELEG-1).
     delegated = world.issue()
-    grant = "agent-host-session://human/delegation"
+    scope = "technical choices inside contracts under #40"
     revision = lifecycle.revision(world.gh.issues[delegated].body)
-    assert world.assistant("approve", delegated, revision, APPROVAL, "delegated-assistant", grant)["ok"]
+    assert world.assistant("approve", delegated, revision, APPROVAL, "delegated-assistant", scope)["ok"]
     record = world.gh.records(delegated)[-1]["approval"]
-    assert (
-        record["authority"] == "delegated-assistant"
-        and world.resolved(record["delegation"], delegated, "delegation") == grant
-    )
-    assert "agent-host-session" not in comments(world, delegated)
+    assert (record["authority"], record["delegation"]) == ("delegated-assistant", scope)
+    grant = "agent-host-session://human/delegation"
+    other = world.issue()
+    revision = lifecycle.revision(world.gh.issues[other].body)
+    refused = world.assistant("approve", other, revision, APPROVAL, "delegated-assistant", grant)
+    assert refusal(refused) == "unsafe-content" and "agent-host-session" not in comments(world, other)
 
 
-@pytest.mark.spec("PRIV-ROUTE-2", "CONTRACT-REVIEW-3")
-def test_a_hold_or_a_shelving_cites_its_source_privately(world: World) -> None:
+def approve_without_summary(world: World, issue: int, revision: str) -> tuple[Any, ...]:
+    ctx = world.context(world.assistant_repo, issue, "assistant")
+    return ctx, "approve", lambda: lifecycle.approve(ctx, revision, "session", "human", None)
+
+
+@pytest.mark.spec("PRIV-ROUTE-2", "CONTRACT-REVIEW-3", "CONTRACT-REVIEW-4")
+def test_a_hold_or_a_shelving_is_recorded_by_its_decision_summary(world: World) -> None:
     lead = paused(world)
-    hold = "agent-host-session://human/hold-this-for-later"
+    hold = "The human held this proposal for later; it stays unapproved."
     assert world.assistant("shelve", lead.issue, hold)["ok"]
-    shelved = world.gh.records(lead.issue)[-1]["shelve"]
-    assert world.resolved(shelved["source"], lead.issue, "human-reply") == hold
-    assert world.gh.issues[lead.issue].lane == lifecycle.DRAFT and "agent-host-session" not in comments(
-        world, lead.issue
-    )
+    assert world.gh.records(lead.issue)[-1]["shelve"]["source"] == hold
+    assert world.gh.issues[lead.issue].lane == lifecycle.DRAFT
+    other = paused(world)
+    link = "agent-host-session://human/hold-this-for-later"
+    assert refusal(world.assistant("shelve", other.issue, link)) == "unsafe-content"
+    assert "agent-host-session" not in comments(world, other.issue)
 
 
-@pytest.mark.spec("PRIV-ROUTE-3", "CLI-INPUT-1", "LIFE-PAUSE-1", "REC-FORMAT-5")
-def test_a_pause_publishes_its_case_and_reason_with_the_question_kept_private(world: World) -> None:
-    question = f"May I change {HOME_PATH} and the excluded service? Options: A, B."
-    lead = paused(world, question=question)
+@pytest.mark.spec("PRIV-ROUTE-3", "CLI-INPUT-1", "LIFE-PAUSE-1", "REC-FORMAT-5", "PRIV-LOCAL-1")
+def test_a_pause_publishes_its_case_and_reason_and_keeps_no_question(world: World) -> None:
+    lead = paused(world, reason="Needs the human to decide whether to expand the scope")
     pause = world.gh.records(lead.issue)[-1]
-    assert pause["reason"] == "Scope question" and pause["intervention"]["case"] == "boundary-expansion"
-    assert world.resolved(pause["intervention"]["question"], lead.issue, "question") == {"question": question}
-    assert question not in comments(world, lead.issue) and LOCAL.home not in comments(world, lead.issue)
-    unsafe = lead.run("pause", f"Blocked by {HOME_PATH}", None, None, None, "boundary-expansion", "Expand?")
+    assert pause["intervention"] == {"case": "boundary-expansion", "notification_required": True}
+    assert pause["reason"] == "Needs the human to decide whether to expand the scope"
+    assert "question" not in json.dumps(world.private_files())
+    unsafe = lead.run("pause", f"Blocked by {HOME_PATH}", None, None, None, "boundary-expansion")
     assert refusal(unsafe) == "unsafe-content" and {"field": "reason", "category": "local-path"} in unsafe["findings"]
 
 
-@pytest.mark.spec("PRIV-ROUTE-4", "LEAD-EDGE-8", "CONTRACT-APPROVE-7", "LIFE-PAUSE-8", "CLI-INPUT-3")
+@pytest.mark.spec("PRIV-ROUTE-4", "LEAD-EDGE-8", "CONTRACT-APPROVE-7", "LIFE-PAUSE-8", "CLI-INPUT-3", "REC-INPUT-2")
 def test_an_answer_publishes_its_effect_and_the_amendment_cites_the_answer_record(world: World) -> None:
     lead = paused(world)
     previous = lifecycle.revision(world.gh.issues[lead.issue].body)
     new_body = contract_body(criteria=CRITERIA.replace("Fixtures pass", "Fixtures pass twice"))
-    revision = lead.amended(new_body, "Yes, expand it to the excluded service.")
+    decided = "The human expanded the scope to the excluded service."
+    revision = lead.amended(new_body, decided)
     response = lifecycle.observe(world.gh, lead.issue).response(lifecycle.observe(world.gh, lead.issue).pause)  # type: ignore[arg-type]
-    assert response is not None
+    assert response is not None and (response.source, response.target) == ("Input needed", "Input needed")
     answer = response.data["answer"]
-    assert set(answer) == {"revision", "source", "event", "amendment"} and answer["amendment"] == "required"
-    assert "expand it" not in comments(world, lead.issue) and lead.owner not in comments(world, lead.issue)
+    assert answer == {
+        "revision": previous,
+        "source": "session",
+        "summary": decided,
+        "event": answer["event"],
+        "amendment": "required",
+    }
+    assert lead.owner not in comments(world, lead.issue)
+    assert decided not in json.dumps(world.private_files())
     amendment = world.gh.records(lead.issue)[-1]
     assert amendment["kind"] == "amendment" and amendment["approval"]["new"] == response.url
     assert amendment["previous_contract"] == previous and amendment["affected"] == ["AC-1"]
     assert lead.run("resume", revision)["ok"]
 
 
-@pytest.mark.spec("PRIV-ROUTE-4", "LIFE-PAUSE-5", "REC-INPUT-3", "REC-FORMAT-6")
+@pytest.mark.spec("PRIV-ROUTE-4", "LIFE-PAUSE-5", "REC-INPUT-3", "REC-FORMAT-6", "LEAD-EDGE-9")
 def test_a_clarifying_answer_and_its_resume_carry_no_quote(world: World) -> None:
     lead = paused(world)
     assert lead.notify()["ok"]
-    assert lead.respond("Only clarify: keep the scope.", "none")["ok"]
+    clarified = "The human clarified that the scope stays as written."
+    assert lead.respond(clarified, "none")["ok"]
     response = world.gh.records(lead.issue)[-1]
-    assert response["answer"]["amendment"] == "none" and REFERENCE.fullmatch(response["answer"]["source"])
+    assert response["answer"]["amendment"] == "none" and response["answer"]["summary"] == clarified
+    # An answer stating no summary, or quoting the human, is refused.
+    assert refusal(lead.run("answer", {"quote": "keep it", "amendment": "none"})) == "answer-missing"
     resumed = lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body))
     assert resumed["ok"]
     resume = world.gh.records(lead.issue)[-1]
     observed = lifecycle.observe(world.gh, lead.issue)
-    assert (
-        resume["answer"]["response"] == observed.records[-2].url
-        and resume["answer"]["source"] == response["answer"]["source"]
-    )
-    assert "keep the scope" not in comments(world, lead.issue) and "quote" not in resume["answer"]
+    assert resume["answer"]["response"] == observed.records[-2].url
+    assert (resume["answer"]["source"], resume["answer"]["summary"]) == ("session", clarified)
+    assert "quote" not in resume["answer"]
 
 
 @pytest.mark.spec("PRIV-ROUTE-5")
-def test_a_private_answer_from_the_named_human_is_no_sign_off(world: World) -> None:
+def test_a_form_answer_from_the_named_human_is_no_sign_off(world: World) -> None:
     lead = world.lead(contract_body(criteria=CRITERIA + "\n| AC-2 | The sample is approved | human: @alice | review |"))
     unit = {"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": [f"{REPO_URL}/actions/runs/1"]}
-    reference = store(world).reference(lead.issue, "answer", {"quote": "Approved", "route": lead.owner})
-    signed = {"id": "AC-2", "verdict": "pass", "subject": "The sample is approved", "evidence": [reference]}
+    signed = {"id": "AC-2", "verdict": "pass", "subject": "The sample is approved", "evidence": ["session"]}
     refused = lead.run("proof", {"criteria": [unit, signed]})
     assert refusal(refused) == "invalid-plan" and "comment by @alice" in refused["refusal"]["reason"]
-    # Asked in the Lead's own form, Alice's private answer records nothing without her own issue comment.
+    # Asked in the Lead's own form, Alice's answer records nothing without her own issue comment.
     assert lead.run("pause", "Human review of AC-2 by @alice", None, None, "AC-2")["ok"]
     assert lead.notify()["ok"]
-    assert refusal(lead.respond("Approved, says Alice in my chat.", "none")) == "answer-missing"
+    assert refusal(lead.respond("Alice approved the sample in my chat.", "none")) == "answer-missing"
     assert "answer" not in kinds(world, lead.issue)
 
 
 @pytest.mark.spec("PRIV-ROUTE-6")
-def test_a_private_approval_without_a_public_one_authorizes_nothing(world: World) -> None:
+def test_an_approval_given_only_in_chat_authorizes_nothing(world: World) -> None:
     issue = world.issue(lane="Approved")
-    store(world).reference(issue, "human-reply", "agent-host-session://human/approved-in-chat")
     value = world.assistant("dispatch", issue)
     assert refusal(value) == "approval-missing" and "dispatch" not in kinds(world, issue)
 
 
 @pytest.mark.spec("PRIV-ROUTE-7", "REC-INPUT-1", "LIFE-PAUSE-4", "CLI-INPUT-2")
-def test_a_pause_report_attests_the_sent_notification_by_reference(world: World) -> None:
+def test_a_pause_report_attests_the_sent_notification_by_the_assistant_route(world: World) -> None:
     lead = paused(world)
     reported = lead.notify()
     assert reported["ok"] and "pause-unreported" not in reported["flags"]
     report = world.gh.records(lead.issue)[-1]["report"]
-    pause = lifecycle.observe(world.gh, lead.issue).pause
-    assert pause is not None and REFERENCE.fullmatch(report["notification"]["source"])
-    assert world.resolved(report["notification"]["source"], lead.issue, "notification") == {
-        "message": NOTIFICATION,
-        "pause": pause.url,
-    }
-    assert NOTIFICATION not in comments(world, lead.issue) and "Expand the scope?" not in comments(world, lead.issue)
+    assert report["notification"] == {"sent": True} and REFERENCE.fullmatch(report["assistant"])
+    assert world.resolved(report["assistant"], lead.issue, "assistant") == ASSISTANT_LINK
+    assert NOTIFICATION not in comments(world, lead.issue) and NOTIFICATION not in json.dumps(world.private_files())
     assert set(report["content"]) == {"issue", "lead_chat", "summary"} and public(reported) == []
+    # Without the issue's Assistant route in this clone, no notification is attested.
+    other = paused(world)
+    references = json.loads(store(world).directory.joinpath("references.json").read_text())
+    store(world).directory.joinpath("references.json").write_text(
+        json.dumps({key: value for key, value in references.items() if value["issue"] != other.issue})
+    )
+    assert refusal(other.notify()) == "invalid-report"
 
 
 @pytest.mark.spec("PRIV-ROUTE-8", "LIFE-CLOSE-5", "PRIV-PUB-8")
@@ -698,6 +752,7 @@ def test_useful_citations_pass(world: World) -> None:
         "withheld:chat-route",
         "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>",
         "50/50 split, and/or",
+        "agent-host-session://withheld/" + "3" * 32,
     ]
     assert publication.findings(passing, LOCAL) == []
     lead = world.lead()
@@ -705,11 +760,38 @@ def test_useful_citations_pass(world: World) -> None:
     assert lead.run("proof", {"criteria": [{**RESULTS["criteria"][0], "evidence": evidence}]})["ok"]
 
 
+@pytest.mark.spec("PRIV-PUB-5", "PUBCHECK-3", "PRIV-OUT-1")
+def test_technical_paths_links_and_usage_pass_and_a_home_path_fails(world: World) -> None:
+    technical = ["/usr/bin/python3", "/tmp/check.log", "/home/runner/work/app/app/report.xml"]
+    assert publication.findings({"evidence": technical}, LOCAL) == []
+    assert publication.findings({"evidence": ["see /home/alice/notes.txt"]}, LOCAL) == [
+        {"field": "evidence[0]", "category": "local-path"}
+    ]
+    assert publication.findings(["https://docs.python.org/3/library/json.html"], LOCAL) == []
+    measured = {
+        "usage": {
+            "model": "model-a",
+            "models_used": {"model-a": 80.5, "model-b": 12.25},
+            "model_calls": 40,
+            "tokens": {"input": 900_000, "cached_input": 800_000, "output": 20_000},
+            "active_min": 35.25,
+            "elapsed_min": 120.0,
+        }
+    }
+    assert publication.findings(measured, LOCAL) == []
+    assert "usage-detail" not in publication.CATEGORIES
+    lead = world.lead()
+    evidence = [f"{REPO_URL}/actions/runs/1", "/usr/bin/python3", "/tmp/check.log"]
+    assert lead.run("proof", {"criteria": [{**RESULTS["criteria"][0], "evidence": evidence}]})["ok"]
+
+
 @pytest.mark.spec("PUBCHECK-2")
 @pytest.mark.parametrize(
     ("value", "category"),
     [
-        ("/var/lib/data/file", "local-path"),
+        ("/home/alice/notes/plan.md", "local-path"),
+        ("/Users/bob/notes", "local-path"),
+        ("/root/.config/x", "local-path"),
         ("~/notes", "local-path"),
         ("file:///tmp/x", "local-path"),
         (r"C:\Users\me", "local-path"),
@@ -731,10 +813,10 @@ def test_each_engine_category_is_refused_by_field_and_category(value: str, categ
 
 @pytest.mark.spec("PRIV-PUB-6")
 def test_lifecycle_results_pass_the_publication_check(world: World) -> None:
-    lead = paused(world, question=f"Edit {HOME_PATH}?")
+    lead = paused(world)
     results = [lead.cli("status"), lead.notify(), lead.cli("status"), world.assistant("status", lead.issue)]
     assert all(public(value) == [] for value in results)
-    assert results[2]["private"]["references"]  # the question and routes reach only the local caller
+    assert results[2]["private"]["references"]  # the chat routes reach only the local caller
 
 
 @pytest.mark.spec("PRIV-PUB-6")
@@ -750,24 +832,24 @@ def test_an_unsafe_result_is_never_printed(capsys: pytest.CaptureFixture[str]) -
 # Private usage detail -------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.spec("PRIV-USAGE-1", "BUDGET-USAGE-1", "BUDGET-USAGE-2", "BUDGET-USAGE-3", "BUDGET-USAGE-11")
-def test_closure_publishes_budget_accounting_and_keeps_detail_private(profiled: World) -> None:
+@pytest.mark.spec(
+    "PRIV-USAGE-1", "BUDGET-USAGE-1", "BUDGET-USAGE-2", "BUDGET-USAGE-3", "BUDGET-USAGE-11", "PRIV-LOCAL-1"
+)
+def test_closure_publishes_every_usage_measurement_and_keeps_none_privately(profiled: World) -> None:
     world = profiled
     lead = done(world)
     world.session = replace(SESSION, model="observed-model", models_used={"a": 60.25, "b": 60.25})
     assert lead.close()["ok"]
     assert kinds(world, lead.issue)[-3:] == ["learnings", "usage", "report"]
     record = world.gh.records(lead.issue)[-2]["usage"]
-    assert set(record) == {"event", *usage.PUBLIC_FIELDS} and record["schema"] == 2
+    assert set(record) == {"event", *usage.USAGE_FIELDS} and record["schema"] == 1
     assert (record["credits_used"], record["coverage"]) == (SESSION.credits_used, "complete")
-    detail = store(world).usage(record["event"])
-    assert (
-        detail is not None and detail["model"] == "observed-model" and detail["models_used"] == {"a": 60.25, "b": 60.25}
-    )
-    assert detail["tokens"] == SESSION.tokens and detail["tokens"]["cached_input"] == 800_000
-    assert "effort" not in record and "effort" not in detail
-    text = comments(world, lead.issue)
-    assert "observed-model" not in text and "cached_input" not in text and "active_min" not in text
+    assert record["model"] == "observed-model" and record["models_used"] == {"a": 60.25, "b": 60.25}
+    assert record["tokens"] == SESSION.tokens and record["tokens"]["cached_input"] == 800_000
+    assert record["model_calls"] == SESSION.model_calls and record["active_min"] == SESSION.active_min
+    assert "effort" not in record
+    assert store(world).usage(record["event"]) is None
+    assert "observed-model" not in json.dumps(world.private_files())
 
 
 @pytest.mark.spec("PRIV-USAGE-2")
@@ -911,68 +993,107 @@ def test_unavailable_spend_is_never_counted_as_zero(profiled: World) -> None:
     assert state["spent"] is None and state["coverage"] == "partial" and "remaining" not in state
 
 
+@pytest.mark.spec("PRIV-USAGE-3")
+def test_tokens_missing_for_a_sub_agent_are_null_not_the_main_sessions_alone(tmp_path: Path) -> None:
+    def call(agent: str | None, tokens: bool) -> dict[str, Any]:
+        data: dict[str, Any] = {"model": "m", "aiCreditsStatus": "complete", "copilotUsage": {"totalNanoAiu": 10**9}}
+        if tokens:
+            data |= {"inputTokens": 10, "cacheReadTokens": 5, "outputTokens": 2}
+        return {"type": "session.usage_record", "agentId": agent, "data": {"usage": data}}
+
+    events = [
+        {"type": "session.start", "data": {"selectedModel": "m"}},
+        {"type": "subagent.started", "agentId": "helper"},
+        call(None, True),
+        call("helper", False),
+    ]
+    log = tmp_path / "events.jsonl"
+    log.write_text("\n".join(json.dumps(event) for event in events) + "\n")
+    session = usage.read_session(log)
+    assert session.credits_used == 2.0 and session.models_used == {"m": 2.0}
+    assert session.tokens is None and session.coverage == "partial"
+
+
 @pytest.mark.spec("PRIV-USAGE-4", "BUDGET-USAGE-6")
-@pytest.mark.parametrize("visibility", [True, None])
-def test_detailed_usage_is_mirrored_only_to_a_verified_private_project(
+@pytest.mark.parametrize("visibility", [True, None, False])
+def test_every_measurement_is_mirrored_whatever_the_projects_visibility(
     profiled: World, visibility: bool | None
 ) -> None:
     world = profiled
     world.gh.project_is_public = visibility
     lead = done(world)
     value = lead.close()
-    assert value["ok"] and set(value["skipped_project_fields"]) == {"Model", "Agent-min", "Elapsed min"}
-    assert world.gh.fields[lead.issue] == {
-        "Tier": "standard",
-        "Budget": 500.0,
-        "AI credits used": SESSION.credits_used,
-        "Resource coverage": "Complete",
-    }
-
-
-@pytest.mark.spec("PRIV-USAGE-5", "BUDGET-EXPORT-1")
-def test_the_export_fills_detail_only_from_this_clones_private_state(profiled: World, tmp_path: Path) -> None:
-    """Two closures: one from this clone, one from another workstation (its detail in that clone's private state)."""
-    world = profiled
-    here = done(world)
-    assert here.close()["ok"]
-    elsewhere = done(world)
-    this_clone = store(world)
-    other_clone = PrivateState(tmp_path / "other-clone", inside=lambda _p: False)
-    observed = lifecycle.observe(world.gh, elsewhere.issue)
-    assert observed.reservation is not None and observed.owner is not None
-    for assignment in this_clone.assignments(
-        elsewhere.issue, elsewhere.repo.gitdir, elsewhere.repo.current_branch or ""
-    ):
-        assert assignment == observed.owner
-    world.private = other_clone
-    other_clone.assignment(
-        elsewhere.issue, observed.reservation.url, elsewhere.repo.gitdir, elsewhere.repo.current_branch or ""
+    assert value["ok"] and value["skipped_project_fields"] == []
+    fields = world.gh.fields[lead.issue]
+    assert (fields["Model"], fields["Models used"], fields["Model calls"]) == (
+        SESSION.model,
+        f"{SESSION.model}: {SESSION.credits_used}",
+        float(SESSION.model_calls or 0),
     )
-    rewrite(world, elsewhere.issue, "acknowledgement", lambda data: data)
-    world.private = this_clone
-    # Move the second Lead's assignment to the other clone: it closes there.
-    owner = str(observed.owner)
-    raw = json.loads(this_clone.directory.joinpath("assignments.json").read_text())
-    other_raw = {owner: raw.pop(owner)}
-    this_clone.directory.joinpath("assignments.json").write_text(json.dumps(raw))
-    other_clone.directory.joinpath("assignments.json").write_text(json.dumps(other_raw))
-    world.private = other_clone
-    assert elsewhere.close()["ok"]
-    world.private = this_clone
-    records = [
-        r["usage"] for issue in (here.issue, elsewhere.issue) for r in world.gh.records(issue) if r["kind"] == "usage"
-    ]
-    text = usage.csv_rows(records, usage_cli.private_details(records, this_clone))
-    first, second = csv.DictReader(io.StringIO(text))
-    assert first["credits_used"] == second["credits_used"] == str(SESSION.credits_used)
-    assert first["model"] == SESSION.model and first["active_min"] == str(SESSION.active_min)
-    assert second["model"] == "" and second["active_min"] == "" and second["model_calls"] == ""
+    tokens = SESSION.tokens or {}
+    assert (fields["Input tokens"], fields["Cached-input tokens"], fields["Output tokens"]) == (
+        float(tokens["input"]),
+        float(tokens["cached_input"]),
+        float(tokens["output"]),
+    )
+    assert fields["Agent-min"] == SESSION.active_min and fields["Elapsed min"] is not None
+
+
+def closed_usage(world: World) -> dict[str, Any]:
+    lead = done(world)
+    assert lead.close()["ok"]
+    return next(r["usage"] for r in world.gh.records(lead.issue) if r["kind"] == "usage")
+
+
+@pytest.mark.spec("PRIV-USAGE-5", "PRIV-LOCAL-4", "BUDGET-EXPORT-1")
+def test_the_export_reads_public_records_alone_so_every_clone_exports_the_same_rows(
+    profiled: World, tmp_path: Path
+) -> None:
+    world = profiled
+    first, second = closed_usage(world), closed_usage(world)
+    # Another clone, with no private local state at all, exports the same measurements.
+    shutil.rmtree(store(world).directory)
+    rows = list(csv.DictReader(io.StringIO(usage.csv_rows([first, second]))))
+    for row in rows:
+        assert row["model"] == SESSION.model and row["active_min"] == str(SESSION.active_min)
+        assert json.loads(row["tokens"]) == SESSION.tokens and row["model_calls"] == str(SESSION.model_calls)
+    # A legacy record publishing Budget accounting only leaves the other measurements empty, never 0, even in the
+    # clone holding its detail.
+    legacy = {key: first[key] for key in ("event", *usage.PUBLIC_FIELDS)} | {"schema": 2}
+    holder = PrivateState(tmp_path / "holder", inside=lambda _p: False)
+    holder.record_usage(legacy["event"], {"issue": legacy["issue"], "model": "held-model"})
+    (row,) = csv.DictReader(io.StringIO(usage.csv_rows([legacy])))
+    assert row["credits_used"] == str(first["credits_used"]) and row["tier"] == first["tier"]
+    assert row["model"] == row["tokens"] == row["active_min"] == row["model_calls"] == ""
+    assert "usage_cli" in usage_cli.__name__ and not hasattr(usage_cli, "private_details")
+
+
+@pytest.mark.spec("BUDGET-EXPORT-1")
+def test_the_export_shows_an_extended_budget_and_its_extension(profiled: World) -> None:
+    world = profiled
+    lead = world.lead()
+    world.session = replace(SESSION, credits_used=600.0, models_used={SESSION.model: 600.0})
+    request = {"summary": "The Assistant extended the Budget under the delegation.", "event": "Budget request"}
+    covered = {"limit": 900, "authority": "delegated-assistant", "delegation": "Budget extensions under #40"}
+    assert lead.run("answer", lifecycle.answer_body({**request, "budget": covered}))["ok"]
+    assert lead.deliver()["ok"] and lead.cli("watch")["state"] == lifecycle.DONE
+    assert lead.close()["ok"]
+
+    class Source:
+        def repository_comments(self, _since: str | None) -> list[tuple[int, Any]]:
+            return [(lead.issue, comment) for comment in world.gh.comments(lead.issue)]
+
+    (row,) = csv.DictReader(
+        io.StringIO(usage.csv_rows(usage_cli.usage_records(Source(), world.gh.settings.trusted_authors)))
+    )
+    assert row["budget_credits"] == "900" and json.loads(row["budget_extensions"]) == [900]
+    assert world.gh.fields[lead.issue]["Budget extensions"] == "900"
 
 
 # Records and their card -----------------------------------------------------------------------------------------------
 
 
-@pytest.mark.spec("REC-CARD-1", "REC-FORMAT-1", "REC-FORMAT-3")
+@pytest.mark.spec("REC-CARD-1", "REC-FORMAT-1", "REC-FORMAT-3", "PRIV-COMPAT-1", "PRIV-USAGE-6")
 def test_the_card_shows_references_and_withholds_an_earlier_releases_private_values(world: World) -> None:
     lead = done(world)
     assert lead.close()["ok"]
@@ -1011,7 +1132,8 @@ def test_the_card_shows_references_and_withholds_an_earlier_releases_private_val
     card = lifecycle.execute(ctx, "card", lambda: lifecycle.card(ctx))
     text = card["review_card"]
     assert lead.repo.top not in text and '"worktree":"withheld:local-path"' in text
-    assert '"owner":"withheld:local-path"' in text and '"model":"withheld:usage-detail"' in text
+    # Usage measurements an earlier release published appear as recorded (PRIV-COMPAT-1, PRIV-USAGE-6).
+    assert '"owner":"withheld:local-path"' in text and '"model":"m"' in text and '"model_calls":1' in text
     reservation = lifecycle.observe(world.gh, lead.issue).reservation
     assert reservation is not None and reservation.data["dispatch"]["assistant"] in text
     assert "agent-host-session" not in text and public(card) == []
@@ -1043,7 +1165,7 @@ def test_new_and_earlier_record_shapes_are_both_well_formed(world: World) -> Non
     assert lifecycle.shown_owner("/w#agents/x") == "withheld:local-path"
     with pytest.raises(ValueError):
         lifecycle.check_record({**data, "owner": None}, lead.issue)
-    # A schema-2 usage record holds only Budget accounting; it is written by the Lead in Done.
+    # A legacy schema-2 usage record holds only Budget accounting; it is written by the Lead in Done.
     event = f"{REPO_URL}/issues/{lead.issue}#issuecomment-1"
     public_usage = {
         "event": event,
@@ -1079,9 +1201,10 @@ def test_both_roles_review_authored_public_text_for_what_the_engine_cannot_see(s
     for phrase in (
         "Review every public text you author",
         "and every earlier text it copies for what the CLI's publication check cannot recognize: private contacts, "
-        "unrelated project references, raw logs, quoted human questions or replies, detailed usage figures and chat "
-        "links of unfamiliar form.",
-        "Cite a same-repository source or a short summary instead",
+        "unrelated project references, raw logs, quoted human questions or replies and chat links of unfamiliar form.",
+        "Cite a same-repository source, a short summary or a decision summary instead",
+        # Usage measurements are publishable: only the protected material above is removed.
+        "Usage measurements (models, credits, calls, tokens, minutes) are publishable.",
         "A result's `private` section is for you only: never copy it into a public record.",
     ):
         assert phrase in text, phrase
@@ -1089,6 +1212,7 @@ def test_both_roles_review_authored_public_text_for_what_the_engine_cannot_see(s
         assert "state a human decision and cite its answer record, never quote it" in text
     instructions = " ".join((root / "instructions/splice.instructions.md").read_text(encoding="utf-8").split())
     assert "never copy a result's `private` section into a public record" in instructions
+    assert "detailed usage" not in text and "Usage measurements are public." in instructions
 
 
 def test_every_serialized_output_from_filing_to_closure_keeps_private_markers_private(
@@ -1096,7 +1220,7 @@ def test_every_serialized_output_from_filing_to_closure_keeps_private_markers_pr
 ) -> None:
     """AC-6: every result and every comment, through unsafe nested input, a partial failure, its retry and an earlier
     record, holds none of the synthetic private markers outside a result's private section."""
-    question, quote = "SECRET-QUESTION about the excluded service", "SECRET-QUOTE expand it"
+    quote = "SECRET-QUOTE expand it"
     ctx = world.context(world.assistant_repo, 0, "assistant")
     outputs = [lifecycle.execute(ctx, "file", lambda: lifecycle.file_contract(ctx, "Synthetic", contract_body()))]
     issue = ctx.issue
@@ -1104,12 +1228,13 @@ def test_every_serialized_output_from_filing_to_closure_keeps_private_markers_pr
     outputs.append(
         world.assistant("approve", issue, revision, "agent-host-session://human/SECRET-REPLY", "human", None)
     )
+    outputs.append(world.assistant("approve", issue, revision, APPROVAL, "human", None))
     lead = world.dispatch(issue)
     outputs += [
         lead.cli("start"),
         lead.run("proof", {"criteria": [{**RESULTS["criteria"][0], "evidence": [HOME_PATH]}]}),
     ]
-    outputs.append(lead.run("pause", "Scope question", None, None, None, "boundary-expansion", question))
+    outputs.append(lead.run("pause", "Scope question", None, None, None, "boundary-expansion"))
     original = world.gh.comment
     monkeypatch.setattr(world.gh, "comment", lambda *_a: (_ for _ in ()).throw(UnavailableError("write failed")))
     outputs.append(lead.run("report", "Notified the Assistant.", "message://SECRET-NOTE"))
@@ -1117,6 +1242,7 @@ def test_every_serialized_output_from_filing_to_closure_keeps_private_markers_pr
     outputs.append(lead.run("report", "Notified the Assistant.", "message://SECRET-NOTE"))
     outputs += [lead.cli("status"), world.assistant("status", issue)]
     outputs.append(lead.run("answer", {"quote": quote, "source": lead.owner, "amendment": "none"}))
+    outputs.append(lead.run("answer", {"summary": "The human kept the scope.", "amendment": "none"}))
     outputs.append(lead.cli("resume", lifecycle.revision(world.gh.issues[issue].body)))
     assert lead.deliver()["ok"]
     outputs += [lead.cli("watch"), lead.close([LEARNING], "Delivered."), lead.cli("status")]
@@ -1131,8 +1257,6 @@ def test_every_serialized_output_from_filing_to_closure_keeps_private_markers_pr
         lead.repo.top,
         lead.repo.gitdir,
         LOCAL.home,
-        SESSION.model,
-        "cached_input",
     )
     for value in outputs:
         visible = json.dumps({key: item for key, item in value.items() if key != "private"})
@@ -1141,16 +1265,19 @@ def test_every_serialized_output_from_filing_to_closure_keeps_private_markers_pr
     text = comments(world, issue)
     assert not [marker for marker in markers if marker in text]
     assert any(value.get("private") for value in outputs)  # private values reached only the local caller
+    # No conversation copy is kept locally either (PRIV-LOCAL-1).
+    assert "SECRET-" not in json.dumps(world.private_files())
 
 
-@pytest.mark.spec("PRIV-ROUTE-6")
-def test_an_answer_is_refused_when_the_lead_chat_route_does_not_resolve(world: World) -> None:
+@pytest.mark.spec("PRIV-ROUTE-6", "PRIV-LOCAL-4")
+def test_an_answer_rests_on_public_records_when_the_lead_chat_route_is_lost(world: World) -> None:
     lead = paused(world)
     assert lead.notify()["ok"]
     references = json.loads(store(world).directory.joinpath("references.json").read_text())
     del references[str(lifecycle.observe(world.gh, lead.issue).lead_chat)]
     store(world).directory.joinpath("references.json").write_text(json.dumps(references))
-    assert refusal(lead.respond()) == "answer-missing" and "answer" not in kinds(world, lead.issue)
+    assert lead.respond()["ok"] and "answer" in kinds(world, lead.issue)
+    assert lead.run("resume", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
 
 
 def test_a_pause_report_under_an_earlier_reservation_records_the_withheld_assistant(world: World) -> None:

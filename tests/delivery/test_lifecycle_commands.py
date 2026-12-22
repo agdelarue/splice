@@ -270,15 +270,14 @@ def test_approve_writes_checkpoint_then_ready_lane_then_label(world: World) -> N
     assert outcome["ok"] and outcome["state"] == "Approved" and outcome["changed"]
     assert writes(world, mark) == ["comment", "lane", "add_label"]
     record = world.gh.records(issue)[-1]
-    source = record["approval"]["source"]
     assert record["approval"] == {
         "revision": revision,
         "decision": "approved",
         "authority": "human",
-        "source": source,
+        "source": "session",
+        "summary": "The human approved this exact revision in chat.",
         "delegation": None,
     }
-    assert world.resolved(source, issue, "human-reply") == APPROVAL
     assert READY_LABEL in world.gh.issues[issue].labels
 
 
@@ -509,7 +508,7 @@ def test_pause_in_running_checkpoints_then_needs_input(world: World) -> None:
     assert outcome["ok"] and outcome["state"] == "Input needed"
     assert writes(world, mark) == ["comment", "lane"]
     next_actor = world.gh.records(lead.issue)[-1]["next_actor"]
-    assert world.resolved(next_actor, lead.issue, "assistant-chat") == ASSISTANT_LINK
+    assert world.resolved(next_actor, lead.issue, "assistant") == ASSISTANT_LINK
 
 
 @pytest.mark.spec("LIFE-PAUSE-2", "CLI-RESULT-6")
@@ -535,7 +534,7 @@ def test_resume_records_answer_then_running(world: World) -> None:
     pause_url = paused["evidence"][0]
     reported = lead.cli("report", "Waiting for the human's answer in my chat.", NOTIFICATION)
     assert reported["final_action"]["rename_chat"].startswith(f"Input needed #{lead.issue} ")
-    answered = lead.respond("Use the own diff.", "none")
+    answered = lead.respond("The human decided to use the own diff.", "none")
     assert answered["ok"] and answered["state"] == "Input needed" and "final_action" not in answered
     status = lead.run("status")
     assert status["facts"]["pause"] == pause_url and world.assistant("status", lead.issue)["consistent"]
@@ -546,14 +545,13 @@ def test_resume_records_answer_then_running(world: World) -> None:
     assert outcome["final_action"] == {"rename_chat": f"Working #{lead.issue} {world.gh.issues[lead.issue].title}"}
     assert writes(world, mark) == ["comment", "lane"]
     answer = world.gh.records(lead.issue)[-1]
-    reference = answer["answer"]["source"]
     assert answer["answer"] == {
-        "source": reference,
+        "source": "session",
+        "summary": "The human decided to use the own diff.",
         "revision": revision,
         "event": pause_url,
         "response": answered["evidence"][0],
     }
-    assert world.resolved(reference, lead.issue, "answer") == {"quote": "Use the own diff.", "route": lead.owner}
     assert answer["affected"] == [] and lead.run("status")["facts"]["pause"] is None
     again = lead.cli("resume", revision)
     assert again["ok"] and not again["changed"] and again["final_action"] == outcome["final_action"]
@@ -660,14 +658,13 @@ def test_amend_records_old_and_new_approval_then_replaces_the_body(world: World)
     old = lifecycle.revision(world.gh.issues[issue].body)
     new_body = contract_body(criteria=CRITERIA.replace("Fixtures pass", "Fixtures pass twice"))
     mark = len(world.gh.log)
-    outcome = world.assistant("amend", issue, new_body, old, APPROVAL)
+    outcome = world.assistant("amend", issue, new_body, old, "The human approved the doubled fixture criterion.")
     assert outcome["ok"] and outcome["contract"] == lifecycle.revision(new_body)
     assert writes(world, mark) == ["comment", "edit_body"]
     record = world.gh.records(issue)[-1]
     assert record["previous_contract"] == old and record["contract"] == lifecycle.revision(new_body)
-    assert (
-        record["affected"] == ["AC-1"] and world.resolved(record["approval"]["new"], issue, "human-reply") == APPROVAL
-    )
+    assert record["affected"] == ["AC-1"]
+    assert record["approval"]["new"] == "The human approved the doubled fixture criterion."
 
 
 @pytest.mark.spec("LIFE-PAUSE-5", "LIFE-PROOF-2")
@@ -675,7 +672,7 @@ def test_amend_records_old_and_new_approval_then_replaces_the_body(world: World)
 def test_amend_invalidates_old_acknowledgement_and_resume_reacknowledges(world: World) -> None:
     lead = world.lead()
     lead.prove()
-    lead.run("pause", "contract gap", ASSISTANT_LINK, None, None, "boundary-expansion", "Widen the scope?")
+    lead.run("pause", "contract gap", ASSISTANT_LINK, None, None, "boundary-expansion")
     old = lifecycle.revision(world.gh.issues[lead.issue].body)
     assert lead.notify()["ok"]
     response = lead.respond("Yes, widen it.", "required")["evidence"][0]
@@ -699,7 +696,7 @@ def test_shelve_releases_ownership_and_keeps_the_issue_open(world: World) -> Non
     owner = lead.identity
     lead.run("pause", "human decision", ASSISTANT_LINK)
     mark = len(world.gh.log)
-    outcome = world.assistant("shelve", lead.issue, "agent-host-session://human/shelve")
+    outcome = world.assistant("shelve", lead.issue, "The human decided to shelve this for now.")
     assert outcome["ok"] and outcome["state"] == "Draft"
     assert writes(world, mark) == ["comment", "remove_label", "remove_label", "lane"]
     issue = world.gh.issues[lead.issue]
@@ -717,7 +714,7 @@ def test_shelve_returns_unstarted_ready_work_to_not_ready(world: World, reserved
     world.approve(issue)
     token = world.assistant("dispatch", issue)["token"] if reserved else None
     mark = len(world.gh.log)
-    outcome = world.assistant("shelve", issue, "agent-host-session://human/shelve")
+    outcome = world.assistant("shelve", issue, "The human decided to shelve this for now.")
     assert outcome["ok"] and outcome["state"] == "Draft" and outcome["changed"]
     removed = ["remove_label"] * (2 if reserved else 1)
     assert writes(world, mark) == ["comment", *removed, "lane"]
@@ -730,7 +727,7 @@ def test_shelve_returns_unstarted_ready_work_to_not_ready(world: World, reserved
     assert (record["shelve"]["reservation"] is not None) == reserved
     status = world.assistant("status", issue)
     assert status["consistent"] and status["allowed_commands"] == ["status", "validate", "approve", "amend", "card"]
-    again = world.assistant("shelve", issue, "agent-host-session://human/shelve")
+    again = world.assistant("shelve", issue, "The human decided to shelve this for now.")
     assert again["ok"] and not again["changed"] and again["operation"] == outcome["operation"]
     if token is not None:
         world.approve(issue)
@@ -752,14 +749,14 @@ def test_shelve_refuses_a_ready_issue_a_lead_started(world: World) -> None:
 def test_shelving_voids_the_approval_until_the_contract_is_approved_again(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
-    assert world.assistant("shelve", issue, "agent-host-session://human/shelve")["ok"]
+    assert world.assistant("shelve", issue, "The human decided to shelve this for now.")["ok"]
     world.gh.issues[issue].lane = "Approved"  # a manual lane write cannot restore the voided approval
     outcome = world.assistant("status", issue)
     assert not outcome["consistent"] and "approval-missing" in outcome["discrepancies"][0]
     assert refusal(world.assistant("dispatch", issue, None)) == "approval-missing"
     world.gh.issues[issue].lane = "Draft"
     revision = lifecycle.revision(world.gh.issues[issue].body)
-    approved = world.assistant("approve", issue, revision, "agent-host-session://human/again", "human", None)
+    approved = world.assistant("approve", issue, revision, "session", "human", None)
     assert approved["ok"] and approved["state"] == "Approved" and READY_LABEL in world.gh.issues[issue].labels
     status = world.assistant("status", issue)
     assert status["consistent"] and status["allowed_commands"] == ["status", "validate", "dispatch", "shelve", "card"]
@@ -770,12 +767,12 @@ def test_shelving_voids_the_approval_until_the_contract_is_approved_again(world:
 def test_ready_lane_after_shelving_offers_only_the_shelve_retry(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
-    assert world.assistant("shelve", issue, "agent-host-session://human/shelve")["ok"]
+    assert world.assistant("shelve", issue, "The human decided to shelve this for now.")["ok"]
     world.gh.issues[issue].lane = "Approved"
     assert world.assistant("status", issue)["allowed_commands"] == ["status", "shelve", "card"]
     revision = lifecycle.revision(world.gh.issues[issue].body)
     assert refusal(world.assistant("approve", issue, revision, APPROVAL, "human", None)) == "owner-conflict"
-    assert world.assistant("shelve", issue, "agent-host-session://human/shelve")["state"] == "Draft"
+    assert world.assistant("shelve", issue, "The human decided to shelve this for now.")["state"] == "Draft"
     assert world.assistant("status", issue)["consistent"]
 
 
@@ -878,7 +875,7 @@ def _complete(world: World) -> Callable[[], dict[str, Any]]:
 def _shelve(world: World) -> Callable[[], dict[str, Any]]:
     lead = world.lead()
     lead.run("pause", "why", ASSISTANT_LINK)
-    return lambda: world.assistant("shelve", lead.issue, "agent-host-session://human")
+    return lambda: world.assistant("shelve", lead.issue, "The human decided to shelve this for now.")
 
 
 def _lead_chat(world: World) -> Callable[[], dict[str, Any]]:
@@ -984,14 +981,16 @@ def test_ready_approval_repair_preserves_authority_checks(world: World, problem:
     else:
         assert world.assistant("approve", issue, current, APPROVAL, "human", None)["ok"]
         if problem == "stale-approval":
+            # A body edited other than through amend or an attested repair (CONTRACT-APPROVE-8).
             world.gh.issues[issue].body += "changed\n"
             contract = lifecycle.revision(world.gh.issues[issue].body)
+            expected = "revision-mismatch"
         else:
             assert world.assistant("dispatch", issue, None)["ok"]
             world.gh.comments_by_issue[issue] = [
                 c for c in world.gh.comments(issue) if '"kind":"approval"' not in c.body
             ]
-        expected = "owner-conflict"
+            expected = "owner-conflict"
     assert refusal(world.assistant("approve", issue, contract, source, authority, delegation)) == expected
 
 
@@ -1012,10 +1011,9 @@ def test_ready_approval_repair_retries_after_checkpoint_or_label_failures(world:
 def test_delegated_approval_is_recorded_with_its_delegation(world: World) -> None:
     issue = world.issue()
     revision = lifecycle.revision(world.gh.issues[issue].body)
-    delegation = "agent-host-session://human/delegation"
+    delegation = "technical choices inside contracts under #40"
     assert world.assistant("approve", issue, revision, APPROVAL, "delegated-assistant", delegation)["ok"]
-    reference = world.gh.records(issue)[-1]["approval"]["delegation"]
-    assert world.resolved(reference, issue, "delegation") == delegation
+    assert world.gh.records(issue)[-1]["approval"]["delegation"] == delegation
 
 
 def test_start_refusals(world: World) -> None:
@@ -1341,7 +1339,7 @@ def test_approve_and_amend_record_the_classification(world: World) -> None:
 def test_approve_refuses_a_kind_changed_outside_amend(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
-    assert world.assistant("shelve", issue, "agent-host-session://human/shelve")["ok"]
+    assert world.assistant("shelve", issue, "The human decided to shelve this for now.")["ok"]
     world.gh.issues[issue].body = DECIDE
     mark = len(world.gh.log)
     outcome = world.assistant("approve", issue, lifecycle.revision(DECIDE), APPROVAL, "human", None)
@@ -1397,7 +1395,7 @@ def test_a_spec_shaping_acceptance_is_the_named_humans_own_comment_on_the_proven
 
     (review,) = prove()["human_review"]
     assert review["review"]["commit"] == head
-    assert review["next"].endswith(f"--question 'Does @alice sign off AC-1 on commit {head}?'")
+    assert review["next"].endswith(f"--reason 'Human review of AC-1 by @alice on commit {head}' --case human-signoff")
     assert lead.run("pause", "Human review of AC-1 by @alice", ASSISTANT_LINK, None, "AC-1")["ok"]
     mine = world.gh.comment(lead.issue, f"Accepted at {head}.")
     with world.gh.acting("alice"):
@@ -1443,8 +1441,7 @@ def test_a_pending_human_criterion_asks_for_review_and_waits_for_a_fresh_sign_of
     assert review["criterion"] == "AC-3" and review["login"] == "@alice"
     assert review["review"] == {"commit": lead.repo.head, "pr": None, "evidence": "sample review"}
     assert review["next"].endswith(
-        "pause --review AC-3 --reason 'Human review of AC-3 by @alice' "
-        "--case human-signoff --question 'Does @alice sign off AC-3 on this candidate?'"
+        "pause --review AC-3 --reason 'Human review of AC-3 by @alice on this candidate' --case human-signoff"
     )
     assert lead.run("status")["human_review"] == [review]
     assert refusal(lead.run("queue")) == "proof-missing"
@@ -1498,7 +1495,7 @@ def test_the_failure_reporter_approves_only_the_failure_contract_it_filed(world:
     world.gh.add_to_project(issue)
     world.gh.set_lane(issue, "Draft")
     revision = lifecycle.revision(world.gh.issues[issue].body)
-    outcome = world.assistant("approve", issue, revision, "https://run/7", "full-failure-reporter", None)
+    outcome = world.assistant("approve", issue, revision, f"{REPO_URL}/actions/runs/7", "full-failure-reporter", None)
     if label:
         assert outcome["ok"] and world.gh.issues[issue].lane == "Approved"
         assert world.gh.records(issue)[-1]["approval"]["authority"] == "full-failure-reporter"

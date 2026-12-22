@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 NANO = 1_000_000_000
-# The `usage` record fields, in order; the CSV export writes one column per field.
+# The `usage` record fields (schema 1: every usage measurement), in order; the CSV export writes one column per
+# field, then the effective Budget's recorded extensions.
 USAGE_FIELDS = (
     "schema",
     "issue",
@@ -31,7 +32,8 @@ USAGE_FIELDS = (
     "coverage",
 )
 TOKEN_FIELDS = ("input", "cached_input", "output")
-# The fields a schema-2 `usage` record publishes: Budget accounting only.
+# The fields a schema-2 `usage` record publishes, as SPLICE 0.37.0-preview.1 wrote it: Budget accounting only; its
+# other measurements are missing (PRIV-USAGE-5).
 PUBLIC_FIELDS = (
     "schema",
     "issue",
@@ -43,8 +45,9 @@ PUBLIC_FIELDS = (
     "budget_pauses",
     "coverage",
 )
-# The same usage's detail, kept in the clone's private local state by acceptance.
+# The measurements a schema-2 record lacks: preview-only usage detail while a clone holds them.
 DETAIL_FIELDS = tuple(name for name in USAGE_FIELDS if name not in PUBLIC_FIELDS)
+EXPORT_FIELDS = (*USAGE_FIELDS, "budget_extensions")
 
 
 @dataclass(frozen=True)
@@ -176,21 +179,24 @@ def elapsed_minutes(start: str, end: str) -> float | None:
     return round((last - first).total_seconds() / 60, 2)
 
 
-def csv_rows(records: list[dict[str, Any]], details: dict[str, dict[str, Any]] | None = None) -> str:
-    """One CSV row per `usage` record with one column per usage field; nested values are compact JSON. Detailed
-    columns are filled only from `details` (this clone's private usage detail by acceptance), never from a record."""
+def csv_rows(records: list[dict[str, Any]]) -> str:
+    """One CSV row per `usage` record with one column per usage measurement and the effective Budget's recorded
+    extensions (`budget_extensions`), every value taken from the public record; nested values are compact JSON and a
+    missing or null measurement is empty, never 0 (BUDGET-EXPORT-1, PRIV-USAGE-5)."""
     from delivery.contract import canonical_tier
 
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(USAGE_FIELDS)
+    writer.writerow(EXPORT_FIELDS)
     for record in records:
-        detail = (details or {}).get(str(record.get("event"))) or {}
         row = []
-        for key in USAGE_FIELDS:
-            value = detail.get(key) if key in DETAIL_FIELDS else record.get(key)
+        for key in EXPORT_FIELDS:
+            value = record.get(key)
             if key == "tier" and isinstance(value, str):
                 value = canonical_tier(value)
-            row.append("" if value is None else json.dumps(value, sort_keys=True) if isinstance(value, dict) else value)
+            if key == "budget_extensions" and not value:
+                value = None
+            nested = isinstance(value, dict | list)
+            row.append("" if value is None else json.dumps(value, sort_keys=True) if nested else value)
         writer.writerow(row)
     return out.getvalue()

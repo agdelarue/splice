@@ -39,7 +39,6 @@ def load_parser(script: str) -> argparse.ArgumentParser:
                 "Literal short public reason",
                 "Optional literal originating Assistant",
                 "Literal direct-human case",
-                "Literal question",
                 "Flag, no value",
                 "Literal estimated",
             ],
@@ -48,7 +47,7 @@ def load_parser(script: str) -> argparse.ArgumentParser:
         ("resume", ["revision identifier sha256:<digest>", "not a file path", "File path to JSON"]),
         ("complete", ["revision identifier sha256:<digest>", "not a file path"]),
         ("close", ["File path to JSON"]),
-        ("report", ["File path to UTF-8", "Literal reference of the notification"]),
+        ("report", ["File path to UTF-8", "Literal host reference of the notification"]),
     ],
 )
 @pytest.mark.spec("LIFE-STATUS-6")

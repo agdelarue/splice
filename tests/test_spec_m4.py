@@ -588,9 +588,10 @@ def test_contract_replies_preserve_sources_issue_identity_and_separate_dispatch_
     says(
         (CARD,),
         "Record every approval, requested change, hold, rejection and dispatch go on the same issue",
-        "lifecycle checkpoint or an issue decision comment stating the decision, citing the human's reply by a private "
-        "reference",
-        "the issue never quotes the reply or names the chat",
+        "lifecycle checkpoint or an issue decision comment stating the decision with its authority and a decision "
+        "summary (what the human decided, its effect and the reason given, in your words, never theirs)",
+        "the issue never quotes the reply or names the chat, and no copy of the reply is kept in private local state "
+        "either",
         "Approval alone never authorizes dispatch",
         "explicit go for that issue in the current conversation",
         "use `amend` on the same issue under the existing amendment safeguards",
@@ -598,18 +599,25 @@ def test_contract_replies_preserve_sources_issue_identity_and_separate_dispatch_
         "present its updated generated card",
         "Keep its issue number and link",
         "an earlier reply does not approve a revised contract",
-        "A hold keeps a newly filed proposal in Draft, without approval or dispatch",
-        "A rejection closes that same issue as not planned with the reason and a private reference to its source",
+        "A hold keeps a newly filed proposal in Draft, without approval or dispatch; record the hold and its decision "
+        "summary.",
+        "A rejection closes that same issue as not planned with the reason and its decision summary",
         "removes its delivery Project item",
         "Closed, not delivered, never Done",
     )
     says(
         (DISPATCH,),
-        "Record every human approval, change request, hold, rejection and dispatch go",
-        "native chat source on the same issue",
-        "the reply and its chat route stay in private local state",
+        "Record every human approval, change request, hold, rejection and dispatch go on the same issue",
+        "with its authority and a decision summary",
+        "no copy of the reply or its chat link is kept in a public record or in private local state.",
         "Present the generated issue-linked card in plain chat too",
         "Approval never dispatches",
+    )
+    says(
+        (ASSISTANT,),
+        "Record each human reply (approval, changes, hold, rejection or go) on the same issue with its authority and "
+        "a decision summary (what was decided, its effect and the reason given, in your words, never theirs), keeping "
+        "no copy of the reply or its chat link anywhere",
     )
 
 
@@ -837,6 +845,11 @@ def test_the_lead_pauses_only_at_its_contracts_edge_and_reports_in_the_users_ter
         "states the decision in the user's terms (what they would notice, not the mechanism), the real options, each "
         "with your view and a reason, and your recommendation, with no internal jargon.",
         "If one option is indefensible there is no decision: it is a defect to fix within the contract.",
+        "The public pause reason stays a short summary of the decision needed that passes the publication check; the "
+        "question and its options stay only in your chat.",
+        "Then record it: `report --body FILE --notification REF`, FILE containing that attention-only notification, "
+        "REF attesting the message already sent; the record attests it by the recorded Assistant route reference and "
+        "nothing of the message is stored.",
         "pause, notify your originating Assistant (only the issue and your chat link, with no question content) "
         "and record it, "
         "then open the blocking native question form in this chat.",
@@ -855,7 +868,10 @@ def test_the_lead_clarifies_while_running_and_asks_the_human_about_the_contract_
         "Ask your Assistant only for cited clarifications answerable from existing authority by agent-to-agent "
         "message while Working, with no pause or form",
         "Its cited answer never amends the contract; work inside the contract with it.",
-        "record the human's answer by a private reference before any amendment or resume",
+        "record the human's answer by a decision summary before any amendment or resume",
+        "no copy of their reply is kept on the issue or locally",
+        "The decision summary states what the human decided, its effect and the reason given, in your words, never "
+        "theirs",
         "The form states the problem with your contract and asks whether a contract update, a workaround inside the "
         "contract or a clarification applies",
         "offering only real options consistent with named-human sign-off and safety.",

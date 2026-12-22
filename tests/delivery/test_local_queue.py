@@ -73,7 +73,9 @@ def assistant_command(world: World, issue: int) -> dict[str, Any]:
     """Any mutating Assistant command, as `splice.py assistant` runs it: one queue step, then the action."""
     ctx = world.context(world.assistant_repo, issue, "assistant")
     revision = lifecycle.revision(world.gh.issues[issue].body)
-    return queue_step.run_command(ctx, "approve", lambda: lifecycle.approve(ctx, revision, APPROVAL, "human", None))
+    return queue_step.run_command(
+        ctx, "approve", lambda: lifecycle.approve(ctx, revision, APPROVAL, "human", None, None, "Approved in chat.")
+    )
 
 
 def load_cli(relative: str) -> ModuleType:
@@ -93,7 +95,7 @@ LEAD_COMMANDS = [
     (
         "pause",
         "pause",
-        ["--reason", "r", "--next-actor", ASSISTANT_LINK, "--case", "cannot-converge", "--question", "q"],
+        ["--reason", "r", "--next-actor", ASSISTANT_LINK, "--case", "cannot-converge"],
     ),
     ("resume", "resume", ["--contract", "sha256:" + "0" * 64]),
     ("complete", "complete", ["--contract", "sha256:" + "0" * 64]),
@@ -227,9 +229,11 @@ def test_assistant_cli_repairs_ready_approval_without_a_lane_write(
         lifecycle.revision(world.gh.issues[issue].body),
         "--source",
         APPROVAL,
+        "--summary",
+        "The human approved this revision in chat.",
     ]
     if delegated:
-        args += ["--authority", "delegated-assistant", "--delegation", APPROVAL]
+        args += ["--authority", "delegated-assistant", "--delegation", "contracts under #40"]
     mark = len(world.gh.log)
     assert cli.main(args) == 0
     result = json.loads(capsys.readouterr().out)
@@ -237,7 +241,8 @@ def test_assistant_cli_repairs_ready_approval_without_a_lane_write(
     assert [name for name, _ in world.gh.log[mark:]] == ["comment", "add_label"]
     record = world.gh.records(issue)[-1]
     assert record["from"] == record["to"] == "Approved"
-    assert world.resolved(record["approval"]["source"], issue, "human-reply") == APPROVAL
+    assert record["approval"]["source"] == APPROVAL
+    assert record["approval"]["summary"] == "The human approved this revision in chat."
     assert record["approval"]["authority"] == ("delegated-assistant" if delegated else "human")
     assert record["approval"]["revision"] == lifecycle.revision(world.gh.issues[issue].body)
     assert cli.main(args) == 0

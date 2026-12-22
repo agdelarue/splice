@@ -147,7 +147,7 @@ When a command would write a private fact there,
 Then it refuses and writes nothing.
 
 ## Private routes and human input
-Status: approved
+Status: implemented
 
 ### PRIV-ROUTE-1: Chat routes stay private
 
@@ -282,7 +282,7 @@ When it hands off,
 Then the successor receives the predecessor chat link in its prompt and no issue comment names either chat.
 
 ## Public usage measurements
-Status: approved
+Status: implemented
 
 ### PRIV-USAGE-1: Usage is published at closure
 
@@ -375,7 +375,7 @@ When the Assistant exports usage and runs the repair preview,
 Then the row carries those values and the preview lists none of them as a finding.
 
 ## Preview-only usage detail
-Status: approved
+Status: implemented
 
 A usage record can publish only Budget accounting while the clone that closed the delivery holds its other
 measurements in private local state. That detail is accounted for without silent loss, automatic disclosure or
@@ -442,7 +442,7 @@ When repair applies it,
 Then the usage record is unchanged, the held detail is deleted and the report names it as declined.
 
 ## Host-only private state
-Status: approved
+Status: implemented
 
 ### PRIV-LOCAL-1: Only host-private operational facts
 
@@ -503,7 +503,7 @@ When the successor runs `status` for a Done issue its predecessor dispatched,
 Then it offers `archive_chat` for the Lead route the predecessor recorded.
 
 ## Publication check for delivery records
-Status: approved
+Status: implemented
 
 ### PRIV-PUB-1: Every lifecycle write is checked
 
@@ -622,7 +622,7 @@ When the sweep reports it,
 Then the worktree path and process diagnostics are private output and the public part names only the issue and branch.
 
 ## Publication check for other publishers
-Status: approved
+Status: implemented
 
 ### PRIV-OUT-1: Workflows and tools publish through the same check
 
@@ -766,7 +766,7 @@ When the human reads it,
 Then GitHub's edit history and already-sent notifications are labeled platform limits, not engine controls.
 
 ## Reading earlier records
-Status: approved
+Status: implemented
 
 ### PRIV-COMPAT-1: Earlier record shapes stay readable
 
@@ -827,7 +827,7 @@ When status, card, usage and the digest read them,
 Then every comment is unchanged.
 
 ## Authorized history repair
-Status: approved
+Status: implemented
 
 History repair is the only route by which SPLICE edits past publications, separate from the lane naming migration and
 from every upgrade. It edits current text in place on an explicit go for an exact preview, removing only protected

@@ -100,7 +100,7 @@ def test_close_records_learnings_and_the_report_content_in_order_without_a_messa
     assert record["credits_used"] == SESSION.credits_used
     assert set(report["report"]) == {"event", "flag", "assistant", "content"} and "message" not in report["report"]
     assert report["report"]["flag"] == "completion-unreported"
-    assert world.resolved(report["report"]["assistant"], lead.issue, "assistant-chat") == ASSISTANT_LINK
+    assert world.resolved(report["report"]["assistant"], lead.issue, "assistant") == ASSISTANT_LINK
     assert report["report"]["content"]["criteria"] == acceptance.data["criteria"]
     assert report["report"]["content"]["summary"] == "All criteria pass."
     assert {learnings["operation"], usage["operation"]} == {report["operation"]}
@@ -125,18 +125,19 @@ def test_close_with_execution_profiles_records_and_mirrors_usage(profiled: World
     record = usage["usage"]
     assert record["event"] == acceptance.url and record["tier"] == "standard" and record["budget_credits"] == 500
     assert record["credits_used"] == SESSION.credits_used and record["coverage"] == "complete"
-    assert world.private is not None
-    detail = world.private.usage(acceptance.url)
-    assert detail is not None
-    assert world.gh.fields[lead.issue] == {
-        "Tier": "standard",
-        "Model": SESSION.model,
-        "Budget": 500.0,
-        "AI credits used": SESSION.credits_used,
-        "Agent-min": SESSION.active_min,
-        "Elapsed min": detail["elapsed_min"],
-        "Resource coverage": "Complete",
-    }
+    assert record["model"] == SESSION.model and record["tokens"] == SESSION.tokens
+    fields = world.gh.fields[lead.issue]
+    assert (fields["Tier"], fields["Model"], fields["Budget"], fields["AI credits used"]) == (
+        "standard",
+        SESSION.model,
+        500.0,
+        SESSION.credits_used,
+    )
+    assert (fields["Agent-min"], fields["Elapsed min"], fields["Resource coverage"]) == (
+        SESSION.active_min,
+        record["elapsed_min"],
+        "Complete",
+    )
     assert {learnings["operation"], usage["operation"]} == {report["operation"]}
     closed_final_action(lead, lead.cli("status"), "All criteria pass.")
 
@@ -149,10 +150,18 @@ def test_close_skips_and_reports_project_fields_the_project_lacks(profiled: Worl
     value = lead.close()
     assert value["ok"], value
     assert set(value["skipped_project_fields"]) == {
-        "Model",
         "Budget",
+        "Budget extensions",
+        "Models used",
+        "Model",
+        "Model calls",
+        "Input tokens",
+        "Cached-input tokens",
+        "Output tokens",
         "Agent-min",
         "Elapsed min",
+        "Rework cycles",
+        "Budget pauses",
         "Resource coverage",
     }
     assert world.gh.fields[lead.issue] == {"Tier": "standard", "AI credits used": SESSION.credits_used}

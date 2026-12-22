@@ -623,8 +623,8 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "validated revision.",
             "the contract in summarized form, on one screen",
             "Chat output only, never an issue comment.",
-            "On a go, `approve --contract REV --source LINK --authority human`, LINK being the human's message; the "
-            "approval records it as a private reference.",
+            "On a go, `approve --contract REV --source session --summary TEXT --authority human`, `session` because "
+            "the human decided in this chat and TEXT the approval's decision summary.",
             *(
                 f"| {row} |"
                 for row in (
@@ -746,8 +746,9 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "`pause --review AC-n --case human-signoff`",
             "Run the direct-human sequence (the recorded Assistant link is not a request to relay it).",
             "If @login is the account your `gh` runs as, they are the human in your chat: ask them in your native form",
-            "record their answer by its private reference, then post their answer as their own reply on the issue, "
-            "noting it came from your chat without a chat link.",
+            "on their answer, post their sign-off of that exact commit as their own reply on the issue, a public "
+            "statement of their decision rather than a transcript of the form answer, noting it came from your chat "
+            "without a chat link, then record their answer by its decision summary citing that comment in `evidence`.",
             "Otherwise post the question on the issue, mentioning @login",
             "no proxy answer counts as their sign-off",
         ),
@@ -812,7 +813,9 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (
             "for a stated scope, in an explicit message in this chat",
             "That message is the source of every decision you make under it: cite its link only in private chat",
-            "which records it by a private reference in public records.",
+            "in public records state it by a decision summary of the delegation's scope (`--delegation SCOPE`, for "
+            'example "technical choices inside contracts under #40"), never the message\'s words or link.',
+            "approve with `--authority delegated-assistant --delegation SCOPE`.",
         ),
     ),
     "GATE-DELEG-2": (

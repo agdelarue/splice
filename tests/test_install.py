@@ -1111,9 +1111,17 @@ def test_profile_fields_plan_creates_missing_fields_and_reports_mismatches() -> 
     assert plan["Model"]["action"] == "unchanged"
     assert plan["Budget"]["action"] == "mismatch" and "TEXT" in plan["Budget"]["note"]
     assert {name for name, item in plan.items() if item["action"] == "create"} == {
+        "Budget extensions",
         "AI credits used",
+        "Models used",
+        "Model calls",
+        "Input tokens",
+        "Cached-input tokens",
+        "Output tokens",
         "Agent-min",
         "Elapsed min",
+        "Rework cycles",
+        "Budget pauses",
         "Resource coverage",
     }
     with pytest.raises(github_setup.SetupError):

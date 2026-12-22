@@ -4,6 +4,8 @@ The digest's label names come from the configuration (`labels.learningsDigest`, 
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from typing import Any
 
@@ -79,6 +81,12 @@ def owner_problems(entries: list[dict[str, str]]) -> list[str]:
 
 def splice_owned(entry: dict[str, str]) -> bool:
     return entry["fix_owner"] == SPLICE_OWNER
+
+
+def entry_digest(entry: dict[str, Any]) -> str:
+    """`sha256:` of one entry's canonical JSON: what a review verdict is bound to (PRIV-OUT-4)."""
+    text = json.dumps(entry, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def parse_entries(body: object) -> list[dict[str, str]]:

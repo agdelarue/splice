@@ -13,7 +13,7 @@ record shapes that carry the identifiers below are in [Delivery records](deliver
 lease that carries a lease ID is in [CI queue](ci-queue.md#queue-step).
 
 ## Private local state
-Status: approved
+Status: implemented
 
 The private local state is the directory `splice/private/` inside the clone's Git common directory
 (`git rev-parse --git-common-dir`), shared by every worktree of the clone and never part of a working tree. It holds
@@ -101,7 +101,7 @@ When repair records the item verified,
 Then the held detail is deleted.
 
 ## Identifiers and private references
-Status: approved
+Status: implemented
 
 Assignment IDs are `asg_` followed by 32 lowercase hex, lease IDs `lease_` followed by 32 lowercase hex and private
 references `private:` followed by 32 lowercase hex, each from 16 bytes of the operating system's secure random
@@ -142,7 +142,7 @@ When its Lead resumes,
 Then the reference is reported unresolved and resume is judged from the public answer and amendment records.
 
 ## Publication check
-Status: approved
+Status: implemented
 
 The publication check is one function every publisher calls with the complete content and the field path of each
 string, including nested JSON values, Markdown bodies and copied earlier values. It runs the engine categories below
@@ -196,7 +196,7 @@ When the check runs,
 Then it passes.
 
 ## Withheld placeholders
-Status: approved
+Status: implemented
 
 Publishers other than the lifecycle commands account for earlier content that fails the check without republishing
 it.
@@ -238,7 +238,7 @@ When its Lead runs `close` under the new release,
 Then the closure records carry `owner: "legacy:7823"` and the readers treat them as that start's owner.
 
 ## Repair tool
-Status: approved
+Status: implemented
 
 `splice.py repair` previews by default and applies with `--apply --preview DIGEST`. Its inventory reads issue and pull
 request bodies and comments of the configured repository through `gh` and runs the publication check on them. A

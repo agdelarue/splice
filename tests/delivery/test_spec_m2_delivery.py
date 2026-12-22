@@ -136,10 +136,8 @@ def test_the_usage_record_names_the_observed_model_not_the_tiers(profiled: World
     world.session = replace(SESSION, model="observed-model")
     assert lead.close()["ok"]
     usage = record_of(world, lead.issue, "usage")["usage"]
-    assert world.private is not None
-    detail = world.private.usage(usage["event"])
-    assert detail is not None and detail["model"] == "observed-model" and "effort" not in detail
-    assert usage["tier"] == "standard" and "model" not in usage and "effort" not in usage
+    assert usage["model"] == "observed-model" and usage["models_used"] == SESSION.models_used
+    assert usage["tier"] == "standard" and "effort" not in usage
 
 
 @pytest.mark.spec("BUDGET-USAGE-5")
@@ -254,7 +252,8 @@ def test_usage_writes_the_csv_to_a_file_and_reports_its_rows(
     filler = {**comments[0], "body": None}
     forged = {**comments[2], "id": 10**9, "user": {"login": "mallory"}}
     pages = [[comments[0], *[{**filler, "id": 10**6 + i} for i in range(98)], forged], comments[1:]]
-    query = f"&since={since}" if since else ""
+    # Every comment is read, so an acceptance and its Budget extensions before the date still count.
+    query = ""
     paths = [
         f"repos/{REPOSITORY}/issues/comments?sort=created&direction=asc{query}&per_page=100&page={page}"
         for page in (1, 2)
@@ -286,7 +285,7 @@ def test_usage_writes_the_csv_to_a_file_and_reports_its_rows(
     else:
         text = stdout
     header, *rows = list(csv.reader(io.StringIO(text)))
-    assert header == list(usage.USAGE_FIELDS)
+    assert header == list(usage.EXPORT_FIELDS)
     assert len(rows) == len(expected) and all(len(row) == len(header) for row in rows)
     assert [row[1] for row in rows] == [str(lead.issue) for lead in expected]
     assert reads == paths and writes(world, mark) == []
@@ -327,12 +326,7 @@ def test_pause_extensions_are_checked(world: World) -> None:
     lead.run("pause", "Budget", ASSISTANT_LINK, {"completion_pct": 50, "remaining_credits": 10})
     pause = latest(world, lead.issue, "pause")
     intervention = pause["intervention"]
-    assert intervention == {
-        "case": "budget-beyond-delegation",
-        "question": intervention["question"],
-        "notification_required": True,
-    }
-    assert world.resolved(intervention["question"], lead.issue, "question") == {"question": "Budget"}
+    assert intervention == {"case": "budget-beyond-delegation", "notification_required": True}
     assert not malformed(pause, lead.issue)
     assert malformed({**pause, "next_actor": ""}, lead.issue)
     assert malformed({**pause, "reason": " "}, lead.issue)

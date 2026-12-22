@@ -8,12 +8,23 @@ removes the tool once this repository is repaired.
 - **Only on request.** Run it only when the human asks to repair this repository's earlier publications. A merged
   upgrade, an approved contract, a finished delivery or an earlier approval is no go: apply nothing on them.
 - **Preview yourself.** From the primary checkout run `python3 .github/skills/splice-cli/scripts/splice.py repair`.
-  Its public result is the preview digest and counts; `private.inventory` lists each item with its kind, categories
-  and disposition. Show the human the inventory in this chat, never in a public record.
-- **Walk through it.** `current` items are edited on apply. Decision records, their acceptance copies and digest copies
-  are `decide`: they change only if the human says so. The human may also keep any current item. Record their
-  dispositions with `splice.py repair --decide ID=replace` or `--decide ID=keep` (repeatable), which prints a new
-  preview with a new digest. `ambiguous`, `history`, `unreachable` and `committed` items are never edited: say so.
+  Its result names the preview digest and each item with its kind, categories and proposed disposition; original
+  values (and any usage measurements this clone holds) appear only in its `private` output. Show the human those
+  originals only from that private output, in this chat, never in a public record.
+- **Walk through it, item by item.** Review the preview with the human one item at a time; every disposition is
+  their decision. `current` findings are replaced on apply unless the human keeps them (`replace` or `keep`).
+  Decision records, their acceptance copies and digest copies are decided explicitly. A quoted human question or
+  reply has no default: `keep`, `summary` with a decision summary the human approved (what was decided, its effect
+  and the reason given), or `withhold` only when other public fields already state the decision, its authority, its
+  effect and the reason given. A usage restoration (`usage-restore`, measurements this clone holds for a usage record
+  that published only Budget accounting) is the human's decision too: `restore` or `decline`, never restoring by
+  default. The held detail stays in private local state until repair verifies its restored record or applies its
+  `decline`, and is deleted only then; an undecided or mismatched restoration keeps it. Usage measurements, decision summaries, `https` links and absolute paths outside personal home
+  directories are no findings; a span the human marks as protected (a raw log, a private contact in prose, an
+  unrelated project detail) becomes its own item. Record their decisions with `splice.py repair --decide
+  ID=DISPOSITION`, `--summary ID=FILE` (the approved summary, written with the host's file tool) and `--protect
+  ID=START:END` (repeatable), which prints a new preview with a new digest. `ambiguous`, `history`, `unreachable`,
+  `committed`, `usage-unavailable` and `usage-nulled` items are never edited: say so.
 - **Go for the exact digest.** Ask for the human's go naming the final preview's digest, then run
   `splice.py repair --apply --preview DIGEST`. A go for an earlier or different preview is no go for this one; after
   any new preview, ask again.
