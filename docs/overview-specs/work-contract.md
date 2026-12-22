@@ -116,7 +116,7 @@ complexity and criticality, from `routine` (low complexity and low risk: wording
 through `standard` (usual features and fixes) to `critical` (key decisions, hard problems, high stakes and every
 `hitl-` contract); the Budget is the AI credits the Lead may spend, sized from comparable deliveries.
 Recommended: install with `/splice-init` and `--execution-profiles routine=MODEL,standard=MODEL,critical=MODEL`, which writes the block
-below, so the Tier also sets each Lead's model:
+below, so the Tier also sets each Lead's default model:
 
 ```json
 "executionProfiles": {

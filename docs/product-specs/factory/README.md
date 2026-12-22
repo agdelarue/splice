@@ -18,6 +18,7 @@ Product specs of the factory: what the human and its agents observe.
 - [Factory Assistant](factory-assistant.md): What the Factory Assistant does for the human: check the setup, take in requests, write contracts, create Leads, supervise their reports and stay available.
 - [Human gates](human-gates.md): Who judges each acceptance criterion, how a named person signs off, how decision records are accepted, and the human's explicit go and scoped delegations.
 - [Installation and doctor](installation.md): Installing a ready SPLICE factory with visible, automated /splice-init steps, file ownership, doctor checks, the per-clone hook, existing CI, teammates, upgrades, uninstalling and supported platforms.
+- [Lead settings](lead-settings.md): Choosing shared Lead defaults and personal model and budget preferences without changing the repository pin.
 - [Learnings](learnings.md): Closure learnings every Lead records, and the daily digest that gathers them into one notification issue for triage.
 - [Delivery lifecycle](lifecycle.md): How a delivery moves through its six lanes, from dispatch to closure, through lifecycle commands that check the facts and refuse otherwise.
 - [Public records and private data](public-records.md): What SPLICE publishes about a delivery and what it keeps private: assignment identities, public decisions and usage measurements, host-only private state, one publication check for every publisher, private setup and Git attribution, reading earlier records and the separately authorized repair of past publications.

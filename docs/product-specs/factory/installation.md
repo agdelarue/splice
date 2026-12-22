@@ -3,7 +3,7 @@ type: product-spec
 domain: factory
 summary: "Installing a ready SPLICE factory with visible, automated /splice-init steps, file ownership, doctor checks, the per-clone hook, existing CI, teammates, upgrades, uninstalling and supported platforms."
 implements: []
-depends_on: ["docs/product-specs/factory/contracts.md", "docs/product-specs/factory/specs-and-research.md", "docs/product-specs/factory/budget-and-usage.md"]
+depends_on: ["docs/product-specs/factory/contracts.md", "docs/product-specs/factory/specs-and-research.md", "docs/product-specs/factory/budget-and-usage.md", "docs/product-specs/factory/lead-settings.md"]
 ---
 
 # Installation and doctor
@@ -33,7 +33,7 @@ SPLICE never modifies `.github/copilot-instructions.md`, which belongs to the pr
 lists the installing person's `gh` login in `delivery.trustedAuthors`.
 
 ## Installing SPLICE
-Status: implemented
+Status: approved
 
 ### INSTALL-INIT-1: /splice-init shows the whole route first
 
@@ -57,17 +57,23 @@ Then the linked setup PR includes the SPLICE files, project workflows and indexe
 
 ### INSTALL-INIT-3: An installed repository is left alone
 
-IF step 1.1 finds a completed SPLICE installation rather than a partial `/splice-init` run, THEN the installer SHALL stop immediately, pointing to the SPLICE Factory Assistant, and change nothing.
+IF step 1.1 finds a completed installation, THEN the installer SHALL stop before freshness checks or changes, showing its pin and only next steps supported by that pin, including the SPLICE Factory Assistant.
 
 #### Scenario: second run
 
 Given a repository where SPLICE is installed,
 When someone runs `/splice-init`,
-Then it answers that SPLICE is installed and that upgrades and every other change are contracts the SPLICE Factory Assistant files, and nothing is written.
+Then it shows the pin and distinguishes supported shared configuration, personal preferences and upgrades, without updating even the plugin.
+
+#### Scenario: older pin with a version argument
+
+Given a completed pin without the three project commands,
+When someone requests a newer version through `/splice-init`,
+Then it reports the existing pin and points to its Assistant, neither offering unsupported commands nor changing the repository.
 
 ### INSTALL-INIT-4: The tag must hold the release
 
-WHEN step 1.4 resolves the latest release or the release the person named, the installer SHALL verify that its tag points to the fetched commit and that commit's `version.json` holds that release before any installation writes.
+WHEN step 1.4 resolves the named release or by default the latest stable release, the installer SHALL verify that exact target's tag, fetched commit and declared version before installation writes, without substituting another target.
 
 #### Scenario: mislabelled tag
 
@@ -79,11 +85,11 @@ Then it refuses, stating that tag `v2.3.0` does not hold release 2.3.0.
 
 Given a repository passing steps 1.1 through 1.3,
 When step 1.4 runs without a named version,
-Then the installer resolves the latest release and verifies its tag and version before step 2.1.
+Then the installer resolves the latest stable release, not a newer preview, and verifies its tag and version before step 2.1.
 
 ### INSTALL-INIT-5: The installer is only an installer
 
-The SPLICE plugin SHALL hold only its `plugin.json` and the `splice-init` skill, no SPLICE role, skill or engine code.
+The SPLICE plugin SHALL expose only the user-invocable `/splice-init [version]` skill and its installer resources, never project commands, roles or a shared runtime.
 
 #### Scenario: plugin contents
 
@@ -91,8 +97,55 @@ Given the SPLICE plugin installed from its marketplace,
 When a person lists its files,
 Then they are `plugin.json` and `skills/splice-init/` (its `SKILL.md` and `scripts/splice_init.py`), and the installer's version never matters to a repository after `/splice-init`.
 
+## Fresh installer
+Status: approved
+
+### INSTALL-FRESH-1: Classify first
+
+WHEN step 1.1 identifies fresh setup, the installer SHALL verify its active version against the trusted published installer distribution before setup writes, independently of the target release.
+
+#### Scenario: current installer and older target
+
+Given a verified current installer and an explicit supported older release,
+When starting fresh,
+Then the installer stays current and the exact earlier target goes to step 1.4.
+
+#### Scenario: unexpected active build
+
+Given an installer newer than the trusted published version or from an unverifiable source,
+When comparing versions,
+Then it stops with trusted reinstall guidance rather than silently downgrading or trusting the version string alone.
+
+#### Scenario: unknown state or source
+
+Given ambiguous setup progress, offline publication metadata or only an unpublished source head,
+When readiness cannot be established,
+Then setup stops before writes with the check to restore and the original invocation to retry.
+
+### INSTALL-FRESH-2: Host update
+
+IF the active installer is stale, THEN the installer SHALL update only itself automatically through a supported, permitted host mechanism and proceed only after verifying the published version is active.
+
+#### Scenario: activation verified
+
+Given a host allowing a named plugin update and verifying activation,
+When the installer updates,
+Then the verified installer rechecks setup state and continues the original request without rewriting itself or changing the requested release.
+
+#### Scenario: unsupported or blocked update
+
+Given no host update operation, denied consent, policy restrictions or a failed update,
+When the active installer is stale,
+Then it stops without setup writes, naming the affected plugin, active and required versions, host update or administrator action and rerun, never bypassing policy.
+
+#### Scenario: installed but not active
+
+Given an update succeeded on disk but the running version is old or cannot be verified,
+When the installer checks activation,
+Then it stops before setup and directs the person to restart the host or start a fresh session and repeat the original request, never assuming hot reload.
+
 ## Installer safeguards
-Status: implemented
+Status: approved
 
 ### INSTALL-INIT-6: Earlier releases are refused
 
@@ -106,7 +159,7 @@ Then it prints "SPLICE versions before 0.28.0 can't be installed with /splice-in
 
 ### INSTALL-INIT-7: A failed install resumes without rollback
 
-IF an installation sub-step fails, THEN the installer SHALL stop at that sub-step with its fix and the `/splice-init` rerun that resumes there, preserving completed local and GitHub work instead of rolling it back.
+IF an installation sub-step fails, THEN the installer SHALL stop there with its fix and a resumable invocation preserving completed work, the original verified target and choices, and approvals only for unchanged previews.
 
 #### Scenario: Project creation fails after labels
 
@@ -119,6 +172,18 @@ Then it keeps the files, branch and labels, marks completed steps in the summary
 Given an interrupted run already wrote `.splice/config.json` but has not finished step 4.2,
 When `/splice-init` runs again,
 Then step 1.1 recognizes the partial run rather than declaring the factory installed, and resumes the unfinished sub-step.
+
+#### Scenario: newer stable on resume
+
+Given a partial install with a verified target and confirmed defaults,
+When a newer stable exists at rerun,
+Then it resumes the original release and commit without fresh-install retargeting or repeated questions for unchanged choices.
+
+#### Scenario: conflicting rerun
+
+Given a different requested target, moved tag or unverifiable saved progress,
+When resuming,
+Then it stops before more writes and explains how to recover the original setup rather than starting over.
 
 ### INSTALL-INIT-8: The default branch is read, never guessed
 
@@ -157,7 +222,7 @@ When step 1.3 runs,
 Then it stops with guidance to make the checkout clean before rerunning, leaving those changes intact.
 
 ## Installation procedure
-Status: implemented
+Status: approved
 
 ### INSTALL-FLOW-1: One chat follows four phases
 
@@ -165,11 +230,11 @@ WHEN installing SPLICE, the installer SHALL execute the following numbered sub-s
 
 | Phase | Step | Short name | Work |
 |---|---|---|---|
-| 1 Check | 1.1 | Earlier install | Stop for a completed install; recognize and resume a partial run. |
+| 1 Check | 1.1 | Earlier install | Stop for a completed install; resume a partial run; verify installer freshness only for fresh setup. |
 | 1 Check | 1.2 | Tools | Supported platform, Python 3.11+, git, gh and its `repo` and `project` scopes. |
 | 1 Check | 1.3 | Repository | Read the remote default branch; verify clean checkout and admin rights. |
-| 1 Check | 1.4 | Release | Resolve latest or named release and verify its tag. |
-| 2 Install | 2.1 | SPLICE files | Write the skills, agent, instructions, contract form, reusable workflows and configuration on `splice/setup`; resolve record keys and the test command only as needed. |
+| 1 Check | 1.4 | Release | Verify the named or latest stable release and its tag. |
+| 2 Install | 2.1 | SPLICE files | Confirm supported shared Lead defaults before writing skills, agent, instructions, contract form, reusable workflows and configuration on `splice/setup`; resolve record keys and the test command only as needed. |
 | 2 Install | 2.2 | Project files | Seed thin workflows, wire existing CI under the gate, and prepare spec and research indexes, PR template and Renovate configuration while preserving existing project assets. |
 | 2 Install | 2.3 | Labels | Set up GitHub process labels. |
 | 2 Install | 2.4 | Project | Create `SPLICE - <repository name>` with the six lanes, usage fields and Status-grouped Board; record its number in configuration and leave linked Projects untouched. |
@@ -189,7 +254,7 @@ WHEN installing SPLICE, the installer SHALL execute the following numbered sub-s
 
 Given a clean new repository with tools and permissions ready,
 When `/splice-init` runs,
-Then it follows steps 1.1 through 4.4 in this chat, asks only the summary approval, and opens only the final Assistant chat.
+Then it follows steps 1.1 through 4.4 in this chat, confirms supported Lead choices separately from summary approval, and opens only the final Assistant chat.
 
 #### Scenario: existing repository
 
@@ -197,7 +262,7 @@ Given a repository with existing CI and linked Projects,
 When `/splice-init` runs,
 Then it wires that CI at 2.2 and leaves linked Projects untouched at 2.4 before merging the setup PR and turning on the gate, without a separate decision phase or Finalize contract.
 
-### INSTALL-FLOW-2: Questions belong to unresolved integration
+### INSTALL-FLOW-2: Integration questions belong to unresolved integration
 
 WHEN a sub-step finds overlaps with the repository, the installer SHALL show every overlap and the safe default it applies in that sub-step, asking an integration question only for conflicting earlier SPLICE record keys or a test command that cannot be inferred.
 
@@ -219,7 +284,7 @@ Then it asks for that command in step 2.1 with the recommended answer justified 
 
 ### INSTALL-FLOW-3: Approval covers the remaining consequential work
 
-WHEN step 2.6 runs, the installer SHALL present the setup PR contents, applied overlap defaults, record keys, test plan, GitHub changes already made and proposed ruleset for approval authorizing PR submission, installer merge and ruleset setup.
+WHEN step 2.6 runs, the installer SHALL present the setup PR contents including confirmed shared defaults, applied overlap defaults, record keys, test plan, GitHub changes already made and proposed ruleset for approval authorizing PR submission, installer merge and ruleset setup.
 
 #### Scenario: approval granted
 
@@ -232,6 +297,34 @@ Then the installer proceeds to submit and merge the setup PR and set the ruleset
 Given steps 2.1 through 2.5 completed,
 When the person declines at 2.6,
 Then installation stops without submitting a PR, keeps the local work and the labels, Project and security settings, and does not roll them back.
+
+#### Scenario: changed after approval
+
+Given an approved summary and a later change to a selected model or range,
+When submitting or merging even on resume,
+Then earlier consent cannot cover the change and a new exact preview and approval are required.
+
+### INSTALL-FLOW-5: Target capabilities
+
+WHEN preparing step 2.1, the installer SHALL use the verified target's supported [Lead settings](lead-settings.md) choices for the original setup PR, applying only confirmed shared values.
+
+#### Scenario: guided setup
+
+Given a target supporting the guide,
+When the person confirms the three tier models and ranges,
+Then that exact configuration is previewed and written on the setup branch without personal writes, a separate contract or another PR.
+
+#### Scenario: older target
+
+Given an explicit supported release without guided ranges,
+When the person requests custom ranges,
+Then the installer explains the limitation before writes and offers only that release's supported setup, never passing unknown options or silently dropping choices.
+
+#### Scenario: profiles declined
+
+Given optional profiles,
+When the person explicitly chooses setup without them,
+Then the setup preview shows no profiles, unlike cancellation which stops setup before applying the selection.
 
 ### INSTALL-FLOW-4: The installer owns merge
 
@@ -1485,6 +1578,89 @@ WHEN a command refuses with `version-skew`, the Factory Assistant's instructions
 Given a `version-skew` refusal naming main's pin 2.3.0,
 When the Assistant reads it,
 Then it tells the human to pull main and start a new chat, so the instructions and the code are 2.3.0's, and runs no other lifecycle command meanwhile.
+
+## Guided repository upgrade
+Status: approved
+
+### UPGRADE-GUIDE-1: Pinned entry
+
+The pinned release SHALL expose `/splice-upgrade [version]` as a user-invocable project skill routing to the existing [Factory Assistant](factory-assistant.md) whole-release contract, never requiring the installer.
+
+#### Scenario: first adoption
+
+Given an earlier installed release without this command,
+When the person asks its Assistant to adopt a supporting release,
+Then the existing upgrade route suffices and the new command becomes discoverable only with the new pin.
+
+#### Scenario: repeat request
+
+Given an outstanding upgrade proposal,
+When the same request arrives through the skill,
+Then it shows the existing proposal rather than opening another issue or PR.
+
+### UPGRADE-GUIDE-2: Resolve before proceeding
+
+WHEN invoked, the guide SHALL compare the current pin with the explicit target or eligible stable releases reported by [Dependency upkeep](dependency-upkeep.md), requiring a definite human choice before proposing a move.
+
+#### Scenario: no move
+
+Given no newer eligible release, unavailable listing, an invalid target or the current pin requested,
+When reviewing options,
+Then the guide explains which applies and leaves the pin and backlog unchanged, without selecting a preview or downgrade.
+
+#### Scenario: explicit preview or rollback
+
+Given an explicitly requested supported preview or earlier release,
+When the guide identifies the direction and exact target,
+Then it offers that target alone for normal review, never interpreting a version argument as approval.
+
+### UPGRADE-GUIDE-3: Existing gates
+
+WHEN proceeding with a proposal, the Assistant SHALL use the existing validated upgrade card, release disclosures, exact approval and explicit go for idle-only dispatch.
+
+#### Scenario: busy or changed
+
+Given informed approval and go in one reply but another reservation still active,
+When the target or revision changes before idle,
+Then no dispatch occurs and the revised proposal needs fresh review and authorization.
+
+#### Scenario: missing notes or declined move
+
+Given unreadable intervening notes,
+When the Assistant presents the card,
+Then it discloses the gap without blocking filing or waiving adaptation proof; cancellation or refusal grants no start.
+
+### UPGRADE-GUIDE-4: Required adaptations only
+
+WHEN reviewing a move in either direction, the guide SHALL account for documented interface changes across every intervening release, asking only for necessary migration choices and separating optional retuning.
+
+#### Scenario: skipped versions
+
+Given a configuration rename and workflow change affecting custom jobs, code, tests and specs across two releases,
+When planning the migration,
+Then all affected references and required choices are shown, preserving job behavior and shared model and range choices except for explicitly reviewed required changes.
+
+#### Scenario: profiles absent
+
+Given a repository without profiles moving to a release with the selection guide,
+When no migration requires a choice,
+Then profiles stay off without a tuning question; optional configuration is separate.
+
+### UPGRADE-GUIDE-5: Isolated application
+
+The guided upgrade SHALL use only the upgrade Lead's verified target preview and matching application through one ordinary queued PR and the existing completion and successor handoff.
+
+#### Scenario: rollback without personal migration
+
+Given a verified earlier target with different supported preferences,
+When the approved rollback completes,
+Then repeat preview is clean, the outgoing Assistant completes the handoff to the pinned Assistant, and no plugin, personal file or other repository changes.
+
+#### Scenario: preview changed
+
+Given a changed target commit or migration diff after preview,
+When application is attempted,
+Then stale application stops before writes and no unverified checkout is handed off.
 
 ## Upgrades
 Status: implemented
