@@ -18,7 +18,8 @@ removes the tool once this repository is repaired.
   and the reason given), or `withhold` only when other public fields already state the decision, its authority, its
   effect and the reason given. A usage restoration (`usage-restore`, measurements this clone holds for a usage record
   that published only Budget accounting) is the human's decision too: `restore` or `decline`, never restoring by
-  default. Usage measurements, decision summaries, `https` links and absolute paths outside personal home
+  default. The held detail stays in private local state until repair verifies its restored record or applies its
+  `decline`, and is deleted only then; an undecided or mismatched restoration keeps it. Usage measurements, decision summaries, `https` links and absolute paths outside personal home
   directories are no findings; a span the human marks as protected (a raw log, a private contact in prose, an
   unrelated project detail) becomes its own item. Record their decisions with `splice.py repair --decide
   ID=DISPOSITION`, `--summary ID=FILE` (the approved summary, written with the host's file tool) and `--protect

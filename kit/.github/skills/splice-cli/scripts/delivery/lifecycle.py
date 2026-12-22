@@ -2107,13 +2107,26 @@ def reduce_private(ctx: Context, *, report: bool = True) -> dict[str, int]:
         raise RefusalError(pstate.UNAVAILABLE, f"{error}; nothing was written to GitHub") from error
 
 
+# Commands that write nothing: an unreadable private store leaves them to the public records (PRIV-LOCAL-4).
+READ_ONLY = frozenset({"status", "card", "validate", "watch"})
+# The operational aids private local state provides, named when it is unavailable.
+PRIVATE_AIDS = ("worktree ownership", "archive route", "preview-only usage detail")
+
+
 def execute(ctx: Context, command: str, body: Callable[[], dict[str, Any]]) -> dict[str, Any]:
     """Run a command after reducing earlier private state; refusals and partial writes become the shared JSON result
-    shape."""
+    shape. A read-only command whose private store cannot be opened derives everything from the public records and
+    names the aids unavailable; any other command refuses (PSTATE-STORE-4, PRIV-LOCAL-4)."""
     try:
-        reduced = reduce_private(ctx)
+        extra: dict[str, Any] = {}
+        try:
+            reduced = reduce_private(ctx)
+        except RefusalError:
+            if command not in READ_ONLY:
+                raise
+            reduced, extra = {}, {"unavailable_aids": list(PRIVATE_AIDS)}
         value = body()
-        return {**value, "private_state_reduced": reduced} if reduced else value
+        return {**value, **extra, **({"private_state_reduced": reduced} if reduced else {})}
     except RefusalError as refusal:
         return result(
             command,

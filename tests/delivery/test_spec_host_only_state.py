@@ -101,6 +101,20 @@ def test_a_reduction_that_cannot_delete_refuses_before_any_public_write(
     assert resumed["ok"] and resumed["private_state_reduced"]["reply"] == 2
 
 
+@pytest.mark.spec("PRIV-LOCAL-4", "PSTATE-STORE-4")
+def test_an_unreadable_store_leaves_status_to_the_public_records_and_refuses_writes(world: World) -> None:
+    lead = world.lead()
+    seed_earlier_state(world)
+    reopen(world).directory.chmod(0o755)  # readable by others: never trusted
+    status = world.assistant("status", lead.issue)
+    assert status["ok"] and status["state"] == "Working"
+    assert status["unavailable_aids"] == ["worktree ownership", "archive route", "preview-only usage detail"]
+    mark = len(world.gh.log)
+    paused = lead.cli("pause", "Needs the human to decide the scope", ASSISTANT_LINK, None, None, "intent-change")
+    # Without the store the Lead's ownership cannot be verified, so it writes nothing.
+    assert refusal(paused) in {"private-state-unavailable", "wrong-context"} and world.gh.log[mark:] == []
+
+
 # No second ledger ------------------------------------------------------------------------------------------------
 
 
