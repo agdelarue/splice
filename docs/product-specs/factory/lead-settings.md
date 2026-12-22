@@ -16,7 +16,7 @@ Slash commands invoke skills, not human-run `splice.py` commands or new wrappers
 runs any necessary CLI work within its existing permissions; a skill invocation grants no authority.
 
 ## Choosing Lead settings
-Status: approved
+Status: implemented
 
 ### GUIDE-1: Available models
 
@@ -121,7 +121,7 @@ When the guide reports a failure or prepares a public change,
 Then diagnostics reveal no private inputs and only the relevant shared values enter the change, never a saved catalog or access details.
 
 ## Repository defaults
-Status: approved
+Status: implemented
 
 ### SHARED-1: Project skill
 

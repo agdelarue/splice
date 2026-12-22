@@ -1841,7 +1841,9 @@ def test_doctor_requires_a_high_tier_when_execution_profiles_set_tiers(
     assert doctor_checks(repo, capsys, monkeypatch)["tiers"]["ok"] is True
     config_path = repo / ".splice/config.json"
     config = json.loads(config_path.read_text())
-    config["executionProfiles"] = {"tiers": {"routine": {"model": "m", "budget": {"minimum": 1, "maximum": 2}}}}
+    config["executionProfiles"] = {
+        "tiers": {"routine": {"model": "m", "budget": {"minimum": 1, "maximum": 2}}, "standard": {"model": "s"}}
+    }
     config_path.write_text(json.dumps(config))
     tiers = doctor_checks(repo, capsys, monkeypatch)["tiers"]
     assert tiers["ok"] is False and "no `critical`" in str(tiers["detail"])

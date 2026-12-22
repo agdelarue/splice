@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from delivery import private_state, publication
+from delivery import private_state, publication, tier_guide
 from delivery.common import CONFIG_PATH, owned
 from delivery.contract import proof_problems
 from delivery.github import (
@@ -463,6 +463,11 @@ class QueueStep:
         ):
             return "proof-stale"
         if not transported(self.repo, str(proof.data["proof"]["tip"]), head, main):
+            return "proof-stale"
+        try:
+            tier_guide.check_delivery(self.repo, observed.issue.body, main, head, main)
+        except ValueError as error:
+            self.core_edits = [str(error)]
             return "proof-stale"
         return None
 

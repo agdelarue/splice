@@ -1,5 +1,9 @@
 # Dispatch Reference
 
+For shared Lead models or budget ranges, use the pinned `splice-config` skill. If the host lacks slash discovery,
+explain that limitation and use `/splice-config` on a host supporting project skills at this pin, not direct edits,
+reinstallation or a plugin upgrade. Confirmation requests a Draft only.
+
 Run every command from the primary checkout as `python3 .github/skills/splice-cli/scripts/splice.py assistant --issue N <command>`
 (skill `splice-cli`).
 Call each command separately with literal arguments; read its JSON result before the next call. Never pass values

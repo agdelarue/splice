@@ -17,7 +17,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 from delivery import learnings as closure
 from delivery import private_state as pstate
-from delivery import publication
+from delivery import publication, tier_guide
 from delivery import usage as session_usage
 from delivery.contract import (
     DEFAULT_TIERS,
@@ -2669,6 +2669,8 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
         raise RefusalError("invalid-plan", "; ".join(problems) or "commands must be a list of results")
     _require_splice_core(ctx)
     base, tip, diff = own_diff(ctx)
+    if tier_guide.MARKER in observed.issue.body:
+        _check_tier_delivery(ctx, observed.issue.body, base, tip, current_main(ctx))
     problems = _command_problems(ctx, commands, base, tip)
     if problems:
         raise RefusalError("invalid-plan", "; ".join(problems))
@@ -3051,6 +3053,13 @@ def own_diff(ctx: Context) -> tuple[str, str, str]:
     return base, tip, ctx.repo.diff_digest(base, tip)
 
 
+def _check_tier_delivery(ctx: Context, body: str, base: str, tip: str, main: str) -> None:
+    try:
+        tier_guide.check_delivery(ctx.repo, body, base, tip, main)
+    except ValueError as error:
+        raise RefusalError("proof-stale", str(error)) from error
+
+
 def current_proof(observed: Observed, contract: WorkContract) -> Record:
     """The latest proof when every required criterion passes for the current contract."""
     proof = observed.proof
@@ -3129,6 +3138,7 @@ def queue(ctx: Context, body: str | None = None) -> dict[str, Any]:
         main = current_main(ctx)
         if ctx.repo.diff_digest(base, tip) != diff or not transported(ctx.repo, tip, head, main):
             raise RefusalError("proof-stale", "The PR's own diff changed since its proof; prove the affected criteria")
+        _check_tier_delivery(ctx, observed.issue.body, base, tip, main)
         problems = _command_problems(ctx, list(proof.data["commands"]), base, tip)
         if problems:
             raise RefusalError("proof-missing", "; ".join(problems))
@@ -4499,6 +4509,20 @@ def file_contract(ctx: Context, title: str, body: str) -> dict[str, Any]:
         raise RefusalError("invalid-contract", "file requires a nonempty explicit --title")
     ctx.check({"title": title, "body": body})
     contract, validation, _kind = _checked_contract(ctx, body)
+    try:
+        request = tier_guide.proposal(body)
+        if request:
+            if ctx.role != "assistant" or declared_kind(contract) != "afk-deliver":
+                raise ValueError("Shared defaults need an Assistant afk-deliver contract")
+            config = tier_guide.read_config(ctx.repo, current_main(ctx))
+            tier_guide.expected(config, request)
+            for number, other_body in ctx.gh.open_issue_bodies():
+                other = tier_guide.proposal(other_body)
+                if other and tier_guide.overlap(request, other):
+                    reason = "Equivalent" if request == other else "Conflicting"
+                    raise ValueError(f"{reason} shared defaults proposal in #{number}; review existing work")
+    except ValueError as error:
+        raise RefusalError("invalid-contract", str(error)) from error
     ctx.settings.lane_field()
     ctx.issue = ctx.gh.create_issue(title, body)
     try:
