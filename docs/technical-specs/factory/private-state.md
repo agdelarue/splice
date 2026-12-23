@@ -13,7 +13,7 @@ record shapes that carry the identifiers below are in [Delivery records](deliver
 lease that carries a lease ID is in [CI queue](ci-queue.md#queue-step).
 
 ## Private local state
-Status: implemented
+Status: approved
 
 The private local state is the directory `splice/private/` inside the clone's Git common directory
 (`git rev-parse --git-common-dir`), shared by every worktree of the clone and never part of a working tree. It holds
@@ -66,7 +66,7 @@ Then the Git directory differs and the command refuses with `wrong-context`.
 
 ### PSTATE-STORE-4: Reduction of earlier state
 
-WHEN a command opens private local state holding entries of a kind outside the three above (private references of kind `reply`, `question`, `message` or `delegation`, or a repair inventory holding original bytes), it SHALL delete those entries and read the store back before any other write, reporting `private_state_reduced: {<kind>: <count>}` and refusing with `private-state-unavailable` when deletion or readback fails.
+WHEN a command opens private local state holding entries of a kind outside the three above (private references of kind `reply`, `question`, `message` or `delegation`, or a repair inventory holding original bytes), it SHALL delete those entries and verify their removal by readback before any other write, reporting `private_state_reduced: {<kind>: <count>}` on success and refusing with `private-state-unavailable` on failure except for public inspection under PRIV-LOCAL-5.
 
 #### Scenario: store with quoted answers
 
@@ -79,6 +79,22 @@ Then the result reports `{"reply": 2, "question": 1}`, the assignment and usage 
 Given a store whose `reply` entries cannot be deleted,
 When a command that writes a public record runs,
 Then it refuses with `private-state-unavailable` and writes nothing.
+
+### PSTATE-STORE-7: Absence must be established
+
+WHEN checking for earlier private state, the command SHALL skip reduction for a missing store only on confirmed absence, treating failure to locate, safely open or verify the store as `private-state-unavailable` subject to the same inspection exception as PSTATE-STORE-4.
+
+#### Scenario: absent directory
+
+Given the private directory is confirmed absent,
+When `watch` checks for obsolete entries,
+Then there is nothing to reduce and the normal ownership check still applies.
+
+#### Scenario: inaccessible directory
+
+Given the clone cannot determine whether its private directory exists,
+When `watch` checks for obsolete entries,
+Then it refuses with `private-state-unavailable` before any lease attempt, even for an exact legacy owner.
 
 ### PSTATE-STORE-5: Expiry by the sweep
 

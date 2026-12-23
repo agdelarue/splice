@@ -44,7 +44,7 @@ Each feature below states one separately deliverable part. No release reaches an
 shapes before it also reads the earlier ones.
 
 ## Assignment identity
-Status: implemented
+Status: approved
 
 ### PRIV-ASSIGN-1: Random assignment identity
 
@@ -64,7 +64,13 @@ Then the two assignment IDs are unrelated and neither reveals the shared path or
 
 ### PRIV-ASSIGN-2: Exact local worktree check
 
-IF a Lead command other than `start` and `status` runs in a worktree whose private local assignment does not name both this exact worktree and the issue's current owner assignment ID, and the owner is not a legacy owner matched as in PRIV-COMPAT-2, THEN the Lead CLI SHALL refuse with `wrong-context` without writing anything.
+IF a Lead command other than `start` and `status` establishes that neither the current owner assignment ID for this exact worktree and branch nor the exact legacy match in PRIV-COMPAT-2 is present, THEN the Lead CLI SHALL refuse with `wrong-context` without writing anything.
+
+#### Scenario: fresh clone watching a public assignment
+
+Given a Merging issue and a fresh clone with the same branch and issue binding but no private store,
+When the Lead runs `watch`,
+Then it refuses with `wrong-context` before taking the queue lease even though GitHub identifies the owner.
 
 #### Scenario: same branch name in another clone
 
@@ -96,7 +102,13 @@ Then the start checkpoint is written with that same assignment ID.
 
 ### PRIV-ASSIGN-4: No ownership by guess
 
-IF an issue's public owner is neither a matching private local assignment in the current worktree nor a legacy owner matched as in PRIV-COMPAT-2, THEN the Lead CLI SHALL refuse with `wrong-context` rather than adopt the ownership from a branch name, title, path or chat name.
+WHEN a Lead command requires ownership, it SHALL accept only the local match in PRIV-ASSIGN-2 or PRIV-COMPAT-2, never adopting or recreating ownership from a public record, branch name, title, path or chat name alone.
+
+#### Scenario: ownership cannot be checked
+
+Given a matching branch name but a store whose safety cannot be verified,
+When the Lead runs `watch`,
+Then it refuses with `private-state-unavailable` rather than treating an unverifiable assignment as absent.
 
 #### Scenario: private state deleted
 
@@ -446,7 +458,7 @@ When repair applies it,
 Then the usage record is unchanged, the held detail is deleted and the report names it as declined.
 
 ## Host-only private state
-Status: implemented
+Status: approved
 
 ### PRIV-LOCAL-1: Only host-private operational facts
 
@@ -471,7 +483,7 @@ Then the quotes, questions and messages are deleted, the result reports their co
 #### Scenario: reduction interrupted
 
 Given a reduction that deleted some conversation copies and stopped,
-When the next command runs,
+When the next command requiring a write runs,
 Then it finishes the deletion before writing anything else, refusing with `private-state-unavailable` if it cannot.
 
 ### PRIV-LOCAL-3: Bindings expire with their work
@@ -505,6 +517,38 @@ Then their lanes, decisions, proofs and measurements equal those of the clone th
 Given an Assistant handoff to a successor working in the same clone,
 When the successor runs `status` for a Done issue its predecessor dispatched,
 Then it offers `archive_chat` for the Lead route the predecessor recorded.
+
+### PRIV-LOCAL-5: Public inspection without private aids
+
+IF private state cannot be safely opened, verified or reduced, THEN `status`, `card` and `validate` SHALL remain available in their normal contexts for public inspection or validation, naming unavailable aids as in PRIV-LOCAL-4 without exposing their contents.
+
+#### Scenario: inspection during failed cleanup
+
+Given obsolete private entries that cannot be removed and a filed contract with public delivery evidence,
+When the Lead checks `status` and the Assistant reads `card` and runs `validate`,
+Then they still see the public lane and evidence and the contract validation result, with unavailable aids named but no private values, queue action or publication.
+
+### PRIV-LOCAL-6: Recovery after watch stops
+
+After a private-state or ownership refusal, the Lead SHALL check `status` before retrying `watch`, retrying only if still permitted in Merging from the verified assignment after all safety checks succeed.
+
+#### Scenario: missing assignment
+
+Given `wrong-context` in another clone,
+When the Lead checks `status` and cannot return to the assigned worktree and branch or establish ownership there,
+Then the Lead escalates rather than recreating the binding or retrying there.
+
+#### Scenario: safe access restored
+
+Given `private-state-unavailable` while watching,
+When the Lead restores safe access without discarding the store and `status` still permits `watch` in Merging,
+Then the Lead can retry from the verified context with the required cleanup and checks intact.
+
+#### Scenario: another Lead advanced the lane
+
+Given one invocation stopped by a private-state failure,
+When another authorized Lead advances the queue and `status` now shows Working or Done,
+Then the first Lead follows that lane instead of retrying `watch`.
 
 ## Publication check for delivery records
 Status: implemented

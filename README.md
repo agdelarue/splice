@@ -263,7 +263,7 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 - Project-specific test environments. If your repository needs per-issue disposable services, give Leads a
   repository command for them; the process expects them to be isolated per issue.
 - Model, token or credit accounting beyond what the harness exposes.
-- A server-side queue. Queue progress happens on the next CLI command from any role, or a Lead's `watch`; with no
+- A server-side queue. Queue progress depends on an authorized mutating command, including a Lead's `watch`; with no
   command running, queued work waits. GitHub's merge queue is server-side but only available for public
   organization repositories and private ones on GitHub Enterprise Cloud; handing the lane to it where available is
   tracked in [#1](https://github.com/agdelarue/splice/issues/1).

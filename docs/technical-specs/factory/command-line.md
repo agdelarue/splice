@@ -132,7 +132,7 @@ Then `changed` is true and `remaining` is `["lane Working"]`.
 
 ### CLI-RESULT-4: One queue step per mutating command
 
-WHEN a lifecycle command other than `status`, `validate` and `watch` runs, it SHALL prove its role context, run
+WHEN a lifecycle command other than `status`, `card`, `validate` and `watch` passes its private-state checks, it SHALL prove its role context, run
 exactly one queue step, then perform its own action and report the step's outcome as `queue_step`, whose refusal or
 unavailability never blocks or replaces the action.
 
@@ -144,7 +144,7 @@ Then the approval is recorded and `queue_step` reports `state-unavailable`.
 
 ### CLI-RESULT-5: Read-only commands
 
-The system SHALL run no queue step and leave GitHub state, Git branch bindings and checked-out content unchanged for `status` and `validate`, permitting local fetches of remote default-branch comparison commits.
+The system SHALL run no queue step and leave GitHub state, Git branch bindings and checked-out content unchanged for `status`, `card` and `validate`, permitting local fetches of remote default-branch comparison commits and required local reduction under PSTATE-STORE-4.
 
 #### Scenario: validating a draft body
 
