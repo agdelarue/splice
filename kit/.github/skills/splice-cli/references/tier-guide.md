@@ -1,5 +1,11 @@
 # Choosing Lead settings
 
+Installer protocol: `--execution-profiles` accepts tier-guide JSON.
+During fresh setup use this guide before writing the setup branch. Only the confirmed shared selection
+goes to the installer: one object keyed by `routine`, `standard`, `critical`, each with `model` and
+`budget` (`minimum`, `maximum`). There is no settings contract. Explicit setup without profiles is
+distinct from cancelling the selection.
+
 Use the guide from the release doing the guiding. Its in-memory protocol is
 [tier_guide.py](../scripts/delivery/tier_guide.py). In chat perform these steps directly with native host tools;
 never serialize inventory into a shell command, temporary catalog, contract, report or log. Pass only the

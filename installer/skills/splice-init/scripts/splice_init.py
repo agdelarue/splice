@@ -3,7 +3,8 @@
 
 Usage: splice_init.py [--version X.Y.Z] [--target DIR] [--project-number N] [--test-command=CMD]
                       [--status-prefix=VALUE] [--issue-binding-key=VALUE]
-                      [--execution-profiles routine=MODEL,standard=MODEL,critical=MODEL]
+                      [--execution-profiles VALUE | --no-profiles | --cancel-selection]
+                      [--confirm-profiles DIGEST] [--cli-update]
                       [--continue] [--approve | --decline]
 
 It prints the numbered summary, then a bold banner per sub-step (1.1 to 4.4) and each result as it happens:
@@ -19,6 +20,7 @@ without rolling back completed work. `--continue` resumes in the same chat witho
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
@@ -34,6 +36,9 @@ from pathlib import Path
 from typing import Any
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
+PLUGIN_FILES = ("plugin.json", "skills/splice-init/SKILL.md", "skills/splice-init/scripts/splice_init.py")
+# A host update can replace files underneath this process. Never re-identify it from the new manifest.
+ACTIVE = {name: (PLUGIN_ROOT / name).read_bytes() for name in PLUGIN_FILES}
 ENTRY = Path("kit/.github/skills/splice-cli/scripts/splice.py")
 MANIFEST = Path("kit/.github/skills/splice-cli/version.json")
 INSTALLED = Path(".github/skills/splice-cli/scripts/splice.py")
@@ -166,7 +171,7 @@ def platform_name() -> str:
 
 
 def repository() -> str:
-    url = str(json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8")).get("repository", ""))
+    url = str(json.loads(ACTIVE["plugin.json"]).get("repository", ""))
     match = re.fullmatch(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?", url)
     if match is None:
         raise InitError("the installer's plugin.json repository must be a https://github.com/owner/repo URL")
@@ -191,15 +196,38 @@ def fetch_auth(url: str) -> tuple[str, ...]:
 def latest(repo: str, url: str) -> str:
     """The newest release version: GitHub's latest release, else (a Git source) the highest vX.Y.Z tag."""
     if not os.environ.get(SOURCE):
-        tag = run("gh", "release", "view", "--repo", repo, "--json", "tagName", "--jq", ".tagName", check=False)
+        tag = published_tag(repo)
         if re.fullmatch(r"v\d+\.\d+\.\d+", tag):
             return tag[1:]
+        raise InitError("cannot identify the latest stable SPLICE release")
     tags = re.findall(
         r"refs/tags/v(\d+\.\d+\.\d+)$", run("git", *fetch_auth(url), "ls-remote", "--tags", url), flags=re.M
     )
     if not tags:
         raise InitError("SPLICE has no release yet")
     return max(tags, key=lambda version: tuple(int(part) for part in version.split(".")))
+
+
+def published_tag(repo: str) -> str:
+    return run("gh", "release", "view", "--repo", repo, "--json", "tagName", "--jq", ".tagName")
+
+
+def published_installer(repo: str) -> tuple[str, dict[str, bytes]]:
+    """Only a published stable release, never the marketplace's source HEAD or a target mirror."""
+    tag = published_tag(repo)
+    if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+        raise InitError("no published stable installer")
+    url = f"https://github.com/{repo}.git"
+    sha = tag_commit(url, tag[1:])
+    with tempfile.TemporaryDirectory() as temporary:
+        run("git", *fetch_auth(url), "clone", "--quiet", "--depth", "1", "--branch", tag, url, temporary)
+        if run("git", "-C", temporary, "rev-parse", "HEAD") != sha:
+            raise InitError("installer tag moved")
+        files = {name: (Path(temporary) / "installer" / name).read_bytes() for name in PLUGIN_FILES}
+    manifest = json.loads(files["plugin.json"])
+    if manifest["name"] != "splice" or manifest["version"] != tag[1:]:
+        raise InitError("invalid published installer")
+    return tag[1:], files
 
 
 def tag_commit(url: str, version: str) -> str:
@@ -339,7 +367,9 @@ class Init:
 
     def save(self) -> None:
         path = state_path(self.root)
-        path.write_text(json.dumps(self.state, indent=2) + "\n", encoding="utf-8")
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(self.state, indent=2) + "\n", encoding="utf-8")
+        temporary.replace(path)
 
     @property
     def options(self) -> dict[str, Any]:
@@ -443,14 +473,111 @@ def load_state(root: Path) -> dict[str, Any] | None:
     path = state_path(root)
     if not path.is_file():
         return None
-    try:
-        state = json.loads(path.read_text(encoding="utf-8"))
-    except ValueError:
-        return None
-    return state if isinstance(state, dict) else None
+    state = json.loads(path.read_text(encoding="utf-8"))
+    done = state.get("done") if isinstance(state, dict) else None
+    if not done or not isinstance(done, list) or done != ORDER[: len(done)] or "4.4" in done:
+        raise InitError("invalid installation progress")
+    if not isinstance(state.get("options", {}), dict):
+        raise InitError("invalid installation options")
+    return state
 
 
 # Phase 1: Check.
+
+
+def freshness(init: Init) -> None:
+    requested = init.args.version or ""
+    retry = "/splice-init" + (f" {requested}" if re.fullmatch(r"v?\d+\.\d+\.\d+", requested) else "")
+    try:
+        active = json.loads(ACTIVE["plugin.json"])["version"]
+        if not isinstance(active, str) or not re.fullmatch(r"\d+\.\d+\.\d+", active):
+            raise InitError("invalid active version")
+        required, files = published_installer(repository())
+    except (InitError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        init.result(
+            FAILED,
+            "1.1",
+            "cannot verify splice; restore GitHub release access or reinstall from the trusted marketplace, "
+            f"then repeat {retry}",
+        )
+        raise Stop(1) from error
+    if active == required and files == ACTIVE:
+        init.result(DONE, "1.1", f"verified active splice installer {active} against its published release")
+        return
+    problem = f"splice active {active}, published {required}"
+    if tuple(map(int, active.split("."))) >= tuple(map(int, required.split("."))):
+        fix = "unexpected build; reinstall splice from the trusted marketplace"
+    elif all(
+        (PLUGIN_ROOT / name).is_file() and (PLUGIN_ROOT / name).read_bytes() == data for name, data in files.items()
+    ):
+        fix = "published version installed but not active; restart the host or start a fresh session"
+    elif init.args.cli_update:
+        try:
+            run("copilot", "plugin", "update", "splice")
+        except (InitError, OSError, subprocess.SubprocessError):
+            fix = "host update failed; check permissions or ask your administrator to update splice"
+        else:
+            fix = "update returned successfully but activation is unverified; restart Copilot or start a fresh session"
+    else:
+        fix = "update splice through your host or ask your administrator, then restart the host"
+    init.result(FAILED, "1.1", f"{problem}. Fix: {fix}, then repeat {retry}")
+    raise Stop(1)
+
+
+def installed(init: Init, path: Path) -> None:
+    config = json.loads(path.read_text(encoding="utf-8"))
+    version = config.get("spliceVersion")
+    if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+(?:-preview\.\d+)?", version):
+        raise InitError("missing installation pin")
+    commit = config.get("spliceCommit")
+    if commit is not None and not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise InitError("invalid installation commit")
+    init.result(
+        DONE,
+        "1.1",
+        f"SPLICE {version} at {commit or 'legacy pin'} is already installed; nothing changes. "
+        "Open the SPLICE Factory Assistant.",
+    )
+    for name, purpose in (
+        ("config", "shared Lead defaults"),
+        ("preferences", "personal preferences"),
+        ("upgrade", "repository upgrades"),
+    ):
+        command = f"splice-{name}"
+        if (init.root / ".github/skills" / command / "SKILL.md").is_file():
+            init.result(DONE, "1.1", f"/{command} for {purpose}")
+
+
+def verify_progress(init: Init) -> None:
+    state = init.state
+    done = state["done"]
+    if "1.3" in done and (not state.get("defaultBranch") or not state.get("repository")):
+        raise InitError("missing repository")
+    if (
+        "1.3" in done
+        and init.gh_json("repo", "view", "--json", "nameWithOwner")["nameWithOwner"] != state["repository"]
+    ):
+        raise InitError("changed repository")
+    if "1.4" in done:
+        version = state["version"]
+        if not re.fullmatch(r"\d+\.\d+\.\d+", version) or not re.fullmatch(r"[0-9a-f]{40}", state["commit"]):
+            raise InitError("invalid saved release")
+        if tag_commit(source_url(repository()), version) != state["commit"]:
+            raise InitError("moved tag")
+        if "profilesConfirmed" in state and state["profilesConfirmed"] != profile_digest(
+            init, init.options.get("executionProfiles")
+        ):
+            raise InitError("changed selection")
+    if "2.1" in done:
+        if "3.3" not in done and init.git("branch", "--show-current") != SETUP_BRANCH:
+            raise InitError("wrong setup checkout")
+        config = init.config()
+        if (config.get("spliceVersion"), config.get("spliceCommit")) != (state["version"], state["commit"]):
+            raise InitError("changed pin")
+    elif (init.root / CONFIG).exists() or (init.root / LEGACY_CONFIG).exists():
+        raise InitError("unexpected configuration")
+    if "2.7" in done and not state.get("pr", {}).get("number"):
+        raise InitError("missing setup PR")
 
 
 def tools(init: Init) -> None:
@@ -632,6 +759,14 @@ def preview_install(init: Init, entry: Path, command: list[str]) -> tuple[list[d
     if unresolved:
         raise ask_record_keys(init, unresolved)
     configuration = next((line["configuration"] for line in lines if "configuration" in line), None)
+    if (
+        configuration is not None
+        and "profilesExpected" in init.state
+        and configuration.get("executionProfiles") != init.state["profilesExpected"]
+    ):
+        raise init.fail(
+            step, "the release preview changed the confirmed defaults", "restore the verified target and choices"
+        )
     number = init.options.get("projectNumber")
     if number is not None:
         if configuration is None:
@@ -657,12 +792,106 @@ def preview_install(init: Init, entry: Path, command: list[str]) -> tuple[list[d
     return keys, approved_preview(lines), planned(lines)
 
 
+def profile_digest(init: Init, selection: str | None) -> str | None:
+    if selection is None:
+        return None
+    return hashlib.sha256(json.dumps([init.state["version"], init.state["commit"], selection]).encode()).hexdigest()
+
+
+def lead_defaults(init: Init, entry: Path) -> None:
+    step = "2.1"
+    args = init.args
+    if args.cancel_selection:
+        init.state.pop("profilesPreview", None)
+        init.result(SKIPPED, step, "selection cancelled; no setup files written")
+        raise Stop(1)
+    if "profilesConfirmed" in init.state:
+        if args.execution_profiles is not None or args.no_profiles:
+            raise init.fail(step, "shared defaults already confirmed", "resume without replacing the selection")
+        return
+    guide = entry.parent.parent / "references/tier-guide.md"
+    text = guide.read_text(encoding="utf-8") if guide.is_file() else ""
+    guided = "Installer protocol: `--execution-profiles` accepts tier-guide JSON." in text
+    code, help_text = init.splice("install", "--help", entry=entry)
+    if code:
+        raise init.fail(step, "cannot verify target options", "restore access to the verified target")
+    models = "--execution-profiles" in help_text
+    selection = args.execution_profiles
+    if args.no_profiles:
+        init.state["profilesConfirmed"] = None
+        init.state["profilesExpected"] = None
+        init.state.pop("profilesPreview", None)
+        init.options.pop("executionProfiles", None)
+        return
+    if not selection:
+        if guided and models:
+            init.result(
+                QUESTION,
+                step,
+                "choose shared Lead models and AI credit ranges using this release's guide, "
+                "continue without profiles, or cancel",
+            )
+            init.emit(text.rstrip())
+        else:
+            supported = "models with release-default ranges, " if models else ""
+            init.result(
+                QUESTION, step, f"this release lacks guided ranges; choose {supported}setup without profiles, or cancel"
+            )
+        raise Stop(2)
+    if not models or (selection.lstrip().startswith("{") and not guided):
+        raise init.fail(
+            step,
+            "requested shared choices unsupported by this target",
+            "choose supported models only or explicitly continue without profiles"
+            if models
+            else "explicitly continue without profiles or cancel",
+        )
+    if guided and not selection.lstrip().startswith("{"):
+        raise init.fail(
+            step,
+            "the guide needs explicit ranges for all three models",
+            "confirm all three models and ranges using the target guide",
+        )
+    if init.screened(selection) != selection:
+        raise init.fail(step, "private values cannot be shared", "choose only public model IDs and ranges")
+    command = install_command(init)
+    code, out = init.splice(*command, f"--execution-profiles={selection}", entry=entry)
+    lines = json_lines(out)
+    if code:
+        init.state.pop("profilesPreview", None)
+        error = next((line["error"] for line in lines if "error" in line), "")
+        if "no inferable test command" in error:
+            raise ask_test_command(init, error)
+        raise init.fail(step, error or "target rejected the selection", "correct the shared choices")
+    config = next((line["configuration"] for line in lines if "configuration" in line), {})
+    proposed = config.get("executionProfiles")
+    if guided and not proposed:
+        raise init.fail(step, "target did not preview the selection", "verify target support")
+    digest = profile_digest(init, selection)
+    if args.confirm_profiles != digest or init.state.get("profilesPreview") != digest:
+        init.state["profilesPreview"] = digest
+        display = json.dumps(proposed, sort_keys=True) if proposed else selection
+        init.result(
+            QUESTION,
+            step,
+            f"confirm shared {CONFIG} executionProfiles for SPLICE {init.state['version']} at "
+            f"{init.state['commit']}: {display} (preview {digest}); refresh model access before confirming",
+        )
+        raise Stop(2)
+    init.options["executionProfiles"] = selection
+    init.state["profilesConfirmed"] = digest
+    init.state["profilesExpected"] = proposed
+    init.state.pop("profilesPreview", None)
+    init.result(DONE, step, "confirmed shared Lead defaults; setup submission still requires approval at 2.6")
+
+
 def splice_files(init: Init) -> None:
     step = "2.1"
     try:
         entry = ensure_release(init)
     except InitError as error:
         raise init.fail(step, str(error), "check access to SPLICE's repository") from error
+    lead_defaults(init, entry)
     command = install_command(init)
     original = init.git("branch", "--show-current")
     created = not init.git("branch", "--list", SETUP_BRANCH)
@@ -923,6 +1152,10 @@ def project(init: Init) -> None:
     lines = json_lines(out)
     error = next((line["error"] for line in lines if "error" in line), None)
     if error or code:
+        # A fields or Board failure can follow a successful Project creation. Keep its identity so
+        # the release maintains that Project on retry instead of creating a second one.
+        if any(line.get("action") == "project recorded" for line in lines):
+            init.commit(f"Install SPLICE {init.state['version']}: keep the recorded Project", [str(CONFIG)])
         raise init.fail(step, error or f"Project setup exited {code}", "fix the cause shown")
     for line in lines:
         if "project" in line and "name" in line:
@@ -969,6 +1202,26 @@ def security(init: Init) -> None:
 
 def approval(init: Init) -> None:
     step = "2.6"
+    config = init.config()
+    profiles = config.get("executionProfiles")
+    if init.screened(json.dumps(profiles)) != json.dumps(profiles):
+        raise init.fail(step, "private values cannot be shared", "restore the confirmed Lead defaults")
+    if "profilesExpected" in init.state and profiles != init.state["profilesExpected"]:
+        init.require_clean(step)
+        init.state["approvalAsked"] = False
+        changed = json.dumps(profiles, sort_keys=True)
+        digest = profile_digest(init, changed)
+        if init.state.get("profilesPreview") != digest or init.args.confirm_profiles != digest:
+            init.state["profilesPreview"] = digest
+            init.result(
+                QUESTION,
+                step,
+                f"shared defaults changed: {changed} (preview {digest}); refresh access and confirm the new "
+                "selection separately before approving the summary, or restore the original choices",
+            )
+            raise Stop(2)
+        init.state["profilesExpected"] = profiles
+        init.state.pop("profilesPreview")
     # An answer counts only once the person has seen this summary, and only for the content it showed: a late change
     # to the setup branch or the checkout shows a new summary instead (PRIV-SETUP-1).
     asked = init.state.get("approvalAsked")
@@ -996,7 +1249,6 @@ def approval(init: Init) -> None:
     files = init.git("diff", "--name-only", f"origin/{branch}...HEAD").splitlines()
     splice = [path for path in files if owned(path)]
     project_files = [path for path in files if not owned(path) and path != str(CONFIG)]
-    config = init.config()
     suites = (config.get("ci") or {}).get("suites") or {}
     plan = ", ".join(f"{name} (`{suite['local']}`)" if suite.get("local") else name for name, suite in suites.items())
     gate = (config.get("ci") or {}).get("gateJob") or "gate / CI gate"
@@ -1015,6 +1267,12 @@ def approval(init: Init) -> None:
         f"Record keys: delivery.statusPrefix `{(config.get('delivery') or {}).get('statusPrefix')}`, "
         f"issueBindingKey `{config.get('issueBindingKey')}`",
         f"Test plan: {plan}",
+        "Shared Lead defaults: "
+        + (
+            json.dumps(config["executionProfiles"]["tiers"], sort_keys=True)
+            if config.get("executionProfiles")
+            else "no profiles"
+        ),
         "Already on GitHub: " + "; ".join(init.state.get("github") or []),
         f"Ruleset (step 4.1, after the merge): require `{gate}` on {branch}, updating an existing default-branch "
         "ruleset rather than adding another",
@@ -1225,6 +1483,12 @@ def merge(init: Init) -> None:
             "rerun to review the summary and approve again",
         )
     if pull_request(init)["state"] != "MERGED":
+        if not unchanged(init) or init.git("rev-parse", "HEAD") != head:
+            init.state["done"] = ORDER[: ORDER.index("2.6")]
+            init.state["approvalAsked"] = False
+            raise init.fail(
+                step, "setup changed after approval; nothing merged", "review a new summary and approve again"
+            )
         allowed = init.gh_json("repo", "view", "--json", "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed")
         method = next(
             (
@@ -1396,7 +1660,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--test-command", help="Your tests' command, when step 2.1 asks for it")
     parser.add_argument("--status-prefix", help="The delivery.statusPrefix to keep, when step 2.1 asks")
     parser.add_argument("--issue-binding-key", help="The issueBindingKey to keep, when step 2.1 asks")
-    parser.add_argument("--execution-profiles", help="routine=MODEL,standard=MODEL,critical=MODEL")
+    parser.add_argument("--cli-update", action="store_true", help="Host permits a named Copilot CLI marketplace update")
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument("--execution-profiles", help="Shared tier-guide JSON or an older release's model list")
+    profiles.add_argument("--no-profiles", action="store_true", help="Explicitly install without profiles")
+    profiles.add_argument("--cancel-selection", action="store_true")
+    parser.add_argument("--confirm-profiles", help="Step 2.1 preview digest after host verification and consent")
     parser.add_argument("--continue", dest="resume", action="store_true", help="Resume in the same chat")
     decision = parser.add_mutually_exclusive_group()
     decision.add_argument("--approve", action="store_true", help="The person approved step 2.6's summary")
@@ -1415,37 +1684,76 @@ def main(argv: list[str] | None = None) -> int:
         except (InitError, OSError, ValueError, subprocess.SubprocessError) as error:
             print(json.dumps({"error": unquoted(str(error))}))
             return 2
-    state = load_state(root)
-    init = Init(root=root, args=args, state=state or {"done": []})
+    init = Init(root=root, args=args, state={"done": []})
+    saving = False
     try:
-        if not args.resume or state is None:
-            installed = state is None and ((root / CONFIG).is_file() or (root / LEGACY_CONFIG).is_file())
+        try:
+            state = load_state(root)
+            if state:
+                init.state = state
+        except (InitError, OSError, ValueError):
             init.summary()
             init.banner("1.1")
-            if installed:
-                init.result(
-                    DONE,
-                    "1.1",
-                    "SPLICE is already installed here, so nothing changes: open the SPLICE Factory Assistant agent, "
-                    "which files upgrades and every other change as contracts",
-                )
-                return 0
+            raise init.fail("1.1", "unreadable setup progress", "restore the original clone's saved progress") from None
+        if not args.resume or state is None:
+            init.summary()
+            init.banner("1.1")
+        try:
             if state is None:
+                for path in (root / CONFIG, root / LEGACY_CONFIG):
+                    if path.is_file():
+                        installed(init, path)
+                        return 0
+                if init.git("branch", "--list", SETUP_BRANCH) or args.resume:
+                    raise InitError("missing progress")
                 init.result(DONE, "1.1", "no earlier SPLICE installation")
+                freshness(init)
             else:
-                pending = next(step for step in ORDER if step not in state["done"])
-                init.result(DONE, "1.1", f"resuming the unfinished /splice-init run at {pending}")
+                original = state.get("version")
+                if args.version and original and args.version.removeprefix("v") != original:
+                    raise init.fail(
+                        "1.1", "different target requested", "resume the original release without a version argument"
+                    )
+                verify_progress(init)
+                args.version = original or args.version or state.get("requested")
+                if not args.resume:
+                    pending = ORDER[len(state["done"])]
+                    init.result(DONE, "1.1", f"resuming the unfinished /splice-init run at {pending}")
+                if "2.1" in state["done"] and (
+                    args.execution_profiles is not None or args.no_profiles or args.cancel_selection
+                ):
+                    raise init.fail(
+                        "1.1", "shared defaults already applied", "resume without changing the confirmed choices"
+                    )
+        except (
+            InitError,
+            ValueError,
+            OSError,
+            KeyError,
+            TypeError,
+            AttributeError,
+            subprocess.SubprocessError,
+        ) as error:
+            if not init.started:
+                init.banner("1.1")
+            raise init.fail(
+                "1.1",
+                "cannot verify the original setup, pin or tag",
+                "restore the original progress, checkout and tag access; do not start over",
+            ) from error
+        if args.version and re.fullmatch(r"v?\d+\.\d+\.\d+", args.version):
+            init.state["requested"] = args.version.removeprefix("v")
         for key, value in (
             ("projectNumber", args.project_number),
             ("testCommand", args.test_command),
             ("statusPrefix", args.status_prefix),
             ("issueBindingKey", args.issue_binding_key),
-            ("executionProfiles", args.execution_profiles),
         ):
             if value is not None:
                 init.options[key] = value
         if "1.1" not in init.state["done"]:
             init.state["done"].append("1.1")
+        saving = True
         init.save()
         for step in ORDER[1:]:
             if step in init.state["done"]:
@@ -1461,7 +1769,7 @@ def main(argv: list[str] | None = None) -> int:
             init.save()
         return 0
     except Stop as stop:
-        if state_path(root).parent.is_dir() and load_state(root) is not None:
+        if saving:
             init.save()
         return stop.code
     finally:

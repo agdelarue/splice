@@ -204,7 +204,9 @@ CANNED: dict[str, Callable[[Path, tuple[str, ...]], str]] = {
 }
 
 
-def installer(monkeypatch: pytest.MonkeyPatch, doctor: list[dict[str, Any]] | None = None) -> ModuleType:
+def installer(
+    monkeypatch: pytest.MonkeyPatch, doctor: list[dict[str, Any]] | None = None, *, local_publication: bool = False
+) -> ModuleType:
     """The installer script as a module whose release GitHub setup steps and doctor answer from canned results
     (recorded in `module.ran`); everything else is real."""
     spec = importlib.util.spec_from_file_location("splice_init", INIT)
@@ -212,6 +214,8 @@ def installer(monkeypatch: pytest.MonkeyPatch, doctor: list[dict[str, Any]] | No
     module = importlib.util.module_from_spec(spec)
     monkeypatch.setitem(sys.modules, "splice_init", module)
     spec.loader.exec_module(module)
+    if not local_publication:
+        module.published_installer = lambda _repo: (VERSION, module.ACTIVE.copy())
     module.sleep = lambda _seconds: None
     module.ran = []
     real = module.Init.splice
@@ -233,6 +237,201 @@ def github(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> GitHub:
     source, _sha = release_source(tmp_path)
     monkeypatch.setenv(release.SOURCE, str(source))
     return GitHub(tmp_path, monkeypatch)
+
+
+@pytest.mark.spec("INSTALL-FRESH-1")
+def test_published_installer_reads_the_published_tag_not_source_head_or_target_mirror(
+    repo: Path, github: GitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = installer(monkeypatch, local_publication=True)
+    for name, data in module.ACTIVE.items():
+        path = repo / "installer" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    run_git(repo, "add", "installer")
+    run_git(repo, "commit", "-qm", "publish installer")
+    run_git(repo, "tag", "v" + VERSION)
+    (repo / "installer/plugin.json").write_text("{}")
+    run_git(repo, "commit", "-qam", "unpublished build")
+    real = module.run
+
+    def source(*args: str, **kwargs: Any) -> str:
+        if args[:3] == ("gh", "release", "view"):
+            assert args[4] == "example/publisher"
+            return "v" + VERSION
+        return str(
+            real(*(str(repo) if arg == "https://github.com/example/publisher.git" else arg for arg in args), **kwargs)
+        )
+
+    module.run = source
+    assert module.published_installer("example/publisher") == (VERSION, module.ACTIVE)
+
+
+@pytest.mark.spec("INSTALL-FRESH-1", "INSTALL-FRESH-2")
+@pytest.mark.parametrize(
+    ("case", "expected"),
+    [
+        ("offline", "restore GitHub release access"),
+        ("newer", "unexpected build"),
+        ("unpublished", "unexpected build"),
+        ("blocked", "administrator"),
+        ("failed", "host update failed"),
+        ("updated", "activation is unverified"),
+        ("on disk", "installed but not active"),
+    ],
+)
+def test_unverified_installer_never_starts_setup(
+    repo: Path,
+    github: GitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: str,
+    expected: str,
+) -> None:
+    module = installer(monkeypatch)
+    published = module.ACTIVE.copy()
+    if case == "offline":
+
+        def offline(_repo: str) -> None:
+            raise module.InitError("offline")
+
+        module.published_installer = offline
+    else:
+        if case == "unpublished":
+            module.ACTIVE[module.PLUGIN_FILES[-1]] += b"# unpublished\n"
+        else:
+            active = "9.9.9" if case == "newer" else "0.28.0"
+            module.ACTIVE["plugin.json"] = json.dumps(
+                {"version": active, "repository": "https://github.com/agdelarue/splice"}
+            ).encode()
+        module.published_installer = lambda _repo: (VERSION, published)
+    if case != "on disk":
+        module.PLUGIN_ROOT = repo
+    updates = []
+    real = module.run
+
+    def host(*args: str, **kwargs: Any) -> str:
+        if args[0] == "copilot":
+            updates.append(args)
+            if case == "failed":
+                raise module.InitError("denied")
+            return "installed"
+        return str(real(*args, **kwargs))
+
+    module.run = host
+    before = run_git(repo, "show-ref")
+    request = ["--target", str(repo), "--version", "0.29.0"]
+    if case != "blocked":
+        request.append("--cli-update")
+    assert module.main(request) == 1
+    output = capsys.readouterr().out
+    assert expected in output and "/splice-init 0.29.0" in output
+    assert updates == ([("copilot", "plugin", "update", "splice")] if case in {"updated", "failed"} else [])
+    assert not module.state_path(repo).exists() and not module.ran and not github.state["calls"]
+    assert not run_git(repo, "status", "--porcelain") and run_git(repo, "show-ref") == before
+    if case == "updated":
+        # Only the host's newly activated entry point can recheck and continue the original target.
+        source, sha = release_source(repo.parent / "older", "0.29.0")
+        monkeypatch.setenv(release.SOURCE, str(source))
+        fresh = installer(monkeypatch)
+        assert fresh.main(request) == 2
+        assert "verified active splice" in capsys.readouterr().out
+        assert fresh.load_state(repo)["commit"] == sha
+
+
+def selection(low: int = 10) -> str:
+    return json.dumps(
+        {
+            tier: {"model": f"selected-{tier}", "budget": {"minimum": low, "maximum": 100 + i}}
+            for i, tier in enumerate(("routine", "standard", "critical"))
+        }
+    )
+
+
+@pytest.mark.spec("INSTALL-FLOW-1", "INSTALL-FLOW-3", "INSTALL-FLOW-5", "INSTALL-INIT-7")
+def test_guided_setup_preserves_the_confirmed_target_and_requires_separate_approval(
+    repo: Path, github: GitHub, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = installer(monkeypatch, doctor=DOCTOR)
+    request = ["--target", str(repo)]
+    assert module.main(request) == 2
+    assert "Choosing Lead settings" in capsys.readouterr().out
+    assert module.main([*request, "--continue", "--cancel-selection"]) == 1
+    assert not (repo / ".splice").exists() and not run_git(repo, "branch", "--list", "splice/setup")
+    assert module.main([*request, "--execution-profiles", selection(999)]) == 1
+    assert "positive minimum" in capsys.readouterr().out
+    assert module.main([*request, "--execution-profiles", selection()]) == 2
+    digest = module.load_state(repo)["profilesPreview"]
+    assert digest in capsys.readouterr().out
+    choices = [*request, "--execution-profiles", selection(20)]
+    assert module.main([*choices, "--confirm-profiles", digest]) == 2
+    assert not (repo / ".splice").exists()
+    new = module.load_state(repo)["profilesPreview"]
+    assert new != digest
+    assert module.main([*choices, "--confirm-profiles", new, "--approve"]) == 2
+    output = capsys.readouterr().out
+    assert "Shared Lead defaults:" in output and "selected-critical" in output
+    assert github.state["pr"]["state"] is None
+    config = repo / ".splice/config.json"
+    data = json.loads(config.read_text())
+    tiers = data["executionProfiles"]["tiers"]
+    for name, row in json.loads(selection(20)).items():
+        assert tiers[name] == {**row, "use": tiers[name]["use"]}
+    module.latest = lambda *_: pytest.fail("never retarget on resume")
+    module.published_installer = lambda _: pytest.fail("never update while resuming")
+    before = module.state_path(repo).read_bytes()
+    assert module.main([*request, "--version", "9.9.9"]) == 1
+    assert module.state_path(repo).read_bytes() == before
+    # A committed range change invalidates an earlier summary, including on a retry.
+    tiers["routine"]["budget"]["minimum"] = 30
+    config.write_text(json.dumps(data, indent=2) + "\n")
+    run_git(repo, "commit", "-qam", "adjust shared range")
+    assert module.main([*request, "--approve"]) == 2
+    assert '"minimum": 30' in capsys.readouterr().out and github.state["pr"]["state"] is None
+    changed = module.load_state(repo)["profilesPreview"]
+    assert module.main([*request, "--confirm-profiles", changed]) == 2
+    assert "may the installer open" in capsys.readouterr().out and github.state["pr"]["state"] is None
+    assert module.main([*request, "--approve"]) == 0
+    assert json.loads(config.read_text()) == data
+    assert github.state["pr"]["state"] == "MERGED"
+    assert len([args for args in module.ran if "--apply" in args and args[0] == "install"]) == 1
+
+
+@pytest.mark.spec("INSTALL-FLOW-5", "INSTALL-FRESH-1", "INSTALL-INIT-7")
+def test_older_target_refuses_ranges_then_accepts_explicit_no_profiles(
+    repo: Path, tmp_path: Path, github: GitHub, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def older(kit: Path) -> None:
+        (kit / ".github/skills/splice-cli/references/tier-guide.md").unlink()
+
+    source, sha = release_source(tmp_path, "0.29.0", older)
+    monkeypatch.setenv(release.SOURCE, str(source))
+    module = installer(monkeypatch)
+    request = ["--target", str(repo), "--version", "0.29.0"]
+    assert module.main([*request, "--execution-profiles", selection()]) == 1
+    assert "unsupported by this target" in capsys.readouterr().out
+    assert module.ran == [["install", "--help"]] and not (repo / ".splice").exists()
+    assert module.main([*request, "--no-profiles"]) == 2
+    assert "Shared Lead defaults: no profiles" in capsys.readouterr().out
+    config = json.loads((repo / ".splice/config.json").read_text())
+    assert config["spliceCommit"] == sha and config["executionProfiles"] is None
+    run_git(source, "tag", "-f", "v0.29.0", "HEAD^{tree}")
+    before = module.state_path(repo).read_bytes()
+    assert module.main([*request, "--approve"]) == 1
+    assert module.state_path(repo).read_bytes() == before and github.state["pr"]["state"] is None
+
+
+@pytest.mark.spec("INSTALL-FRESH-1", "INSTALL-INIT-7")
+@pytest.mark.parametrize("progress", ["{", "{}", '{"done":["1.1","2.4"]}'])
+def test_ambiguous_progress_is_never_overwritten(
+    repo: Path, github: GitHub, monkeypatch: pytest.MonkeyPatch, progress: str
+) -> None:
+    module = installer(monkeypatch)
+    module.published_installer = lambda _: pytest.fail("must classify first")
+    path = module.state_path(repo)
+    path.write_text(progress)
+    assert module.main(["--target", str(repo)]) == 1
+    assert path.read_text() == progress and not github.state["calls"]
 
 
 def steps(output: str) -> list[tuple[str, list[str]]]:
@@ -309,7 +508,7 @@ def test_a_new_repository_installs_in_one_chat_through_every_numbered_step(
     repo: Path, github: GitHub, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     module = installer(monkeypatch, doctor=DOCTOR)
-    assert module.main(["--target", str(repo)]) == 2
+    assert module.main(["--target", str(repo), "--no-profiles"]) == 2
     first = capsys.readouterr().out
     assert first.startswith(SUMMARY + "\n\n**=== SPLICE INSTALL · STEP 1.1 / 4.4 · Earlier install ===**\\\n")
     assert [step for step, _ in steps(first)] == [step for step, _ in STEP_NAMES[:10]]
@@ -367,6 +566,7 @@ def test_a_new_repository_installs_in_one_chat_through_every_numbered_step(
     assert module.main(["--target", str(repo)]) == 0
     again = capsys.readouterr().out
     assert [step for step, _ in steps(again)] == ["1.1"] and "SPLICE Factory Assistant" in again
+    assert config["spliceCommit"] in again and "/splice-config for shared Lead defaults" in again
 
 
 @pytest.mark.spec("INSTALL-INIT-3")
@@ -374,13 +574,15 @@ def test_an_installed_repository_is_left_alone(
     repo: Path, github: GitHub, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (repo / ".splice").mkdir()
-    (repo / ".splice/config.json").write_text('{"schemaVersion": 1}\n')
+    (repo / ".splice/config.json").write_text(json.dumps({"spliceVersion": "0.28.0", "spliceCommit": "a" * 40}))
     before = run_git(repo, "status", "--porcelain")
-    assert installer(monkeypatch).main(["--target", str(repo)]) == 0
+    module = installer(monkeypatch)
+    module.published_installer = lambda _: pytest.fail("installed repositories skip freshness")
+    assert module.main(["--target", str(repo), "--version", VERSION]) == 0
     shown = results(capsys.readouterr().out, "1.1")
     assert shown == [
-        "✓ 1.1 Earlier install: SPLICE is already installed here, so nothing changes: open the SPLICE Factory "
-        "Assistant agent, which files upgrades and every other change as contracts"
+        f"✓ 1.1 Earlier install: SPLICE 0.28.0 at {'a' * 40} is already installed; nothing changes. "
+        "Open the SPLICE Factory Assistant."
     ]
     assert run_git(repo, "status", "--porcelain") == before and github.state["calls"] == []
     assert not (Path(run_git(repo, "rev-parse", "--absolute-git-dir")) / "splice-init.json").exists()
@@ -393,7 +595,7 @@ def test_a_failed_step_resumes_there_without_rollback_or_duplicates(
     module = installer(monkeypatch)
     canned = CANNED["project"]
     monkeypatch.setitem(CANNED, "project", lambda _root, _args: json.dumps({"error": "createProjectV2: forbidden"}))
-    assert module.main(["--target", str(repo)]) == 1
+    assert module.main(["--target", str(repo), "--no-profiles"]) == 1
     failed = results(capsys.readouterr().out, "2.4")
     assert failed == [
         "✗ 2.4 Project: createProjectV2: forbidden. Fix: fix the cause shown, then rerun /splice-init to resume at 2.4."
@@ -414,11 +616,35 @@ def test_a_failed_step_resumes_there_without_rollback_or_duplicates(
 
 
 @pytest.mark.spec("INSTALL-INIT-7")
+def test_project_retry_preserves_identity_after_a_field_failure(
+    repo: Path, github: GitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = installer(monkeypatch)
+    created = []
+
+    def setup(root: Path, args: tuple[str, ...]) -> str:
+        recorded = json.loads((root / ".splice/config.json").read_text()).get("project") or {}
+        if recorded.get("number"):
+            assert recorded["number"] == 5
+            return json.dumps({"action": "use", "project": recorded["url"], "name": "SPLICE - app", "number": 5})
+        if "--apply" not in args:
+            return project_lines(root, args)
+        created.append(5)
+        return project_lines(root, args) + '\n{"error":"field failed"}'
+
+    monkeypatch.setitem(CANNED, "project", setup)
+    assert module.main(["--target", str(repo), "--no-profiles"]) == 1
+    assert not run_git(repo, "status", "--porcelain")
+    assert module.main(["--target", str(repo)]) == 2
+    assert created == [5] and "2.5" in module.load_state(repo)["done"]
+
+
+@pytest.mark.spec("INSTALL-INIT-7")
 def test_a_partial_run_with_configuration_is_resumed_not_declared_installed(
     repo: Path, github: GitHub, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     module = installer(monkeypatch)
-    assert module.main(["--target", str(repo)]) == 2
+    assert module.main(["--target", str(repo), "--no-profiles"]) == 2
     capsys.readouterr()
     assert (repo / ".splice/config.json").is_file()
     assert module.main(["--target", str(repo)]) == 2
@@ -448,7 +674,7 @@ def test_a_checkout_on_another_branch_installs_on_the_remote_default_branch_only
     (repo / "feature.txt").write_text("unreviewed work\n")
     run_git(repo, "add", "-A")
     run_git(repo, "commit", "-qm", "feature work")
-    assert installer(monkeypatch).main(["--target", str(repo)]) == 2
+    assert installer(monkeypatch).main(["--target", str(repo), "--no-profiles"]) == 2
     output = capsys.readouterr().out
     assert "default branch main (read from origin)" in results(output, "1.3")[0]
     assert run_git(repo, "merge-base", "splice/setup", "origin/main") == run_git(repo, "rev-parse", "origin/main")
@@ -518,7 +744,7 @@ def test_only_an_uninferable_test_command_is_asked_and_overlaps_keep_their_defau
     run_git(repo, "commit", "-qm", "project assets")
     run_git(repo, "push", "-q", "origin", "main")
     module = installer(monkeypatch)
-    assert module.main(["--target", str(repo)]) == 2
+    assert module.main(["--target", str(repo), "--no-profiles"]) == 2
     asked = capsys.readouterr().out
     assert [step for step, _ in steps(asked)][-1] == "2.1"
     assert results(asked, "2.1") == [
@@ -546,7 +772,7 @@ def test_a_declined_approval_submits_nothing_and_keeps_the_work(
 ) -> None:
     module = installer(monkeypatch)
     # An approval given before the summary was shown does not count.
-    assert module.main(["--target", str(repo), "--approve"]) == 2
+    assert module.main(["--target", str(repo), "--approve", "--no-profiles"]) == 2
     assert results(capsys.readouterr().out, "2.6")[0].startswith("? 2.6")
     assert module.main(["--target", str(repo), "--continue", "--decline"]) == 1
     assert results(capsys.readouterr().out, "2.6")[0].startswith("↷ 2.6 Your approval: declined")
@@ -560,7 +786,7 @@ def test_merge_waits_for_a_required_review_shown_in_place(
     repo: Path, github: GitHub, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     module = installer(monkeypatch, doctor=DOCTOR)
-    assert module.main(["--target", str(repo)]) == 2
+    assert module.main(["--target", str(repo), "--no-profiles"]) == 2
     capsys.readouterr()
     github.update(reviews=["REVIEW_REQUIRED", "REVIEW_REQUIRED", "REVIEW_REQUIRED", "APPROVED"], requested=["lee"])
     github.update(approvedBy=["lee"])
@@ -581,7 +807,7 @@ def test_a_failing_check_stops_before_review_and_merge(
     repo: Path, github: GitHub, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     module = installer(monkeypatch, doctor=DOCTOR)
-    assert module.main(["--target", str(repo)]) == 2
+    assert module.main(["--target", str(repo), "--no-profiles"]) == 2
     capsys.readouterr()
     github.update(checks=[[PASSED[0], {"name": GATE, "bucket": "fail", "link": "https://ci/1"}]])
     assert module.main(["--target", str(repo), "--continue", "--approve"]) == 1
@@ -600,7 +826,7 @@ def test_a_failing_doctor_check_stops_at_4_2_without_a_handoff(
 ) -> None:
     failing = [*DOCTOR, {"check": "labels", "ok": False, "detail": "missing: agent-ready"}]
     module = installer(monkeypatch, doctor=failing)
-    assert module.main(["--target", str(repo)]) == 2
+    assert module.main(["--target", str(repo), "--no-profiles"]) == 2
     capsys.readouterr()
     assert module.main(["--target", str(repo), "--continue", "--approve"]) == 1
     output = capsys.readouterr().out
@@ -628,7 +854,7 @@ def test_a_numbered_project_is_checked_before_anything_is_written(
 
     monkeypatch.setattr(module.Init, "splice", refuse)
     before = run_git(repo, "show-ref")
-    assert module.main(["--target", str(repo), "--project-number", "4"]) == 1
+    assert module.main(["--target", str(repo), "--project-number", "4", "--no-profiles"]) == 1
     shown = results(capsys.readouterr().out, "2.1")
     assert shown[0].startswith("✗ 2.1 SPLICE files: The numbered Project must already have a Board grouped by Status")
     assert "omit the Project number so installation creates a new complete SPLICE Project" in shown[0]
@@ -708,7 +934,7 @@ def wired_job(name: str) -> str:
     )
 
 
-@pytest.mark.spec("INSTALL-ADOPT-9")
+@pytest.mark.spec("INSTALL-ADOPT-9", "INSTALL-FLOW-1")
 def test_existing_ci_is_wired_under_scope_and_the_gate_inside_the_setup_pr(
     repo: Path, github: GitHub, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -719,7 +945,7 @@ def test_existing_ci_is_wired_under_scope_and_the_gate_inside_the_setup_pr(
     run_git(repo, "commit", "-qm", "existing CI")
     run_git(repo, "push", "-q", "origin", "main")
     module = installer(monkeypatch)
-    assert module.main(["--target", str(repo)]) == 3
+    assert module.main(["--target", str(repo), "--no-profiles"]) == 3
     output = capsys.readouterr().out
     shown = results(output, "2.2")
     assert '✓ 2.2 Project files: kept your CI runner "ubuntu-22.04" as ci.runsOn for SPLICE\'s jobs' in shown

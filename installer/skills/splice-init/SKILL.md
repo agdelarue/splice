@@ -16,6 +16,20 @@ Run, from the repository root (`<skill>` is this skill's folder):
 python3 <skill>/scripts/splice_init.py [--version X.Y.Z] [--project-number N]
 ```
 
+Use this skill only from the trusted SPLICE marketplace. In Copilot CLI only, when the active host
+identifies this as the registered `splice@splice` from the publisher, supports a named update and
+policy and consent permit it, include `--cli-update` on the initial call. This permits only
+[`copilot plugin update splice`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)
+if step 1.1 finds it stale. Never infer permission or host identity from a binary on PATH. In
+[VS Code](https://code.visualstudio.com/docs/agent-customization/agent-plugins) use host plugin management,
+not a CLI installation. Never modify the plugin yourself, update all plugins or bypass policy.
+
+An update on disk is not activation. Never continue in the old skill after an update. If the host
+verifiably activates the published plugin and can reinvoke its skill, repeat the original invocation
+there, starting at 1.1. Otherwise stop for a restart or new session and the same invocation, including
+any requested version. No `--continue` on a freshness failure. A completed pin gets only the next steps
+it supports, never an install or upgrade. For interrupted setup use the original checkout and progress.
+
 ## Showing the procedure
 
 The script prints the procedure exactly as the person sees it: the summary block, then for each sub-step 1.1 to 4.4
@@ -33,7 +47,7 @@ line between steps. Relay its output verbatim, line for line, as it arrives:
 
 | Exit | Meaning | You |
 |---|---|---|
-| 0 | Installed (the last lines are `**=== SPLICE INSTALL · DONE 4.4 / 4.4 ===**` and the next instruction), or SPLICE was already installed (step 1.1 says so and nothing changed) | End installation: open a new chat with the SPLICE Factory Assistant agent when your host can, otherwise tell the person to. Upgrades and every other change are contracts it files. |
+| 0 | Installed (the last lines are `**=== SPLICE INSTALL · DONE 4.4 / 4.4 ===**` and the next instruction), or SPLICE was already installed (step 1.1 says so and nothing changed) | Only at 4.4 open a new chat with the SPLICE Factory Assistant agent when your host can, otherwise tell the person to. At 1.1 stop. |
 | 1 | Stopped at a `✗` (or a declined approval) | Help the person with the fix the line names. Once fixed, rerun with `--continue` in this chat; a later `/splice-init` resumes there too. Nothing is rolled back. |
 | 2 | One or more `?` questions | Ask the person in plain chat, with the recommended answer, then rerun with `--continue` and their answer. |
 | 3 | Step 2.2 found existing CI to wire | Wire it as below, then rerun with `--continue`. |
@@ -42,14 +56,23 @@ Answers to a `?`, passed with `--continue`:
 
 | Question | Option |
 |---|---|
+| 2.1: shared Lead defaults | `--execution-profiles=VALUE` for preview; repeat that exact value with `--confirm-profiles=DIGEST` only after confirmation |
+| 2.1: explicitly install without profiles, or cancel setup | `--no-profiles`, or `--cancel-selection` and stop |
 | 2.1: the command running existing tests that cannot be inferred | `--test-command=CMD` |
 | 2.1: which conflicting `delivery.statusPrefix` to keep | `--status-prefix=VALUE` |
 | 2.1: which conflicting `issueBindingKey` to keep | `--issue-binding-key=VALUE` |
+| 2.6: shared defaults changed since confirmation | Refresh access, compare again and use `--confirm-profiles=DIGEST` only after separate confirmation, or restore the original choices |
 | 2.6: the summary approval | `--approve`, or `--decline` |
 
-These are the only questions: the script applies a safe default everywhere else (it keeps what already works and
-removes nothing) and shows each overlap with it. The 2.6 approval authorizes opening and merging the setup PR and
-requiring the gate; never ask again for those actions.
+At 2.1 follow the verified target's displayed guide privately. Refresh selectable Lead IDs from the
+signed-in host and compare all three models and ranges before asking for confirmation. Recheck access
+at confirmation; if any choice is unavailable or changed, stop and preview again. Pass only the shared
+tier JSON, never a catalog, credentials, private paths or personal overrides. On an older target offering
+models only, verify each ID the same way and preview `routine=MODEL,standard=MODEL,critical=MODEL` with
+that release's ranges. Explain unsupported requests before writes; never infer consent to drop them.
+No personal writes, Assistant model change, settings contract or second PR. Never combine this decision
+with `--approve`. At 2.6 obtain separate approval to submit and merge the exact setup PR and require the
+gate. A changed summary needs new approval.
 
 ## Wiring existing CI (step 2.2, exit 3)
 
