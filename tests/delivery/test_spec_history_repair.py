@@ -977,6 +977,24 @@ def test_a_summary_edited_after_the_go_makes_the_approved_digest_stale(done: tup
     assert stale["refusal"]["code"] == repair.STALE and bodies(world) == before
 
 
+@pytest.mark.spec("PRIV-REPAIR-9", "PRIV-REPAIR-11", "PRIV-REPAIR-12")
+def test_older_summary_must_publish_before_withholding_a_newer_copy(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    harness = Harness(world)
+    response = f"{RESPONSE_ID}/answer.quote"
+    resume = f"{RESUME_ID}/answer.quote"
+    preview = harness.preview({response: "summary", resume: "withhold"}, {response: REPLY_SUMMARY})
+    harness.source.on_write = interrupt(lambda text: text.id == RESPONSE_ID)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        harness.apply(preview["preview"])
+    assert data_of(world, RESUME_ID)["answer"]["quote"] == QUOTES[1]
+    harness.ref.current = None
+    harness.source.on_write = lambda _text, body: body
+    assert harness.apply(preview["preview"])["ok"]
+    assert data_of(world, RESPONSE_ID)["answer"]["quote"] == REPLY_SUMMARY
+    assert data_of(world, RESUME_ID)["answer"]["quote"] == repair.REPLY
+
+
 @pytest.mark.spec("PRIV-REPAIR-9")
 def test_a_digest_copy_is_its_own_item(done: tuple[World, Lead]) -> None:
     world, _lead = done

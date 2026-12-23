@@ -266,7 +266,7 @@ effect and reason given, respectively. Each citation is `COMMENT/dotted.field` i
 issue. One field can serve several roles. The plan binds the four field references and their value digests,
 not the original text. Each must resolve to nonempty surviving public text, not a placeholder or raw quote.
 Plain `withhold` needs a separately approved summary of the same quote on the same event. A planned summary
-counts only if its edit can land or its exact replacement is already present. Missing or incomplete support
+must be verified in place before any withholding that relies on it. Missing or incomplete support
 cannot authorize withholding; changed support invalidates the planned edit.
 
 | Finding | Replacement |
@@ -320,7 +320,7 @@ WHEN repair replaces a span in a delivery record, the resulting comment SHALL re
 #### Scenario: two starts by the same worktree
 
 Given an issue started, shelved and started again from the same worktree path and branch, so both owners hold the same legacy string,
-When repair replaces the owner values across an interrupted run and its resumption, newest records first,
+When repair replaces the owner values across an interrupted run and its resumption, supporting summaries first and otherwise newest records first,
 Then records of the first ownership carry the first start's id and records of the second carry the second's, so ownership derives exactly as before and the earlier records stay inert for the later ownership.
 
 #### Scenario: late record from a superseded owner

@@ -1276,10 +1276,11 @@ class Repair:
         held: set[str] = set()
         # A proposed summary is evidence only if its exact edit can land or was already read back.
         missing = summaries.keys() - {item["id"] for _, group, _ in steps for item in group}
+        supporting: set[int] = set()
         for text, group, action in steps:
-            if action == "edit" and any(
-                ref["field"] in missing for item in group for entry in item["plan"] for ref in entry.get("support", [])
-            ):
+            cited = {ref["field"] for item in group for entry in item["plan"] for ref in entry.get("support", [])}
+            supporting.update(_text_of(ref) for ref in cited & summaries.keys())
+            if action == "edit" and cited & missing:
                 held.add(text.key)
                 del landing[text.issue][text.key]
         accepted = stored.get("derived") or {}
@@ -1289,9 +1290,10 @@ class Repair:
             records = {key: body for key, body in edits.items() if keyed[key].body.startswith(lifecycle.MARKER)}
             if records and fingerprint(self.settings, issue_texts, records) not in accepted.get(str(number), []):
                 held |= set(records)
-        # Newest first: an issue's start checkpoint is edited after every record naming its owner, so a run stopped at
+        # Publish and verify supporting summaries first. Otherwise newest first: a start is edited after every
+        # record naming its owner, so a run stopped at
         # any point leaves owners equal, the later records already naming `legacy:<start id>` the start still maps to.
-        steps.sort(key=lambda step: (step[0].issue, -step[0].id))
+        steps.sort(key=lambda step: (step[0].issue, step[0].id not in supporting, -step[0].id))
         reapproval: set[int] = set()
         stopped: tuple[str, str] | None = None
         for text, group, action in steps:
