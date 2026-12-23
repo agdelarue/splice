@@ -217,9 +217,9 @@ WHEN the Assistant runs `assistant --issue N learnings-review --learnings URL --
 
 #### Scenario: verdict for an entry that fails
 
-Given an earlier entry whose `evidence` holds a home-directory path,
-When the Assistant requests a `publishable` verdict for it,
-Then the command refuses with `unsafe-content` and lists `{"field": "entries[2].evidence[0]", "category": "local-path"}` without the path.
+Given an earlier learnings checkpoint whose second entry has a home-directory path in its `evidence` text,
+When the Assistant requests a `publishable` verdict with `--entry 2`,
+Then the command refuses with `unsafe-content` and lists `{"field": "entries[1].evidence", "category": "local-path"}` without the path.
 
 ## Legacy owners
 Status: implemented
