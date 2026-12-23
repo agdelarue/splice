@@ -166,7 +166,9 @@ Then it posts the question on the issue mentioning @alice and opens its own nati
 
 Given a criterion judged by `human: @bob` while the Lead's `gh` runs as @bob,
 When the Lead pauses for his review,
-Then after pausing and notifying the Assistant it asks him in its own native form with the commit and evidence, records the answer by its decision summary and has him post his sign-off of that exact commit as his own issue reply, a public statement of his decision rather than a transcript of the form answer, noting its origin without a chat link.
+Then the Lead notifies the Assistant and asks @bob directly in its own native form with the commit and evidence.
+After this review pause, @bob posts his own issue comment signing off on that exact commit, stating his decision and its origin without a transcript or chat link.
+Only then does the Lead record the answer as a decision summary citing that comment.
 
 #### Scenario: form answer from the wrong person
 
