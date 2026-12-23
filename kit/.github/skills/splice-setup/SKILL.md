@@ -85,7 +85,7 @@ read the repository's secret names, it reports that limitation instead of assumi
 low-risk wording, guidance and small changes, `standard` for usual features and fixes, `critical` for key decisions,
 hard problems, high stakes and every `hitl-` contract), then write
 them into `executionProfiles` in `config.json` (each tier's `model`, `budget` and `use`), so Leads run on the
-Tier's model. With or without it,
+Tier's default model unless overridden with `/splice-preferences`. With or without it,
 every contract fills Tier and Budget (`<tier>, <AI credits>`), Leads pause when the Budget is reached, and they
 record usage at closure. The starting budget ranges (routine 25–200, standard 150–800, critical 250–3500 credits) can be tuned
 in `config.json`. Without profiles there is no model per tier; `doctor` keeps recommending them.

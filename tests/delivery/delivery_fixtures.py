@@ -24,6 +24,14 @@ def world_factory(tmp_path_factory: pytest.TempPathFactory) -> Callable[[], Worl
 
 
 @pytest.fixture
-def profiled(tmp_path: Path) -> World:
+def personal_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    return tmp_path
+
+
+@pytest.fixture
+def profiled(personal_home: Path) -> World:
     """A world whose repository configures execution profiles; its contracts declare Tier, Model and Budget."""
-    return make_world(tmp_path, profiled_settings())
+    return make_world(personal_home, profiled_settings())

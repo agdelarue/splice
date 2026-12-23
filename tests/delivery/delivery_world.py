@@ -375,6 +375,7 @@ class World:
     on_poll: Callable[[FakeGitHub], None] = field(default=lambda gh: gh.finish_active())
     # What every Lead's session log reads as.
     session: SessionUsage = SESSION
+    available: set[str] = field(default_factory=lambda: {row["model"] for row in PROFILES["tiers"].values()})
     # How the Lead's worktree's SPLICE differs from its pinned release (`lead proof` and `lead queue` refuse on any).
     splice_core: list[str] = field(default_factory=list)
     # The clone's private local state, shared by the Assistant and every Lead worktree, in a disposable directory.
@@ -422,6 +423,7 @@ class World:
             splice_core=lambda: list(self.splice_core),
             usage=(lambda: self.session) if role == "lead" else None,
             new_token=lambda: f"token-{next(self.ids)}",
+            verify_model=self.available.__contains__,
             clock=self.clock,
             sleep=lambda seconds: self.gh.tick(int(seconds)) and None,
             private=self.private,

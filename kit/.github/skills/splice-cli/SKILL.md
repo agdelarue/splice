@@ -22,6 +22,7 @@ Lead's `lead proof` and `lead queue` reaches SPLICE's repository. Requires Linux
 
 | Command | Use |
 |---|---|
+| `preferences [models\|budgets]` | Private comparison for `/splice-preferences`; [one confirmed group](../splice-preferences/SKILL.md) at a time, never in automation. |
 | `assistant file --title=TITLE --body FILE` | Create a validated contract with the exact explicit title and body, then place it in the configured delivery Project's Draft lane. No `--issue`. If boarding fails after creation, recover the returned issue with intake rather than filing again. |
 | `assistant intake --issue N` | Add a contract filed another way to the delivery Project in Draft; idempotent and never resets an existing delivery. |
 | `assistant --issue N card` | Read-only generated review card for the exact filed contract in every lane or after closure, with one sourced row per recorded delivery fact. No candidate body, writes or queue step. |

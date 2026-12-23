@@ -13,7 +13,7 @@ store described in [Private state and publication checks](private-state.md). The
 repository registry, ownership or approvals. A group is one independently versioned set of overrides.
 
 ## Per-user storage
-Status: approved
+Status: implemented
 
 ### PREF-1: Runtime location
 
@@ -170,7 +170,7 @@ When automated checks or queue processing run,
 Then their results depend on repository and delivery facts alone.
 
 ## Reserved selection
-Status: approved
+Status: implemented
 
 ### PREF-BIND-1: One selection per reservation
 

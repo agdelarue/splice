@@ -149,6 +149,8 @@ def dispatch(command: str, arguments: list[str]) -> Path | None:
             # The outgoing Assistant finishes the upgrade that moved the pin with its own, older SPLICE.
             return None
         raise BlockedError(str(pin_skew(pin, running, default=pin, branch=branch)))
+    if command == "preferences":
+        raise BlockedError("Open the default branch at its current pin for /splice-preferences")
     return default_engine(root, branch, pin)
 
 
