@@ -14,7 +14,7 @@ For an approved rollback to an earlier **release version**, keep the current def
 through merge. Before applying, identify the primary checkout with `git worktree list --porcelain`;
 verify it is clean, on the default branch at its remote tip and holds the exact outgoing pin and CLI.
 From the assigned worktree root, invoke `python3 <primary>/.github/skills/splice-cli/scripts/splice.py`
-with the ordinary arguments for preview, matching apply, repeat preview, plan, proof, queue and watch.
+with the ordinary arguments for preview, matching apply, repeat preview, doctor, plan, proof, queue and watch.
 Keep the working directory in the assigned worktree and the primary checkout read-only. The downgraded
 executable cannot run premerge commands. After merge use the worktree's newly pinned CLI for closure.
 

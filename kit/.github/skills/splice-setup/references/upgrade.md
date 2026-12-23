@@ -13,10 +13,6 @@ mappings are available. The upgrade runs alone: `dispatch` refuses it while any
 other issue is reserved, Working, Input needed or Merging (`upgrade-not-idle`), and refuses every other dispatch while it is
 active (`upgrade-active`). Nothing else installs: no branch, commit or other tag (`upgrade` refuses them).
 
-For rollback, confirm before filing that the default branch's engine can remain in use until merge
-([Lead runtime](../../splice-delivery-lead/references/runtime.md#rollback)). Do not offer an unsupported
-move. Review the intervening releases from newest to oldest and document the reverse adaptations.
-
 For the Draft-to-Done lane migration, preview and obtain the human's go for the upgrade's additive configuration
 keys: current and earlier names retain identical Status option IDs so the old engine can prove, queue and merge.
 Do not rename the board or edit records before that merge. Afterwards run the new release's `lead close`:
@@ -25,6 +21,10 @@ Show that preview to the human and apply only on their go, passing `--confirm <p
 closure files. Any other reserved or active issue blocks migration. Closure changes no tracked file.
 Earlier configuration keys remain ignored; doctor reports them for an ordinary cleanup contract through proof
 and queue. They are never aliases or a reason for a direct default-branch edit.
+
+For rollback, confirm before filing that the default branch's engine can remain in use until merge
+([Lead runtime](../../splice-delivery-lead/references/runtime.md#rollback)). Do not offer an unsupported
+move. Review the intervening releases from newest to oldest and document the reverse adaptations.
 
 The upgrade is judged by its own release: `lead proof` and `lead queue` fetch the target at its tag, verified against
 `spliceCommit`, and run its own `install --check` on the worktree, refusing `splice-core-edited` with its failing
@@ -60,6 +60,9 @@ afk-deliver
 - Adapting project tests that read the installed SPLICE files while preserving the requirements they prove.
 - Before merge, commands other than `upgrade` keep running the default branch's engine; target-release setup and
   doctor run only after merge and are not pre-merge criteria.
+- For rollback, all premerge CLI paths below (including repeat preview, doctor and plan) are relative to
+  the verified primary checkout on the default branch. Invoke those scripts from the Lead's worktree root
+  with the normal pin checks, not the downgraded executable. Keep local project tests in the worktree.
 
 **Out of scope**
 

@@ -652,6 +652,10 @@ def test_guided_adoption_and_rollback(
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    offline = tmp_path / "bin"
+    offline.mkdir()
+    (offline / "gh").symlink_to("/usr/bin/false")
+    monkeypatch.setenv("PATH", str(offline) + os.pathsep + os.environ["PATH"])
     personal = preferences.location()
     for group in ("models", "budgets"):
         path = personal / group / "1/settings.json"
@@ -727,6 +731,11 @@ def test_guided_adoption_and_rollback(
         )
         monkeypatch.setenv(release.SOURCE, str(tree))
         assert kit.local_problems(work) == []
+        doctor = run_release(engine, work, "doctor", env=env)
+        assert doctor.returncode == 1, doctor.stdout + doctor.stderr
+        records = [json.loads(line) for line in doctor.stdout.splitlines()]
+        checks = {item["check"]: item["ok"] for item in records if "check" in item}
+        assert checks["version-pin"] is False and checks["upgrade-release"] is True
         assert run_git(repo, "status", "--porcelain") == ""
         run_git(work, "push", "-q", "origin", "HEAD:main")
         run_git(repo, "pull", "--ff-only", "origin", "main")
