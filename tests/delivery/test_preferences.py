@@ -368,6 +368,23 @@ def test_reservation_replacement_race_retry_and_accounting(profiled: World) -> N
 
 
 @pytest.mark.spec("PREF-BIND-1")
+@pytest.mark.parametrize("partial", [False, True])
+def test_profile_activation_cannot_retarget_unprofiled_reservation(
+    world: World, profiled: World, partial: bool
+) -> None:
+    issue = world.issue()
+    world.approve(issue)
+    lead = world.dispatch(issue)
+    if partial:
+        world.gh.crash_after = 0
+        assert lifecycle.exit_code(lead.run("start")) == 3
+        world.gh.crash_after = None
+    world.gh.settings = profiled.gh.settings
+    world.session = replace(world.session, model=None)
+    assert lead.run("start")["ok"]
+
+
+@pytest.mark.spec("PREF-BIND-1")
 @pytest.mark.parametrize("token", ["unbound", "nonce.???"])
 def test_missing_binding_never_reconstructed(profiled: World, token: str) -> None:
     issue = profiled.issue()

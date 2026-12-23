@@ -84,9 +84,9 @@ def test_dispatch_redraws_a_token_beginning_with_a_dash(world: World, monkeypatc
     issue = world.issue()
     world.approve(issue)
     outcome = world.assistant("dispatch", issue)
-    assert outcome["ok"] and outcome["token"] == "c" * 43
+    assert outcome["ok"] and outcome["token"] == "c" * 43 + ".off"
     reservation = world.gh.records(issue)[-1]["dispatch"]
-    assert reservation["token"] == lifecycle.token_digest("c" * 43)
+    assert reservation["token"] == lifecycle.token_digest("c" * 43 + ".off")
     monkeypatch.undo()
     token = lifecycle.start_token()
     assert len(token) == 43 and not token.startswith("-")
@@ -111,7 +111,12 @@ def test_the_dispatch_prompt_start_command_starts_with_a_token_beginning_with_a_
     token = "-" + "x" * 42
     with_token_source(world, monkeypatch, lambda: token)
     issue, issued = reserved(world)
-    assert issued == token
+    assert issued == token + ".off"
+    comments = world.gh.comments_by_issue[issue]
+    reservation = comments[-1]
+    comments[-1] = dataclasses.replace(
+        reservation, body=reservation.body.replace(lifecycle.token_digest(issued), lifecycle.token_digest(token))
+    )
     lead = fresh_lead(world, issue, token)
     monkeypatch.setattr(lifecycle, "cli_context", lambda *_args: lead.ctx)
     monkeypatch.setattr(queue_step, "local_step", lambda *_args: {"ok": True})

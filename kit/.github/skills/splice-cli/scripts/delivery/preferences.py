@@ -291,8 +291,14 @@ def main(argv: list[str]) -> int:
             raise ValueError("Provide an object of selected overrides")
 
         def refresh() -> Settings:
+            config = common.load_config(required=True)
+            if os.environ.get(common.DISPATCHED):
+                default, branch = common.default_config(common.repo_root(), config)
+                if default is None:
+                    raise ValueError(f"Cannot read the pinned defaults on origin/{branch}")
+                config = common.merged_config(default)
             return comparison(
-                common.load_config(required=True),
+                config,
                 args.group,
                 edits=edits,
                 clear=tuple(args.clear),

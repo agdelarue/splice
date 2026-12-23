@@ -102,6 +102,30 @@ def test_the_checkout_is_the_commands_target_else_the_current_directory(
     assert release.dispatch("status", []) is not None
 
 
+@pytest.mark.spec("PIN-RUN-1", "PIN-RUN-3", "PREF-3")
+def test_preferences_use_default_engine_and_defaults_in_upgrade_checkout(
+    repo: Path, quiet: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    installed(repo)
+    config = json.loads((repo / PIN_PATH).read_text())
+    (repo / PIN_PATH).write_text(json.dumps({**config, "spliceVersion": "99.0.0", "spliceCommit": "b" * 40}))
+    manifest = repo / ".github/skills/splice-cli/version.json"
+    manifest.write_text(manifest.read_text().replace(VERSION, "99.0.0"))
+    environment = {key: value for key, value in os.environ.items() if not key.startswith(("SPLICE_", "GITHUB_"))}
+    home = tmp_path / "runtime"
+    home.mkdir()
+    environment.update(HOME=str(home), XDG_CONFIG_HOME=str(home / "config"))
+    entry = repo / release.ENTRY_PATH
+    before = run_git(repo, "status", "--porcelain")
+    result = subprocess.run(
+        [sys.executable, str(entry), "preferences"], cwd=repo, env=environment, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(result.stdout)["private"]["pin"] == [VERSION, config["spliceCommit"]]
+    assert run_git(repo, "status", "--porcelain") == before
+    assert not list(home.iterdir())
+
+
 @pytest.mark.spec("PIN-RUN-1", "INSTALL-UPGRADE-2", "PIN-SELF-1")
 def test_an_installed_factory_engine_is_not_exempt_because_its_source_kit_has_the_same_version(
     repo: Path, quiet: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch

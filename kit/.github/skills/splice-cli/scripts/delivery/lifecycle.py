@@ -2412,7 +2412,9 @@ def _profile(ctx: Context, contract: WorkContract | None) -> ExecutionProfile | 
 def _require_model(ctx: Context, token: str | None) -> None:
     """Only decode after the current reservation's digest matched, including on partial retries."""
     nonce, bound, selection = (token or "").partition(".")
-    if not bound and ctx.settings.tiers is None:
+    if nonce and bound and selection == "off":
+        return
+    if not bound and ctx.settings.tiers is None:  # Legacy unprofiled reservation.
         return
     try:
         expected = base64.b64decode(selection, altchars=b"-_", validate=True).decode()
@@ -4727,9 +4729,8 @@ def dispatch(ctx: Context, assistant: str | None = None, lead: str | None = None
     if assistant is None or chat_target(assistant) is None:
         raise RefusalError("wrong-context", "Dispatch requires --assistant with the originating Assistant chat link")
     create = dispatch_profile(ctx, observed.contract)
-    token = ctx.new_token()
-    if create:
-        token += "." + base64.urlsafe_b64encode(create["model"].encode()).decode()
+    selection = base64.urlsafe_b64encode(create["model"].encode()).decode() if create else "off"
+    token = f"{ctx.new_token()}.{selection}"
     # A fresh reference per reservation, written and read back before the reservation cites it (PSTATE-STORE-2).
     reference = ctx.remember(lambda private: private.reference(issue, "assistant", assistant))
     data = _record(
