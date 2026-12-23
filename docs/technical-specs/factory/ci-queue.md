@@ -465,7 +465,7 @@ Then the step refuses with `wrong-context` before taking the lease or reading qu
 
 ### QUEUE-WATCH-4: Verified identity for each lease
 
-Before each lease attempt in `watch`, the step SHALL record and read back its own fresh private lease ID under PSTATE-STORE-2 and PRIV-ASSIGN-6, refusing with `private-state-unavailable` on failure without taking the lease or advancing the queue.
+WHEN `watch` starts each step, the step SHALL record and read back its own fresh private lease ID under PSTATE-STORE-2 and PRIV-ASSIGN-6 before attempting the lease, refusing with `private-state-unavailable` on failure without taking the lease or advancing the queue.
 
 #### Scenario: second identity fails
 

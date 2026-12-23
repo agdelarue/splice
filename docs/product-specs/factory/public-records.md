@@ -530,7 +530,7 @@ Then they still see the public lane and evidence and the contract validation res
 
 ### PRIV-LOCAL-6: Recovery after watch stops
 
-After a private-state or ownership refusal, the Lead SHALL check `status` before retrying `watch`, retrying only if still permitted in Merging from the verified assignment after all safety checks succeed.
+WHEN `watch` refuses for private state or ownership, the Lead SHALL check `status` first and follow the current lane, retrying only if permitted in Merging from the verified assignment after restoring safe access without discarding the store, escalating if ownership cannot be established.
 
 #### Scenario: missing assignment
 
