@@ -1,0 +1,50 @@
+---
+name: splice-upgrade
+description: "Review a SPLICE release or rollback with this repository's Factory Assistant. Use /splice-upgrade [version]."
+user-invocable: true
+---
+# Guided repository upgrade
+
+Use only the installed project skill. Outside the SPLICE Factory Assistant, direct the person to that
+Assistant with their request; do not file, edit or start anything. No installer plugin is needed. On a
+release without this skill, ask its Assistant for the ordinary upgrade; pull after merge and start a
+fresh chat to discover the new skills. Never copy skills from another pin.
+
+## Resolve the request
+
+Read `.splice/config.json` and show `spliceVersion` and `spliceCommit`. Stop on a missing pin or a
+mismatch with the default branch. Compare versions numerically: previews in increasing number before
+the stable release of the same version.
+
+- No argument: show only newer eligible stable releases reported by this repository's Dependency
+  Dashboard. Distinguish an unavailable listing from no newer eligible release. In either case stop.
+  Even with one option, wait for an exact choice. Never infer a preview or rollback.
+- Explicit version: consider only that supported `X.Y.Z` or `X.Y.Z-preview.N` (optional leading `v`).
+  Identify the exact target and direction, including an explicit rollback or preview. Explain and stop
+  for an invalid or unsupported target or the current pin. Never substitute another version.
+- On any stop, uncertainty, refusal or cancellation, leave the pin and backlog alone and grant no start.
+  A version is not approval. Before filing, search all open proposals, including unlabelled contracts.
+  Show an existing upgrade's number and card instead of duplicating it; surface conflicts for review.
+  If the search fails, stop. Re-discussion holds any earlier go.
+
+## Review the move
+
+Follow [SPLICE itself](../splice-factory-assistant/references/dependencies.md#splice-itself).
+Show breaking changes and required adaptations for every intervening release, in order from the pin
+to the target (reverse order and mapping direction on rollback). Trace each documented mapping through
+the whole project: configuration, workflow callers and custom jobs, code, tests and specs, even outside
+the expected diff. Show affected references and ask only about required migration choices. Preserve job
+behavior, shared models and budget ranges unless a required change is explicitly reviewed. Absent
+profiles stay off without a tuning question. Optional tuning is separate via `/splice-config`.
+Disclose unavailable notes in References and with the card; they block neither filing nor review but
+never waive proof against documented mappings.
+
+Only on the human's request to file the chosen move, follow `splice-github-issues` and file one
+[whole-release contract](../splice-setup/references/upgrade.md) through `assistant file`. Validate it
+and present the generated card with the disclosures, including early adoption when applicable. Follow
+the existing exact revision and target approval and explicit go, idle-only dispatch and successor
+handoff. A changed revision or target requires fresh review and authorization.
+
+Only the upgrade Lead applies the verified target's matching approved preview in its worktree, proves
+the result including a clean repeat preview, and queues one PR. Stop on a stale preview; never hand
+off an unverified checkout. Never migrate personal settings, change plugins or touch another repository.

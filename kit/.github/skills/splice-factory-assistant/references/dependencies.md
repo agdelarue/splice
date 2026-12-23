@@ -55,6 +55,10 @@ records the item, its reason and, where published, the current version's support
 
 ## SPLICE itself
 
+Use the pinned [upgrade guide](../../splice-upgrade/SKILL.md) for `/splice-upgrade [version]` and the
+same request in plain chat, including when the host lacks slash discovery. Resolve the choice and
+check for existing proposals before filing. `assistant file` labels the fixed template at creation.
+
 SPLICE is a dependency of this repository: `.splice/config.json` pins the release (`spliceVersion`, with its commit
 `spliceCommit`), and SPLICE's files, its reusable workflows included, are that release's, installed in the
 repository: nothing but `/splice-init` and an upgrade Lead reaches SPLICE's repository. The Dependency Dashboard lists

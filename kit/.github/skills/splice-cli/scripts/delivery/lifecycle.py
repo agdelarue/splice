@@ -4529,7 +4529,20 @@ def file_contract(ctx: Context, title: str, body: str) -> dict[str, Any]:
         raise RefusalError("invalid-contract", "file requires a nonempty explicit --title")
     ctx.check({"title": title, "body": body})
     contract, validation, _kind = _checked_contract(ctx, body)
+    upgrade = splice_upgrade(contract)
     try:
+        if upgrade:
+            pin = tier_guide.read_config(ctx.repo, current_main(ctx)).get("spliceVersion")
+            if upgrade.pinned != pin or upgrade.target == pin:
+                raise ValueError(f"Choose a different SPLICE target from the current pin {pin}")
+            for number, other_body in ctx.gh.open_issue_bodies():
+                try:
+                    other_contract = validate_contract(other_body, research_root=ctx.settings.specs.research)
+                except ContractError:
+                    continue
+                other_upgrade = splice_upgrade(other_contract)
+                if other_upgrade and (other_upgrade.pinned, other_upgrade.target) == (pin, upgrade.target):
+                    raise ValueError(f"SPLICE {upgrade.target} already proposed in #{number}; review its card")
         request = tier_guide.proposal(body)
         if request:
             if ctx.role != "assistant" or declared_kind(contract) != "afk-deliver":
@@ -4544,7 +4557,8 @@ def file_contract(ctx: Context, title: str, body: str) -> dict[str, Any]:
     except ValueError as error:
         raise RefusalError("invalid-contract", str(error)) from error
     ctx.settings.lane_field()
-    ctx.issue = ctx.gh.create_issue(title, body)
+    label = ctx.settings.upgrade_label if upgrade else None
+    ctx.issue = ctx.gh.create_issue(title, body, label)
     try:
         run_steps(_intake_steps(ctx))
         completed = finish(ctx, "file", None, True)
@@ -4552,6 +4566,7 @@ def file_contract(ctx: Context, title: str, body: str) -> dict[str, Any]:
         if (
             issue.body != body
             or issue.title != title
+            or (label and label not in issue.labels)
             or issue.state != "open"
             or not issue.has_item
             or issue.lane != DRAFT
