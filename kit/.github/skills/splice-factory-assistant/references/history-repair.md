@@ -14,9 +14,15 @@ removes the tool once this repository is repaired.
 - **Walk through it, item by item.** Review the preview with the human one item at a time; every disposition is
   their decision. `current` findings are replaced on apply unless the human keeps them (`replace` or `keep`).
   Decision records, their acceptance copies and digest copies are decided explicitly. A quoted human question or
-  reply has no default: `keep`, `summary` with a decision summary the human approved (what was decided, its effect
-  and the reason given), or `withhold` only when other public fields already state the decision, its authority, its
-  effect and the reason given. A usage restoration (`usage-restore`, measurements this clone holds for a usage record
+  reply has no default. Keep it or get a human-approved summary of the decision, authority, effect and reason given
+  (`keep` or `summary`). If the quote is the only account, only a summary can replace it.
+- **Confirm surviving evidence.** No duplicate is needed. Show the human which public fields will remain and get
+  their confirmation for this item that they preserve all four facts. Use `--decide ID=withhold:D,A,E,R`, replacing
+  each letter with `COMMENT/dotted.field` on this issue, in order: decision, authority, effect, reason given.
+  Repeat a citation only if the field covers those facts. Plain `withhold` relies on a separately approved summary
+  of the same quote for the same event. Never infer completeness from a field name, a matching quote or a link.
+  If support is missing or stale, keep the quote or obtain an approved summary and preview again.
+- **Review other findings.** A usage restoration (`usage-restore`, measurements this clone holds for a usage record
   that published only Budget accounting) is the human's decision too: `restore` or `decline`, never restoring by
   default. The held detail stays in private local state until repair verifies its restored record or applies its
   `decline`, and is deleted only then; an undecided or mismatched restoration keeps it. Usage measurements, decision summaries, `https` links and absolute paths outside personal home
@@ -36,4 +42,6 @@ removes the tool once this repository is repaired.
   preview: preview again if the human wants them. `dependent` items were held because, without records kept, undecided,
   stale or refused in the same issue, they would change what readers derive: preview again once those are decided.
   On a `state-unavailable` or `private-state-unavailable` stop, rerun
-  the same `--apply --preview DIGEST`: it verifies what was applied and finishes the rest.
+  the same `--apply --preview DIGEST` while idle: linked records can be inconsistent until it verifies prior
+  writes and finishes the rest. Check the final decisions, approvals, proof, outcomes and measurements against
+  the originals before reporting completion. The local recovery fingerprints are digests, not copies of the text.
