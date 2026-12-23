@@ -4,6 +4,19 @@ For shared Lead models or budget ranges, use the pinned `splice-config` skill. I
 explain that limitation and use `/splice-config` on a host supporting project skills at this pin, not direct edits,
 reinstallation or a plugin upgrade. Confirmation requests a Draft only.
 
+Use `/splice-preferences` for personal changes. Read `splice.py preferences` privately when estimating:
+preferred ranges are advice only. If unavailable, explain repair and estimate from repository guidance.
+Only repository ranges govern exception reasons; preferences never authorize spend, extensions or dispatch.
+If usage suggests a cheaper mapping, propose it to the human and wait for their decision.
+
+Immediately before step 4 with profiles, read `splice.py preferences` again. For the contract Tier verify
+only its effective ID (a supported personal override wins even if the shared model retired; other tiers use
+their configured ID) through the [signed-in host guide](../../splice-cli/references/tier-guide.md).
+Append `--verified-model=ID` to `dispatch --assistant ASSISTANT_LINK` only for that freshly verified ID.
+Never attest from settings alone. On unreadable models, unavailable selection, failed verification or
+`model-mismatch`, stop before creating a chat; explain how to restore access or refresh, set or clear
+with `/splice-preferences`, never substitute. Without profiles omit the option. Keep inventory private.
+
 Run every command from the primary checkout as `python3 .github/skills/splice-cli/scripts/splice.py assistant --issue N <command>`
 (skill `splice-cli`).
 Call each command separately with literal arguments; read its JSON result before the next call. Never pass values
@@ -44,7 +57,7 @@ a decision summary, never the message's words or link. `ASSISTANT_LINK` is this 
 `get_current_session`; Leads report to it.
 
 The Lead's `start --token` binds its own fresh worktree to the issue, checks only its model against the
-contract Tier's (when profiles are configured; `model-mismatch` otherwise) and moves the issue to Working.
+reserved selection (when profiles applied; `model-mismatch` on a discrepancy) and moves the issue to Working.
 If the fresh worktree is clean and unbound but behind the current remote default branch, `start` fast-forwards it and
 continues with the same token. It refuses dirty worktrees, branches with their own commits or branches already bound
 to an issue.
@@ -173,7 +186,7 @@ Every new or amended contract fills Tier and Budget with its canonical name as `
 `standard, 600`); `hitl-` Kinds are Tier `critical`. `routine` means low-complexity, low-risk wording, guidance and
 small changes; `standard` means usual features and fixes; `critical` means key decisions, hard problems and high
 stakes. Tiers describe complexity and criticality, never reasoning effort. With `.splice/config.json` `executionProfiles`, the
-model follows the Tier from the config. `validate`, `approve` and `amend` refuse a missing or invalid one. Choose the Tier from the work's difficulty and stakes
+default model follows the Tier from the config. `validate`, `approve` and `amend` refuse a missing or invalid one. Choose the Tier from the work's difficulty and stakes
 (the config's `use` text per tier) and the Budget within the Tier's range from the item's estimated complexity and
 the recorded `usage` of comparable deliveries (`splice.py usage` exports every issue's records as CSV, open or
 closed). Explain the Budget, and any value outside the range, in the review

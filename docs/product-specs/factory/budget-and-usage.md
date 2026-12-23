@@ -424,7 +424,7 @@ When the Assistant exports usage,
 Then that comment is not a row.
 
 ## Execution profiles
-Status: approved
+Status: implemented
 
 Execution profiles map each Tier to a default model, a budget range and its use, with no reasoning-effort setting.
 For Routine, Standard and Critical, a personal model overrides that default at dispatch. A review card's

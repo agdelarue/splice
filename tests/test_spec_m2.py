@@ -131,6 +131,7 @@ def test_the_assistant_extends_budgets_only_under_a_delegation_and_otherwise_poi
 def test_the_assistant_never_changes_the_tier_to_model_mapping_without_the_human() -> None:
     text = flat(ASSISTANT_RULES.read_text(encoding="utf-8"))
     assert "Never change the Tier-to-model mapping (`executionProfiles`) without the human." in text
+    assert "If usage suggests a cheaper mapping, propose it to the human and wait for their decision." in text
 
 
 def git(root: Path, *args: str) -> str:

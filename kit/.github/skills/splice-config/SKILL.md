@@ -10,7 +10,8 @@ repository's pinned [tier guide](../splice-cli/references/tier-guide.md), not a 
 global release. Stop on skew. If not in the SPLICE Factory Assistant, direct the person there for a fresh
 preview and confirmation; never file or open a PR yourself. Invocation makes no checkout or preference edits.
 
-Follow the guide through confirmation. Only offer supported Routine, Standard and Critical settings, mapping
+Use `splice.py preferences` privately for current overrides, including at confirmation. Never treat an
+unavailable group as inherited. Follow the guide through confirmation. Only offer supported Routine, Standard and Critical settings, mapping
 low/medium/high respectively without renaming. If profiles are off, activation requires explicit selection of
 all three models and all three ranges together. Inspection enables nothing.
 

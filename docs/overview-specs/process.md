@@ -118,9 +118,10 @@ rules are in [Human gates](../product-specs/factory/human-gates.md#explicit-go).
 For each Approved issue with no open blocker, on your explicit go (a blocker closed as not planned or duplicate no
 longer blocks):
 
-1. `dispatch --assistant ASSISTANT_LINK` reserves the issue, records the Assistant chat the Lead reports to, and
+1. `dispatch --assistant ASSISTANT_LINK` (with `--verified-model=ID` after checking the effective model
+   when profiles apply) reserves the issue, records the Assistant chat the Lead reports to, and
    prints a one-time start token.
-2. Native `create_session` opens a visible Lead chat with its own worktree (on the contract Tier's model, when the
+2. Native `create_session` opens a visible Lead chat with its own worktree (on the reserved model, when the
    repository configures [execution profiles](work-contract.md#execution-profile)) and a prompt like this:
 
    ```text

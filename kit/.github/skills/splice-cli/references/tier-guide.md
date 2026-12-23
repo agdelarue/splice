@@ -8,7 +8,8 @@ distinct from cancelling the selection.
 
 Use the guide from the release doing the guiding. Its in-memory protocol is
 [tier_guide.py](../scripts/delivery/tier_guide.py). In chat perform these steps directly with native host tools;
-never serialize host inputs into a shell command, temporary catalog, contract, report or log.
+never serialize inventory into a shell command, temporary catalog, contract, report or log. Pass only the
+specific selected IDs to the pinned preference and dispatch commands, never discovery output.
 
 1. Refresh exact selectable Lead model IDs privately from the current signed-in host's model picker or session
    creation tool's supported model IDs, without creating a session. Never infer access from a repository,

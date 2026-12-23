@@ -136,7 +136,7 @@ allows only `status` and the identified retry, plus `card` for the Assistant.
 | `wrong-context` | Wrong checkout, worktree, branch binding or start token; `start` outside a fresh linked worktree; a Lead command in a worktree whose private local assignment is not the issue's current owner (`expected_assignment` names it): ownership is never adopted from a branch, path or chat name, so the Assistant shelves and dispatches again to reassign |
 | `unsafe-content` | Content about to be published failed the publication check: `findings` lists each `{field, category}` (`local-path`, `chat-route`, `local-identity`, `credential`, `private-contact`, `terminal-control`) and nothing of the content. Nothing was written and nothing is masked: submit new content citing a same-repository source, a short summary or a decision summary. Usage measurements, `https` links and absolute paths outside personal home directories pass |
 | `private-state-unavailable` | The clone's private local state (`splice/private/` in the Git common directory) cannot be written, read back, verified as restricted to you and outside every working tree, or reduced; nothing was published. The first command to open a store an earlier release wrote deletes its conversation copies (replies, questions, sent messages, delegation texts) and repair originals before anything else, reporting only `private_state_reduced` counts by kind; a read-only `status` or `card` that cannot open the store derives everything from the public records and names the `unavailable_aids` |
-| `model-mismatch` | `start` runs on a session model other than the contract Tier's model, or cannot read it (execution profiles only) |
+| `model-mismatch` | With profiles, dispatch lacks a configured or verified effective model (refresh `/splice-preferences`), or start cannot match the session to the reserved selection |
 | `owner-conflict` | Another owner, reservation or binding exists |
 | `state-unavailable` | A read or write failed or is ambiguous; nothing is assumed |
 | `revision-mismatch` | The exact contract digest differs from the acknowledged or named revision, or `resume` while the recorded answer's required amendment is missing |
@@ -364,7 +364,7 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
 ## Execution Profile
 
 The contract's Tier and Budget section reads `<tier>, <AI credits>`. When `config.json` sets `executionProfiles`,
-the Tier also fixes your model from the config; delegate only to sub-agents that inherit your model, unless the
+dispatch binds your Tier's verified effective model in the token; delegate only to sub-agents that inherit your model, unless the
 contract's Boundaries allow a separate model. With or without execution profiles, `status` reports
 `budget`: the AI credits spent on this issue against the effective Budget (the contract's, or an approved
 extension's limit). `spent` is cumulative: `session_spent`, from your session log with sub-agents, plus
@@ -372,7 +372,7 @@ extension's limit). `spent` is cumulative: `session_spent`, from your session lo
 re-dispatch never restarts at zero and a session whose total is unavailable leaves coverage partial, never zero.
 Once spend reaches the Budget, `proof`, `queue` and `complete` refuse
 `budget-reached` until a delegated extension or the budget pause, and again at an extension's limit.
-`start` checks only the configured model, never reasoning effort. `close` records a public `usage` checkpoint holding
+`start` checks only the reserved model, never reasoning effort. `close` records a public `usage` checkpoint holding
 every usage measurement (tier, effective Budget, the model observed and the credits of each model used, total AI
 credits, model calls, input, cached-input and output tokens, active and elapsed minutes, rework cycles, Budget pauses
 and coverage), keeps nothing of it in private local state, and mirrors every measurement to the Project's usage

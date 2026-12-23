@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import dataclasses
 import hashlib
 import json
@@ -1849,6 +1850,7 @@ class Context:
     usage: Callable[[], session_usage.SessionUsage] | None = None
     # A new single-use dispatch token; only its digest is recorded.
     new_token: Callable[[], str] = start_token
+    verify_model: Callable[[str], bool] | None = None
     # The clock and sleep of bounded readback re-reads.
     clock: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
@@ -2407,17 +2409,22 @@ def _profile(ctx: Context, contract: WorkContract | None) -> ExecutionProfile | 
     return budget_profile(contract, ctx.settings.tiers)
 
 
-def _require_model(ctx: Context, contract: WorkContract | None) -> None:
-    """With execution profiles, the Lead's own session model equals the contract's Model; unreadable never passes.
-    Without them there is no model check."""
-    if ctx.settings.tiers is None:
+def _require_model(ctx: Context, token: str | None) -> None:
+    """Only decode after the current reservation's digest matched, including on partial retries."""
+    nonce, bound, selection = (token or "").partition(".")
+    if nonce and bound and selection == "off":
         return
-    profile = _profile(ctx, contract)
+    if not bound and ctx.settings.tiers is None:  # Legacy unprofiled reservation.
+        return
+    try:
+        expected = base64.b64decode(selection, altchars=b"-_", validate=True).decode()
+    except ValueError as error:
+        raise RefusalError("model-mismatch", "Unreadable reserved model; request a fresh dispatch") from error
     model = ctx.usage().model if ctx.usage is not None else None
-    if profile is None or model is None:
-        raise RefusalError("model-mismatch", "The session model or the contract's Model is unreadable")
-    if model != profile.model:
-        raise RefusalError("model-mismatch", f"This session runs {model}; the contract's Model is {profile.model}")
+    if not nonce or not expected.strip() or not model:
+        raise RefusalError("model-mismatch", "The session or reserved model is unreadable")
+    if model != expected:
+        raise RefusalError("model-mismatch", f"This session runs {model}; the reservation requires {expected}")
 
 
 def dispatch_profile(ctx: Context, contract: WorkContract | None) -> dict[str, Any]:
@@ -2428,7 +2435,19 @@ def dispatch_profile(ctx: Context, contract: WorkContract | None) -> dict[str, A
     profile = _profile(ctx, contract)
     if profile is None or not profile.model:
         raise RefusalError("model-mismatch", "The contract's Tier has no configured model to create the Lead on")
-    return {"tier": profile.tier, "model": profile.model, "message": f"Tier {profile.tier} → {profile.model}"}
+    from delivery.preferences import effective_model
+
+    try:
+        model = effective_model(profile.tier, profile.model)
+    except (OSError, ValueError) as error:
+        raise RefusalError(
+            "model-mismatch", "Restore private model access or correct the file and refresh /splice-preferences"
+        ) from error
+    if ctx.verify_model is None or not ctx.verify_model(model):
+        raise RefusalError(
+            "model-mismatch", "Model not verified; refresh, set or clear the override with /splice-preferences"
+        )
+    return {"tier": profile.tier, "model": model, "message": f"Tier {profile.tier} → {model}"}
 
 
 def current_main(ctx: Context) -> str:
@@ -2465,6 +2484,7 @@ def start(ctx: Context, token: str | None) -> dict[str, Any]:
         and values in ([], [str(issue)])
     ):
         _require_lane(observed, APPROVED, WORKING, command="start")
+        _require_model(ctx, token)
         steps = [existing_step(started, holder), (f"bind {key}", _binder(ctx, key)), lane_step(gh, issue, WORKING)]
         changed = run_steps(steps)
         return finish(ctx, "start", started.operation, changed, evidence=[started.url])
@@ -2491,7 +2511,7 @@ def start(ctx: Context, token: str | None) -> dict[str, Any]:
     if not derive(observed, "lead")["consistent"]:
         raise RefusalError("state-unavailable", "The issue is inconsistent; start writes nothing until it is resolved")
     _require_upgrade_window(ctx, observed)
-    _require_model(ctx, observed.contract)
+    _require_model(ctx, token)
     if head != main:
         ctx.repo.fast_forward(main)
         if ctx.repo.rev_parse("HEAD") != main:
@@ -4709,7 +4729,8 @@ def dispatch(ctx: Context, assistant: str | None = None, lead: str | None = None
     if assistant is None or chat_target(assistant) is None:
         raise RefusalError("wrong-context", "Dispatch requires --assistant with the originating Assistant chat link")
     create = dispatch_profile(ctx, observed.contract)
-    token = ctx.new_token()
+    selection = base64.urlsafe_b64encode(create["model"].encode()).decode() if create else "off"
+    token = f"{ctx.new_token()}.{selection}"
     # A fresh reference per reservation, written and read back before the reservation cites it (PSTATE-STORE-2).
     reference = ctx.remember(lambda private: private.reference(issue, "assistant", assistant))
     data = _record(

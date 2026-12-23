@@ -65,6 +65,11 @@
       "old": "splice.py repair result holding its inventory under private.inventory, and --decide ID=replace|keep only",
       "new": "splice.py repair result listing its items publicly with original values only under private.originals, recorded with --decide ID=DISPOSITION (replace, keep, summary, withhold, restore or decline), --summary ID=FILE and --protect ID=START:END",
       "adaptation": "Read the preview's items from the result's items and original values only from its private section; record each quoted question or reply and each usage restoration with its own explicit disposition."
+    },
+    {
+      "old": "Profiled dispatch --assistant LINK using only the repository tier model",
+      "new": "Profiled dispatch --assistant LINK --verified-model=ID binding the verified effective model in the one-time token",
+      "adaptation": "Refresh signed-in access to the effective ID from splice.py preferences immediately before reserving. Pass the entire returned token unchanged. Unused unbound reservations with profiles require fresh authorized dispatch; unprofiled dispatch needs no model."
     }
   ]
 }

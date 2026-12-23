@@ -12,6 +12,7 @@ import argparse
 from pathlib import Path
 
 from delivery import lifecycle, queue_step
+from delivery.contract import MissingModelError
 from delivery.github import UnavailableError
 
 
@@ -59,6 +60,7 @@ def parser() -> argparse.ArgumentParser:
         "dispatch", help="Reserve with a new start token before Lead creation, or record the created Lead chat"
     )
     dispatch_mode = dispatch.add_mutually_exclusive_group(required=True)
+    dispatch.add_argument("--verified-model", help="Exact effective Lead ID just verified by the signed-in host")
     dispatch_mode.add_argument(
         "--assistant",
         help="Literal link of this Assistant chat: reserve and print the token; the link stays in private local state",
@@ -137,6 +139,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             ctx = lifecycle.cli_context(str(Path.cwd()), args.issue or 0, "assistant")
     except (lifecycle.RefusalError, UnavailableError) as error:
+        if args.command == "dispatch" and args.assistant and isinstance(error.__cause__, MissingModelError):
+            error = lifecycle.RefusalError("model-mismatch", "Correct the missing shared model with /splice-config")
         return lifecycle.emit(lifecycle.cli_failure(args.command, args.issue, error))
 
     def body(path: Path) -> str:
@@ -163,6 +167,7 @@ def main(argv: list[str] | None = None) -> int:
                 ctx, args.contract, args.source, args.authority, args.delegation, args.budget_reason, args.summary
             )
         if args.command == "dispatch":
+            ctx.verify_model = lambda model: model == args.verified_model
             return lifecycle.dispatch(ctx, args.assistant, args.lead)
         if args.command == "authorize":
             return lifecycle.authorize(ctx, args.source, args.assistant)

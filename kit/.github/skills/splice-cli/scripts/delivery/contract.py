@@ -798,6 +798,10 @@ def canonical_tier(name: str) -> str:
     return TIER_ALIASES.get(name, name)
 
 
+class MissingModelError(ValueError):
+    """A configured tier has no model to reserve."""
+
+
 def canonical_profiles(profiles: object) -> dict[str, Any] | None:
     """Resolve stored tier aliases and discard stored effort without changing model, budget or use."""
     if profiles is None:
@@ -815,7 +819,7 @@ def canonical_profiles(profiles: object) -> dict[str, Any] | None:
         if canonical in result:
             raise ValueError(f"executionProfiles has duplicate tier {canonical!r} after resolving aliases")
         if not isinstance(value, dict):
-            raise ValueError(f"executionProfiles tier {name!r} needs a model")
+            raise MissingModelError(f"executionProfiles tier {name!r} needs a model")
         result[canonical] = {key: item for key, item in value.items() if key != "effort"}
     return {**profiles, "tiers": result}
 
@@ -830,7 +834,7 @@ def tiers(profiles: object) -> dict[str, Tier] | None:
     known: dict[str, Tier] = {}
     for name, value in entries.items():
         if not isinstance(value, dict) or not isinstance(value.get("model"), str) or not value["model"].strip():
-            raise ValueError(f"executionProfiles tier {name!r} needs a model")
+            raise MissingModelError(f"executionProfiles tier {name!r} needs a model")
         use, budget = value.get("use"), value.get("budget")
         if use is not None and not isinstance(use, str):
             raise ValueError(f"executionProfiles tier {name!r} use must be text")

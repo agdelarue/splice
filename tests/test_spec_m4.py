@@ -584,6 +584,7 @@ def test_delivery_contract_guidance_keeps_status_change_in_scope_without_wording
 
 
 @pytest.mark.spec("CONTRACT-REVIEW-2", "CONTRACT-REVIEW-3", "CONTRACT-REVIEW-4", "ASSIST-CONTRACT-2")
+@pytest.mark.spec("BUDGET-PROFILE-2")
 def test_contract_replies_preserve_sources_issue_identity_and_separate_dispatch_go() -> None:
     says(
         (CARD,),

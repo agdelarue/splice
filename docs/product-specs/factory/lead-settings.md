@@ -188,7 +188,7 @@ When delivery compares it with the current base,
 Then it stops for renewed review rather than applying stale approval.
 
 ## Personal choices
-Status: approved
+Status: implemented
 
 ### PERSONAL-1: Local view
 

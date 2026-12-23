@@ -20,7 +20,7 @@ its own; anything outside them comes back to you, so there is no separate escala
 A contract has six sections, in this order: **Goal** (what will be true and why; for a fix, the symptom and its
 reproduction), **Kind**, **Boundaries** (**Decided**, **In scope**, **Out of scope**), **Acceptance criteria** (one
 table), **References** (inputs, related issues and blockers, or "none") and **Tier and Budget**. There is no PR
-target, Model or Mode section: the Tier sets the model and the Kind's prefix sets the mode.
+target, Model or Mode section: the Tier sets the default model and the Kind's prefix sets the mode.
 [A feature, in full](#a-feature-in-full) shows every section; the form and its checks are in
 [Contracts and kinds](../product-specs/factory/contracts.md#contract-form).
 
@@ -116,6 +116,13 @@ Factory Assistant to compare repository models and AI credit ranges. Suggestions
 profile; teammates may have different access. You can choose any verified model ID. Confirmation requests a
 Draft, not approval, dispatch or a Budget extension. Only the reviewed configuration PR changes shared defaults.
 The Assistant's own model remains with Copilot.
+
+Use `/splice-preferences` to compare, set or clear personal overrides without a PR. The command runs
+where Copilot runs, including inside WSL2. Projects using the same format share that group's settings;
+models and ranges have separate formats, and incompatible files stay separate. Confirm each group
+independently. Personal ranges guide estimates only: repository exceptions and approved limits still apply.
+With profiles, dispatch verifies your effective model and reserves it even if you change preferences before
+start. If access changes, refresh, replace or clear the override. Without profiles no model is bound.
 
 Every contract declares Tier and Budget: `<tier>, <AI credits>`, for example `standard, 600`. The Tier expresses
 complexity and criticality, from `routine` (low complexity and low risk: wording, guidance and small changes)
