@@ -989,6 +989,18 @@ Given a legacy answer whose quote is the only public statement of what the human
 When the human asks to withhold it without a decision summary,
 Then the preview refuses that disposition for the item and it stays undecided.
 
+#### Scenario: lone quote with confirmed public evidence
+
+Given a single legacy quote and other public fields stating the decision, authority, effect and reason given,
+When the human confirms those fields for that item and approves the exact preview,
+Then repair withholds the quote without requiring a duplicate and preserves the cited evidence.
+
+#### Scenario: missing or changed evidence
+
+Given an item whose withholding depends on other public fields or an approved summary,
+When the evidence is incomplete, changes before apply or cannot be published,
+Then repair leaves the quote in place.
+
 #### Scenario: digest copy
 
 Given a digest page copying a learnings entry that holds a path,

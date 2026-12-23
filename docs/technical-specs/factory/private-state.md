@@ -247,20 +247,34 @@ preview item is `{url, id, kind, categories, disposition, original, replacement,
 `original` and `replacement` are `sha256:` digests of the exact bytes, and `plan` lists each span to change as a JSON
 field path or character range of the current bytes with its replacement value; the preview digest is `sha256:` of
 the canonical JSON list of items in comment-id order. Only `current` items and `usage-restore` items are ever edited;
-the other kinds are reported. The stored preview holds the items, whose plans carry only replacement values
-(placeholders, `legacy:` ids and decision summaries the human approved, never an original span), and two
+the other kinds are reported. The stored preview holds the items, whose plans carry replacement values
+(placeholders, `legacy:` ids and decision summaries the human approved, never an original span), withholding
+citations as described below, per-issue recovery fingerprints and two
 mappings: for each chat route on an issue, the `sha256:` digest of the original route to its placeholder; and for
 each start checkpoint on an issue, the `sha256:` digest of its original owner, recorded before any item is edited, so
 every later item and a resumed or repeated run replace one original by the same value and still find each record's
 start after that start checkpoint is itself repaired. The original bytes and held usage values appear only
 in the preview's private output and are recomputed from the current bytes on apply.
 
+Each recovery fingerprint is a `sha256:` digest of what readers derive from an issue's records, not original
+text. The local preview carries forward the earlier digests across interruptions. Record edits that together
+would not reproduce a stored derivation are held as dependent. An interruption can temporarily leave linked
+records inconsistent: while still idle, retry the exact approved preview and verify the final state.
+
+For a quote, `--decide ID=withhold:D,A,E,R` records the human's confirmation of the decision, authority,
+effect and reason given, respectively. Each citation is `COMMENT/dotted.field` in a trusted record on that
+issue. One field can serve several roles. The plan binds the four field references and their value digests,
+not the original text. Each must resolve to nonempty surviving public text, not a placeholder or raw quote.
+Plain `withhold` needs a separately approved summary of the same quote on the same event. A planned summary
+must be verified in place before any withholding that relies on it. Missing or incomplete support
+cannot authorize withholding; changed support invalidates the planned edit.
+
 | Finding | Replacement |
 |---|---|
 | A legacy `owner` | `legacy:<id>` of the latest start checkpoint at or before the record whose stored original-owner digest equals the digest of that original value, so two starts from the same worktree and branch keep separate ids; an item with no such start is `ambiguous` |
 | `acknowledgement.binding.worktree` | `withheld:local-path` |
 | A chat link in `dispatch`, `pause`, `answer`, `report`, `approval` or `ack` | `agent-host-session://withheld/<32 lowercase hex>`, drawn fresh per distinct original route on an issue and reused for every occurrence of that route there, so readers that require a chat URI accept it and readers comparing two chat fields find them equal exactly when their originals were |
-| `intervention.question` and `answer.quote` | The human's disposition: `keep`, or a decision summary they approved; `withheld:raw-question` or `withheld:raw-reply` only when the record's other public fields or an approved summary elsewhere already state the decision, its authority, its effect and the reason given; no default |
+| `intervention.question`, `report.notification.question` and `answer.quote` | The human's disposition: `keep`, or a decision summary they approved; `withheld:raw-question` or `withheld:raw-reply` only when other confirmed public fields or an approved summary elsewhere state the decision, its authority, its effect and the reason given; no default |
 | A failing span inside free text, or a span the human marked protected | `withheld:<category>`, `withheld:human-marked` for a marked span |
 | A usage record of schema 2 whose detail this clone holds (`usage-restore`) | The same record with `schema: 1` and the held `model`, `models_used`, `model_calls`, `tokens`, `active_min` and `elapsed_min` added, every other field unchanged; disposition `restore` or `decline`, no default |
 
@@ -306,7 +320,7 @@ WHEN repair replaces a span in a delivery record, the resulting comment SHALL re
 #### Scenario: two starts by the same worktree
 
 Given an issue started, shelved and started again from the same worktree path and branch, so both owners hold the same legacy string,
-When repair replaces the owner values across an interrupted run and its resumption, the start checkpoints edited first,
+When repair replaces the owner values across an interrupted run and its resumption, supporting summaries first and otherwise newest records first,
 Then records of the first ownership carry the first start's id and records of the second carry the second's, so ownership derives exactly as before and the earlier records stay inert for the later ownership.
 
 #### Scenario: late record from a superseded owner

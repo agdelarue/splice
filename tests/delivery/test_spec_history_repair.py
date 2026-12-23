@@ -425,6 +425,7 @@ def test_the_preview_shows_originals_only_privately_and_stores_no_original_text(
     stored = world.private.preview(preview["preview"])
     assert stored is not None and stored["items"] == preview["items"]
     assert set(stored) == {"items", "mappings", "derived", "version"} and leaks(stored) == []
+    assert stored["derived"] == {str(ISSUE): [derived(world)]}
     assert all(re.fullmatch(r"sha256:[0-9a-f]{64}", key) for key in stored["mappings"]["routes"][str(ISSUE)])
     assert stored["mappings"]["owners"][str(ISSUE)] == {
         "1004": repair.digest("/repo.worktrees/issue-401#agents/issue-401")
@@ -904,6 +905,45 @@ def test_a_legacy_answers_quote_is_replaced_by_the_summary_the_human_approved(do
 
 
 @pytest.mark.spec("PRIV-REPAIR-9")
+def test_lone_quote_with_confirmed_public_fields(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    decision = "The maintainer kept the scope unchanged; no amendment because the extra work is independent."
+    edit_record(world, ISSUE, RESUME_ID, lambda r: r.update(reason=decision))
+    edit_record(world, ISSUE, RESUME_ID, lambda r: r["answer"].update(quote=repair.REPLY))
+    harness = Harness(world)
+    quote = f"{RESPONSE_ID}/answer.quote"
+    fields = ",".join([f"{RESUME_ID}/reason"] * 4)
+    preview = harness.preview(repair.parse_decisions([f"{quote}=withhold:{fields}"]))
+    assert item(preview, quote)["disposition"] == "withhold"
+    assert decision not in json.dumps(preview["items"])
+    assert harness.apply(preview["preview"])["ok"]
+    assert data_of(world, RESPONSE_ID)["answer"]["quote"] == repair.REPLY
+    assert data_of(world, RESUME_ID)["reason"] == decision
+
+
+@pytest.mark.spec("PRIV-REPAIR-9")
+def test_withholding_requires_complete_current_support(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    quote = f"{RESPONSE_ID}/answer.quote"
+    harness = Harness(world)
+    fields = f"{RESUME_ID}/reason,{APPROVAL_ID}/approval.authority,{RESPONSE_ID}/answer.amendment"
+    with pytest.raises(repair.UsageError):
+        repair.parse_decisions([f"{quote}=withhold:{fields}"])
+    edit_record(world, ISSUE, RESUME_ID, lambda r: r.update(reason="Keep scope because the extra work is independent."))
+    for missing in ("99999/reason", f"{RESPONSE_ID}/reason", quote, f"{RESPONSE_ID}/answer.source"):
+        refused = harness.preview({quote: f"withhold:{fields},{missing}"})
+        assert refused["refused"] and item(refused, quote)["disposition"] == repair.UNDECIDED
+    choice = {quote: f"withhold:{fields},{RESUME_ID}/reason"}
+    approved = harness.preview(choice)
+    assert item(approved, quote)["disposition"] == "withhold"
+    edit_record(world, ISSUE, RESUME_ID, lambda r: r.update(reason="Review required."))
+    result = harness.apply(approved["preview"])
+    assert url_of(RESPONSE_ID) in result["private"]["report"]["stale"]
+    assert data_of(world, RESPONSE_ID)["answer"]["quote"] == QUOTES[1]
+    assert harness.preview(choice)["preview"] != approved["preview"]
+
+
+@pytest.mark.spec("PRIV-REPAIR-9")
 def test_withholding_the_only_statement_of_a_decision_is_refused(done: tuple[World, Lead]) -> None:
     world, _lead = done
     harness = Harness(world)
@@ -918,6 +958,10 @@ def test_withholding_the_only_statement_of_a_decision_is_refused(done: tuple[Wor
     resume = f"{RESUME_ID}/answer.quote"
     allowed = harness.preview({quote: "withhold", resume: "summary"}, {resume: REPLY_SUMMARY})
     assert allowed["refused"] == [] and item(allowed, quote)["plan"][0]["value"] == repair.REPLY
+    harness.source.locked.add(RESUME_ID)
+    blocked = harness.apply(allowed["preview"])
+    assert url_of(RESPONSE_ID) in blocked["private"]["report"]["dependent"]
+    assert data_of(world, RESPONSE_ID)["answer"]["quote"] == QUOTES[1]
 
 
 @pytest.mark.spec("REPAIR-5")
@@ -931,6 +975,24 @@ def test_a_summary_edited_after_the_go_makes_the_approved_digest_stale(done: tup
     before = bodies(world)
     stale = harness.apply(approved["preview"])
     assert stale["refusal"]["code"] == repair.STALE and bodies(world) == before
+
+
+@pytest.mark.spec("PRIV-REPAIR-9", "PRIV-REPAIR-11", "PRIV-REPAIR-12")
+def test_older_summary_must_publish_before_withholding_a_newer_copy(done: tuple[World, Lead]) -> None:
+    world, _lead = done
+    harness = Harness(world)
+    response = f"{RESPONSE_ID}/answer.quote"
+    resume = f"{RESUME_ID}/answer.quote"
+    preview = harness.preview({response: "summary", resume: "withhold"}, {response: REPLY_SUMMARY})
+    harness.source.on_write = interrupt(lambda text: text.id == RESPONSE_ID)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        harness.apply(preview["preview"])
+    assert data_of(world, RESUME_ID)["answer"]["quote"] == QUOTES[1]
+    harness.ref.current = None
+    harness.source.on_write = lambda _text, body: body
+    assert harness.apply(preview["preview"])["ok"]
+    assert data_of(world, RESPONSE_ID)["answer"]["quote"] == REPLY_SUMMARY
+    assert data_of(world, RESUME_ID)["answer"]["quote"] == repair.REPLY
 
 
 @pytest.mark.spec("PRIV-REPAIR-9")
@@ -973,15 +1035,25 @@ def test_a_readback_that_differs_stops_the_repair(done: tuple[World, Lead]) -> N
     assert applied["counts"]["repaired"] == 0
 
 
-@pytest.mark.spec("PRIV-REPAIR-12", "REPAIR-3")
-def test_an_interrupted_repair_resumes_and_a_repeat_changes_nothing(done: tuple[World, Lead]) -> None:
+@pytest.mark.spec("PRIV-REPAIR-12", "REPAIR-3", "PRIV-REPAIR-9", "PRIV-REPAIR-7", "REPAIR-2")
+@pytest.mark.parametrize("after_summary", [False, True])
+def test_an_interrupted_repair_resumes_and_a_repeat_changes_nothing(
+    done: tuple[World, Lead], after_summary: bool
+) -> None:
     world, _lead = done
     before = derived(world)
     owners = [r.data["owner"] for r in lifecycle.observe(world.gh, ISSUE).records]
     harness = Harness(world)
-    preview = harness.preview()
+    decisions, summaries = quotes_summarized()
+    quote = f"{RESPONSE_ID}/answer.quote"
+    decisions[quote] = "withhold"
+    del summaries[quote]
+    preview = harness.preview(decisions, summaries) if after_summary else harness.preview()
+    usage = data_of(world, USAGE_ID)["usage"]
     urls = edited(preview)
     half = len(urls) // 2
+    if after_summary:
+        half = sum(int(url.rsplit("-", 1)[1]) > RESPONSE_ID for url in urls)
 
     def crash(_text: repair.Text, body: str) -> str:
         if len(harness.source.writes) > half:
@@ -996,6 +1068,9 @@ def test_an_interrupted_repair_resumes_and_a_repeat_changes_nothing(done: tuple[
     replacements = {i["url"]: i["replacement"] for i in items(preview) if i["replacement"]}
     done_half = [url for url in urls if repair.digest(halfway[f"comment:{url.rsplit('-', 1)[1]}"]) == replacements[url]]
     assert len(done_half) == half
+    if after_summary:
+        assert data_of(world, RESUME_ID)["answer"]["quote"] == REPLY_SUMMARY
+        assert data_of(world, RESPONSE_ID)["answer"]["quote"] == QUOTES[1]
     # Edited newest first, the start checkpoint last: owners stay equal at any stopping point.
     assert [r.data["owner"] for r in lifecycle.observe(world.gh, ISSUE).records] == owners
     harness.source.on_write, harness.source.writes = (lambda _text, body: body), []
@@ -1005,7 +1080,13 @@ def test_an_interrupted_repair_resumes_and_a_repeat_changes_nothing(done: tuple[
     assert report["verified"] == sorted(done_half) and len(report["repaired"]) == len(urls) - half
     assert all(bodies(world)[key] == halfway[key] for key in halfway if f"#issuecomment-{key[8:]}" in str(done_half))
     assert derived(world) == before
+    if after_summary:
+        assert data_of(world, RESPONSE_ID)["answer"]["quote"] == repair.REPLY
+        assert data_of(world, RESUME_ID)["answer"]["response"] == url_of(RESPONSE_ID)
+    assert data_of(world, USAGE_ID)["usage"] == usage
+    final = bodies(world)
     repeated = harness.apply(preview["preview"])
+    assert bodies(world) == final
     assert repeated["ok"] and repeated["counts"]["repaired"] == 0
     assert repeated["counts"]["verified"] == len(urls) and len(harness.source.writes) == len(urls) - half
 

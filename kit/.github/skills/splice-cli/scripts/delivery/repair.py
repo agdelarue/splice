@@ -586,6 +586,9 @@ def text_parts(
                         [{"at": list(path), "original": value}],
                         quote,
                         digest(value),
+                        data.get("answer", {}).get("event")
+                        if quote == "reply"
+                        else (text.url if kind == "pause" else data["report"]["event"]),
                     )
                 )
             continue
@@ -741,6 +744,43 @@ class Plan:
     baselines: dict[str, list[str]] = field(default_factory=dict)
 
 
+def _support(
+    refs: list[str],
+    records: dict[int, dict[str, Any]],
+    summaries: dict[int | str, str],
+    changing: set[str],
+    known: frozenset[str],
+) -> list[dict[str, str]]:
+    """The human judges meaning. Bind each of their four citations to surviving public text, never its wording."""
+    if len(refs) != 4:
+        return []
+    support = []
+    for ref in refs:
+        number, _, field_path = ref.partition("/")
+        if not re.fullmatch(r"[1-9][0-9]*/\w+(?:\.\w+)*", ref):
+            return []
+        value: Any = records.get(int(number))
+        path = field_path.split(".")
+        for key in path:
+            if isinstance(value, dict):
+                value = value.get(key)
+            elif isinstance(value, list) and re.fullmatch(r"0|[1-9][0-9]*", key) and int(key) < len(value):
+                value = value[int(key)]
+            else:
+                return []
+        if tuple(path) in QUOTE_FIELDS:
+            if ref in summaries:
+                value = summaries[ref].strip()
+            elif not isinstance(value, str) or value not in known:
+                return []
+        elif ref in changing:
+            return []
+        if not isinstance(value, str) or not value.strip() or _repaired(value, frozenset()):
+            return []
+        support.append({"field": ref, "digest": digest(value)})
+    return support
+
+
 def inventory(
     texts: list[Text],
     scope: Scope,
@@ -821,12 +861,16 @@ def inventory(
             current = fingerprint(scope.settings, issue_texts)
             accepted = list(dict.fromkeys([*scope.baselines.get(str(number), []), current]))
             baselines[str(number)] = accepted
-        # The human's dispositions, an approved summary elsewhere allowing a quote to be withheld (PRIV-REPAIR-9).
+        # Each withholding cites the surviving decision, authority, effect and reason (PRIV-REPAIR-9).
         chosen: dict[int | str, str] = {}
+        citations: dict[int | str, list[str]] = {}
         for found in parts.values():
             for part in found:
                 seen.add(part.id)
                 wanted = decisions.get(part.id) or ("summary" if part.id in summaries else None)
+                if wanted and wanted.startswith("withhold:"):
+                    citations[part.id] = wanted.removeprefix("withhold:").split(",")
+                    wanted = "withhold"
                 if wanted is not None and wanted not in part.choices and wanted != part.default:
                     if strict:
                         raise UsageError(f"item {part.id} takes {' or '.join(part.choices) or 'no disposition'}")
@@ -836,11 +880,19 @@ def inventory(
                     if strict:
                         raise UsageError(f"item {part.id} needs --summary {part.id}=FILE with the approved summary")
                     invalid.add(part.text.key)
-        summarized = {
-            (part.value, part.id)
+        changing = {
+            f"{part.text.id}/{'.'.join(map(str, entry['path']))}"
             for found in parts.values()
             for part in found
-            if part.quote is not None and chosen[part.id] == "summary"
+            if chosen[part.id] in EDITS
+            for entry in part.plan
+            if "path" in entry
+        }
+        summarized = {
+            (part.event, part.quote, part.value): str(part.id)
+            for found in parts.values()
+            for part in found
+            if part.quote and part.event and chosen[part.id] == "summary"
         }
         for key, found in parts.items():
             text = by_key(issue_texts)[key]
@@ -849,9 +901,13 @@ def inventory(
                 disposition = chosen[part.id]
                 plan = [dict(entry) for entry in part.plan]
                 if part.quote is not None:
-                    if disposition == "withhold" and not any(
-                        value == part.value and other != part.id for value, other in summarized
-                    ):
+                    if disposition == "withhold":
+                        copy = summarized.get((part.event, part.quote, part.value))
+                        refs = citations.get(part.id, [copy] * 4 if copy else [])
+                        support = _support(refs, records, summaries, changing, scope.known)
+                        if support:
+                            plan[0]["support"] = support
+                    if disposition == "withhold" and not support:
                         refused.append(
                             {
                                 "id": part.id,
@@ -1160,6 +1216,10 @@ class Repair:
         by_ref = {(t.url, t.id): t for t in texts}
         live = [item for item in items if item["kind"] in ("current", "usage-restore", "usage-unavailable")]
         decisions = {item["id"]: item["disposition"] for item in live}
+        for item in live:
+            if item["disposition"] == "withhold":
+                refs = item["plan"][0].get("support", [])
+                decisions[item["id"]] = "withhold:" + ",".join(ref["field"] for ref in refs)
         summaries = {
             item["id"]: str(item["plan"][0]["value"])
             for item in live
@@ -1214,6 +1274,15 @@ class Repair:
             steps.append((text, group, "edit"))
             landing.setdefault(text.issue, {})[text.key] = fresh.targets[text.key]
         held: set[str] = set()
+        # A proposed summary is evidence only if its exact edit can land or was already read back.
+        missing = summaries.keys() - {item["id"] for _, group, _ in steps for item in group}
+        supporting: set[int] = set()
+        for text, group, action in steps:
+            cited = {ref["field"] for item in group for entry in item["plan"] for ref in entry.get("support", [])}
+            supporting.update(_text_of(ref) for ref in cited & summaries.keys())
+            if action == "edit" and cited & missing:
+                held.add(text.key)
+                del landing[text.issue][text.key]
         accepted = stored.get("derived") or {}
         for number, edits in landing.items():
             issue_texts = [t for t in texts if t.issue == number]
@@ -1221,9 +1290,10 @@ class Repair:
             records = {key: body for key, body in edits.items() if keyed[key].body.startswith(lifecycle.MARKER)}
             if records and fingerprint(self.settings, issue_texts, records) not in accepted.get(str(number), []):
                 held |= set(records)
-        # Newest first: an issue's start checkpoint is edited after every record naming its owner, so a run stopped at
+        # Publish and verify supporting summaries first. Otherwise newest first: a start is edited after every
+        # record naming its owner, so a run stopped at
         # any point leaves owners equal, the later records already naming `legacy:<start id>` the start still maps to.
-        steps.sort(key=lambda step: (step[0].issue, -step[0].id))
+        steps.sort(key=lambda step: (step[0].issue, step[0].id not in supporting, -step[0].id))
         reapproval: set[int] = set()
         stopped: tuple[str, str] | None = None
         for text, group, action in steps:
@@ -1494,7 +1564,7 @@ def _pairs(values: list[str], option: str, pattern: str) -> list[tuple[int | str
 def parse_decisions(values: list[str]) -> dict[int | str, str]:
     """`--decide ID=DISPOSITION`: replace or keep an ordinary item, keep, summary or withhold a quoted question or
     reply, restore or decline a usage restoration."""
-    choices = "replace|keep|summary|withhold|restore|decline"
+    choices = r"replace|keep|summary|withhold(?::[0-9]+/[\w.]+(?:,[0-9]+/[\w.]+){3})?|restore|decline"
     return {name: match[0] for name, match in _pairs(values, "--decide", choices)}
 
 
@@ -1536,7 +1606,8 @@ def main(argv: list[str] | None = None) -> int:
         default=[],
         metavar="ID=DISPOSITION",
         help="The human's disposition of an item: replace|keep, keep|summary|withhold for a quoted question or "
-        "reply, restore|decline for a usage restoration",
+        "reply (withhold:COMMENT/path,... cites decision, authority, effect and reason in order), "
+        "restore|decline for a usage restoration",
     )
     parser.add_argument(
         "--summary",
