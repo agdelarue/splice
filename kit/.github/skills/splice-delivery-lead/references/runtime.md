@@ -8,6 +8,20 @@
 - Credentials, real data and host capacity are not isolated between parallel Leads.
 - A watcher or observer finishing is not permission to resume a paused delivery; only the recorded answer is.
 
+## Rollback
+
+For an approved rollback to an earlier **release version**, keep the current default branch's engine
+through merge. Before applying, identify the primary checkout with `git worktree list --porcelain`;
+verify it is clean, on the default branch at its remote tip and holds the exact outgoing pin and CLI.
+From the assigned worktree root, invoke `python3 <primary>/.github/skills/splice-cli/scripts/splice.py`
+with the ordinary arguments for preview, matching apply, repeat preview, plan, proof, queue and watch.
+Keep the working directory in the assigned worktree and the primary checkout read-only. The downgraded
+executable cannot run premerge commands. After merge use the worktree's newly pinned CLI for closure.
+
+Keep all pin checks. Stop on skew or if the verified engine is unavailable. This route does not support
+rolling back between pins with the same release version (for example, stable to its own preview): the
+manifest then identifies the worktree's older pin. Never force dispatch or change the pin by hand.
+
 ## Unavailable question forms
 
 If the form is unavailable or auto-answered by the host (including "The user is not available" in Autopilot or

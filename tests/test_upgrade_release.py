@@ -689,11 +689,12 @@ def test_guided_adoption_and_rollback(
         work = tmp_path / target
         run_git(repo, "worktree", "add", "-q", "-b", target, str(work))
         env = {"SPLICE_SOURCE": str(tree)}
-        shown = run_release(work, work, "upgrade", target, env=env)
+        engine = repo if target == previous else work
+        shown = run_release(engine, work, "upgrade", target, env=env)
         digest = preview_of(shown.stdout)
         assert shown.returncode == 0 and digest, shown.stdout + shown.stderr
         assert run_git(work, "status", "--porcelain") == ""
-        applied = run_release(work, work, "upgrade", target, "--apply", "--preview", digest, env=env)
+        applied = run_release(engine, work, "upgrade", target, "--apply", "--preview", digest, env=env)
         assert applied.returncode == 0, applied.stdout + applied.stderr
         assert pin(work) == (target, commit)
         assert owned_files(work) == kit_files(tree / "kit")
@@ -713,13 +714,22 @@ def test_guided_adoption_and_rollback(
         assert verified.returncode == 0, verified.stdout + verified.stderr
         assert snapshot() == original
         run_git(work, "commit", "-qm", "Verified target")
-        run_git(work, "push", "-q", "origin", "HEAD:main")
-        run_git(repo, "pull", "--ff-only", "origin", "main")
-        repeat = run_release(repo, repo, "upgrade", target, env=env)
+        if target == previous:
+            skew = run_release(work, work, "plan", env=env)
+            assert skew.returncode == 3 and f"main pins {NEW}" in skew.stdout
+        plan = run_release(engine, work, "plan", env=env)
+        assert plan.returncode == 0, plan.stdout + plan.stderr
+        assert json.loads(plan.stdout)["head"] == run_git(work, "rev-parse", "HEAD")
+        repeat = run_release(engine, work, "upgrade", target, env=env)
         assert repeat.returncode == 0 and preview_of(repeat.stdout), repeat.stdout + repeat.stderr
         assert not any(
             json.loads(line).get("action") in {"create", "update", "remove"} for line in repeat.stdout.splitlines()
         )
+        monkeypatch.setenv(release.SOURCE, str(tree))
+        assert kit.local_problems(work) == []
+        assert run_git(repo, "status", "--porcelain") == ""
+        run_git(work, "push", "-q", "origin", "HEAD:main")
+        run_git(repo, "pull", "--ff-only", "origin", "main")
         assert snapshot() == original and run_git(repo, "status", "--porcelain") == ""
 
 

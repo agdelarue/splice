@@ -13,6 +13,10 @@ mappings are available. The upgrade runs alone: `dispatch` refuses it while any
 other issue is reserved, Working, Input needed or Merging (`upgrade-not-idle`), and refuses every other dispatch while it is
 active (`upgrade-active`). Nothing else installs: no branch, commit or other tag (`upgrade` refuses them).
 
+For rollback, confirm before filing that the default branch's engine can remain in use until merge
+([Lead runtime](../../splice-delivery-lead/references/runtime.md#rollback)). Do not offer an unsupported
+move. Review the intervening releases from newest to oldest and document the reverse adaptations.
+
 For the Draft-to-Done lane migration, preview and obtain the human's go for the upgrade's additive configuration
 keys: current and earlier names retain identical Status option IDs so the old engine can prove, queue and merge.
 Do not rename the board or edit records before that merge. Afterwards run the new release's `lead close`:
