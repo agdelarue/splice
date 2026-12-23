@@ -9,8 +9,8 @@ depends_on: ["docs/product-specs/factory/ci-and-releases.md", "docs/product-spec
 # CI queue
 
 Leads implement and prove in parallel; only one PR runs CI at a time. The lane is code, the queue step, run in-process
-by the role CLIs on the workstation with the human's authenticated `gh`: every mutating `lead` or `assistant` command
-runs exactly one step before its own action, and `lead watch` repeats steps. No workflow, timer, daemon or agent
+by the role CLIs on the workstation with the human's authenticated `gh`: after the required checks, ordinary mutating
+commands run one step before their own action, while `lead watch` repeats steps. No workflow, timer, daemon or agent
 procedure runs it, and it uses no app or Project token. One step runs at a time per repository, under a lease held
 on GitHub, so Leads on different worktrees and machines never interleave steps. A step reconciles GitHub state, settles partial writes and
 unauthorized queue artifacts, merges or releases the PR holding the CI slot, then promotes the next eligible PR into
@@ -411,11 +411,11 @@ When a queue step runs,
 Then the PR is released with `ci-not-passed`.
 
 ## Watch and publication
-Status: implemented
+Status: approved
 
 ### QUEUE-WATCH-1: Watch
 
-WHEN a Lead runs `watch` in Merging, it SHALL run queue steps, waiting between them on the holder's exact run with a
+WHEN a Lead runs `watch` in Merging with private-state safety, exact ownership and trusted step context established, it SHALL run queue steps, waiting between them on the holder's exact run with a
 poll every 30 seconds for at most 300 seconds (one poll when there is no run), until its issue leaves Merging, a
 freeze holds it, the host-offline wait holds its PR, a step refuses, or three consecutive steps are unavailable.
 
@@ -424,6 +424,54 @@ freeze holds it, the host-offline wait holds its PR, a step refuses, or three co
 Given a Lead watching its PR in CI,
 When its run passes and a step merges it,
 Then `watch` returns state `Done` with the number of steps it ran.
+
+### QUEUE-WATCH-2: Stop before the first lease attempt
+
+IF the initial private-state check fails (PSTATE-STORE-4 or PSTATE-STORE-7), THEN `watch` SHALL refuse the invocation with `private-state-unavailable` before attempting the queue lease, running any queue step or writing to GitHub, never falling back to observation.
+
+#### Scenario: failed cleanup with another PR first
+
+Given a trusted Lead with valid exact ownership in Merging and another PR first and ready to merge,
+When `watch` cannot delete obsolete private entries,
+Then it refuses with `private-state-unavailable` with no lock attempt, queue step or public write for either PR.
+
+#### Scenario: removal cannot be verified
+
+Given deletion appeared to succeed,
+When `watch` cannot verify the cleaned store by readback,
+Then it refuses with `private-state-unavailable` before attempting the lease or advancing the queue.
+
+### QUEUE-WATCH-3: Authority without optional data
+
+WHEN private-state checks succeed, `watch` SHALL require the bound Lead's exact match under PSTATE-STORE-3 or the exact legacy worktree and branch under PRIV-COMPAT-2 and the trusted context of QUEUE-STEP-2, irrespective of missing archive routes or preview-only usage detail.
+
+#### Scenario: optional aids absent
+
+Given an authorized Lead in Merging with a verified assignment but no archive route or preview-only usage detail,
+When `watch` can safely acquire its lease,
+Then it runs a queue step even if another PR holds the slot.
+
+#### Scenario: older delivery without a modern assignment
+
+Given an earlier start checkpoint and a trusted Lead in Merging with no private store,
+When the exact recorded legacy worktree and branch match locally and a new lease can be safely recorded and acquired,
+Then `watch` runs a step as that owner, while the same branch in another worktree would be refused with `wrong-context`.
+
+#### Scenario: untrusted watcher
+
+Given matching ownership and safe private state but an authenticated login outside the trusted authors,
+When `watch` reaches the step context check,
+Then the step refuses with `wrong-context` before taking the lease or reading queue state.
+
+### QUEUE-WATCH-4: Verified identity for each lease
+
+WHEN `watch` starts each step, the step SHALL record and read back its own fresh private lease ID under PSTATE-STORE-2 and PRIV-ASSIGN-6 before attempting the lease, refusing with `private-state-unavailable` on failure without taking the lease or advancing the queue.
+
+#### Scenario: second identity fails
+
+Given a successful first step and the watched issue still in Merging,
+When the next step cannot write or verify its fresh lease ID,
+Then it refuses without reusing the first identity, taking the lock or making any further public write.
 
 ### QUEUE-PUSH-1: Publication waits for the pre-push hook
 

@@ -58,8 +58,8 @@ Two kinds of validation, each with one job:
 ## Single CI lane
 
 Only one open PR to the default branch runs CI at a time. The queue is code inside the lifecycle CLIs, not a
-workflow and not an agent procedure: every mutating `splice.py assistant`/`splice.py lead` command first runs one
-queue step with your authenticated `gh`, and `splice.py lead watch` repeats them.
+workflow and not an agent procedure: ordinary mutating `splice.py assistant`/`splice.py lead` commands run one
+queue step after their checks with your authenticated `gh`, while `splice.py lead watch` repeats steps.
 
 ```mermaid
 flowchart LR

@@ -245,8 +245,10 @@ files in the repository change only with an upgrade, and SPLICE releases arrive 
 
 ## 4. The Queue Step
 
-Everything inside Merging is code. Every mutating CLI command, from any role, first runs exactly one queue step;
-`watch` repeats them. A step settles the PR in CI (merge or release) and promotes the next one if the slot is free.
+Everything inside Merging is code. Ordinary mutating commands run one queue step after their checks;
+`watch` repeats steps. A step settles the PR in CI (merge or release) and promotes the next one if the slot is free.
+`status`, `card` and `validate` never advance the queue. Planned: a failed private-state check will stop
+`watch` before it tries to take the lease, even when another PR is first.
 One step runs at a time per repository, under a lease on GitHub (`refs/splice/queue-lease`) that a step takes and
 releases by compare and swap and that expires if its holder dies, so Leads on different machines never interleave.
 Only a Lead's own branch PR in this repository is queued: a fix that arrives from an outside contributor is adopted on
