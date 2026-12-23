@@ -65,7 +65,8 @@ The full definition, including what belongs in SPLICE and what does not: [Consti
    link](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dagdelarue%252Fsplice%26plugin%3Dsplice)
    and confirm the marketplace and plugin.
    ([details](docs/overview-specs/installation.md#1-install-the-installer-plugin-once-per-machine)).
-2. **Run `/splice-init`** in your repository. In the same chat it checks your tools and repository, installs the
+2. **Run `/splice-init`** in your repository. For fresh setup it verifies the installer, tools and repository,
+   guides your optional shared Lead model and budget choices on supporting releases, installs the
    latest SPLICE release on a setup branch, sets up labels, the delivery Project and security settings, and on your
    approval opens and merges the setup PR, requires the gate and runs doctor, showing every numbered step.
 3. **Chat with the SPLICE Factory Assistant** in a new chat and ask for your first change.

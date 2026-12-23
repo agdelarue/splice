@@ -60,6 +60,14 @@ Install the plugin once per machine. The CLI commands install it into your user 
 `/splice-init` in each repository. The plugin holds only `plugin.json` and the `splice-init` skill. Its own version
 never matters to a repository after `/splice-init`.
 
+For a **fresh** setup, step 1.1 compares the running installer with the published stable plugin, not
+the requested repository release or an unpublished source branch. Where permitted, Copilot CLI can
+[update just `splice`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference).
+In [VS Code](https://code.visualstudio.com/docs/agent-customization/agent-plugins) manage the plugin there.
+An update on disk is not enough: restart or open a fresh session if needed and repeat the original request.
+Installers predating this check need a manual update. Completed installations just show their pin and
+supported next steps; `/splice-init` never upgrades them.
+
 ## 2. Run `/splice-init` in your repository
 
 In the repository's main folder, run `/splice-init` (or `/splice-init 0.28.0` for a given release; the default is
@@ -82,6 +90,13 @@ question with its recommended answer.
 | 2 Install | On the branch `splice/setup`: SPLICE's files and `.splice/config.json`, then the project files from the installed templates (existing files are kept), your existing CI wired under SPLICE's scope and gate, the labels, a new delivery Project titled `SPLICE - <repository name>` with its six lanes, usage fields and Board (existing Projects are left untouched), and Dependabot alerts on with automatic fix PRs off. Step 2.6 shows you the summary; your approval authorizes opening and merging the setup PR and requiring the gate. |
 | 3 Merge | Each check of the setup PR as it passes, SPLICE's gate included; any required review, naming whom it waits on; the installer's merge; and a pull of the default branch. |
 | 4 Gate | The default-branch ruleset requiring `gate / CI gate` (an existing ruleset is updated, never duplicated; rules SPLICE cannot change are reported with their fix), every doctor check until all pass, including this clone's cleanup hook, and guidance to turn off **Auto-add sub-issues to project** in the Project's **Workflows** settings. It ends with `DONE 4.4 / 4.4`: open a new chat with the SPLICE Factory Assistant. |
+
+At 2.1, before writing files, a supporting release guides you through shared Routine, Standard and Critical
+Lead models and preferred AI credit ranges. Confirm the exact choices for this setup PR, explicitly proceed
+without profiles, or cancel. An older release may support only models with its own ranges. Personal preferences
+and the Assistant model are not changed. This choice does not approve the PR: review the full summary at 2.6.
+Resuming keeps the verified release, commit and confirmed choices even if a newer release appears. A changed
+preview needs fresh approval; a conflicting target or moved tag stops setup.
 
 Integration questions come only where no safe default exists: the command of existing tests that cannot be inferred, and which
 of several conflicting earlier SPLICE record keys to keep. Everything else keeps what already works and removes

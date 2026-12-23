@@ -33,7 +33,7 @@ SPLICE never modifies `.github/copilot-instructions.md`, which belongs to the pr
 lists the installing person's `gh` login in `delivery.trustedAuthors`.
 
 ## Installing SPLICE
-Status: approved
+Status: implemented
 
 ### INSTALL-INIT-1: /splice-init shows the whole route first
 
@@ -98,7 +98,7 @@ When a person lists its files,
 Then they are `plugin.json` and `skills/splice-init/` (its `SKILL.md` and `scripts/splice_init.py`), and the installer's version never matters to a repository after `/splice-init`.
 
 ## Fresh installer
-Status: approved
+Status: implemented
 
 ### INSTALL-FRESH-1: Classify first
 
@@ -145,7 +145,7 @@ When the installer checks activation,
 Then it stops before setup and directs the person to restart the host or start a fresh session and repeat the original request, never assuming hot reload.
 
 ## Installer safeguards
-Status: approved
+Status: implemented
 
 ### INSTALL-INIT-6: Earlier releases are refused
 
@@ -222,7 +222,7 @@ When step 1.3 runs,
 Then it stops with guidance to make the checkout clean before rerunning, leaving those changes intact.
 
 ## Installation procedure
-Status: approved
+Status: implemented
 
 ### INSTALL-FLOW-1: One chat follows four phases
 

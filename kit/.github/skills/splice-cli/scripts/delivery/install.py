@@ -552,9 +552,18 @@ def without_block(existing: str) -> str:
 
 
 def execution_profiles(spec: str | None) -> dict[str, Any] | None:
-    """`routine=MODEL,standard=MODEL,critical=MODEL` as executionProfiles; None leaves profiles off."""
+    """A guide selection or the original model-only shorthand; None leaves profiles off."""
     if not spec:
         return None
+    if spec.lstrip().startswith("{"):
+        from delivery.tier_guide import install_profiles
+
+        profiles = install_profiles(spec)
+        if publication.findings(profiles, publication.local_facts()):
+            raise InstallError("Private values cannot be shared Lead defaults")
+        for tier, use in TIER_USES.items():
+            profiles["tiers"][tier]["use"] = use
+        return profiles
     models: dict[str, str] = {}
     for part in spec.split(","):
         tier, _, model = part.partition("=")
@@ -2266,7 +2275,7 @@ def install_main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--execution-profiles",
         metavar="routine=MODEL,standard=MODEL,critical=MODEL",
-        help="Recommended: each contract Tier runs on its own model (Tier and Budget apply either way)",
+        help="Tier models or tier-guide JSON (each tier's model and budget with minimum and maximum)",
     )
     args = parser.parse_args(argv)
     try:
