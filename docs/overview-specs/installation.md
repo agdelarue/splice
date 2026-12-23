@@ -220,7 +220,13 @@ Sources: [VS Code custom instructions](https://code.visualstudio.com/docs/agents
 
 SPLICE is a dependency of your repository. `spliceVersion` in `.splice/config.json` pins the release, and the
 Dependency Dashboard lists newer ones next to your other dependencies (a Renovate custom manager reads the pin). You
-can also just ask: *"Upgrade SPLICE."*
+can also just ask: *"Upgrade SPLICE."* This works even on older pins without `/splice-upgrade`.
+
+In the Factory Assistant, `/splice-upgrade` compares your pin with eligible stable releases and waits
+for your choice. `/splice-upgrade 2.3.0` reviews only that target, including a rollback if it is older.
+Neither invocation is approval. A repeat shows the existing proposal. The guide needs no installer
+plugin and never changes personal preferences. Required migrations are reviewed separately from optional
+model and budget tuning; profiles stay off if absent.
 
 1. The Assistant shows the release notes since your version when it can read them, and files the upgrade contract from its fixed template,
    labelled `splice-upgrade`. You approve it and say go; it dispatches once nothing else is in progress.

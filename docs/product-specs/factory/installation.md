@@ -1580,7 +1580,7 @@ When the Assistant reads it,
 Then it tells the human to pull main and start a new chat, so the instructions and the code are 2.3.0's, and runs no other lifecycle command meanwhile.
 
 ## Guided repository upgrade
-Status: approved
+Status: implemented
 
 ### UPGRADE-GUIDE-1: Pinned entry
 

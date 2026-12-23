@@ -18,11 +18,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from test_install import COMMIT, CONFIG, doctor_checks
+from test_install import COMMIT, CONFIG, RECORD_KEYS, doctor_checks
 from test_release import installed, newer_kit, splice
 
-from conftest import KIT, ROOT, VERSION, approved, run_git
-from delivery import common, install, kit, release
+from conftest import KIT, ROOT, VERSION, approved, preview_of, run_git
+from delivery import common, install, kit, preferences, release
 from delivery.common import BlockedError
 from delivery.kit import kit_files, owned_files
 
@@ -290,7 +290,7 @@ def test_rollback_installs_the_earlier_release(repo: Path, tmp_path: Path, monke
     assert pin(worktree) == (VERSION, earlier_sha) and owned_files(worktree) == kit_files(earlier / "kit")
 
 
-@pytest.mark.spec("PIN-INSTALL-7", "INSTALL-UPGRADE-17", "ASSIST-UPGRADE-4")
+@pytest.mark.spec("PIN-INSTALL-7", "INSTALL-UPGRADE-17", "ASSIST-UPGRADE-4", "UPGRADE-GUIDE-2")
 @pytest.mark.parametrize("version", ["main", "0123456789abcdef0123456789abcdef01234567", "1.5.0-rc.1", "v1.5.0"])
 def test_upgrade_refuses_anything_but_a_release_or_a_preview_release_before_fetching(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], version: str
@@ -643,6 +643,103 @@ def run_release(code: Path, cwd: Path, *args: str, env: dict[str, str]) -> subpr
         timeout=600,
         check=False,
     )
+
+
+@pytest.mark.spec("UPGRADE-GUIDE-1", "UPGRADE-GUIDE-4", "UPGRADE-GUIDE-5")
+@pytest.mark.parametrize("profiles", [False, True])
+def test_guided_adoption_and_rollback(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, profiles: bool
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    offline = tmp_path / "bin"
+    offline.mkdir()
+    (offline / "gh").symlink_to("/usr/bin/false")
+    monkeypatch.setenv("PATH", str(offline) + os.pathsep + os.environ["PATH"])
+    personal = preferences.location()
+    for group in ("models", "budgets"):
+        path = personal / group / "1/settings.json"
+        path.parent.mkdir(parents=True)
+        path.write_text('{"routine": "private"}\n')
+
+    def snapshot() -> dict[Path, bytes]:
+        return {p: p.read_bytes() for p in personal.rglob("*") if p.is_file()}
+
+    original = snapshot()
+    previous = "0.37.0-preview.1"
+    old, old_sha = released(tmp_path, previous)
+    candidate, sha = source(tmp_path, NEW, f"v{NEW}")
+    args = ["--execution-profiles", "routine=quick,standard=normal,critical=deep"] if profiles else []
+    initial = run_release(
+        old / "kit", repo, "install", "--version", previous, "--commit", old_sha, *RECORD_KEYS, *args, "--apply", env={}
+    )
+    assert initial.returncode == 0, initial.stdout + initial.stderr
+    config = json.loads((repo / CONFIG).read_text())
+    if profiles:
+        config["executionProfiles"]["tiers"]["standard"]["budget"]["maximum"] = 917
+    else:
+        config.pop("executionProfiles", None)
+    (repo / CONFIG).write_text(json.dumps(config, indent=2) + "\n")
+    custom = repo / ".github/workflows/custom.yml"
+    job = "name: custom\non: push\njobs:\n  report:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo report\n"
+    custom.write_text(job)
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-qm", "Prior project")
+    run_git(repo, "push", "-q", "origin", "main")
+    skills = [Path(f".github/skills/splice-{name}/SKILL.md") for name in ("config", "preferences", "upgrade")]
+    assert all(not (repo / skill).exists() for skill in skills)
+    assert (repo / ".github/skills/splice-setup/references/upgrade.md").is_file()
+    for target, tree, commit in [(NEW, candidate, sha), (previous, old, old_sha)]:
+        work = tmp_path / target
+        run_git(repo, "worktree", "add", "-q", "-b", target, str(work))
+        env = {"SPLICE_SOURCE": str(tree)}
+        engine = repo if target == previous else work
+        shown = run_release(engine, work, "upgrade", target, env=env)
+        digest = preview_of(shown.stdout)
+        assert shown.returncode == 0 and digest, shown.stdout + shown.stderr
+        assert run_git(work, "status", "--porcelain") == ""
+        applied = run_release(engine, work, "upgrade", target, "--apply", "--preview", digest, env=env)
+        assert applied.returncode == 0, applied.stdout + applied.stderr
+        assert pin(work) == (target, commit)
+        assert owned_files(work) == kit_files(tree / "kit")
+        assert json.loads((work / CONFIG).read_text()) == {**config, "spliceVersion": target, "spliceCommit": commit}
+        assert (work / custom.relative_to(repo)).read_text() == job
+        run_git(work, "add", "-A")
+        changed = set(run_git(work, "diff", "--cached", "--name-only").splitlines())
+        assert {path for path in changed if not common.owned(path)} == {CONFIG}
+        assert all((work / skill).exists() == (target == NEW) for skill in skills)
+        assert not (work / ".github/skills/splice-init").exists()
+        for skill in skills:
+            if target == NEW:
+                assert "user-invocable: true" in (work / skill).read_text()
+        verified = run_release(
+            tree / "kit", work, "install", "--check", "--version", target, "--commit", commit, env=env
+        )
+        assert verified.returncode == 0, verified.stdout + verified.stderr
+        assert snapshot() == original
+        run_git(work, "commit", "-qm", "Verified target")
+        if target == previous:
+            skew = run_release(work, work, "plan", env=env)
+            assert skew.returncode == 3 and f"main pins {NEW}" in skew.stdout
+        plan = run_release(engine, work, "plan", env=env)
+        assert plan.returncode == 0, plan.stdout + plan.stderr
+        assert json.loads(plan.stdout)["head"] == run_git(work, "rev-parse", "HEAD")
+        repeat = run_release(engine, work, "upgrade", target, env=env)
+        assert repeat.returncode == 0 and preview_of(repeat.stdout), repeat.stdout + repeat.stderr
+        assert not any(
+            json.loads(line).get("action") in {"create", "update", "remove"} for line in repeat.stdout.splitlines()
+        )
+        monkeypatch.setenv(release.SOURCE, str(tree))
+        assert kit.local_problems(work) == []
+        doctor = run_release(engine, work, "doctor", env=env)
+        assert doctor.returncode == 1, doctor.stdout + doctor.stderr
+        records = [json.loads(line) for line in doctor.stdout.splitlines()]
+        checks = {item["check"]: item["ok"] for item in records if "check" in item}
+        assert checks["version-pin"] is False and checks["upgrade-release"] is True
+        assert run_git(repo, "status", "--porcelain") == ""
+        run_git(work, "push", "-q", "origin", "HEAD:main")
+        run_git(repo, "pull", "--ff-only", "origin", "main")
+        assert snapshot() == original and run_git(repo, "status", "--porcelain") == ""
 
 
 @pytest.mark.spec("PIN-EQUAL-7", "PIN-EQUAL-3", "INSTALL-UPGRADE-11", "PIN-DOCTOR-4", "INSTALL-DOCTOR-20")

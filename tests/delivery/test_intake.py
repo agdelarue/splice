@@ -248,7 +248,7 @@ def test_filing_never_emits_a_card_for_unverified_created_contract(world: World,
 def test_filing_creation_unavailable_has_no_card_or_invented_identity(
     world: World, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def unavailable(title: str, body: str) -> int:
+    def unavailable(title: str, body: str, label: str | None = None) -> int:
         raise UnavailableError("creation unavailable")
 
     monkeypatch.setattr(world.gh, "create_issue", unavailable)

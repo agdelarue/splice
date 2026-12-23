@@ -400,7 +400,7 @@ def test_a_deletion_or_overwrite_the_preview_did_not_show_is_never_applied(
     assert install.install_main([*args, "--apply", "--preview", shown]) == 0
 
 
-@pytest.mark.spec("PRIV-SETUP-1")
+@pytest.mark.spec("PRIV-SETUP-1", "UPGRADE-GUIDE-5")
 def test_an_upgrade_applies_only_the_previewed_release_and_checkout(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

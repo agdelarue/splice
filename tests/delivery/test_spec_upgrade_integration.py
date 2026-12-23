@@ -357,14 +357,53 @@ MIRRORS = [
 ]
 
 
-def adapt(lead: Any, *, hook: bool = True, technical: bool = True) -> None:
+def adapt(lead: Any, *, hook: bool = True, technical: bool = True, target: str = "1.5.0") -> None:
     base = project()
     files = renamed(base)
     if technical:
         files[TECHNICAL] = base[TECHNICAL].replace(OLD_COMMAND, NEW_COMMAND)
     if hook:
         files[HOOK] = base[HOOK].replace(OLD_COMMAND, NEW_COMMAND)
-    lead.commit(**{**files, CONFIG: base[CONFIG].replace("1.4.0", "1.5.0")})
+    lead.commit(**{**files, CONFIG: base[CONFIG].replace("1.4.0", target)})
+
+
+@pytest.mark.spec("UPGRADE-GUIDE-4")
+def test_skipped_releases_require_both_mappings_across_the_project(world: World) -> None:
+    first = {"old": "reportMode", "new": "outputMode", "adaptation": "Keep the selected mode."}
+    second = {"old": "report-job.yml", "new": "output-job.yml", "adaptation": "Keep all job inputs."}
+    previous = None
+    for changes in ([first], [first, second]):
+        current = json.dumps({"schema": 1, "changes": changes})
+        notes = interfaces.notes_section(current, previous)
+        assert all(value in notes for value in changes[-1].values())
+        previous = current
+    workflow = ".github/workflows/custom.yml"
+    test = "tests/test_outcome.py"
+    base = project("reportMode with report-job.yml")
+    base[CONFIG] = json.dumps({**json.loads(base[CONFIG]), "reportMode": "compact"})
+    base[workflow] = "jobs:\n  custom:\n    uses: ./.github/workflows/report-job.yml\n    with:\n      mode: compact\n"
+    base[HOOK] = 'echo "$reportMode"\n'
+    base[test] += '    assert config["reportMode"] == "compact"\n'
+    world.gh.advance_main(**base)
+    target = "1.6.0"
+    latest = NOTES.replace("1.5.0", target)
+    body = upgrade_body(target, latest)
+    lead = world.lead(body, labels={UPGRADE_LABEL})
+    mappings = [{"old": entry["old"], "new": entry["new"]} for entry in (first, second)]
+    review = upgrade_review(notes=[NOTES, latest], mappings=mappings, behavior="Compact reporting preserved.")
+    reviews = MIRRORS + interface_only(f"{PRODUCT}#reporting", f"{TECHNICAL}#reporting")
+    proof = results(body, reviews, review)
+    lead.commit(**{CONFIG: base[CONFIG].replace("1.4.0", target)})
+    stale = lead.run("proof", proof)
+    assert refusal(stale) == "spec-review-missing"
+    assert all(path in stale["refusal"]["reason"] for path in (CONFIG, workflow, HOOK, test, PRODUCT, TECHNICAL))
+    updated = {
+        path: text.replace("reportMode", "outputMode").replace("report-job.yml", "output-job.yml")
+        for path, text in base.items()
+    }
+    updated[CONFIG] = updated[CONFIG].replace("1.4.0", target)
+    lead.commit(**updated)
+    lead.prove(proof)
 
 
 @pytest.mark.spec("SPEC-UPGRADE-2", "CHECK-UPGRADE-3")
@@ -443,7 +482,7 @@ def test_no_spec_edit_is_not_a_completeness_finding(world: World) -> None:
     assert PRODUCT in stale["refusal"]["reason"] and TECHNICAL in stale["refusal"]["reason"]
 
 
-@pytest.mark.spec("CHECK-UPGRADE-3", "SPEC-UPGRADE-2")
+@pytest.mark.spec("CHECK-UPGRADE-3", "SPEC-UPGRADE-2", "UPGRADE-GUIDE-3")
 def test_unavailable_notes_allow_filing_but_not_unverified_adaptations(world: World) -> None:
     body = upgrade_body(notes=None)
     assert contract.validate_contract(body).fields["kind"] == "afk-deliver"
@@ -501,6 +540,36 @@ def authorize(world: World, issue: int, source: str = GO) -> dict[str, Any]:
     return lifecycle.execute(ctx, "authorize", lambda: lifecycle.authorize(ctx, source, ASSISTANT_LINK))
 
 
+@pytest.mark.spec("UPGRADE-GUIDE-1", "UPGRADE-GUIDE-2", "UPGRADE-GUIDE-3")
+@pytest.mark.parametrize("target", ["1.5.0-preview.2", "1.3.0"])
+def test_guided_request_and_repeat(world: World, target: str) -> None:
+    world.gh.advance_main(**project())
+    before = world.gh.branches.copy()
+
+    def file(version: str) -> dict[str, Any]:
+        ctx = world.context(world.assistant_repo, 0, "assistant")
+        body = upgrade_body(version, notes=None)
+        return lifecycle.execute(ctx, "file", lambda: lifecycle.file_contract(ctx, "Move SPLICE", body))
+
+    assert refusal(file("1.4.0")) == "invalid-contract"
+    assert not world.gh.issues
+    result = file(target)
+    assert result["ok"], result
+    number = result["issue"]
+    issue = world.gh.issue(number)
+    assert issue.labels == {UPGRADE_LABEL} and issue.lane == "Draft"
+    assert target in result["review_card"] and "unavailable" in result["review_card"]
+    assert contract.splice_upgrade(contract.validate_contract(issue.body)) == contract.SpliceUpgrade(
+        "1.4.0", target, None, True
+    )
+    writes = world.gh.log.copy()
+    repeat = file(target)
+    assert refusal(repeat) == "invalid-contract" and f"#{number}" in repeat["refusal"]["reason"]
+    assert not authorize(world, number)["ok"]
+    assert world.gh.log == writes and not world.gh.records(number)
+    assert world.gh.branches == before and not world.gh.pulls and list(world.gh.issues) == [number]
+
+
 @pytest.mark.spec("REC-UPGRADE-1", "ASSIST-UPGRADE-7", "PRIV-ROUTE-2")
 def test_one_reply_records_approval_and_the_go_as_two_sourced_decisions(world: World) -> None:
     issue = approved_upgrade(world)
@@ -529,8 +598,9 @@ def test_one_reply_records_approval_and_the_go_as_two_sourced_decisions(world: W
     assert world.gh.settings.taken_label not in world.gh.issues[issue].labels
 
 
-@pytest.mark.spec("REC-UPGRADE-2", "ASSIST-UPGRADE-7")
+@pytest.mark.spec("REC-UPGRADE-2", "ASSIST-UPGRADE-7", "UPGRADE-GUIDE-3")
 def test_approval_alone_or_a_changed_proposal_holds_no_go(world: World) -> None:
+    busy = world.lead()
     issue = approved_upgrade(world)
     assert world.assistant("status", issue)["upgrade_go"]["authorized"] is False
     observed = lifecycle.observe(world.gh, issue)
@@ -554,12 +624,15 @@ def test_approval_alone_or_a_changed_proposal_holds_no_go(world: World) -> None:
     world.gh.comment(issue, lifecycle.format_record(other))
     assert world.assistant("status", issue)["upgrade_go"]["authorized"] is False
     assert authorize(world, issue)["ok"]
+    assert refusal(world.assistant("dispatch", issue)) == "upgrade-not-idle"
     assert world.assistant("shelve", issue, "The human decided to shelve this for now.")["ok"]
     new = upgrade_body(target="1.6.0")
     old = lifecycle.revision(world.gh.issues[issue].body)
     assert world.assistant("amend", issue, new, old, APPROVAL)["ok"]
     assert world.assistant("approve", issue, lifecycle.revision(new), APPROVAL, "human", None)["ok"]
+    world.gh.issues[busy.issue].lane = "Done"
     assert world.assistant("status", issue)["upgrade_go"]["authorized"] is False
+    assert all(record.get("dispatch", {}).get("phase") != "reservation" for record in world.gh.records(issue))
 
 
 @pytest.mark.spec("REC-UPGRADE-3", "ASSIST-UPGRADE-8", "ASSIST-UPGRADE-11")
@@ -602,25 +675,40 @@ def completion(world: World, issue: int, repo: Any) -> dict[str, Any]:
         return lifecycle.cli_failure("complete-upgrade", issue, error)
 
 
-def merged_upgrade(world: World) -> tuple[Any, Any]:
-    """A delivered, merged and closed upgrade from 1.4.0 to 1.5.0, and the primary checkout still at 1.4.0."""
+def merged_upgrade(world: World, target: str = "1.5.0") -> tuple[Any, Any]:
+    """A merged upgrade with the primary checkout still at 1.4.0."""
     world.gh.advance_main(**project())
     checkout = primary_checkout(world.objects, world.trees)
     checkout.head = world.gh.branches[DEFAULT_BRANCH]
     checkout.remote_branches = world.gh.branches
-    issue = approved_upgrade(world)
+    notes = NOTES.replace("1.5.0", target)
+    issue = approved_upgrade(world, upgrade_body(target, notes))
     assert authorize(world, issue)["ok"]
     lead = world.dispatch(issue)
     assert lead.run("start")["ok"]
     body = world.gh.issues[issue].body
-    adapt(lead)
+    adapt(lead, target=target)
     lead.push()
     lead.prove(
-        results(body, MIRRORS + interface_only(f"{PRODUCT}#reporting", f"{TECHNICAL}#reporting"), upgrade_review())
+        results(
+            body,
+            MIRRORS + interface_only(f"{PRODUCT}#reporting", f"{TECHNICAL}#reporting"),
+            upgrade_review(notes=[notes]),
+        )
     )
     assert lead.run("queue")["ok"]
     assert lead.cli("watch")["state"] == "Done"
     return lead, checkout
+
+
+@pytest.mark.spec("UPGRADE-GUIDE-5")
+def test_rollback_handoff(world: World) -> None:
+    lead, checkout = merged_upgrade(world, "1.3.0")
+    assert lead.close()["ok"] and len(world.gh.pulls) == 1
+    done = completion(world, lead.issue, checkout)
+    assert done["checkout"]["outcome"] == "advanced"
+    assert "1.4.0 to 1.3.0" in done["private"]["handoff_prompt"]
+    assert done["private"]["references"][done["final_action"]["archive_chat"]] == lead.owner
 
 
 @pytest.mark.spec(
@@ -814,6 +902,25 @@ def test_a_recorded_rename_flows_from_delivery_to_a_safe_handoff(world: World) -
 def says(paths: tuple[str, ...], *phrases: str) -> None:
     text = " ".join(" ".join((ROOT / path).read_text(encoding="utf-8").split()) for path in paths)
     assert [phrase for phrase in phrases if " ".join(phrase.split()) not in text] == []
+
+
+@pytest.mark.spec("UPGRADE-GUIDE-1", "UPGRADE-GUIDE-2", "UPGRADE-GUIDE-3", "UPGRADE-GUIDE-4")
+def test_upgrade_guide_stops_before_proposal_without_a_choice() -> None:
+    guide = "kit/.github/skills/splice-upgrade/SKILL.md"
+    says((DEPENDENCIES,), "../../splice-upgrade/SKILL.md", "including when the host lacks slash discovery")
+    says(
+        (guide,),
+        "show only newer eligible stable releases",
+        "an unavailable listing from no newer eligible release. In either case stop",
+        "Even with one option, wait for an exact choice",
+        "an invalid or unsupported target or the current pin",
+        "refusal or cancellation, leave the pin and backlog alone and grant no start",
+        "Show an existing upgrade's number and card instead of duplicating it",
+        "reverse order and mapping direction on rollback",
+        "Absent profiles stay off without a tuning question",
+        "../splice-setup/references/upgrade.md",
+        "../splice-factory-assistant/references/dependencies.md#splice-itself",
+    )
 
 
 @pytest.mark.spec("ASSIST-UPGRADE-5")
