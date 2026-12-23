@@ -76,7 +76,7 @@ def test_a_repository_installed_by_splice_init_runs_its_pr_checks_with_splice_un
     run_git(repo, "push", "-q", "origin", "main")
     # /splice-init writes SPLICE's files (2.1) and seeds the project's from the installed templates (2.2), then stops
     # for the summary approval.
-    assert init_installer(monkeypatch).main(["--target", str(repo), "--version", VERSION]) == 2
+    assert init_installer(monkeypatch).main(["--target", str(repo), "--version", VERSION, "--no-profiles"]) == 2
     capfd.readouterr()
     # The setup pull request merges: SPLICE, its reusable workflows and seed templates included, is in the repository.
     run_git(repo, "switch", "-q", "main")

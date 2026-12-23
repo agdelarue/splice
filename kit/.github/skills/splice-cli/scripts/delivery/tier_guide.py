@@ -142,6 +142,12 @@ def _unique(pairs: list[tuple[str, Any]]) -> Settings:
     return values
 
 
+def install_profiles(spec: str) -> Settings:
+    """Activate a complete selection, refusing ambiguous JSON before it can become shared."""
+    selection = json.loads(spec, object_pairs_hook=_unique)
+    return apply_selection({}, selection)["executionProfiles"]
+
+
 def proposal(body: str) -> Settings | None:
     lines = [line.removeprefix(MARKER) for line in body.splitlines() if line.startswith(MARKER)]
     if not lines:

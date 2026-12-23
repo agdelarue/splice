@@ -445,7 +445,7 @@ def test_the_installer_publishes_only_the_approved_setup_branch_and_keeps_late_c
     monkeypatch.setenv(splice_release.SOURCE, str(source))
     github = GitHub(tmp_path, monkeypatch)
     module = installer(monkeypatch)
-    assert module.main(["--target", str(repo)]) == 2
+    assert module.main(["--target", str(repo), "--no-profiles"]) == 2
     capsys.readouterr()
     # A late, unstaged change after the summary: approval does not cover it, so nothing is pushed and it stays.
     (repo / "notes.txt").write_text("my private notes\n")
