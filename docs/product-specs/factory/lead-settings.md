@@ -120,6 +120,28 @@ Given private discovery and a local override,
 When the guide reports a failure or prepares a public change,
 Then diagnostics reveal no private inputs and only the relevant shared values enter the change, never a saved catalog or access details.
 
+### GUIDE-7: Current-provider fallback
+
+WHEN native model discovery is inaccessible, SPLICE SHALL use an accessible fresh catalog from the active host's current agent provider to verify exact selectable model IDs.
+
+#### Scenario: tool accepts IDs but lists none
+
+Given the native session tool lists no IDs and the current provider has a ready read-only catalog,
+When a guide or profiled dispatch verifies a selected ID,
+Then the matching selectable ID is verified without creating a session or changing settings or access.
+
+#### Scenario: invalid source or selection
+
+Given a wrong host, wrong provider, stale or inaccessible catalog, or an empty selectable inventory,
+When verification is requested,
+Then no ID is attested from that result and an inaccessible source is distinguished from an empty inventory.
+
+#### Scenario: exact selection loses access
+
+Given an exact ID verified for a preview,
+When confirmation or dispatch refreshes the current provider and the ID is absent or disabled,
+Then the action stops without substitution, disclosure or a trial session.
+
 ## Repository defaults
 Status: implemented
 

@@ -116,6 +116,9 @@ Factory Assistant to compare repository models and AI credit ranges. Suggestions
 profile; teammates may have different access. You can choose any verified model ID. Confirmation requests a
 Draft, not approval, dispatch or a Budget extension. Only the reviewed configuration PR changes shared defaults.
 The Assistant's own model remains with Copilot.
+Model checks use the current host and agent provider, with its fresh read-only catalog when native
+discovery is inaccessible. An empty inventory is not inaccessible discovery; stale or disabled choices
+cannot confirm a change or dispatch. Discovery creates no session and exposes no inventory.
 
 Use `/splice-preferences` to compare, set or clear personal overrides without a PR. The command runs
 where Copilot runs, including inside WSL2. Projects using the same format share that group's settings;

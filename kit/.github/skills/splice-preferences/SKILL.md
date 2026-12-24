@@ -9,6 +9,8 @@ Use only this project's installed pin, not the installer or a newer checkout. Fo
 [tier guide](../splice-cli/references/tier-guide.md). Refresh signed-in availability privately without
 starting a Lead. Offer any verified ID, including new ones. Flag a retired choice and offer replacement
 or clearing, never automatic fallback. No inventory, local paths or personal settings in public records.
+Use the guide's current-host discovery before model selection, including its read-only root catalog fallback
+when the native tool lists no IDs; recheck exact changed IDs at confirmation using the same source.
 
 1. From the repository root run `python3 .github/skills/splice-cli/scripts/splice.py preferences`.
    Keep results private. Explain the pin, destinations, shared defaults, explicit overrides, effective
