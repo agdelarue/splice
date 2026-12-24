@@ -22,6 +22,10 @@ closure files. Any other reserved or active issue blocks migration. Closure chan
 Earlier configuration keys remain ignored; doctor reports them for an ordinary cleanup contract through proof
 and queue. They are never aliases or a reason for a direct default-branch edit.
 
+For rollback, confirm before filing that the default branch's engine can remain in use until merge
+([Lead runtime](../../splice-delivery-lead/references/runtime.md#rollback)). Do not offer an unsupported
+move. Review the intervening releases from newest to oldest and document the reverse adaptations.
+
 The upgrade is judged by its own release: `lead proof` and `lead queue` fetch the target at its tag, verified against
 `spliceCommit`, and run its own `install --check` on the worktree, refusing `splice-core-edited` with its failing
 lines; the queue merges only the head that proof covers. Doctor's `upgrade-release` reports that same check once
@@ -56,6 +60,9 @@ afk-deliver
 - Adapting project tests that read the installed SPLICE files while preserving the requirements they prove.
 - Before merge, commands other than `upgrade` keep running the default branch's engine; target-release setup and
   doctor run only after merge and are not pre-merge criteria.
+- For rollback, all premerge CLI paths below (including repeat preview, doctor and plan) are relative to
+  the verified primary checkout on the default branch. Invoke those scripts from the Lead's worktree root
+  with the normal pin checks, not the downgraded executable. Keep local project tests in the worktree.
 
 **Out of scope**
 

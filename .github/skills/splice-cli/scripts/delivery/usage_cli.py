@@ -1,8 +1,8 @@
 """`splice.py usage`: every recorded usage record of this repository's deliveries as CSV, one row per closure,
 read from the trusted `usage` records on every issue (open, closed or reopened) with one paginated read of the
-repository's issue comments. Detailed columns (models, calls, tokens and minutes) are filled only from this clone's
-private local state, so closures recorded on another workstation leave them empty. Read-only; the CSV is private
-output for the local caller."""
+repository's issue comments, with every usage measurement the record publishes and the effective Budget's recorded
+extensions. It reads no private local state, so every clone exports the same rows (PRIV-USAGE-5); a measurement a
+record lacks or holds null is empty. Read-only."""
 
 from __future__ import annotations
 
@@ -14,9 +14,8 @@ from typing import Any, Protocol
 
 from delivery.common import BlockedError, Gh, load_config, repository
 from delivery.digest import GitHubSource
-from delivery.github import Comment, GitRepo, Settings, UnavailableError
-from delivery.lifecycle import MARKER, read_records
-from delivery.private_state import PrivateState
+from delivery.github import Comment, Settings
+from delivery.lifecycle import MARKER, budget_extensions, read_records
 from delivery.usage import csv_rows
 
 
@@ -25,35 +24,22 @@ class Source(Protocol):
 
 
 def usage_records(source: Source, trusted: frozenset[str], since: str | None = None) -> list[dict[str, Any]]:
-    """The usage records on every issue (recorded on or after `since`, an ISO date, when given), by issue number."""
+    """The usage records on every issue (recorded on or after `since`, an ISO date, when given), by issue number,
+    each with the limits of the delegated Budget extensions recorded for its acceptance (`budget_extensions`)."""
     by_issue: dict[int, list[Comment]] = {}
-    for number, comment in source.repository_comments(since):
-        if comment.body.startswith(MARKER) and not (since and comment.created_at < since):
+    for number, comment in source.repository_comments(None):
+        if comment.body.startswith(MARKER):
             by_issue.setdefault(number, []).append(comment)
     found = []
     for number, comments in by_issue.items():
         records, _malformed = read_records(comments, number, trusted)
-        found.extend(record.data["usage"] for record in records if record.kind == "usage")
+        for record in records:
+            if record.kind != "usage" or (since and record.created_at < since):
+                continue
+            acceptance = next((item for item in records if item.url == record.data["usage"]["event"]), None)
+            extensions = budget_extensions(records, acceptance) if acceptance is not None else []
+            found.append({**record.data["usage"], "budget_extensions": extensions})
     return sorted(found, key=lambda usage: (usage["issue"], usage["event"]))
-
-
-def private_details(records: list[dict[str, Any]], store: PrivateState | None) -> dict[str, dict[str, Any]]:
-    """This clone's private usage detail of each record's acceptance, where it holds one (PRIV-USAGE-5)."""
-    if store is None:
-        return {}
-    found = {}
-    for record in records:
-        detail = store.usage(str(record["event"]))
-        if detail is not None and detail.get("issue") == record["issue"]:
-            found[str(record["event"])] = detail
-    return found
-
-
-def clone_store() -> PrivateState | None:
-    try:
-        return PrivateState.for_common_dir(GitRepo(str(Path.cwd())).common_dir())
-    except UnavailableError:
-        return None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,7 +52,7 @@ def main(argv: list[str] | None = None) -> int:
         repo = repository()
         trusted = Settings.from_config(config, repo).trusted_authors
         records = usage_records(GitHubSource(Gh(repo)), trusted, args.since)
-        text = csv_rows(records, private_details(records, clone_store()))
+        text = csv_rows(records)
     except (BlockedError, KeyError, ValueError, OSError) as error:
         print(json.dumps({"state": "blocked", "reason": str(error)}))
         return 2

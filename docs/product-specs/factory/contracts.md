@@ -508,7 +508,7 @@ human never writes a contract; the Assistant writes every one.
 |---|---|
 | `afk-research`, `hitl-decide`, `hitl-spec` | The human, by a chat reply to the issue-linked contract review card (`--authority human`) |
 | `afk-spec`, `afk-deliver`, `afk-fix` | The Assistant itself, citing the acceptance it traces to (`--authority assistant`) |
-| Any Kind, under a scoped delegation | The Assistant (`--authority delegated-assistant --delegation LINK`) |
+| Any Kind, under a scoped delegation | The Assistant (`--authority delegated-assistant --delegation SCOPE`) |
 | The full-run failure contract | Its reporter (`--authority full-failure-reporter`) |
 
 ### CONTRACT-APPROVE-1: Approval of the exact revision
@@ -529,13 +529,13 @@ WHEN the Assistant would approve an `afk-research`, `hitl-decide` or `hitl-spec`
 
 Given a filed `hitl-decide` contract whose CLI-generated review card has been shown in plain chat,
 When the Assistant would approve it,
-Then it records the human's approving chat reply as the approval source without a review form, and approval alone grants no dispatch go.
+Then it records the session as the source with a summary of the approval without a review form, and approval alone grants no dispatch go.
 
 #### Scenario: spec shaping contract drafted
 
 Given a filed `hitl-spec` contract whose CLI-generated review card has been shown in plain chat,
 When the Assistant would approve it,
-Then it records the human's approving chat reply as the approval source rather than approving it as the Assistant.
+Then it records the session as the source with a summary of the human's approval rather than approving it as the Assistant.
 
 ### CONTRACT-APPROVE-3: Self-approval only for traced Kinds
 
@@ -556,12 +556,12 @@ Then it is refused with `approval-missing`, directing the Assistant to show the 
 #### Scenario: traced spec contract
 
 Given an `afk-spec` contract whose References cite the human's accepted request,
-When the Assistant runs `approve --authority assistant --source LINK` with LINK that acceptance,
+When the Assistant runs `approve --authority assistant --source URL` with a same-repository URL for that acceptance,
 Then the contract becomes Approved with the approval recorded.
 
 ### CONTRACT-APPROVE-4: Delegated approval names its delegation
 
-IF the Assistant approves with `--authority delegated-assistant` without the link of the human's scoped delegation, THEN the system SHALL refuse with `approval-missing`.
+IF the Assistant approves with `--authority delegated-assistant` without stating the scope of the human's delegation, THEN the system SHALL refuse with `approval-missing`.
 
 #### Scenario: missing delegation
 

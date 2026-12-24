@@ -1,12 +1,13 @@
-"""The publication check every publisher applies before content becomes a public record (PUBCHECK-1..4).
+"""The publication check every publisher applies before content becomes a public record (PUBCHECK-1..5).
 
 One function walks the complete content with the field path of each string, including nested JSON values and copied
 earlier values, and reports `{field, category}` findings without any of the failing text. It recognizes the engine
-categories below and passes everything else; private contacts in prose, unrelated project references and raw logs
-remain the authoring agent's review. A command result's `private` section is private output and is not checked.
-Workflows and tool commands refuse failing new content (`require`), publish an earlier entry failing the check as its
-source-linked `withheld:<category>` placeholder (`withheld`) and print diagnostics naming only categories
-(`screened`) (PRIV-OUT-1..3).
+categories below and passes everything else, usage measurements, `https` links and absolute paths outside a personal
+home directory included (PUBCHECK-3); private contacts in prose, unrelated project references, raw logs and quoted
+human questions or replies remain the authoring agent's review. A command result's `private` section is private output
+and is not checked. Workflows and tool commands refuse failing new content (`require`), publish an earlier entry
+failing the check as its source-linked `withheld:<category>` placeholder (`withheld`) and print diagnostics naming only
+categories (`screened`) (PRIV-OUT-1..3).
 """
 
 from __future__ import annotations
@@ -28,20 +29,27 @@ CATEGORIES = (
     "local-identity",
     "credential",
     "private-contact",
-    "usage-detail",
     "terminal-control",
 )
 # The result section a local command hands only to its local caller (PRIV-PUB-8).
 PRIVATE = "private"
-# Usage fields that stay in private local state; a public usage record or Project mirror outside a verified private
-# Project never carries them.
+# The usage measurements a usage record of schema 2 (an earlier release's Budget accounting only) left out; they are
+# public like every other measurement (PRIV-USAGE-1).
 USAGE_DETAIL = frozenset({"model", "models_used", "model_calls", "tokens", "active_min", "elapsed_min"})
+# The chat-link placeholder the history repair writes, valid wherever a chat link is (REPAIR-7, PUBCHECK-3).
+WITHHELD_ROUTE = re.compile(r"agent-host-session://withheld/[0-9a-f]{32}")
 _URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://[^\s<>()\[\]`'\"]*")
 _ALLOWED_SCHEMES = frozenset({"https", "http", "mailto"})
 _USERINFO = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://[^\s/@]+@")
 _TOKENS = re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{22,255})\b")
-_ABSOLUTE = re.compile(r"(?<![\w.~:/-])/[^\s/<>()\[\]`'\"]+/[^\s<>()\[\]`'\"]+")
-_DRIVE = re.compile(r"(?<![\w])[A-Za-z]:[\\/][^\s]")
+# A path under a personal home directory: `/home/<name>` (a hosted runner's `/home/runner` aside), `/Users/<name>`,
+# `/root` or a drive-letter `\Users\<name>`; other absolute paths (`/usr/bin/python3`, `/tmp/check.log`) pass.
+_PERSONAL = (
+    r"(?<![\w.~:/-])(?:/home/(?!runner(?![\w.-]))[\w.-]+|/Users/[\w.-]+|/root)(?=[/\s<>()\[\]`'\"]|$)"
+    r"|(?<![\w])[A-Za-z]:[\\/]Users[\\/][^\\/\s]+"
+)
+_ABSOLUTE = re.compile(_PERSONAL)
+_PERSONAL_SPAN = re.compile(rf"(?:{_PERSONAL})[^\s<>()\[\]`'\"]*")
 _HOME = re.compile(r"(?<![\w])~[\\/]")
 _FILE_URI = re.compile(r"\bfile:", re.IGNORECASE)
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
@@ -87,14 +95,13 @@ def _string_findings(text: str, facts: Locals) -> list[str]:
         found.append("chat-route")
     for match in _URL.finditer(text):
         scheme = match[0].split(":", 1)[0].lower()
-        if scheme not in _ALLOWED_SCHEMES and scheme != "file":
+        if scheme not in _ALLOWED_SCHEMES and scheme != "file" and not WITHHELD_ROUTE.fullmatch(match[0]):
             found.append("chat-route")
             break
     outside = _URL.sub(" ", text)
     if (
         _FILE_URI.search(text)
         or _ABSOLUTE.search(outside)
-        or _DRIVE.search(outside)
         or _HOME.search(outside)
         or (len(facts.home) > 1 and facts.home in text)
         or (len(facts.clone) > 1 and facts.clone in text)
@@ -121,9 +128,6 @@ def findings(content: Any, facts: Locals, path: str = "") -> list[dict[str, str]
         if isinstance(value, dict):
             for key in sorted(value, key=str):
                 name = f"{where}.{key}" if where else str(key)
-                if parent == "usage" and key in USAGE_DETAIL:
-                    found.append({"field": name, "category": "usage-detail"})
-                    continue
                 if key in {"pid", "process"} and isinstance(value[key], int):
                     found.append({"field": name, "category": "local-identity"})
                     continue
@@ -179,7 +183,6 @@ def categories(text: str, facts: Locals | None = None) -> list[str]:
 
 _ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~])?")
 _FILE_SPAN = re.compile(r"\bfile:\S*", re.IGNORECASE)
-_DRIVE_SPAN = re.compile(r"(?<![\w])[A-Za-z]:[\\/]\S+")
 _HOME_SPAN = re.compile(r"(?<![\w])~[\\/]\S*")
 
 
@@ -203,12 +206,12 @@ def spans(text: str, facts: Locals | None = None) -> list[tuple[int, int, str]]:
         scheme = match[0].split(":", 1)[0].lower()
         if _USERINFO.match(text, match.start()):
             found.append((match.start(), match.end(), "credential"))
-        elif scheme not in _ALLOWED_SCHEMES and scheme != "file":
+        elif scheme not in _ALLOWED_SCHEMES and scheme != "file" and not WITHHELD_ROUTE.fullmatch(match[0]):
             found.append((match.start(), match.end(), "chat-route"))
     found += [(m.start(), m.end(), "credential") for m in _TOKENS.finditer(text)]
     found += [(s, e, "chat-route") for route in facts.routes for s, e in _occurrences(text, route)]
     outside = _URL.sub(lambda match: " " * len(match[0]), text)
-    for pattern, where in ((_FILE_SPAN, text), (_ABSOLUTE, outside), (_DRIVE_SPAN, outside), (_HOME_SPAN, outside)):
+    for pattern, where in ((_FILE_SPAN, text), (_PERSONAL_SPAN, outside), (_HOME_SPAN, outside)):
         found += [(m.start(), m.end(), "local-path") for m in pattern.finditer(where)]
     for value in (facts.home, facts.clone):
         if len(value) > 1:

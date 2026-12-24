@@ -1,10 +1,13 @@
-"""The clone's private local state: facts SPLICE keeps off GitHub, shared by the clone's worktrees, never authority.
+"""The clone's private local state: host-private operational facts SPLICE keeps off GitHub, shared by the clone's
+worktrees, never authority and never a lifecycle fact.
 
-It lives in `splice/private/` inside the Git common directory: assignments (assignment ID to issue, the worktree's
-absolute Git directory and branch), private references (reference to issue, kind and value: chat routes, human
-replies, questions, sent messages), detailed usage per acceptance, this clone's queue lease IDs and the history
-repair's previews (with the exact bytes they digest) and journal. Public records
-cite its facts only by random identifiers; a missing or unreadable fact grants nothing.
+It lives in `splice/private/` inside the Git common directory and holds exactly three kinds of JSON file (PRIV-LOCAL-1):
+host bindings (assignment ID to issue, the worktree's absolute Git directory and branch; route references to issue,
+kind `assistant` or `lead` and the chat route; this clone's queue lease IDs), the history repair's preview and
+journal, and preview-only usage detail by acceptance awaiting restoration. It stores no lane, decision, other usage
+measurement, human reply, question, option, sent message or other conversation content: state an earlier release
+wrote of those kinds is deleted the first time a command opens the store (PSTATE-STORE-4). Public records cite a
+chat route only by its random reference; a missing or unreadable fact grants nothing.
 """
 
 from __future__ import annotations
@@ -26,12 +29,23 @@ ASSIGNMENT = re.compile(r"asg_[0-9a-f]{32}")
 LEASE = re.compile(r"lease_[0-9a-f]{32}")
 REFERENCE = re.compile(r"private:[0-9a-f]{32}")
 LEGACY_OWNER = re.compile(r"legacy:[1-9][0-9]*")
-# What a private reference stands for; a reference resolves only for its own issue and kind.
-KINDS = frozenset(
-    {"assistant-chat", "lead-chat", "human-reply", "delegation", "question", "answer", "authorization", "notification"}
-)
-# Kinds whose value is (or holds, as `route`) a chat route.
-ROUTE_KINDS = frozenset({"assistant-chat", "lead-chat"})
+# What a private reference stands for: only a chat route, of the originating Assistant or of the Lead; a reference
+# resolves only for its own issue and kind.
+KINDS = frozenset({"assistant", "lead"})
+ROUTE_KINDS = KINDS
+# The route kinds an earlier release named, read as the current ones.
+RENAMED_KINDS = {"assistant-chat": "assistant", "lead-chat": "lead"}
+# Conversation copies an earlier release kept as private references, deleted on first open, by the kind reported.
+REDUCED_KINDS = {
+    "human-reply": "reply",
+    "answer": "reply",
+    "authorization": "reply",
+    "question": "question",
+    "notification": "message",
+    "delegation": "delegation",
+}
+# A stored repair preview of this release; any other holds the original bytes an earlier release kept.
+PREVIEW_VERSION = 2
 # This clone's most recent lease IDs kept to recognize its own lease in diagnostics; a lease lives 900 s, so a step
 # per command never needs more than a few of them.
 LEASES_KEPT = 256
@@ -82,6 +96,9 @@ class PrivateState:
     def __init__(self, directory: Path, *, inside: Callable[[Path], bool] = inside_work_tree) -> None:
         self.directory = directory
         self._inside = inside
+        # The counts by kind of earlier conversation copies this instance deleted on first open (PSTATE-STORE-4).
+        self.reduced: dict[str, int] = {}
+        self._reduced = False
 
     @classmethod
     def for_common_dir(cls, common_dir: str) -> PrivateState:
@@ -102,9 +119,18 @@ class PrivateState:
             if not self._owner_only(entry, 0o077):
                 raise PrivateStateError(f"private state file {entry.name} is not restricted to the current user")
 
+    def _present(self) -> bool:
+        try:
+            self.directory.lstat()
+        except FileNotFoundError:
+            return False
+        except OSError as error:
+            raise PrivateStateError("cannot verify the private state location") from error
+        return True
+
     def _ensure(self) -> None:
         try:
-            if not self.directory.exists():
+            if not self._present():
                 if self._inside(self.directory):
                     raise PrivateStateError(
                         "the private state location is inside a working tree, where Git could track it"
@@ -123,18 +149,71 @@ class PrivateState:
         except OSError as error:
             raise PrivateStateError(f"the private state is unavailable: {error.strerror or error}") from error
         try:
-            fcntl.flock(descriptor, fcntl.LOCK_EX)
-            yield
-        finally:
-            os.close(descriptor)
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_EX)
+                if not self._reduced:
+                    self._reduce()
+                yield
+            finally:
+                os.close(descriptor)
+        except OSError as error:
+            raise PrivateStateError("cannot access locked private state") from error
+
+    # Reduction of earlier state (PSTATE-STORE-4, PRIV-LOCAL-2).
+
+    def _reduce(self) -> None:
+        """Delete every conversation copy and repair original an earlier release stored, reading the store back,
+        before any other write; host bindings and preview-only usage detail stay."""
+        counts: dict[str, int] = {}
+        references = self._read("references.json")
+        kept: dict[str, Any] = {}
+        for key, entry in references.items():
+            kind = entry.get("kind") if isinstance(entry, dict) else None
+            if not isinstance(kind, str):
+                raise PrivateStateError("invalid private reference")
+            if kind in KINDS:
+                kept[key] = entry
+            elif kind in RENAMED_KINDS:
+                kept[key] = {**entry, "kind": RENAMED_KINDS[kind]}
+            else:
+                name = REDUCED_KINDS.get(str(kind), "other")
+                counts[name] = counts.get(name, 0) + 1
+        if kept != references:
+            self._write("references.json", kept)
+        previews = self._read("repair-previews.json")
+        current = {
+            digest: preview
+            for digest, preview in previews.items()
+            if isinstance(preview, dict) and preview.get("version") == PREVIEW_VERSION
+        }
+        if len(current) != len(previews):
+            counts["repair-original"] = len(previews) - len(current)
+            self._write("repair-previews.json", current)
+        self.reduced = counts
+        self._reduced = True
+
+    def reduce(self) -> dict[str, int]:
+        """Open the store, reducing earlier state first; the counts deleted by kind, never their content. An absent
+        store has nothing to reduce and is not created."""
+        if not self._reduced and self._present():
+            with self._locked():
+                pass
+        return dict(self.reduced)
+
+    def take_reduced(self) -> dict[str, int]:
+        """The counts deleted by the reduction, once: what one command result reports."""
+        reduced, self.reduced = self.reduced, {}
+        return reduced
 
     # JSON files.
 
-    def _read(self, name: str) -> dict[str, Any]:
+    def _read(self, name: str, *, required: bool = False) -> dict[str, Any]:
         path = self.directory / name
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
+        except FileNotFoundError as error:
+            if required:
+                raise PrivateStateError(f"private state file {name} missing on readback") from error
             return {}
         except (OSError, UnicodeError, ValueError) as error:
             raise PrivateStateError(f"private state file {name} is unreadable") from error
@@ -154,7 +233,7 @@ class PrivateState:
         except OSError as error:
             temporary.unlink(missing_ok=True)
             raise PrivateStateError(f"the private state is unavailable: {error.strerror or error}") from error
-        if self._read(name) != json.loads(text):
+        if self._read(name, required=True) != json.loads(text):
             raise PrivateStateError(f"private state file {name} did not read back intact")
 
     def _update(self, name: str, change: Callable[[dict[str, Any]], Any]) -> Any:
@@ -166,8 +245,10 @@ class PrivateState:
             return value
 
     def _lookup(self, name: str) -> dict[str, Any]:
-        """A read for resolution: an absent or unreadable store resolves nothing."""
+        """A read for resolution, after the reduction of earlier state: an absent or unreadable store resolves
+        nothing."""
         try:
+            self.reduce()
             return self._read(name)
         except PrivateStateError:
             return {}
@@ -191,9 +272,13 @@ class PrivateState:
 
     def assignments(self, issue: int, git_dir: str, branch: str) -> list[str]:
         """The assignment IDs recorded for this issue in exactly this worktree Git directory and branch."""
+        self.reduce()
+        entries = self._read("assignments.json")
+        if not all(isinstance(entry, dict) for entry in entries.values()):
+            raise PrivateStateError("invalid private assignment")
         return sorted(
             key
-            for key, entry in self._lookup("assignments.json").items()
+            for key, entry in entries.items()
             if entry.get("issue") == issue and entry.get("git_dir") == git_dir and entry.get("branch") == branch
         )
 
@@ -222,7 +307,9 @@ class PrivateState:
         if not isinstance(reference, str) or REFERENCE.fullmatch(reference) is None:
             return None
         entry = self._lookup("references.json").get(reference)
-        if not isinstance(entry, dict) or entry.get("issue") != issue or entry.get("kind") != kind:
+        if not isinstance(entry, dict) or entry.get("issue") != issue:
+            return None
+        if RENAMED_KINDS.get(str(entry.get("kind")), entry.get("kind")) != kind or kind not in KINDS:
             return None
         return entry.get("value")
 
@@ -240,11 +327,27 @@ class PrivateState:
             value = entry.get("value") if isinstance(entry, dict) else None
             if isinstance(value, dict):
                 value = value.get("route")
-            if isinstance(value, str) and entry.get("kind") in ROUTE_KINDS | {"question", "answer", "notification"}:
+            if isinstance(value, str) and entry.get("kind") in KINDS | set(RENAMED_KINDS):
                 found.add(value)
         return frozenset(found)
 
-    # Usage detail.
+    # Expiry by the cleanup sweep (PSTATE-STORE-5, PRIV-LOCAL-3).
+
+    def forget(self, issues: set[int] | frozenset[int]) -> None:
+        """Delete these issues' assignment bindings and route references; preview-only usage detail and any repair
+        journal stay."""
+
+        def drop(data: dict[str, Any]) -> None:
+            for key in [key for key, entry in data.items() if isinstance(entry, dict) and entry.get("issue") in issues]:
+                del data[key]
+
+        if not issues or not self.directory.exists():
+            return
+        self._update("assignments.json", drop)
+        self._update("references.json", drop)
+
+    # Preview-only usage detail: an earlier release's closure kept it here while its public record published only
+    # Budget accounting; it stays until repair verifies its restoration or applies its decline (PSTATE-STORE-6).
 
     def record_usage(self, event: str, detail: dict[str, Any]) -> None:
         def change(data: dict[str, Any]) -> None:
@@ -255,6 +358,19 @@ class PrivateState:
     def usage(self, event: str) -> dict[str, Any] | None:
         value = self._lookup("usage.json").get(event)
         return value if isinstance(value, dict) else None
+
+    def held_usage(self) -> dict[str, dict[str, Any]]:
+        """Every held detail by its acceptance URL."""
+        self.reduce()
+        return {key: value for key, value in self._read("usage.json").items() if isinstance(value, dict)}
+
+    def drop_usage(self, event: str) -> None:
+        """Delete one acceptance's held detail, once settled."""
+
+        def change(data: dict[str, Any]) -> None:
+            data.pop(event, None)
+
+        self._update("usage.json", change)
 
     # Queue lease IDs.
 
@@ -271,27 +387,44 @@ class PrivateState:
     # The history repair's previews and journal (REPAIR-1, REPAIR-3).
 
     def save_preview(self, digest: str, preview: dict[str, Any]) -> None:
-        """A repair preview by its digest: its items and the exact original and replacement bytes they digest."""
+        """A repair preview by its digest, replacing every earlier one (PRIV-REPAIR-15): its items, whose plans carry
+        only replacement values, and its mappings; never an original span (PRIV-REPAIR-2)."""
 
         def change(data: dict[str, Any]) -> None:
-            data[digest] = preview
+            data.clear()
+            data[digest] = {**preview, "version": PREVIEW_VERSION}
 
         self._update("repair-previews.json", change)
 
     def preview(self, digest: str) -> dict[str, Any] | None:
+        self.reduce()
         value = self._read("repair-previews.json").get(digest)
         return value if isinstance(value, dict) else None
 
-    def journal(self, digest: str, key: str, step: str) -> None:
-        """Persist one item's `intent` before its edit or its `verified` readback after; refuses when unwritten."""
+    def previews(self) -> dict[str, dict[str, Any]]:
+        """The stored repair preview by its digest, at most the latest: its mappings carry one placeholder per original
+        chat route and each start checkpoint's original owner into the next preview and run (REPAIR-7)."""
+        if not self.directory.exists():
+            return {}
+        self.reduce()
+        return {key: value for key, value in self._read("repair-previews.json").items() if isinstance(value, dict)}
+
+    def journal(self, digest: str, key: str, step: str, entry: dict[str, Any] | None = None) -> None:
+        """Persist one text's `intent` before its edit or its `verified` readback after, with only its URL, id,
+        original and replacement digests and plan (`entry`); refuses when unwritten (REPAIR-3)."""
 
         def change(data: dict[str, Any]) -> None:
-            entry = data.setdefault(digest, {}).setdefault(key, [])
-            if step not in entry:
-                entry.append(step)
+            item = data.setdefault(digest, {}).setdefault(key, {"steps": []})
+            item.update(entry or {})
+            if step not in item["steps"]:
+                item["steps"].append(step)
 
         self._update("repair-journal.json", change)
 
-    def journaled(self, digest: str) -> dict[str, list[str]]:
+    def journaled(self, digest: str | None = None) -> dict[str, Any]:
+        """The journal of one preview by text: its entry and the steps recorded; every preview's without a digest."""
+        self.reduce()
+        if digest is None:
+            return self._read("repair-journal.json") if self.directory.exists() else {}
         value = self._read("repair-journal.json").get(digest)
         return value if isinstance(value, dict) else {}

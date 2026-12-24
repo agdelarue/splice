@@ -27,20 +27,20 @@ not an Assistant-authored proposal. Filing is neither approval nor dispatch; app
   contract review suited to multiple-choice options; prefer plain chat otherwise. A permitted form concerning
   an issue must name and link that issue.
 - Record every approval, requested change, hold, rejection and dispatch go on the same issue, through the
-  applicable lifecycle checkpoint or an issue decision comment stating the decision, citing the human's reply by a
-  private reference: the CLI keeps the reply and its native chat source in private local state, and the issue
-  never quotes the reply or names the chat.
+  applicable lifecycle checkpoint or an issue decision comment stating the decision with its authority and a
+  decision summary (what the human decided, its effect and the reason given, in your words, never theirs): the issue
+  never quotes the reply or names the chat, and no copy of the reply is kept in private local state either.
 - For `afk-research`, `hitl-decide` and `hitl-spec`, require the human's approving chat reply for the exact validated revision.
-  On a go, `approve --contract REV --source LINK --authority human`, LINK being the human's message; the approval
-  records it as a private reference.
+  On a go, `approve --contract REV --source session --summary TEXT --authority human`, `session` because the human
+  decided in this chat and TEXT the approval's decision summary.
   Approval alone never authorizes dispatch; require an explicit go for that issue in the current conversation.
 - A requested change means fixing the contract, validating again and showing the card again: record the request
-  and source, use `amend` on the same issue under the existing amendment safeguards, then validate the revised
+  and its decision summary, use `amend` on the same issue under the existing amendment safeguards, then validate the revised
   exact body and present its updated generated card with `assistant --issue N card`. Keep its issue number and link; an earlier reply does not
   approve a revised contract.
-- A hold keeps a newly filed proposal in Draft, without approval or dispatch; record the hold and a private reference
-  to its source.
-- A rejection closes that same issue as not planned with the reason and a private reference to its source and
+- A hold keeps a newly filed proposal in Draft, without approval or dispatch; record the hold and its decision
+  summary.
+- A rejection closes that same issue as not planned with the reason and its decision summary and
   removes its delivery Project item ([Close without delivery](../../splice-github-issues/SKILL.md#close-without-delivery)).
   It is Closed, not delivered, never Done.
 - `afk-spec`, `afk-deliver` and `afk-fix` still get the generated card; approve the contract yourself, citing the

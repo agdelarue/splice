@@ -55,6 +55,10 @@ records the item, its reason and, where published, the current version's support
 
 ## SPLICE itself
 
+Use the pinned [upgrade guide](../../splice-upgrade/SKILL.md) for `/splice-upgrade [version]` and the
+same request in plain chat, including when the host lacks slash discovery. Resolve the choice and
+check for existing proposals before filing. `assistant file` labels the fixed template at creation.
+
 SPLICE is a dependency of this repository: `.splice/config.json` pins the release (`spliceVersion`, with its commit
 `spliceCommit`), and SPLICE's files, its reusable workflows included, are that release's, installed in the
 repository: nothing but `/splice-init` and an upgrade Lead reaches SPLICE's repository. The Dependency Dashboard lists
@@ -97,8 +101,8 @@ SPLICE's own repository are unchanged.
 
 In that message, explicitly offer one reply approving this issue's exact revision and target release and
 authorizing its start when idle. An affirmative reply supplies both decisions: record each with that reply as its
-source, `approve --contract REV --source LINK --authority human`, then `authorize --source LINK --assistant
-ASSISTANT_LINK`. Naming a release before review, or a reply approving alone, authorizes no start. A changed revision
+source, stated by a decision summary, `approve --contract REV --source session --summary TEXT --authority human`,
+then `authorize --source TEXT --assistant ASSISTANT_LINK`, each TEXT that decision's summary. Naming a release before review, or a reply approving alone, authorizes no start. A changed revision
 or target returns through validation and review; the earlier go never carries over (`status` shows
 `upgrade_go.authorized: false`). When the human discusses the upgrade again before it starts, hold it under the
 re-discussion rule ([Confirmation](dispatch.md#confirmation)) instead of dispatching on the earlier reply.
