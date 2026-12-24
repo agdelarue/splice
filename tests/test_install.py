@@ -1182,6 +1182,94 @@ def test_project_creates_usage_fields_with_apply_with_or_without_profiles(
         assert budget["type"] == "NUMBER" and budget["options"] is None
 
 
+def test_project_adds_only_missing_usage_fields_and_is_idempotent_on_readback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from copy import deepcopy
+
+    from delivery import github_setup
+
+    target = setup_config(tmp_path, project={"number": 4, "url": "u"}, executionProfiles=None)
+    lanes = [{"id": f"o{i}", "name": lane} for i, (lane, _, _) in enumerate(github_setup.LANES)]
+    fields = [
+        {
+            "id": "TIER",
+            "name": "Tier",
+            "dataType": "SINGLE_SELECT",
+            "options": [{"id": tier, "name": tier} for tier in ("routine", "standard", "critical")],
+        },
+        {"id": "BUDGET", "name": "Budget", "dataType": "NUMBER", "options": []},
+        {"id": "CREDITS", "name": "AI credits used", "dataType": "NUMBER", "options": []},
+        {"id": "MODEL", "name": "Model", "dataType": "TEXT", "options": []},
+        {"id": "AGENT_MIN", "name": "Agent-min", "dataType": "NUMBER", "options": []},
+        {"id": "ELAPSED_MIN", "name": "Elapsed min", "dataType": "NUMBER", "options": []},
+        {
+            "id": "COVERAGE",
+            "name": "Resource coverage",
+            "dataType": "SINGLE_SELECT",
+            "options": [{"id": value, "name": value} for value in github_setup.COVERAGE_OPTIONS],
+        },
+    ]
+    original_fields = deepcopy(fields)
+    created: list[dict[str, object]] = []
+
+    def graphql(query: str, **variables: object) -> dict[str, object]:
+        if "repositoryOwner" in query:
+            return {"repositoryOwner": {"__typename": "User", "id": "U_1"}}
+        if "createProjectV2Field" in query:
+            created.append(variables)
+            options = variables["options"] or []
+            fields.append(
+                {
+                    "id": f"new-{variables['name']}",
+                    "name": variables["name"],
+                    "dataType": variables["type"],
+                    "options": [{"name": option["name"]} for option in options],
+                }
+            )
+            return {"createProjectV2Field": {"projectV2Field": {"id": "new"}}}
+        if "node(id:$project)" in query:
+            return {"node": {"fields": {"nodes": fields, "pageInfo": {"hasNextPage": False}}}}
+        project = {
+            "id": "P_4",
+            "number": 4,
+            "url": "u",
+            "title": "Delivery",
+            "field": {"id": "F", "options": lanes},
+            "fields": {"nodes": fields, "pageInfo": {"hasNextPage": False}},
+        }
+        return {"user": {"projectV2": project}}
+
+    monkeypatch.setattr(github_setup, "repo_of", lambda _target: "octo/app")
+    monkeypatch.setattr(github_setup, "gh", lambda *args, **_kw: {"node_id": "R_1"})
+    monkeypatch.setattr(github_setup, "graphql", graphql)
+    monkeypatch.setattr(github_setup, "has_status_board", lambda *_args: True)
+    monkeypatch.setattr(github_setup, "auto_add_subissues_guidance", lambda *_args, **_kwargs: None)
+
+    assert github_setup.project(target, apply=True, number=None, title="t") == 0
+    expected = {
+        "Budget extensions": "TEXT",
+        "Models used": "TEXT",
+        "Model calls": "NUMBER",
+        "Input tokens": "NUMBER",
+        "Cached-input tokens": "NUMBER",
+        "Output tokens": "NUMBER",
+        "Rework cycles": "NUMBER",
+        "Budget pauses": "NUMBER",
+    }
+    assert {field["name"]: field["type"] for field in created} == expected
+    assert fields[: len(original_fields)] == original_fields
+
+    config = json.loads((target / ".splice/config.json").read_text())
+    assert github_setup.usage_field_status(config) == (True, "every usage field is present")
+    capsys.readouterr()
+
+    assert github_setup.project(target, apply=False, number=None, title="t") == 0
+    repeated = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert not [item for item in repeated if item.get("action") == "create"]
+    assert len(created) == len(expected)
+
+
 @pytest.mark.spec("BUDGET-PROFILE-1")
 def test_execution_profiles_render_tiers_with_budget_ranges(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(repo, capsys, "--apply", "--execution-profiles", "routine=fast-1,standard=main-2,critical=deep-3")
