@@ -1600,22 +1600,25 @@ def upgrade_usage_fields(root: Path, entry: Path, environment: dict[str, str]) -
     if not isinstance(project, dict) or not project.get("id"):
         raise InstallError("configured Project identity is unreadable")
     # Read the verified target's schema, not the running release's field list.
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "import json,sys; sys.path.insert(0,sys.argv[1]); "
-            "from delivery.github_setup import profile_fields; "
-            "print(json.dumps(profile_fields(json.load(sys.stdin))))",
-            str(entry.parent),
-        ],
-        input=json.dumps(config),
-        env=environment,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import json,sys; sys.path.insert(0,sys.argv[1]); "
+                "from delivery.github_setup import profile_fields; "
+                "print(json.dumps(profile_fields(json.load(sys.stdin))))",
+                str(entry.parent),
+            ],
+            input=json.dumps(config),
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise InstallError("target usage field schema read timed out") from error
     if result.returncode:
         raise InstallError(f"target usage field schema is unreadable: {result.stderr.strip()}")
     wanted = _json(result.stdout)
@@ -2473,7 +2476,7 @@ def upgrade_main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return upgrade(args.target, args.version, apply=args.apply, preview=args.preview)
-    except (InstallError, splice_common.BlockedError, OSError, ValueError, subprocess.TimeoutExpired) as error:
+    except (InstallError, splice_common.BlockedError, OSError, ValueError) as error:
         print(publication.dumps({"error": str(error)}))
         return 2
 
