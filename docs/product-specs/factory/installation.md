@@ -1662,6 +1662,73 @@ Given a changed target commit or migration diff after preview,
 When application is attempted,
 Then stale application stops before writes and no unverified checkout is handed off.
 
+## Upgrade Project usage fields
+Status: implemented
+
+### INSTALL-USAGE-1: Target-owned additions
+
+WHEN an upgrade previews the configured delivery Project, the system SHALL preview only missing usage fields required by the verified target release, with their types and options, without shared writes.
+
+#### Scenario: eight missing fields
+
+Given a Project with the seven earlier usage fields and a verified target requiring fifteen,
+When the upgrade previews,
+Then exactly the eight missing fields and their target types and options are proposed without Project or checkout writes.
+
+#### Scenario: different target and rollback
+
+Given a different target requiring a new usage field or a rollback requiring fewer fields,
+When the upgrade previews,
+Then the target's own requirements determine additions and no existing field, option, value or unrelated setting is removed or replaced.
+
+### INSTALL-USAGE-2: Approved additive application
+
+WHEN the matching upgrade preview is approved and applied, the system SHALL add its missing usage fields with target types and options while preserving existing Project fields, options, values and unrelated settings.
+
+#### Scenario: approved additions
+
+Given an approved preview of eight missing fields,
+When the upgrade applies and reads back the Project,
+Then the target usage field check passes and a repeat preview proposes no additions.
+
+#### Scenario: rollback preserves fields
+
+Given an approved rollback requiring fewer fields,
+When the upgrade applies,
+Then existing fields, options and values survive unchanged.
+
+### INSTALL-USAGE-3: Unverified state refuses writes
+
+IF approval is missing, the Project field preview is stale, required fields are incompatible or state is unreadable, THEN the upgrade SHALL refuse application before checkout or Project writes.
+
+#### Scenario: unapproved or changed Project
+
+Given no approved preview or changed Project identity or existing fields,
+When application is attempted,
+Then no checkout or Project writes occur and the refusal identifies the approval or state to restore.
+
+#### Scenario: incompatible or unavailable fields
+
+Given a required field with an incompatible type or options, or unreadable Project state,
+When the upgrade runs,
+Then it reports the incompatibility or unavailable state without claiming success or changing the Project.
+
+### INSTALL-USAGE-4: Recoverable partial additions
+
+IF a field creation or readback fails, THEN the upgrade SHALL report incomplete application with recovery guidance that preserves completed additions without duplicating them.
+
+#### Scenario: partial failure
+
+Given one field added and the next creation fails,
+When the failure is resolved and application resumes from unchanged approval,
+Then the remaining fields are added once and verified without duplicating the completed field.
+
+#### Scenario: incorrect readback
+
+Given a created field whose readback has the wrong type,
+When application verifies it,
+Then application reports incomplete state and refuses further application until compatible state and approval are restored.
+
 ## Upgrades
 Status: implemented
 

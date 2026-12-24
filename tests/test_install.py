@@ -1348,6 +1348,22 @@ class TierProject:
             return {"node": {"options": [] if self.bad_readback else deepcopy(self.field["options"])}}
         if 'field(name:"Tier")' in query:
             return {"node": {"field": deepcopy(self.field)}}
+        if "fields(first:100)" in query:
+            fields = [
+                {
+                    **field,
+                    "id": field["name"],
+                    "options": [{"id": name, "name": name} for name in field.get("options", [])],
+                }
+                for field in github_setup.profile_fields({})
+                if field["name"] != "Tier"
+            ]
+            return {
+                "node": {
+                    "id": "PROJECT",
+                    "fields": {"nodes": [deepcopy(self.field), *fields], "pageInfo": {"hasNextPage": False}},
+                }
+            }
         raise AssertionError((query, values))
 
 

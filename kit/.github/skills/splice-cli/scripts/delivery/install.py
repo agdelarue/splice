@@ -1589,6 +1589,133 @@ def checkout_fingerprint(root: Path) -> str:
     return "sha256:" + hashlib.sha256("\n".join(entries).encode()).hexdigest()
 
 
+def upgrade_usage_fields(root: Path, entry: Path, environment: dict[str, str]) -> dict[str, Any] | None:
+    path = root / (CONFIG if (root / CONFIG).is_file() else LEGACY_CONFIG)
+    config = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    if not isinstance(config, dict):
+        raise InstallError("upgrade configuration is unreadable")
+    project = config.get("project")
+    if project is None:
+        return None
+    if not isinstance(project, dict) or not project.get("id"):
+        raise InstallError("configured Project identity is unreadable")
+    # Read the verified target's schema, not the running release's field list.
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import json,sys; sys.path.insert(0,sys.argv[1]); "
+            "from delivery.github_setup import profile_fields; "
+            "print(json.dumps(profile_fields(json.load(sys.stdin))))",
+            str(entry.parent),
+        ],
+        input=json.dumps(config),
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    if result.returncode:
+        raise InstallError(f"target usage field schema is unreadable: {result.stderr.strip()}")
+    wanted = _json(result.stdout)
+    if (
+        not isinstance(wanted, list)
+        or any(
+            not isinstance(field, dict)
+            or not isinstance(field.get("name"), str)
+            or field.get("dataType") not in {"TEXT", "NUMBER", "SINGLE_SELECT"}
+            or not isinstance(field.get("options", []), list)
+            or any(not isinstance(option, str) for option in field.get("options", []))
+            for field in wanted
+        )
+        or len({field["name"] for field in wanted}) != len(wanted)
+    ):
+        raise InstallError("target usage field schema is invalid")
+    fields = upgrade_project_fields(project["id"])
+    planned = [github_setup.migrate_tier_field(project["id"], field, apply=False) for field in fields]
+    plan = github_setup.plan_fields(wanted, planned)
+    print(publication.dumps({"project": project["id"], "usageFields": plan, "applied": False}))
+    mismatches = [item for item in plan if item["action"] == "mismatch"]
+    if mismatches:
+        raise InstallError("incompatible Project usage fields: " + "; ".join(item["note"] for item in mismatches))
+    return {"id": project["id"], "wanted": wanted, "fields": fields, "plan": plan}
+
+
+def upgrade_project_fields(project_id: str) -> list[dict[str, Any]]:
+    try:
+        node = github_setup.graphql(
+            """query($project:ID!){node(id:$project){... on ProjectV2{id fields(first:100){nodes{
+            ... on ProjectV2FieldCommon{id name dataType}
+            ... on ProjectV2SingleSelectField{options{id name color description}}}
+            pageInfo{hasNextPage}}}}}""",
+            project=project_id,
+        )["node"]
+        if not node or node.get("id") != project_id or not isinstance(node.get("fields"), dict):
+            raise github_setup.SetupError("configured Project fields are unavailable")
+        fields = github_setup.existing_fields(node)
+        if any(not field.get("id") or not field.get("dataType") for field in fields):
+            raise github_setup.SetupError("Project field identity or type is unreadable")
+        if len({field["name"] for field in fields}) != len(fields) or len({field["id"] for field in fields}) != len(
+            fields
+        ):
+            raise github_setup.SetupError("Project field names or identities are ambiguous")
+        return sorted(fields, key=lambda field: field["id"])
+    except (github_setup.SetupError, KeyError, TypeError, OSError, subprocess.TimeoutExpired) as error:
+        raise InstallError(f"Project usage fields are unreadable: {error}") from error
+
+
+def approved_usage_fields(approved: Any, current: dict[str, Any] | None) -> bool:
+    if approved is None or current is None:
+        return approved == current
+    if approved["id"] != current["id"] or approved["wanted"] != current["wanted"]:
+        return False
+    before = {field["id"]: field for field in approved["fields"]}
+    now = {field["id"]: field for field in current["fields"]}
+    if any(now.get(key) != field for key, field in before.items()):
+        return False
+    additions = {item["name"]: item for item in approved["plan"] if item["action"] == "create"}
+    return all(
+        field["name"] in additions
+        and github_setup.plan_fields([additions[field["name"]]], [field])[0]["action"] == "unchanged"
+        for key, field in now.items()
+        if key not in before
+    )
+
+
+def apply_upgrade_usage_fields(current: dict[str, Any] | None) -> int:
+    if current is None:
+        return 0
+    try:
+        for item in current["plan"]:
+            if item["action"] != "create":
+                continue
+            fields = upgrade_project_fields(current["id"])
+            plan = github_setup.plan_fields([item], fields)
+            if plan[0]["action"] == "mismatch":
+                raise InstallError(f"Project usage field {item['name']} changed before creation")
+            github_setup.ensure_fields(current["id"], plan, apply=True)
+            fields = upgrade_project_fields(current["id"])
+            if github_setup.plan_fields([item], fields)[0]["action"] != "unchanged":
+                raise InstallError(f"Project usage field {item['name']} readback mismatch")
+        fields = upgrade_project_fields(current["id"])
+        if any(item["action"] != "unchanged" for item in github_setup.plan_fields(current["wanted"], fields)):
+            raise InstallError("target Project usage field check failed")
+    except (InstallError, github_setup.SetupError, OSError, subprocess.TimeoutExpired) as error:
+        print(
+            publication.dumps(
+                {
+                    "refusal": "state-unavailable",
+                    "error": str(error),
+                    "recovery": "read the Project and rerun the upgrade preview; completed additions are kept",
+                }
+            )
+        )
+        return 3
+    print(publication.dumps({"project": current["id"], "usageFieldsCheck": "passed", "applied": True}))
+    return 0
+
+
 def upgrade(target: Path, version: str, *, apply: bool, preview: str | None = None) -> int:
     """Move this checkout to SPLICE `version`, a release or a preview release: run that release's install on it,
     fetched from its tag. The one command that runs another release; every other command keeps running the default
@@ -1608,11 +1735,16 @@ def upgrade(target: Path, version: str, *, apply: bool, preview: str | None = No
             command += ["--version", version]
         environment = {key: value for key, value in os.environ.items() if key != splice_common.DISPATCHED}
         environment["PYTHONDONTWRITEBYTECODE"] = "1"
+        try:
+            usage = upgrade_usage_fields(root, entry, environment)
+        except github_setup.SetupError as error:
+            raise InstallError(f"Project usage field preview failed: {error}") from error
         approved = approved_plan(root, preview) if apply and preview is not None else None
         if (
             approved is not None
             and approved.get("upgrade") == version
             and approved.get("commit") == sha
+            and approved_usage_fields(approved.get("usage"), usage)
             and (approved.get("inner") or approved.get("fingerprint") == checkout_fingerprint(root))
         ):
             # The approved preview: the release's own install validates its recorded plan, resuming an interrupted
@@ -1627,7 +1759,7 @@ def upgrade(target: Path, version: str, *, apply: bool, preview: str | None = No
                 for line in result.stdout.splitlines()
             )
             if not stale:
-                return result.returncode
+                return result.returncode or apply_upgrade_usage_fields(usage)
         shown = _relay(
             subprocess.run(command, env=environment, capture_output=True, text=True, timeout=600, check=False)
         )
@@ -1641,6 +1773,7 @@ def upgrade(target: Path, version: str, *, apply: bool, preview: str | None = No
             "commit": sha,
             "inner": inner or None,
             "fingerprint": None if inner else checkout_fingerprint(root),
+            "usage": usage,
         }
         digest = record_preview(root, record)
         summary = {"upgrade": version, "spliceCommit": sha, "preview": digest}
@@ -1650,7 +1783,8 @@ def upgrade(target: Path, version: str, *, apply: bool, preview: str | None = No
         reason = (
             "no approved preview: show this preview to the human, then rerun with --apply --preview DIGEST"
             if preview is None
-            else "the release, its files or this checkout changed since the approved preview; nothing was written: "
+            else "the release, its files, this checkout or Project fields changed since the approved preview; "
+            "nothing was written: "
             "approve this preview, then rerun with --apply --preview DIGEST"
         )
         print(publication.dumps({**summary, "refusal": STALE, "reason": reason}))
@@ -2339,7 +2473,7 @@ def upgrade_main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return upgrade(args.target, args.version, apply=args.apply, preview=args.preview)
-    except (InstallError, splice_common.BlockedError, OSError, ValueError) as error:
+    except (InstallError, splice_common.BlockedError, OSError, ValueError, subprocess.TimeoutExpired) as error:
         print(publication.dumps({"error": str(error)}))
         return 2
 

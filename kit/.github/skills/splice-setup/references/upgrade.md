@@ -31,6 +31,13 @@ The upgrade is judged by its own release: `lead proof` and `lead queue` fetch th
 lines; the queue merges only the head that proof covers. Doctor's `upgrade-release` reports that same check once
 proof has kept the release, and `version-pin` fails until the upgrade merges.
 
+`upgrade` also previews the configured Project's missing usage fields from the verified target's own requirements,
+including their types and options. Show these shared additions with the file preview and obtain the human's approval
+of its exact digest before `--apply --preview DIGEST`. Existing fields, options, values and unrelated settings are
+preserved; a rollback requiring fewer fields deletes nothing. Unreadable or incompatible fields refuse application,
+and stale Project fields require a new preview. Partial failures report recovery without duplicating completed
+additions. The successful readback and clean repeat preview are part of the upgrade's proof, not a post-merge repair.
+
 ```markdown
 ## Goal
 
@@ -54,6 +61,8 @@ afk-deliver
 
 - Working the upgrade and the migrations it previews, and adapting the project layer to the breaking changes the
   release notes list.
+- Adding the missing target-required usage fields on the configured Project, only from the exact human-approved
+  preview; preserving existing Project fields, options, values and unrelated settings.
 - Adapting every affected project configuration, workflow, code, test and spec reference, including references this
   diff would not otherwise touch, to the documented old-to-new interface changes of every release after [pinned] up to
   [target], while preserving the project's intended behavior.
