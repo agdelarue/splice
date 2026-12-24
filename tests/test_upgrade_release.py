@@ -22,7 +22,7 @@ from test_install import COMMIT, CONFIG, RECORD_KEYS, doctor_checks
 from test_release import installed, newer_kit, splice
 
 from conftest import KIT, ROOT, VERSION, approved, preview_of, run_git
-from delivery import common, install, kit, preferences, release
+from delivery import common, github_setup, install, kit, preferences, release
 from delivery.common import BlockedError
 from delivery.kit import kit_files, owned_files
 
@@ -107,6 +107,230 @@ def set_pin(checkout: Path, version: str, commit: str | None = None) -> None:
     if commit is not None:
         text = re.sub(r'"spliceCommit": "[^"]*"', f'"spliceCommit": "{commit}"', text)
     config.write_text(text)
+
+
+class UsageProject:
+    def __init__(self) -> None:
+        self.fields = [
+            {
+                **field,
+                "id": f"field-{index}",
+                "options": [{"id": name, "name": name} for name in field.get("options", [])],
+            }
+            for index, field in enumerate(github_setup.profile_fields({}))
+        ]
+        self.values = {"item": {"Budget": 250, "Tier": "standard", "Models used": "test-model"}}
+        self.writes: list[str] = []
+        self.fail: str | None = None
+        self.unreadable = False
+        self.bad_readback = False
+
+    def graphql(self, query: str, **variables: object) -> dict:
+        from copy import deepcopy
+
+        if self.unreadable:
+            raise github_setup.SetupError("synthetic Project unavailable")
+        if "createProjectV2Field" in query:
+            name = str(variables["name"])
+            if name == self.fail:
+                raise github_setup.SetupError("synthetic creation failed")
+            self.writes.append(name)
+            self.fields.append(
+                {
+                    "id": f"created-{name}",
+                    "name": name,
+                    "dataType": "TEXT" if self.bad_readback else variables["type"],
+                    "options": [{**option, "id": option["name"]} for option in variables.get("options") or []],
+                }
+            )
+            return {"createProjectV2Field": {"projectV2Field": {"id": f"created-{name}"}}}
+        assert "fields(first:100)" in query
+        return {
+            "node": {"id": "PROJECT", "fields": {"nodes": deepcopy(self.fields), "pageInfo": {"hasNextPage": False}}}
+        }
+
+
+@pytest.fixture
+def usage_upgrade(repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, UsageProject]:
+    worktree = factory(repo, tmp_path)
+    config_path = worktree / CONFIG
+    config = json.loads(config_path.read_text())
+    config["project"] = {"id": "PROJECT"}
+    config_path.write_text(json.dumps(config) + "\n")
+    project = UsageProject()
+    monkeypatch.setattr(github_setup, "graphql", project.graphql)
+    target, _sha = source(tmp_path, NEW, f"v{NEW}")
+    monkeypatch.setenv(release.SOURCE, str(target))
+    real_run = subprocess.run
+
+    def target_install(args: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+        if len(args) > 2 and args[2] == "install":
+            import contextlib
+            import io
+
+            current = json.loads(config_path.read_text())
+            target_version = json.loads((Path(args[1]).parent.parent / "version.json").read_text())["version"]
+            current.update(spliceVersion=target_version, spliceCommit=args[args.index("--commit") + 1])
+            actions = [{"path": str(CONFIG), "action": "update", "content": json.dumps(current) + "\n"}]
+            shown = io.StringIO()
+            with contextlib.redirect_stdout(shown):
+                digest = args[args.index("--preview") + 1] if "--preview" in args else None
+                refused, inner = install.unapproved(worktree, actions, "--apply" in args, digest, {})
+                if not refused:
+                    if "--apply" in args:
+                        install.apply_files(worktree, actions)
+                    install.report(actions, "--apply" in args, {"preview": inner})
+            return subprocess.CompletedProcess(args, int(refused), shown.getvalue(), "")
+        return real_run(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", target_install)
+    return worktree, project
+
+
+@pytest.mark.spec("INSTALL-USAGE-1", "INSTALL-USAGE-2")
+def test_upgrade_previews_eight_missing_usage_fields_then_adds_and_reads_them_back(
+    usage_upgrade: tuple[Path, UsageProject], capsys: pytest.CaptureFixture[str]
+) -> None:
+    worktree, project = usage_upgrade
+    project.fields = project.fields[:7]
+    before = (worktree / CONFIG).read_bytes()
+    assert upgrade(worktree, NEW, apply=False) == 0
+    output = capsys.readouterr().out
+    rows = [json.loads(line) for line in output.splitlines()]
+    additions = next(row["usageFields"] for row in rows if "usageFields" in row)
+    expected = [name for name, _kind in github_setup.PROFILE_FIELDS[7:]]
+    assert [field["name"] for field in additions if field["action"] == "create"] == expected
+    assert project.writes == [] and (worktree / CONFIG).read_bytes() == before
+    digest = preview_of(output)
+    assert install.upgrade_main([NEW, "--target", str(worktree), "--apply", "--preview", str(digest)]) == 0
+    assert project.writes == expected
+    assert github_setup.usage_field_status({"project": {"id": "PROJECT"}}) == (True, "every usage field is present")
+    capsys.readouterr()
+    assert upgrade(worktree, NEW, apply=False) == 0
+    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert not any(field["action"] == "create" for row in rows for field in row.get("usageFields", []))
+
+
+@pytest.mark.spec("INSTALL-USAGE-1", "INSTALL-USAGE-2")
+def test_upgrade_uses_the_verified_targets_fields_and_rollback_preserves_everything(
+    usage_upgrade: tuple[Path, UsageProject],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from copy import deepcopy
+
+    worktree, project = usage_upgrade
+    project.fields[0]["options"].append({"id": "special", "name": "special"})
+    before = deepcopy(project.fields), deepcopy(project.values)
+
+    def different_fields(kit_root: Path) -> None:
+        path = kit_root / ".github/skills/splice-cli/scripts/delivery/github_setup.py"
+        path.write_text(path.read_text().replace('    ("Budget", "NUMBER"),', '    ("Target effort", "NUMBER"),'))
+
+    target, _sha = source(tmp_path, NEW, f"v{NEW}", change=different_fields)
+    monkeypatch.setenv(release.SOURCE, str(target))
+    assert upgrade(worktree, NEW) == 0
+    assert project.writes == ["Target effort"]
+    assert project.fields[:-1] == before[0] and project.values == before[1]
+    retained = deepcopy(project.fields)
+    rollback, _sha = source(
+        tmp_path,
+        VERSION,
+        f"v{VERSION}",
+        change=lambda root: (root / ".github/skills/splice-cli/scripts/delivery/github_setup.py").write_text(
+            (root / ".github/skills/splice-cli/scripts/delivery/github_setup.py")
+            .read_text()
+            .replace('    ("Output tokens", "NUMBER"),', "")
+        ),
+    )
+    monkeypatch.setenv(release.SOURCE, str(rollback))
+    assert upgrade(worktree, VERSION) == 0
+    assert pin(worktree)[0] == VERSION
+    assert project.fields == retained and project.values == before[1] and project.writes == ["Target effort"]
+    assert "usageFieldsCheck" in capsys.readouterr().out
+
+
+@pytest.mark.spec("INSTALL-USAGE-3")
+@pytest.mark.parametrize("change", ["unapproved", "field", "project", "incompatible", "options", "unreadable"])
+def test_upgrade_refuses_unapproved_stale_or_unreadable_project_changes(
+    usage_upgrade: tuple[Path, UsageProject], capsys: pytest.CaptureFixture[str], change: str
+) -> None:
+    worktree, project = usage_upgrade
+    project.fields = project.fields[:7]
+    assert upgrade(worktree, NEW, apply=False) == 0
+    digest = preview_of(capsys.readouterr().out)
+    before = (worktree / CONFIG).read_bytes()
+    if change == "field":
+        project.fields[1]["options"].append({"id": "extra", "name": "extra"})
+    elif change == "project":
+        config = json.loads(before)
+        config["project"]["id"] = "OTHER"
+        (worktree / CONFIG).write_text(json.dumps(config) + "\n")
+        before = (worktree / CONFIG).read_bytes()
+    elif change == "incompatible":
+        project.fields[1]["dataType"] = "TEXT"
+    elif change == "options":
+        project.fields[0]["options"].pop()
+    elif change == "unreadable":
+        project.unreadable = True
+    arguments = [NEW, "--target", str(worktree), "--apply"]
+    if change != "unapproved":
+        arguments += ["--preview", str(digest)]
+    assert install.upgrade_main(arguments) != 0
+    assert project.writes == [] and (worktree / CONFIG).read_bytes() == before
+    output = capsys.readouterr().out
+    if change in {"unapproved", "field"}:
+        assert "preview-stale" in output
+    else:
+        assert "unreadable" in output or "incompatible" in output
+
+
+@pytest.mark.spec("INSTALL-USAGE-4")
+@pytest.mark.parametrize("failure", ["creation", "readback"])
+def test_upgrade_reports_partial_additions_and_recovers_without_duplicates(
+    usage_upgrade: tuple[Path, UsageProject], capsys: pytest.CaptureFixture[str], failure: str
+) -> None:
+    worktree, project = usage_upgrade
+    project.fields = project.fields[:7]
+    assert upgrade(worktree, NEW, apply=False) == 0
+    digest = preview_of(capsys.readouterr().out)
+    project.fail = "Cached-input tokens" if failure == "creation" else None
+    project.bad_readback = failure == "readback"
+    arguments = [NEW, "--target", str(worktree), "--apply", "--preview", str(digest)]
+    assert install.upgrade_main(arguments) == 3
+    output = capsys.readouterr().out
+    assert "state-unavailable" in output and "usageFieldsCheck" not in output
+    assert project.writes == ["Input tokens"]
+    project.fail = None
+    project.bad_readback = False
+    if failure == "readback":
+        assert install.upgrade_main(arguments) == 2
+        project.fields[-1]["dataType"] = "NUMBER"
+    assert install.upgrade_main(arguments) == 0
+    assert project.writes == [name for name, _kind in github_setup.PROFILE_FIELDS[7:]]
+    assert github_setup.usage_field_status({"project": {"id": "PROJECT"}})[0] is True
+
+
+@pytest.mark.spec("INSTALL-USAGE-3")
+def test_upgrade_refuses_an_unreadable_target_schema(
+    usage_upgrade: tuple[Path, UsageProject],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    worktree, project = usage_upgrade
+
+    def invalid_schema(kit_root: Path) -> None:
+        path = kit_root / ".github/skills/splice-cli/scripts/delivery/github_setup.py"
+        path.write_text(path.read_text().replace('    ("Budget", "NUMBER"),', '    ("Budget", "DATE"),'))
+
+    target, _sha = source(tmp_path, NEW, f"v{NEW}", change=invalid_schema)
+    monkeypatch.setenv(release.SOURCE, str(target))
+    before = (worktree / CONFIG).read_bytes()
+    assert install.upgrade_main([NEW, "--target", str(worktree), "--apply"]) == 2
+    assert project.writes == [] and (worktree / CONFIG).read_bytes() == before
+    assert "target usage field schema is invalid" in capsys.readouterr().out
 
 
 def merge_pin(repo: Path, version: str, commit: str | None = None) -> None:

@@ -250,6 +250,13 @@ model and budget tuning; profiles stay off if absent.
    installed reusable workflows. The queue merges it;
    afterwards every checkout that has not pulled refuses until it does.
 
+The same preview shows missing usage fields required by the verified target on your delivery Project,
+with their types and options. Your approval of the exact preview authorizes only those additions.
+Existing fields, options and values stay intact, including on rollback. Incompatible or unreadable
+fields stop application; changed fields need a fresh preview. Partial failures keep completed additions
+and report recovery without duplicating them. The Lead verifies field readback and a clean repeat preview
+before proof, so an upgrade does not defer missing usage fields to a later Project repair.
+
 **Integration review:** the upgrade accounts for every affected project configuration,
 workflow, code, test and spec reference, with independent correctness and completeness review against the intervening
 releases' documented interface mappings. Unavailable notes do not prevent filing, but authorize no unverified

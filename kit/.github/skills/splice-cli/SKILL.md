@@ -45,6 +45,11 @@ Lead's `lead proof` and `lead queue` reaches SPLICE's repository. Requires Linux
 
 Lifecycle commands print one JSON result: exit 0 success, 2 refusal, 3 partial or unavailable.
 
+The upgrade preview also binds the configured Project's fields and the verified target's required usage fields.
+Only the exact approved preview adds missing fields, with their target types and options; it never replaces existing
+fields or values. Stale or incompatible fields and unreadable state refuse application. Partial additions are reported
+with recovery guidance, and success requires field readback; a repeat preview is clean, including on rollback.
+
 Installation and `setup` accept `--status-prefix=VALUE` and `--issue-binding-key VALUE` for human-resolved record
 keys; otherwise missing keys preserve a single history candidate, use their defaults when none exists, and ask only when
 history candidates conflict.

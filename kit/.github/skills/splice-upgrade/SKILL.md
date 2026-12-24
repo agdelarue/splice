@@ -53,3 +53,11 @@ handoff. A changed revision or target requires fresh review and authorization.
 Only the upgrade Lead applies the verified target's matching approved preview in its worktree, proves
 the result including a clean repeat preview, and queues one PR. Stop on a stale preview; never hand
 off an unverified checkout. Never migrate personal settings, change plugins or touch another repository.
+
+The upgrade preview includes missing usage fields on the configured delivery Project, using the
+verified target's requirements rather than the running release's list. Show every proposed field,
+type and single-select option for human approval of the exact digest before applying shared changes.
+The approved upgrade adds fields only: existing fields, options, values and unrelated settings stay
+intact, including on rollback. Incompatible or unreadable fields stop application; changed Project
+fields require a fresh preview. A partial failure reports recovery, retaining completed additions
+without duplicating them. Require the successful field readback and clean repeat preview before proof.
