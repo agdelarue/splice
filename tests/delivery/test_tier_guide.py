@@ -15,6 +15,112 @@ from delivery_world import BOUNDARIES, PROFILES, RESULTS, World, contract_body
 pytest_plugins = ["delivery_fixtures"]
 
 
+@pytest.mark.spec("GUIDE-7")
+def test_missing_tool_list_uses_current_provider_root() -> None:
+    calls = []
+
+    def root() -> guide.RootCatalog:
+        calls.append("root")
+        return guide.RootCatalog(
+            host="current",
+            current=True,
+            agents=[
+                {"provider": "copilot", "models": [{"id": "new", "provider": "copilot", "policyState": "enabled"}]},
+                {"provider": "other", "models": [{"id": "foreign", "provider": "other"}]},
+            ],
+        )
+
+    def discover() -> set[str] | None:
+        return guide.host_models(lambda: None, root, host="current", provider="copilot")
+
+    assert discover() == {"new"}
+    assert calls == ["root"]
+    assert "choose" in guide.suggestions(discover)["standard"]
+    assert guide.host_models(lambda: {"native"}, root, host="current", provider="copilot") == {"native"}
+    assert calls == ["root", "root"]
+    assert guide.host_models(lambda: set(), root, host="current", provider="copilot") == set()
+    assert calls == ["root", "root"]
+
+
+@pytest.mark.spec("GUIDE-7")
+@pytest.mark.parametrize(
+    ("host", "current", "agents", "expected"),
+    [
+        ("wrong", True, [{"provider": "copilot", "models": [{"id": "new", "provider": "copilot"}]}], None),
+        ("current", False, [{"provider": "copilot", "models": [{"id": "new", "provider": "copilot"}]}], None),
+        ("current", True, [{"provider": "other", "models": [{"id": "new", "provider": "other"}]}], None),
+        ("current", True, [{"provider": "copilot", "models": []}], set()),
+        (
+            "current",
+            True,
+            [{"provider": "copilot", "models": [{"id": "new", "provider": "copilot", "policyState": "disabled"}]}],
+            set(),
+        ),
+        (
+            "current",
+            True,
+            [{"provider": "copilot", "models": [{"id": "new", "provider": "other"}]}],
+            set(),
+        ),
+    ],
+)
+def test_root_cannot_supply_false_match(
+    host: str, current: bool, agents: list[dict[str, Any]], expected: set[str] | None
+) -> None:
+    snapshot = guide.RootCatalog(host=host, current=current, agents=agents)
+    assert guide.host_models(lambda: None, lambda: snapshot, host="current", provider="copilot") == expected
+    assert guide.host_models(lambda: None, lambda: None, host="current", provider="copilot") is None
+
+
+@pytest.mark.spec("GUIDE-7", "GUIDE-3", "GUIDE-5")
+def test_root_exact_selection_rechecked(config: dict[str, Any]) -> None:
+    models = [{"id": "new", "provider": "copilot", "policyState": "enabled"}]
+
+    def discover() -> set[str] | None:
+        return guide.host_models(
+            lambda: None,
+            lambda: guide.RootCatalog("current", [{"provider": "copilot", "models": models}], True),
+            host="current",
+            provider="copilot",
+        )
+
+    def refresh() -> guide.Preview:
+        return guide.preview(config, {"standard": {"model": "new"}}, discover)
+
+    shown = refresh()
+    with pytest.raises(ValueError, match="not verified"):
+        guide.preview(config, {"standard": {"model": "nonexistent"}}, discover)
+    models[0]["policyState"] = "disabled"
+    with pytest.raises(ValueError, match="not verified"):
+        guide.confirm(shown, refresh, accepted=True, role="assistant")
+    with pytest.raises(ValueError, match="not verified"):
+        guide.preview(config, {"standard": {"model": "new"}}, discover, verify=lambda _: True)
+    models.clear()
+    with pytest.raises(ValueError, match="not verified"):
+        guide.confirm(shown, refresh, accepted=True, role="assistant")
+
+
+@pytest.mark.spec("GUIDE-7")
+@pytest.mark.parametrize(
+    "models",
+    [
+        None,
+        ["new"],
+        [{"id": " new", "provider": "copilot"}],
+        [{"id": "new", "provider": "copilot", "policyState": "unknown"}],
+        [{"id": "new", "provider": "copilot"}, {"id": "new", "provider": "copilot"}],
+    ],
+)
+def test_malformed_root_is_not_partial_success(models: Any) -> None:
+    with pytest.raises(ValueError, match="Current host model discovery"):
+        guide.host_models(
+            lambda: None,
+            lambda: guide.RootCatalog("current", [{"provider": "copilot", "models": models}], True),
+            host="current",
+            provider="copilot",
+        )
+
+
 @pytest.fixture
 def config() -> dict[str, Any]:
     return {"spliceVersion": "1.2.3", "spliceCommit": "a" * 40, "executionProfiles": deepcopy(PROFILES), "other": 1}
@@ -59,8 +165,12 @@ def test_manual_verification(config: dict[str, Any], inventory: set[str] | None,
     edits = {"routine": {"model": "new"}}
     with pytest.raises(ValueError, match="refresh"):
         guide.preview(config, edits, lambda: inventory)
-    shown = guide.preview(config, edits, lambda: inventory, verify=lambda name: name == "new")
-    assert shown.proposed["routine"]["model"] == "new"
+    if inventory is None:
+        shown = guide.preview(config, edits, lambda: inventory, verify=lambda name: name == "new")
+        assert shown.proposed["routine"]["model"] == "new"
+    else:
+        with pytest.raises(ValueError, match="not verified"):
+            guide.preview(config, edits, lambda: inventory, verify=lambda name: name == "new")
 
 
 @pytest.mark.spec("GUIDE-3", "CONFIG-TIER-7")

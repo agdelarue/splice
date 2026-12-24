@@ -36,6 +36,11 @@ the whole project: configuration, workflow callers and custom jobs, code, tests 
 the expected diff. Show affected references and ask only about required migration choices. Preserve job
 behavior, shared models and budget ranges unless a required change is explicitly reviewed. Absent
 profiles stay off without a tuning question. Optional tuning is separate via `/splice-config`.
+Only when a required migration needs a model choice, follow the pinned
+[tier guide's current-host discovery](../splice-cli/references/tier-guide.md#current-host-discovery),
+including the active provider's read-only root catalog when a native list is unavailable.
+Recheck exact selected IDs at confirmation and the effective ID before dispatch; inaccessible discovery
+blocks that choice without substitution or disclosure. Never discover by starting a session.
 Disclose unavailable notes in References and with the card; they block neither filing nor review but
 never waive proof against documented mappings.
 
