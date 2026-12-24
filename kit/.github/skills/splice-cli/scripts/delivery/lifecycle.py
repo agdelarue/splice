@@ -1856,6 +1856,7 @@ class Context:
     sleep: Callable[[float], None] = time.sleep
     # The clone's private local state; None opens it in the Git common directory on first use.
     private: pstate.PrivateState | None = None
+    public_only: bool = False
     # The workstation facts the publication check refuses; None reads them from the environment.
     local: publication.Locals | None = None
 
@@ -1869,9 +1870,15 @@ class Context:
         if self.private is None:
             try:
                 self.private = pstate.PrivateState.for_common_dir(self.repo.common_dir())
-            except UnavailableError as error:
-                raise RefusalError(pstate.UNAVAILABLE, f"The Git common directory is unreadable: {error}") from error
+            except (UnavailableError, OSError) as error:
+                raise RefusalError(pstate.UNAVAILABLE, "The Git common directory is unreadable") from error
         return self.private
+
+    def assignments(self, git_dir: str, branch: str) -> list[str]:
+        try:
+            return self.store.assignments(self.issue, git_dir, branch)
+        except pstate.PrivateStateError as error:
+            raise RefusalError(pstate.UNAVAILABLE, "Cannot verify private worktree assignments") from error
 
     @property
     def facts(self) -> publication.Locals:
@@ -2060,6 +2067,8 @@ def stamp_value(issue: int, record: Callable[[], Record]) -> Callable[[], tuple[
 
 def readable_store(ctx: Context) -> pstate.PrivateState | None:
     """The private store for resolving references in a result, or None when it cannot be located."""
+    if ctx.public_only:
+        return None
     try:
         return ctx.store
     except RefusalError:
@@ -2096,12 +2105,8 @@ def finish(ctx: Context, command: str, operation: str | None, changed: bool, **e
 
 def reduce_private(ctx: Context, *, report: bool = True) -> dict[str, int]:
     """Open this clone's private local state, deleting the conversation copies and repair originals an earlier
-    release stored before anything else is written; the counts deleted by kind, never their content. A store that
-    cannot be located has nothing to reduce; one that cannot be reduced refuses the command (PSTATE-STORE-4)."""
-    try:
-        store = ctx.store
-    except RefusalError:
-        return {}
+    release stored before anything else is written. Only confirmed absence skips reduction (PSTATE-STORE-7)."""
+    store = ctx.store
     try:
         store.reduce()
         return store.take_reduced() if report else {}
@@ -2110,7 +2115,7 @@ def reduce_private(ctx: Context, *, report: bool = True) -> dict[str, int]:
 
 
 # Commands that write nothing: an unreadable private store leaves them to the public records (PRIV-LOCAL-4).
-READ_ONLY = frozenset({"status", "card", "validate", "watch"})
+READ_ONLY = frozenset({"status", "card", "validate"})
 # The operational aids private local state provides, named when it is unavailable.
 PRIVATE_AIDS = ("worktree ownership", "archive route", "preview-only usage detail")
 
@@ -2120,15 +2125,18 @@ def execute(ctx: Context, command: str, body: Callable[[], dict[str, Any]]) -> d
     shape. A read-only command whose private store cannot be opened derives everything from the public records and
     names the aids unavailable; any other command refuses (PSTATE-STORE-4, PRIV-LOCAL-4)."""
     try:
-        extra: dict[str, Any] = {}
+        ctx.public_only = False
         try:
             reduced = reduce_private(ctx)
         except RefusalError:
             if command not in READ_ONLY:
                 raise
-            reduced, extra = {}, {"unavailable_aids": list(PRIVATE_AIDS)}
+            reduced = {}
+            ctx.public_only = True
         value = body()
-        return {**value, **extra, **({"private_state_reduced": reduced} if reduced else {})}
+        if ctx.public_only:
+            value["unavailable_aids"] = list(PRIVATE_AIDS)
+        return {**value, **({"private_state_reduced": reduced} if reduced else {})}
     except RefusalError as refusal:
         return result(
             command,
@@ -2255,8 +2263,6 @@ def lead_assignment(ctx: Context, observed: Observed, branch: str, top: str) -> 
         git_dir = ctx.repo.git_dir()
     except UnavailableError as error:
         raise RefusalError("wrong-context", "Git context is unreadable") from error
-    mine = readable_store(ctx)
-    held = mine.assignments(ctx.issue, git_dir, branch) if mine is not None else []
     start = observed.start
     if (
         owner is not None
@@ -2269,7 +2275,11 @@ def lead_assignment(ctx: Context, observed: Observed, branch: str, top: str) -> 
         # A delivery started under an earlier release continues only in its exact recorded worktree and branch,
         # matched locally; new records name it by its start checkpoint, never its path.
         return owner
-    if owner is None or owner not in held or observed.binding != {"branch": branch, "assignment": owner}:
+    if (
+        owner is None
+        or observed.binding != {"branch": branch, "assignment": owner}
+        or owner not in ctx.assignments(git_dir, branch)
+    ):
         expected = shown_owner(owner) or "no started Lead"
         raise RefusalError(
             "wrong-context",
@@ -2474,8 +2484,7 @@ def start(ctx: Context, token: str | None) -> dict[str, Any]:
         reservation is not None and token is not None and token_digest(token) == reservation.data["dispatch"]["token"]
     )
     holder: list[Record] = []
-    store = readable_store(ctx)
-    held = store.assignments(issue, git_dir, branch) if store is not None else []
+    held = ctx.assignments(git_dir, branch)
     if (
         started is not None
         and matches
@@ -5156,21 +5165,31 @@ def shelve(ctx: Context, source: str | None) -> dict[str, Any]:
 def status(ctx: Context) -> dict[str, Any]:
     """Read-only: observed state, discrepancies and this role's allowed commands; never writes. Before `start`, a
     Lead's unbound worktree may read a Approved issue."""
-    unbound, held = False, []
+    unbound = missing_owner = False
     if ctx.role == "lead":
-        branch, _top, values = lead_worktree(ctx)
+        branch, top, values = lead_worktree(ctx)
         unbound = not values
-        store = readable_store(ctx)
-        held = store.assignments(ctx.issue, ctx.repo.git_dir(), branch) if store is not None else []
-        if values:
-            lead_observe(ctx)
-        elif observe(ctx.gh, ctx.issue).issue.lane != APPROVED:
+        if values and values != [str(ctx.issue)]:
             raise RefusalError("wrong-context", f"This worktree is not bound to issue {ctx.issue}")
     else:
         assistant_checkout(ctx)
     observed = observe(ctx.gh, ctx.issue)
+    if ctx.role == "lead":
+        if unbound and observed.issue.lane != APPROVED:
+            raise RefusalError("wrong-context", f"This worktree is not bound to issue {ctx.issue}")
+        try:
+            if not unbound and observed.binding != {"branch": branch, "assignment": observed.owner}:
+                lead_assignment(ctx, observed, branch, top)
+            elif observed.start is not None:
+                missing_owner = ctx.public_only or observed.owner not in ctx.assignments(ctx.repo.git_dir(), branch)
+        except RefusalError as error:
+            if error.code != pstate.UNAVAILABLE:
+                raise
+            ctx.public_only = missing_owner = True
+        if not unbound and observed.owner_conflict:
+            raise RefusalError("owner-conflict", "Another owner acknowledged this issue since its last shelving")
     derived = derive(observed, ctx.role)
-    if unbound and (observed.reservation is None or (observed.start is not None and observed.owner not in held)):
+    if missing_owner or (unbound and observed.reservation is None):
         derived["allowed_commands"] = ["status"]
     waiting = None
     if derived["phase"] == "ci":
@@ -5179,6 +5198,8 @@ def status(ctx: Context) -> dict[str, Any]:
     lead = ctx.role == "lead"
     budget: dict[str, Any] = {"budget": budget_state(ctx, observed)} if lead else {}
     guidance: dict[str, Any] = {"unboarded_contracts": unboarded_contracts(ctx.gh)}
+    if missing_owner:
+        guidance["unavailable_aids"] = ["worktree ownership"]
     if not lead and (go := upgrade_go(ctx, observed)) is not None:
         guidance["upgrade_go"] = go
     if lead:

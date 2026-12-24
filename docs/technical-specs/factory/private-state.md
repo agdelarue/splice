@@ -13,7 +13,7 @@ record shapes that carry the identifiers below are in [Delivery records](deliver
 lease that carries a lease ID is in [CI queue](ci-queue.md#queue-step).
 
 ## Private local state
-Status: approved
+Status: implemented
 
 The private local state is the directory `splice/private/` inside the clone's Git common directory
 (`git rev-parse --git-common-dir`), shared by every worktree of the clone and never part of a working tree. It holds

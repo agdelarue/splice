@@ -411,7 +411,7 @@ When a queue step runs,
 Then the PR is released with `ci-not-passed`.
 
 ## Watch and publication
-Status: approved
+Status: implemented
 
 ### QUEUE-WATCH-1: Watch
 

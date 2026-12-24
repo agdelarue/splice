@@ -448,12 +448,25 @@ def test_a_failing_cleanup_command_keeps_the_target_and_reports_it(repo: Path) -
 
 
 @pytest.mark.spec("PSTATE-STORE-5", "PRIV-LOCAL-3", "PRIV-USAGE-9")
-def test_a_removed_targets_bindings_expire_and_held_usage_and_kept_targets_stay(repo: Path) -> None:
+@pytest.mark.parametrize("retained", ["skipped", "partial"])
+def test_a_removed_targets_bindings_expire_and_held_usage_and_kept_targets_stay(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, retained: str
+) -> None:
     from delivery.private_state import PrivateState
 
     removed, removed_tip = worktree(repo)
     kept, kept_tip = worktree(repo, "agents/issue-8")
-    (kept / "scratch.txt").write_text("unsaved\n")
+    if retained == "skipped":
+        (kept / "scratch.txt").write_text("unsaved\n")
+    else:
+        remove = Sweep._remove
+
+        def interrupted(self: Sweep, branch: str, *args: Any, **kwargs: Any) -> list[str]:
+            if branch == "agents/issue-8":
+                return ["branch removal interrupted"]
+            return remove(self, branch, *args, **kwargs)
+
+        monkeypatch.setattr(Sweep, "_remove", interrupted)
     store = PrivateState.for_common_dir(run_git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     event = f"https://github.com/{REPO}/issues/7#issuecomment-1"
     for number, path in ((7, removed), (8, kept)):
@@ -469,7 +482,7 @@ def test_a_removed_targets_bindings_expire_and_held_usage_and_kept_targets_stay(
     )
     _code, records = sweep(repo, github, apply=True)
     assert by_branch(records, "agents/issue-7")["result"] == "removed"
-    assert by_branch(records, "agents/issue-8")["result"] != "removed" and kept.is_dir()
+    assert by_branch(records, "agents/issue-8")["result"] == retained and kept.is_dir()
     fresh = PrivateState(store.directory)
     issues = {
         name: {entry["issue"] for entry in json.loads((fresh.directory / name).read_text()).values()}

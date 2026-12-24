@@ -44,7 +44,7 @@ Each feature below states one separately deliverable part. No release reaches an
 shapes before it also reads the earlier ones.
 
 ## Assignment identity
-Status: approved
+Status: implemented
 
 ### PRIV-ASSIGN-1: Random assignment identity
 
@@ -458,7 +458,7 @@ When repair applies it,
 Then the usage record is unchanged, the held detail is deleted and the report names it as declined.
 
 ## Host-only private state
-Status: approved
+Status: implemented
 
 ### PRIV-LOCAL-1: Only host-private operational facts
 

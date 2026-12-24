@@ -119,9 +119,18 @@ class PrivateState:
             if not self._owner_only(entry, 0o077):
                 raise PrivateStateError(f"private state file {entry.name} is not restricted to the current user")
 
+    def _present(self) -> bool:
+        try:
+            self.directory.lstat()
+        except FileNotFoundError:
+            return False
+        except OSError as error:
+            raise PrivateStateError("cannot verify the private state location") from error
+        return True
+
     def _ensure(self) -> None:
         try:
-            if not self.directory.exists():
+            if not self._present():
                 if self._inside(self.directory):
                     raise PrivateStateError(
                         "the private state location is inside a working tree, where Git could track it"
@@ -140,12 +149,15 @@ class PrivateState:
         except OSError as error:
             raise PrivateStateError(f"the private state is unavailable: {error.strerror or error}") from error
         try:
-            fcntl.flock(descriptor, fcntl.LOCK_EX)
-            if not self._reduced:
-                self._reduce()
-            yield
-        finally:
-            os.close(descriptor)
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_EX)
+                if not self._reduced:
+                    self._reduce()
+                yield
+            finally:
+                os.close(descriptor)
+        except OSError as error:
+            raise PrivateStateError("cannot access locked private state") from error
 
     # Reduction of earlier state (PSTATE-STORE-4, PRIV-LOCAL-2).
 
@@ -157,6 +169,8 @@ class PrivateState:
         kept: dict[str, Any] = {}
         for key, entry in references.items():
             kind = entry.get("kind") if isinstance(entry, dict) else None
+            if not isinstance(kind, str):
+                raise PrivateStateError("invalid private reference")
             if kind in KINDS:
                 kept[key] = entry
             elif kind in RENAMED_KINDS:
@@ -181,7 +195,7 @@ class PrivateState:
     def reduce(self) -> dict[str, int]:
         """Open the store, reducing earlier state first; the counts deleted by kind, never their content. An absent
         store has nothing to reduce and is not created."""
-        if not self._reduced and self.directory.exists():
+        if not self._reduced and self._present():
             with self._locked():
                 pass
         return dict(self.reduced)
@@ -193,11 +207,13 @@ class PrivateState:
 
     # JSON files.
 
-    def _read(self, name: str) -> dict[str, Any]:
+    def _read(self, name: str, *, required: bool = False) -> dict[str, Any]:
         path = self.directory / name
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
+        except FileNotFoundError as error:
+            if required:
+                raise PrivateStateError(f"private state file {name} missing on readback") from error
             return {}
         except (OSError, UnicodeError, ValueError) as error:
             raise PrivateStateError(f"private state file {name} is unreadable") from error
@@ -217,7 +233,7 @@ class PrivateState:
         except OSError as error:
             temporary.unlink(missing_ok=True)
             raise PrivateStateError(f"the private state is unavailable: {error.strerror or error}") from error
-        if self._read(name) != json.loads(text):
+        if self._read(name, required=True) != json.loads(text):
             raise PrivateStateError(f"private state file {name} did not read back intact")
 
     def _update(self, name: str, change: Callable[[dict[str, Any]], Any]) -> Any:
@@ -256,9 +272,13 @@ class PrivateState:
 
     def assignments(self, issue: int, git_dir: str, branch: str) -> list[str]:
         """The assignment IDs recorded for this issue in exactly this worktree Git directory and branch."""
+        self.reduce()
+        entries = self._read("assignments.json")
+        if not all(isinstance(entry, dict) for entry in entries.values()):
+            raise PrivateStateError("invalid private assignment")
         return sorted(
             key
-            for key, entry in self._lookup("assignments.json").items()
+            for key, entry in entries.items()
             if entry.get("issue") == issue and entry.get("git_dir") == git_dir and entry.get("branch") == branch
         )
 

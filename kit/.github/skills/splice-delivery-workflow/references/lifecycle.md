@@ -90,10 +90,19 @@ An empty list means no learnings. A daily workflow gathers them into one `learni
 ## The Queue Step
 
 Everything inside Merging is code, never an agent procedure: promotion, merging the default branch, CI, premerge,
-merge and release. The queue step runs locally inside the role CLIs with your authenticated `gh`, under a host-wide
-lock in the Git common directory. Every mutating command runs exactly one step before its own action and reports
+merge and release. The queue step runs locally inside the role CLIs with your authenticated `gh`, under a
+repository lease. After private-state and context checks, each ordinary mutating command runs one step and reports
 it as `queue_step`; `splice.py lead watch` runs steps until its PR merges or is released; `status` never steps. No GitHub
 workflow, timer or daemon runs the queue.
+
+If `watch` refuses, check `status` first. Another Lead may have moved the issue: follow the current lane,
+including Working or Done. For `wrong-context`, return to the assigned worktree and branch; if ownership
+cannot be established, escalate rather than recreating the binding. An untrusted login gives `untrusted-author`
+on the command and `wrong-context` on the step. For `private-state-unavailable`, restore safe access without
+discarding the store. A failed initial check stops before any lease attempt or queue step, even for another PR.
+Each later step needs its own verified lease identity. Retry from the verified assignment only if `status` permits
+`watch` in Merging; let cleanup and verification run again. Missing archive routes or preview-only usage detail
+alone do not prevent `watch`.
 
 - Only one PR is in CI at a time. Waiting PRs are drafts, which start no CI jobs.
 - Only a current-head stamp written by `queue` authorizes entry; a hand-added `queued-for-ci` label is removed.
@@ -135,7 +144,7 @@ allows only `status` and the identified retry, plus `card` for the Assistant.
 | `illegal-transition` | The command is not legal from the observed lane |
 | `wrong-context` | Wrong checkout, worktree, branch binding or start token; `start` outside a fresh linked worktree; a Lead command in a worktree whose private local assignment is not the issue's current owner (`expected_assignment` names it): ownership is never adopted from a branch, path or chat name, so the Assistant shelves and dispatches again to reassign |
 | `unsafe-content` | Content about to be published failed the publication check: `findings` lists each `{field, category}` (`local-path`, `chat-route`, `local-identity`, `credential`, `private-contact`, `terminal-control`) and nothing of the content. Nothing was written and nothing is masked: submit new content citing a same-repository source, a short summary or a decision summary. Usage measurements, `https` links and absolute paths outside personal home directories pass |
-| `private-state-unavailable` | The clone's private local state (`splice/private/` in the Git common directory) cannot be written, read back, verified as restricted to you and outside every working tree, or reduced; nothing was published. The first command to open a store an earlier release wrote deletes its conversation copies (replies, questions, sent messages, delegation texts) and repair originals before anything else, reporting only `private_state_reduced` counts by kind; a read-only `status` or `card` that cannot open the store derives everything from the public records and names the `unavailable_aids` |
+| `private-state-unavailable` | The clone's private local state (`splice/private/` in the Git common directory) cannot be located, written, read back, verified as restricted to you and outside every working tree, or reduced. Only confirmed absence skips cleanup. The first command to open a store an earlier release wrote deletes its conversation copies (replies, questions, sent messages, delegation texts) and repair originals before anything else, reporting only `private_state_reduced` counts by kind; `status`, `card` and `validate` still inspect public records and name the `unavailable_aids` without exposing private values |
 | `model-mismatch` | With profiles, dispatch lacks a configured or verified effective model (refresh `/splice-preferences`), or start cannot match the session to the reserved selection |
 | `owner-conflict` | Another owner, reservation or binding exists |
 | `state-unavailable` | A read or write failed or is ambiguous; nothing is assumed |

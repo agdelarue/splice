@@ -11,7 +11,8 @@ import pytest
 from test_learnings import ENTRY, OWNER, learnings_comment
 from test_spec_private_publishers import SETTINGS, completed
 
-from delivery import digest, lifecycle, usage
+from conftest import SKILLS
+from delivery import digest, lifecycle, queue_step, usage
 from delivery.github import Comment
 from delivery.learnings import entry_digest
 from delivery.private_state import PrivateState, PrivateStateError
@@ -47,6 +48,7 @@ def seed_earlier_state(world: World) -> dict[str, Any]:
         "private:" + "1" * 32: {"issue": issue, "kind": "human-reply", "value": "Yes, ship it"},
         "private:" + "2" * 32: {"issue": issue, "kind": "answer", "value": {"quote": "Go", "route": "r"}},
         "private:" + "3" * 32: {"issue": issue, "kind": "question", "value": {"question": "Expand?"}},
+        "private:" + "4" * 32: {"issue": issue, "kind": "notification", "value": "Sent privately"},
     }
     (directory / "references.json").write_text(json.dumps({**references, **earlier}))
     (directory / "usage.json").write_text(json.dumps({f"{REPO_URL}/issues/{issue}#issuecomment-1": {"issue": issue}}))
@@ -65,9 +67,14 @@ def test_the_first_command_deletes_earlier_conversation_copies_and_reports_only_
     references = seed_earlier_state(world)
     reopen(world)
     status = lead.cli("status")
-    assert status["ok"] and status["private_state_reduced"] == {"reply": 2, "question": 1, "repair-original": 1}
+    assert status["ok"] and status["private_state_reduced"] == {
+        "reply": 2,
+        "question": 1,
+        "message": 1,
+        "repair-original": 1,
+    }
     text = json.dumps(status)
-    assert "Yes, ship it" not in text and "Expand?" not in text
+    assert "Yes, ship it" not in text and "Expand?" not in text and "Sent privately" not in text
     files = world.private_files()
     assert set(files["references.json"]) == set(references)  # the host bindings remain
     assert {entry["kind"] for entry in files["references.json"].values()} <= {"assistant", "lead"}
@@ -77,8 +84,9 @@ def test_the_first_command_deletes_earlier_conversation_copies_and_reports_only_
 
 
 @pytest.mark.spec("PSTATE-STORE-4", "PRIV-LOCAL-2")
+@pytest.mark.parametrize("blocked", ["references.json", "repair-previews.json"])
 def test_a_reduction_that_cannot_delete_refuses_before_any_public_write(
-    world: World, monkeypatch: pytest.MonkeyPatch
+    world: World, monkeypatch: pytest.MonkeyPatch, blocked: str
 ) -> None:
     lead = world.lead()
     seed_earlier_state(world)
@@ -86,8 +94,8 @@ def test_a_reduction_that_cannot_delete_refuses_before_any_public_write(
     original = PrivateState._write
 
     def failing(self: PrivateState, name: str, data: dict[str, Any]) -> None:
-        if name == "references.json":
-            raise PrivateStateError("private state file references.json did not read back intact")
+        if name == blocked:
+            raise PrivateStateError(f"private state file {name} did not read back intact")
         original(self, name, data)
 
     monkeypatch.setattr(PrivateState, "_write", failing)
@@ -98,7 +106,8 @@ def test_a_reduction_that_cannot_delete_refuses_before_any_public_write(
     monkeypatch.setattr(PrivateState, "_write", original)
     reopen(world)
     resumed = lead.cli("pause", "Needs the human to decide the scope", ASSISTANT_LINK, None, None, "intent-change")
-    assert resumed["ok"] and resumed["private_state_reduced"]["reply"] == 2
+    assert resumed["ok"] and resumed["private_state_reduced"]["repair-original"] == 1
+    assert resumed["private_state_reduced"].get("reply", 0) == (2 if blocked == "references.json" else 0)
 
 
 @pytest.mark.spec("PRIV-LOCAL-4", "PSTATE-STORE-4")
@@ -116,6 +125,83 @@ def test_an_unreadable_store_leaves_status_to_the_public_records_and_refuses_wri
 
 
 # No second ledger ------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.spec("QUEUE-WATCH-2", "PSTATE-STORE-7", "PRIV-ASSIGN-4", "PRIV-LOCAL-5", "PRIV-LOCAL-6", "CLI-RESULT-5")
+@pytest.mark.parametrize("failure", ["access", "cleanup", "readback", "assignment"])
+def test_watch_stops_before_advancing_a_ready_holder(
+    world: World, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    first, second = world.lead(), world.lead()
+    assert first.deliver()["ok"] and second.deliver()["ok"]
+    assert world.step()["ok"]
+    world.gh.finish(first.pr)
+    seed_earlier_state(world)
+    store = reopen(world)
+    mark = len(world.gh.log)
+    original_read = store._read
+    reads = 0
+
+    def read(name: str, *, required: bool = False) -> dict[str, Any]:
+        nonlocal reads
+        if name == "references.json":
+            reads += 1
+            if failure == "readback" and reads == 2:
+                return {"stale": True}
+        if failure == "assignment" and name == "assignments.json":
+            raise PrivateStateError("cannot verify assignment")
+        return original_read(name, required=required)
+
+    def deny(*args: object) -> None:
+        raise PermissionError("denied")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(queue_step, "local_step", lambda ctx: pytest.fail("attempted queue step"))
+        patch.setattr(world, "locked", lambda: pytest.fail("attempted lock"))
+        patch.setattr(store, "_read", read)
+        if failure == "access":
+            store.directory.chmod(0o755)
+        elif failure == "cleanup":
+            patch.setattr("os.replace", deny)
+        stopped = second.cli("watch")
+        assert refusal(stopped) == "private-state-unavailable" and "queue_step" not in stopped
+        if failure == "cleanup":
+            ctx = world.context(world.assistant_repo, second.issue, "assistant")
+            status = second.cli("status")
+            card = queue_step.run_command(ctx, "card", lambda: lifecycle.card(ctx))
+            validation = world.assistant("validate", second.issue, None)
+            for result in (status, card, validation):
+                assert result["ok"] and result["state"] == "Merging"
+                assert result["unavailable_aids"] == list(lifecycle.PRIVATE_AIDS)
+                assert "private" not in result and "Yes, ship it" not in json.dumps(result)
+                assert second.owner not in json.dumps(result)
+            assert status["facts"]["pr"]["number"] == second.pr
+            assert "proof" in card["review_card"] and validation["validated"] == status["facts"]["contract"]
+    assert not [op for op, _ in world.gh.log[mark:] if op != "read"]
+    assert all(world.gh.issues[lead.issue].lane == "Merging" for lead in (first, second))
+    store.directory.chmod(0o700)
+    reopen(world)
+    if failure == "readback":
+        assert first.cli("watch")["state"] == "Done"
+        world.gh.finish(second.pr, "failure")
+        world.step()
+        status = second.cli("status")
+        assert status["state"] == "Working" and "watch" not in status["allowed_commands"]
+    else:
+        status = second.cli("status")
+        assert status["state"] == "Merging" and "watch" in status["allowed_commands"]
+        assert second.cli("watch")["state"] == "Done"
+        assert [detail[0] for op, detail in world.gh.log[mark:] if op == "merge"] == [first.pr, second.pr]
+
+
+@pytest.mark.spec("PRIV-LOCAL-6")
+def test_watch_recovery_guidance_follows_current_lane() -> None:
+    guide = (SKILLS / "splice-delivery-workflow/references/lifecycle.md").read_text()
+    text = " ".join(guide.split())
+    assert "check `status` first" in text
+    assert "return to the assigned worktree and branch" in text and "escalate" in text
+    assert "without discarding the store" in text
+    assert "only if `status` permits `watch` in Merging" in text and "follow the current lane" in text
 
 
 @pytest.mark.spec("PRIV-LOCAL-4", "PRIV-USAGE-5", "PRIV-USAGE-6")
@@ -143,7 +229,7 @@ def test_a_fresh_clone_derives_lanes_decisions_proofs_and_measurements_from_publ
     assert "archive_chat" in here["final_action"] and "archive_by_human" in there["final_action"]
 
 
-@pytest.mark.spec("PRIV-LOCAL-4")
+@pytest.mark.spec("PRIV-LOCAL-4", "PRIV-ASSIGN-4")
 def test_a_successor_in_the_same_clone_archives_the_route_its_predecessor_recorded(world: World) -> None:
     lead = world.lead()
     assert lead.deliver()["ok"] and lead.cli("watch")["state"] == lifecycle.DONE
