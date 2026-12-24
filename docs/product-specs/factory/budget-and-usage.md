@@ -163,7 +163,7 @@ Then resume refuses with `budget-reached`.
 
 ### BUDGET-PAUSE-5: A valid delegated extension
 
-IF a delegated budget extension lacks a positive whole limit above recorded spend, `delegated-assistant` authority or the link to an existing scoped human delegation covering that limit, THEN the lifecycle SHALL refuse it with `invalid-budget`.
+IF a delegated budget extension lacks a positive whole limit above recorded spend, `delegated-assistant` authority or a statement of the scope of an existing human delegation covering that limit, THEN the lifecycle SHALL refuse it with `invalid-budget`.
 
 #### Scenario: limit below spend
 
@@ -171,9 +171,9 @@ Given recorded spend of 610 credits,
 When a delegated extension with limit 600 is recorded,
 Then the lifecycle refuses with `invalid-budget`, stating that the limit must exceed 610.
 
-#### Scenario: delegated without a link
+#### Scenario: delegated without a stated scope
 
-Given an extension with authority `delegated-assistant` and no delegation,
+Given an extension with authority `delegated-assistant` and no delegation scope,
 When it is recorded,
 Then the lifecycle refuses with `invalid-budget`.
 
