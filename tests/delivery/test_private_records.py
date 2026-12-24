@@ -163,6 +163,64 @@ def test_another_worktree_of_the_same_clone_is_refused(world: World) -> None:
     assert refusal(lifecycle.execute(ctx, "proof", lambda: lifecycle.proof(ctx, RESULTS))) == "wrong-context"
 
 
+@pytest.mark.spec("PRIV-ASSIGN-2", "PSTATE-STORE-7", "PRIV-LOCAL-6")
+def test_fresh_clone_can_inspect_but_not_watch(world: World, tmp_path: Path) -> None:
+    lead = world.lead()
+    assert lead.deliver()["ok"]
+    world.private = PrivateState(tmp_path / "fresh")
+    mark = len(world.gh.log)
+    stopped = lead.cli("watch")
+    assert refusal(stopped) == "wrong-context" and "queue_step" not in stopped
+    refused = lead.cli("queue")
+    assert refusal(refused) == "wrong-context" and "queue_step" not in refused
+    status = lead.cli("status")
+    assert status["state"] == "Merging" and status["allowed_commands"] == ["status"]
+    assert "worktree ownership" in status["unavailable_aids"]
+    assert not world.private.directory.exists() and not world.gh.log[mark:]
+
+
+@pytest.mark.spec("QUEUE-WATCH-3", "PRIV-COMPAT-2", "PSTATE-STORE-7")
+def test_legacy_watch_requires_exact_context_and_confirmed_absence(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead = world.lead()
+    top, branch = lead.repo.top, lead.repo.current_branch
+    rewrite(
+        world,
+        lead.issue,
+        "acknowledgement",
+        lambda d: {
+            **d,
+            "owner": f"{top}#{branch}",
+            "acknowledgement": {**d["acknowledgement"], "binding": {"branch": branch, "worktree": top}},
+        },
+    )
+    assert lead.deliver()["ok"]
+    other = world.lead()
+    world.private = PrivateState(tmp_path / "legacy", inside=lambda _: False)
+    mark = len(world.gh.log)
+    with monkeypatch.context() as patch:
+        patch.setattr(lead.repo, "trees", other.repo.trees)
+        patch.setattr(lead.repo, "top", other.repo.top)
+        assert refusal(lead.cli("watch")) == "wrong-context"
+    with monkeypatch.context() as patch:
+        original = type(tmp_path).lstat
+
+        def inaccessible(path: Path) -> os.stat_result:
+            if path == tmp_path / "legacy":
+                raise PermissionError("cannot inspect store")
+            return original(path)
+
+        patch.setattr(type(tmp_path), "lstat", inaccessible)
+        assert refusal(lead.cli("watch")) == "private-state-unavailable"
+    assert not world.gh.log[mark:] and not world.private.directory.exists()
+    ctx = lead.ctx
+    ctx.queue_lock = None
+    monkeypatch.setattr(queue_step, "github_lease", lambda *_args, **_kw: world.locked())
+    result = queue_step.run_command(ctx, "watch", lambda: queue_step.watch(ctx, sleep=world.sleep, clock=world.clock))
+    assert result["state"] == "Done" and world.private_files()["leases.json"]["leases"]
+
+
 @pytest.mark.spec("PSTATE-STORE-3")
 def test_a_branch_switched_in_the_recorded_worktree_is_refused(world: World) -> None:
     lead = world.lead()
@@ -291,6 +349,44 @@ def test_each_queue_step_holds_the_lease_under_its_own_private_lease_id(
     assert not {LOCAL.hostname, LOCAL.user, str(os.getpid())} & {part for h in seen for part in re.split(r"[@:]", h)}
 
 
+@pytest.mark.spec("QUEUE-WATCH-4", "PRIV-ASSIGN-6", "PSTATE-STORE-2", "QUEUE-WATCH-3")
+def test_watch_verifies_each_lease_without_optional_aids(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    first, second = world.lead(), world.lead()
+    assert first.deliver()["ok"] and second.deliver()["ok"]
+    assert world.step()["ok"]
+    private = store(world)
+    (private.directory / "references.json").unlink()
+    assert not (private.directory / "usage.json").exists()
+    attempts: list[str] = []
+    identities: list[str] = []
+    read = private._read
+    marks: list[int] = []
+
+    def readback(name: str, *, required: bool = False) -> dict[str, Any]:
+        data = read(name, required=required)
+        if required and name == "leases.json":
+            identities.append(data["leases"][-1])
+            if len(identities) == 2:
+                marks.append(len(world.gh.log))
+                return {}
+        return data
+
+    def lock(_gh: Any, lease: str, **_kw: Any) -> Any:
+        attempts.append(lease)
+        assert attempts == identities
+        return world.locked()
+
+    monkeypatch.setattr(private, "_read", readback)
+    monkeypatch.setattr(queue_step, "github_lease", lock)
+    ctx = second.ctx
+    ctx.queue_lock = None
+    result = queue_step.run_command(ctx, "watch", lambda: queue_step.watch(ctx, sleep=world.sleep, clock=world.clock))
+    assert refusal(result) == "private-state-unavailable" and result["queue_steps"] == 2
+    assert len(set(identities)) == 2 and attempts == identities[:1]
+    assert not world.gh.log[marks[0] :]
+    assert all(world.gh.issues[lead.issue].lane == "Merging" for lead in (first, second))
+
+
 @pytest.mark.spec("PRIV-ASSIGN-6", "QUEUE-LEASE-2")
 def test_a_step_never_renews_or_releases_another_workstations_lease(tmp_path: Path) -> None:
     ref, clock = LeaseRef(), [1000.0]
@@ -401,7 +497,7 @@ def test_no_reservation_is_written_without_its_private_route(
     else:
         real = PrivateState._read
         monkeypatch.setattr(
-            PrivateState, "_read", lambda self, name: {} if name == "references.json" else real(self, name)
+            PrivateState, "_read", lambda self, name, **kw: {} if name == "references.json" else real(self, name, **kw)
         )
     value = world.assistant("dispatch", issue)
     assert refusal(value) == "private-state-unavailable" and "dispatch" not in kinds(world, issue)
@@ -615,7 +711,7 @@ def test_a_pause_report_attests_the_sent_notification_by_the_assistant_route(wor
     assert refusal(other.notify()) == "invalid-report"
 
 
-@pytest.mark.spec("PRIV-ROUTE-8", "LIFE-CLOSE-5", "PRIV-PUB-8")
+@pytest.mark.spec("PRIV-ROUTE-8", "LIFE-CLOSE-5", "PRIV-PUB-8", "PRIV-LOCAL-3")
 def test_the_archive_targets_exactly_the_recorded_route_or_none(world: World) -> None:
     lead = done(world)
     assert lead.close()["ok"]
@@ -1215,6 +1311,7 @@ def test_both_roles_review_authored_public_text_for_what_the_engine_cannot_see(s
     assert "detailed usage" not in text and "Usage measurements are public." in instructions
 
 
+@pytest.mark.spec("PRIV-LOCAL-1")
 def test_every_serialized_output_from_filing_to_closure_keeps_private_markers_private(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1267,6 +1364,7 @@ def test_every_serialized_output_from_filing_to_closure_keeps_private_markers_pr
     assert any(value.get("private") for value in outputs)  # private values reached only the local caller
     # No conversation copy is kept locally either (PRIV-LOCAL-1).
     assert "SECRET-" not in json.dumps(world.private_files())
+    assert set(world.private_files()) == {"assignments.json", "references.json"}
 
 
 @pytest.mark.spec("PRIV-ROUTE-6", "PRIV-LOCAL-4")

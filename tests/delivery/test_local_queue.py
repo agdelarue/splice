@@ -155,9 +155,12 @@ def test_proof_refusal_names_expected_json_file_input(
     lead = world.lead()
     cli = load_cli("lead.py")
     events = spy(monkeypatch, lead.ctx, "proof", "proof")
+    read_text = Path.read_text
 
-    def fail_read_text(_path: Path, *_args: Any, **_kwargs: Any) -> str:
-        raise OSError("File name too long")
+    def fail_read_text(path: Path, *args: Any, **kwargs: Any) -> str:
+        if path == Path("inline JSON"):
+            raise OSError("File name too long")
+        return read_text(path, *args, **kwargs)
 
     monkeypatch.setattr(Path, "read_text", fail_read_text)
     code = cli.main(["--issue", str(lead.issue), "proof", "--results", "inline JSON"])
@@ -310,12 +313,15 @@ def test_watch_advances_its_pr_until_merged(world: World) -> None:
     assert world.gh.pulls[lead.pr].state == "merged" and world.gh.issues[lead.issue].state == "closed"
 
 
-@pytest.mark.spec("REC-TRUST-2")
+@pytest.mark.spec("REC-TRUST-2", "QUEUE-WATCH-3", "QUEUE-STEP-2")
 def test_watch_under_an_untrusted_login_refuses_untrusted_author(world: World) -> None:
     (lead,) = queued(world, 1)
     world.gh.login = "drive-by"
+    mark = len(world.gh.log)
     refused = lead.cli("watch")
     assert not refused["ok"] and refused["refusal"]["code"] == "untrusted-author"
+    assert refused["queue_step"]["refusal"]["code"] == "wrong-context"
+    assert not world.gh.log[mark:]
     assert "drive-by" in refused["refusal"]["reason"] and world.gh.issues[lead.issue].lane == "Merging"
 
 
