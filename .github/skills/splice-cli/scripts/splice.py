@@ -8,6 +8,7 @@ Usage: splice.py <command> [arguments]   (splice.py <command> --help for each)
   assistant     Factory Assistant lifecycle, in the primary checkout: status, validate, approve, authorize,
                 dispatch, amend, shelve, ack, complete-upgrade
   status        Read-only lifecycle state and the commands a role may run now
+  preferences   Private personal Lead model and budget guidance, one group per confirmation
   ci            Used by SPLICE's reusable workflows: PR scope and gate, full-run selection, preview tags, promote and
                 failure reports
   clean         Preview (default) or remove done deliveries' worktrees and branches
@@ -50,6 +51,7 @@ COMMANDS = {
     "lead": ("delivery.lead_cli", "main"),
     "assistant": ("delivery.assistant_cli", "main"),
     "status": ("delivery.status_cli", "main"),
+    "preferences": ("delivery.preferences", "main"),
     "ci": ("delivery.ci", "main"),
     "clean": ("delivery.clean", "main"),
     "learnings": ("delivery.digest", "main"),

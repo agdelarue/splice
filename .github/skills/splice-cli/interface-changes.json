@@ -40,6 +40,36 @@
       "old": "doctor and setup result lines quoting absolute paths, such as the Git hook paths",
       "new": "Result lines naming repository-relative paths and Git hooks by name; any value failing the publication check shows as withheld:<category>",
       "adaptation": "Match hooks by name (Git hooks/post-checkout) instead of their absolute path."
+    },
+    {
+      "old": "splice.py lead --question",
+      "new": "splice.py lead pause --case CASE --reason TEXT, the reason stating the decision needed; --question is removed",
+      "adaptation": "Drop --question from scripted pauses; keep the full question and its options only in the Lead chat and state the decision needed in --reason."
+    },
+    {
+      "old": "splice.py lead answer --answer FILE holding {\"quote\", \"source\"}",
+      "new": "splice.py lead answer --answer FILE holding {\"summary\", \"amendment\", \"evidence\"?}, or {\"summary\", \"event\", \"budget\"} for a delegated Budget extension whose budget.delegation states the delegation's scope",
+      "adaptation": "Replace the quote and its chat source with a decision summary of what the human decided, its effect and the reason given, in the agent's words; no copy of the reply is kept anywhere."
+    },
+    {
+      "old": "splice.py assistant approve --source CHAT_LINK and --delegation LINK",
+      "new": "splice.py assistant approve --source URL|session [--summary TEXT] and --delegation SCOPE; authorize, shelve and amend --approval take a same-repository link or a decision summary",
+      "adaptation": "For a decision given in the Assistant's chat pass --source session with --summary stating it; state a delegation by its scope, never the message's words or link."
+    },
+    {
+      "old": "splice.py usage detail columns filled only from this clone's private local state",
+      "new": "splice.py usage taking every usage measurement from the public usage records, reading no private local state",
+      "adaptation": "Export from any clone; usage records written as schema 2 report their other measurements as missing unless a history repair restored them."
+    },
+    {
+      "old": "splice.py repair result holding its inventory under private.inventory, and --decide ID=replace|keep only",
+      "new": "splice.py repair result listing its items publicly with original values only under private.originals, recorded with --decide ID=DISPOSITION (replace, keep, summary, withhold, restore or decline), --summary ID=FILE and --protect ID=START:END",
+      "adaptation": "Read the preview's items from the result's items and original values only from its private section; record each quoted question or reply and each usage restoration with its own explicit disposition."
+    },
+    {
+      "old": "Profiled dispatch --assistant LINK using only the repository tier model",
+      "new": "Profiled dispatch --assistant LINK --verified-model=ID binding the verified effective model in the one-time token",
+      "adaptation": "Refresh signed-in access to the effective ID from splice.py preferences immediately before reserving. Pass the entire returned token unchanged. Unused unbound reservations with profiles require fresh authorized dispatch; unprofiled dispatch needs no model."
     }
   ]
 }

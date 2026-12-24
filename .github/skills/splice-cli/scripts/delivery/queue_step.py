@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from delivery import private_state, publication
+from delivery import private_state, publication, tier_guide
 from delivery.common import CONFIG_PATH, owned
 from delivery.contract import proof_problems
 from delivery.github import (
@@ -46,6 +46,7 @@ from delivery.lifecycle import (
     Record,
     RefusalError,
     Step,
+    cli_failure,
     close_step,
     compact,
     draft_step,
@@ -63,6 +64,7 @@ from delivery.lifecycle import (
     observe,
     offline_report,
     outage_since,
+    reduce_private,
     result,
     role_context,
     run_steps,
@@ -463,6 +465,11 @@ class QueueStep:
             return "proof-stale"
         if not transported(self.repo, str(proof.data["proof"]["tip"]), head, main):
             return "proof-stale"
+        try:
+            tier_guide.check_delivery(self.repo, observed.issue.body, main, head, main)
+        except ValueError as error:
+            self.core_edits = [str(error)]
+            return "proof-stale"
         return None
 
     def splice_core_edited(self, head: str, main: str) -> list[str]:
@@ -812,6 +819,13 @@ def failed_step(code: str, reason: str, **extra: Any) -> dict[str, Any]:
     return {"schema": 1, "ok": False, "command": "queue-step", "refusal": refusal, **extra}
 
 
+def reported_step(outcome: dict[str, Any]) -> dict[str, Any]:
+    """An untrusted command author (REC-TRUST-2) is a context failure for the step (QUEUE-STEP-2)."""
+    if (outcome.get("refusal") or {}).get("code") == "untrusted-author":
+        return {**outcome, "refusal": {**outcome["refusal"], "code": "wrong-context"}}
+    return outcome
+
+
 def local_step(ctx: Context) -> dict[str, Any]:
     """Exactly one queue step in this checkout with the human's `gh`, under the repository's queue lease. It never
     raises: a refused or unavailable step is reported, and the next step reconciles whatever it left."""
@@ -851,16 +865,15 @@ def run_command(
     if command in {"status", "validate", "watch"}:
         return with_final_action(execute(ctx, command, body), ctx.role)
     try:
+        # Earlier private state is reduced before the queue step or the command writes anything (PSTATE-STORE-4).
+        reduce_private(ctx, report=False)
         role_context(ctx, command)
-    except RefusalError as refusal:
-        return result(
-            command,
-            ctx.issue,
-            ok=False,
-            refusal={"code": refusal.code, "reason": refusal.reason, "retryable": refusal.retryable},
-        )
+        if ctx.role == "lead" and command != "start":
+            lead_observe(ctx)
+    except (RefusalError, UnavailableError) as error:
+        return cli_failure(command, ctx.issue, error)
     outcome = (step or local_step)(ctx)
-    return with_final_action({**execute(ctx, command, body), "queue_step": outcome}, ctx.role)
+    return with_final_action({**execute(ctx, command, body), "queue_step": reported_step(outcome)}, ctx.role)
 
 
 def wait_for_holder(
@@ -901,7 +914,7 @@ def watch(
         failures = 0 if outcome["ok"] else failures + 1
         if not outcome["ok"] and (outcome["refusal"]["code"] != "state-unavailable" or failures >= FAILED_STEPS):
             value = result("watch", ctx.issue, ok=False, changed=changed, refusal=outcome["refusal"])
-            return {**value, "queue_step": outcome, "queue_steps": steps}
+            return {**value, "queue_step": reported_step(outcome), "queue_steps": steps}
         lane = observe(ctx.gh, ctx.issue).issue.lane
         if lane != MERGING or (outcome["ok"] and outcome["state"] == "frozen"):
             return {**finish(ctx, "watch", None, changed), "queue_step": outcome, "queue_steps": steps}

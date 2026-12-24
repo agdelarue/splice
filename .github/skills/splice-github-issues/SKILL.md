@@ -52,7 +52,7 @@ Never write a lane by hand or rely on GitHub Project auto-add workflows.
    |---|---|
    | Goal | What will be true, and why it matters (for `afk-fix`: the symptom and its reproduction) |
    | Kind | `afk-research`, `hitl-decide`, `hitl-spec`, `afk-spec`, `afk-deliver` or `afk-fix` ([Kinds](#kinds)) |
-   | Boundaries | **Decided** (the human's decisions, with their source; the Lead builds on them and never reopens them unless the human does), **In scope**, **Out of scope** |
+   | Boundaries | **Decided** (the human's decisions, with their source: a same-repository link, or a decision summary for one given in chat, never a chat link or quoted reply; the Lead builds on them and never reopens them unless the human does), **In scope**, **Out of scope** |
    | Acceptance criteria | One table `\| AC \| Criterion \| Judged by \| Evidence \|` ([Acceptance criteria](#acceptance-criteria)) |
    | References | Inputs (decision records, research folders, specs), related issues and blockers (technical prerequisite or deliberate sequencing, and why; also set native blocked-by), or "none" |
    | Tier and Budget | `<tier>, <AI credits>` (for example `standard, 600`), required on every contract; `hitl-` Kinds are Tier `critical`. routine means low-complexity, low-risk wording, guidance and small changes; standard means usual features and fixes; critical means key decisions, hard problems and high stakes. With `executionProfiles`, the model follows the Tier; tiers never name reasoning effort |

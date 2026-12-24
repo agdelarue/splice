@@ -85,7 +85,7 @@ read the repository's secret names, it reports that limitation instead of assumi
 low-risk wording, guidance and small changes, `standard` for usual features and fixes, `critical` for key decisions,
 hard problems, high stakes and every `hitl-` contract), then write
 them into `executionProfiles` in `config.json` (each tier's `model`, `budget` and `use`), so Leads run on the
-Tier's model. With or without it,
+Tier's default model unless overridden with `/splice-preferences`. With or without it,
 every contract fills Tier and Budget (`<tier>, <AI credits>`), Leads pause when the Budget is reached, and they
 record usage at closure. The starting budget ranges (routine 25–200, standard 150–800, critical 250–3500 credits) can be tuned
 in `config.json`. Without profiles there is no model per tier; `doctor` keeps recommending them.
@@ -168,9 +168,11 @@ python3 .github/skills/splice-cli/scripts/splice.py github-setup alerts  [--appl
   or records are converted. SPLICE's own earlier lane names are handled only by the explicit lane naming upgrade.
   For a new Project or maintenance of the configured SPLICE Project, it creates the missing usage fields
   `Tier` (single select of the configured tiers, else `routine`,
-  `standard` and `critical`), `Model` (text), `Budget`, `AI credits used`, `Agent-min`, `Elapsed min`
-  (number) and `Resource coverage` (single select); an existing field of another type or lacking options is only
-  reported. `close` writes `Model`, `Agent-min` and `Elapsed min` only on a Project it reads as private. It also previews a missing `Board` view with Status columns and creates it only with approved
+  `standard` and `critical`), `Model`, `Models used` and `Budget extensions` (text, listing each model with its
+  credits and each extension's limit), `Budget`, `AI credits used`, `Model calls`, `Input tokens`, `Cached-input
+  tokens`, `Output tokens`, `Agent-min`, `Elapsed min`, `Rework cycles` and `Budget pauses` (number) and `Resource
+  coverage` (single select); an existing field of another type or lacking options is only
+  reported. `close` mirrors every usage measurement to them, whatever the Project's visibility. It also previews a missing `Board` view with Status columns and creates it only with approved
   `--apply`, keeping any existing suitable board. Creation uses the REST views API with the numeric Status field
   ID; GraphQL saved-view readback verifies the layout and grouping, not browser rendering. No REST view-listing
   endpoint or organization-owned experimental coverage is assumed.
@@ -221,11 +223,11 @@ not, gives the repository-local command, never printing the address or changing 
 
 | Safeguard | Enforced by |
 |---|---|
-| The publication check refuses local paths, chat routes, local identities, credentials, private contacts, detailed usage and terminal control characters before SPLICE writes to GitHub or prints a result | engine control |
-| Private local state stays in the clone's Git directory, readable only by you, never pushed | engine control |
+| The publication check refuses personal home-directory paths, chat routes, local identities, credentials, private contacts and terminal control characters before SPLICE writes to GitHub or prints a result; usage measurements are public | engine control |
+| Private local state holds only host bindings, a repair's preview and journal and preview-only usage detail, stays in the clone's Git directory, readable only by you, never pushed | engine control |
 | Setup, install and upgrade write only the approved preview (`--apply --preview DIGEST`) | engine control |
 | Doctor reports a credential in a remote or configuration value and a non-no-reply author address | engine control |
-| Reviewing every public text, and every earlier text it copies, for private contacts, unrelated project references, raw logs, quoted questions or replies, detailed usage and unfamiliar chat links | human review |
+| Reviewing every public text, and every earlier text it copies, for private contacts, unrelated project references, raw logs, quoted questions or replies and unfamiliar chat links | human review |
 | Setting a repository-local no-reply author address and keeping credentials out of remote URLs | human review |
 | GitHub's edit history of issue and pull request bodies and comments | platform limit |
 | Notifications and emails GitHub already sent | platform limit |

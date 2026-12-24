@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 from delivery.common import BlockedError, Gh, load_config, origin_repository, repo_root
+from delivery.private_state import PrivateState, PrivateStateError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -647,6 +648,13 @@ class Sweep:
             self.failed = True
             return report("partial", "; ".join(remaining), **plan)
         self.retire.append(retire)
+        # The removed target's host bindings expire with it; held usage detail and a repair journal stay
+        # (PSTATE-STORE-5, PRIV-LOCAL-3).
+        try:
+            PrivateState.for_common_dir(str(self.common)).forget(set(record["issues"]))
+        except PrivateStateError as error:
+            self.failed = True
+            return report("partial", f"private bindings not expired: {error}", **plan)
         return report("removed", **plan)
 
     def _cleanup_calls(self, issues: Sequence[int], worktree: Worktree | None, branch: str) -> list[dict[str, Any]]:

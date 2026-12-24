@@ -12,6 +12,7 @@ import argparse
 from pathlib import Path
 
 from delivery import lifecycle, queue_step
+from delivery.contract import MissingModelError
 from delivery.github import UnavailableError
 
 
@@ -35,8 +36,13 @@ def parser() -> argparse.ArgumentParser:
     approve.add_argument(
         "--source",
         required=True,
-        help="Literal exact native approval message link, or a link into this repository; a chat reply is kept in "
-        "private local state and the record cites it by a private reference",
+        help="Literal link into this repository, or `session` for a decision the human gave in this chat, stated "
+        "with --summary; never the human's words or a chat link",
+    )
+    approve.add_argument(
+        "--summary",
+        help="Literal decision summary of a `session` decision: what the human decided, its effect and the reason "
+        "given, in your words",
     )
     approve.add_argument(
         "--authority",
@@ -46,13 +52,15 @@ def parser() -> argparse.ArgumentParser:
     )
     approve.add_argument(
         "--delegation",
-        help="Literal scoped human delegation link, for delegated approval; recorded by a private reference",
+        help="Literal scope of the human's delegation, stated as a decision summary (never its words or link), for "
+        "delegated approval",
     )
     approve.add_argument("--budget-reason", help="Why the Budget is outside its Tier's range (required then)")
     dispatch = commands.add_parser(
         "dispatch", help="Reserve with a new start token before Lead creation, or record the created Lead chat"
     )
     dispatch_mode = dispatch.add_mutually_exclusive_group(required=True)
+    dispatch.add_argument("--verified-model", help="Exact effective Lead ID just verified by the signed-in host")
     dispatch_mode.add_argument(
         "--assistant",
         help="Literal link of this Assistant chat: reserve and print the token; the link stays in private local state",
@@ -67,8 +75,8 @@ def parser() -> argparse.ArgumentParser:
     authorize.add_argument(
         "--source",
         required=True,
-        help="Literal exact native link of the human's reply; the same reply cited by approve shares its private "
-        "reference",
+        help="A link into this repository, or the decision summary of the human's go given in this chat; never their "
+        "words or a chat link",
     )
     authorize.add_argument("--assistant", required=True, help="Literal link of this Assistant chat")
     complete = commands.add_parser(
@@ -84,14 +92,24 @@ def parser() -> argparse.ArgumentParser:
     amend.add_argument(
         "--approval",
         required=True,
-        help="Literal exact native approval link of the new digest (a started delivery: the Lead's answer record "
-        "URL); a chat reply is recorded by a private reference",
+        help="The new digest's approval: a link into this repository (a started delivery: the Lead's answer record "
+        "URL), or the decision summary of the human's approval given in this chat",
     )
     amend.add_argument("--budget-reason", help="Why the new Budget is outside its Tier's range (required then)")
     shelve = commands.add_parser(
         "shelve", help="Input needed, or Approved with no started Lead, to Draft on a recorded human decision"
     )
-    shelve.add_argument("--source", required=True, help="Literal link or text of the human's decision")
+    shelve.add_argument(
+        "--source", required=True, help="A link into this repository, or the decision summary of the human's decision"
+    )
+    review = commands.add_parser(
+        "learnings-review",
+        help="Record the verdict of one learnings entry recorded before author review existed, bound to its text",
+    )
+    review.add_argument("--learnings", required=True, help="Literal URL of the source learnings checkpoint")
+    review.add_argument("--entry", type=int, required=True, help="The entry's one-based index in that checkpoint")
+    review.add_argument("--verdict", required=True, choices=lifecycle.REVIEW_VERDICTS)
+    review.add_argument("--category", help="Why a withheld entry is withheld, e.g. local-path (required for withheld)")
     outcome = commands.add_parser(
         "learning-outcome", help="Record the human's outcome for a SPLICE-owned learnings entry of the issue"
     )
@@ -121,6 +139,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             ctx = lifecycle.cli_context(str(Path.cwd()), args.issue or 0, "assistant")
     except (lifecycle.RefusalError, UnavailableError) as error:
+        if args.command == "dispatch" and args.assistant and isinstance(error.__cause__, MissingModelError):
+            error = lifecycle.RefusalError("model-mismatch", "Correct the missing shared model with /splice-config")
         return lifecycle.emit(lifecycle.cli_failure(args.command, args.issue, error))
 
     def body(path: Path) -> str:
@@ -144,9 +164,10 @@ def main(argv: list[str] | None = None) -> int:
             return lifecycle.validate(ctx, body(args.body) if args.body else None)
         if args.command == "approve":
             return lifecycle.approve(
-                ctx, args.contract, args.source, args.authority, args.delegation, args.budget_reason
+                ctx, args.contract, args.source, args.authority, args.delegation, args.budget_reason, args.summary
             )
         if args.command == "dispatch":
+            ctx.verify_model = lambda model: model == args.verified_model
             return lifecycle.dispatch(ctx, args.assistant, args.lead)
         if args.command == "authorize":
             return lifecycle.authorize(ctx, args.source, args.assistant)
@@ -154,6 +175,8 @@ def main(argv: list[str] | None = None) -> int:
             return lifecycle.amend(ctx, body(args.body), args.contract, args.approval, args.budget_reason)
         if args.command == "learning-outcome":
             return lifecycle.learning_outcome(ctx, args.entry, args.result, args.source)
+        if args.command == "learnings-review":
+            return lifecycle.learnings_review(ctx, args.learnings, args.entry, args.verdict, args.category)
         if args.command == "ack":
             return lifecycle.ack(ctx, args.source)
         if args.command == "close-parent":
