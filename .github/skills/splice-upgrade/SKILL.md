@@ -36,6 +36,11 @@ the whole project: configuration, workflow callers and custom jobs, code, tests 
 the expected diff. Show affected references and ask only about required migration choices. Preserve job
 behavior, shared models and budget ranges unless a required change is explicitly reviewed. Absent
 profiles stay off without a tuning question. Optional tuning is separate via `/splice-config`.
+Only when a required migration needs a model choice, follow the pinned
+[tier guide's current-host discovery](../splice-cli/references/tier-guide.md#current-host-discovery),
+including the active provider's read-only root catalog when a native list is unavailable.
+Recheck exact selected IDs at confirmation and the effective ID before dispatch; inaccessible discovery
+blocks that choice without substitution or disclosure. Never discover by starting a session.
 Disclose unavailable notes in References and with the card; they block neither filing nor review but
 never waive proof against documented mappings.
 
@@ -48,3 +53,11 @@ handoff. A changed revision or target requires fresh review and authorization.
 Only the upgrade Lead applies the verified target's matching approved preview in its worktree, proves
 the result including a clean repeat preview, and queues one PR. Stop on a stale preview; never hand
 off an unverified checkout. Never migrate personal settings, change plugins or touch another repository.
+
+The upgrade preview includes missing usage fields on the configured delivery Project, using the
+verified target's requirements rather than the running release's list. Show every proposed field,
+type and single-select option for human approval of the exact digest before applying shared changes.
+The approved upgrade adds fields only: existing fields, options, values and unrelated settings stay
+intact, including on rollback. Incompatible or unreadable fields stop application; changed Project
+fields require a fresh preview. A partial failure reports recovery, retaining completed additions
+without duplicating them. Require the successful field readback and clean repeat preview before proof.

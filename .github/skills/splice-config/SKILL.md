@@ -9,6 +9,8 @@ Read the installed `.splice/config.json` and verify its pin against the current 
 repository's pinned [tier guide](../splice-cli/references/tier-guide.md), not a development kit, installer or
 global release. Stop on skew. If not in the SPLICE Factory Assistant, direct the person there for a fresh
 preview and confirmation; never file or open a PR yourself. Invocation makes no checkout or preference edits.
+Use the guide's current-host discovery before model selection and recheck every exact selected ID at confirmation.
+A missing tool list does not rule out the active provider's read-only root catalog.
 
 Use `splice.py preferences` privately for current overrides, including at confirmation. Never treat an
 unavailable group as inherited. Follow the guide through confirmation. Only offer supported Routine, Standard and Critical settings, mapping
