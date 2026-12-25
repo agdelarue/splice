@@ -25,6 +25,54 @@ Settings = dict[str, Any]
 Discover = Callable[[], set[str] | None]
 
 
+@dataclass(frozen=True)
+class RootCatalog:
+    """One live root read, bound to the calling host rather than a standalone catalog."""
+
+    host: str
+    agents: list[dict[str, Any]]
+    current: bool
+
+
+def host_models(
+    native: Discover,
+    read_root: Callable[[], RootCatalog | None],
+    *,
+    host: str,
+    provider: str,
+) -> set[str] | None:
+    available = native()
+    if available is not None:
+        return available
+    snapshot = read_root()
+    if snapshot is None or not host or not provider or snapshot.host != host or snapshot.current is not True:
+        return None
+    if not isinstance(snapshot.agents, list) or any(not isinstance(agent, dict) for agent in snapshot.agents):
+        raise ValueError("Current host model discovery returned an invalid agent catalog; refresh access")
+    agents = [agent for agent in snapshot.agents if agent.get("provider") == provider]
+    if not agents:
+        return None
+    if len(agents) != 1 or not isinstance(agents[0].get("models"), list):
+        raise ValueError("Current host model discovery returned an invalid provider catalog; refresh access")
+    models = agents[0]["models"]
+    if any(
+        not isinstance(model, dict)
+        or not isinstance(model.get("id"), str)
+        or not model["id"]
+        or model["id"] != model["id"].strip()
+        or model.get("policyState") not in (None, "enabled", "disabled", "unconfigured")
+        for model in models
+    ):
+        raise ValueError("Current host model discovery returned an invalid model catalog; refresh access")
+    if len({model["id"] for model in models}) != len(models):
+        raise ValueError("Current host model discovery returned duplicate model IDs; refresh access")
+    return {
+        model["id"]
+        for model in models
+        if model.get("provider") == provider and model.get("policyState") in (None, "enabled", "unconfigured")
+    }
+
+
 def suggestions(discover: Discover) -> dict[str, str]:
     available = discover()
     if not available:
@@ -112,7 +160,7 @@ def preview(
     effective: Settings = {}
     for name, row in proposed.items():
         if "model" in selection.get(name, {}) and row["model"] not in (available or set()):
-            if available or verify is None or not verify(row["model"]):
+            if available is not None or verify is None or not verify(row["model"]):
                 raise ValueError(f"{name} model not verified; refresh access and choose again")
         effective[name] = {}
         for key, overrides in (("model", models or {}), ("budget", budgets or {})):

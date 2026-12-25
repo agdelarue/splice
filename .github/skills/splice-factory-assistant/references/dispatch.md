@@ -12,6 +12,8 @@ If usage suggests a cheaper mapping, propose it to the human and wait for their 
 Immediately before step 4 with profiles, read `splice.py preferences` again. For the contract Tier verify
 only its effective ID (a supported personal override wins even if the shared model retired; other tiers use
 their configured ID) through the [signed-in host guide](../../splice-cli/references/tier-guide.md).
+Use its current-host discovery, including the active provider's read-only root catalog if the native tool
+lists no IDs. Recheck the exact effective ID on that same source now, not a cached preview or another runtime.
 Append `--verified-model=ID` to `dispatch --assistant ASSISTANT_LINK` only for that freshly verified ID.
 Never attest from settings alone. On unreadable models, unavailable selection, failed verification or
 `model-mismatch`, stop before creating a chat; explain how to restore access or refresh, set or clear
