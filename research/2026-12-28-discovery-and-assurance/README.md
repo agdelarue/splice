@@ -66,7 +66,7 @@ can organize ownership without showing any of these claims. A contract makes a s
 deliverable, not necessarily one goal per ticket or one ticket per goal.
 
 **Evidence and counterweight.** [Van Lamsweerde's guided tour](https://research.dial.uclouvain.be/entities/publication/1d0cf9bc-aa88-4faf-8536-0461ad32ccab)
-provides historical vocabulary for reasoning at multiple levels (abstract only). The contemporary case rests
+provides historical vocabulary for relating broad aims to specific objectives (abstract only). The contemporary case rests
 on different kinds of work:
 
 - [Tankelevitch and Rintel](https://www.microsoft.com/en-us/research/publication/goals-as-first-class-abstractions-in-human-ai-collaboration/)
