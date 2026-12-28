@@ -10,10 +10,16 @@ depends_on: []
 
 ## What SPLICE is
 
-SPLICE is a supervised software factory built on GitHub Copilot and GitHub. It turns a backlog into proven
-changes: a human approves each piece of work as a contract and decides at its edges; agents deliver contracts in
-parallel, each in isolation, and prove them before they are spliced into the default branch through a single CI
-lane.
+SPLICE is a supervised software factory built on GitHub Copilot and GitHub. Its purpose is to help people and AI
+discover together what is worth building, carry that understanding through engineering into production and learn
+whether the product meets the need.
+
+Make it easier for people to steer the product while making the engineering more rigorous. The factory takes on
+the work of coordination and verification so people can concentrate on the choices that matter.
+
+For delivery, a contract bounds a piece of work. A human controls approval, the go to start and decisions at its
+edges. Agents deliver contracts in parallel, each in isolation, and prove them before they are spliced into the
+default branch through a single CI lane.
 
 It is a thin process layer. GitHub and the Copilot harness provide the platform; SPLICE adds the contract format,
 role skills and a small engine that enforces the lifecycle.
@@ -26,8 +32,8 @@ other work.
 
 ## Who it serves
 
-- People and teams who own a GitHub repository and want agents to deliver real work while they keep control of
-  what starts, what is accepted and what it costs.
+- People and teams who own a GitHub repository and want to create and evolve reliable, high-quality, maintainable
+  products at scale while keeping control of what starts, what is accepted and what it costs.
 - Software first; also research and decision records, recorded in the repository and on its issues.
 - Not those who want agents to run unattended, or a hosted service.
 
@@ -48,6 +54,43 @@ other work.
 
 ## Guiding principles
 
+1. **Start where the need is felt.** A purpose, a problem, a proposed feature or a defect can start the
+   conversation. Work back to the intended outcome and explore ways to reach it. AI can challenge assumptions,
+   show concrete alternatives and reveal trade-offs. Seeing what is possible can change what people want.
+   People retain authority over goals, priorities and consequential choices.
+2. **Preserve understanding without requiring commitment.** After a break or a handoff, someone should be able
+   to pick up the goal, why it matters, what was decided and why, credible alternatives, assumptions and open
+   questions. Distinguish suggestions from decisions and superseded choices from current ones.
+3. **Protect human flow.** People should not have to follow every parallel thread. When a choice needs their
+   judgment, relate it to the original goal. Explain what changed, why it matters now, what each option means
+   in practice and which one the evidence supports. Aim for someone returning to understand the choice in about
+   a minute, not to decide it that fast.
+4. **Increase precision with commitment.** Be explicit about the outcome, the qualities to preserve and the
+   limits on action. Leave room to discover how to achieve the outcome. A well-understood part can move ahead
+   without settling every uncertainty elsewhere.
+5. **Judge the product as a whole.** Every contract can pass and the product can still miss the goal or break
+   something people rely on. Look for evidence of what the parts do together, including what still works, and
+   state what that evidence cannot show. Keep the product coherent and practical to change.
+6. **Learn in both directions.** Use experience from delivery and results in production to improve both the
+   product and the factory. When evidence challenges an assumption, show how that affects the goal and the
+   choices that depend on it so people can reconsider them. As capabilities improve, question whether each
+   practice still earns its cost.
+
+## How understanding becomes commitment
+
+These activities can overlap and recur. Carry the purpose and reasons through each, even when the approach changes.
+
+| Activity | What becomes clearer | What remains open |
+|---|---|---|
+| Discovery | The need, possible outcomes, evidence and competing ideas | Even the framing can change. Exploring an idea does not authorize action. |
+| Decision | Chosen goals, trade-offs, boundaries and reasons for accepting or rejecting alternatives | Unrelated choices and unresolved assumptions stay visible. |
+| Specification | The behavior people should experience and the technical guarantees it depends on | Implementation choices those guarantees leave free. |
+| Planning | How bounded outcomes contribute to the goal, who owns them and what they depend on | The approach can adapt within the commitments. |
+| Delivery | What the integrated change demonstrably achieves and preserves | Unverified effects remain unknown, including outcomes observable only in use. |
+| Learning | Where actual results support or contradict the goal and its assumptions | Evidence can reopen discovery or prompt a new decision. |
+
+## Factory safeguards
+
 | Principle | Means | Does not mean |
 |---|---|---|
 | Supervised | Human bandwidth is preserved: the human shapes and approves contracts, starts work, and decides only where a decision is theirs | Approving every step, watching Leads work, or chasing status |
@@ -61,8 +104,9 @@ other work.
 
 ## What belongs in SPLICE
 
-SPLICE is the factory, not the craft. It owns how work is contracted, started, proven, integrated, recorded and
-improved; it does not teach how to engineer software. A change belongs in SPLICE when all of these hold:
+SPLICE is the factory, not the craft. It connects discovery and decisions to how work is contracted, started,
+proven, integrated, recorded and improved; it does not teach how to engineer software. A change belongs in SPLICE
+when all of these hold:
 
 - It would help any repository that uses SPLICE, whatever its language, stack or domain.
 - It strengthens one of the principles above, or removes cost without weakening any.

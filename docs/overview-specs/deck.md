@@ -62,7 +62,7 @@ style: |
 
 <p class="tag">Review proofs, not code.</p>
 
-<p class="sum">SPLICE turns what you want built into contracts, and contracts into proven, merged code. Agents work freely within each contract's boundaries, while the factory holds them to its proof and the record, so the codebase stays one you can trust, and every change one you can inspect.</p>
+<p class="sum">The goal: help you and AI discover what is worth building, deliver it and learn from use. You steer the product. For delivery, agents work within approved contracts and prove each change before it merges.</p>
 
 <div class="ben">
 <div><b>S</b>Supervised</div>
