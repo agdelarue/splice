@@ -93,6 +93,8 @@ When the goal is still taking shape, a different perspective can open up the con
 itself a means of discovery.** Use examples, experiments and working software to make possibilities tangible,
 test assumptions and develop understanding. What people experience can reshape what they want.
 
+**Make an idea as tangible as necessary to advance the discussion, but no more.**
+
 The rigor appropriate to exploration differs from that required for production. When people commit to an
 outcome, SPLICE helps translate that shared understanding into the specifications that guide what gets
 built and how it is verified.
