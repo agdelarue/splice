@@ -1,125 +1,142 @@
 ---
 type: overview-spec
-summary: "How an agent uses the exploration board to move a conversation toward a design the person can approve."
+summary: "How a Worker applies a decision to two designs, spots a conflict and works through it with you."
 covers: ["docs/constitution.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/human-gates.md"]
 ---
 
 # Guiding an exploration
 
-**Planned experience.** You bring an idea, not a completed brief. You steer the conversation.
-The agent challenges assumptions, tries the smallest useful example and recommends what to
-do next. The aim is a sound design you can approve, or a good reason to stop.
+**Planned experience.** This example uses **Exploration** for the activity the
+[SPLICE constitution](../constitution.md#4-how-understanding-becomes-commitment)
+currently calls **Discovery**.
 
-The **Factory Assistant** can explore briefly in chat. If you want a dedicated conversation,
-it offers a `hitl-explore` contract describing the question and the limits on the work.
-Once you approve it and give the go, a **Worker** takes that assignment in a separate session.
-See the **six contracts** in [From idea to design](idea-to-design.md#six-contracts).
-Try the [two views](#try-it-here) or jump to [what goes into specs](#what-goes-into-specs).
+You want a dashboard because you keep opening every delivery chat to find out who needs you.
+
+> **Factory Assistant:** One delivery is waiting for your approval. Another is waiting
+> for a teammate and could delay a release. Do you want to see both in the same list?
+
+You want to compare the options. The Assistant proposes a `hitl-explore` contract
+that sets the question and limits. You approve it and tell the Assistant to start.
+A **Worker** takes responsibility for the exploration in a separate chat.
+See [From idea to design](idea-to-design.md#six-contracts) for the contract types.
 
 ## What you experience
 
-You suggest a dashboard because you keep checking every delivery chat. The Assistant notices
-that a blocked delivery may not need you. The Worker starts with that distinction, not a
-request for the backstory. It brings the question that matters now into chat and keeps the
-**exploration board** up to date. You can read that Markdown document directly or open a
-**canvas**, a live view of it beside the conversation:
+The Worker starts with the two deliveries. You don't repeat the conversation.
 
-> **In focus:** Which deliveries need my attention?
->
-> **Try next:** A single list calls all these deliveries blocked. Try separating what
-> needs your decision from what threatens a release.
+> **Worker:** Let's separate two questions: what can you decide, and what could hold
+> up a release? Then we'll check what happens when an approval changes hands.
 
-In the layout in [From idea to design](idea-to-design.md#where-the-files-live), the board is
-`explorations/boards/delivery-attention/thinking.md`. Its **Designs** section links
-to `design-my-decisions.md` and `design-release-risk.md` beside it. You can compare
-both without choosing either. A prototype of the handoff belongs in
-`explorations/spikes/delivery-attention/decision-handoff/`, not in the product.
+The Worker keeps the **exploration board** up to date as you talk. Stay in chat, read
+the Markdown or open a **canvas**, a live view of the board beside the conversation.
+
+The Worker keeps the board in `explorations/boards/delivery-attention/thinking.md`.
+Its **Designs** section links to `design-my-decisions.md` and `design-release-risk.md`
+in the same folder. A prototype of the handoff goes in
+`explorations/spikes/delivery-attention/decision-handoff/`. See
+[From idea to design](idea-to-design.md#where-the-files-live) for the file conventions.
 
 ### Try it here
 
-| What happens | Needs my decision | Release at risk |
+You decide that each approval should appear in only one place. You don't want
+anyone to think they have to approve twice. The Worker records that decision and
+its reason, then applies it:
+
+- **Current thinking:** An approval moves between views when the reviewer changes.
+- **My decisions:** Show approvals assigned to me.
+- **Release risks:** Hide an approval once it appears on my personal list.
+
+The Worker checks what you and your team need to know in five cases:
+
+| What happens | What I need to do | What the team needs to see |
 |---|---|---|
-| A Worker can fix a check well before release. | None | None |
+| A Worker can fix a failed check well before release. | None | None |
 | Only you can choose a format for a future report. | Choose the format | None |
-| A release must wait for a teammate's approval. | None | The release |
-| You become the authorized approver instead. | Approve the release | The same release |
-| You approve, but the build is still failing. | None | The same release |
+| A release is waiting for a teammate's approval. | None | Release awaiting approval |
+| You take over as the authorized reviewer. | Approve the release | Release still awaiting approval |
+| You approve, but the build fails. | None | Release blocked by the build |
 
-**What the example changes.** Moving the approval from one list to the other would make
-the release look safe the moment it becomes your responsibility. The two views answer
-independent questions. Show the same work in both when appropriate. Don't create a second
-approval. Forwarding a notification alone doesn't change who can approve.
+**The fourth case breaks the design.** Reassignment would hide a release risk from
+the team even though the release is still blocked. The Worker reopens the decision
+about showing an approval in only one place. It explains the conflict on the board,
+in both designs and in your conversation:
 
-The Worker records that reasoning on the board, revises both affected designs and retires
-the question of whether the lists are mutually exclusive. A different question remains:
-will someone notice the handoff while busy elsewhere? A static example can't tell us.
+> **Worker:** We wanted to avoid asking twice. Moving the approval to your list hides
+> the delay from the team. I recommend showing the risk in both views but offering
+> the approval action only on your list.
+
+Suppose you agree. The Worker updates the personal design to show the action and the
+team design to keep the risk visible. It rewrites **Current thinking** so someone who
+hasn't seen the table can understand the result:
+
+> You want to know when to act without checking every delivery chat. We propose two
+> views: your own decisions and the risks to the team's release. If a teammate
+> reassigns a blocking approval to you, it appears on your list. The team still sees
+> the risk because the release is still waiting. You approve once. Your task disappears,
+> but the team still sees any other blocker, such as a failed build.
+>
+> There's only one approval action. We still need to find out whether you'll notice
+> a new assignment while you're working on something else.
+
+The Worker checks the five cases again. Reassignment now changes who can act without
+hiding the delay. Approving once clears your task without hiding a failed build.
+You didn't have to approve the revised decision a second time.
 
 ## What changes the next move
 
-Both agents draw on one proposed skill, `splice-exploration`. They look for the uncertainty
-most likely to change the recommendation. These are alternatives, not steps.
+The Assistant and Worker use the same proposed skill, `splice-exploration`. Each
+chooses a next step based on what you still need to learn.
 
-| What could change the choice | What the agent offers |
+| What's unclear | What the agent proposes |
 |---|---|
-| The goal is unclear. | Contrast seeing a delay with being able to resolve it. |
-| The grouping is uncertain. | Compare mockups with the same deliveries before designing the list. |
-| The grouping is settled but the handoff looks risky. | Design first. Prototype only the transition while you're reading another decision. |
-| The evidence already covers both. | Skip another trial. Walk through the hardest case and recommend a choice. |
+| Do you need to see delays or act on them? | Compare a delay you can resolve with one only a teammate can resolve. |
+| Which items belong together? | Show the same deliveries grouped by status and by who can act. |
+| Will you notice a new assignment? | Try reassigning an approval while you're reading a different decision. |
+| Nothing that would change the choice. | Skip another experiment and recommend a rule. |
 
-If you notice the handoff but can't tell who's responsible, revisit ownership before trying
-another visual treatment. Keep the finding beside the question even if the prototype goes away.
-See **skills by role** in [From idea to design](idea-to-design.md#skills-by-role).
+If you notice the change but can't tell who's responsible, clarify who can approve
+before changing the display. The Worker keeps the finding on the board even if you
+discard the prototype. See [From idea to design](idea-to-design.md#skills-by-role)
+for who does what.
 
-## What you can approve
+## Inspecting the designs
 
-Follow **Designs** to inspect the affected designs. In the canvas the board stays
-live, but a design you're reading stays still. **Show latest** lets you switch to a newer
-draft. Returning to the board keeps your place.
-
-The agent names the choice, its limits and any remaining risk:
-
-> I recommend keeping a release visible to the team when the decision passes to you.
-> Show the decision on your list too. This settles membership, not how to notify you.
-
-If a doubt could reverse the rule, test it first. Otherwise you can approve just that rule
-at the revision you reviewed. Publishing both designs doesn't approve both. Nor does
-approving a rule authorize implementation.
+Open either design from **Designs**. If the Worker saves a new draft while you read,
+the canvas keeps your version open. Select **Show latest** to switch. **Back to board**
+returns you to your place.
 
 ## How you finish
 
-The Worker shows the changes together and proposes a short review:
+The Worker shows what you would publish. The review summarizes the decisions you
+made as you went:
 
-> **Keep:** Both dashboard designs and the comparison, together in one pull request.
+> **Keep:** The board, both designs and the comparison in one pull request.
 >
-> **Chosen for specification:** Nothing yet. We're still comparing the views.
+> **Decisions:** Show the approval action only to the reviewer. Keep the risk visible
+> to the team until the release is unblocked.
+>
+> **Still open:** Will a busy reviewer notice the handoff?
 
-Now suppose you settle one point. The second line changes:
+The board explains why you chose two views but only one approval action. If you
+publish, the issue records what you authorized and links to that decision and both
+designs at the revision you reviewed.
 
-> **Chosen for specification:** Only decisions you can act on belong on your personal
-> list. The team view is still open.
-
-The issue identifies just that choice at the revision you accepted. If you want to keep
-nothing, the Worker shows what would be left out before finishing without a pull request.
-There is no new choice for another Worker to rely on in that case. Neither outcome
-authorizes implementation.
+If you had stopped while the decision was open, you could still publish both
+alternatives to resume later. Publication wouldn't settle the conflict. If you want
+to keep nothing, the Worker shows what you'd lose before finishing without a pull
+request. Neither ending authorizes implementation.
 
 ## What goes into specs
 
-**First, just your list.** The Assistant can propose an `afk-spec` contract citing
-the personal-list rule and its accepted revision. The Worker checks it against the
-existing approval process. A forwarded notice doesn't give you a decision to make.
-Even though the second design is right there on the board, **no shared risk view
-has been commissioned**.
-
-**Now change one input.** Suppose a separate exploration about release readiness
-also settles a rule: keep an unresolved blocker visible to the team when ownership
-changes. With both choices cited and in scope, the specification Worker has to
-revisit the handoff from both directions.
+**Spec this board** covers **Current thinking**, **My decisions** and **Release risks**.
+The Assistant cites the version containing all three in the `afk-spec` contract.
+The specification Worker checks the handoff across both views, including the difference
+between forwarding a notice and reassigning an approval.
 
 ```mermaid
 flowchart TD
-    accTitle: Two agreements meet in the handoff
-    accDescr: The personal-list rule affects reviewing and handing over a decision. The risk rule affects the same handoff and checking a release.
+    accTitle: Two choices affect the same approval
+    accDescr: The personal list and the team risk view both depend on what happens when an approval changes hands.
     A["Show only decisions<br/>I can make"] --> P["Review a decision"]
     A --> H["Hand over<br/>an approval"]
     B["Keep unresolved<br/>blockers visible"] --> H
@@ -130,22 +147,34 @@ flowchart TD
     class P,H,R spec
 ```
 
-Read the top row as accepted choices and the bottom row as **design specs to check**.
-The Worker fits the choices into the existing product, not into one new spec per board:
+The top row shows the agreed rules. The bottom row shows the journeys the Worker
+checks in the existing design specs.
 
-- **Design:** Follow one approval through both views. When it becomes yours, you see
-  it on your list without the team losing sight of the blocked release.
-- **Product:** Distinguish forwarding from reassignment. Only reassignment gives you
-  the action. Approving removes your task, but a failed build still puts the release at risk.
-- **Technical:** Both views refer to the same approval. The named reviewer determines
-  who can act. Release readiness also depends on the remaining blockers.
+- **Design:** Show how you take over the approval while the team still sees the risk.
+- **Product:** Forwarding the notice leaves your list unchanged. Reassigning the
+  approval to you adds it. Approving removes it, but a failed build still blocks the release.
+- **Technical:** Both views refer to one approval. Only the named reviewer can act.
+  Release readiness depends on all remaining blockers.
 
-**Try reviewing the result.** Forward the notice, then actually reassign the approval.
-If both events put it on your list, the specification lost a safeguard. If the release
-looks safe as soon as the approval changes hands, it lost the second agreement. If the
-design alone explains the difference, the Worker still owes the detailed scenarios.
-How to attract your attention remains open. None of these choices settles that question.
+To review the specs, forward the notice first, then reassign the approval. Only the
+second event should put it on your list. Neither should make the release look safe.
+The detailed scenarios need to cover both events. Whether a busy reviewer notices
+the change still needs a trial.
 
-See [From idea to design: product thinking](idea-to-design-thinking.md#choosing-the-shortest-path)
-for the reasoning. [From idea to design](idea-to-design.md#when-a-choice-changes-during-delivery)
-tries the harder case: the second need emerges during implementation.
+### When the spec Worker finds a gap
+
+Suppose two releases depend on the same change. Neither the board nor the existing
+specs say whether they share one approval. The `afk-spec` Worker pauses and asks you
+in the specification chat:
+
+> **Worker:** Approving once could clear both releases, even if you reviewed only
+> one. I recommend a separate approval for each release. Should approving one also
+> clear the other?
+
+If your answer changes the design, [From idea to design](idea-to-design.md#when-specification-reveals-a-design-problem)
+explains who updates the exploration. When the Worker resumes, it checks that the
+scenarios say which releases one approval clears.
+
+[From idea to design: product thinking](idea-to-design-thinking.md#choosing-the-shortest-path)
+explains how to choose a trial. [From idea to design](idea-to-design.md#when-a-choice-changes-during-delivery)
+shows what happens if the Worker discovers the release risk during implementation.
