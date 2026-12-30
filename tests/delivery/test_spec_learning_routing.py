@@ -164,6 +164,42 @@ def test_the_draft_is_free_of_project_details_and_filed_only_on_the_humans_go() 
     )
 
 
+@pytest.mark.spec("LEARN-CONTRIB-4")
+def test_reported_splice_behavior_stays_out_of_unrelated_issue_notes() -> None:
+    says(
+        DISPATCH,
+        "When a human flags suboptimal SPLICE behavior, discuss it in chat; never post a general note on an unrelated "
+        "issue.",
+        "Keep required records on the issues they concern; do not move or replace them to report the SPLICE behavior.",
+    )
+
+
+@pytest.mark.spec("LEARN-CONTRIB-5")
+def test_reported_splice_behavior_links_a_match_or_proposes_a_dedicated_issue() -> None:
+    says(
+        DISPATCH,
+        "Search SPLICE's issues for a matching ticket; link a match, or propose a dedicated issue if none matches.",
+    )
+
+
+@pytest.mark.spec("LEARN-CONTRIB-6")
+def test_a_dedicated_splice_issue_is_filed_only_on_explicit_approval_and_its_link_returned() -> None:
+    says(
+        DISPATCH,
+        "file it with `gh issue create --repo` only on the human's explicit go for it",
+        "Return its link to the human.",
+        "Discussion alone is not approval to file.",
+    )
+
+
+@pytest.mark.spec("LEARN-CONTRIB-7")
+def test_filing_approval_does_not_authorize_dispatch() -> None:
+    says(
+        DISPATCH,
+        "Discussion or approval to file the SPLICE issue never authorizes a Lead dispatch.",
+    )
+
+
 @pytest.mark.spec("LEARN-SPLICE-5", "CLI-REFUSE-1")
 @pytest.mark.parametrize(
     "fix",
