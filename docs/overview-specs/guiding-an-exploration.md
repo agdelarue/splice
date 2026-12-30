@@ -14,6 +14,7 @@ The **Factory Assistant** can explore briefly in chat. If you want a dedicated c
 it offers a `hitl-explore` contract describing the question and the limits on the work.
 Once you approve it and give the go, a **Worker** takes that assignment in a separate session.
 See the **six contracts** in [From idea to design](idea-to-design.md#six-contracts).
+Try the [two views](#try-it-here) or jump to [what goes into specs](#what-goes-into-specs).
 
 ## What you experience
 
@@ -27,6 +28,12 @@ request for the backstory. It brings the question that matters now into chat and
 >
 > **Try next:** A single list calls all these deliveries blocked. Try separating what
 > needs your decision from what threatens a release.
+
+In the layout in [From idea to design](idea-to-design.md#where-the-files-live), the board is
+`explorations/boards/delivery-attention/thinking.md`. Its **Designs** section links
+to `design-my-decisions.md` and `design-release-risk.md` beside it. You can compare
+both without choosing either. A prototype of the handoff belongs in
+`explorations/spikes/delivery-attention/decision-handoff/`, not in the product.
 
 ### Try it here
 
@@ -96,6 +103,49 @@ nothing, the Worker shows what would be left out before finishing without a pull
 There is no new choice for another Worker to rely on in that case. Neither outcome
 authorizes implementation.
 
+## What goes into specs
+
+**First, just your list.** The Assistant can propose an `afk-spec` contract citing
+the personal-list rule and its accepted revision. The Worker checks it against the
+existing approval process. A forwarded notice doesn't give you a decision to make.
+Even though the second design is right there on the board, **no shared risk view
+has been commissioned**.
+
+**Now change one input.** Suppose a separate exploration about release readiness
+also settles a rule: keep an unresolved blocker visible to the team when ownership
+changes. With both choices cited and in scope, the specification Worker has to
+revisit the handoff from both directions.
+
+```mermaid
+flowchart TD
+    accTitle: Two agreements meet in the handoff
+    accDescr: The personal-list rule affects reviewing and handing over a decision. The risk rule affects the same handoff and checking a release.
+    A["Show only decisions<br/>I can make"] --> P["Review a decision"]
+    A --> H["Hand over<br/>an approval"]
+    B["Keep unresolved<br/>blockers visible"] --> H
+    B --> R["Check a release"]
+    classDef choice fill:#fff4d6,stroke:#c99a1a,color:#49370c
+    classDef spec fill:#e1f4ec,stroke:#328267,color:#164c39
+    class A,B choice
+    class P,H,R spec
+```
+
+Read the top row as accepted choices and the bottom row as **design specs to check**.
+The Worker fits the choices into the existing product, not into one new spec per board:
+
+- **Design:** Follow one approval through both views. When it becomes yours, you see
+  it on your list without the team losing sight of the blocked release.
+- **Product:** Distinguish forwarding from reassignment. Only reassignment gives you
+  the action. Approving removes your task, but a failed build still puts the release at risk.
+- **Technical:** Both views refer to the same approval. The named reviewer determines
+  who can act. Release readiness also depends on the remaining blockers.
+
+**Try reviewing the result.** Forward the notice, then actually reassign the approval.
+If both events put it on your list, the specification lost a safeguard. If the release
+looks safe as soon as the approval changes hands, it lost the second agreement. If the
+design alone explains the difference, the Worker still owes the detailed scenarios.
+How to attract your attention remains open. None of these choices settles that question.
+
 See [From idea to design: product thinking](idea-to-design-thinking.md#choosing-the-shortest-path)
-for the reasoning and [From idea to design](idea-to-design.md#when-a-choice-changes-during-delivery)
-for what happens if the goal changes during implementation.
+for the reasoning. [From idea to design](idea-to-design.md#when-a-choice-changes-during-delivery)
+tries the harder case: the second need emerges during implementation.

@@ -17,9 +17,106 @@ Worker on `hitl-explore`. You can think together, try things out and shape a des
 order. [Guiding an exploration](guiding-an-exploration.md) shows how the agent picks a useful
 next move without making you manage a process.
 
-[Six contracts](#six-contracts) · [Skills by role](#skills-by-role) ·
-[Keeping the result](#keeping-the-result) · [The exploration board](#the-exploration-board) ·
+[From explorations to specs](#from-explorations-to-specs) · [Where the files live](#where-the-files-live) ·
+[Six contracts](#six-contracts) · [Skills by role](#skills-by-role) · [Keeping the result](#keeping-the-result) ·
+[The exploration board](#the-exploration-board) ·
 [When a choice changes during delivery](#when-a-choice-changes-during-delivery) · [A first use in SPLICE](#a-first-use-in-splice)
+
+## From explorations to specs
+
+**Planned.** An **exploratory design** asks *what would happen if we chose this?* A
+**design spec** answers *how do the choices we have committed to work together?* The
+difference is the commitment, not the level of detail. A working prototype can still
+be an experiment. A feature we have agreed to build can still be waiting for delivery.
+
+Suppose you compare two views of a dashboard. You want a personal list of decisions
+you can act on. You're unsure about a shared view of release risks. Keep both designs,
+but pass on only the rule for your list. An `afk-spec` contract asks a Worker to specify
+an already decided change independently. It starts with that agreement **and the product
+as it stands**, not a blank page.
+
+```mermaid
+flowchart TD
+    accTitle: Many explorations can inform one specification change
+    accDescr: A Worker checks selected choices against the existing product and reconciles three levels of specification in the same change.
+    A["Exploration A<br/>Accepted choices"] --> S
+    B["Exploration B<br/>Accepted choices"] --> S
+    C["Existing design<br/>and detailed specs"] --> S
+    S["afk-spec<br/>What changes?<br/>What must still hold?"]
+    S --> D["Design specs<br/>Whole experience"]
+    S --> P["Product specs<br/>Visible behavior"]
+    S --> T["Technical specs<br/>Required guarantees"]
+    classDef choice fill:#fff4d6,stroke:#c99a1a,color:#49370c
+    classDef spec fill:#e1f4ec,stroke:#328267,color:#164c39
+    class A,B choice
+    class C,D,P,T spec
+```
+
+One choice can change several journeys. A single journey can depend on choices from
+several explorations. The three outputs are **views of one product**, not three successive
+jobs or a requirement to create three files. Organize the specs around the product, not
+around the conversations that shaped it.
+
+| Level | What it describes | For the personal list |
+|---|---|---|
+| **Design specs** | Experiences, journeys, interactions and architecture: how people, concepts and parts of the system fit together. | Follow a request from a notification to the decision you can make. |
+| **Product specs** | What people can observe and do, expressed as requirements and named scenarios. | A request forwarded to you doesn't appear as yours to approve. |
+| **Technical specs** | The contracts, data and invariants that make those behaviors reliable. | Check approval authority against the named reviewer, not the notification recipient. |
+
+Architecture belongs in design. A person can understand the relationship between a
+notification and an approval there. The precise rule about who can act belongs in the
+detailed specs. If a walkthrough is the only place a necessary behavior appears, the
+specification is incomplete. Don't leave it to the implementer to infer the rule.
+
+### What an afk-spec Worker does
+
+1. **Establish the input.** The Factory Assistant cites each accepted choice in the
+   contract's References: the document, the decision or passage, the exact reviewed
+   revision and the record of acceptance. Name what remains open. A published board,
+   a closed issue or an edit made since review doesn't extend the agreement.
+2. **Trace the effects.** On your go, the Worker reads the governing goals, walks the
+   affected journeys and follows their links into the existing product and technical
+   specs. Try the case most likely to break a promise elsewhere. Who can act if a
+   notification is forwarded rather than the approval reassigned?
+3. **Reconcile the three levels.** Update the affected pages together in one pull
+   request (PR). Reuse existing requirements, add what's missing and confirm which
+   guarantees already hold. Preserve independent choices. Don't copy the exploratory
+   design into the product, edit the board, choose an unresolved alternative or build it.
+4. **Show the fit.** An independent reader checks the result against the cited choices
+   and the experience they affect. Can they follow each choice into the right journeys,
+   behaviors and guarantees, and back again? Can they tell what was preserved and
+   what remains undecided? [Guiding an exploration](guiding-an-exploration.md#what-goes-into-specs)
+   shows how to spot an extra commitment.
+
+If the current rules settle a question, use them. If two commitments conflict and the
+answer would change intent, the Worker stops and brings you the trade-off. The Assistant
+can amend the contract with your approval. If you want to shape the spec text yourself,
+use `hitl-spec` instead. Exploration isn't a prerequisite for every specification job.
+
+### Agreed, approved and implemented
+
+**Agreed in exploration** identifies an input to specification. **Approved** describes
+a detailed feature the product should have. It can be reviewed, revised and scheduled
+without being available yet. **Implemented** means the feature has been built. For new
+behavior, delivery is separately authorized against approved requirements on the default
+branch and proves each named scenario with a passing test marked for its requirement.
+
+Keep one design spec for a journey, not separate current and future copies. For example,
+suppose reading a board in Markdown is implemented and a canvas is approved:
+
+> **Today:** Read the complete board in Markdown.
+>
+> **Planned:** Open that same board beside your conversation.
+
+When delivery proves the canvas works, update the description alongside the feature's
+status. The design page has no independent status, requirement numbers or tests.
+The detailed features own those distinctions. An unchosen remote viewing option stays
+in exploration, not in the description of what the product promises.
+
+**Today in SPLICE**, [Specs and research](../product-specs/factory/specs-and-research.md#overview-specs)
+calls the human-readable level *overview specs*. The planned *design specs* replace that
+level, not the detailed specs. Those already distinguish `proposed` (not approved),
+`approved` and `implemented`. The proposed layout and the canvas aren't installed today.
 
 ## Six contracts
 
@@ -31,15 +128,16 @@ a choice, the issue points to it. The other five kinds remain. `hitl-` means wor
 
 | Contract | Outcome and evidence | Guidance beyond the common Worker role |
 |---|---|---|
-| `hitl-explore` | Work through one choice or a whole design together. Publish what is worth keeping in a pull request (PR), or finish without a PR if there is nothing to keep. Neither requires a commitment to build. | `splice-exploration`; `splice-spec-authoring` for overview documents |
+| `hitl-explore` | Work through one choice or a whole design together. Publish what is worth keeping in a PR, or finish without a PR if there is nothing to keep. Neither requires a commitment to build. | `splice-exploration` |
 | `afk-research` | Investigate without deciding. Deliver evidence and its limits in one new dated research folder. | `splice-spec-authoring` for research conventions |
 | `hitl-spec` | Shape the specification text together. The named person accepts the exact proven revision. No prior exploration required. | `splice-spec-authoring` |
-| `afk-spec` | Write from a named, accepted source. An independent reviewer checks the result against it. For a design, cite the particular choice and revision, not the entire board. | `splice-spec-authoring` |
+| `afk-spec` | [Reconcile accepted choices](#what-an-afk-spec-worker-does) with the existing design, product and technical specs. An independent reviewer checks the result against the named source. | `splice-spec-authoring` |
 | `afk-deliver` | Implement approved requirements. Prove each scenario with a passing test marked for its requirement. Alternatively, show that no specified behavior changes. | `splice-spec-authoring` and relevant project skills |
 | `afk-fix` | Correct a narrow, understood defect. Show the regression test failing before and passing after. A new product choice is outside this assignment. | `splice-spec-authoring` and relevant project skills |
 
-**Which route?** A quick comparison in chat needs no contract. Keeping a small agreed edit to
-an existing overview uses `afk-spec`. Trying a mockup together can fit inside `hitl-explore`.
+**Which route?** A quick comparison in chat needs no contract. Keeping a mockup and an
+alternative we haven't chosen can fit inside `hitl-explore`. Specifying a choice we've
+already made fits `afk-spec`.
 Commissioning a comparison that needs its own owner and evidence calls for `afk-research`.
 What you're asking the Worker to do matters more than the format of the result.
 
@@ -87,11 +185,9 @@ usage; missing measurements are unknown, not zero. See
 
 The **exploration board** is one area's **product thinking** in a readable Markdown document:
 the goal, current approach, alternatives, choices, reasons, evidence and open questions.
-As **product designs** emerge, the board links to them. They show how the choices work
-together and can be alternatives or complementary parts of the experience.
-The Worker maintains both kinds of document with you, using the overview
-format in [Specs and research](../product-specs/factory/specs-and-research.md#overview-specs).
-A **spike** is a disposable experiment, not a third required document.
+As exploratory designs emerge, the board links to them. They can be alternatives or
+complementary parts of the experience. The Worker maintains both kinds of document with
+you. A **spike** is a disposable experiment, not a third required document.
 
 | When something changes | What the Worker checks next |
 |---|---|
@@ -105,8 +201,8 @@ approval. Follow a change back to its goal, across to the other view and forward
 affected work. The [delivery example](#when-a-choice-changes-during-delivery) shows why.
 
 **How that map reaches implementation.** The constitution gives us the goal. Thinking
-explains why the personal list is worth trying. A design shows the list in use. Neither
-page sets the approval rule. Today's documents already give us links for the rest:
+explains why the personal list is worth trying. The exploratory design shows the list
+in use. Neither sets the approval rule. Today's documents already give us useful links:
 
 - An overview's `covers` identifies the detailed specs it describes. When the approval
   rule changes, the spec check can point back to the pages to review.
@@ -116,6 +212,87 @@ page sets the approval rule. Today's documents already give us links for the res
 - A delivery contract names the requirements in scope. Its evidence connects each
   scenario to a passing test marked for that requirement. The issue tells us **what was
   authorized and verified**, not **what the product should do**.
+
+## Where the files live
+
+**Planned layout.** The project owns its explorations and product documentation. The
+example uses `docs` for the configured specs root and `research` for the research root.
+Only the relevant installed SPLICE files are shown.
+
+```text
+explorations/
+  boards/<topic>/
+    thinking.md
+    design-<name>.md
+  spikes/<topic>/<experiment>/
+    README.md
+    <artifacts>
+docs/
+  README.md
+  constitution.md
+  design-specs/
+    README.md
+    <journey>.md
+  product-specs/
+    README.md
+    <domain>/README.md
+    <domain>/<subject>.md
+  technical-specs/
+    README.md
+    <domain>/README.md
+    <domain>/<subject>.md
+research/
+  README.md
+  YYYY-MM-DD-<subject>/
+.github/
+  skills/splice-exploration/SKILL.md
+  extensions/splice-exploration/
+    extension.json
+    extension.mjs
+    board.html
+    board.css
+    board.js
+```
+
+**One topic name.** For topics, experiments, designs, domains and subjects, use
+lowercase words separated by single hyphens. Start with a letter and use only
+letters `a` to `z` and digits within words. Choose a concern
+like `delivery-attention`, not an issue number, chat name or proposed solution. Reuse
+the topic across sessions and title changes. For a different concern with the same
+name, qualify the name by meaning. Keep one writer per topic. Git holds revisions;
+don't append version numbers to filenames.
+
+**One board.** `thinking.md` is complete Markdown, not a spec or a generated view.
+Use one title, *Topic title: product thinking*, a goal, an optional principle and
+**Current thinking**. The [board conventions](#the-exploration-board) identify questions,
+decisions and evidence. Add **Designs** when there's a design, with a relative link
+and one sentence per sibling `design-<name>.md`. Each has its own title and links back
+to the relevant thinking. Use descriptive names even for the first design. Neither
+the board nor its alternatives need an entry in the product's spec index.
+
+**Experiments only as needed.** Mirror the topic name under `explorations/spikes/`.
+For each retained experiment, `README.md` links back to the question and says what
+to open or run, the conditions, what happened and what the result cannot establish.
+Use `mockup.html`, `mockup.svg` or `mockup.png` for one mockup and `mockup-<variant>`
+with the same extensions for comparisons. Use `prototype.<ext>` or `benchmark.<ext>`
+with the language's extension, `results.csv` for tabular measurements and `src/`,
+`assets/` or `data/` only as needed. Dated research remains separate: unlike a spike,
+a published research folder isn't edited in place.
+
+**One product design.** Use Markdown pages named for stable journeys or capabilities,
+not the originating topic. Keep the overview convention of a title, a one-sentence
+summary and `covers` pointing to the detailed specs described. The index lists each
+page by its exact title and summary. Product and technical specs retain their domain
+indexes, feature statuses, requirements and scenarios.
+
+**One shared canvas.** The planned `splice-exploration` workspace extension and shared
+skill come from the release's `kit/.github/` tree. The extension manifest is
+`extension.json`, its entry point is `extension.mjs` and its packaged interface is
+`board.html`, `board.css` and `board.js`. The Worker opens canvas `splice-exploration`
+with the topic, for example `{"topic":"delivery-attention"}`. Resolve the board in
+that chat's working copy. Follow only its linked designs; never silently retarget a
+panel to a different topic or working copy. No second board file, personal installation
+or command to launch a browser.
 
 ## Organizing exploration
 
@@ -130,12 +307,13 @@ deliveries, right in the conversation:
 > A delivery can be blocked without needing our attention. A Worker can fix a failing check without
 > us, but needs our decision to change the scope.
 
-**Publish the addition.** The Assistant shows where the wording fits on the board. If you want
-to keep it, the Assistant prepares a GitHub issue and asks in the same conversation for your go
-to start a Worker on `afk-spec`. The Worker takes the agreed edit through review and a PR.
-You don't need to repeat the brief, start an exploration session or decide
-which view to build. If a Worker already owns the board, the Assistant points you to that
-conversation instead of starting a competing edit.
+**Publish the addition.** If a Worker already owns the board, the Assistant points you
+to that conversation instead of starting a competing edit. Otherwise the aim is to show
+where the wording fits, prepare a GitHub issue and, on your go, have a Worker publish
+just that edit through a PR. You shouldn't need another exploration conversation or
+a decision about which view to build. How to authorize that small edit is still open:
+today's `afk-spec` can change overview pages, not files under `explorations/`. See
+[From idea to design: product thinking](idea-to-design-thinking.md#authority-for-a-small-edit).
 
 **Explore further.** You can keep exploring whether or not you publish that insight. If the topic
 needs its own space, the Assistant offers an **exploration session**: a separate conversation
@@ -218,13 +396,11 @@ don't automatically pass findings to one another.
 
 ## What exploration can change
 
-**Planned.** Exploration changes only the topic's thinking and design pages, their entries
-in the overview index and its own folders under `spikes/`. You can use as many folders as
-you need. One might hold a mockup with the exact type and spacing you want to compare.
-Another could hold a working prototype. A third could benchmark two ways of updating the
-display. Product code, build settings and unrelated documents stay out of bounds, as do
-the constitution and detailed specs. Permission to make a prototype isn't permission to
-try it on real data or shared systems.
+**Planned.** Exploration changes only its topic under `explorations/boards/` and as
+many of its own experiments under `explorations/spikes/` as needed. Product code,
+build settings, the constitution, all three spec levels and the installed tools stay
+out of bounds. Permission to make a prototype isn't permission to try it on real data
+or shared systems.
 
 You can keep a spike through a pull request, refine it while you work on the design and specs,
 and remove it when it stops helping. Publishing the experiment doesn't authorize shipping it.
@@ -237,11 +413,11 @@ the grouping in a particular mockup. It needn't adopt the mockup's colors or req
 sorting algorithm. Someone can open the example to see what you mean or read the decision alone
 to understand what you chose and why.
 
-**A constraint on that link.** Today's [Spec check](../technical-specs/factory/spec-check.md#links-and-indexes)
-rejects a relative link from an overview directly to a prototype's HTML outside the docs root.
-The design needs a reference that identifies the reviewed example, not permission to link
-specs to arbitrary code. One option is to point to a Markdown explanation of the example in
-the spike and identify the exact revision with the decision.
+**What to link.** The board links to the experiment's `README.md` beside the relevant
+question or decision. Identify the artifact, the part that matters and the revision
+reviewed. The product specs need to stand on their own. Today's
+[Spec check](../technical-specs/factory/spec-check.md#links-and-indexes) already rejects
+a relative link from an overview directly to a prototype's HTML outside the docs root.
 
 **Before retiring a spike**, set the example aside. Can someone still tell what was chosen,
 why and where the evidence stops? If not, preserve the missing detail first. Point any
@@ -283,7 +459,7 @@ the work, its cost and the evidence for closing.
 **Still to specify.** What exactly does the person confirm? Our proposal is one review
 of the outcome, naming any accepted choice separately, even when the answer is *none*.
 The contract can allow either ending from the start. Proof for one ending can't be used
-for the other. The [short example](guiding-an-exploration.md#how-you-finish) shows what
+for the other. [Guiding an exploration](guiding-an-exploration.md#how-you-finish) shows what
 this could feel like.
 
 ## What resuming means
@@ -375,6 +551,7 @@ Give each decision a short reference within its thinking document, independent o
 For example, `D3` explains why the Factory Assistant coordinates sessions without the sessions
 automatically sharing findings. You can challenge that reasoning without reversing the decision.
 Moving the paragraph or showing a different selection of decisions doesn't change what `D3` refers to.
+Never renumber or reuse a reference. If a choice changes, explain which earlier choice it replaces.
 
 Only points worth showing on return need a label. When research informs a choice, the Worker links the
 source beside it and explains what the evidence supports and where it stops.
@@ -429,13 +606,12 @@ Which tasks need a contract and how to bound their cost remain open in
 
 ## When a choice changes during delivery
 
-**Start with a narrow agreement.** You accept a personal list for decisions assigned directly
-to you. The Assistant cites that part of the design at the agreed revision in `afk-spec`. You
-could instead shape the wording in `hitl-spec`. The **product spec** describes what you
-see: only your decisions. The **technical spec** states the guarantee that makes this true:
-an approval belongs to the named reviewer. The issue records the work authorized, not a
-second definition of the rule. Once approved requirements are on the default branch, the
-Assistant can offer `afk-deliver` for them. The team view can stay undecided.
+**Start with a narrow agreement.** Take [just the personal list](#from-explorations-to-specs)
+through specification. The design spec follows a request to the person who can act.
+The product spec limits the list to your decisions. The technical spec ties an approval
+to its named reviewer. The issue records the work authorized, not a second definition
+of the rule. Once approved requirements are on the default branch, the Assistant can
+offer `afk-deliver` for them. The team view can stay undecided.
 
 **Try an integration case.** Imagine a project that forwards notifications to a substitute
 during an absence. While connecting the list to those notifications, the Worker tries a release
@@ -463,11 +639,11 @@ it now depends on the risk view too. The Assistant shows that dependency and any
 cost. Only the Assistant can amend the assignment, with your approval. If it needs an
 amendment, the Worker waits for it before resuming.
 
-The Assistant can propose separate work for the new view. The Worker authorized to update
-the product thinking records why the goal changed and revises the designs. The spec author
-turns visibility without delegation into precise behavior. Only after approval of those
-requirements and authorization of the work can a Worker build the addition. Proof of the
-original list alone no longer answers the question.
+The Assistant can propose separate work for the new view. The Exploration Worker records
+why the goal changed and revises the exploratory designs within its assignment. The
+specification Worker reconciles both journeys, specifies who sees the risk and preserves
+the approval rule. Only after approval of those requirements and authorization of the work
+can a Worker build the addition. Proof of the original list alone no longer answers the question.
 
 **Check the result together.** The delivery Worker proves with marked tests that the
 substitute can see the risk but can't approve, the assignee can still act, and one approval
@@ -495,17 +671,18 @@ previously shared thinking is still there.
 
 **From this design to specs.** Today's [Contracts and kinds](../product-specs/factory/contracts.md#behavior-change-route)
 already provide a way to specify a new kind. Use `afk-spec` for a precisely accepted choice
-or `hitl-spec` to shape the actual specification together where choices remain. Neither is
-a temporary exploration contract. For example, the product spec can describe what you see
-when keeping two options. The technical spec can define how the record distinguishes that
-outcome from accepting a particular choice. `afk-deliver` can then target approved
-requirements on the default branch.
+or `hitl-spec` to shape the actual specification together. Neither is a temporary exploration
+contract. Under today's overview rules, show the journey of keeping two options and
+returning to them. Specify what you see in the product spec and how to distinguish
+publication from acceptance in the technical spec. The new document locations need
+corresponding changes to the conventions, indexes, contract boundaries and checks before
+Workers can use them. `afk-deliver` can target approved requirements on the default branch.
 
 | What can be tried separately | What needs to work together for this first use |
 |---|---|
 | A short conversation or a walkthrough of the skill | Both agents use the same guidance. The invitation carries the goal and limits. The Worker contributes a new case rather than asking for the story again. |
 | An optional canvas | Each chat follows its own thinking document and design links. The same exploration works without a canvas. A new Worker can find the shared revision without mistaking it for approval. |
-| A mockup or benchmark | The contract bounds the pages, index entries and spikes. Findings survive retirement. A spike neither ships as product nor supplies its proof. |
+| A mockup or benchmark | The contract bounds the topic's board, designs and spikes. Findings survive retirement. A spike neither ships as product nor supplies its proof. |
 | A rehearsal of either ending | The form, instructions and checks agree on `hitl-explore`, the evidence for each ending and the exact choice, if any, that can guide specs. Older accepted decisions remain intelligible. |
 
 **How would teammates get the canvas?** The proposed workspace extension comes with the

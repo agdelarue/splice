@@ -32,15 +32,82 @@ from a quick comparison to a design we can approve.
 **No fixed order.** Take the shortest path to a sound design. If another trial wouldn't
 change the choice, recommend what to approve, what to leave open or why to stop.
 
-**What we keep.** The board shows **product thinking**, including what we learned and why we
-chose as we did. **Product design** describes how those choices work together. A **spike** is
-an experiment we can discard without losing the lesson. We can publish two alternatives
-without approving either, or finish with nothing to publish.
+**What we keep.** This board holds our reasoning. **Exploratory designs** show what different
+choices would feel like together. A **spike** is an experiment we can discard without losing
+the lesson. We can publish two alternatives without choosing either.
+
+**What becomes part of the product.** We can accept just one choice. A specification Worker
+fits it into the existing product design, the behavior people should see and the technical
+guarantees behind it. An approved feature can wait for delivery while we keep exploring.
+Follow [one choice into specs](#what-the-specification-worker-takes-forward) or see the
+Worker's job in [From idea to design](idea-to-design.md#from-explorations-to-specs).
 
 ## Designs
 
-- [From idea to design](idea-to-design.md): The contracts and skills, what happens when intent changes during delivery and a first use in SPLICE.
-- [Guiding an exploration](guiding-an-exploration.md): Try a handoff in two views and see how the result changes the design and the next question.
+- [From idea to design](idea-to-design.md): Follow an agreement into all three spec levels, see where the files live and trace a change of intent during delivery.
+- [Guiding an exploration](guiding-an-exploration.md): Try two views of one approval, then compare specifying one choice with specifying both.
+
+## What crosses into the product
+
+### Two places for two different questions
+
+- **Decided:** `D21` Keep boards, exploratory designs and spikes in `explorations/`. Describe the product we have committed to in `docs/`.
+
+What might work? We can try mutually incompatible designs, keep both and change our minds.
+What should the product do? Someone implementing a feature needs one coherent answer, even
+while we question it elsewhere. Neither the polish of a design nor a successful trial decides
+which side it belongs on. We switched between two working canvases. That doesn't mean a team
+installing SPLICE gets a canvas today.
+
+Organize exploration by topic and product design by the experiences that outlive those
+conversations. [From idea to design](idea-to-design.md#where-the-files-live) gives the
+planned names and locations. These three pages use today's overview format.
+
+### Why design specs
+
+- **Decided:** `D22` Use design specs, product specs and technical specs to describe the same commitments at three levels.
+
+A **design spec** shows how the parts fit together. It includes journeys and interactions as
+well as architecture: who does what, how information travels and which relationships matter.
+A **product spec** defines observable behavior. A **technical spec** defines the guarantees
+that realize it. Architecture is part of design, not a fourth spec level.
+
+Each list on a dashboard can be correct in isolation while a handoff makes a blocked release
+disappear. The design spec is where we see the whole experience. If only the walkthrough
+says the risk must stay visible, the detailed specs are incomplete.
+
+### What the specification Worker takes forward
+
+- **Decided:** `D23` An `afk-spec` Worker reconciles specific agreements with the existing product. It doesn't promote exploratory documents into specs.
+
+```mermaid
+flowchart TD
+    accTitle: What carries a new idea into the product
+    accDescr: Keeping alternatives permits a later return. Only selected choices enter a separately authorized specification job. Delivery is another decision.
+    Explore["Explore possibilities"] -->|"Publish both options"| Return["A place to resume"]
+    Explore -->|"Choose one part"| Source["Agreement at a<br/>specific revision"]
+    Source -->|"Authorize afk-spec"| Specs["Reconcile design, product<br/>and technical specs"]
+    Specs -->|"Review and approve"| Wait["Approved feature<br/>Not yet built"]
+    Wait -->|"Authorize delivery<br/>and prove it"| Built["Implemented feature"]
+    classDef choice fill:#fff4d6,stroke:#c99a1a,color:#49370c
+    class Explore,Source choice
+    style Built fill:#e1f4ec,stroke:#328267,color:#164c39
+```
+
+Keeping and choosing are independent. The same publication can preserve both alternatives
+and settle one rule. A choice can affect several journeys; one journey can draw on choices
+from several explorations. The Worker checks what must change **and what must stay true**.
+An unresolved trade-off comes back to us. [Guiding an exploration](guiding-an-exploration.md#what-goes-into-specs)
+shows why the scope of the agreement matters.
+
+### Why approval must survive the wait
+
+- **Decided:** `D24` Keep `approved` distinct from `implemented` on detailed features. A design spec has no separate status of its own.
+
+Agreeing to carry a choice into specs gives the Worker a source. Approving the specified
+behavior makes it part of the desired product. We can review that commitment, schedule it
+later or revise it before building. None of that makes it available today. A design that
+spans several features needs to say which parts work already and which are still planned.
 
 ## From idea to design
 
@@ -87,7 +154,7 @@ we know what the handoff should do, then try it again if a doubt remains.
 
 ### Room to experiment
 
-- **Decided:** `D13` Exploration can change only the documents for its topic and as many folders of artifacts as it needs under `spikes/`.
+- **Decided:** `D13` Exploration can change only its topic's board and linked designs under `explorations/boards/` and its experiments under `explorations/spikes/`.
 
 We can try competing approaches side by side without changing the product. One folder might hold
 a mockup, another a code prototype, another a benchmark comparing two ways to refresh the board.
@@ -96,10 +163,9 @@ The question determines what we make. There's no required set of artifacts.
 The boundary applies to repository changes. It doesn't grant permission to run an experiment
 against a shared system, spend beyond agreed limits or publish a change.
 
-**A new topic needs to be findable.** The topic's documents include their own entries in
-the overview index. Without those entries, a new page can have perfectly good links and
-still fail [Spec check](../technical-specs/factory/spec-check.md#links-and-indexes). That
-isn't permission to rewrite the rest of the index or edit the detailed specs.
+**A new topic needs to be findable.** Use the same topic name in both places. The Worker
+can find the board from that name and follow its links to the designs and experiments.
+Starting an exploration shouldn't need an edit to the product's spec index.
 
 ### Keeping a spike
 
@@ -438,10 +504,10 @@ exploration session. When we do need one, the Exploration Worker maintains the b
 emerging design. A design that exposes a bad assumption sends us back to the board in the
 same conversation.
 
-**Why not start with `hitl-spec`?** It fits when the goal is to write overview documents
-together. But it promises a spec change, rules out publishing experiment code and would need
-another signal to select the exploration skill. Reuse the existing ways to start a Worker,
-review work and publish a PR, not a temporary meaning for the contract.
+**Why not start with `hitl-spec`?** It fits when the goal is to write specs together.
+It promises a spec change, not a board outside the specs root or an experiment we might
+discard. Reuse the existing ways to start a Worker, review work and publish a PR, not a
+temporary meaning for the contract.
 
 **Try it.** We want to stop checking every delivery chat. A personal list of decisions looks
 promising until the design hides a release held up by someone else's approval. The same Worker
@@ -449,9 +515,10 @@ can bring that conflict back to the board, try separating release risks from per
 and revise the design. We may decide we only want the personal list.
 
 **The handoff.** A choice is ready to pass on when we can say what we want the product to
-guarantee. We can settle which decisions belong on the personal list while the treatment of release risk
-stays open. The Assistant can propose a spec contract for just that choice, citing the accepted
-part of the design. Saving a board doesn't approve every idea on it or start another delivery.
+guarantee. We can settle which decisions belong on the personal list while the treatment of
+release risk stays open. The Assistant can propose a spec contract for
+[just that choice](#what-the-specification-worker-takes-forward). Saving a board doesn't
+approve every idea on it or start another delivery.
 
 **A lighter finish.** No required prototype, finished design or decision to build. Check
 whether the result accurately conveys what we learned, what we chose and what's still open.
@@ -508,9 +575,9 @@ way to surface release risk without us remembering the old issue?
 ### Why six contracts still fit
 
 Replacing the decision-only assignment keeps six kinds. Keep `afk-research` for independently
-commissioned evidence, `hitl-spec` for shaping the words ourselves and `afk-spec` for writing
-from accepted choices. A working prototype gives neither `afk-deliver` nor `afk-fix` permission
-to build a new behavior. [From idea to design](idea-to-design.md#six-contracts) gives the outputs
+commissioned evidence, `hitl-spec` for shaping the specs ourselves and `afk-spec` for reconciling
+accepted choices with the existing product. A working prototype gives neither `afk-deliver`
+nor `afk-fix` permission to build a new behavior. [From idea to design](idea-to-design.md#six-contracts) gives the outputs
 and the skill mapping. We need one new shared skill, `splice-exploration`, not one per artifact.
 
 ### What would need to change
@@ -522,10 +589,11 @@ The importance of a choice and the amount of testing an experiment needs are dif
 
 **Try a spike that looks like a product test.** Today's [Test plan](../product-specs/factory/test-plan.md#selection-by-changed-paths)
 selects checks by changed paths, not by the contract's name. In SPLICE's own repository a
-sample test under `spikes/` selects the same checks as product code. The spec checker even
-recognizes a requirement marker there. That doesn't mean the project ran the test. The
-first version needs to keep experimental code out of product proof as well as builds and
-releases. It still needs to check the agreed paths and what the evidence supports.
+sample test under `explorations/spikes/` selects the same checks as a product test. The
+[Spec check](../technical-specs/factory/spec-check.md) even recognizes a requirement marker
+there. That doesn't mean the project ran the test. The first version needs to keep experiments
+out of product test discovery, proof, builds and releases while still checking the agreed
+paths and what the evidence supports.
 
 **Don't erase older decisions.** A new contract and the record of an old approval serve
 different purposes. Today's factory checks both against the same list of kinds. Simply
@@ -576,10 +644,14 @@ the issue and asks in the same conversation whether to start the Worker. As
 [Human gates](../product-specs/factory/human-gates.md#explicit-go) explains, agreeing on the wording
 alone doesn't give the go for that issue.
 
-For a board in an overview spec, the agreed addition gives the Worker an accepted source to work
-from (`afk-spec` in [Contracts and kinds](../product-specs/factory/contracts.md#kinds)). We don't
-have to explain the idea again. Trying this with real additions will tell us whether the remaining
-effort warrants a lighter way to publish.
+### Authority for a small edit
+
+- **Open:** How do we publish a small agreed board edit without starting another exploration conversation?
+
+Today `afk-spec` can edit an overview page. It can't write a board outside the specs root,
+and recording an insight doesn't mean we want to specify a product change. If a Worker
+already owns the board, return to that conversation. For an idle board, the publication
+path still needs to authorize just the agreed edit without widening the spec assignment.
 
 ### Publishing a whole board
 
@@ -644,12 +716,12 @@ transfer a result to a new question just because the prototype is the same.
 
 ## Trying choices together
 
-- **Decided:** `D1` Keep product thinking and design in separate, linked documents.
+- **Decided:** `D1` Keep product thinking and exploratory design in separate, linked documents.
 
-Here we can keep several options alive. In the design we can put choices together, walk through the
-experience and find out where they conflict. A coherent choice can then become precise product behavior
-and technical guarantees. Both kinds of document use the flexible overview format for now. Calling the design pages
-*design specs* is a possibility, not a change to the existing spec types.
+Here we can keep several options alive. In an exploratory design we can put choices together,
+walk through the experience and find out where they conflict. Even a polished walkthrough
+can include alternatives. A [design spec](#why-design-specs) describes how the choices we
+have committed to fit together across the product.
 
 A stable view helps us review a particular revision, as
 [Human gates](../product-specs/factory/human-gates.md#human-sign-off) requires. But even
