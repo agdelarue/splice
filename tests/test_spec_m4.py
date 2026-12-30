@@ -648,7 +648,7 @@ def test_dispatch_assigns_the_established_next_release_milestone_only_when_neede
         "Before any Lead reservation (ordinary dispatch, a retry or an automatic pickup)",
         "If it is missing or mismatched, assign the selected issue to the exact next-release milestone",
         "leave an already-correct milestone unchanged",
-        "`gh issue edit ISSUE --milestone \"NEXT RELEASE\"`",
+        '`gh issue edit ISSUE --milestone "NEXT RELEASE"`',
     )
 
 
