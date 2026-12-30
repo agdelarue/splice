@@ -38,7 +38,7 @@ as it stands**, not a blank page.
 ```mermaid
 flowchart TD
     accTitle: Many explorations can inform one specification change
-    accDescr: A Worker checks selected choices against the existing product and reconciles three levels of specification in the same change.
+    accDescr: A Worker checks selected choices against the existing product and reconciles design, product and technical specs in the same change.
     A["Exploration A<br/>Accepted choices"] --> S
     B["Exploration B<br/>Accepted choices"] --> S
     C["Existing design<br/>and detailed specs"] --> S
@@ -78,7 +78,7 @@ specification is incomplete. Don't leave it to the implementer to infer the rule
    affected journeys and follows their links into the existing product and technical
    specs. Try the case most likely to break a promise elsewhere. Who can act if a
    notification is forwarded rather than the approval reassigned?
-3. **Reconcile the three levels.** Update the affected pages together in one pull
+3. **Reconcile the three views.** Update the affected pages together in one pull
    request (PR). Reuse existing requirements, add what's missing and confirm which
    guarantees already hold. Preserve independent choices. Don't copy the exploratory
    design into the product, edit the board, choose an unresolved alternative or build it.
@@ -398,9 +398,9 @@ don't automatically pass findings to one another.
 
 **Planned.** Exploration changes only its topic under `explorations/boards/` and as
 many of its own experiments under `explorations/spikes/` as needed. Product code,
-build settings, the constitution, all three spec levels and the installed tools stay
-out of bounds. Permission to make a prototype isn't permission to try it on real data
-or shared systems.
+build settings, the constitution, design, product and technical specs, and the installed
+tools stay out of bounds. Permission to make a prototype isn't permission to try it on
+real data or shared systems.
 
 You can keep a spike through a pull request, refine it while you work on the design and specs,
 and remove it when it stops helping. Publishing the experiment doesn't authorize shipping it.

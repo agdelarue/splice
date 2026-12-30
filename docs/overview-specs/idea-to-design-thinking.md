@@ -44,7 +44,7 @@ Worker's job in [From idea to design](idea-to-design.md#from-explorations-to-spe
 
 ## Designs
 
-- [From idea to design](idea-to-design.md): Follow an agreement into all three spec levels, see where the files live and trace a change of intent during delivery.
+- [From idea to design](idea-to-design.md): Follow an agreement into design, product and technical specs, see where the files live and trace a change of intent during delivery.
 - [Guiding an exploration](guiding-an-exploration.md): Try two views of one approval, then compare specifying one choice with specifying both.
 
 ## What crosses into the product
@@ -65,7 +65,7 @@ planned names and locations. These three pages use today's overview format.
 
 ### Why design specs
 
-- **Decided:** `D22` Use design specs, product specs and technical specs to describe the same commitments at three levels.
+- **Decided:** `D22` Use design specs, product specs and technical specs as three views of the same commitments.
 
 A **design spec** shows how the parts fit together. It includes journeys and interactions as
 well as architecture: who does what, how information travels and which relationships matter.
