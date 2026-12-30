@@ -65,7 +65,7 @@ Only `splice-exploration` is new. A skill never grants permission.
 | `splice-delivery-lead` · assignment to closure | Not loaded | Common Worker skill: own one assignment, load its guidance, stay within bounds, prove the outcome and report back |
 | `splice-github-issues` · framing and handoff | Write and maintain the issue | Read the contract, its sources and dependencies |
 | `splice-delivery-workflow` · throughout a contract | Handle approval, dispatch and supervision | Start, pause, prove and finish |
-| `splice-cli` · when a factory command is needed | Run Assistant commands | Run Worker commands and, as planned, start the board viewer |
+| `splice-cli` · when a factory command is needed | Run Assistant commands | Run Worker commands |
 | `splice-spec-authoring` · research, specs and proof | Find the governing specs and accepted source | Apply the relevant document, review and test rules |
 | `splice-setup` · upkeep | Diagnose and arrange repairs | Carry out authorized setup work, upgrades or removal |
 | `splice-config` · shared defaults | Review repository settings with you | Not loaded |
@@ -85,10 +85,11 @@ usage; missing measurements are unknown, not zero. See
 
 ## One board, linked designs
 
-The **exploration board** shows a selection from one area's **product thinking**: the goal,
-alternatives, choices, reasons and uncertainties. It links to one or more **product designs**
-showing how the choices work together. These can be alternatives or complementary parts of
-the experience. The Worker maintains both kinds of document with you, using the overview
+The **exploration board** is one area's **product thinking** in a readable Markdown document:
+the goal, current approach, alternatives, choices, reasons, evidence and open questions.
+As **product designs** emerge, the board links to them. They show how the choices work
+together and can be alternatives or complementary parts of the experience.
+The Worker maintains both kinds of document with you, using the overview
 format in [Specs and research](../product-specs/factory/specs-and-research.md#overview-specs).
 A **spike** is a disposable experiment, not a third required document.
 
@@ -152,8 +153,7 @@ what's still open and the agreed limits. You can correct it right in the convers
 Once you approve `hitl-explore` and give the go, the Assistant starts the session with that
 brief. For a new topic, the Worker starts a board from it. When you return
 to an area, the Assistant points to the shared revision of its thinking document and explains
-what's new. The Worker reads it, opens the board beside the conversation and brings a case you
-haven't considered:
+what's new. The Worker reads it, offers the board and brings a case you haven't considered:
 
 > **Exploration Worker:** Two deliveries need approval. One needs yours. The other needs a teammate's
 > and is holding up a release. A personal list would hide that risk. I'd try keeping your decisions
@@ -288,9 +288,10 @@ this could feel like.
 
 ## What resuming means
 
-**Planned scope.** Resume only from a revision of the thinking document pushed to the repository
-and included in a PR. Without such a revision there's no board to resume. Recovering an interrupted
-chat, local edits or a branch pushed without a PR is outside this experience.
+**Planned scope.** A new exploration session can pick up earlier thinking only from a revision
+of the thinking document pushed to the repository and included in a PR. Recovering an interrupted
+chat, local edits or a branch pushed without a PR is outside this experience. Switching back to
+a conversation that's still running isn't starting a new one.
 
 The PR identifies shared work, not consent. For example, you can return to the comparison
 of two designs without either being approved. The Assistant identifies the revision and
@@ -316,10 +317,27 @@ whether it felt easy to pick up. There is no deadline for deciding.
 
 ## The exploration board
 
-**Planned.** When you begin or resume work on a topic in an exploration session, the Worker automatically
-starts the viewer for that topic's product thinking document. The viewer ships with the SPLICE
-command-line interface (CLI). The board appears in a browser beside the conversation. You don't
-have to run a command or install an editor extension.
+**Planned.** The Worker maintains the board automatically. You choose how to follow along:
+
+- **Stay in chat.** The Worker brings the next question, the trade-off and its recommendation
+  into the conversation. You don't need a second view to take part.
+- **Read the Markdown.** Open the complete thinking document, including the reasons behind
+  decisions, evidence and links to designs. It stands on its own without the original chat.
+- **Open a canvas.** In a supported chat, ask for a live, read-only view beside the conversation.
+  It follows that topic's document in the Worker's own working copy. If you close the canvas,
+  the Worker keeps updating the document. You can reopen the view at any time.
+
+**Try switching topics.** Expand a question about which deliveries need your attention.
+Switch to an exploration of slow first visits. Its canvas shows the benchmark, not the
+dashboard. When the first Worker saves a change, the benchmark stays put. Switch back to
+see the updated board, with your question still expanded or the design still open where
+you were reading. If you deliberately closed that canvas, switching back leaves it closed.
+
+**A second goal: change devices.** Start on a workstation and continue the same live chat
+from a laptop. On a supported connection you should be able to see the latest thinking
+and follow the design links without running a server or configuring ports or tunnels yourself.
+You don't need a PR to change devices. If the canvas isn't available, you can still use the
+conversation and the Markdown.
 
 **Design to try.** The board puts **current thinking** and **open questions** at the center. Current
 thinking explains how the pieces fit together without making you reconstruct the approach from
@@ -345,15 +363,15 @@ and the labeled points elsewhere on the page in one pass, without another agent 
   a separate inventory.
 - **Designs** appears when there is a design to inspect. Each entry links to a design and briefly
   explains its contribution or the alternative it represents. The design links back to the
-  thinking behind it. Open the actual design and return without losing your place or collapsing
-  a question you were reading. The link doesn't imply approval.
+  thinking behind it. In the canvas, **Back to board** appears only inside a design and returns
+  you to your place with the same questions expanded. Linking a design doesn't imply approval.
 - **Decided** identifies choices we stand behind and can revisit. A link can show the part of a
   spike that illustrates the choice.
 
 The Worker revises the thinking document in place as our understanding develops. The board can
 highlight several questions or none. Those highlights don't prescribe what to explore on a later visit.
 
-Give each decision a short reference in the document, independent of where it appears on the board.
+Give each decision a short reference within its thinking document, independent of where it appears on the board.
 For example, `D3` explains why the Factory Assistant coordinates sessions without the sessions
 automatically sharing findings. You can challenge that reasoning without reversing the decision.
 Moving the paragraph or showing a different selection of decisions doesn't change what `D3` refers to.
@@ -367,14 +385,14 @@ The board should show the revised approach and the decision, with no stale quest
 to update. Seeing that edit live doesn't make it resumable. The revision containing it needs to be
 pushed and included in a PR.
 
-**Try changing a design while someone reads it.** The board stays live. The open design
+**Try changing a design while someone reads it in the canvas.** The board stays live. The open design
 stays still. A change to that design alone offers **Show latest**; an unrelated edit doesn't.
 Following a heading in the same draft shouldn't silently switch versions. Opening the design
 anew shows the current draft. Neither view is the fixed revision used for sign-off.
 
-### How the agent uses the card
+### How the agent uses the board
 
-**Proposed guidance for the shared exploration skill.** The agent maintains the card from
+**Proposed guidance for the shared exploration skill.** The agent maintains the thinking document from
 the conversation. You don't fill it in. The Factory Assistant can use the same judgment in a
 short exchange without starting a board. A Worker can carry it through a longer exploration.
 [Guiding an exploration](guiding-an-exploration.md#what-changes-the-next-move) illustrates how
@@ -462,7 +480,7 @@ permissions or assuming that a more prominent notice would help.
 
 **Planned test of usefulness.** Ask when an experiment deserves its own investigation.
 The Assistant contrasts comparing two sketches with relying on a benchmark to choose an
-architecture. On your go for the approved exploration, a Worker opens a board for this
+architecture. On your go for the approved exploration, a Worker starts a board for this
 new topic. It tries a harder case: the benchmark is cheap, but a wrong answer could commit
 the team to a costly rewrite. Compare two mockups of the same result. One shows only the
 fastest run. The other reveals it measured repeat visits, not the slow first visit we care
@@ -486,9 +504,15 @@ requirements on the default branch.
 | What can be tried separately | What needs to work together for this first use |
 |---|---|
 | A short conversation or a walkthrough of the skill | Both agents use the same guidance. The invitation carries the goal and limits. The Worker contributes a new case rather than asking for the story again. |
-| A read-only viewer for any topic | The Worker starts it from the right document. It follows saves and design links. A new session can find the shared revision without mistaking it for approval. |
+| An optional canvas | Each chat follows its own thinking document and design links. The same exploration works without a canvas. A new Worker can find the shared revision without mistaking it for approval. |
 | A mockup or benchmark | The contract bounds the pages, index entries and spikes. Findings survive retirement. A spike neither ships as product nor supplies its proof. |
 | A rehearsal of either ending | The form, instructions and checks agree on `hitl-explore`, the evidence for each ending and the exact choice, if any, that can guide specs. Older accepted decisions remain intelligible. |
+
+**How would teammates get the canvas?** The proposed workspace extension comes with the
+repository's pinned SPLICE release. A teammate gets it with the checkout, without a separate
+installation. Today the plugin only installs SPLICE and the release doesn't include a canvas.
+[Installation and doctor](../product-specs/factory/installation.md#installing-splice)
+would need to cover ownership, installation, verification, upgrades and removal of the extension.
 
 **When can we use it here?** Today SPLICE's own factory runs an installed release, not
 the proposed change it is testing. A validated preview can itself be installed through an

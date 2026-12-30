@@ -19,8 +19,9 @@ See the **six contracts** in [From idea to design](idea-to-design.md#six-contrac
 
 You suggest a dashboard because you keep checking every delivery chat. The Assistant notices
 that a blocked delivery may not need you. The Worker starts with that distinction, not a
-request for the backstory. The **exploration board** beside the conversation shows the
-current thinking, links to the designs and highlights the question that matters now:
+request for the backstory. It brings the question that matters now into chat and keeps the
+**exploration board** up to date. You can read that Markdown document directly or open a
+**canvas**, a live view of it beside the conversation:
 
 > **In focus:** Which deliveries need my attention?
 >
@@ -64,7 +65,7 @@ See **skills by role** in [From idea to design](idea-to-design.md#skills-by-role
 
 ## What you can approve
 
-Follow **Designs** to inspect the affected designs. In the proposed reader the board stays
+Follow **Designs** to inspect the affected designs. In the canvas the board stays
 live, but a design you're reading stays still. **Show latest** lets you switch to a newer
 draft. Returning to the board keeps your place.
 

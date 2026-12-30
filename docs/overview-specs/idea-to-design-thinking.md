@@ -160,9 +160,9 @@ It holds the goal, the approach we're considering, the alternatives, the evidenc
 what we've decided and why. For each question in focus it explains where the discussion stands and
 what would help us make progress. There's no second account to reconcile when the conversation ends.
 
-The board shows a selection from the document. If a walkthrough exposes a conflict, the agent
-puts the conflict and its implications here. Links let us inspect a design or check the evidence,
-not fill gaps in the reasoning.
+This Markdown document is the board in full. If a walkthrough exposes a conflict, the agent puts
+the conflict and its implications here. Links let us inspect a design or check the evidence, not
+fill gaps in the reasoning.
 
 ### Finding the designs
 
@@ -219,9 +219,10 @@ We want to reuse the reasoning behind an area of the product when we work on it 
 feature can build on a settled choice, expose a limit or give us a reason to question it. We start
 from the new need, not the last thing someone happened to be discussing.
 
-We're not restoring a session. A chat, local edits and a push without a PR are not resumption
-points. A live view can show work in progress without making it available for later resumption.
-Keeping the thinking through a PR doesn't authorize building what it describes.
+This is about starting a **new** exploration session. Switching chats or continuing the same live
+conversation from another device doesn't require publication. A chat, local edits and a push
+without a PR aren't resumption points for a new Worker. Keeping the thinking through a PR
+doesn't authorize building what it describes.
 
 **What makes the choice reusable.** Explain the condition that made it work alongside the reason. A returning
 agent can then challenge that assumption without reopening every decision on the board.
@@ -310,9 +311,9 @@ to justify maintaining a second model in step with the documents.
 
 ### What the person sees
 
-The planned **exploration board** stays visible beside the conversation. It shows how the whole
-approach fits together and which questions are still open. For each question in focus, we can read
-a short summary or expand it to see the reasoning, what remains unresolved and a way to continue.
+The planned **canvas** is a live, read-only view of the exploration board beside its conversation.
+It brings the current approach and the open questions together. For each question in focus, we can
+read a short summary or expand it to see the reasoning, what remains unresolved and a way to continue.
 The same account is available to an agent without the chat.
 
 We could draw the board at the top of the document. But changing an option into a decision would mean
@@ -323,17 +324,25 @@ reasoning.
 [Obsidian's local graph](https://obsidian.md/help/plugins/graph) illustrates the useful scale: the active
 note and its neighbors, not the entire project.
 
-### How the viewer starts
+### One document, three ways to follow along
 
-- **Decided:** `D4` Ship the live viewer with the SPLICE command-line interface (CLI). The Exploration Worker starts it automatically when we begin or resume work on a topic.
+- **Decided:** `D4` The Exploration Worker keeps the board current whether or not we open it. We can stay in chat, read the Markdown or keep a canvas beside that chat.
 
-We want to see the area's thinking, not remember a command or reconstruct a workspace.
-[VS Code canvases](https://code.visualstudio.com/docs/agents/run/canvases) show how an agent can keep a
-view beside a chat, but relying on that integration would tie exploration to supported sessions.
-A browser can show the same board inside an editor or beside a terminal. The thinking stays in the
-document when the viewer closes.
+We want to see how the thinking changes without having to manage a viewer. A browser view worked
+on the workstation, but its local address didn't open on the laptop. A short Markdown preview
+omitted open questions and offered a way back to the board while we were still on it. Keep the
+complete document readable on its own. Let the canvas handle navigation and remember our place.
 
-The command name, implementation language and how each environment presents the viewer are still open.
+**What we tried.** Two local chats opened different boards using one VS Code workspace extension.
+On this board `D1` separates thinking from design. On the other it separates first visits from
+repeat visits. Switching chats in either direction showed the right board. A reference like `D1`
+only makes sense within its document.
+
+**Limits of the evidence.** Separate browser tests kept different questions expanded and preserved
+reading positions as we switched views. Saving one document updated only its board. Neither trial
+tested separate working copies or moving between devices. [VS Code documents remote canvases](https://code.visualstudio.com/docs/agents/run/canvases#_use-canvases-on-a-remote-agent-host)
+for supported connections. [From idea to design](idea-to-design.md#the-exploration-board) describes
+the handoff we still need to try.
 
 ## How much of the map do we need?
 
@@ -413,8 +422,8 @@ account of what won't be kept. A live board isn't that review. Try declining pub
 after the Worker has edited the board: we need a way to finish without losing work by
 surprise. See [From idea to design](idea-to-design.md#keeping-the-result).
 
-**What the trial can't show.** The reader knows this board and two design files. It doesn't
-show that a Worker will start it for a different topic, adapt its advice or resume from
+**What the trial can't show.** We supplied the two topics and their documents. That doesn't
+show that a Worker can find the right document unaided, adapt its advice or resume from
 shared thinking without the chat. [From idea to design](idea-to-design.md#a-first-use-in-splice)
 tries both endings on a question we still have: when should someone else investigate an
 idea? We can use Exploration to answer it. We don't have to answer it to build Exploration.
@@ -574,10 +583,10 @@ effort warrants a lighter way to publish.
 
 ### Publishing a whole board
 
-The board shows only part of the document. A Worker recreating it from the card alone could miss the
-reason for a choice or the limits of the evidence behind it.
+The canvas brings selected parts of the document into view. A Worker recreating the document from
+that view alone could miss the reason for a choice or the limits of the evidence behind it.
 
-**A case to try.** The board shows that restoring the previous version makes undo simple. The
+**A case to try.** The canvas shows that restoring the previous version makes undo simple. The
 document explains why that's safe only for a single author. Without that condition, someone
 designing shared editing could reuse the decision where it no longer works.
 
