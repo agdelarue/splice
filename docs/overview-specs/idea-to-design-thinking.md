@@ -56,7 +56,7 @@ every question before we can try a design.
 
 Start with what we need to learn. A sentence may expose a contradiction. A sketch can show two
 layouts. If the choice turns on whether we can read a dense board at a glance, we may need a
-mockup with impeccable typography and spacing. If we need to experience a live update, try a
+mockup with carefully tuned typography and spacing. If we need to experience a live update, try a
 working prototype. Stop when more work wouldn't help us decide what to do next.
 
 ### Choosing the shortest path
