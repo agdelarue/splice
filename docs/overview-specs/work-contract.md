@@ -6,6 +6,9 @@ covers: ["docs/product-specs/factory/contracts.md", "docs/product-specs/factory/
 
 # Work Contract
 
+These are today's contract types. [From idea to design](idea-to-design.md#six-contracts) describes
+the planned replacement of the decision contract and the separate proof for an agreed exploration edit.
+
 Every delivered issue is a contract created from `.github/ISSUE_TEMPLATE/splice-contract.yml`. The Factory Assistant
 writes every contract (you never write one) and validates the exact body before approval; validation writes nothing
 and grants no approval. This page shows what a contract looks like and how to read one; the rules are in

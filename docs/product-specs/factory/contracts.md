@@ -13,6 +13,9 @@ states what and why, never how. The Assistant validates it, approves it with the
 amends it when facts change. Who judges each criterion and how a human signs off are in
 [Human gates](human-gates.md); spend against the Budget is in [Budget and usage](budget-and-usage.md).
 
+[Exploration](exploration.md) specifies the planned successor to the decision route below. Its contract
+rules replace the corresponding Kind, output, proof, routing and approval cases together, not the six-section form.
+
 ## Contract form
 Status: implemented
 

@@ -10,6 +10,7 @@ depends_on: []
 
 Product specs of the factory: what the human and its agents observe.
 
+- [Exploration](exploration.md): How people test ideas, keep or discard work and turn a shared design into specifications without authorizing delivery.
 - [Budget and usage](budget-and-usage.md): How a delivery's AI-credit spend is read, accumulated and held to its Budget, how budget pauses are extended, and how usage is recorded, mirrored, exported and tied to execution profiles.
 - [CI and releases](ci-and-releases.md): The PR fast gate, the single CI lane, full runs and previews, release-ready notifications and comment-driven promotion, full-run failure contracts and the runners SPLICE's workflows use.
 - [Contracts and kinds](contracts.md): The contract form, its Kinds and what each may change, its approval, amendment, Tier and Budget, and how behavior changes and spec defects route through contracts.

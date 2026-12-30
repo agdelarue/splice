@@ -17,6 +17,9 @@ in [Test plan](test-plan.md).
 Each issue has exactly one owning Lead, one worktree and branch and one writer at a time; ownership is never inferred
 or transferred silently, and an ended turn never releases it.
 
+[Exploration](exploration.md) replaces the decision-only Working to Done route for new contracts:
+only the verified keep-nothing outcome completes directly; publication uses the ordinary queue.
+
 ## Lanes
 Status: implemented
 
