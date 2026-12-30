@@ -90,7 +90,7 @@ simply room to think.
 ### 4. How understanding becomes commitment
 
 When the goal is still taking shape, a different perspective can open up the conversation. **Building is
-itself a means of discovery.** Use examples, experiments and working software to make possibilities tangible,
+itself a means of exploration.** Use examples, experiments and working software to make possibilities tangible,
 test assumptions and develop understanding. What people experience can reshape what they want.
 
 **Make an idea as tangible as necessary to advance the discussion, but no more.**
@@ -99,7 +99,7 @@ The rigor appropriate to exploration differs from that required for production. 
 outcome, SPLICE helps translate that shared understanding into the specifications that guide what gets
 built and how it is verified.
 
-Discovery can succeed without a commitment to build. Comparing two concrete alternatives early can reveal a
+Exploration can succeed without a commitment to build. Comparing two concrete alternatives early can reveal a
 need that neither addresses, or show that the existing product already meets it. Avoiding unnecessary work
 and preventing the wrong change are valuable outcomes even when nothing ships.
 
@@ -108,12 +108,12 @@ forward, even when the approach changes.
 
 | Activity | How SPLICE helps | What remains open |
 |---|---|---|
-| Discovery | Explore the need together, make competing ideas tangible and test assumptions against evidence. | Even the framing can change. Exploring an idea does not authorize action. |
+| Exploration | Explore the need together, make competing ideas tangible and test assumptions against evidence. | Even the framing can change. Exploring an idea does not authorize action. |
 | Decision | Explain the trade-offs. Preserve the goals and boundaries people choose and their reasons for accepting or rejecting alternatives. | Unrelated choices and unresolved assumptions stay visible. |
 | Specification | Translate shared intent into the behavior people should experience and the technical guarantees it depends on. | Implementation choices those guarantees leave free. |
 | Planning | Show how each bounded outcome contributes to the goal, who owns it and what it depends on. | The approach can adapt within the commitments. |
 | Delivery | Work together or independently within agreed limits. Demonstrate what the integrated change achieves and preserves. | Unverified effects remain unknown, including outcomes observable only in use. |
-| Learning | Show where the evidence supports or contradicts the goal and its assumptions. | Evidence can reopen discovery or prompt a new decision. |
+| Learning | Show where the evidence supports or contradicts the goal and its assumptions. | Evidence can reopen exploration or prompt a new decision. |
 
 ## Factory design
 
@@ -195,7 +195,7 @@ Distinguish what the evidence establishes from what can only be learned in use.
 
 #### 6.6. Continuous self-improvement
 
-SPLICE learns from discovery, delivery and product use. A conversation that revealed a better direction,
+SPLICE learns from exploration, delivery and product use. A conversation that revealed a better direction,
 an avoidable interruption or a defect that escaped verification can each point to a change in how the
 factory works. SPLICE proposes improvements based on that evidence. People choose which to adopt.
 
@@ -212,7 +212,7 @@ A capability earns its place in SPLICE by improving human productivity or produc
 undermining the other. It should address a need that different projects can share, even if not every
 project has that need.
 
-Use evidence from discovery, decisions, delivery or product use to establish the need and justify the
+Use evidence from exploration, decisions, delivery or product use to establish the need and justify the
 complexity of the response. Prefer the simplest effective change. Sometimes removing a source of friction
 does more for people than adding another capability.
 

@@ -13,6 +13,9 @@ issues and pull requests own execution, and research folders and decision record
 authority. SPLICE ships the convention, seeds the indexes and runs the spec check in every Lead's proof and in the
 PR fast gate. What each contract Kind may change in the specs is in [Contracts and kinds](contracts.md).
 
+For the planned design tree, two-status format and successor to the decision route, see
+[Exploration](exploration.md). The overview vocabulary and proposed status below describe the earlier format.
+
 ## Spec documents
 Status: implemented
 

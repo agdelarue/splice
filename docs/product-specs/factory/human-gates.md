@@ -12,6 +12,9 @@ The human decides; agents deliver. Every acceptance criterion names its judge, a
 named account's own recorded sign-off on the exact candidate, and nothing starts without the human's explicit go.
 The contract that carries these criteria is described in [Contracts and kinds](contracts.md).
 
+With [Exploration](exploration.md), Decision records below applies to legacy work only. Choosing in
+conversation is not a sign-off on an assignment, a publication or a spec diff.
+
 ## Three judges
 Status: implemented
 

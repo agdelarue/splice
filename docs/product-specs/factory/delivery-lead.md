@@ -14,6 +14,9 @@ its contract already decides and stops only at the contract's edge. These rules 
 which it reads first, both installed in the repository; the commands it runs
 are in [Delivery lifecycle](lifecycle.md).
 
+For planned Worker duties see [Exploration](exploration.md). Its decision loop replaces decision-record
+authorship for new assignments; its two feature statuses also apply when shaping specs with the human.
+
 Commands run with justified deadlines, and an observation window is never an execution deadline; reports state what
 was attempted, completed, verified and unknown, leaving an unmeasurable quantity blank with a reason instead of
 estimating it.

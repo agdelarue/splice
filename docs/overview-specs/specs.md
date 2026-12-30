@@ -6,6 +6,9 @@ covers: ["docs/product-specs/factory/specs-and-research.md", "docs/technical-spe
 
 # Specs
 
+This page uses today's format. [From idea to design](idea-to-design.md#feature-status) describes the
+planned move from overview to design specs. Drafts won't become approved by changing the format.
+
 Intent has a home ([SPLICE constitution](../constitution.md#5-core-beliefs)): the repository's constitution and specs are
 the single source of the **current desired behavior**; code is implementation evidence; issues and pull requests own
 execution; research folders and decision records are dated inputs, never authority. SPLICE ships the convention (the

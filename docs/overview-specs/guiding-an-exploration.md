@@ -1,14 +1,13 @@
 ---
 type: overview-spec
 summary: "How a Worker applies a decision to two designs, spots a conflict and works through it with you."
-covers: ["docs/constitution.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/human-gates.md"]
+covers: ["docs/constitution.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md"]
 ---
 
 # Guiding an exploration
 
-**Planned experience.** This example uses **Exploration** for the activity the
-[SPLICE constitution](../constitution.md#4-how-understanding-becomes-commitment)
-currently calls **Discovery**.
+**Planned experience.** This example illustrates **Exploration** as described in the
+[SPLICE constitution](../constitution.md#4-how-understanding-becomes-commitment).
 
 You want a dashboard because you keep opening every delivery chat to find out who needs you.
 

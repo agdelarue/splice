@@ -10,6 +10,7 @@ depends_on: []
 
 Technical specs of the factory: the contracts and invariants behind the product specs.
 
+- [Exploration interfaces](exploration.md): Topic files, contract checks, evidence, isolation and release boundaries for Exploration.
 - [CI queue](ci-queue.md): The single CI lane run by the local queue step, and the full runs, preview tags and promotion on the default branch.
 - [Cleanup sweep](cleanup-sweep.md): The guarded sweep that removes done deliveries' worktrees and branches, and the project cleanup command it runs.
 - [Command line](command-line.md): The splice.py command line: its commands, JSON results, exit codes, refusal codes, retries and previews.

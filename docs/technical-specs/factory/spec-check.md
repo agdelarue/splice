@@ -8,6 +8,9 @@ depends_on: ["docs/product-specs/factory/specs-and-research.md", "docs/technical
 
 # Spec check
 
+[Exploration interfaces](exploration.md) specifies the planned replacements for overview names,
+status validation, experiment discovery and Kind boundaries, including in full-root checks.
+
 `splice.py specs [--base REV] [--contract FILE]` checks the specs under the configured docs root (`specs.root`,
 default `docs`) of the candidate against a baseline: the merge base of `--base` (default `origin/<defaultBranch>`)
 and `HEAD`. The candidate is the working tree as Git compares it with that base: changed and untracked files from the
