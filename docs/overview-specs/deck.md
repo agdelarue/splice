@@ -58,6 +58,9 @@ style: |
 
 # SPLICE ![strands](deck/diagrams/splice-strands.svg)
 
+The delivery examples use the installed 0.39.0 pin. In the 0.40.0 kit, [Exploration](idea-to-design.md)
+replaces decision-only work: publish a reviewed comparison or keep nothing, without authorizing a build.
+
 ## A software factory to build code you can trust.
 
 <p class="tag">Review proofs, not code.</p>

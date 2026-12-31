@@ -48,10 +48,12 @@ SUBJECT = "Fixtures pass; no specified behavior changes"
 CRITERIA = (
     f"| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n| AC-1 | {SUBJECT} | hard: unit tests | run link |"
 )
-DECISION = "The decision record is accepted"
-DECIDE_CRITERIA = (
+DECISION = "The additional human review passes"
+DISPOSITION = "Confirm the exact disposition and verify nothing remains"
+DISCARD_CRITERIA = (
     "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
-    f"| AC-1 | {DECISION} | human: @{OWNER_LOGIN} | acceptance comment |"
+    f"| AC-1 | {DECISION} | human: @{OWNER_LOGIN} | acceptance comment |\n"
+    f"| AC-2 | {DISPOSITION} | hard: disposition | review and clean checkout |"
 )
 SHAPE_CRITERIA = (
     "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
@@ -91,11 +93,11 @@ def contract_body(
     boundaries: str = BOUNDARIES,
     references: str = "None.",
 ) -> str:
-    """A contract-form body; `criteria` defaults to the Kind's required criterion (`hitl-decide`: the human accepting
-    the decision record; `hitl-spec`: the human accepting the final spec diff on the proven head; otherwise a hard
-    criterion stating that no specified behavior changes)."""
+    """A contract-form body, with a separate named review for the no-PR exploration fixture."""
+    if kind == "hitl-explore" and boundaries == BOUNDARIES:
+        boundaries += '\nExploration: {"topic":"review","limits":"Synthetic","endings":["keep-nothing"]}'
     if criteria is None:
-        criteria = {"hitl-decide": DECIDE_CRITERIA, "hitl-spec": SHAPE_CRITERIA}.get(kind, CRITERIA)
+        criteria = {"hitl-explore": DISCARD_CRITERIA, "hitl-spec": SHAPE_CRITERIA}.get(kind, CRITERIA)
     if profile is None:
         # Every contract declares Tier and Budget; `hitl-` Kinds are Tier high.
         profile = HIGH if kind.startswith("hitl-") else PROFILE
@@ -149,8 +151,8 @@ def legacy_body(
     return "\n\n".join(f"### {label}\n{value}" for label, value in sections) + "\n"
 
 
-# A hitl-decide contract: it completes with its decision record and produces no PR.
-DECIDE = contract_body(kind="hitl-decide")
+# A keep-nothing exploration with a separate named human gate.
+DISCARD = contract_body(kind="hitl-explore")
 # Proof evidence a public record may carry: a run of this repository.
 RUN_EVIDENCE = f"{REPO_URL}/actions/runs/1"
 RESULTS = {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": SUBJECT, "evidence": [RUN_EVIDENCE]}]}
@@ -334,23 +336,31 @@ class Lead:
         outcome = self.run("proof", results or RESULTS)
         assert outcome["ok"], outcome
 
-    def decide(self) -> str:
-        """A hitl-decide's work: post the decision record as the human (the Lead's gh runs as them), record proof
-        that the human accepted it, and return the record's link for `complete`."""
+    def discard_results(self, *evidence: str) -> dict[str, Any]:
+        report = self.run("status")["proof_template"]
+        review = report["exploration"]
+        review["confirmation"].update(authority="human", summary="The person confirmed no work should be kept.")
+        review["walkthrough"] = "No edits, decisions or failed checks remain."
+        report["criteria"][1].update(verdict="pass", evidence=["Clean checkout and disposition reviewed"])
+        if evidence:
+            report["criteria"][0].update(verdict="pass", evidence=list(evidence))
+        return report
+
+    def prove_discard(self) -> str:
+        """Confirm the ending, then obtain the separate human review from the named account."""
         revision = lifecycle.revision(self.world.gh.issues[self.issue].body)
+        self.prove(self.discard_results())
         waiting = self.run("pause", "Human review of AC-1", ASSISTANT_LINK, None, "AC-1")
         assert waiting["ok"], waiting
-        record = self.world.gh.comment(self.issue, "## Decision record\n\n1. Keep the fixture synthetic.\n").url
+        record = self.world.gh.comment(self.issue, "Independent check accepted.").url
         resumed = self.run("resume", revision, ANSWER)
         assert resumed["ok"], resumed
-        evidence = {"id": "AC-1", "verdict": "pass", "subject": DECISION, "evidence": [record]}
-        self.prove({"criteria": [evidence]})
+        self.prove(self.discard_results(record))
         return record
 
     def complete(self) -> dict[str, Any]:
-        """Decide, then complete with the decision record."""
-        record = self.decide()
-        return self.run("complete", lifecycle.revision(self.world.gh.issues[self.issue].body), record)
+        self.prove_discard()
+        return self.run("complete", lifecycle.revision(self.world.gh.issues[self.issue].body))
 
     def deliver(self, **files: str) -> dict[str, Any]:
         """Implement, push, prove and queue."""

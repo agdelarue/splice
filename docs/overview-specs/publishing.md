@@ -11,7 +11,7 @@ layout, release process and release protections.
 
 ## Repository layout
 
-The table describes today's layout. The planned Exploration kit adds the shared skill and
+The table describes the installed 0.39.0 layout. The 0.40.0 Exploration kit adds the shared skill and
 `extensions/splice-exploration/` under `kit/.github/`. Only the canvas provider and renderer
 may contain SPLICE code outside the CLI skill. As with other releases, the factory in this
 repository uses the installed copies only when its pin includes them.

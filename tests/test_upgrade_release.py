@@ -72,9 +72,9 @@ def owns_workflows(kit_root: Path) -> None:
     )
     folders = scripts / "kit.py"
     text = folders.read_text()
-    assert '".github/ISSUE_TEMPLATE", WORKFLOWS)' in text
+    assert '    ".github/ISSUE_TEMPLATE",\n' in text
     folders.write_text(
-        text.replace('".github/ISSUE_TEMPLATE", WORKFLOWS)', '".github/ISSUE_TEMPLATE", WORKFLOWS, ".github/prompts")')
+        text.replace('    ".github/ISSUE_TEMPLATE",\n', '    ".github/ISSUE_TEMPLATE",\n    ".github/prompts",\n')
     )
     (kit_root / ".github/prompts").mkdir()
     (kit_root / NEW_PATH).write_text("Review the change.\n")
@@ -500,6 +500,43 @@ def test_upgrade_to_a_preview_release_runs_its_install_pinned_by_its_tag(
     shutil.rmtree(worktree / "kit")
     entry = release.dispatch("lead", ["--target", str(worktree), "--issue", "9", "status"])
     assert entry is not None and json.loads((entry.parents[1] / "version.json").read_text())["version"] == VERSION
+
+
+@pytest.mark.spec("INSTALL-EXP-1", "EXI-PIN-1", "PIN-EXP-2")
+def test_unchanged_pin_checks_the_renderer_even_without_a_panel(
+    repo: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installed(repo)
+    renderer = repo / kit.EXPLORATION_PANEL / "board.js"
+    assert renderer.read_bytes() == (KIT / kit.EXPLORATION_PANEL / "board.js").read_bytes()
+    run_git(repo, "switch", "-c", "renderer")
+    renderer.write_text("changed\n")
+    run_git(repo, "commit", "-qam", "Change renderer outside an upgrade")
+    assert any("board.js" in problem for problem in kit.local_problems(repo))
+    assert install.check(repo, commit=COMMIT) != 0
+    assert not doctor_checks(repo, capsys, monkeypatch)["splice-files"]["ok"]
+    renderer.unlink()
+    assert not doctor_checks(repo, capsys, monkeypatch)["splice-files"]["ok"]
+
+
+@pytest.mark.spec("INSTALL-EXP-2", "EXI-PIN-5", "EXP-ADOPT-4")
+def test_reviewed_rollback_removes_only_owned_exploration_files(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    installed(repo)
+    old, _ = released(tmp_path, "0.39.0")
+    monkeypatch.setenv(release.SOURCE, str(old))
+    kept = ["explorations/boards/notice/thinking.md", ".github/extensions/other/extension.mjs", "research/README.md"]
+    for path in kept:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text("Project material\n")
+    capsys.readouterr()
+    assert upgrade(repo, "0.39.0", apply=False) == 0
+    shown = capsys.readouterr().out
+    assert all(path in shown for path in kit.EXPLORATION_FILES)
+    assert upgrade(repo, "0.39.0") == 0
+    assert not any((repo / path).exists() for path in kit.EXPLORATION_FILES)
+    assert all((repo / path).read_text() == "Project material\n" for path in kept)
 
 
 @pytest.mark.spec("PIN-INSTALL-3")

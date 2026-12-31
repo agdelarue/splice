@@ -6,7 +6,7 @@ covers: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/
 
 # Process
 
-The flow below uses today's decision contract. In the planned [From idea to design](idea-to-design.md)
+The flow below uses this repository's installed 0.39.0 decision contract. In the 0.40.0 [From idea to design](idea-to-design.md)
 flow, saving an exploration uses the queue; keeping nothing needs verified completion without a PR.
 You review the exact version, what stays and what's excluded. A change to any of them returns
 publication to the Worker for fresh review and proof without holding the CI lane.

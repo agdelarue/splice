@@ -101,6 +101,8 @@ def inventory(files: Mapping[str, str]) -> set[str]:
             names |= _workflow_interface(workflow[1], text)
         elif path.startswith(f"{CLI}/templates/"):
             names.add(f"template {path.removeprefix(f'{CLI}/templates/')}")
+        elif path.startswith(f"{KIT}/extensions/splice-exploration/"):
+            names.add(f"extension {path.removeprefix(f'{KIT}/extensions/')}")
         elif skill := re.fullmatch(rf"{re.escape(KIT)}/skills/(splice-[\w-]+)/SKILL\.md", path):
             names.add(f"skill {skill[1]}")
         elif re.fullmatch(rf"{re.escape(KIT)}/(agents|instructions|ISSUE_TEMPLATE)/[^/]+", path):

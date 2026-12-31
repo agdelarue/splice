@@ -8,7 +8,7 @@ from delivery_world import (
     ANSWER,
     APPROVAL,
     ASSISTANT_LINK,
-    DECIDE,
+    DISCARD,
     RESULTS,
     World,
     contract_body,
@@ -151,10 +151,10 @@ def test_shelve_and_later_reenter(world: World) -> None:
 
 
 def test_evidence_only_completion(world: World) -> None:
-    lead = world.lead(DECIDE)
-    record = lead.decide()
+    lead = world.lead(DISCARD)
+    lead.prove_discard()
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
-    done = lead.run("complete", revision, record)
+    done = lead.run("complete", revision)
     assert done["state"] == "Done" and done["ok"]
     assert world.gh.issues[lead.issue].state == "closed" and not world.gh.pulls and not world.gh.run_list
     assert world.assistant("status", lead.issue)["consistent"]

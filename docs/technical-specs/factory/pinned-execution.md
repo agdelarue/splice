@@ -504,7 +504,7 @@ When doctor inspects and chains the hook,
 Then the original hook's contents and permissions and `post-checkout.legacy` are preserved, with any unsafe file collision failing explicitly instead of overwriting either.
 
 ## Exploration layout
-Status: approved
+Status: implemented
 
 For pins shipping [Exploration interfaces](exploration.md), the following rule qualifies the inventory
 throughout this document (including self-installation) and replaces PIN-LAYOUT-4 only as to canvas code.

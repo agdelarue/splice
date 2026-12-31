@@ -6,9 +6,9 @@ covers: ["docs/product-specs/factory/specs-and-research.md", "docs/technical-spe
 
 # Specs
 
-This page uses today's format. [From idea to design](idea-to-design.md#feature-status) describes the
-planned move from overview to design specs. Drafts won't become approved by changing the format.
-Specifying a board will use Current thinking and every linked design at the reviewed revision.
+This page uses the installed 0.39.0 format. [From idea to design](idea-to-design.md#feature-status) describes
+the 0.40.0 move from overview to design specs. Drafts cannot become approved by changing the format.
+Specifying a board uses Current thinking and every linked design at the reviewed revision.
 Changing the design requires a corrected, rechecked and reviewed source and an approved amendment.
 
 Intent has a home ([SPLICE constitution](../constitution.md#5-core-beliefs)): the repository's constitution and specs are

@@ -3,9 +3,9 @@ diff-sensitive requirement/test conformance against a baseline; with --contract,
 that work contract's Spec relation. Prints one JSON report; exit 1 on any error.
 
 Documents under the configured docs root (config `specs.root`, default `docs`) follow the spec schema when they sit
-in the overview-specs/, product-specs/ or technical-specs/ trees, are the root index or constitution, or declare a
+in the design-specs/, product-specs/ or technical-specs/ trees, are the root index or constitution, or declare a
 `type` in their frontmatter. Such a document without the schema is legacy: reported, never failed while unchanged;
-touching it converts it. Overview pages require `type: overview-spec`, `summary` and `covers`, with optional
+touching it converts it. Design pages require `type: design-spec`, `summary` and `covers`, with optional
 `marp: true`; the repository's root
 README is the overview's entry page, its covers declared on its line in the overview index."""
 
@@ -25,15 +25,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlsplit
 
+from delivery import exploration
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
 ID = r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+"
 DOMAIN = r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
-STATES = {"proposed", "approved", "implemented"}
+STATES = {"approved", "implemented"}
 KINDS = {"product-spec", "technical-spec", "index"}
 KEYS = {"type", "domain", "summary", "implements", "depends_on"}
 OVERVIEW = "overview-spec"
+DESIGN = "design-spec"
 OVERVIEW_KEYS = {"type", "summary", "covers"}
 DETAILED = {"product-spec", "technical-spec"}
 # The repository's root README: the overview's entry page, registered by its line in the overview index.
@@ -54,6 +57,11 @@ class Layout:
     domain: str = "project"
     # The research root (config `research`): one `<root>/<date>-<slug>/` folder per piece of research. None: off.
     research: str | None = "research"
+    page_type: str = DESIGN
+
+    @property
+    def page_name(self) -> str:
+        return self.page_type.removesuffix("-spec")
 
     def __post_init__(self) -> None:
         for name, value in (("specs.root", self.root), ("research", self.research)):
@@ -80,7 +88,7 @@ class Layout:
 
     @property
     def overview(self) -> str:
-        return f"{self.root}/overview-specs/"
+        return f"{self.root}/{self.page_type}s/"
 
     @property
     def spec_trees(self) -> tuple[str, str, str]:
@@ -104,7 +112,7 @@ class Layout:
             return False
         if path.startswith(self.overview):
             return path != self.overview + "README.md"
-        return _declared_type(text) == OVERVIEW
+        return _declared_type(text) == self.page_type
 
     def cross_domain(self, path: str) -> bool:
         """Documents directly under the root and the tree indexes declare the root domain."""
@@ -140,7 +148,16 @@ def layout_from(config: Mapping[str, Any], repository_name: str) -> Layout:
     research = config.get("research", "research")
     if research is not None and not isinstance(research, str):
         raise SpecError('research must be a directory such as "research", or null')
-    return Layout(str(specs.get("root") or "docs").rstrip("/"), str(domain), research.rstrip("/") if research else None)
+    from delivery.common import release_version, version_key
+
+    pin = config.get("spliceVersion")
+    old = pin and version_key(release_version(pin)) < version_key("0.40.0")
+    return Layout(
+        str(specs.get("root") or "docs").rstrip("/"),
+        str(domain),
+        research.rstrip("/") if research else None,
+        OVERVIEW if old else DESIGN,
+    )
 
 
 LAYOUT = Layout()
@@ -317,21 +334,23 @@ def metadata(text: str) -> tuple[Metadata, str]:
     return Metadata(kind, domain, summary, tuple(implements), tuple(dependencies)), body
 
 
-def overview_metadata(text: str, domain: str) -> tuple[Metadata, str]:
-    """An overview page requires `type: overview-spec`, a one-line `summary` and `covers`; `marp: true` is optional."""
+def overview_metadata(text: str, layout: Layout) -> tuple[Metadata, str]:
+    """The active pin selects the one accepted page type; `marp: true` is optional."""
     values, body = _frontmatter(text, OVERVIEW_KEYS | {"marp"}, {"covers"})
     missing = sorted(OVERVIEW_KEYS - set(values))
     if missing:
-        raise SpecError("overview frontmatter misses " + ", ".join(missing) + " (needs type, summary, covers)")
+        raise SpecError(
+            f"{layout.page_name} frontmatter misses " + ", ".join(missing) + " (needs type, summary, covers)"
+        )
     kind, summary, covers = values["type"], values["summary"], values["covers"]
     assert isinstance(kind, str) and isinstance(summary, str) and isinstance(covers, list)
-    if kind != OVERVIEW:
-        raise SpecError(f"overview pages declare type: {OVERVIEW}")
+    if kind != layout.page_type:
+        raise SpecError(f"{layout.page_name} pages declare type: {layout.page_type}")
     if not summary.strip() or "\n" in summary:
         raise SpecError("summary must be one nonempty single-line sentence")
     if len(covers) != len(set(covers)):
         raise SpecError("covers contains duplicates")
-    return Metadata(OVERVIEW, domain, summary, (), (), tuple(covers)), body
+    return Metadata(layout.page_type, layout.domain, summary, (), (), tuple(covers)), body
 
 
 def _lifecycle_errors(body: str) -> None:
@@ -341,10 +360,17 @@ def _lifecycle_errors(body: str) -> None:
 
 def overview_document(path: str, text: str, layout: Layout = LAYOUT) -> Document:
     """A freeform overview page: its metadata is checked, its body is never parsed as features or requirements."""
-    meta, body = overview_metadata(text, layout.domain)
+    meta, body = overview_metadata(text, layout)
     body = unfenced(body)
     _lifecycle_errors(body)
     titles = re.findall(r"^# (.+)$", body, re.MULTILINE)
+    if layout.page_type == DESIGN:
+        if not path.startswith(layout.overview) or len(titles) != 1:
+            raise SpecError("design pages require one title under design-specs/")
+        if re.search(rf"(?m)^(Status:|#### Scenario:|### {ID}:)|\bSHALL\b", body):
+            raise SpecError("design pages cannot define requirements, scenarios or feature status")
+        if not re.fullmatch(r"[^.!?]+[.!?]", meta.summary):
+            raise SpecError("design summary must be one sentence")
     return Document(path, meta, titles[0] if len(titles) == 1 else path, body, [])
 
 
@@ -433,7 +459,9 @@ def document(path: str, text: str, layout: Layout = LAYOUT) -> Document:
         first = content.splitlines()[1:2]
         status = re.fullmatch(r"Status: (\S+)", first[0]) if first else None
         if status:
-            if status[1] not in STATES or meta.type == "index":
+            if (
+                status[1] not in STATES and not (layout.page_type == OVERVIEW and status[1] == "proposed")
+            ) or meta.type == "index":
                 raise SpecError(f"invalid feature status: {status[1]}")
             feature = Feature(path, title, anchor(title), status[1], content, source=written[index])
             features.append(feature)
@@ -512,18 +540,27 @@ def catalog(files: Mapping[str, str], layout: Layout = LAYOUT, *, changed: Itera
     touched = None if changed is None else set(changed)
     result = Catalog()
     for path, text in sorted(files.items()):
+        if (
+            layout.page_type == DESIGN
+            and layout.contains(path)
+            and (path.startswith(f"{layout.root}/overview-specs/") or _declared_type(text) == OVERVIEW)
+        ):
+            result.errors.append(f"{path}: convert the overview tree before adopting design specs")
+            continue
         if not layout.managed(path, text):
             continue
         overview = layout.overview_page(path, text)
         try:
             doc = overview_document(path, text, layout) if overview else document(path, text, layout)
         except SpecError as error:
-            if touched is not None and path in touched:
-                schema = "the overview page schema" if overview else "the spec schema"
+            if (touched is not None and path in touched) or (
+                layout.page_type == DESIGN and (overview or re.search(r"(?m)^Status: proposed$", unfenced(text)))
+            ):
+                schema = f"the {layout.page_name} page schema" if overview else "the spec schema"
                 result.errors.append(f"{path}: {error} (a changed document follows {schema})")
                 continue
             if overview:
-                meta = Metadata(OVERVIEW, layout.domain, "Legacy document.", (), ())
+                meta = Metadata(layout.page_type, layout.domain, "Legacy document.", (), ())
                 doc = Document(path, meta, path, text, [], legacy=True)
             else:
                 doc = legacy_document(path, text, layout)
@@ -542,7 +579,7 @@ def catalog(files: Mapping[str, str], layout: Layout = LAYOUT, *, changed: Itera
     if covers is not None:
         text = files[ROOT_README]
         titles = re.findall(r"^# (.+)$", text, re.MULTILINE)
-        meta = Metadata(OVERVIEW, layout.domain, "The overview's entry page.", (), (), covers)
+        meta = Metadata(layout.page_type, layout.domain, "The entry page.", (), (), covers)
         result.documents[ROOT_README] = Document(
             ROOT_README, meta, titles[0] if titles else ROOT_README, text, [], entry=True
         )
@@ -550,7 +587,7 @@ def catalog(files: Mapping[str, str], layout: Layout = LAYOUT, *, changed: Itera
         for target in doc.metadata.covers:
             covered = result.documents.get(target)
             if covered is None or covered.metadata.type not in DETAILED:
-                page = "root README overview entry" if doc.entry else "overview page"
+                page = f"root README {layout.page_name} entry" if doc.entry else f"{layout.page_name} page"
                 result.errors.append(
                     f"{doc.path}: {page} covers {target}, which is not an existing product or technical spec document"
                 )
@@ -651,12 +688,14 @@ def _test_titles(text: str) -> list[str]:
 
 
 def _python_test_path(path: str) -> bool:
+    if path.startswith("explorations/spikes/"):
+        return False
     name = posixpath.basename(path)
     return name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
 
 
 def _js_test_path(path: str) -> bool:
-    return JS_TEST.search(path) is not None
+    return not path.startswith("explorations/spikes/") and JS_TEST.search(path) is not None
 
 
 def unread_test_markers(files: Mapping[str, str]) -> list[str]:
@@ -862,7 +901,9 @@ def conformance_errors(
     listed for review (`changed_implemented_features`), not failed for unchanged tests."""
     errors = []
     markers = test_markers(files)
-    legacy_sources = [doc for doc in previous.documents.values() if doc.legacy and doc.metadata.type != OVERVIEW]
+    legacy_sources = [
+        doc for doc in previous.documents.values() if doc.legacy and doc.metadata.type not in {OVERVIEW, DESIGN}
+    ]
     for doc in current.current():
         for feature in doc.features:
             old: Feature | None = None
@@ -948,7 +989,16 @@ def link_errors(current: Catalog, files: Mapping[str, str], layout: Layout = LAY
             destination = documents.get(path)
             if target.fragment and unquote(target.fragment) not in heading_anchors(files.get(path, "")):
                 errors.append(f"{doc.path}: unresolved anchor {raw}")
-            if destination and destination.metadata.type != OVERVIEW and label != destination.title:
+            if destination and destination.metadata.type == DESIGN and doc.metadata.type in DETAILED:
+                errors.append(f"{doc.path}: detailed specs cannot link back to {path}")
+            if (
+                destination
+                and (
+                    destination.metadata.type not in {OVERVIEW, DESIGN}
+                    or (doc.metadata.type == "index" and destination.metadata.type == DESIGN)
+                )
+                and label != destination.title
+            ):
                 errors.append(f"{doc.path}: link label must match H1 of {path}")
             if doc.metadata.type == "index" and destination and path != doc.path:
                 index_targets.setdefault(path, set()).add(raw)
@@ -1176,16 +1226,16 @@ def classification_change_errors(
             target = f"{path}#{feature.anchor}"
             if target not in subjects and _conversion_only(path, feature, previous):
                 continue
-            if feature.status not in {"proposed", "approved"}:
-                errors.append(f"{target}: specifies must author proposed or approved features")
+            if feature.status != "approved":
+                errors.append(f"{target}: specifies must author approved features")
             if target not in subjects:
                 errors.append(f"{target}: changed feature is absent from Spec references")
         for target in subjects:
             path, _, slug = target.partition("#")
             target_doc = current.documents.get(path)
             target_feature = next((f for f in target_doc.features if f.anchor == slug), None) if target_doc else None
-            if target_feature is None or target_doc.legacy or target_feature.status not in {"proposed", "approved"}:
-                errors.append(f"{target}: Spec references target must be an existing proposed/approved feature")
+            if target_feature is None or target_doc.legacy or target_feature.status != "approved":
+                errors.append(f"{target}: Spec references target must be an existing approved feature")
     elif relation == "changes":
         doc, problems = delta_document(delta or "", layout)
         expected = {feature.title: feature for feature in doc.features} if doc else {}
@@ -1315,18 +1365,27 @@ def kind_change_errors(
     layout: Layout = LAYOUT,
     *,
     upgrade: bool = False,
+    scope: exploration.Scope | None = None,
 ) -> list[str]:
     """The candidate's changes against its contract-form Kind; `upgrade` as in `classification_change_errors`."""
     from delivery.contract import research_folder
 
     paths = changed_paths(files, before)
+    if kind == "hitl-explore" and not scope:
+        return ["hitl-explore requires its approved topic"]
+    problems = exploration.check_paths(scope, files, before, paths)
+    if problems or (scope and scope.topic):
+        return problems
     if kind == "hitl-decide":
         return ["hitl-decide produces no PR: " + ", ".join(paths)] if paths else []
     if kind in {"afk-spec", "hitl-spec"}:
         outside = outside_specs(paths, current, previous, layout)
         if not outside:
             return []
-        return [f"{kind} may change only {layout.root}/** and the root README overview entry: " + ", ".join(outside)]
+        return [
+            f"{kind} may change only {layout.root}/** and the root README {layout.page_name} entry: "
+            + ", ".join(outside)
+        ]
     if kind == "afk-research":
         pattern = research_folder(layout.research)
         if pattern is None:
@@ -1368,6 +1427,8 @@ def _git(root: Path, *args: str, stdin: bytes | None = None) -> bytes:
 def _working_file(root: Path, name: str) -> str | None:
     """A working-tree file as Git stores it: a symlink as its target, never the content it points to."""
     path = root / name
+    if name.startswith(exploration.ROOTS) and (path.is_symlink() or (path.exists() and not path.is_file())):
+        raise SpecError(f"{name}: exploration files must be regular files")
     if path.is_symlink():
         return os.readlink(path)
     return _file_content(path.read_bytes()) if path.is_file() else None
@@ -1385,7 +1446,9 @@ def git_files(root: Path, revision: str | None = None, paths: tuple[str, ...] = 
     blobs: list[tuple[str, str]] = []
     for entry in filter(None, listed.split("\0")):
         info, name = entry.split("\t", 1)
-        _mode, kind, sha = info.split()
+        mode, kind, sha = info.split()
+        if name.startswith(exploration.ROOTS) and mode not in {"100644", "100755"}:
+            raise SpecError(f"{name}: exploration files must be regular files")
         if kind == "blob":
             blobs.append((name, sha))
     if not blobs:
@@ -1448,10 +1511,24 @@ def report(
         *conformance_errors(current, previous, files, before, structure_only=structure_only),
         *research_errors(files, before, layout),
     ]
+    topics: dict[str, list[str]] = {}
+    for path in changed_paths(files, before):
+        if not kind and path.startswith(exploration.ROOTS):
+            topics.setdefault(path.split("/")[2], []).append(path)
+    for topic, paths in topics.items():
+        errors.extend(exploration.topic_errors(topic, files, before, paths))
     if kind is not None and kind.kind is not None:
         errors.extend(
             kind_change_errors(
-                kind.kind, kind.requirement_ids, current, previous, files, before, layout, upgrade=adapts
+                kind.kind,
+                kind.requirement_ids,
+                current,
+                previous,
+                files,
+                before,
+                layout,
+                upgrade=adapts,
+                scope=parsed.exploration,
             )
         )
     elif kind is not None:
@@ -1466,7 +1543,7 @@ def report(
         "implemented, unproven": current.unproven(test_markers(files)),
         "unread markers": unread_test_markers(files),
         "legacy documents": current.legacy(),
-        "overview alignment": overview_alignment(current, previous, changed_paths(files, before)),
+        f"{layout.page_name} alignment": overview_alignment(current, previous, changed_paths(files, before)),
         "changed implemented features": changed_implemented_features(current, previous),
         "changed unnumbered features": changed_unnumbered_features(current, previous),
         **({"interface changes": recorded} if interfaces.splice_source(files) else {}),

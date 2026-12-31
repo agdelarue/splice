@@ -367,6 +367,35 @@ def adapt(lead: Any, *, hook: bool = True, technical: bool = True, target: str =
     lead.commit(**{**files, CONFIG: base[CONFIG].replace("1.4.0", target)})
 
 
+@pytest.mark.spec("EXI-PIN-2", "EXP-ADOPT-3", "EXP-ADOPT-4")
+@pytest.mark.parametrize("rollback", [False, True])
+def test_new_unreserved_work_stops_an_already_proven_format_transition(world: World, rollback: bool) -> None:
+    target = "0.39.0" if rollback else "1.5.0"
+    body = upgrade_body(target)
+    if not rollback:
+        body = body.replace("1.4.0", "0.39.0")
+    lead = upgrade_lead(world, body)
+    adapt(lead, target=target)
+    reviews = MIRRORS + interface_only(f"{PRODUCT}#reporting", f"{TECHNICAL}#reporting")
+    lead.prove(results(body, reviews, upgrade_review()))
+    assert lead.run("queue")["ok"]
+    world.step()
+    if rollback:
+        late = world.issue(contract_body(kind="hitl-explore"))
+        world.approve(late)
+    else:
+        gates = (
+            "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
+            "| AC-1 | Accept the decision record | human: @alice | comment |"
+        )
+        late = world.issue(contract_body(kind="hitl-decide", criteria=gates))
+    world.gh.finish(lead.pr)
+    world.step()
+    assert world.gh.pull(lead.pr).draft and world.gh.issue(lead.issue).lane == "Working"
+    assert world.gh.issue(late).lane == ("Approved" if rollback else "Draft")
+    assert not world.gh.authorized_ci()
+
+
 @pytest.mark.spec("UPGRADE-GUIDE-4")
 def test_skipped_releases_require_both_mappings_across_the_project(world: World) -> None:
     first = {"old": "reportMode", "new": "outputMode", "adaptation": "Keep the selected mode."}

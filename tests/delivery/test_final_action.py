@@ -15,7 +15,7 @@ from delivery.github import DONE, LANES, UnavailableError
 from delivery_world import (
     ANSWER,
     ASSISTANT_LINK,
-    DECIDE,
+    DISCARD,
     LEARNING,
     LEGACY_PROFILE,
     LEGACY_RESULTS,
@@ -69,16 +69,16 @@ def closed_final_action(lead: Lead, value: dict[str, Any], summary: str = "Deliv
 
 
 def completed(world: World) -> Lead:
-    """A completed no-PR contract: a hitl-decide, or with execution profiles a medium-tier evidence contract approved
+    """A completed no-PR contract: a hitl-explore, or with execution profiles a medium-tier evidence contract approved
     in the legacy work form (usage does not depend on the contract form)."""
     if world.gh.settings.tiers:
         lead = world.lead(legacy_body(outcome="evidence", profile=LEGACY_PROFILE), legacy=True)
         lead.prove(LEGACY_RESULTS)
         assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
         return lead
-    lead = world.lead(DECIDE)
-    record = lead.decide()
-    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)["ok"]
+    lead = world.lead(DISCARD)
+    lead.prove_discard()
+    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
     return lead
 
 
@@ -375,10 +375,10 @@ def test_the_completion_message_is_the_recorded_report_and_comes_after_the_renam
 def test_an_unreported_pause_is_reported_before_the_rename_and_the_completion_message(world: World) -> None:
     """A legacy pause toward the Assistant answered from another source stays unreported until its report; only a
     legacy pause can, since a direct-human pause resumes only after its notification report."""
-    lead = world.lead(DECIDE)
-    record = lead.decide()
+    lead = world.lead(DISCARD)
+    lead.prove_discard()
     legacy_pause_answered(world, lead, "human")
-    value = lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)
+    value = lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))
     assert value["flags"] == ["pause-unreported", "completion-unreported"] and "close" in value["final_action"]
     value = lead.close()
     assert value["flags"] == ["pause-unreported"]
