@@ -18,7 +18,7 @@ depends_on: []
 The user need and the area's boundaries.
 
 ## Feature name
-Status: approved
+Status: proposed
 
 ### DOMAIN-1: Observable outcome
 
@@ -64,14 +64,14 @@ being the target's exact H1 and the text its exact summary:
 
 Domain indexes may also cover deeper directories of the same domain.
 
-## Design page
+## Overview page
 
-A freeform page under `docs/design-specs/`: prose, diagrams, tables or slides, with no requirements or status
+A freeform page under `docs/overview-specs/`: prose, diagrams, tables or slides, with no requirements or status
 lines. Its index line copies its summary like any other entry.
 
 ```markdown
 ---
-type: design-spec
+type: overview-spec
 summary: "One sentence describing what the page explains."
 covers: ["docs/product-specs/example-domain/feature-area.md", "docs/technical-specs/example-domain/contract.md"]
 ---
@@ -79,7 +79,7 @@ covers: ["docs/product-specs/example-domain/feature-area.md", "docs/technical-sp
 # How the feature area works
 ```
 
-The design index (`docs/design-specs/README.md`, `type: index`) registers the repository's root `README.md`, the
+The overview index (`docs/overview-specs/README.md`, `type: index`) registers the repository's root `README.md`, the
 entry page, on one line: a link to it, then `Covers:` and its covered paths in backticks.
 
 ```markdown
@@ -89,8 +89,7 @@ entry page, on one line: a link to it, then `Covers:` and its covered paths in b
 ## Constitution
 
 `docs/constitution.md` has `type: product-spec`, the root domain and no requirements. The human owns its content:
-an `afk-spec` contract writes accepted intent and adds it to `docs/README.md`. Use `hitl-spec` for live shaping;
-only an unresolved question needing its own conversation calls for `hitl-explore`.
+a `hitl-decide` contract records it, and an `afk-spec` contract writes it and adds it to `docs/README.md`.
 
 ```markdown
 ---
@@ -117,7 +116,28 @@ depends_on: []
 How and by whom this document changes.
 ```
 
-## Inputs from exploration
+## Decision record
 
-Use [Exploration](../../splice-exploration/SKILL.md) for topic files and the whole-design check. Name the
-reviewed revision, not a moving draft. Earlier accepted decision records remain frozen inputs only.
+A `hitl-decide` Lead posts it as one comment on its issue; it is never edited, and a newer record supersedes it.
+It is an input to an `afk-spec` contract, never authority itself.
+
+```markdown
+## Decision record: <topic>
+
+**Goal:** <what this decides, and why it matters>
+
+**Decisions**
+1. <desired behavior, what not how>. Reason: <why>
+2. ...
+
+**Rejected options**
+- <option>: <reason>
+
+**Not decided:** <what stays open, or "nothing">
+
+**Facts relied on:** <cited facts, research folders included>
+
+**Specs affected:** <spec paths and features>
+
+**Supersedes:** <earlier decision record links, or "none">
+```

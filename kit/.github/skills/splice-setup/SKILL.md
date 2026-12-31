@@ -31,10 +31,10 @@ affect everyone on the repository.
 
 | Kind | Files | Behavior |
 |---|---|---|
-| SPLICE | `.github/skills/splice-*/` (`splice-cli/scripts/` holds the engine, the seed templates `splice-cli/templates/`), `.github/extensions/splice-exploration/` (the canvas), the reusable workflows `.github/workflows/splice-*.yml`, `.github/agents/splice-factory-assistant.agent.md`, `.github/instructions/splice.instructions.md`, `.github/ISSUE_TEMPLATE/splice-contract.yml` | Byte for byte the pinned release's. Only `splice.py upgrade` changes them; `doctor` (`splice-files`), every PR's CI scope job, `lead proof`, `lead queue` and premerge refuse any other difference. Project rules go in the project's own instructions. |
+| SPLICE | `.github/skills/splice-*/` (all SPLICE code is `splice-cli/scripts/`, the seed templates `splice-cli/templates/`), the reusable workflows `.github/workflows/splice-*.yml`, `.github/agents/splice-factory-assistant.agent.md`, `.github/instructions/splice.instructions.md`, `.github/ISSUE_TEMPLATE/splice-contract.yml` | Byte for byte the pinned release's. Only `splice.py upgrade` changes them; `doctor` (`splice-files`), every PR's CI scope job, `lead proof`, `lead queue` and premerge refuse any other difference. Project rules go in the project's own instructions. |
 | config | `.splice/config.json`: the project's settings and the pin (`spliceVersion`, `spliceCommit`) | Yours, except the pin, which only `upgrade` moves. `.splice/` holds SPLICE configuration only. |
 | thin workflows | `workflows/pr-merge.yml`, `preview-release.yml`, `preview-release-check.yml`, `preview-release-manual-promote.yml`, `preview-release-promote.yml`, `learnings-digest.yml`, `dependency-dashboard.yml` | Seeded by `setup`, then yours. Their SPLICE jobs call the installed reusable workflows locally (`./.github/workflows/splice-*.yml`, no repository and no tag); your jobs sit beside them. `upgrade` rewrites any remote SPLICE call to the local one and previews required release-name migrations, preserving your jobs and settings. |
-| seeded | `renovate.json`, `pull_request_template.md`, the spec indexes `docs/README.md`, `docs/design-specs/README.md`, `docs/product-specs/README.md`, `docs/technical-specs/README.md`, and `research/README.md` | Created by `setup` only when absent; existing files are kept. |
+| seeded | `renovate.json`, `pull_request_template.md`, the spec indexes `docs/README.md`, `docs/overview-specs/README.md`, `docs/product-specs/README.md`, `docs/technical-specs/README.md`, and `research/README.md` | Created by `setup` only when absent; existing files are kept. |
 
 SPLICE never touches `.github/copilot-instructions.md`: it is the project's.
 
@@ -313,30 +313,6 @@ pulled. The preview also flags:
 - When the release changes the contract form, the Factory Assistant rewrites every open contract into it through a
   normal amendment; `validate`, `approve` and `amend` refuse the old work form (`work.yml`).
 
-## Exploration cutover
-
-Review every affected index, page, incoming link, coverage consumer and contract boundary. Require a
-checked conversion to `design-specs/` and `type: design-spec` preserving anchors, summaries, `covers`,
-requirement IDs and markers. An older factory that cannot check the transition needs a compatible
-release first. Even without overview pages, a configured 0.39.0 factory lacks the outgoing queue
-check for newly filed or approved work. It cannot adopt Exploration directly. Never bypass its
-checker or run the incoming lifecycle before integration. Require the
-independent interface-only review even if the target checker passes.
-
-Present each earlier draft for explicit disposition. Separately authorize accepted intent as approved;
-preserve undecided thinking outside committed specs (through authorized exploration if supported) and
-reserve its IDs. Leave it untouched if the old pin cannot do so. Account for Draft and Approved work,
-dependencies and frozen records through integration, including unreserved issues added after preview.
-Finish incompatible work or obtain authority to shelve and reframe it with new validation, approval
-and dispatch. Never rewrite completed discussions or reuse their approval. Block rollback if the
-target cannot read records or check the format or trial isolation.
-
-Prove with a synthetic sentinel that project discovery (including configured roots), product builds,
-packages and distributed preview and promotion artifacts exclude `explorations/spikes/` and derived
-output. Check broad globs and indirect inputs. Keep every required local, PR and full check. If exclusion
-is uncertain, stop adoption or release until separately authorized project work corrects and verifies it.
-Do not edit project build settings during exploration.
-
 ## Uninstall
 
 Removing SPLICE is a contract too, in this order, so no PR is ever blocked by a check nothing runs:
@@ -344,10 +320,7 @@ Removing SPLICE is a contract too, in this order, so no PR is ever blocked by a 
 1. `github-setup ruleset`'s preview shows the required `gate / CI gate` check: remove it from the ruleset first (the
    repository's ruleset settings), keeping any other rule the project wants.
 2. Remove the SPLICE jobs from the workflows (or the seeded workflows), and the Renovate rule for SPLICE.
-3. Verify the installed inventory against the pinned release before proposing removal. Show the exact
-   `.github/extensions/splice-exploration/` files and `.github/skills/splice-exploration/` separately.
-   Refuse any ownership collision. Remove SPLICE's files only after verification (including those components,
-   other SPLICE skills, agent, instructions and contract form) and SPLICE configuration. Preserve other
-   extensions, project boards, designs, spikes, research and specs. Labels and the delivery Project may stay as history.
+3. Remove SPLICE's files (`.github/skills/splice-*`, the SPLICE agent, `.github/instructions/splice.instructions.md`,
+   the contract form) and `.splice/`. Labels and the delivery Project may stay as history.
 4. Each clone's post-checkout hook goes quiet once the primary checkout has no `splice.py`; delete it from
    `.git/hooks/` (restoring `post-checkout.pre-splice`) at leisure.

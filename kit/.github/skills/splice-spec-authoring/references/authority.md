@@ -10,7 +10,7 @@ The codebase is implementation evidence, not the source of desired behavior, and
 
 - Specs describe the **current desired state only**. Delivery history, migration notes, release labels and issue
   references live in issues and pull requests; durable decisions live in the spec they change.
-- Research folders (`research/<date>-<slug>/`), reviewed boards and historical decision records are dated
+- Research folders (`research/<date>-<slug>/`) and decision records (`hitl-decide` issue comments) are dated
   inputs, never authority: an authorized contract writes an accepted source into the specs, and only the spec then
   states the desired behavior.
 - Before preserving, copying or extending a behavior, check its authority: the constitution for product intent,
@@ -23,7 +23,7 @@ The codebase is implementation evidence, not the source of desired behavior, and
   - Major mismatch, a product change, an ownership boundary crossed, or a spec that looks wrong or incomplete:
     stop and ask the Factory Assistant (a clarification, or the human through Input needed when the contract must
     change) with the decision in the user's terms and the real options; material intent changes go to
-    the human through a `hitl-explore` contract, or a `hitl-spec` when the human shapes the spec text themselves.
+    the human through a `hitl-decide` contract, or a `hitl-spec` when the human shapes the spec text themselves.
     The owning spec changes, through `afk-spec` or `hitl-spec`, before the
     implementation does for redesigns and new features; an authorized `afk-fix` may specify and prove a narrow
     correction in the same pull request when no product choice is undecided.

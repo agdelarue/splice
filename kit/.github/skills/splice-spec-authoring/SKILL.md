@@ -1,6 +1,6 @@
 ---
 name: splice-spec-authoring
-description: "Conventions for a repository's constitution, product specs and technical specs: placement, the exact frontmatter, features with approved/implemented status, requirements with one SHALL sentence and Given/When/Then scenarios, indexes, test markers, the spec check, research folders, and spec-first contracts and proof. Use when authoring or reviewing specs, writing a contract that touches specified behavior, proving delivered requirements, or when code and specs disagree."
+description: "Conventions for a repository's constitution, product specs and technical specs: placement, the exact frontmatter, features with proposed/approved/implemented status, requirements with one SHALL sentence and Given/When/Then scenarios, indexes, test markers, the spec check, research folders, and spec-first contracts and proof. Use when authoring or reviewing specs, writing a contract that touches specified behavior, proving delivered requirements, or when code and specs disagree."
 ---
 
 # Spec Authoring
@@ -17,8 +17,8 @@ a requirement that conflicts with the constitution.
 - Product specs state observable behavior. **If implementation could change without anything the user observes
   changing, the content is technical:** contracts, data and invariants belong in technical specs.
 - Use `docs/product-specs/<domain>/` and `docs/technical-specs/<domain>/`; each tree and each domain has a
-  `README.md` index. Design specs live in `docs/design-specs/` with its own `README.md` index ([Design
-  Specs](#design-specs)). The constitution (`docs/constitution.md`) and any roadmap live directly under `docs/`. The docs
+  `README.md` index. Overview specs live in `docs/overview-specs/` with its own `README.md` index ([Overview
+  Specs](#overview-specs)). The constitution (`docs/constitution.md`) and any roadmap live directly under `docs/`. The docs
   root and the root domain come from `specs` in `.splice/config.json` (`root`, default `docs`; `domain`,
   default the repository name).
 - One H1 per document, without `PRD:` or `Spec:` prefixes. No document status line, lifecycle header, coverage
@@ -27,8 +27,8 @@ a requirement that conflicts with the constitution.
 
 ## Exact Frontmatter
 
-Every product spec, technical spec and index has YAML frontmatter with exactly these five keys (design pages
-have their own schema, [Design Specs](#design-specs)):
+Every product spec, technical spec and index has YAML frontmatter with exactly these five keys (overview pages
+have their own schema, [Overview Specs](#overview-specs)):
 
 | Key | Value |
 |---|---|
@@ -49,11 +49,12 @@ one issue before approving it. Directly below its heading write exactly one stat
 
 ```markdown
 ## Feature title
-Status: approved
+Status: proposed
 ```
 
 | Status | Meaning |
 |---|---|
+| `proposed` | Draft; not approved intent, not deliverable |
 | `approved` | Desired state, not built yet |
 | `implemented` | Built; its requirements may stay unproven only while it is unchanged (the spec check's **implemented, unproven** backlog) |
 
@@ -80,25 +81,25 @@ Then the specified outcome holds.
   Cover failure and preservation cases where they apply. Scenarios never add requirements.
 - IDs are `PREFIX-N` (uppercase, hyphenated), unique across the repository, kept forever and never reused.
 
-## Design Specs
+## Overview Specs
 
-The design explains the software to a person in prose, diagrams, examples, tables or presentation slides: a third
+The overview explains the software to a person in prose, diagrams, examples, tables or presentation slides: a third
 spec level governed by the same Kinds, lifecycle and spec check.
 
-- An design page has three required frontmatter keys: `type: design-spec`, a one-line `summary` and `covers`, the
+- An overview page has three required frontmatter keys: `type: overview-spec`, a one-line `summary` and `covers`, the
   repository-relative paths of the product and technical spec documents it describes (those documents never link
   back). Only the optional extra key `marp: true` is allowed, enabling Marp preview for slide decks; other values
   and extra keys are errors, and product specs, technical specs and indexes never allow `marp`.
   No requirement IDs, SHALL sentences, scenarios or feature status lines; its body is freeform.
-- The repository's root `README.md` is the design's brief entry page linking into design pages, with no spec
-  frontmatter: the design index registers it on one line linking it, followed by `Covers:` and its covered paths
+- The repository's root `README.md` is the overview's brief entry page linking into overview pages, with no spec
+  frontmatter: the overview index registers it on one line linking it, followed by `Covers:` and its covered paths
   in backticks.
 - Describe how the software works today; label anything not yet built as planned, never as available.
 - Detailed specs take precedence: keep each affected spec level consistent in the same pull request, correcting the
-  design where it disagrees with a product or technical spec.
-- A spec contract's design part (in its Boundaries) of `none` excludes new design material but never waives
+  overview where it disagrees with a product or technical spec.
+- A spec contract's overview part (in its Boundaries) of `none` excludes new overview material but never waives
   updating or confirming pages already covering a changed product or technical spec; the spec check lists them under
-  `design alignment`.
+  `overview alignment`.
 
 ## Adoption: Touch It, Convert It
 
@@ -131,19 +132,19 @@ contract bringing the feature to `implemented`, filing it only on the human's go
 
 Specs are the single source of desired behavior. A redesign or new feature goes `afk-spec` → `afk-deliver`, the `afk-spec`
 citing its accepted source in References (the human's request, an approved PRD, an accepted research
-recommendation or a complete reviewed board); only unresolved exploration needing its own session goes `hitl-explore` first, unless the human shapes the spec text
+recommendation); only something undecided goes `hitl-decide` first, unless the human shapes the spec text
 themselves in a `hitl-spec`. Each contract declares one Kind with its required criterion (`splice-github-issues`
 skill, Kinds):
 
-- `hitl-explore`: follow `splice-exploration`. Publish the reviewed comparison or keep nothing. A board can
-  preserve competing alternatives; it is an input, never a spec. Unsettled intent stays outside committed specs.
+- `hitl-decide`: the Lead and the human agree a decision record, one comment on the issue (no PR), accepted by a
+  `human: @login` criterion. It states desired behavior, what not how; it is an input, not a spec.
 - `hitl-spec`: the Lead edits the specs as the human directs in its chat, the human's direction being the source
-  (no prior `hitl-explore`); it changes only the specs root and the root README design entry, within the area its
-  contract states. New features, and changed features that were not `implemented`, are `approved`;
-  a changed `implemented` feature follows its review verdict (below). A required `human: @login` criterion accepts the final spec diff on
+  (no prior `hitl-decide`); it changes only the specs root and the root README overview entry, within the area its
+  contract states. New features, and changed features that were not `implemented`, are `approved` unless the human
+  marks them `proposed`; a changed `implemented` feature follows its review verdict (below). A required `human: @login` criterion accepts the final spec diff on
   the proven head.
-- `afk-spec`: changes only the specs root and the root README design entry, from the accepted source (or code truth) named in References; authored
-  or changed features are `approved`, except a changed `implemented` feature, which follows its review
+- `afk-spec`: changes only the specs root and the root README overview entry, from the accepted source (or code truth) named in References; authored
+  or changed features are `proposed` or `approved`, except a changed `implemented` feature, which follows its review
   verdict (below). A required `agentic:` criterion judges that the spec matches
   that source; the content was decided there.
 - `afk-deliver`: a required `hard: spec-conformance` criterion names requirement IDs approved or implemented on the
@@ -161,8 +162,8 @@ skill, Kinds):
   `mirrors` verdict and nothing more. A spec found wrong or missing goes to the Assistant
   as a clarification only when existing authority can settle it; a human-only choice, including conflicting Decided
   points or an expanded contract, goes straight to the Lead's direct-human sequence without asking the Assistant first; the
-  Assistant amends the contract to cover the spec fix, made in the same PR. Neither fix route decides intent.
-  An explicit exploration edit changes no spec: use the separate agreement checks in `splice-exploration`.
+  Assistant amends the contract to cover the spec fix, made in the same PR (a `hitl-decide` first only when
+  undecided).
 - `afk-research`: one new folder under the research root; never a spec change, never a choice between options.
 - Proof maps **every requirement → named scenario → passing test**. Static markers are a floor, not proof: record
   the passing scenario runs.

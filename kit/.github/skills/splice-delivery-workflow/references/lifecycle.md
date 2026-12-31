@@ -16,7 +16,7 @@ The six lanes of the GitHub Project Status field are the lifecycle. PR existence
 | Working → Merging | `queue` | Lead |
 | Merging → Working | `release` | Queue step |
 | Merging → Done | `merge` | Queue step |
-| Working → Done | `complete --contract REV` (confirmed keep-nothing `hitl-explore`, no PR) | Lead |
+| Working → Done | `complete --decision-record URL` (`hitl-decide` only, no PR) | Lead |
 | Working → Input needed | `pause` | Lead |
 | Input needed → Working | `resume` | Same Lead |
 | Input needed or Approved (unstarted) → Draft | `shelve` (voids reservation, token and approval) | Assistant |
@@ -58,7 +58,7 @@ and opening the native form are the agent's job, recorded only once done.
 | Flag | Raised by | Cleared by |
 |---|---|---|
 | `pause-unreported` | Every direct-human pause, including a pause request in Merging (a legacy pause only when it named the recorded Assistant chat) | Lead `report --notification REF` attesting the notification already sent to the Assistant; never an answer |
-| `completion-unreported` | Acceptance by merge or by a `hitl-explore` `complete` | Lead `close`, or Assistant `ack --source` when the Lead cannot close |
+| `completion-unreported` | Acceptance by merge or by a `hitl-decide` `complete` | Lead `close`, or Assistant `ack --source` when the Lead cannot close |
 
 Flags are reporting obligations, not lanes or errors; they never expire, change the queue or clear silently. The
 cleanup sweep keeps a completed issue's worktree until its `close` or `ack` is recorded (`closure-pending`).
@@ -149,18 +149,19 @@ allows only `status` and the identified retry, plus `card` for the Assistant.
 | `owner-conflict` | Another owner, reservation or binding exists |
 | `state-unavailable` | A read or write failed or is ambiguous; nothing is assumed |
 | `revision-mismatch` | The exact contract digest differs from the acknowledged or named revision, or `resume` while the recorded answer's required amendment is missing |
-| `approval-missing` | No recorded approval source for this digest or decision, `--authority assistant` on an `afk-research`, `hitl-explore` or `hitl-spec` contract, `--authority full-failure-reporter` on anything but the `afk-fix` failure contract the reporter filed, `amend` of a started delivery not citing its Lead's recorded human answer, or `resume` on an amendment not citing it |
+| `approval-missing` | No recorded approval source for this digest or decision, `--authority assistant` on an `afk-research`, `hitl-decide` or `hitl-spec` contract, `--authority full-failure-reporter` on anything but the `afk-fix` failure contract the reporter filed, `amend` of a started delivery not citing its Lead's recorded human answer, or `resume` on an amendment not citing it |
 | `invalid-contract` | The body fails contract validation (its sections, its Kind's required criterion, `afk-deliver` requirement IDs not approved or implemented on the default branch, or the old work form), or a criterion is workflow-owned |
 | `kind-change` | `approve` refuses a Kind that differs from the previously approved revision without an approved amendment |
-| `no-pr-kind` | `queue` refuses a keep-nothing disposition; use `complete` only after proving it |
+| `no-pr-kind` | `queue` refuses a `hitl-decide` contract; it completes with its decision record instead |
 | `evidence-outcome`, `classification-change` | The equivalents of `no-pr-kind` and `kind-change` for a contract still in the old work form |
 | `post-merge-evidence` | A criterion is provable only after merge |
 | `blocked-dependency` | An open blocker blocks the issue; a blocker closed as not planned or duplicate no longer blocks |
 | `grouping-parent` | `dispatch` or `start` on an issue with sub-issues; dispatch its sub-issues instead |
 | `children-unaccepted` | `close-parent` on an issue with no sub-issue, or with a sub-issue open or closed as not planned or duplicate (each named) |
-| `invalid-plan` | Proof results name a criterion outside the Acceptance criteria table, use a subject that differs from its Criterion text, or are malformed; includes incomplete exploration confirmation or sources |
+| `invalid-plan` | Proof results name a criterion outside the Acceptance criteria table, use a subject that differs from its Criterion text, or are malformed; or `complete --decision-record` on a contract that is not `hitl-decide` |
 | `fix-requirements-missing` | An `afk-fix` proof names neither eligible restored IDs nor approved or implemented candidate IDs added by its own PR, each marked on a test the fix adds or changes, nor `"no-behavior-change"`; or names `no-behavior-change` while its own diff changes a spec-marked test or spec text beyond structure and rewording features that stay `implemented` on a `mirrors` review verdict. Scenario-to-passing-test mappings are criterion evidence; failing required commands use the existing local-command refusal |
 | `spec-review-missing` | A proof's `spec_reviews` lack a `mirrors` or `differs` verdict for a feature the spec check lists under `changed implemented features`, lack a `cleanup` verdict for `changed unnumbered features`, change an unnumbered cleanup's status, name an unlisted feature, are malformed, or keep a `differs` feature `implemented`; for a whole-release SPLICE upgrade, also an absent or incomplete `interface-only` review: no valid `upgrade_review`, an interface adaptation candidate without its `interface-only` verdict, spec edits without a documented mapping, no cited release notes, or an old interface name still referenced and not retained |
+| `decision-record-missing` | `complete` on a `hitl-decide` contract without a decision record: a comment on the issue cited as evidence by the passing `human:` criterion |
 | `dirty-worktree` | Uncommitted or unpushed changes |
 | `upgrade-not-idle` | `dispatch` or `start` of a SPLICE upgrade (`splice-upgrade` label) while another issue is reserved, Working, Input needed or Merging: wait for them |
 | `upgrade-active` | `dispatch` or `start` of another issue while a SPLICE upgrade is reserved, Working, Input needed or Merging: wait until it is Done |
@@ -170,7 +171,7 @@ allows only `status` and the identified retry, plus `card` for the Assistant.
 | `proof-stale` | Proof predates the contract revision, the PR's own diff changed, or a human sign-off is older than the latest review pause (`pause --review`) for its criterion on the current revision |
 | `reason-missing` | `pause` needs a short public reason stating the decision needed and one of the five direct-human cases (`--case`), with `--review` exactly for `human-signoff` and `--budget` exactly for `budget-beyond-delegation`; an optional `--next-actor` must be the originating Assistant |
 | `answer-missing` | `answer` or `resume` without the decision summary of the human's answer, its `amendment` need or, for a sign-off, @login's own issue comment; `resume` before the answer is recorded with `answer` |
-| `not-evidence-only` | `complete` on a contract that is not `hitl-explore`, or a PR or own diff exists; `hitl-spec` and every `afk-` kind merge a PR through the queue |
+| `not-evidence-only` | `complete` on a contract that is not `hitl-decide`, or a PR or own diff exists; `hitl-spec` and every `afk-` kind merge a PR through the queue |
 | `unresolved-wait` | An unsettled pause blocks the command |
 | `queue-active` | A queue entry, slot or PR run is still active |
 | `invalid-report` | The report body is empty, unreadable or malformed; a pause report without `--notification` (the notification already sent); no Assistant destination recorded; or `answer` or `resume` before the pause's notification report |
@@ -249,9 +250,9 @@ in your own chat; `afk-` (away from keyboard) works alone. A Kind change is an a
 | Kind | Output | Required criterion |
 |---|---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` (report, mock variants, prototype, measurements, benchmark, deck) through a PR; it never chooses between options | One naming the folder |
-| `hitl-explore` | Publish a reviewed topic or keep nothing; Tier `critical` | `hard: disposition` for the selected permitted ending, including separate confirmation |
-| `hitl-spec` | Spec changes under the specs root (`docs/`) shaped with the human in your chat, their direction being the source, through a PR; nothing outside the specs root except the root README its design index declares as the design's entry page; Tier `critical` | One judged by `human: @login` accepting the final spec diff on the proven head: proof refuses it unless it cites that account's own comment naming the head commit being proven |
-| `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source its References cite (the human's request, an approved PRD, an accepted research recommendation, a decision record, or code truth), through a PR; nothing outside the specs root except the root README its design index declares as the design's entry page | One judged by `agentic:` that the spec matches its source (named in References) |
+| `hitl-decide` | A decision record agreed with the human: one comment on the issue; no PR; Tier `critical` | One judged by `human: @login` accepting the decision record |
+| `hitl-spec` | Spec changes under the specs root (`docs/`) shaped with the human in your chat, their direction being the source, through a PR; nothing outside the specs root except the root README its overview index declares as the overview's entry page; Tier `critical` | One judged by `human: @login` accepting the final spec diff on the proven head: proof refuses it unless it cites that account's own comment naming the head commit being proven |
+| `afk-spec` | Spec changes under the specs root (`docs/`) from an accepted source its References cite (the human's request, an approved PRD, an accepted research recommendation, a decision record, or code truth), through a PR; nothing outside the specs root except the root README its overview index declares as the overview's entry page | One judged by `agentic:` that the spec matches its source (named in References) |
 | `afk-deliver` | Code for approved requirements, or changes touching no specified behavior, through a PR | One judged by `hard: spec-conformance` naming the requirement IDs (approved or implemented on the default branch), or one stating that no specified behavior changes (then the PR changes no spec text or spec-marked test beyond structure-only conversion: headings, status lines, frontmatter; and rewording features that stay `implemented` on a `mirrors` review verdict) |
 | `afk-fix` | A narrow fix or small behavior correction with no undecided product choice, its missing requirements when authorized, and its regression test, through a PR | One requiring a regression test that fails before the fix and passes after; at proof you name restored or added requirement IDs (results key `requirements`) with every named scenario mapped to a passing spec-marked test added or changed by the fix, or `"no-behavior-change"` for a fix of tests, CI or tooling |
 
@@ -263,21 +264,18 @@ contract declares a rewording, and the Assistant never asks the human about it.
 
 | Mode | How you work |
 |---|---|
-| `hitl-` | In plain chat: a conversation, one topic at a time, each with your view and reason. Every decision comes from the human, never from your own answer or a sub-agent review; never reopen a Decided boundary unless the human does. Use native question forms only for the five direct-human cases in Input needed, whatever the choice's complexity. Decisions land on the board (`hitl-explore`) or the shaped specs (`hitl-spec`), not in issue comments. Clarifications, notifications and your completion report reach the Assistant as for `afk-` |
+| `hitl-` | In plain chat: a conversation, one topic at a time, each with your view and reason. Every decision comes from the human, never from your own answer or a sub-agent review; never reopen a Decided boundary unless the human does. Use native question forms only for the five direct-human cases in Input needed, whatever the choice's complexity. Decisions land in the decision record (`hitl-decide`) or the shaped specs (`hitl-spec`), not in issue comments. Clarifications, notifications and your completion report reach the Assistant as for `afk-` |
 | `afk-` | Alone. Ask the Assistant clarifications while Working; enter Input needed only for the five direct-human cases ([Pausing](#pausing-and-escalation)) |
 
 Both modes ask the person a `human:` criterion names directly (below) and report completion to the Assistant.
-`complete` is for keep-nothing `hitl-explore` only; `hitl-spec` and every `afk-` kind merge a PR through the queue.
+`complete` is for `hitl-decide` only; `hitl-spec` and every `afk-` kind merge a PR through the queue.
 
-**Exploration**: use [Exploration](../../splice-exploration/SKILL.md) for contract fields, confirmation and proof.
-Only a fixed-source agreed edit replaces `afk-fix` defect evidence with exact comparison and a whole-topic check.
-The queue never transports a publication confirmation to another head. Even a clean update requires release
-to draft and Working, fresh review and confirmation, proof and submission. Ordinary proof transport is unchanged.
-
-**Historical decision record**: use only the frozen text at acceptance, not a later edit. It holds
+**Decision record** (`hitl-decide`): one comment on the issue, never edited; a newer record supersedes it. It holds
 the topic and goal; numbered decisions (desired behavior, what not how, each with its reason); rejected options
 with reasons; what is not decided; the facts relied on, cited (research folders included); the specs it affects;
-and the earlier records it supersedes. Research folders and decision records are dated inputs, never authority: only specs state desired
+and the earlier records it supersedes. Complete with `complete --contract REV --decision-record URL`: the URL must
+be a comment on the issue cited as evidence by the passing `human:` criterion, and the completion checkpoint freezes
+its full text. Research folders and decision records are dated inputs, never authority: only specs state desired
 behavior.
 
 Contracts approved in the old work form keep moving (`status`, `proof`, `queue`, `shelve`, `complete`); `validate`,
@@ -354,8 +352,8 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   Assistant for a cited clarification while Working only when existing authority can settle it; when the correction
   needs changed intent, expanded boundaries or a choice between Decided points, go straight to the direct-human
   sequence without asking the Assistant first. The Assistant amends the contract from your recorded answer to cover
-  the spec fix, then fix the spec in the same PR. A `hitl-explore` comes first only when the fix needs an undecided
-  product decision in a separate session.
+  the spec fix, then fix the spec in the same PR. A `hitl-decide` comes first only when the fix needs an undecided
+  product decision.
 - Budget reached: when an existing scoped budget delegation covers the extension, ask the Assistant, which
   authorizes it citing that delegation; record it while Working with `answer --answer FILE`: `{"summary": "<the
   authorization's decision summary>", "event": "<the Budget request link>", "budget": {"limit": N, "authority":
