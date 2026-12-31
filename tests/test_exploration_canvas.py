@@ -81,12 +81,14 @@ def provider(root: Path, label: str):
 @pytest.fixture
 def browser():
     options = webdriver.ChromeOptions()
-    options.binary_location = shutil.which("chromium") or shutil.which("google-chrome")
+    # Hosted runners pair ChromeDriver with stable Chrome, not their separate Chromium snapshot.
+    options.binary_location = shutil.which("google-chrome") or shutil.which("chromium")
     options.add_argument("--headless=new")
     options.add_argument("--window-size=740,550")
     options.add_argument("--disable-background-networking")
     options.add_argument("--disable-sync")
-    with webdriver.Chrome(service=Service(shutil.which("chromedriver")), options=options) as driver:
+    service = Service(shutil.which("chromedriver"), log_output=subprocess.STDOUT)
+    with webdriver.Chrome(service=service, options=options) as driver:
         yield driver
 
 
