@@ -156,6 +156,10 @@ Learn more:
 | In your repository | SPLICE's own files, byte for byte the pinned release's: the skills with all SPLICE code (`.github/skills/splice-*`), the reusable workflows (`.github/workflows/splice-*.yml`), the agent, `.github/instructions/splice.instructions.md` and the contract form `.github/ISSUE_TEMPLATE/splice-contract.yml`; `.splice/config.json` with the pin (`spliceVersion`, `spliceCommit`); thin workflows calling the installed reusable ones locally (PR Merge with its stable gate, Preview Release, Check, Promote, Learnings Digest, Dependency Dashboard) beside your own jobs; research folder rules and PR template. Your `.github/copilot-instructions.md` is never touched |
 | GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset and Dependabot alerts |
 
+The table and repository tree describe today's layout. The planned Exploration kit adds
+the shared skill and `.github/extensions/splice-exploration/` to the pinned installation.
+Only the canvas provider and renderer will contain SPLICE code outside the CLI skill.
+
 ## How it's built
 
 Before publication, run `python3 tools/github_text.py --repo agdelarue/splice` with authenticated `gh`.

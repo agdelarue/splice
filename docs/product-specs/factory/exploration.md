@@ -75,7 +75,7 @@ Then it explains trade-offs, credible alternatives and remaining uncertainties w
 
 ### EXP-TALK-4: Coordinate without steering
 
-WHEN topics overlap, the Assistant SHALL propose a grouping or order based on dependencies while leaving regrouping and sharing findings to the person.
+WHEN topics overlap, the Assistant SHALL recommend exploring a decision shared by both topics together, otherwise suggesting an order for dependent questions, while leaving regrouping and sharing findings to the person.
 
 #### Scenario: independent conversations
 
@@ -251,6 +251,16 @@ Given a consequential question with no fixed threshold for separate research,
 When research is commissioned,
 Then its Worker returns findings and limitations in a new dated folder without choosing a design or replacing the topic owner.
 
+### EXP-TRY-9: Report the limits with the result
+
+WHEN delivering commissioned research, the research Worker SHALL report the findings and their limitations together in the new dated research folder, leaving the choice to the person.
+
+#### Scenario: repeat visits only
+
+Given a benchmark excluded first visits,
+When the research Worker publishes the report,
+Then the folder itself explains what was measured and why the result cannot establish first-visit performance, without selecting a design.
+
 ### EXP-TRY-4: Reconcile returning evidence
 
 WHEN authorized findings return to the requesting conversation, the Exploration Worker SHALL reassess their applicability and limits against the current goal and question before use, updating the board and affected designs under the same decision and consistency rules.
@@ -379,7 +389,7 @@ Then the Assistant explains what is missing rather than reconstructing the board
 
 ### EXP-END-4: Distinguish closure from readiness
 
-WHEN considering dependent work, the Assistant SHALL verify the needed choice remains settled independently of the native issue blocker.
+WHEN considering dependent work, the Assistant SHALL verify the needed choice remains settled independently of the native issue blocker, withholding dependent work and offering available independent work instead if the answer is open.
 
 #### Scenario: closed with no answer
 
@@ -502,11 +512,15 @@ Given a substitute receives notice but has no authority to approve,
 When the person now requires a team view before release,
 Then the Worker pauses and records the authorized scope decision, awaiting any amendment, updated specs and separate authority to build the addition.
 
+### EXP-SPEC-10: Explain the impact of a scope change
+
+WHEN the person raises a possible scope change with the Assistant during delivery, the Assistant SHALL request a hold on the affected action first and explain the dependency and additional cost, identifying unknown costs as such, before seeking confirmation.
+
 #### Scenario: change raised elsewhere
 
 Given the person raises the conflict with the Assistant first,
-When it requests a hold on affected action and explains dependency and cost,
-Then only confirmed changes proceed through the proper owners; delivery still proves all authorized scenarios and reports unknown effects in use.
+When adding the team view would require new specs and delivery work,
+Then the Assistant first asks the Worker to hold the affected action, explains the prerequisite and extra cost and leaves the assignment unchanged unless confirmed and authorized through the proper owners.
 
 ### EXP-SPEC-9: Return evidence from use
 

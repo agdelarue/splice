@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "Topic files, contract checks, evidence, isolation and release boundaries for Exploration."
-implements: ["EXP-TALK-1", "EXP-TALK-2", "EXP-TALK-3", "EXP-TALK-4", "EXP-TALK-5", "EXP-TALK-6", "EXP-TALK-7", "EXP-TALK-8", "EXP-BOARD-1", "EXP-BOARD-2", "EXP-BOARD-3", "EXP-BOARD-4", "EXP-BOARD-5", "EXP-BOARD-6", "EXP-BOARD-7", "EXP-BOARD-8", "EXP-TRY-1", "EXP-TRY-2", "EXP-TRY-3", "EXP-TRY-4", "EXP-TRY-5", "EXP-TRY-6", "EXP-TRY-7", "EXP-TRY-8", "EXP-EDIT-1", "EXP-EDIT-2", "EXP-END-1", "EXP-END-2", "EXP-END-3", "EXP-END-4", "EXP-END-5", "EXP-END-6", "EXP-SPEC-1", "EXP-SPEC-2", "EXP-SPEC-3", "EXP-SPEC-4", "EXP-SPEC-5", "EXP-SPEC-6", "EXP-SPEC-7", "EXP-SPEC-8", "EXP-SPEC-9", "EXP-VIEW-1", "EXP-VIEW-2", "EXP-VIEW-3", "EXP-VIEW-4", "EXP-VIEW-5", "EXP-VIEW-6", "EXP-ADOPT-1", "EXP-ADOPT-2", "EXP-ADOPT-3", "EXP-ADOPT-4", "EXP-ADOPT-5"]
+implements: ["EXP-TALK-1", "EXP-TALK-2", "EXP-TALK-3", "EXP-TALK-4", "EXP-TALK-5", "EXP-TALK-6", "EXP-TALK-7", "EXP-TALK-8", "EXP-BOARD-1", "EXP-BOARD-2", "EXP-BOARD-3", "EXP-BOARD-4", "EXP-BOARD-5", "EXP-BOARD-6", "EXP-BOARD-7", "EXP-BOARD-8", "EXP-TRY-1", "EXP-TRY-2", "EXP-TRY-3", "EXP-TRY-4", "EXP-TRY-5", "EXP-TRY-6", "EXP-TRY-7", "EXP-TRY-8", "EXP-TRY-9", "EXP-EDIT-1", "EXP-EDIT-2", "EXP-END-1", "EXP-END-2", "EXP-END-3", "EXP-END-4", "EXP-END-5", "EXP-END-6", "EXP-SPEC-1", "EXP-SPEC-2", "EXP-SPEC-3", "EXP-SPEC-4", "EXP-SPEC-5", "EXP-SPEC-6", "EXP-SPEC-7", "EXP-SPEC-8", "EXP-SPEC-9", "EXP-SPEC-10", "EXP-VIEW-1", "EXP-VIEW-2", "EXP-VIEW-3", "EXP-VIEW-4", "EXP-VIEW-5", "EXP-VIEW-6", "EXP-ADOPT-1", "EXP-ADOPT-2", "EXP-ADOPT-3", "EXP-ADOPT-4", "EXP-ADOPT-5"]
 depends_on: ["docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/spec-check.md", "docs/technical-specs/factory/delivery-records.md", "docs/technical-specs/factory/command-line.md", "docs/technical-specs/factory/pinned-execution.md", "docs/technical-specs/factory/ci-queue.md"]
 ---
 
@@ -458,7 +458,13 @@ Status: approved
 
 ### EXI-DOC-1: One design tree
 
-WHEN using the Exploration format, setup, authors and checks SHALL use `design-specs/` under the configured root and `type: design-spec` in place of `overview-specs/` and `type: overview-spec`.
+WHEN using the Exploration format, setup, authors and checks SHALL use `design-specs/` under the configured root and `type: design-spec` in place of `overview-specs/` and `type: overview-spec`, naming design pages for stable journeys or capabilities.
+
+#### Scenario: a second assignment changes the handoff
+
+Given an existing design page for approval handoffs,
+When a later assignment changes that journey,
+Then the page remains named for the handoff rather than the assignment, without requiring a new page.
 
 #### Scenario: journey and slides
 
