@@ -23,6 +23,11 @@ unavailable step reports `ok` false with its refusal.
 
 Full runs validate the default branch head separately, take no queue turn and never wait for PRs.
 
+For planned `hitl-explore` publication, EXI-OUT-7 and EXI-OUT-8 in
+[Exploration interfaces](exploration.md) override automatic head replacement in QUEUE-PROMOTE-1
+and QUEUE-SETTLE-3. Stale confirmation at any stage, including QUEUE-PREMERGE-1, requires
+release, not a new stamp, another run or a wait for review in the slot.
+
 ## Pull request body
 Status: implemented
 

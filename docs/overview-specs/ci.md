@@ -1,7 +1,7 @@
 ---
 type: overview-spec
 summary: "How SPLICE runs CI on GitHub Actions: the PR fast gate, full runs with previews, promoted releases and failure contracts."
-covers: ["docs/product-specs/factory/ci-and-releases.md", "docs/product-specs/factory/test-plan.md", "docs/technical-specs/factory/ci-queue.md", "docs/technical-specs/factory/reusable-workflows.md"]
+covers: ["docs/product-specs/factory/ci-and-releases.md", "docs/product-specs/factory/test-plan.md", "docs/technical-specs/factory/ci-queue.md", "docs/technical-specs/factory/reusable-workflows.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md", "docs/technical-specs/factory/delivery-records.md"]
 ---
 
 # CI
@@ -77,6 +77,10 @@ default branch keeps the proof valid, two consecutive failed full runs freeze or
 runner outage keeps the slot instead of failing the PR. The rules are in
 [CI and releases](../product-specs/factory/ci-and-releases.md#single-ci-lane); slot, order, promotion, settlement and
 outage handling in [CI queue](../technical-specs/factory/ci-queue.md).
+
+Planned exception: publishing under `hitl-explore` requires confirmation of the exact head,
+retained work and exclusions. Even a clean merge that changes that head sends the PR back
+for review and proof, freeing the lane rather than starting another run.
 
 The PR CI run name records the tested subject: `#<issue> · PR <pr> · <full head sha>/<full base sha>`.
 

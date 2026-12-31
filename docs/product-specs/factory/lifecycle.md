@@ -18,7 +18,8 @@ Each issue has exactly one owning Lead, one worktree and branch and one writer a
 or transferred silently, and an ended turn never releases it.
 
 [Exploration](exploration.md) replaces the decision-only Working to Done route for new contracts:
-only the verified keep-nothing outcome completes directly; publication uses the ordinary queue.
+only the verified keep-nothing outcome completes directly; publication uses the ordinary queue
+with exact-head confirmation. A changed publication head returns for review even when the own diff is unchanged.
 
 ## Lanes
 Status: implemented

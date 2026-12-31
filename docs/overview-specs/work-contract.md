@@ -1,13 +1,15 @@
 ---
 type: overview-spec
 summary: "The issue contract: its six sections, the Kinds, acceptance criteria and their judges, tier and budget."
-covers: ["docs/product-specs/factory/contracts.md", "docs/product-specs/factory/budget-and-usage.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/lead-settings.md", "docs/technical-specs/factory/configuration.md"]
+covers: ["docs/product-specs/factory/contracts.md", "docs/product-specs/factory/budget-and-usage.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/lead-settings.md", "docs/technical-specs/factory/configuration.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md"]
 ---
 
 # Work Contract
 
 These are today's contract types. [From idea to design](idea-to-design.md#six-contracts) describes
 the planned replacement of the decision contract and the separate proof for an agreed exploration edit.
+Reopening a board question won't change a contract boundary or authorize a partial edit.
+Confirming what to publish won't replace any named reviewer's sign-off.
 
 Every delivered issue is a contract created from `.github/ISSUE_TEMPLATE/splice-contract.yml`. The Factory Assistant
 writes every contract (you never write one) and validates the exact body before approval; validation writes nothing

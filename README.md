@@ -130,12 +130,14 @@ flowchart LR
 Learn more:
 
 - [Specs index](docs/README.md): SPLICE's own product and technical specs, the authoritative statement of its
-  behavior, each requirement proven by a marked test. The overview pages below explain and link to them.
+  behavior. Delivery proves implemented behavior with marked tests; approved features may still be unbuilt.
+- [From idea to design](docs/overview-specs/idea-to-design.md): planned Exploration with a Markdown board,
+  linked designs and a kit-supplied canvas you can choose to use. This isn't installed yet.
 - [Constitution](docs/constitution.md): what SPLICE is and is not, and what belongs in it.
 - [Installation](docs/overview-specs/installation.md): requirements, `/splice-init` step by step, teammates, upgrading, uninstalling.
 - [Process](docs/overview-specs/process.md): lanes and commands, intake, dispatch, delivery, the queue step, cleanup and rework.
 - [Specs](docs/overview-specs/specs.md): product and technical specs, requirement IDs and spec-marked tests.
-- [Work Contract](docs/overview-specs/work-contract.md): the six sections, the five Kinds, acceptance criteria and the optional execution profile.
+- [Work Contract](docs/overview-specs/work-contract.md): the six sections, the six Kinds, acceptance criteria and the optional execution profile.
 - [CI](docs/overview-specs/ci.md): the PR fast gate, full runs with previews, promote releases and failure contracts.
 - [Dependency upkeep](docs/overview-specs/dependencies.md): security and upgrade tracks as ordinary contracts, SPLICE itself included.
 - [Presentation deck](docs/overview-specs/deck.md): the whole solution as Marp slides (`make deck` exports HTML;
