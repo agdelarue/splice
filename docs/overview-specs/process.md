@@ -1,7 +1,7 @@
 ---
 type: overview-spec
 summary: "How work flows from a conversation to an accepted outcome: lanes, commands, intake, dispatch, delivery, the queue step, cleanup and rework."
-covers: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/learnings.md", "docs/technical-specs/factory/ci-queue.md", "docs/technical-specs/factory/cleanup-sweep.md", "docs/technical-specs/factory/command-line.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md", "docs/technical-specs/factory/delivery-records.md"]
+covers: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/learnings.md", "docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/ci-queue.md", "docs/technical-specs/factory/cleanup-sweep.md", "docs/technical-specs/factory/command-line.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md", "docs/technical-specs/factory/delivery-records.md"]
 ---
 
 # Process
@@ -38,9 +38,9 @@ flowchart LR
 | Who | Does | With |
 |---|---|---|
 | Factory Assistant | Writes, approves (on your go, or itself when the contract traces to something you accepted), dispatches, amends and shelves contracts; closes grouping parents once their sub-issues are completed; archives finished Lead chats; triages the learnings digest; once, on your go for its exact preview and while nothing is active, runs the repair of earlier publications | `splice.py assistant`, `splice.py repair` |
-| Delivery Lead | Works inside its contract, with you in its chat (`hitl-`) or alone (`afk-`): produces its Kind's output, proves every criterion, submits proven work; pauses at the contract's edge; closes with learnings and a report | `splice.py lead` |
+| Delivery Lead | Works inside its contract, with you in its chat (`hitl-`) or alone (`afk-`): produces its Kind's output, proves every criterion, submits proven work; pauses only for human input; closes with learnings and a report | `splice.py lead` |
 | Queue step | Everything inside Merging: CI turn, current default branch, premerge, merge, release | Run inside every mutating CLI command |
-| You | Approve research, decision and spec shaping contracts, make every decision, sign off `human:` criteria, give the go for each dispatch, grant permissions | Native chat answers |
+| You | Approve research, decision and spec shaping contracts, make product decisions, sign off `human:` criteria, give the go for each dispatch, grant permissions | Native chat answers; issue comments for sign-off |
 
 ## Lanes And Commands
 
@@ -175,28 +175,38 @@ Proof and queue rules are in [Delivery lifecycle](../product-specs/factory/lifec
 
 ### At the contract's edge
 
-The Lead decides everything the contract already decides and persists through failures. It stops only when the work
-needs a decision that isn't its to make, and never decides on your behalf just to keep moving.
+The Lead makes technical choices within the contract and persists through failures. If existing authority can
+answer a question, the Lead asks the Assistant by message while **Working**. The Assistant cites the contract,
+approved specs, recorded decisions or applicable delegation. This neither pauses work nor changes the contract.
 
 ```mermaid
-flowchart LR
-    W["Lead working<br/>within contract"] --> E{"Needs a decision<br/>outside it?"}
-    E -->|"no"| W
-    E -->|"yes"| P["pause + report<br/>chat: Input needed #N &lt;title&gt;"]
-    P --> H["Assistant answers within its<br/>delegation, or asks you"]
-    H --> R["resume<br/>chat: Working #N &lt;title&gt;"]
+flowchart TD
+    W["Lead: Working"] -->|"clarification"| C["Assistant cites existing authority"]
+    C -->|"still Working"| W
+    W -->|"only you can decide"| P["Lead pauses: Input needed"]
+    P --> N["Notify Assistant: issue and chat link only<br/>Record notification"]
+    N --> H["Lead asks you directly in its chat"]
+    H -->|"decision"| A["Record answer"]
+    H -->|"human sign-off"| S["Named account's own issue comment<br/>on the exact candidate"]
+    S --> A
+    A -->|"contract changes"| M["Assistant amends with approval"]
+    M --> R["Lead resumes"]
+    A -->|"contract unchanged"| R
     R --> W
 ```
 
-What reaches you depends on the contract's [Kind](work-contract.md#kinds): a `hitl-` Lead works with you in its chat;
-an `afk-` Lead works alone and pauses only for budget, a tooling or environment failure, a boundary conflict or a spec
-defect ([Delivery Lead](../product-specs/factory/delivery-lead.md#at-the-contracts-edge)). Its questions reach you
-through one front door, the Assistant: within authority you delegated for that scope (for example "you decide
-technical choices inside contracts under #40") it answers itself and tells you; otherwise it brings you the question,
-the Lead's options and its recommendation, and relays your answer
-([Human gates](../product-specs/factory/human-gates.md#delegations)). Contract changes go through `amend`. A `human:`
-criterion is the exception: the Lead asks the named person directly
-([Human gates](../product-specs/factory/human-gates.md#human-sign-off)). Pause, report and resume are in
+For both `hitl-` and `afk-` [Kinds](work-contract.md#kinds), **Input needed** is for changed intent, wider boundaries,
+no solution after different approaches, Budget beyond delegation or a `human:` sign-off. Only you can choose
+between or change Decided points. The Lead skips clarification, pauses, notifies the Assistant with just the
+issue and chat link, records that notification and asks you directly in its own chat's question form with options
+and a recommendation. An unavailable or automatically answered form is not your decision.
+The Assistant points you there without relaying the question or contacting the waiting Lead except for a hold you request.
+
+The Lead asks for `human:` sign-off last, on the exact candidate. If the named account isn't yours, the Lead
+addresses that person on the issue. Only the named account's own issue comment answering the review can pass
+the criterion ([Human gates](../product-specs/factory/human-gates.md#human-sign-off)).
+The Lead records the answer before resuming. If it changes the contract, the Assistant must first `amend`
+with approval based on that record. See [Delivery Lead](../product-specs/factory/delivery-lead.md#at-the-contracts-edge) and
 [Delivery lifecycle](../product-specs/factory/lifecycle.md#pause-report-and-resume).
 
 ### Closing the loop

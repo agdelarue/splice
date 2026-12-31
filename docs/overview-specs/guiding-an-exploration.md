@@ -94,8 +94,9 @@ chooses a next step based on what you still need to learn.
 | Nothing that would change the choice. | Skip another experiment and recommend a rule. |
 
 If you notice the change but can't tell who's responsible, clarify who can approve
-before changing the display. The Worker keeps the finding on the board even if you
-discard the prototype. See [From idea to design](idea-to-design.md#skills-by-role)
+before changing the display. Even if you discard the prototype without making a choice,
+the Worker keeps the finding and its limits on the board, updates every affected design
+and checks the designs together again. See [From idea to design](idea-to-design.md#skills-by-role)
 for who does what.
 
 ## Inspecting the designs

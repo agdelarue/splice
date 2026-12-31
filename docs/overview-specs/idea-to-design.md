@@ -387,8 +387,9 @@ To find out whether you notice a new assignment while reading another decision, 
 working prototype. If you miss the change, try a different signal. If you see the change
 but can't tell who's responsible, clarify ownership first.
 
-The Worker records the finding and its limits on the board and revises the affected
-designs. [Guiding an exploration](guiding-an-exploration.md#try-it-here) shows when the
+Even if you haven't chosen anything and nothing breaks, the Worker carries the finding
+and its limits into Current thinking and every affected design, then checks all the
+designs together again. [Guiding an exploration](guiding-an-exploration.md#try-it-here) shows when the
 same approval belongs in both views.
 
 ### Working in parallel
@@ -545,12 +546,12 @@ and the evidence for individual choices beside the decisions.
 
 ### How the agent uses the board
 
-The Assistant and Worker share the same exploration skill. In a dedicated session,
-the Worker leads the discussion. It identifies the question that matters most to the
-design, challenges assumptions and proposes alternatives. Before recommending a choice,
-it checks the case most likely to overturn it. If the evidence is inconclusive, it
-suggests how to resolve the doubt. Otherwise it explains what it recommends, why
-and what would stay open. You decide. [Guiding an exploration](guiding-an-exploration.md#what-changes-the-next-move)
+The Worker leads throughout a dedicated session. Both the Assistant in chat and the
+Worker identify the question that matters most to the design, challenge assumptions,
+compare alternatives and recommend the smallest useful next step. They check the case
+most likely to overturn a choice. If doubt could change the choice, they suggest how
+to resolve it. Otherwise they recommend a choice and explain why, what you give up
+and what stays open. You decide. [Guiding an exploration](guiding-an-exploration.md#what-changes-the-next-move)
 shows how the Worker chooses the next step.
 
 Making a decision during exploration is distinct from signing off on a spec change.

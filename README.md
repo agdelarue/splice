@@ -12,8 +12,9 @@ Worker, save competing designs without choosing one and return later without the
 
 For delivery, you talk to one **SPLICE Factory Assistant**. It writes each piece
 of work as a GitHub issue contract and, on your go, starts one **Delivery Lead** per issue, each in its own visible chat,
-Git worktree and branch. Leads work in parallel and on their own inside their contracts; a decision at a contract's
-edge goes to the Assistant, which answers within the authority you delegated or asks you. Work counts as done only
+Git worktree and branch. Leads work in parallel inside their contracts. For clarification, the Assistant cites
+existing authority while the Lead stays Working. If only you can decide, the Lead pauses, notifies the Assistant
+and asks you directly in the Lead chat. Work counts as done only
 when every required criterion is proven, and proven changes are then spliced into `main` one at a time through a
 single CI lane run by code. Every closure records learnings, and a daily digest turns them into fixes you choose.
 
@@ -37,15 +38,16 @@ uses no sub-agents, so it is always available to you.
 
 The name is the mechanism: many strands of work, each proven on its own, spliced into one line that stays green.
 
-**Specs say what to build; tests prove it was built.** SPLICE brings an opinionated spec convention: a constitution,
+**Specs describe intent. Delivery proves what was built.** SPLICE brings an opinionated spec convention: a constitution,
 product specs for observable behavior and technical specs for contracts and invariants, written as requirements
 (one `SHALL` each, in EARS form) with Given/When/Then scenarios. Specs are the single source of
-desired behavior, so docs never rot: a behavior change goes `afk-spec` (the spec is written from what you accepted:
+desired behavior, not a snapshot of the code. Approved features may still be unbuilt. A behavior change goes
+`afk-spec` (the spec is written from what you accepted:
 your request, an approved PRD, an accepted research recommendation) → `afk-deliver` (the approved requirement IDs are
 built), with a `hitl-decide` first only when something is undecided (you decide the what with a Lead, in a decision
 record).
-A delivery is hard-gated on proof: every requirement maps to a scenario and a passing test marked with its ID,
-checked by `splice.py specs` in the Lead's proof and in CI. It suits new projects best; in an existing one, new specs
+For each requirement delivered, the Lead must show a passing test marked with its ID for every named scenario.
+`splice.py specs` checks the markers, not whether tests pass. In an existing project, new specs
 follow the templates and older documents are converted chunk by chunk, the first time a change touches them
 ("touch it, convert it"). See [Specs](docs/overview-specs/specs.md).
 
@@ -87,12 +89,12 @@ Step by step, with requirements and what gets installed: **[Installation](docs/o
 | Agents run ahead of you, or act on a passing thought | Nothing starts without your explicit go for that issue; re-discussing an issue pauses it first; questions are never taken as decisions |
 | One agent juggles several changes in one checkout | One owner, one worktree and one branch per issue, in parallel |
 | "Done" means the model stopped talking | Done means every required criterion was proven, recorded per criterion |
-| Intent drifts: nobody knows what the product should do | Product and technical specs state the desired behavior; each requirement is proven by a test marked with its ID |
+| Intent drifts: nobody knows what the product should do | Specs distinguish approved intent from implementation; delivery proves each implemented requirement with passing marked tests |
 | Agents follow long procedures, sometimes loosely | Agents run commands; each checks context, revision and state, and refuses otherwise |
 | The process itself rots: dependencies age, the tooling falls behind | A daily dashboard lists upgrades, SPLICE's own included; each becomes a contract you choose |
 | CI is optional, runs overlap and merges race | A single CI lane run by code: one PR in CI at a time, a stable `CI gate`, premerge against the current default branch |
-| Agents guess when the brief runs out, or stall waiting | Inside the contract a Lead decides on its own; at its edge it pauses and asks the Assistant, which answers within the authority you delegated or asks you |
-| You chase agents for status, and reports get lost | Chat names mirror the board (`Lead #N`, `INPUT #N`, `DONE #N`); every pause and completion is flagged until its report is recorded |
+| Agents guess when the brief runs out, or stall waiting | A Lead stays Working for a cited Assistant clarification. For your decision it pauses, notifies the Assistant and asks you in its own chat |
+| You chase agents for status, and reports get lost | Chat names mirror the board (`Working #N`, `Input needed #N`, `Merging #N`, `Done #N`, each with the title); every pause and completion is flagged until its report is recorded |
 | The same mistakes repeat across tasks | Every closure records learnings; a daily digest turns them into fixes you choose |
 | An offline CI machine reads as a code failure | The queue keeps the PR's turn, reruns when runners return and files one notification issue |
 | Stale branches, worktrees and chats pile up | A guarded sweep removes finished work; finished Lead chats are archived into Done for you to delete |
@@ -121,8 +123,12 @@ flowchart LR
 4. The queue step, run inside the CLIs, takes one PR at a time through the fast-gate CI and premerge against the
    current default branch, merges it and closes the issue. A red run releases it back to the same Lead.
    A `hitl-decide` ends with its decision record instead of a PR.
-5. If a decision falls outside the contract, the Lead pauses and its chat becomes `INPUT #<issue>`. The question
-   comes to the Assistant, which answers within the authority you delegated or brings it to you. When done, it records its learnings and report with `close`, renames its chat `DONE #<issue>` and
+5. Clarifications from existing authority stay **Working**: the Assistant cites the source. For your decision
+   the Lead goes straight to **Input needed**, notifies the Assistant with just the issue and chat link, records
+   that notification and asks you in its own chat. The Assistant points you there, never relays the question.
+   The Lead records your answer before resuming; any contract change first needs an approved Assistant amendment.
+   Only the named account's own issue comment passes a `human:` criterion.
+   When done, the Lead records its learnings and report with `close`, renames its chat `Done #N <title>` and
    messages the Assistant, which archives it. Full runs
    on the default branch tag previews you can promote as releases. Finished worktrees and branches are swept away
    automatically.
@@ -181,7 +187,7 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 | Category | Responsibility | GitHub Copilot harness | GitHub |
 |---|---|---|---|
 | **Human control** | Conversation and intent | Chat with the SPLICE Factory Assistant agent | — |
-| | Decisions and permissions | `hitl-` work and `human:` criteria with the Lead in its own chat; other questions through the Assistant; permission prompts answered only by you | — |
+| | Decisions and permissions | `hitl-` collaboration in the Lead chat. Cited Assistant clarifications stay Working; for your decision the Lead pauses, notifies the Assistant and asks you directly there. Only you answer permission prompts | Named account's issue comment for `human:` sign-off |
 | | Start control | Your go in the Assistant chat, per issue | — |
 | | Attention and steering | Notifications; any Lead chat can be opened, read and answered | — |
 | **Memory and context** | Working memory | Sessions with history, compaction and resume | — |
@@ -200,7 +206,7 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 | **Execution** | Making changes | Edit, search and terminal tools; GitHub MCP tools | `gh` CLI, REST and GraphQL APIs |
 | **Agentic gates** (judgment) | Criterion evaluation | The Lead evaluates each criterion on the exact candidate | Evidence recorded on the issue |
 | | Independent review | An `agentic:` criterion judged in a separate read-only context | Verdict recorded on the issue |
-| | Human decision | Your answer, in the Lead's chat or on the issue, when the contract requires one | — |
+| | Human decision | Your answer directly to the Lead in its chat after it notifies the Assistant | Named account's own comment for sign-off |
 | **Hard gates** (enforced) | Task proof | Terminal runs local tests and tools | — |
 | | Automated checks | — | GitHub Actions on your runners; required `CI gate` check |
 | | Merge protection | — | Ruleset: PR required, up-to-date branch, squash only, no force push |
@@ -219,7 +225,7 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 
 | Category | What SPLICE adds |
 |---|---|
-| **Human control** | Role skills (Assistant, Lead) a few lines long; a one-screen contract review card; recorded approval of each exact contract revision; explicit go per dispatch, pause on re-discussion, `shelve` before start; an Assistant that never waits on long tasks; intake classifies each request (decision, defect or new outcome) to pick its Kind, and every pause report or question states the decision in the user's terms with real options and a recommendation |
+| **Human control** | Role skills (Assistant, Lead) a few lines long; a one-screen contract review card; recorded approval of each exact contract revision; explicit go per dispatch, pause on re-discussion, `shelve` before start; an Assistant that never waits on long tasks; intake classifies each request (decision, defect or new outcome) to pick its Kind. The Lead notifies the Assistant with only the issue and chat link, then asks you directly in its chat with real options and a recommendation |
 | **Memory and context** | The contract with its typed Kind; decision records; versioned checkpoint records (approval, start, proof, pause, report, acceptance, learnings, usage, ack); `pause-unreported`/`completion-unreported` flags; SPLICE's own instructions file, read first by every role; chats hold timing and progress |
 | **Planning** | `splice.py assistant validate`: structure, each Kind's required criterion, no workflow-owned or post-merge criteria; dependency and readiness checks |
 | **Orchestration and parallelism** | `splice.py assistant dispatch` (reservation and one-time start token; each Lead binds its own worktree, so parallel starts never collide); an AI-credit Budget per contract, with budget pauses and usage records, and optional execution profiles (tier → model); the local queue step: one PR in CI, oldest first, failure fixes first, freeze on a broken default branch, rerun through runner outages |
@@ -235,8 +241,8 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 - **You decide what starts.** Approval says the contract is right; your go says spend agent time on it now. Keeping
   them apart lets you approve a backlog without launching it, and makes parallel Leads a choice, not a side effect.
   Questions are answered, never acted on.
-- **Visible sessions, not hidden sub-agents.** Leads are native chats you can open and inspect; their questions come
-  to you through the Assistant. The Assistant
+- **Visible sessions, not hidden sub-agents.** Leads stay Working for cited Assistant clarifications. When only
+  you can decide, they pause, notify the Assistant and ask you directly in their own visible chats. The Assistant
   uses no sub-agents, so it never stops listening to you while background work runs. Bigger exploratory work
   becomes an issue for a Lead. Questions and permission prompts are never answered automatically.
 - **Commands, not procedures.** Agents and skills are a few lines each; the lifecycle CLIs carry the rules.
