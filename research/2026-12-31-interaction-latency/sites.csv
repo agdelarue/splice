@@ -1,0 +1,650 @@
+module,line,caller,operation,operand
+ci,345,git_output,run,"['git', *args]"
+ci,357,_diff_paths,changed_paths,raw
+ci,350,_diff_paths,run,"['git', 'diff', '--name-status', '-z', '--find-renames', *spec, '--']"
+ci,361,is_ancestor,run,"['git', 'merge-base', '--is-ancestor', ancestor, descendant]"
+ci,373,scope,git_output,'cat-file'
+ci,375,scope,is_ancestor,target
+ci,434,project_scope,run,ci.scope_command
+ci,544,_pages,api,"f""{path}{('&' if '?' in path else '?')}per_page=100&page={page}"""
+ci,565,run_jobs,_pages,github
+ci,586,main_ancestor,api,"f""repos/{github.repo}/compare/{sha}...{quote(ci.default_branch, safe='')}"""
+ci,606,full_runs,_pages,github
+ci,644,full_candidate,api,"f""repos/{github.repo}/compare/{sha}...{quote(ci.default_branch, safe='')}"""
+ci,650,full_candidate,api,f'repos/{github.repo}/commits/{sha}'
+ci,703,cancel_own_run,api,f'repos/{github.repo}/actions/runs/{run_id}/cancel'
+ci,725,full_failure_freeze,api,f'{path}&per_page=100&page={page}'
+ci,783,version_tags,graphql,TAGS_QUERY
+ci,870,tag_readback,api,f'repos/{github.repo}/git/tags/{tag_object}'
+ci,865,tag_readback,api,f'repos/{github.repo}/git/ref/tags/{quote(name)}'
+ci,885,tag_readback,sleep,TAG_READBACK_POLL_SECONDS
+ci,891,create_tag,api,f'repos/{github.repo}/git/tags'
+ci,894,create_tag,api,f'repos/{github.repo}/git/refs'
+ci,900,full_validation_jobs,api,f'repos/{github.repo}/actions/runs/{run_id}'
+ci,984,declared_version,api,f'repos/{github.repo}/contents/{quote(path)}?ref={sha}'
+ci,1002,file_at,api,f'repos/{github.repo}/contents/{quote(path)}?ref={sha}'
+ci,1056,preview_qualifies,api,"f""repos/{github.repo}/actions/runs/{subject['run']}"""
+ci,1108,generated_notes,api,f'repos/{github.repo}/releases/generate-notes'
+ci,1165,promote,api,f'repos/{github.repo}/releases'
+ci,1139,promote,_pages,github
+ci,1188,failure_candidates,is_ancestor,base
+ci,1196,failure_candidates,git,'rev-parse'
+ci,1208,failure_candidates,_pages,github
+ci,1190,failure_candidates,git,'rev-list'
+ci,1255,junit_failures,_pages,github
+ci,1261,junit_failures,download,"f""repos/{github.repo}/actions/artifacts/{int(artifact['id'])}/zip"""
+ci,1265,junit_failures,read,name
+ci,1346,full_failure,api,f'repos/{github.repo}/actions/runs/{run_id}'
+ci,1471,full_failure,api,f'repos/{github.repo}/issues'
+ci,1447,full_failure,api,"f""repos/{github.repo}/issues/{issues[0]['number']}/comments"""
+ci,1467,full_failure,api,f'repos/{github.repo}/labels'
+ci,1421,full_failure,_pages,github
+ci,1465,full_failure,_pages,github
+ci,1394,full_failure,git,'rev-parse'
+ci,1491,failure_ready,viewer,
+ci,1498,failure_ready,add_to_project,issue
+ci,1500,failure_ready,set_lane,issue
+ci,1535,annotate,write,"f""### {title}\n\n{' '.join(message.split())}\n"""
+ci,1543,_output,write,"''.join((f'{key}={value}\n' for key, value in values.items()))"
+ci,1598,main,write,summary
+clean,370,processes_inside,run,"['lsof', '-a', '-d', 'cwd', '-F', 'pn']"
+clean,799,main,run,
+clean,105,run,run,"['git', *arguments]"
+clean,120,worktrees,run,'worktree'
+clean,140,branches,run,'for-each-ref'
+clean,144,remote_tip,run,'ls-remote'
+clean,149,dirty,run,'status'
+clean,153,branch_config,run,"['git', 'config', '--local', '-z', '--get-regexp', '^branch\\.']"
+clean,175,branch_exists,run,'for-each-ref'
+clean,180,remove_branch_config,run,'config'
+clean,227,_graphql,run,command
+clean,254,protected_patterns,_graphql,"'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){\n            def"
+clean,282,merged_pulls,_graphql,"f'query($owner:String!,$name:String!{declarations}){{repository(owner:$owner,name:$name){{"
+clean,300,contains,run,"['gh', 'api', f'repos/{self.repository}/compare/{ancestor}...{descendant}', '--jq', '.stat"
+clean,320,closure_pending,comments,number
+clean,342,issues,_graphql,"f'query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{selections}}}"
+clean,405,__init__,run,'remote'
+clean,402,__init__,run,'rev-parse'
+clean,403,__init__,run,'rev-parse'
+clean,445,_sweep,worktrees,
+clean,483,_hook_dependents,run,'rev-parse'
+clean,602,_target,dirty,worktree.path
+clean,678,_run_cleanup,run,call['command']
+clean,725,_remove,run,'update-ref'
+clean,722,_remove,run,'update-ref'
+clean,712,_remove,run,'push'
+clean,718,_remove,run,'worktree'
+common,171,default_config,run,"['git', '-C', str(root), 'show', f'origin/{branch}:{CONFIG_PATH.as_posix()}']"
+common,311,git,run,"['git', *args]"
+common,318,repo_root,git,'rev-parse'
+common,378,repository,git,'remote'
+common,412,api,run,args
+common,430,graphql,api,'graphql'
+common,434,download,run,"['gh', 'api', path]"
+common,443,set_draft,run,args
+common,452,comments,api,f'repos/{self.repo}/issues/{number}/comments?per_page=100&page={page}'
+common,460,_records,comments,number
+common,481,record,api,"f""repos/{self.repo}/issues/comments/{matches[0]['id']}"""
+common,483,record,api,f'repos/{self.repo}/issues/{number}/comments'
+dependencies,154,maintain,open_issue_bodies,
+dependencies,166,maintain,viewer,
+dependencies,183,maintain,add_label,ctx.issue
+dependencies,186,maintain,issue,ctx.issue
+dependencies,216,maintain,add_label,ctx.issue
+dependencies,189,maintain,issue,ctx.issue
+dependencies,214,maintain,comment,ctx.issue
+dependencies,176,maintain,issue,number
+dependencies,212,maintain,comments,ctx.issue
+dependencies,252,main,edit_body,int(item['number'])
+dependencies,254,main,create_issue,'Dependency Dashboard'
+dependencies,256,main,_pages,f'repos/{source.repo}/pulls?state=closed&base={ctx.settings.default_branch}'
+dependencies,237,main,_pages,f'repos/{source.repo}/issues?state=open'
+digest,176,recorded,comments,number
+digest,367,digest,create_issue,TITLE
+digest,379,digest,add_label,number
+digest,373,digest,edit_body,number
+digest,68,_pages,api,"f""{path}{('&' if '?' in path else '?')}per_page=100&page={page}"""
+digest,75,closed_issues,_pages,f'repos/{self.repo}/issues?state=closed'
+digest,78,open_digests,_pages,"f""repos/{self.repo}/issues?state=open&labels={quote(label, safe='')}"""
+digest,89,repository_comments,_pages,f'repos/{self.repo}/issues/comments?sort=created&direction=asc{query}'
+digest,95,comments,comments,number
+digest,99,labels,_pages,f'repos/{self.repo}/labels'
+digest,102,create_label,api,f'repos/{self.repo}/labels'
+digest,105,create_issue,api,f'repos/{self.repo}/issues'
+digest,108,edit_body,api,f'repos/{self.repo}/issues/{number}'
+digest,111,add_label,api,f'repos/{self.repo}/issues/{number}/labels'
+digest,114,issue_body,api,f'repos/{self.repo}/issues/{number}'
+github,426,wait_for_rate_limit,sleep,delay
+github,1104,_ssh_command,_run_git,cwd
+github,1122,_run_git,run,"['git', '-c', 'core.quotePath=false', *args]"
+github,479,api,run,args
+github,510,graphql,api,'graphql'
+github,514,viewer,api,'user'
+github,521,_pages,api,f'{path}{separator}per_page=100&page={page}'
+github,530,issue,graphql,"'query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){\n  "
+github,574,open_issue_bodies,_pages,f'repos/{self._repo}/issues?state=open'
+github,581,comments,_pages,f'repos/{self._repo}/issues/{number}/comments'
+github,616,open_pulls,graphql,"'query($owner:String!,$name:String!,$base:String!,$cursor:String){\n                  repo"
+github,635,pull,graphql,"'query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){\n  "
+github,649,branch_pulls,_pages,f'repos/{self._repo}/pulls?state=all&head={self.settings.owner}:{branch}'
+github,650,branch_pulls,pull,int(item['number'])
+github,653,pull_files,_pages,f'repos/{self._repo}/pulls/{number}/files'
+github,658,statuses,_pages,f'repos/{self._repo}/commits/{sha}/statuses'
+github,673,_run,_pages,"f""repos/{self._repo}/actions/runs/{item['id']}/jobs?filter=latest"""
+github,697,runs,_pages,f'repos/{self._repo}/actions/runs?head_sha={sha}&event=pull_request'
+github,701,run,api,f'repos/{self._repo}/actions/runs/{run_id}'
+github,707,active_runs,_pages,f'repos/{self._repo}/actions/runs?event=pull_request&status={state}'
+github,713,jobs,_pages,f'repos/{self._repo}/actions/runs/{run_id}/attempts/{attempt}/jobs'
+github,732,runners,api,f'repos/{self._repo}/actions/runners?per_page=100&page={page}'
+github,749,runner_failures,_pages,f'repos/{self._repo}/issues?state=open&labels={label}'
+github,753,main_sha,api,f'repos/{self._repo}/git/ref/heads/{self.settings.default_branch}'
+github,756,lease,api,"f""repos/{self._repo}/git/ref/{LEASE_REF.removeprefix('refs/')}"""
+github,761,lease,api,f'repos/{self._repo}/git/commits/{sha}'
+github,784,swap_lease,lease,
+github,773,swap_lease,commit_tree,self.main_sha()
+github,781,swap_lease,graphql,UPDATE_REFS
+github,773,swap_lease,main_sha,
+github,776,swap_lease,api,f'repos/{self._repo}/git/commits'
+github,778,swap_lease,api,f'repos/{self._repo}'
+github,790,branch_head,api,f'repos/{self._repo}/git/ref/heads/{branch}'
+github,794,commit_tree,api,f'repos/{self._repo}/git/commits/{sha}'
+github,799,_lane_search,graphql,'query($field:ID!){node(id:$field){... on ProjectV2SingleSelectField{name}}}'
+github,814,lane_issues,graphql,"'query($project:ID!,$cursor:String,$search:String!){node(id:$project){... on ProjectV2{\n "
+github,843,_failure_items,_pages,f'repos/{self._repo}/issues?state=open&labels={label}'
+github,869,comment,api,f'repos/{self._repo}/issues/{number}/comments'
+github,873,edit_body,api,f'repos/{self._repo}/issues/{number}'
+github,879,set_lane,graphql,"'query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){\n  "
+github,892,set_lane,graphql,"'mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){updateProjectV2ItemFieldValue"
+github,906,add_to_project,graphql,"'mutation($project:ID!,$content:ID!){addProjectV2ItemById(input:{projectId:$project,conten"
+github,905,add_to_project,api,f'repos/{self._repo}/issues/{number}'
+github,914,add_label,api,f'repos/{self._repo}/issues/{number}/labels'
+github,918,remove_label,api,f'repos/{self._repo}/issues/{number}/labels/{name}'
+github,921,set_status,api,f'repos/{self._repo}/statuses/{sha}'
+github,927,create_pull,api,f'repos/{self._repo}/pulls'
+github,931,create_pull,pull,int(item['number'])
+github,938,set_draft,graphql,f'mutation($id:ID!){{{mutation}(input:{{pullRequestId:$id}}){{pullRequest{{isDraft}}}}}}'
+github,935,set_draft,pull,number
+github,944,cancel_run,api,f'repos/{self._repo}/actions/runs/{run_id}/cancel'
+github,948,rerun,api,f'repos/{self._repo}/actions/runs/{run_id}/rerun'
+github,951,create_issue,api,f'repos/{self._repo}/issues'
+github,957,update_branch,api,f'repos/{self._repo}/pulls/{number}/update-branch'
+github,967,update_branch,sleep,UPDATE_BRANCH_POLL_SECONDS
+github,964,update_branch,pull,number
+github,971,merge,api,f'repos/{self._repo}/pulls/{number}/merge'
+github,981,close_issue,api,f'repos/{self._repo}/issues/{number}'
+github,988,_project_item,graphql,"'query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){\n  "
+github,1022,project_field_types,graphql,'query($project:ID!){node(id:$project){... on ProjectV2{fields(first:100){nodes{\n
+github,1036,project_public,graphql,'query($project:ID!){node(id:$project){... on ProjectV2{public}}}'
+github,1046,set_project_fields,graphql,'query($project:ID!){node(id:$project){... on ProjectV2{fields(first:100){nodes{\n
+github,1085,set_project_fields,graphql,"f'mutation($project:ID!,$item:ID!,$field:ID!,$value:{typed}){{updateProjectV2ItemFieldValu"
+github,1064,set_project_fields,graphql,"'mutation($project:ID!,$item:ID!,$field:ID!){clearProjectV2ItemFieldValue(\n              "
+github,1144,_out,_run_git,self.cwd
+github,1150,toplevel,_out,'rev-parse'
+github,1153,git_dir,_out,'rev-parse'
+github,1156,common_dir,_out,'rev-parse'
+github,1162,worktrees,_out,'worktree'
+github,1173,branch,_run_git,self.cwd
+github,1177,config_values,_run_git,self.cwd
+github,1183,set_config,_run_git,cwd or self.cwd
+github,1188,remote_url,_out,'remote'
+github,1191,dirty,_out,'status'
+github,1194,rev_parse,_out,'rev-parse'
+github,1197,fetch,_out,'fetch'
+github,1200,fast_forward,_out,'merge'
+github,1215,push,rev_parse,'HEAD'
+github,1216,push,_run_git,self.cwd
+github,1219,push,branch,
+github,1208,push,_run_git,self.cwd
+github,1221,push,set_config,f'branch.{local}.remote'
+github,1222,push,set_config,f'branch.{local}.merge'
+github,1225,merge_base,_run_git,self.cwd
+github,1236,is_ancestor,_run_git,self.cwd
+github,1242,parents,_out,'rev-list'
+github,1245,tree,_out,'rev-parse'
+github,1248,merge_tree,_run_git,self.cwd
+github,1258,files,toplevel,
+github,1265,changed_paths,_out,'diff'
+github,1276,changed_paths,_out,'ls-files'
+github,1284,diff_digest,_run_git,self.cwd
+github,1285,diff_digest,_run_git,self.cwd
+github_setup,86,gh,run,"['gh', *args]"
+github_setup,101,graphql,gh,'api'
+github_setup,108,repo_of,gh,'repo'
+github_setup,125,labels,gh,'api'
+github_setup,142,labels,gh,'label'
+github_setup,158,alerts_enabled,run,"['gh', 'api', f'repos/{repo}/vulnerability-alerts', '--include']"
+github_setup,178,alerts,gh,'api'
+github_setup,182,alerts,gh,'api'
+github_setup,184,alerts,gh,'api'
+github_setup,282,migrate_tier_field,graphql,"'mutation($field:ID!,$options:[ProjectV2SingleSelectFieldOptionInput!]){\n        updatePr"
+github_setup,289,migrate_tier_field,graphql,'query($field:ID!){node(id:$field){... on ProjectV2SingleSelectField{\n        options{id
+github_setup,232,migrate_tier_field,graphql,"'query($project:ID!,$cursor:String){node(id:$project){... on ProjectV2{\n            items"
+github_setup,269,migrate_tier_field,graphql,"'mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){\n                updateProje"
+github_setup,304,migrate_project_tiers,graphql,"'query($project:ID!){node(id:$project){... on ProjectV2{\n        field(name:""Tier""){... o"
+github_setup,343,usage_field_status,graphql,query
+github_setup,385,ensure_fields,graphql,"'mutation($project:ID!,$name:String!,$type:ProjectV2CustomFieldType!,\n                $op"
+github_setup,401,_project,graphql,"f'query($login:String!,$number:Int!){{{root}(login:$login){{projectV2(number:$number){{{FI"
+github_setup,428,has_status_board,graphql,"'query($project:ID!,$cursor:String){node(id:$project){... on ProjectV2{\n            views"
+github_setup,454,auto_add_subissues_guidance,graphql,"'query($project:ID!,$cursor:String){node(id:$project){... on ProjectV2{url\n              "
+github_setup,521,ensure_board,gh,'api'
+github_setup,532,ensure_board,graphql,'query($view:ID!){node(id:$view){... on ProjectV2View{\n        id name layout verticalGro
+github_setup,511,ensure_board,gh,'api'
+github_setup,547,project_status,graphql,'query($project:ID!){node(id:$project){... on ProjectV2{id title number url\n            f
+github_setup,597,project,graphql,OWNER
+github_setup,598,project,gh,'api'
+github_setup,629,project,graphql,"'mutation($owner:ID!,$title:String!,$repo:ID!){createProjectV2(input:{ownerId:$owner,title"
+github_setup,706,project,graphql,"'mutation($project:ID!,$repo:ID!){linkProjectV2ToRepository(input:{projectId:$project,repo"
+github_setup,662,project,graphql,"'mutation($field:ID!,$options:[ProjectV2SingleSelectFieldOptionInput!]){updateProjectV2Fie"
+github_setup,615,project,graphql,OWNER
+github_setup,826,release_protection,gh,'api'
+github_setup,798,release_protection,gh,'api'
+github_setup,802,release_protection,gh,'api'
+github_setup,812,release_protection,gh,'api'
+github_setup,824,release_protection,gh,'api'
+github_setup,843,release_tag_status,gh,'api'
+github_setup,842,release_tag_status,gh,'api'
+github_setup,855,release_tag_status,gh,'api'
+github_setup,866,gate_workflow_present,run,"['git', '-C', str(target), 'show', f'origin/{branch}:{workflow}']"
+github_setup,914,ruleset,gh,'api'
+github_setup,938,ruleset,gh,'api'
+github_setup,942,ruleset,gh,'api'
+github_setup,944,ruleset,gh,'api'
+github_setup,918,ruleset,gh,'api'
+install,227,legacy_paths,read,root / LEGACY_INSTRUCTIONS
+install,231,legacy_paths,read,root / LEGACY_SETTINGS
+install,233,legacy_paths,read,path
+install,229,legacy_paths,read,root / LEGACY_FORM
+install,248,cleanup_hook,git,root
+install,250,cleanup_hook,read,hook
+install,258,cleanup_hook,read,path
+install,321,competing_assets,read,root / path
+install,299,competing_assets,git,root
+install,396,git,run,"['git', '-C', str(target), *args]"
+install,413,check_target,git,target
+install,421,default_branch,git,target
+install,425,default_branch,git,target
+install,435,trusted_author,run,"['gh', 'api', 'user', '--jq', '.login']"
+install,526,spec_settings,git,target
+install,891,legacy_actions,read,root / LEGACY_INSTRUCTIONS
+install,912,legacy_actions,read,root / LEGACY_SETTINGS
+install,924,legacy_actions,read,root / '.github/renovate.json'
+install,939,legacy_actions,read,path
+install,903,legacy_actions,read,root / LEGACY_FORM
+install,969,install_actions,read,root / CONFIG
+install,975,install_actions,read,root / LEGACY_CONFIG
+install,1004,workflow_actions,read,path
+install,998,workflow_actions,read,path
+install,992,workflow_actions,read,path
+install,1057,setup_actions,read,current
+install,1095,setup_actions,read,root / path
+install,1174,previews_folder,git,root
+install,1258,install,config_values,root
+install,1293,install,read,configuration_path
+install,1326,check,read,root / CONFIG
+install,1456,record_keys,gh,'pr'
+install,1459,record_keys,gh,'api'
+install,1470,record_keys,git,root
+install,1538,setup,config_values,root
+install,1579,checkout_fingerprint,git,root
+install,1580,checkout_fingerprint,run,"['git', '-C', str(root), 'status', '--porcelain=v1', '-z', '--untracked-files=all']"
+install,1604,upgrade_usage_fields,run,"[sys.executable, '-c', 'import json,sys; sys.path.insert(0,sys.argv[1]); from delivery.git"
+install,1650,upgrade_project_fields,graphql,'query($project:ID!){node(id:$project){... on ProjectV2{id fields(first:100){nodes{\n
+install,1767,upgrade,run,command
+install,1758,upgrade,run,written
+install,1836,runner_problems,read,path
+install,1983,splice_files_status,git,root
+install,2008,git_hook,read,hook
+install,2004,git_hook,git,root
+install,2059,dependency_token_guidance,run,"['gh', 'secret', 'list', '--json', 'name']"
+install,2043,dependency_token_guidance,jobs,read(path)
+install,2043,dependency_token_guidance,read,path
+install,2094,remote_credentials,git,root
+install,2124,attribution,git,root
+install,2329,doctor,run,"['gh', 'auth', 'status']"
+install,2189,doctor,run,"['gh', 'auth', 'status']"
+install,2266,doctor,read,ci
+install,2332,doctor,run,"['gh', 'label', 'list', '--limit', '200', '--json', 'name']"
+install,2244,doctor,read,ci
+install,2247,doctor,read,full
+install,2319,doctor,read,ci
+install,2210,doctor,read,path
+install,2265,doctor,read,ci
+kit,135,tracked_bytecode,_git,root
+kit,144,_git,run,"['git', '-C', str(root), *args]"
+kit,149,tree_owned_files,_git,root
+kit,153,tree_owned_files,_git,root
+kit,159,tree_owned_files,read,
+kit,165,tree_config,_git,root
+kit,222,base_check,_git,root
+lane_migration,98,repository_records,gh,'api'
+lane_migration,104,repository_records,gh,'api'
+lane_migration,119,project_cards,graphql,"'query($project:ID!,$cursor:String){node(id:$project){... on ProjectV2{\n            items"
+lane_migration,313,apply,gh,'api'
+lane_migration,316,apply,gh,'api'
+lane_migration,291,apply,graphql,"'mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){\n                    updateP"
+lane_migration,251,apply,graphql,"'mutation($field:ID!,$options:[ProjectV2SingleSelectFieldOptionInput!]){\n            upda"
+lane_migration,362,close_upgrade,gh,'api'
+lane_migration,369,close_upgrade,graphql,"'query($project:ID!){node(id:$project){... on ProjectV2{id\n        field(name:""Status""){."
+lane_migration,386,close_upgrade,git_dir,
+lane_migration,389,close_upgrade,pull,acceptance['pr']
+lane_migration,251,save_options,graphql,"'mutation($field:ID!,$options:[ProjectV2SingleSelectFieldOptionInput!]){\n            upda"
+lifecycle,1228,observe,issue,number
+lifecycle,1229,observe,comments,number
+lifecycle,1243,observe,pull,int(queue.data['pr'])
+lifecycle,1245,observe,statuses,observed.pr.head_sha
+lifecycle,1246,observe,runs,observed.pr.head_sha
+lifecycle,1237,observe,open_pulls,
+lifecycle,1319,outage_since,jobs,run_id
+lifecycle,1323,outage_since,runners,
+lifecycle,1349,host_offline,jobs,run.id
+lifecycle,1426,derive,active_runs,observed
+lifecycle,1581,_facts,active_runs,observed
+lifecycle,1924,reread,sleep,READBACK_POLL_SECONDS
+lifecycle,1942,find_operation,comments,issue
+lifecycle,1958,record_step,comment,issue
+lifecycle,1986,lane_step,set_lane,issue
+lifecycle,1984,lane_step,issue,issue
+lifecycle,1987,lane_step,issue,issue
+lifecycle,2003,label_step,remove_label,number
+lifecycle,1998,label_step,pull,number
+lifecycle,1998,label_step,issue,number
+lifecycle,2023,status_step,set_status,sha
+lifecycle,2016,status_step,statuses,sha
+lifecycle,2026,status_step,statuses,sha
+lifecycle,2044,draft_step,set_draft,number
+lifecycle,2042,draft_step,pull,number
+lifecycle,2045,draft_step,pull,number
+lifecycle,2056,close_step,close_issue,issue
+lifecycle,2054,close_step,issue,issue
+lifecycle,2057,close_step,issue,issue
+lifecycle,2174,transported,parents,current
+lifecycle,2177,transported,merge_tree,parents[0]
+lifecycle,2175,transported,is_ancestor,parents[1]
+lifecycle,2178,transported,tree,current
+lifecycle,2191,lead_worktree,branch,
+lifecycle,2193,lead_worktree,remote_url,
+lifecycle,2189,lead_worktree,toplevel,
+lifecycle,2189,lead_worktree,git_dir,
+lifecycle,2189,lead_worktree,common_dir,
+lifecycle,2192,lead_worktree,config_values,f'branch.{branch}.{settings.binding_key}'
+lifecycle,2190,lead_worktree,worktrees,
+lifecycle,2225,assistant_checkout,worktrees,
+lifecycle,2226,assistant_checkout,remote_url,
+lifecycle,2224,assistant_checkout,toplevel,
+lifecycle,2224,assistant_checkout,git_dir,
+lifecycle,2224,assistant_checkout,common_dir,
+lifecycle,2240,role_context,viewer,
+lifecycle,2263,lead_assignment,git_dir,
+lifecycle,2375,_busy_issues,lane_issues,lane
+lifecycle,2376,_busy_issues,lane_issues,APPROVED
+lifecycle,2376,_busy_issues,issue,n
+lifecycle,2393,_require_upgrade_window,issue,number
+lifecycle,2465,current_main,main_sha,
+lifecycle,2466,current_main,fetch,main
+lifecycle,2502,start,dirty,
+lifecycle,2505,start,rev_parse,'HEAD'
+lifecycle,2479,start,git_dir,
+lifecycle,2506,start,is_ancestor,head
+lifecycle,2525,start,fast_forward,main
+lifecycle,2526,start,rev_parse,'HEAD'
+lifecycle,2662,_require_splice_core,toplevel,
+lifecycle,2695,proof,rev_parse,'HEAD'
+lifecycle,2738,_main_catalog,files,main
+lifecycle,2746,_spec_catalogs,files,tip
+lifecycle,2747,_spec_catalogs,files,base
+lifecycle,2813,_upgrade_review_problems,files,tip
+lifecycle,2863,_require_spec_reviews,files,tip
+lifecycle,2863,_require_spec_reviews,files,base
+lifecycle,2954,_restored_requirements,changed_paths,base
+lifecycle,2934,_restored_requirements,changed_paths,base
+lifecycle,2956,_restored_requirements,files,tip
+lifecycle,2936,_restored_requirements,files,tip
+lifecycle,2936,_restored_requirements,files,base
+lifecycle,2963,_restored_requirements,files,tip
+lifecycle,2964,_restored_requirements,files,base
+lifecycle,3000,_human_gate_problems,comments,ctx.issue
+lifecycle,3078,own_diff,rev_parse,'HEAD'
+lifecycle,3079,own_diff,merge_base,main
+lifecycle,3082,own_diff,diff_digest,base
+lifecycle,3133,queue,dirty,
+lifecycle,3136,queue,rev_parse,'HEAD'
+lifecycle,3180,queue,push,branch
+lifecycle,3145,queue,files,head
+lifecycle,3184,queue,create_pull,branch
+lifecycle,3168,queue,diff_digest,base
+lifecycle,3188,queue,pull,created.number
+lifecycle,3181,queue,branch_head,branch
+lifecycle,3222,_queue_pull,branch_pulls,branch
+lifecycle,3239,_command_problems,changed_paths,base
+lifecycle,3261,_planned,toplevel,
+lifecycle,3447,_signoff_comment,comments,ctx.issue
+lifecycle,3942,usage_field_problems,project_field_types,
+lifecycle,3966,mirror_step,set_project_fields,issue
+lifecycle,3967,mirror_step,project_fields,issue
+lifecycle,3963,mirror_step,project_fields,issue
+lifecycle,4130,_decision_record,comments,ctx.issue
+lifecycle,4160,complete,dirty,
+lifecycle,4154,complete,branch_pulls,branch
+lifecycle,4491,unboarded_contracts,open_issue_bodies,
+lifecycle,4496,unboarded_contracts,issue,number
+lifecycle,4513,_intake_steps,add_to_project,ctx.issue
+lifecycle,4511,_intake_steps,issue,ctx.issue
+lifecycle,4514,_intake_steps,issue,ctx.issue
+lifecycle,4570,file_contract,create_issue,title
+lifecycle,4574,file_contract,issue,ctx.issue
+lifecycle,4547,file_contract,open_issue_bodies,
+lifecycle,4561,file_contract,open_issue_bodies,
+lifecycle,4812,_pin_at,files,sha
+lifecycle,4828,advance_checkout,rev_parse,'HEAD'
+lifecycle,4847,advance_checkout,branch,
+lifecycle,4854,advance_checkout,dirty,
+lifecycle,4856,advance_checkout,is_ancestor,remote
+lifecycle,4843,advance_checkout,fetch,f'refs/heads/{branch}'
+lifecycle,4844,advance_checkout,rev_parse,'FETCH_HEAD'
+lifecycle,4858,advance_checkout,is_ancestor,head
+lifecycle,4861,advance_checkout,fast_forward,remote
+lifecycle,4864,advance_checkout,rev_parse,'HEAD'
+lifecycle,4835,advance_checkout,rev_parse,'HEAD'
+lifecycle,5005,_binder,config_values,key
+lifecycle,5010,_binder,set_config,key
+lifecycle,5011,_binder,config_values,key
+lifecycle,5047,amend,edit_body,issue
+lifecycle,5045,amend,issue,issue
+lifecycle,5048,amend,issue,issue
+lifecycle,5139,shelve,active_runs,observed
+lifecycle,5213,status,rev_parse,'HEAD'
+lifecycle,5214,status,merge_base,current_main(ctx)
+lifecycle,5218,status,changed_paths,base
+lifecycle,5184,status,git_dir,
+lifecycle,5293,cli_context,toplevel,
+lifecycle,1872,store,common_dir,
+lifecycle,1888,facts,common_dir,
+lifecycle,1904,remember,write,self.store
+lifecycle,1924,settle,sleep,READBACK_POLL_SECONDS
+lifecycle,1958,step,comment,issue
+lifecycle,1986,step,set_lane,issue
+lifecycle,1984,step,issue,issue
+lifecycle,1987,step,issue,issue
+lifecycle,1998,labels,pull,number
+lifecycle,1998,labels,issue,number
+lifecycle,2003,step,remove_label,number
+lifecycle,2023,step,set_status,sha
+lifecycle,2016,step,statuses,sha
+lifecycle,2026,step,statuses,sha
+lifecycle,2044,step,set_draft,number
+lifecycle,2042,step,pull,number
+lifecycle,2045,step,pull,number
+lifecycle,2056,step,close_issue,issue
+lifecycle,2054,step,issue,issue
+lifecycle,2057,step,issue,issue
+lifecycle,3133,fresh,dirty,
+lifecycle,3136,fresh,rev_parse,'HEAD'
+lifecycle,3180,fresh,push,branch
+lifecycle,3145,fresh,files,head
+lifecycle,3184,fresh,create_pull,branch
+lifecycle,3168,fresh,diff_digest,base
+lifecycle,3188,fresh,pull,created.number
+lifecycle,3181,fresh,branch_head,branch
+lifecycle,3966,step,set_project_fields,issue
+lifecycle,3967,step,project_fields,issue
+lifecycle,3963,step,project_fields,issue
+lifecycle,4160,fresh,dirty,
+lifecycle,4154,fresh,branch_pulls,branch
+lifecycle,4513,add,add_to_project,ctx.issue
+lifecycle,4511,add,issue,ctx.issue
+lifecycle,4514,add,issue,ctx.issue
+lifecycle,4835,outcome,rev_parse,'HEAD'
+lifecycle,5005,bind,config_values,key
+lifecycle,5010,bind,set_config,key
+lifecycle,5011,bind,config_values,key
+lifecycle,5047,replace_body,edit_body,issue
+lifecycle,5045,replace_body,issue,issue
+lifecycle,5048,replace_body,issue,issue
+lifecycle,5139,fresh,active_runs,observed
+lifecycle,2026,landed,statuses,sha
+lifecycle,3188,shown,pull,created.number
+plan,80,narrowed,run,str(suite.narrow)
+plan,198,explain,jobs,every
+plan,192,explain,jobs,selection['suites']
+plan,193,explain,jobs,full
+plan,423,_git,run,"['git', '-C', root, *args]"
+plan,470,main,run,"['git', '-C', root, 'fetch', '--quiet', 'origin', default]"
+plan,471,main,_git,root
+plan,483,main,changed_paths,base
+plan,472,main,_git,root
+plan,472,main,_git,root
+plan,475,main,_git,root
+plan,485,main,_git,root
+plan,476,main,run,"['git', '-C', root, 'config', f""branch.{current}.{config['issueBindingKey']}""]"
+preferences,143,read,read,
+preferences,156,effective_model,read,'models'
+preferences,164,replace,write,content
+preferences,191,comparison,read,name
+preferences,202,comparison,read,name
+preferences,266,save,read,group
+private_state,81,inside_work_tree,run,"['git', '-C', str(probe), 'rev-parse', '--is-inside-work-tree']"
+private_state,231,_write,write,text
+queue_step,745,github_lease,lease,
+queue_step,770,github_lease,sleep,LEASE_POLL_SECONDS
+queue_step,747,github_lease,swap_lease,current.sha if current else None
+queue_step,750,github_lease,lease,
+queue_step,775,github_lease,swap_lease,held[0]
+queue_step,791,github_lease,swap_lease,held[0]
+queue_step,808,queue_context,viewer,
+queue_step,801,queue_context,toplevel,
+queue_step,801,queue_context,worktrees,
+queue_step,801,queue_context,remote_url,
+queue_step,887,wait_for_holder,sleep,POLL_SECONDS
+queue_step,891,wait_for_holder,run,int(run)
+queue_step,169,views,open_pulls,
+queue_step,181,view,statuses,pull.head_sha
+queue_step,179,view,statuses,pull.head_sha
+queue_step,179,view,runs,pull.head_sha
+queue_step,193,fetch_verified,fetch,ref
+queue_step,194,fetch_verified,rev_parse,'FETCH_HEAD'
+queue_step,228,ci_run,runs,view.pull.head_sha
+queue_step,239,outage,rerun,run.id
+queue_step,240,outage,run,run.id
+queue_step,253,report_outage,runner_failures,
+queue_step,272,report_outage,comment,(outage or [issues[0][0]])[0]
+queue_step,275,report_outage,create_issue,title
+queue_step,255,report_outage,comments,number
+queue_step,291,cancel_runs,active_runs,
+queue_step,293,cancel_runs,cancel_run,run.id
+queue_step,295,cancel_runs,active_runs,
+queue_step,307,checkpoint,comment,issue
+queue_step,397,update_main,is_ancestor,main
+queue_step,405,update_main,fetch,self.settings.default_branch
+queue_step,400,update_main,update_branch,view.number
+queue_step,406,update_main,main_sha,
+queue_step,481,splice_core_edited,files,head
+queue_step,481,splice_core_edited,files,main
+queue_step,499,merge,pull,number
+queue_step,500,merge,main_sha,
+queue_step,506,merge,merge,number
+queue_step,508,merge,pull,number
+queue_step,515,finalize,main_sha,
+queue_step,519,finalize,fetch,self.settings.default_branch
+queue_step,520,finalize,parents,pull.merge_commit
+queue_step,522,finalize,is_ancestor,pull.merge_commit
+queue_step,524,finalize,merge_tree,pull.head_sha
+queue_step,524,finalize,tree,pull.merge_commit
+queue_step,606,holder_step,merge,view
+queue_step,612,step,fetch,self.settings.default_branch
+queue_step,613,step,main_sha,
+queue_step,614,step,failure_issues,
+queue_step,617,step,lane_issues,MERGING
+queue_step,657,step,pull,holders[0].number
+queue_step,679,recover,pull,int(queue.data['pr'])
+queue_step,687,recover,statuses,pull.head_sha
+queue_step,693,promote_next,freeze,
+queue_step,775,heartbeat,swap_lease,held[0]
+queue_step,253,unreported,runner_failures,
+queue_step,255,unreported,comments,number
+queue_step,307,step,comment,issue
+release,62,git,run,"['git', *args]"
+release,66,checkout_root,git,'-C'
+release,91,default_engine,git,'-C'
+release,98,default_engine,git,'-C'
+release,94,default_engine,git,'-C'
+release,169,tag_commit,git,*fetch_auth(source)
+release,210,release_checkout,git,*fetch_auth(url)
+release,214,release_checkout,git,'-C'
+release,227,releases_folder,git,'-C'
+release,261,install_check,run,"[sys.executable, str(entry), 'install', '--check', '--target', str(root), '--commit', comm"
+release_ready,88,notify,api,f'repos/{github.repo}/actions/runs/{run_id}'
+release_ready,128,notify,api,f'repos/{github.repo}/issues'
+release_ready,126,notify,api,"f""repos/{github.repo}/issues/{issue['number']}"""
+release_ready,111,notify,_pages,github
+release_ready,180,promote,api,path + '/comments'
+release_ready,181,promote,api,path
+release_ready,154,promote,api,path
+release_ready,169,promote,api,path + '/comments'
+release_ready,154,current,api,path
+repair,1018,committed_findings,run,"['git', '-C', str(root), *args]"
+repair,1023,committed_findings,git,'log'
+repair,1034,committed_findings,git,'log'
+repair,1640,main,common_dir,
+repair,1643,main,toplevel,
+repair,1641,main,common_dir,
+repair,1018,git,run,"['git', '-C', str(root), *args]"
+repair,1173,busy,lane_issues,lane
+repair,1174,busy,lane_issues,APPROVED
+repair,1174,busy,issue,n
+repair,1185,apply,viewer,
+repair,1196,apply,lease,
+repair,1323,_apply,write,text
+repair,1324,_apply,read,text
+repair,1392,_settle,comments,text.issue
+repair,1396,_settle,comment,text.issue
+repair,1401,_settle,comments,text.issue
+repair,1468,_pages,api,f'{path}{separator}per_page=100&page={page}'
+repair,1475,_history,graphql,'query($id:ID!){node(id:$id){... on Comment{userContentEdits(first:100){nodes{diff}}}}}'
+repair,1501,texts,_pages,f'repos/{self.repository}/issues/comments'
+repair,1482,texts,_pages,f'repos/{self.repository}/issues?state=all'
+repair,1528,read,api,self._path(text)
+repair,1531,write,api,self._path(text)
+repair,1536,can_edit,graphql,f'query($id:ID!){{node(id:$id){{... on {kind}{{viewerCanUpdate}}}}}}'
+repair,1535,can_edit,api,self._path(text)
+repair,1542,references,_pages,f'repos/{self.repository}/issues/{issue}/timeline'
+repair,1550,viewer,viewer,
+specs,1102,interface_candidates,changed_paths,files
+specs,1163,classification_change_errors,changed_paths,files
+specs,1322,kind_change_errors,changed_paths,files
+specs,1363,_git,run,"['git', '-C', str(root), *args]"
+specs,1393,git_files,_git,root
+specs,1384,git_files,_git,root
+specs,1381,git_files,_git,root
+specs,1408,candidate_files,_git,root
+specs,1409,candidate_files,_git,root
+specs,1426,report,changed_paths,files
+specs,1469,report,changed_paths,files
+specs,1517,main,_git,root
+tier_guide,212,read_config,files,sha
+tier_guide,256,check_delivery,changed_paths,base
+usage_cli,60,main,write,text
+wiring,69,gate_needs,jobs,text
+wiring,88,scope_control,jobs,text
+wiring,121,candidate_checkout,jobs,text
+wiring,166,plan_references,jobs,text
+wiring,193,gh_json,run,"['gh', *args]"

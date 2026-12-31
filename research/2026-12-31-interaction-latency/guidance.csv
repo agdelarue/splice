@@ -1,0 +1,535 @@
+source,line,job,operation
+kit/.github/agents/splice-factory-assistant.agent.md,4,,create_session
+kit/.github/agents/splice-factory-assistant.agent.md,4,,send_message
+kit/.github/agents/splice-factory-assistant.agent.md,4,,archive_chat
+kit/.github/agents/splice-factory-assistant.agent.md,10,,splice.py repair
+kit/.github/agents/splice-factory-assistant.agent.md,11,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/instructions/splice.instructions.md,13,,splice.py
+kit/.github/instructions/splice.instructions.md,16,,splice.py upgrade
+kit/.github/instructions/splice.instructions.md,37,,make code
+kit/.github/instructions/splice.instructions.md,47,,make an
+kit/.github/instructions/splice.instructions.md,50,,make is
+kit/.github/instructions/splice.instructions.md,84,,splice.py lead
+kit/.github/instructions/splice.instructions.md,87,,splice.py assistant
+kit/.github/instructions/splice.instructions.md,87,,splice.py lead
+kit/.github/instructions/splice.instructions.md,89,,splice.py status
+kit/.github/instructions/splice.instructions.md,111,,splice.py lead
+kit/.github/instructions/splice.instructions.md,133,,splice.py
+kit/.github/skills/splice-cli/SKILL.md,3,,splice.py
+kit/.github/skills/splice-cli/SKILL.md,12,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-cli/SKILL.md,15,,splice.py
+kit/.github/skills/splice-cli/SKILL.md,19,,splice.py doctor
+kit/.github/skills/splice-cli/SKILL.md,20,,git/hooks/post-checkout
+kit/.github/skills/splice-cli/SKILL.md,21,,git
+kit/.github/skills/splice-cli/SKILL.md,21,,gh
+kit/.github/skills/splice-cli/SKILL.md,82,,git
+kit/.github/skills/splice-cli/SKILL.md,90,,git-common-dir
+kit/.github/skills/splice-cli/assets/full-ci-failure.md,41,,run:
+kit/.github/skills/splice-cli/templates/.github/workflows/dependency-dashboard.yml,6,schedule,section
+kit/.github/skills/splice-cli/templates/.github/workflows/dependency-dashboard.yml,8,workflow_dispatch,section
+kit/.github/skills/splice-cli/templates/.github/workflows/dependency-dashboard.yml,18,dashboard,section
+kit/.github/skills/splice-cli/templates/.github/workflows/dependency-dashboard.yml,25,dashboard,uses: ./.github/workflows/splice-dependency-dashboard.yml
+kit/.github/skills/splice-cli/templates/.github/workflows/learnings-digest.yml,7,schedule,section
+kit/.github/skills/splice-cli/templates/.github/workflows/learnings-digest.yml,9,workflow_dispatch,section
+kit/.github/skills/splice-cli/templates/.github/workflows/learnings-digest.yml,24,digest,section
+kit/.github/skills/splice-cli/templates/.github/workflows/learnings-digest.yml,28,digest,uses: ./.github/workflows/splice-learnings.yml
+kit/.github/skills/splice-cli/templates/.github/workflows/pr-merge.yml,7,pull_request,section
+kit/.github/skills/splice-cli/templates/.github/workflows/pr-merge.yml,11,workflow_call,section
+kit/.github/skills/splice-cli/templates/.github/workflows/pr-merge.yml,37,scope,section
+kit/.github/skills/splice-cli/templates/.github/workflows/pr-merge.yml,40,scope,uses: ./.github/workflows/splice-scope.yml
+kit/.github/skills/splice-cli/templates/.github/workflows/pr-merge.yml,50,test,section
+kit/.github/skills/splice-cli/templates/.github/workflows/pr-merge.yml,57,test,uses: actions/checkout@v7
+kit/.github/skills/splice-cli/templates/.github/workflows/pr-merge.yml,62,test,run:
+kit/.github/skills/splice-cli/templates/.github/workflows/pr-merge.yml,66,specs,section
+kit/.github/skills/splice-cli/templates/.github/workflows/pr-merge.yml,69,specs,uses: ./.github/workflows/splice-specs.yml
+kit/.github/skills/splice-cli/templates/.github/workflows/pr-merge.yml,76,gate,section
+kit/.github/skills/splice-cli/templates/.github/workflows/pr-merge.yml,79,gate,uses: ./.github/workflows/splice-gate.yml
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release-check.yml,5,workflow_run,section
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release-check.yml,18,notify,section
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release-check.yml,24,notify,uses: ./.github/workflows/splice-release-ready.yml
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release-check.yml,27,notify,run:
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release-check.yml,28,report,section
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release-check.yml,40,report,uses: ./.github/workflows/splice-full-failure.yml
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release-check.yml,44,report,run:
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release-manual-promote.yml,5,workflow_dispatch,section
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release-manual-promote.yml,27,promote,section
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release-manual-promote.yml,32,promote,uses: ./.github/workflows/splice-release-promote.yml
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release-promote.yml,4,issue_comment,section
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release-promote.yml,15,promote,section
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release-promote.yml,21,promote,uses: ./.github/workflows/splice-promote.yml
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release.yml,9,push,section
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release.yml,11,schedule,section
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release.yml,13,workflow_dispatch,section
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release.yml,35,select,section
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release.yml,41,select,uses: ./.github/workflows/splice-full-select.yml
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release.yml,45,validate,section
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release.yml,48,validate,uses: ./.github/workflows/pr-merge.yml
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release.yml,52,tag-preview,section
+kit/.github/skills/splice-cli/templates/.github/workflows/preview-release.yml,58,tag-preview,uses: ./.github/workflows/splice-preview-tag.yml
+kit/.github/skills/splice-config/SKILL.md,15,,splice.py preferences
+kit/.github/skills/splice-config/SKILL.md,35,,splice.py assistant
+kit/.github/skills/splice-delivery-lead/SKILL.md,8,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-delivery-lead/SKILL.md,11,,splice.py plan
+kit/.github/skills/splice-delivery-lead/references/runtime.md,14,,git worktree
+kit/.github/skills/splice-delivery-lead/references/runtime.md,16,,python3
+kit/.github/skills/splice-delivery-lead/references/runtime.md,16,,splice.py
+kit/.github/skills/splice-delivery-lead/references/specs.md,32,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-delivery-workflow/SKILL.md,9,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-delivery-workflow/SKILL.md,10,,splice.py lead
+kit/.github/skills/splice-delivery-workflow/SKILL.md,10,,splice.py assistant
+kit/.github/skills/splice-delivery-workflow/SKILL.md,11,,splice.py
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,3,,splice.py
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,3,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,77,,send_message
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,78,,archive_chat
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,79,,archive_chat
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,85,,make an
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,93,,gh
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,95,,splice.py lead
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,123,,splice.py lead
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,124,,splice.py assistant
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,125,,splice.py status
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,126,,gh
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,135,,splice.py plan
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,168,,splice.py upgrade
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,197,,gh pr
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,215,,splice.py plan
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,224,,splice.py specs
+kit/.github/skills/splice-delivery-workflow/references/lifecycle.md,336,,gh
+kit/.github/skills/splice-factory-assistant/SKILL.md,7,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-factory-assistant/SKILL.md,8,,splice.py assistant
+kit/.github/skills/splice-factory-assistant/SKILL.md,8,,splice.py assistant
+kit/.github/skills/splice-factory-assistant/SKILL.md,19,,gh run
+kit/.github/skills/splice-factory-assistant/references/contract-review-card.md,10,,splice.py
+kit/.github/skills/splice-factory-assistant/references/dependencies.md,21,,gh api
+kit/.github/skills/splice-factory-assistant/references/dependencies.md,79,,splice.py upgrade
+kit/.github/skills/splice-factory-assistant/references/dependencies.md,133,,archive_chat
+kit/.github/skills/splice-factory-assistant/references/dispatch.md,7,,splice.py preferences
+kit/.github/skills/splice-factory-assistant/references/dispatch.md,12,,splice.py preferences
+kit/.github/skills/splice-factory-assistant/references/dispatch.md,22,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-factory-assistant/references/dispatch.md,29,,splice.py assistant
+kit/.github/skills/splice-factory-assistant/references/dispatch.md,31,,splice.py assistant
+kit/.github/skills/splice-factory-assistant/references/dispatch.md,52,,create_session
+kit/.github/skills/splice-factory-assistant/references/dispatch.md,60,,gh issue
+kit/.github/skills/splice-factory-assistant/references/dispatch.md,61,,gh issue
+kit/.github/skills/splice-factory-assistant/references/dispatch.md,86,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-factory-assistant/references/dispatch.md,96,,make the
+kit/.github/skills/splice-factory-assistant/references/dispatch.md,104,,archive_chat
+kit/.github/skills/splice-factory-assistant/references/dispatch.md,204,,splice.py usage
+kit/.github/skills/splice-factory-assistant/references/dispatch.md,218,,make under
+kit/.github/skills/splice-factory-assistant/references/dispatch.md,242,,make an
+kit/.github/skills/splice-factory-assistant/references/dispatch.md,264,,gh issue
+kit/.github/skills/splice-factory-assistant/references/history-repair.md,10,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-factory-assistant/references/history-repair.md,30,,splice.py repair
+kit/.github/skills/splice-factory-assistant/references/history-repair.md,35,,splice.py repair
+kit/.github/skills/splice-github-issues/SKILL.md,12,,gh
+kit/.github/skills/splice-github-issues/SKILL.md,12,,git remote
+kit/.github/skills/splice-github-issues/SKILL.md,14,,splice.py
+kit/.github/skills/splice-github-issues/SKILL.md,21,,gh issue
+kit/.github/skills/splice-github-issues/SKILL.md,22,,gh issue
+kit/.github/skills/splice-github-issues/SKILL.md,23,,gh api
+kit/.github/skills/splice-github-issues/SKILL.md,24,,gh api
+kit/.github/skills/splice-github-issues/SKILL.md,25,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-github-issues/SKILL.md,38,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-github-issues/SKILL.md,42,,splice.py assistant
+kit/.github/skills/splice-github-issues/SKILL.md,60,,splice.py assistant
+kit/.github/skills/splice-github-issues/SKILL.md,71,,make sure
+kit/.github/skills/splice-github-issues/SKILL.md,174,,gh issue
+kit/.github/skills/splice-github-issues/SKILL.md,174,,gh issue
+kit/.github/skills/splice-github-issues/SKILL.md,175,,gh issue
+kit/.github/skills/splice-github-issues/SKILL.md,181,,gh issue
+kit/.github/skills/splice-github-issues/SKILL.md,182,,gh project
+kit/.github/skills/splice-github-issues/SKILL.md,183,,gh project
+kit/.github/skills/splice-preferences/SKILL.md,15,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-setup/SKILL.md,16,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-setup/SKILL.md,19,,splice.py
+kit/.github/skills/splice-setup/SKILL.md,25,,git
+kit/.github/skills/splice-setup/SKILL.md,25,,gh
+kit/.github/skills/splice-setup/SKILL.md,34,,splice.py upgrade
+kit/.github/skills/splice-setup/SKILL.md,44,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-setup/SKILL.md,45,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-setup/SKILL.md,56,,uv.lock
+kit/.github/skills/splice-setup/SKILL.md,108,,splice.py plan
+kit/.github/skills/splice-setup/SKILL.md,118,,splice.py plan
+kit/.github/skills/splice-setup/SKILL.md,127,,splice.py plan
+kit/.github/skills/splice-setup/SKILL.md,143,,git-hook
+kit/.github/skills/splice-setup/SKILL.md,149,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-setup/SKILL.md,150,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-setup/SKILL.md,151,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-setup/SKILL.md,152,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-setup/SKILL.md,192,,make the
+kit/.github/skills/splice-setup/SKILL.md,206,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-setup/SKILL.md,210,,git/hooks/post-checkout
+kit/.github/skills/splice-setup/SKILL.md,212,,splice.py clean
+kit/.github/skills/splice-setup/SKILL.md,216,,git-hook
+kit/.github/skills/splice-setup/SKILL.md,219,,gh
+kit/.github/skills/splice-setup/SKILL.md,220,,git-attribution
+kit/.github/skills/splice-setup/SKILL.md,259,,gh
+kit/.github/skills/splice-setup/SKILL.md,265,,gh-auth
+kit/.github/skills/splice-setup/SKILL.md,265,,git-hook
+kit/.github/skills/splice-setup/SKILL.md,286,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-setup/SKILL.md,287,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-setup/SKILL.md,325,,splice.py
+kit/.github/skills/splice-setup/SKILL.md,326,,git/hooks/
+kit/.github/skills/splice-setup/references/upgrade.md,57,,splice.py upgrade
+kit/.github/skills/splice-setup/references/upgrade.md,84,,splice.py upgrade
+kit/.github/skills/splice-setup/references/upgrade.md,84,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-setup/references/upgrade.md,85,,splice.py doctor
+kit/.github/skills/splice-setup/references/upgrade.md,85,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-setup/references/upgrade.md,86,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-setup/references/upgrade.md,99,,splice.py assistant
+kit/.github/skills/splice-setup/references/upgrade.md,103,,archive_chat
+kit/.github/skills/splice-setup/references/upgrade.md,111,,git push
+kit/.github/skills/splice-setup/references/upgrade.md,111,,gh pr
+kit/.github/skills/splice-setup/references/upgrade.md,112,,splice.py lead
+kit/.github/skills/splice-spec-authoring/SKILL.md,200,,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/skills/splice-spec-authoring/references/authority.md,20,,make the
+kit/.github/workflows/splice-dependency-dashboard.yml,6,workflow_call,section
+kit/.github/workflows/splice-dependency-dashboard.yml,41,dashboard,section
+kit/.github/workflows/splice-dependency-dashboard.yml,46,dashboard,run:
+kit/.github/workflows/splice-dependency-dashboard.yml,53,dashboard,uses: actions/checkout@v7
+kit/.github/workflows/splice-dependency-dashboard.yml,62,dashboard,uses: actions/create-github-app-token@v3
+kit/.github/workflows/splice-dependency-dashboard.yml,66,dashboard,uses: actions/setup-node@v7
+kit/.github/workflows/splice-dependency-dashboard.yml,85,dashboard,run: npx
+kit/.github/workflows/splice-dependency-dashboard.yml,89,dashboard,run: python3
+kit/.github/workflows/splice-dependency-dashboard.yml,89,dashboard,splice.py dependencies
+kit/.github/workflows/splice-dependency-dashboard.yml,92,dashboard,run: rm
+kit/.github/workflows/splice-full-failure.yml,7,workflow_call,section
+kit/.github/workflows/splice-full-failure.yml,20,workflow_call,run:
+kit/.github/workflows/splice-full-failure.yml,43,report,section
+kit/.github/workflows/splice-full-failure.yml,50,report,run:
+kit/.github/workflows/splice-full-failure.yml,53,report,uses: actions/checkout@v7
+kit/.github/workflows/splice-full-failure.yml,66,report,run:
+kit/.github/workflows/splice-full-failure.yml,67,report,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/workflows/splice-full-failure.yml,75,report,run:
+kit/.github/workflows/splice-full-failure.yml,76,report,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/workflows/splice-full-select.yml,9,workflow_call,section
+kit/.github/workflows/splice-full-select.yml,33,select,section
+kit/.github/workflows/splice-full-select.yml,41,select,run:
+kit/.github/workflows/splice-full-select.yml,44,select,uses: actions/checkout@v7
+kit/.github/workflows/splice-full-select.yml,54,select,run: python3
+kit/.github/workflows/splice-full-select.yml,54,select,splice.py ci
+kit/.github/workflows/splice-gate.yml,7,workflow_call,section
+kit/.github/workflows/splice-gate.yml,36,gate,section
+kit/.github/workflows/splice-gate.yml,43,gate,run:
+kit/.github/workflows/splice-gate.yml,46,gate,uses: actions/checkout@v7
+kit/.github/workflows/splice-gate.yml,55,gate,run: python3
+kit/.github/workflows/splice-gate.yml,55,gate,splice.py ci
+kit/.github/workflows/splice-learnings.yml,7,workflow_call,section
+kit/.github/workflows/splice-learnings.yml,27,digest,section
+kit/.github/workflows/splice-learnings.yml,32,digest,run:
+kit/.github/workflows/splice-learnings.yml,35,digest,uses: actions/checkout@v7
+kit/.github/workflows/splice-learnings.yml,43,digest,run: python3
+kit/.github/workflows/splice-learnings.yml,43,digest,splice.py learnings
+kit/.github/workflows/splice-preview-tag.yml,6,workflow_call,section
+kit/.github/workflows/splice-preview-tag.yml,35,tag,section
+kit/.github/workflows/splice-preview-tag.yml,40,tag,run:
+kit/.github/workflows/splice-preview-tag.yml,43,tag,uses: actions/checkout@v7
+kit/.github/workflows/splice-preview-tag.yml,53,tag,run:
+kit/.github/workflows/splice-preview-tag.yml,54,tag,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/workflows/splice-promote.yml,4,workflow_call,section
+kit/.github/workflows/splice-promote.yml,20,promote,section
+kit/.github/workflows/splice-promote.yml,26,promote,run:
+kit/.github/workflows/splice-promote.yml,29,promote,uses: actions/checkout@v7
+kit/.github/workflows/splice-promote.yml,38,promote,run: python3
+kit/.github/workflows/splice-promote.yml,38,promote,splice.py ci
+kit/.github/workflows/splice-release-promote.yml,8,workflow_call,section
+kit/.github/workflows/splice-release-promote.yml,36,select,section
+kit/.github/workflows/splice-release-promote.yml,44,select,run:
+kit/.github/workflows/splice-release-promote.yml,47,select,uses: actions/checkout@v7
+kit/.github/workflows/splice-release-promote.yml,56,select,run: python3
+kit/.github/workflows/splice-release-promote.yml,56,select,splice.py ci
+kit/.github/workflows/splice-release-promote.yml,57,promote,section
+kit/.github/workflows/splice-release-promote.yml,63,promote,run:
+kit/.github/workflows/splice-release-promote.yml,66,promote,uses: actions/checkout@v7
+kit/.github/workflows/splice-release-promote.yml,76,promote,run:
+kit/.github/workflows/splice-release-promote.yml,77,promote,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/workflows/splice-release-ready.yml,4,workflow_call,section
+kit/.github/workflows/splice-release-ready.yml,9,workflow_call,run:
+kit/.github/workflows/splice-release-ready.yml,20,notify,section
+kit/.github/workflows/splice-release-ready.yml,25,notify,run:
+kit/.github/workflows/splice-release-ready.yml,28,notify,uses: actions/checkout@v7
+kit/.github/workflows/splice-release-ready.yml,37,notify,run: python3
+kit/.github/workflows/splice-release-ready.yml,37,notify,splice.py ci
+kit/.github/workflows/splice-scope.yml,8,workflow_call,section
+kit/.github/workflows/splice-scope.yml,58,scope,section
+kit/.github/workflows/splice-scope.yml,71,scope,run:
+kit/.github/workflows/splice-scope.yml,74,scope,uses: actions/checkout@v7
+kit/.github/workflows/splice-scope.yml,86,scope,run:
+kit/.github/workflows/splice-scope.yml,88,scope,git show
+kit/.github/workflows/splice-scope.yml,88,scope,python3 -c
+kit/.github/workflows/splice-scope.yml,93,scope,git archive
+kit/.github/workflows/splice-scope.yml,94,scope,python3 ../base/.github/skills/splice-cli/scripts/splice.py
+kit/.github/workflows/splice-scope.yml,96,scope,python3 .github/skills/splice-cli/scripts/splice.py
+kit/.github/workflows/splice-scope.yml,104,scope,run: python3
+kit/.github/workflows/splice-scope.yml,104,scope,splice.py ci
+kit/.github/workflows/splice-specs.yml,7,workflow_call,section
+kit/.github/workflows/splice-specs.yml,31,specs,section
+kit/.github/workflows/splice-specs.yml,36,specs,run:
+kit/.github/workflows/splice-specs.yml,39,specs,uses: actions/checkout@v7
+kit/.github/workflows/splice-specs.yml,48,specs,run: python3
+kit/.github/workflows/splice-specs.yml,48,specs,splice.py specs
+installer/skills/splice-init/SKILL.md,16,,python3
+installer/skills/splice-init/SKILL.md,80,,splice.py plan
+installer/skills/splice-init/SKILL.md,81,,git rev-parse
+installer/skills/splice-init/SKILL.md,81,,git-common-dir
+installer/skills/splice-init/SKILL.md,92,,splice.py plan
+installer/skills/splice-init/SKILL.md,100,,gh
+installer/skills/splice-init/SKILL.md,107,,git and
+installer/skills/splice-init/SKILL.md,107,,gh authenticated
+installer/skills/splice-init/scripts/splice_init.py,1,,python3
+installer/skills/splice-init/scripts/splice_init.py,42,,splice.py
+installer/skills/splice-init/scripts/splice_init.py,44,,splice.py
+installer/skills/splice-init/scripts/splice_init.py,109,,run:
+installer/skills/splice-init/scripts/splice_init.py,110,,make test
+installer/skills/splice-init/scripts/splice_init.py,141,,subprocess.run
+installer/skills/splice-init/scripts/splice_init.py,175,,git
+installer/skills/splice-init/scripts/splice_init.py,182,,gh
+installer/skills/splice-init/scripts/splice_init.py,186,,git
+installer/skills/splice-init/scripts/splice_init.py,193,,gh auth
+installer/skills/splice-init/scripts/splice_init.py,193,,git-credential
+installer/skills/splice-init/scripts/splice_init.py,204,,git
+installer/skills/splice-init/scripts/splice_init.py,212,,gh
+installer/skills/splice-init/scripts/splice_init.py,220,,git
+installer/skills/splice-init/scripts/splice_init.py,223,,git
+installer/skills/splice-init/scripts/splice_init.py,224,,git
+installer/skills/splice-init/scripts/splice_init.py,235,,git
+installer/skills/splice-init/scripts/splice_init.py,246,,git
+installer/skills/splice-init/scripts/splice_init.py,249,,git
+installer/skills/splice-init/scripts/splice_init.py,254,,gh
+installer/skills/splice-init/scripts/splice_init.py,299,,python3 -m
+installer/skills/splice-init/scripts/splice_init.py,311,,run: the
+installer/skills/splice-init/scripts/splice_init.py,380,,git
+installer/skills/splice-init/scripts/splice_init.py,381,,git
+installer/skills/splice-init/scripts/splice_init.py,384,,splice.py
+installer/skills/splice-init/scripts/splice_init.py,386,,subprocess.run
+installer/skills/splice-init/scripts/splice_init.py,399,,git
+installer/skills/splice-init/scripts/splice_init.py,402,,git
+installer/skills/splice-init/scripts/splice_init.py,403,,git
+installer/skills/splice-init/scripts/splice_init.py,404,,git
+installer/skills/splice-init/scripts/splice_init.py,410,,git
+installer/skills/splice-init/scripts/splice_init.py,412,,git
+installer/skills/splice-init/scripts/splice_init.py,413,,git
+installer/skills/splice-init/scripts/splice_init.py,435,,git
+installer/skills/splice-init/scripts/splice_init.py,446,,git
+installer/skills/splice-init/scripts/splice_init.py,451,,git
+installer/skills/splice-init/scripts/splice_init.py,453,,git
+installer/skills/splice-init/scripts/splice_init.py,454,,git
+installer/skills/splice-init/scripts/splice_init.py,457,,git
+installer/skills/splice-init/scripts/splice_init.py,458,,git
+installer/skills/splice-init/scripts/splice_init.py,464,,gh
+installer/skills/splice-init/scripts/splice_init.py,468,,git
+installer/skills/splice-init/scripts/splice_init.py,468,,git-common-dir
+installer/skills/splice-init/scripts/splice_init.py,496,,subprocess.SubprocessError
+installer/skills/splice-init/scripts/splice_init.py,517,,subprocess.SubprocessError
+installer/skills/splice-init/scripts/splice_init.py,572,,git
+installer/skills/splice-init/scripts/splice_init.py,592,,git
+installer/skills/splice-init/scripts/splice_init.py,592,,git
+installer/skills/splice-init/scripts/splice_init.py,593,,gh
+installer/skills/splice-init/scripts/splice_init.py,593,,gh
+installer/skills/splice-init/scripts/splice_init.py,595,,git and
+installer/skills/splice-init/scripts/splice_init.py,595,,gh
+installer/skills/splice-init/scripts/splice_init.py,596,,subprocess.run
+installer/skills/splice-init/scripts/splice_init.py,596,,gh
+installer/skills/splice-init/scripts/splice_init.py,598,,gh is
+installer/skills/splice-init/scripts/splice_init.py,598,,gh auth
+installer/skills/splice-init/scripts/splice_init.py,604,,gh lacks
+installer/skills/splice-init/scripts/splice_init.py,604,,gh auth
+installer/skills/splice-init/scripts/splice_init.py,608,,git
+installer/skills/splice-init/scripts/splice_init.py,608,,git
+installer/skills/splice-init/scripts/splice_init.py,608,,git else
+installer/skills/splice-init/scripts/splice_init.py,609,,gh
+installer/skills/splice-init/scripts/splice_init.py,609,,gh
+installer/skills/splice-init/scripts/splice_init.py,609,,gh else
+installer/skills/splice-init/scripts/splice_init.py,619,,make sure
+installer/skills/splice-init/scripts/splice_init.py,619,,gh
+installer/skills/splice-init/scripts/splice_init.py,619,,gh repo
+installer/skills/splice-init/scripts/splice_init.py,621,,git
+installer/skills/splice-init/scripts/splice_init.py,631,,gh repo
+installer/skills/splice-init/scripts/splice_init.py,647,,git
+installer/skills/splice-init/scripts/splice_init.py,648,,git
+installer/skills/splice-init/scripts/splice_init.py,678,,splice.py
+installer/skills/splice-init/scripts/splice_init.py,896,,git
+installer/skills/splice-init/scripts/splice_init.py,897,,git
+installer/skills/splice-init/scripts/splice_init.py,902,,make sure
+installer/skills/splice-init/scripts/splice_init.py,908,,git
+installer/skills/splice-init/scripts/splice_init.py,909,,git
+installer/skills/splice-init/scripts/splice_init.py,945,,splice.py specs
+installer/skills/splice-init/scripts/splice_init.py,1063,,git
+installer/skills/splice-init/scripts/splice_init.py,1064,,git
+installer/skills/splice-init/scripts/splice_init.py,1248,,git
+installer/skills/splice-init/scripts/splice_init.py,1249,,git
+installer/skills/splice-init/scripts/splice_init.py,1290,,git
+installer/skills/splice-init/scripts/splice_init.py,1291,,git
+installer/skills/splice-init/scripts/splice_init.py,1353,,git
+installer/skills/splice-init/scripts/splice_init.py,1359,,gh
+installer/skills/splice-init/scripts/splice_init.py,1374,,gh pr
+installer/skills/splice-init/scripts/splice_init.py,1375,,git
+installer/skills/splice-init/scripts/splice_init.py,1403,,subprocess.run
+installer/skills/splice-init/scripts/splice_init.py,1404,,gh
+installer/skills/splice-init/scripts/splice_init.py,1486,,git
+installer/skills/splice-init/scripts/splice_init.py,1507,,gh
+installer/skills/splice-init/scripts/splice_init.py,1521,,git
+installer/skills/splice-init/scripts/splice_init.py,1522,,git
+installer/skills/splice-init/scripts/splice_init.py,1523,,git
+installer/skills/splice-init/scripts/splice_init.py,1525,,make
+installer/skills/splice-init/scripts/splice_init.py,1526,,git
+installer/skills/splice-init/scripts/splice_init.py,1527,,git
+installer/skills/splice-init/scripts/splice_init.py,1560,,git
+installer/skills/splice-init/scripts/splice_init.py,1560,,git-path
+installer/skills/splice-init/scripts/splice_init.py,1567,,git-hook
+installer/skills/splice-init/scripts/splice_init.py,1582,,git-attribution
+installer/skills/splice-init/scripts/splice_init.py,1583,,git-attribution
+installer/skills/splice-init/scripts/splice_init.py,1677,,git
+installer/skills/splice-init/scripts/splice_init.py,1684,,subprocess.SubprocessError
+installer/skills/splice-init/scripts/splice_init.py,1707,,git
+installer/skills/splice-init/scripts/splice_init.py,1735,,subprocess.SubprocessError
+installer/skills/splice-init/scripts/splice_init.py,1764,,subprocess.SubprocessError
+.github/workflows/dependency-dashboard.yml,6,schedule,section
+.github/workflows/dependency-dashboard.yml,8,workflow_dispatch,section
+.github/workflows/dependency-dashboard.yml,18,dashboard,section
+.github/workflows/dependency-dashboard.yml,25,dashboard,uses: ./.github/workflows/splice-dependency-dashboard.yml
+.github/workflows/learnings-digest.yml,7,schedule,section
+.github/workflows/learnings-digest.yml,9,workflow_dispatch,section
+.github/workflows/learnings-digest.yml,24,digest,section
+.github/workflows/learnings-digest.yml,28,digest,uses: ./.github/workflows/splice-learnings.yml
+.github/workflows/pr-merge.yml,7,pull_request,section
+.github/workflows/pr-merge.yml,11,workflow_call,section
+.github/workflows/pr-merge.yml,37,scope,section
+.github/workflows/pr-merge.yml,40,scope,uses: ./.github/workflows/splice-scope.yml
+.github/workflows/pr-merge.yml,52,check,section
+.github/workflows/pr-merge.yml,59,check,uses: actions/checkout@v7
+.github/workflows/pr-merge.yml,64,check,uses: astral-sh/setup-uv@v10.4.2
+.github/workflows/pr-merge.yml,69,check,run:
+.github/workflows/pr-merge.yml,70,check,git config
+.github/workflows/pr-merge.yml,71,check,git config
+.github/workflows/pr-merge.yml,72,check,make check
+.github/workflows/pr-merge.yml,76,specs,section
+.github/workflows/pr-merge.yml,79,specs,uses: ./.github/workflows/splice-specs.yml
+.github/workflows/pr-merge.yml,86,specs,splice.py
+.github/workflows/pr-merge.yml,90,canary-scope,section
+.github/workflows/pr-merge.yml,98,canary-scope,uses: actions/checkout@v7
+.github/workflows/pr-merge.yml,108,canary-scope,run: python3
+.github/workflows/pr-merge.yml,108,canary-scope,splice.py ci
+.github/workflows/pr-merge.yml,110,canary-specs,section
+.github/workflows/pr-merge.yml,116,canary-specs,uses: actions/checkout@v7
+.github/workflows/pr-merge.yml,124,canary-specs,run: python3
+.github/workflows/pr-merge.yml,124,canary-specs,splice.py specs
+.github/workflows/pr-merge.yml,126,canary-gate,section
+.github/workflows/pr-merge.yml,132,canary-gate,uses: actions/checkout@v7
+.github/workflows/pr-merge.yml,141,canary-gate,run: python3
+.github/workflows/pr-merge.yml,141,canary-gate,splice.py ci
+.github/workflows/pr-merge.yml,144,gate,section
+.github/workflows/pr-merge.yml,147,gate,uses: ./.github/workflows/splice-gate.yml
+.github/workflows/preview-release-check.yml,5,workflow_run,section
+.github/workflows/preview-release-check.yml,18,notify,section
+.github/workflows/preview-release-check.yml,24,notify,uses: ./.github/workflows/splice-release-ready.yml
+.github/workflows/preview-release-check.yml,27,notify,run:
+.github/workflows/preview-release-check.yml,28,report,section
+.github/workflows/preview-release-check.yml,40,report,uses: ./.github/workflows/splice-full-failure.yml
+.github/workflows/preview-release-check.yml,44,report,run:
+.github/workflows/preview-release-manual-promote.yml,5,workflow_dispatch,section
+.github/workflows/preview-release-manual-promote.yml,27,promote,section
+.github/workflows/preview-release-manual-promote.yml,32,promote,uses: ./.github/workflows/splice-release-promote.yml
+.github/workflows/preview-release-promote.yml,4,issue_comment,section
+.github/workflows/preview-release-promote.yml,15,promote,section
+.github/workflows/preview-release-promote.yml,21,promote,uses: ./.github/workflows/splice-promote.yml
+.github/workflows/preview-release.yml,9,push,section
+.github/workflows/preview-release.yml,11,schedule,section
+.github/workflows/preview-release.yml,13,workflow_dispatch,section
+.github/workflows/preview-release.yml,35,select,section
+.github/workflows/preview-release.yml,41,select,uses: ./.github/workflows/splice-full-select.yml
+.github/workflows/preview-release.yml,45,validate,section
+.github/workflows/preview-release.yml,48,validate,uses: ./.github/workflows/pr-merge.yml
+.github/workflows/preview-release.yml,52,tag-preview,section
+.github/workflows/preview-release.yml,58,tag-preview,uses: ./.github/workflows/splice-preview-tag.yml
+.github/workflows/splice-dependency-dashboard.yml,6,workflow_call,section
+.github/workflows/splice-dependency-dashboard.yml,41,dashboard,section
+.github/workflows/splice-dependency-dashboard.yml,46,dashboard,run:
+.github/workflows/splice-dependency-dashboard.yml,53,dashboard,uses: actions/checkout@v7
+.github/workflows/splice-dependency-dashboard.yml,62,dashboard,uses: actions/create-github-app-token@v3
+.github/workflows/splice-dependency-dashboard.yml,66,dashboard,uses: actions/setup-node@v7
+.github/workflows/splice-dependency-dashboard.yml,85,dashboard,run: npx
+.github/workflows/splice-dependency-dashboard.yml,89,dashboard,run: python3
+.github/workflows/splice-dependency-dashboard.yml,89,dashboard,splice.py dependencies
+.github/workflows/splice-dependency-dashboard.yml,92,dashboard,run: rm
+.github/workflows/splice-full-failure.yml,7,workflow_call,section
+.github/workflows/splice-full-failure.yml,20,workflow_call,run:
+.github/workflows/splice-full-failure.yml,43,report,section
+.github/workflows/splice-full-failure.yml,50,report,run:
+.github/workflows/splice-full-failure.yml,53,report,uses: actions/checkout@v7
+.github/workflows/splice-full-failure.yml,66,report,run:
+.github/workflows/splice-full-failure.yml,67,report,python3 .github/skills/splice-cli/scripts/splice.py
+.github/workflows/splice-full-failure.yml,75,report,run:
+.github/workflows/splice-full-failure.yml,76,report,python3 .github/skills/splice-cli/scripts/splice.py
+.github/workflows/splice-full-select.yml,9,workflow_call,section
+.github/workflows/splice-full-select.yml,33,select,section
+.github/workflows/splice-full-select.yml,41,select,run:
+.github/workflows/splice-full-select.yml,44,select,uses: actions/checkout@v7
+.github/workflows/splice-full-select.yml,54,select,run: python3
+.github/workflows/splice-full-select.yml,54,select,splice.py ci
+.github/workflows/splice-gate.yml,7,workflow_call,section
+.github/workflows/splice-gate.yml,36,gate,section
+.github/workflows/splice-gate.yml,43,gate,run:
+.github/workflows/splice-gate.yml,46,gate,uses: actions/checkout@v7
+.github/workflows/splice-gate.yml,55,gate,run: python3
+.github/workflows/splice-gate.yml,55,gate,splice.py ci
+.github/workflows/splice-learnings.yml,7,workflow_call,section
+.github/workflows/splice-learnings.yml,27,digest,section
+.github/workflows/splice-learnings.yml,32,digest,run:
+.github/workflows/splice-learnings.yml,35,digest,uses: actions/checkout@v7
+.github/workflows/splice-learnings.yml,43,digest,run: python3
+.github/workflows/splice-learnings.yml,43,digest,splice.py learnings
+.github/workflows/splice-preview-tag.yml,6,workflow_call,section
+.github/workflows/splice-preview-tag.yml,35,tag,section
+.github/workflows/splice-preview-tag.yml,40,tag,run:
+.github/workflows/splice-preview-tag.yml,43,tag,uses: actions/checkout@v7
+.github/workflows/splice-preview-tag.yml,53,tag,run:
+.github/workflows/splice-preview-tag.yml,54,tag,python3 .github/skills/splice-cli/scripts/splice.py
+.github/workflows/splice-promote.yml,4,workflow_call,section
+.github/workflows/splice-promote.yml,20,promote,section
+.github/workflows/splice-promote.yml,26,promote,run:
+.github/workflows/splice-promote.yml,29,promote,uses: actions/checkout@v7
+.github/workflows/splice-promote.yml,38,promote,run: python3
+.github/workflows/splice-promote.yml,38,promote,splice.py ci
+.github/workflows/splice-release-promote.yml,8,workflow_call,section
+.github/workflows/splice-release-promote.yml,36,select,section
+.github/workflows/splice-release-promote.yml,44,select,run:
+.github/workflows/splice-release-promote.yml,47,select,uses: actions/checkout@v7
+.github/workflows/splice-release-promote.yml,56,select,run: python3
+.github/workflows/splice-release-promote.yml,56,select,splice.py ci
+.github/workflows/splice-release-promote.yml,57,promote,section
+.github/workflows/splice-release-promote.yml,63,promote,run:
+.github/workflows/splice-release-promote.yml,66,promote,uses: actions/checkout@v7
+.github/workflows/splice-release-promote.yml,76,promote,run:
+.github/workflows/splice-release-promote.yml,77,promote,python3 .github/skills/splice-cli/scripts/splice.py
+.github/workflows/splice-release-ready.yml,4,workflow_call,section
+.github/workflows/splice-release-ready.yml,9,workflow_call,run:
+.github/workflows/splice-release-ready.yml,20,notify,section
+.github/workflows/splice-release-ready.yml,25,notify,run:
+.github/workflows/splice-release-ready.yml,28,notify,uses: actions/checkout@v7
+.github/workflows/splice-release-ready.yml,37,notify,run: python3
+.github/workflows/splice-release-ready.yml,37,notify,splice.py ci
+.github/workflows/splice-scope.yml,8,workflow_call,section
+.github/workflows/splice-scope.yml,58,scope,section
+.github/workflows/splice-scope.yml,71,scope,run:
+.github/workflows/splice-scope.yml,74,scope,uses: actions/checkout@v7
+.github/workflows/splice-scope.yml,86,scope,run:
+.github/workflows/splice-scope.yml,88,scope,git show
+.github/workflows/splice-scope.yml,88,scope,python3 -c
+.github/workflows/splice-scope.yml,93,scope,git archive
+.github/workflows/splice-scope.yml,94,scope,python3 ../base/.github/skills/splice-cli/scripts/splice.py
+.github/workflows/splice-scope.yml,96,scope,python3 .github/skills/splice-cli/scripts/splice.py
+.github/workflows/splice-scope.yml,104,scope,run: python3
+.github/workflows/splice-scope.yml,104,scope,splice.py ci
+.github/workflows/splice-specs.yml,7,workflow_call,section
+.github/workflows/splice-specs.yml,31,specs,section
+.github/workflows/splice-specs.yml,36,specs,run:
+.github/workflows/splice-specs.yml,39,specs,uses: actions/checkout@v7
+.github/workflows/splice-specs.yml,48,specs,run: python3
+.github/workflows/splice-specs.yml,48,specs,splice.py specs
+tools/github_text.py,46,,subprocess.run
+tools/github_text.py,46,,gh
+tools/github_text.py,48,,gh authentication
+tools/github_text.py,100,,subprocess.run
+tools/github_text.py,101,,gh
