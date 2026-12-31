@@ -240,6 +240,39 @@ def historical_parts(gh: GitHub, repo: Repo, topic: str, board: str) -> None:
                 raise ValueError(f"{ref}: missing historical part {fragment}")
 
 
+def current_states(gh: GitHub, repo: Repo, main: str, board: str) -> dict[str, str]:
+    """Read the last integrated board's reviewed state, never infer a choice from the wording of a question."""
+    from delivery.lifecycle import read_records
+
+    sha = repo.last_change(main, board)
+    pull = gh.integrated_pull(sha) if sha else None
+    if (
+        not pull
+        or pull.merge_commit != sha
+        or pull.state != "merged"
+        or pull.base_ref != gh.settings.default_branch
+        or len(pull.closing_issues) != 1
+    ):
+        raise ValueError(f"{board}: cannot verify later decision state; reconcile the source")
+    issue = pull.closing_issues[0]
+    records, malformed = read_records(gh.comments(issue), issue, gh.settings.trusted_authors)
+    for record in reversed(records):
+        if record.kind != "acceptance" or record.data.get("pr") != pull.number:
+            continue
+        review = record.data.get("exploration")
+        if (
+            not malformed
+            and isinstance(review, dict)
+            and record.data.get("integration") == f"https://github.com/{gh.settings.repository}/commit/{sha}"
+            and review.get("head") == pull.head_sha
+            and review.get("topic") == board.split("/")[2]
+            and review.get("contract") == record.contract
+            and isinstance(review.get("decision_states"), dict)
+        ):
+            return review["decision_states"]
+    raise ValueError(f"{board}: missing verified decision state at the later revision")
+
+
 def check_sources(gh: GitHub, repo: Repo, scope: Scope, main: str) -> None:
     from delivery.lifecycle import read_records
 
@@ -297,20 +330,21 @@ def check_sources(gh: GitHub, repo: Repo, scope: Scope, main: str) -> None:
         independent = set(source.get("independent", {}))
         if required & independent or required | independent != set(decision_ids(files[board])):
             raise ValueError(f"{board}: account for every decision relied on or explain its independence")
-        for ref in source["decisions"]:
-            if ref not in decision_ids(files[board]) or ref in reviewed.get("reopened", []):
-                raise ValueError(f"{board}: unavailable decision {ref}")
-            for revision in {sha, pull.head_sha, main}:
-                later = repo.files(revision, (board,)).get(board)
-                if later is None and revision == main and pull.state != "merged":
-                    continue
-                if (
-                    not later
-                    or ref not in decision_ids(later)
-                    or not decision_preserved(decision_blocks(files[board])[ref], decision_blocks(later)[ref], topic)
-                    or re.search(rf"\b(?:reopens?|reopened|supersedes?|superseded)\s+{ref}\b", later, re.I)
-                ):
-                    raise ValueError(f"{board}: {ref} needs reconciliation")
+        if not required:
+            continue
+        recorded = reviewed.get("decision_states", {})
+        if not isinstance(recorded, dict) or any(recorded.get(ref) != "settled" for ref in required):
+            raise ValueError(f"{board}: unavailable or reopened decision")
+        if pull.head_sha != sha and repo.files(pull.head_sha, (board,)).get(board) != files[board]:
+            raise ValueError(f"{board}: changed PR board needs a verified current review")
+        if current.get(board) == files[board] or (board not in current and pull.state != "merged"):
+            continue
+        latest = current_states(gh, repo, main, board)
+        later = decision_blocks(current.get(board, ""))
+        earlier = decision_blocks(files[board])
+        for ref in required:
+            if latest.get(ref) != "settled" or not decision_preserved(earlier[ref], later.get(ref, ""), topic):
+                raise ValueError(f"{board}: {ref} needs reconciliation")
 
 
 def subject(contract: WorkContract, base: str, head: str, paths: list[str]) -> dict[str, Any]:
@@ -339,6 +373,8 @@ def review_template(contract: WorkContract, base: str, head: str, paths: list[st
         review.update(designs=[], reopened=[], relied_on=[], affected=[], walkthrough="")
         if paths:
             review["consistency"] = {"verdict": "", "assessments": {}}
+            board = scope.folder + "thinking.md"
+            review["decision_states"] = dict.fromkeys(decision_ids(repo.files(head, (board,)).get(board, "")), "")
     if scope.sources:
         review["sources"] = list(scope.sources)
     if scope.correction:
@@ -403,11 +439,15 @@ def verify_review(
                     raise ValueError(f"{path}: required update missing or outside agreement; amend before applying")
             board = files[scope.folder + "thinking.md"]
             ids = set(decision_ids(board))
-            if not set(report["reopened"] + report["relied_on"]) <= ids:
-                raise ValueError("Unknown decision in walkthrough")
-            for ref in report["relied_on"]:
-                if re.search(rf"\b(?:reopens?|reopened|supersedes?|superseded)\s+{ref}\b", board, re.I):
-                    raise ValueError(f"Cannot rely on a reopened or superseded choice: {ref}")
+            states = report.get("decision_states")
+            if (
+                not isinstance(states, dict)
+                or set(states) != ids
+                or not all(value in ("settled", "reopened", "superseded") for value in states.values())
+                or {ref for ref in ids if states[ref] == "reopened"} != set(report["reopened"])
+                or any(states.get(ref) != "settled" for ref in report["relied_on"])
+            ):
+                raise ValueError("Review every decision state; rely only on settled decisions")
     if scope.sources and report.get("sources") != list(scope.sources):
         raise ValueError("Review the complete fixed source set")
     if scope.correction and (report.get("case") != scope.correction or not _text(report.get("retest"))):
@@ -422,6 +462,17 @@ def check_history(repo: Repo, base: str, commits: list[str], paths: list[str], s
         if set(changes) - set(paths):
             raise ValueError(f"{sha}: intermediate changes outside the reviewed publication")
         contents = repo.files(sha, tuple(changes)) if changes else {}
+        if any(
+            value.startswith("\0binary-sha256:")
+            and (
+                path.startswith(scope.folder)
+                or path.lower().endswith((".md", ".html", ".svg", ".csv"))
+                or PurePosixPath(path).stem in {"prototype", "benchmark"}
+                or "/src/" in path
+            )
+            for path, value in contents.items()
+        ):
+            raise ValueError(f"{sha}: unreadable text in publication history; UTF-8 required")
         text = [value for value in contents.values() if not value.startswith("\0binary-sha256:")]
         findings = publication.findings([repo.commit_message(sha), *changes, *text], facts)
         if findings:

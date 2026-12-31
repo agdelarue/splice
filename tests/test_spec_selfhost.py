@@ -230,6 +230,13 @@ def test_an_upgrade_installs_splices_own_workflows_from_the_kit_and_makes_its_ca
     run_git(repo, "commit", "-qm", "SPLICE's factory")
     # The configuration names SPLICE's real Project: its Tier migration on GitHub is not this test's subject.
     monkeypatch.setattr(install, "migrate_project_tiers", lambda *_args, **_kwargs: None)
+    assert install.install_main(["--target", str(repo), "--commit", "e" * 40]) != 0
+    assert "compatible outgoing queue" in capsys.readouterr().out
+    assert run_git(repo, "status", "--porcelain") == ""
+    # A compatible outgoing preview can localize the same remote calls while moving to the release.
+    previous.update(spliceVersion=f"{VERSION}-preview.1")
+    (repo / ".splice/config.json").write_text(json.dumps(previous) + "\n")
+    run_git(repo, "commit", "-qam", "Factory with cutover checks")
     assert install.install_main(["--target", str(repo), "--commit", "e" * 40]) == 0
     preview = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     rewrites = {(r["path"], w["job"]) for r in preview for w in r.get("rewrites", [])}

@@ -8,7 +8,10 @@ from dataclasses import replace
 import pytest
 from test_exploration import BOARD, PERSONAL, SPIKE, TEAM, proposal
 
+from conftest import run_git
 from delivery import exploration, lifecycle
+from delivery.contract import parse_contract
+from delivery.github import GitRepo
 from delivery_fakes import QUEUE_LABEL
 from delivery_world import ASSISTANT_LINK, BOUNDARIES, RESULTS, Lead, World, contract_body
 
@@ -38,6 +41,7 @@ def results(lead: Lead) -> dict:
             designs=[] if review["ending"] == "keep-nothing" else sorted([TEAM, PERSONAL]),
         )
         if review["retained"]:
+            review["decision_states"] = dict.fromkeys(review["decision_states"], "settled")
             review["consistency"] = {
                 "verdict": "pass",
                 "assessments": {
@@ -136,6 +140,23 @@ def test_a_clean_tip_cannot_publish_an_unsafe_earlier_draft(world: World) -> Non
     assert not world.gh.pulls and draft not in world.gh.branches.values()
 
 
+@pytest.mark.spec("EXI-OUT-5")
+def test_real_git_rejects_unreadable_intermediate_board_even_with_a_clean_tip(repo) -> None:
+    base = run_git(repo, "rev-parse", "HEAD")
+    board = repo / BOARD
+    board.parent.mkdir(parents=True)
+    board.write_bytes(b"# caf\xe9\nagent-host-session://example/private-topic\n")
+    run_git(repo, "add", BOARD)
+    run_git(repo, "commit", "-qm", "Draft")
+    board.write_text(proposal()[BOARD])
+    run_git(repo, "commit", "-qam", "Clean tip")
+    checkout = GitRepo(str(repo))
+    with pytest.raises(ValueError, match="unreadable text"):
+        exploration.check_history(
+            checkout, base, checkout.publication_commits(base, "HEAD"), [BOARD], parse_contract(explore()).exploration
+        )
+
+
 @pytest.mark.spec("EXI-OUT-3", "EXP-END-2", "EXI-OUT-6")
 def test_no_pr_cannot_suppress_failure_or_leave_ignored_assignment_files(world: World, monkeypatch) -> None:
     lead = world.lead(explore())
@@ -219,6 +240,37 @@ def test_specification_reads_the_whole_reviewed_pr_not_the_squash_or_tip(world: 
     assert not world.assistant("validate", world.issue(omitted), None)["ok"]
     independent = specification(pin | {"decisions": [], "independent": {"D3": "Only measure rendering."}})
     assert world.assistant("validate", world.issue(independent), None)["ok"]
+
+
+@pytest.mark.spec("EXI-SRC-2", "EXP-BOARD-5", "EXP-END-4")
+@pytest.mark.parametrize("reopened", [True, False])
+def test_later_review_not_word_order_controls_reliance_on_an_earlier_decision(world: World, reopened: bool) -> None:
+    first = publish(world)
+    world.step()
+    world.gh.finish(first.pr)
+    world.step()
+    pin = source(first)
+    successor = world.lead(
+        explore().replace("### References\nNone.", "### References\nBoard source: " + json.dumps(pin))
+    )
+    original = proposal()[BOARD]
+    finding = "D3 is reopened; do not rely on it." if reopened else "The color is still undecided."
+    text = original.replace("## Current thinking", "## Current thinking\n" + finding)
+    text = text.replace(
+        "## Open questions", "## Open questions\n### Who can approve?" if reopened else "## Open questions"
+    )
+    successor.commit(**{BOARD: text})
+    review = results(successor)
+    if reopened:
+        review["exploration"]["reopened"] = ["D3"]
+        assert not successor.run("proof", review)["ok"]
+        review["exploration"]["decision_states"]["D3"] = "reopened"
+    successor.prove(review)
+    assert successor.run("queue")["ok"]
+    world.step()
+    world.gh.finish(successor.pr)
+    world.step()
+    assert world.assistant("validate", world.issue(specification(pin)), None)["ok"] is not reopened
 
 
 @pytest.mark.spec("EXI-KIND-4", "EXI-KIND-5", "EXP-EDIT-2", "EXI-FILE-8")
@@ -350,7 +402,17 @@ def test_answer_needs_a_complete_corrected_source_then_retest_by_the_same_spec_w
     world.step()
     world.gh.finish(first.pr)
     world.step()
-    initial = source(first)
+    earlier = source(first)
+    second = world.lead(
+        explore().replace("### References\nNone.", "### References\nBoard source: " + json.dumps(earlier))
+    )
+    second.commit(**{BOARD: proposal()[BOARD].replace("Delivery attention", "Review attention")})
+    second.prove(results(second))
+    assert second.run("queue")["ok"]
+    world.step()
+    world.gh.finish(second.pr)
+    world.step()
+    initial = source(second)
     writer = world.lead(specification(initial))
     identity = writer.identity
     writer.commit(docs__journey_md="Check two releases.")
@@ -359,6 +421,12 @@ def test_answer_needs_a_complete_corrected_source_then_retest_by_the_same_spec_w
     assert writer.notify()["ok"]
     assert writer.respond("Keep approval separate per release.", "required")["ok"]
     assert not writer.run("resume", lifecycle.revision(specification(initial)))["ok"]
+    response = lifecycle.observe(world.gh, writer.issue).latest("answer")
+    case = "\nRetest: Two releases share the change"
+    backwards = world.assistant(
+        "amend", writer.issue, specification(earlier, case), lifecycle.revision(specification(initial)), response.url
+    )
+    assert not backwards["ok"] and "reviewed after" in backwards["refusal"]["reason"]
     owner = world.lead(
         explore().replace("### References\nNone.", "### References\nBoard source: " + json.dumps(initial))
     )
@@ -370,15 +438,15 @@ def test_answer_needs_a_complete_corrected_source_then_retest_by_the_same_spec_w
     updated[PERSONAL] += "One approval per release.\n"
     updated[TEAM] += "Show both outstanding approvals.\n"
     owner.commit(**updated)
-    owner.prove(results(owner))
+    correction = results(owner)
+    correction["exploration"]["corrects"] = response.url
+    owner.prove(correction)
     assert owner.run("queue")["ok"]
     world.step()
     world.gh.finish(owner.pr)
     world.step()
     corrected = source(owner)
     corrected["decisions"] += ["D4"]
-    case = "\nRetest: Two releases share the change"
-    response = lifecycle.observe(world.gh, writer.issue).latest("answer")
     for invalid in (
         specification(initial, "\nClarification: Separate releases."),
         specification(initial, case),

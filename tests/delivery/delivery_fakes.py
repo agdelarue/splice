@@ -219,6 +219,14 @@ class FakeRepo:
     def commit_message(self, sha: str) -> str:
         return "Synthetic publication"
 
+    def last_change(self, sha: str, path: str) -> str:
+        while self.parents(sha):
+            parent = self.parents(sha)[0]
+            if self.files(sha, (path,)) != self.files(parent, (path,)):
+                break
+            sha = parent
+        return sha
+
     def tree(self, sha: str) -> str:
         return self.objects.tree(self.objects.files(sha))
 
@@ -545,6 +553,9 @@ class FakeGitHub:
         pull = self.pull(number)
         base = self.objects.commits[pull.merge_commit][0][0] if pull.merge_commit else self.main_sha()
         return set(self.objects.ancestors(pull.head_sha)) - set(self.objects.ancestors(base))
+
+    def integrated_pull(self, sha: str) -> Pull | None:
+        return next((self.pull(pr.number) for pr in self.pulls.values() if pr.merge_commit == sha), None)
 
     def statuses(self, sha: str) -> dict[str, Status]:
         self.read("statuses")

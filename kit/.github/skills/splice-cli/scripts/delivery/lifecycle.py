@@ -5198,6 +5198,26 @@ def amend(
                     raise RefusalError(
                         "invalid-contract", "A corrected, reviewed source and original Retest: case are required"
                     )
+                if not pause or legacy(pause) or not (answer := observed.response(pause)):
+                    raise RefusalError("answer-missing", "Correction requires the recorded human answer")
+                for source in new.exploration.sources:
+                    if previous_heads.get(source["board"]) == source["commit"]:
+                        continue
+                    records, malformed = read_records(
+                        ctx.gh.comments(source["issue"]), source["issue"], ctx.settings.trusted_authors
+                    )
+                    proof = next((r for r in records if r.kind == "proof" and r.url == source["authority"]), None)
+                    if (
+                        malformed
+                        or not proof
+                        or not proof.created_at
+                        or not answer.created_at
+                        or (proof.created_at, proof.id) <= (answer.created_at, answer.id)
+                        or proof.data.get("exploration", {}).get("corrects") != answer.url
+                    ):
+                        raise RefusalError(
+                            "invalid-contract", "The revised board must be reviewed after and cite this answer"
+                        )
     _require_sources(ctx, new)
     kind = _classified(ctx, new)
     _mode(ctx, new, kind)

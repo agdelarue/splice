@@ -42,7 +42,7 @@ async function snapshot(folder) {
   const designs = {};
   const section = board.split(/^## Designs\s*$/m)[1]?.split(/^## /m)[0] ?? '';
   for (const [, name] of section.matchAll(/\[[^\]\n]+\]\((?:\.\/)?([^)]+)\)/g)) {
-    if (name.startsWith('https://') || name.startsWith('#') || name.startsWith('thinking.md#')) continue;
+    if (name.startsWith('https://') || name.startsWith('#') || /^thinking\.md(?:#.*)?$/.test(name)) continue;
     if (!/^design-[a-z][a-z0-9]*(?:-[a-z0-9]+)*\.md$/.test(name)) {
       throw new CanvasError('invalid_design', 'Design links must name this topic’s Markdown files.');
     }

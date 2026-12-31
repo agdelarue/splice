@@ -166,7 +166,9 @@ does not depend on it. An empty list of relied-on decisions alone does not estab
 Board source: {"issue":41,"pr":42,"commit":"0123456789abcdef0123456789abcdef01234567","board":"explorations/boards/delivery-attention/thinking.md","designs":["explorations/boards/delivery-attention/design-team.md"],"state":"merged","changes":"Only unrelated wording changed.","authority":"https://github.com/example/project/issues/41#issuecomment-123","decisions":["D3"]}
 ```
 
-For a correction, replace the complete affected source and add `Retest: <original failing case>` in
+For a correction the authorized board writer records `corrects` in the exploration proof: the link to
+the specification Worker's recorded answer. Review the correction after that answer; an older publication
+cannot substitute. Replace the complete affected source and add `Retest: <original failing case>` in
 References. For a **historical** accepted decision, use `Decision source: <original comment URL>` and
 the frozen acceptance reported by validation, never an edited comment.
 
@@ -178,6 +180,10 @@ contract, topic, base, head, commits, retained and excluded lists, `authority` s
 `summary`. Never infer confirmation from the contract, choice, dispatch or another review. For a topic
 write sorted design paths in `designs`, every affected path in `affected`, decision references in
 `reopened` and `relied_on` and the combined checks, observations and remaining limits in `walkthrough`.
+Review every `decision_states` entry against Current thinking, Open questions and the designs. Set each
+to `settled`, `reopened` or `superseded`; `reopened` must list exactly the reopened IDs. Only a settled
+answer may be relied on. Keep the reason on the board; its presence in history is not current approval.
+When later thinking changes, check the latest integrated assessment before relying on a prior answer.
 Before either kind of topic publication, assess each design independently of which files changed.
 In `consistency.assessments` map every design path to `{"impact":"affected","evidence":"what changed and why"}`
 or `{"impact":"unaffected","evidence":"why the existing behavior still holds"}`. Record indirect effects.

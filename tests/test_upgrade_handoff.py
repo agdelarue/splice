@@ -29,6 +29,7 @@ def test_old_lane_upgrade_proves_queues_merges_then_migrates_only_at_close(
 
     monkeypatch.syspath_prepend(str(ROOT / "tests/delivery"))
     from test_install import release_source
+    from test_upgrade_release import released
 
     from delivery_fakes import sample_config
 
@@ -76,15 +77,25 @@ def test_old_lane_upgrade_proves_queues_merges_then_migrates_only_at_close(
     )
     gh.chmod(0o755)
     environment["PATH"] = str(binary) + os.pathsep + environment["PATH"]
-    upgraded = subprocess.run(
-        [sys.executable, str(worktree / release.ENTRY_PATH), "upgrade", VERSION, "--apply"],
-        cwd=worktree,
-        env=environment,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=120,
-    )
+
+    def upgrade(version: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(worktree / release.ENTRY_PATH), "upgrade", version, "--apply"],
+            cwd=worktree,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+
+    # Preserve the complete historical lane migration; that engine cannot check new work through cutover.
+    refused = upgrade(VERSION)
+    assert refused.returncode != 0 and "compatible outgoing queue" in refused.stdout
+    assert run_git(worktree, "status", "--porcelain") == ""
+    compatible, _ = released(tmp_path, "0.39.0")
+    environment[release.SOURCE] = str(compatible)
+    upgraded = upgrade("0.39.0")
     assert upgraded.returncode == 0, upgraded.stdout + upgraded.stderr
     options = json.loads((worktree / common.CONFIG_PATH).read_text())["project"]["statusField"]["options"]
     assert all(options[old] == options[new] for old, new in lane_migration.UPGRADE_LANES.items())
