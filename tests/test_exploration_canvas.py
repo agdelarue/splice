@@ -16,6 +16,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 from test_exploration import BOARD, PERSONAL, TEAM, proposal
 
 from conftest import KIT
+from delivery import exploration
 from delivery.kit import EXPLORATION_PANEL
 
 ADAPTER = """
@@ -117,6 +118,31 @@ def test_isolated_provider_reads_only_the_bound_copy_and_linked_designs(tmp_path
         browser.find_element(By.ID, "back").click()
         assert "Second copy" in browser.find_element(By.ID, "board").text
         assert not browser.find_element(By.CSS_SELECTOR, "details").get_property("open")
+
+
+@pytest.mark.spec("EXI-FILE-3", "EXI-PANEL-2", "EXP-VIEW-1", "EXP-VIEW-2")
+def test_single_section_entry_and_escaped_links_agree_across_checker_and_panel(tmp_path: Path, browser) -> None:
+    with provider(tmp_path, "Check links") as url:
+        board = tmp_path / BOARD
+        text = board.read_text().replace("[Team][team-design]", "[Team](./design-team.md#costs)")
+        text = text.replace("[Detail](design-team.md#costs)", "")
+        files = {path: (tmp_path / path).read_text() for path in (TEAM, PERSONAL)}
+
+        def save(content: str) -> list[str]:
+            board.write_text(content)
+            return exploration.topic_errors("delivery-attention", {**files, BOARD: content}, {}, [BOARD])
+
+        assert not save(text)
+        browser.get(url)
+        wait = WebDriverWait(browser, 5)
+        wait.until(lambda d: d.find_element(By.XPATH, "//button[.='Team']")).click()
+        assert browser.find_element(By.ID, "design").get_property("scrollTop") > 0
+        browser.find_element(By.ID, "back").click()
+        assert any("anchor" in error for error in save(text.replace("#costs", "#missing")))
+        assert any("out-of-topic" in error for error in save(text.replace("./design-team", "../other/design-team")))
+        wait.until(lambda d: "unavailable" in d.find_element(By.ID, "status").text)
+        assert not save(text)
+        wait.until(lambda d: d.find_element(By.ID, "status").text == "Live board")
 
 
 @pytest.mark.spec("EXI-PANEL-3", "EXP-VIEW-1", "EXP-VIEW-2", "EXP-VIEW-5", "EXP-VIEW-6", "EXP-BOARD-7")

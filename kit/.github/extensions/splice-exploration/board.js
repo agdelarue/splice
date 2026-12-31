@@ -59,8 +59,10 @@ function inline(node, text, article) {
       link.onclick = () => {
         showDesign(name);
         if (fragment) {
-          const section = [...design.querySelectorAll('[data-anchor]')].find(n => n.dataset.anchor === fragment);
-          section?.scrollIntoView();
+          const section = [...design.querySelectorAll('[data-anchor]')].find(n =>
+            n.dataset.anchor === decodeURIComponent(fragment));
+          if (section) section.scrollIntoView();
+          else status.textContent = 'Design section unavailable. Check the Markdown link.';
         }
       };
     } else if (article === design && /^(?:\.\/)?thinking\.md(?:#.*)?$/.test(target)) {
@@ -88,6 +90,7 @@ function render(article, text) {
   const expanded = new Set([...article.querySelectorAll('details[open]')].map(node => node.dataset.question));
   article.replaceChildren();
   let section = '';
+  const anchors = new Map();
   let parent = article;
   let paragraph;
   for (const line of text.split(/\r?\n/)) {
@@ -121,7 +124,10 @@ function render(article, text) {
     }
     const node = document.createElement(question ? 'summary' : `h${depth}`);
     node.dataset.key = `${section}:${question ? parent.dataset.question : title}`;
-    node.dataset.anchor = title.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replaceAll(' ', '-');
+    const anchor = title.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replaceAll(' ', '-');
+    const occurrence = anchors.get(anchor) ?? 0;
+    anchors.set(anchor, occurrence + 1);
+    node.dataset.anchor = occurrence ? `${anchor}-${occurrence}` : anchor;
     node.textContent = title;
     parent.append(node);
   }

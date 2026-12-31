@@ -6,6 +6,7 @@ import hashlib
 import json
 import posixpath
 import re
+import zlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import PurePosixPath
@@ -463,6 +464,65 @@ def verify_review(
         raise ValueError("Retest the original failing case against the amended source")
 
 
+def _png_text(kind: bytes, payload: bytes) -> list[str]:
+    key, separator, text = payload.partition(b"\0")
+    if not key or not separator:
+        raise ValueError("Malformed PNG text keyword")
+    fields = [key.decode("latin-1")]
+    compressed = kind == b"zTXt"
+    if kind == b"iTXt":
+        if text[:2] not in {b"\0\0", b"\1\0"}:
+            raise ValueError("Invalid PNG international text compression")
+        compressed = text[0] == 1
+        language, translated, text = text[2:].split(b"\0", 2)
+        fields.extend((language.decode("ascii"), translated.decode()))
+    elif compressed:
+        if not text.startswith(b"\0"):
+            raise ValueError("Invalid PNG text compression")
+        text = text[1:]
+    if compressed:
+        # Match Pillow's documented PNG text limits without adding a dependency to the installed CLI.
+        stream = zlib.decompressobj()
+        try:
+            text = stream.decompress(text, 1024 * 1024 + 1)
+        except zlib.error as error:
+            raise ValueError("Unreadable PNG text") from error
+        if not stream.eof or stream.unused_data or len(text) > 1024 * 1024:
+            raise ValueError("Incomplete or oversized PNG text")
+    fields.append(text.decode("utf-8" if kind == b"iTXt" else "latin-1"))
+    return fields
+
+
+def png_metadata(raw: bytes) -> list[str]:
+    """Screen text chunks, not arbitrary byte sequences in compressed pixels."""
+    offset = len(b"\x89PNG\r\n\x1a\n")
+    fields: list[str] = []
+    size = 0
+    pixels = False
+    while offset + 12 <= len(raw):
+        length = int.from_bytes(raw[offset : offset + 4], "big")
+        kind = raw[offset + 4 : offset + 8]
+        end = offset + 8 + length
+        if end + 4 > len(raw) or zlib.crc32(raw[offset + 4 : end]) != int.from_bytes(raw[end : end + 4], "big"):
+            raise ValueError("Invalid PNG chunk")
+        if offset == 8 and (kind != b"IHDR" or length != 13):
+            raise ValueError("Missing PNG header")
+        if kind in {b"tEXt", b"zTXt", b"iTXt"}:
+            values = _png_text(kind, raw[offset + 8 : end])
+            size += sum(map(len, values))
+            if size > 64 * 1024 * 1024:
+                raise ValueError("Oversized PNG metadata")
+            fields.extend(values)
+        if kind == b"IDAT":
+            pixels = True
+        if kind == b"IEND":
+            if length or not pixels or end + 4 != len(raw):
+                raise ValueError("Invalid PNG ending")
+            return fields
+        offset = end + 4
+    raise ValueError("Truncated PNG")
+
+
 def check_history(repo: Repo, base: str, commits: list[str], paths: list[str], scope: Scope) -> None:
     """A push exposes intermediate snapshots and commit messages, even when the PR will be squashed."""
     facts = publication.local_facts(repo.toplevel())
@@ -477,8 +537,7 @@ def check_history(repo: Repo, base: str, commits: list[str], paths: list[str], s
                 raw = repo.blob(sha, path)
                 if not path.lower().endswith(".png") or not raw.startswith(b"\x89PNG\r\n\x1a\n"):
                     raise ValueError(f"{sha}: unreadable text in publication history; UTF-8 required")
-                # Include readable metadata even when Git's comparison represents the image by a digest.
-                text.extend(part.decode("ascii") for part in re.findall(rb"[\x20-\x7e]+", raw))
+                text.extend(png_metadata(raw))
             else:
                 text.append(value)
         findings = publication.findings([repo.commit_message(sha), *changes, *text], facts)
@@ -607,7 +666,7 @@ def topic_errors(topic: str, files: Mapping[str, str], before: Mapping[str, str]
             entries = [
                 line
                 for line in parts.get("Designs", "").splitlines()
-                if any(target in (name, "./" + name) for _, target in LINK.findall(line))
+                if any(target.partition("#")[0] in (name, "./" + name) for _, target in LINK.findall(line))
             ]
             if not any(re.search(r"\w", LINK.sub("", line)) for line in entries):
                 errors.append(f"{path}: Designs needs a relative link and scope description")

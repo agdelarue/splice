@@ -3,7 +3,7 @@ import { constants, watch } from 'node:fs';
 import { open as openFile, readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { join } from 'node:path';
+import { basename, join, posix } from 'node:path';
 import declaration from './extension.json' with { type: 'json' };
 
 const [canvas] = declaration.canvases;
@@ -30,6 +30,20 @@ async function markdown(folder, name) {
   }
 }
 
+function designName(href, topic) {
+  if (/^https:\/\//i.test(href)) return;
+  const path = decodeURIComponent(href.split(/[?#]/, 1)[0]);
+  if (!path || /^(?:\.\/)?thinking\.md$/.test(path)) return;
+  // Trial citations may point outside boards/, but are never opened by the provider.
+  const target = posix.resolve('/boards', topic, path);
+  if (!path.startsWith('/') && target.startsWith(`/spikes/${topic}/`)) return;
+  const name = path.replace(/^\.\//, '');
+  if (!/^design-[a-z][a-z0-9]*(?:-[a-z0-9]+)*\.md$/.test(name)) {
+    throw new CanvasError('invalid_design', 'Cannot display a design outside this topic. Use chat and Markdown.');
+  }
+  return name;
+}
+
 async function snapshot(folder) {
   const raw = await markdown(folder, 'thinking.md');
   const definitions = new Map([...raw.matchAll(/^ {0,3}\[([^\]\n]+)\]:[ \t]+(\S+)/gm)]
@@ -41,11 +55,9 @@ async function snapshot(folder) {
   });
   const designs = {};
   const section = board.split(/^## Designs\s*$/m)[1]?.split(/^## /m)[0] ?? '';
-  for (const [, href] of section.matchAll(/\[[^\]\n]+\]\((?:\.\/)?([^)]+)\)/g)) {
-    const name = href.split('#', 1)[0];
-    if (/^design-[a-z][a-z0-9]*(?:-[a-z0-9]+)*\.md$/.test(name)) {
-      designs[name] ??= await markdown(folder, name);
-    }
+  for (const [, href] of section.matchAll(/\[[^\]\n]+\]\(([^)]+)\)/g)) {
+    const name = designName(href, basename(folder));
+    if (name) designs[name] ??= await markdown(folder, name);
   }
   return { board, designs };
 }

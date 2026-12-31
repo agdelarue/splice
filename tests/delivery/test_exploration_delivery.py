@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import random
+import struct
+import zlib
 from dataclasses import replace
 
 import pytest
@@ -174,6 +177,40 @@ def test_supersession_must_agree_with_assessed_state_and_reliance(world: World) 
     assert not writer.run("proof", report)["ok"]
     review["relied_on"] = ["D4"]
     writer.prove(report)
+
+
+@pytest.mark.spec("EXI-FILE-6", "EXI-OUT-5")
+def test_png_pixels_do_not_become_paths_but_text_metadata_is_screened(repo) -> None:
+    def chunk(kind: bytes, value: bytes) -> bytes:
+        return struct.pack(">I", len(value)) + kind + value + struct.pack(">I", zlib.crc32(kind + value))
+
+    rng = random.Random(0)
+    rows = b"".join(b"\0" + bytes(224 + rng.randrange(16) for _ in range(512 * 3)) for _ in range(512))
+    header = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 512, 512, 8, 2, 0, 0, 0))
+    path = SPIKE + "mockup.png"
+    image = repo / path
+    image.parent.mkdir(parents=True)
+    checkout = GitRepo(str(repo))
+
+    def check(level: int, metadata: bytes = b"") -> None:
+        base = checkout.rev_parse("HEAD")
+        image.write_bytes(header + metadata + chunk(b"IDAT", zlib.compress(rows, level)) + chunk(b"IEND", b""))
+        run_git(repo, "add", path)
+        run_git(repo, "commit", "-qm", "Synthetic mockup")
+        exploration.check_history(
+            checkout, base, checkout.publication_commits(base, "HEAD"), [path], parse_contract(explore()).exploration
+        )
+
+    check(0)
+    check(6)
+    route = b"agent-host-session://example/private-topic"
+    for metadata in (
+        chunk(b"tEXt", b"Note\0" + route),
+        chunk(b"zTXt", b"Note\0\0" + zlib.compress(route)),
+        chunk(b"iTXt", b"Note\0\1\0en\0Note\0" + zlib.compress(route)),
+    ):
+        with pytest.raises(ValueError, match="unsafe-content"):
+            check(6, metadata)
 
 
 @pytest.mark.spec("EXI-OUT-3", "EXP-END-2", "EXI-OUT-6")
