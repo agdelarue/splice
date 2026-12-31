@@ -53,7 +53,7 @@ value is an error. Product specs, technical specs and indexes still accept only 
 
 A **feature** is a level-two section with a status line below its heading (`proposed`, `approved` or
 `implemented`); it is the unit one issue delivers. Requirements take a stable ID heading,
-one normative **SHALL** sentence in an EARS form, and at least one named Given/When/Then scenario. A feature looks like
+one normative sentence using the uppercase keyword shown below in an EARS form, and at least one named Given/When/Then scenario. A feature looks like
 this:
 
 ```markdown
@@ -81,13 +81,13 @@ When the user exports the report as CSV,
 Then reading the file back yields "Smith, Jane" in that cell.
 ```
 
-| EARS form | Sentence |
-|---|---|
-| Ubiquitous | `The system SHALL ...` |
-| Event | `WHEN <trigger>, the system SHALL ...` |
-| State | `WHILE <state>, the system SHALL ...` |
-| Unwanted behavior | `IF <condition>, THEN the system SHALL ...` |
-| Optional feature | `WHERE <feature is included>, the system SHALL ...` |
+```text
+Ubiquitous          The system SHALL ...
+Event               WHEN <trigger>, the system SHALL ...
+State               WHILE <state>, the system SHALL ...
+Unwanted behavior   IF <condition>, THEN the system SHALL ...
+Optional feature    WHERE <feature is included>, the system SHALL ...
+```
 
 Each requirement states one testable behavior, and IDs are never reused. Every format rule the check enforces is in
 [Spec check](../technical-specs/factory/spec-check.md#documents), followed there by features and requirements.

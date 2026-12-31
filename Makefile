@@ -16,7 +16,11 @@ format:
 	uv run --with ruff ruff check --fix .
 
 test:
+ifeq ($(wildcard tools/compatibility-source),)
 	uv run --with pytest --with pyyaml pytest
+else
+	uv run --with pytest --with pyyaml python tools/compatibility_preview.py --check-pair
+endif
 
 # SPLICE's own spec check, run from this checkout's code (never handed over to a pinned release), so a change to the
 # check itself proves itself.

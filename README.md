@@ -10,8 +10,10 @@ You steer the product. Exploring an idea does not authorize work.
 **Exploration in the 0.40.0 kit:** [From idea to design](docs/overview-specs/idea-to-design.md) shows how to
 explore with a Worker, save competing designs without choosing one and return later without the original chat.
 The canvas is optional. Chat and Markdown work throughout. Publication is not approval to build.
-This repository still runs its installed **0.39.0** factory and keeps its overview format until a
-compatible, separately approved upgrade. The older decision route below describes that pin.
+This repository still runs its installed **0.39.0** factory. Configured projects need
+[two separately approved upgrades](docs/overview-specs/idea-to-design.md#trying-the-change-in-splice-itself):
+first the 0.39.1 compatibility preview, then the corrected 0.40.0 preview, once produced.
+The older decision route below describes the installed pin.
 
 For delivery, you talk to one **SPLICE Factory Assistant**. It writes each piece
 of work as a GitHub issue contract and, on your go, starts one **Delivery Lead** per issue, each in its own visible chat,

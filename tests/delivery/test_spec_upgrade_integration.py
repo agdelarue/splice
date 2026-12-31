@@ -380,20 +380,56 @@ def test_new_unreserved_work_stops_an_already_proven_format_transition(world: Wo
     lead.prove(results(body, reviews, upgrade_review()))
     assert lead.run("queue")["ok"]
     world.step()
-    if rollback:
-        late = world.issue(contract_body(kind="hitl-explore"))
-        world.approve(late)
-    else:
-        gates = (
-            "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
-            "| AC-1 | Accept the decision record | human: @alice | comment |"
-        )
-        late = world.issue(contract_body(kind="hitl-decide", criteria=gates))
+    late = None
+
+    def after_premerge(gh: Any) -> None:
+        nonlocal late
+        if gh.log[-1] != ("status", (lead.repo.head, gh.settings.premerge_context, "success")):
+            return
+        gh.after_write.remove(after_premerge)
+        if rollback:
+            late = world.issue(contract_body(kind="hitl-explore"))
+            world.approve(late)
+        else:
+            gates = (
+                "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
+                "| AC-1 | Accept the decision record | human: @alice | comment |"
+            )
+            late = world.issue(contract_body(kind="hitl-decide", criteria=gates))
+
+    world.gh.after_write.append(after_premerge)
     world.gh.finish(lead.pr)
     world.step()
+    assert late is not None
     assert world.gh.pull(lead.pr).draft and world.gh.issue(lead.issue).lane == "Working"
     assert world.gh.issue(late).lane == ("Approved" if rollback else "Draft")
     assert not world.gh.authorized_ci()
+
+
+@pytest.mark.spec("EXI-PIN-2")
+def test_inventory_rechecks_dependencies_and_legacy_work(world: World) -> None:
+    from delivery import adoption
+    from delivery.github import UnavailableError
+    from delivery_world import legacy_body
+
+    body = upgrade_body().replace("1.4.0", "0.39.1-preview.1")
+    other = world.issue()
+    dependent = world.issue()
+    world.approve(dependent)
+    initial = adoption.upgrade_inventory(world.gh, body, 0)
+    world.gh.issues[dependent].blocked_by = (other,)
+    assert adoption.upgrade_inventory(world.gh, body, 0) != initial
+    world.gh.issues[dependent].labels.add(world.gh.settings.taken_label)
+    with pytest.raises(ValueError, match="active assignment"):
+        adoption.upgrade_inventory(world.gh, body, 0)
+    world.gh.issues[dependent].labels.clear()
+    world.gh.unavailable_reads.add("open_issue_bodies")
+    with pytest.raises(UnavailableError):
+        adoption.upgrade_inventory(world.gh, body, 0)
+    world.gh.unavailable_reads.clear()
+    old = world.issue(legacy_body(outcome="evidence"))
+    with pytest.raises(ValueError, match=f"#{old}"):
+        adoption.upgrade_inventory(world.gh, body, 0)
 
 
 @pytest.mark.spec("UPGRADE-GUIDE-4")

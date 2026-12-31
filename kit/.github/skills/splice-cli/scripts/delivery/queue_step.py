@@ -432,7 +432,7 @@ class QueueStep:
         self.fetch_head(view.pull)
         if self.repo.is_ancestor(main, head):
             return head
-        if view.queue and "review" in view.queue.data:
+        if view.queue and ("review" in view.queue.data or "cutover" in view.queue.data):
             self.release(view, "proof-stale", "Updating this head requires renewed review and proof")
             return None
         try:
