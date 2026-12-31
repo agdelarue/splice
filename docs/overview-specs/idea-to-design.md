@@ -670,7 +670,8 @@ covers their ownership across installation, upgrades, rollback and removal.
 
 Our factory runs the installed release, not the code under review. The 0.39.0 checker rejects
 direct conversion of the eleven overview pages to `design-spec`. Adoption here first needs
-a compatible outgoing checker, with the existing review and proof gates intact. Once both
+a compatible outgoing checker and a queue that can recheck even unreserved work immediately before
+integration. The latter is needed even in projects with no overview pages. Once both
 checkers can validate the transition, a separately authorized upgrade can install the preview
 when no other assignment is reserved or active. We can then try Exploration in a new chat.
 See [CI and releases](../product-specs/factory/ci-and-releases.md#preview-releases-in-splices-own-factory),

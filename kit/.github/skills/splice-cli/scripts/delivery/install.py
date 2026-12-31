@@ -1135,6 +1135,13 @@ def apply_files(target: Path, actions: list[dict[str, Any]]) -> None:
                 shutil.rmtree(path)
             elif path.exists():
                 path.unlink()
+            if action["kind"] == "design":
+                for parent in path.parents:
+                    if parent == target or not parent.is_dir() or any(parent.iterdir()):
+                        break
+                    parent.rmdir()
+                    if parent.name == "overview-specs":
+                        break
             continue
         if action["action"] not in {"create", "update"}:
             continue
@@ -1288,6 +1295,7 @@ def install(
         root, branch=branch, test_command=test_command, profiles=execution_profiles(profiles_spec), seed_tests=fresh
     )
     values.update(SPLICE_VERSION=pin, SPLICE_COMMIT=commit)
+    adoption.require_outgoing_gate(root, existing_config(root), pin)
     actions = install_actions(root, kit, values)
     if apply and preview is None and any(action["kind"] == "design" for action in actions):
         raise InstallError("Adopting design specs requires the reviewed conversion preview")
@@ -1356,6 +1364,7 @@ def check(target: Path, *, commit: str) -> int:
     own = splice_common.splice_version()
     text = read(root / CONFIG)
     pin = pinned(text)
+    adoption.require_outgoing_gate(root, existing_config(root), own)
     checks: list[tuple[str, bool, str]] = []
     problems = splice_kit.differences(root, kit) + splice_kit.tracked_bytecode(root)
     shown = ", ".join(problems[:8]) + (f" and {len(problems) - 8} more" if len(problems) > 8 else "")
@@ -1567,7 +1576,8 @@ def setup(
         raise InstallError(f"resolve record keys before --apply: {', '.join(unresolved)}")
     templates = templates_of(root)
     spec_root, _domain = spec_settings(root)
-    if (root / spec_root / "overview-specs").exists():
+    old_tree = root / spec_root / "overview-specs"
+    if old_tree.is_symlink() or (old_tree.is_dir() and any(old_tree.iterdir())):
         raise InstallError("Convert the existing overview-specs tree through a reviewed installation or upgrade")
     values = config_values(root, branch=None, test_command=test_command, profiles=None)
     values.update(SPLICE_VERSION=str(config[PIN]), SPLICE_COMMIT=str(config.get(COMMIT) or ""))

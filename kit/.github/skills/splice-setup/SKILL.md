@@ -318,7 +318,9 @@ pulled. The preview also flags:
 Review every affected index, page, incoming link, coverage consumer and contract boundary. Require a
 checked conversion to `design-specs/` and `type: design-spec` preserving anchors, summaries, `covers`,
 requirement IDs and markers. An older factory that cannot check the transition needs a compatible
-release first. Never bypass its checker or run the incoming lifecycle before integration. Require the
+release first. Even without overview pages, a configured 0.39.0 factory lacks the outgoing queue
+check for newly filed or approved work. It cannot adopt Exploration directly. Never bypass its
+checker or run the incoming lifecycle before integration. Require the
 independent interface-only review even if the target checker passes.
 
 Present each earlier draft for explicit disposition. Separately authorize accepted intent as approved;

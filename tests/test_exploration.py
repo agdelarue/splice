@@ -222,6 +222,11 @@ def test_scope_follows_the_need_not_the_title_or_focus() -> None:
 @pytest.mark.spec("EXI-FILE-3")
 def test_designs_need_titles_complete_links_and_scope() -> None:
     files = proposal()
+    missing = files[BOARD] + "[Supporting design][absent]\n"
+    assert errors({**files, BOARD: missing}, files)
+    assert errors({**files, BOARD: missing + "[absent]: design-missing.md\n"}, files)
+    with_source = files[BOARD] + "[Research](https://example.org/report)\n"
+    assert not errors({**files, BOARD: with_source}, files)
     for path, omit in (
         (PERSONAL, "# Personal"),
         (TEAM, "[Why](thinking.md#current-thinking)"),
@@ -251,7 +256,7 @@ def test_link_is_not_a_regular_design_in_working_or_committed_files(repo: Path) 
 def test_private_finding_blocks_publication_without_echoing_route() -> None:
     files = proposal()
     route = "agent-host-session://example/private-topic"
-    files[BOARD] += "Copied from " + route
+    files[BOARD] += f"Copied from [private]({route})"
     issues = errors(files, proposal())
     assert any("unsafe-content" in issue for issue in issues)
     assert all(route not in issue for issue in issues)

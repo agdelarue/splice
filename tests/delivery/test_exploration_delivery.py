@@ -37,6 +37,17 @@ def results(lead: Lead) -> dict:
             affected=review["retained"],
             designs=[] if review["ending"] == "keep-nothing" else sorted([TEAM, PERSONAL]),
         )
+        if review["retained"]:
+            review["consistency"] = {
+                "verdict": "pass",
+                "assessments": {
+                    path: {
+                        "impact": "affected" if path in review["retained"] else "unaffected",
+                        "evidence": "Shared risk remains visible." if path == TEAM else "Only the owner can act.",
+                    }
+                    for path in review["designs"]
+                },
+            }
     return report
 
 
@@ -110,6 +121,21 @@ def test_every_published_change_and_exclusion_needs_its_own_confirmation(world: 
     assert lead.run("complete", lifecycle.revision(explore()))["refusal"]["code"] == "not-evidence-only"
 
 
+@pytest.mark.spec("EXI-OUT-2", "EXI-OUT-5", "EXI-OUT-6")
+def test_a_clean_tip_cannot_publish_an_unsafe_earlier_draft(world: World) -> None:
+    lead = world.lead(explore())
+    route = "agent-host-session://example/private-topic"
+    draft = lead.commit(**{BOARD: route})
+    lead.commit(**proposal())
+    report = results(lead)
+    assert draft in report["exploration"]["confirmation"]["commits"]
+    refused = lead.run("proof", report)
+    assert "unsafe-content" in refused["refusal"]["reason"]
+    assert route not in str(refused)
+    assert not lead.run("queue")["ok"]
+    assert not world.gh.pulls and draft not in world.gh.branches.values()
+
+
 @pytest.mark.spec("EXI-OUT-3", "EXP-END-2", "EXI-OUT-6")
 def test_no_pr_cannot_suppress_failure_or_leave_ignored_assignment_files(world: World, monkeypatch) -> None:
     lead = world.lead(explore())
@@ -180,6 +206,7 @@ def test_specification_reads_the_whole_reviewed_pr_not_the_squash_or_tip(world: 
         {"issue": lead.issue + 10},
         {"authority": accepted.url},
         {"decisions": ["D99"]},
+        {"decisions": []},
     ):
         assert not world.assistant("validate", world.issue(specification(pin | invalid)), None)["ok"]
     world.gh.advance_main(unrelated="Later change")
@@ -188,6 +215,10 @@ def test_specification_reads_the_whole_reviewed_pr_not_the_squash_or_tip(world: 
     writer.prove(results(writer))
     world.gh.advance_main(**{BOARD: proposal()[BOARD] + "\nReopened D3\n"})
     assert writer.run("queue")["refusal"]["code"] == "invalid-plan"
+    omitted = specification(pin | {"decisions": []})
+    assert not world.assistant("validate", world.issue(omitted), None)["ok"]
+    independent = specification(pin | {"decisions": [], "independent": {"D3": "Only measure rendering."}})
+    assert world.assistant("validate", world.issue(independent), None)["ok"]
 
 
 @pytest.mark.spec("EXI-KIND-4", "EXI-KIND-5", "EXP-EDIT-2", "EXI-FILE-8")
@@ -211,9 +242,14 @@ def test_agreed_edit_proves_only_exact_text_on_the_frozen_source(world: World) -
     )
     assert not world.assistant("validate", world.issue(body.replace("Exploration edit:", "Defect:")), None)["ok"]
     writer = world.lead(body)
+    clean = writer.repo.head
     writer.commit(**{BOARD: proposal()[BOARD] + "\nAn invented decision.\n"})
     assert not writer.run("proof", results(writer))["ok"]
-    writer.commit(**{BOARD: proposal()[BOARD].replace(edit["files"]["thinking.md"]["before"], addition)})
+    exact = proposal()[BOARD].replace(edit["files"]["thinking.md"]["before"], addition)
+    writer.commit(**{BOARD: exact})
+    assert "intermediate content" in writer.run("proof", results(writer))["refusal"]["reason"]
+    writer.repo.head = clean
+    writer.commit(**{BOARD: exact})
     writer.prove(results(writer))
     world.gh.advance_main(**{TEAM: proposal()[TEAM] + "A conflicting edit\n"})
     assert not writer.run("queue")["ok"]
@@ -237,16 +273,75 @@ def test_choosing_only_the_grouping_survives_replacement_and_retirement(world: W
     for invalid in (url.split("#")[0], url.replace(sha, "main"), url.replace("grouping", "missing")):
         with pytest.raises(ValueError):
             exploration.historical_parts(world.gh, lead.repo, BRIEF["topic"], board.replace(url, invalid))
-    lead.commit(**{artifact: "<h1>Changed</h1>\n"})
-    exploration.historical_parts(world.gh, lead.repo, BRIEF["topic"], board)
-    previous = lead.repo.head
-    lead.repo.head = world.objects.commit(
-        (previous,), {**world.objects.files(world.gh.main_sha()), **proposal(), BOARD: board}
+    linked = board.replace("## Research", "[Trial](../../spikes/delivery-attention/grouping/README.md)\n\n## Research")
+    readme = (
+        "[Decision](../../../boards/delivery-attention/thinking.md#decisions)\n"
+        "## Open\nHTML\n## Conditions\nSynthetic\n## Result\nLess searching\n## Limitations\nColor untested\n"
     )
+    lead.commit(**{**proposal(), BOARD: linked, SPIKE + "README.md": readme, artifact: "<h1>Changed</h1>\n"})
+    exploration.historical_parts(world.gh, lead.repo, BRIEF["topic"], board)
     lead.prove(results(lead))
-    assert not exploration.topic_errors(BRIEF["topic"], {**proposal(), BOARD: board}, {}, [BOARD])
-    assert exploration.topic_errors(BRIEF["topic"], proposal(), {BOARD: board}, [BOARD])
     assert lead.run("queue")["ok"]
+    world.step()
+    world.gh.finish(lead.pr)
+    world.step()
+    pin = source(lead)
+    pin["decisions"].append("D4")
+    owner = world.lead(explore().replace("### References\nNone.", "### References\nBoard source: " + json.dumps(pin)))
+    after = world.objects.files(owner.repo.head)
+    del after[artifact], after[SPIKE + "README.md"]
+    owner.repo.head = world.objects.commit((owner.repo.head,), after)
+    assert not owner.run("proof", results(owner))["ok"]  # stale local link
+    for broken in (board.replace(url, url.split("#")[0]), board.replace("color was not tested", "all approved")):
+        owner.commit(**{BOARD: broken})
+        assert not owner.run("proof", results(owner))["ok"]
+    owner.commit(**{BOARD: board})
+    owner.prove(results(owner))
+    assert owner.run("queue")["ok"]
+
+
+@pytest.mark.spec("EXI-FILE-8", "EXP-EDIT-2", "EXP-BOARD-4", "EXP-BOARD-8")
+def test_a_required_second_design_cannot_be_omitted_or_added_without_amendment(world: World) -> None:
+    initial = proposal()
+    initial[TEAM] += "Hide the warning after reassignment.\n"
+    first = world.lead(explore())
+    first.commit(**initial)
+    first.prove(results(first))
+    assert first.run("queue")["ok"]
+    world.step()
+    world.gh.finish(first.pr)
+    world.step()
+    updated = initial[BOARD].replace("Everyone sees risks.", "Keep the warning in both views after reassignment.")
+    updated = updated.replace("## Research", "### D4 Keep warnings\nReassignment must not hide a risk.\n\n## Research")
+    edit = {
+        "topic": BRIEF["topic"],
+        "authority": "Keep warnings visible after reassignment.",
+        "files": {"thinking.md": {"before": initial[BOARD], "after": updated}},
+    }
+    body = contract_body(
+        kind="afk-fix",
+        boundaries=BOUNDARIES + "\nExploration edit: " + json.dumps(edit),
+        references="Board source: " + json.dumps(source(first)),
+        criteria=HEADER + "| AC-1 | Compare the whole update | hard: exploration-edit | agreement |",
+    )
+    writer = world.lead(body)
+    writer.commit(**{BOARD: updated})
+    check = results(writer)
+    review = check["exploration"]
+    review["walkthrough"] = "The team warning is still hidden."
+    review["relied_on"] = ["D4"]
+    consistency = review.pop("consistency")
+    assert not writer.run("proof", check)["ok"]
+    review["consistency"] = consistency
+    consistency["verdict"] = "fail"
+    assert not writer.run("proof", check)["ok"]
+    consistency["verdict"] = "pass"
+    consistency["assessments"][TEAM]["impact"] = "affected"
+    assert not writer.run("proof", check)["ok"]
+    review["affected"] = [BOARD, TEAM]
+    assert not writer.run("proof", check)["ok"]
+    writer.commit(**{TEAM: initial[TEAM].replace("Hide", "Show")})
+    assert not writer.run("proof", results(writer))["ok"]
 
 
 @pytest.mark.spec("EXP-SPEC-7", "EXP-SPEC-8", "EXI-SRC-4", "EXI-SRC-2", "EXI-KIND-4")
@@ -284,7 +379,12 @@ def test_answer_needs_a_complete_corrected_source_then_retest_by_the_same_spec_w
     corrected["decisions"] += ["D4"]
     case = "\nRetest: Two releases share the change"
     response = lifecycle.observe(world.gh, writer.issue).latest("answer")
-    for invalid in (specification(corrected), specification(corrected | {"designs": [TEAM]}, case)):
+    for invalid in (
+        specification(initial, "\nClarification: Separate releases."),
+        specification(initial, case),
+        specification(corrected),
+        specification(corrected | {"designs": [TEAM]}, case),
+    ):
         refused = world.assistant(
             "amend", writer.issue, invalid, lifecycle.revision(specification(initial)), response.url
         )

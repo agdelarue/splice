@@ -212,6 +212,13 @@ class FakeRepo:
     def parents(self, sha: str) -> tuple[str, ...]:
         return self.objects.commits[sha][0]
 
+    def publication_commits(self, base: str, head: str) -> list[str]:
+        previous = set(self.objects.ancestors(base))
+        return [sha for sha in reversed(self.objects.ancestors(head)) if sha not in previous]
+
+    def commit_message(self, sha: str) -> str:
+        return "Synthetic publication"
+
     def tree(self, sha: str) -> str:
         return self.objects.tree(self.objects.files(sha))
 

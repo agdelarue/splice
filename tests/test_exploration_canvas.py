@@ -51,6 +51,8 @@ def provider(root: Path, label: str):
         .replace("## Open questions", "Extra background.\n\n" * 30 + "## Open questions")
     )
     files[TEAM] += "[Costs](#costs)\n\n" + "Details.\n\n" * 30 + "## Costs\n\nOriginal finding\n"
+    files[BOARD] = files[BOARD].replace("[Team](design-team.md)", "[Team][team-design]")
+    files[BOARD] += "[Research](https://example.org/report)\n\n[team-design]: design-team.md\n"
     for name, text in files.items():
         path = root / name
         path.parent.mkdir(exist_ok=True, parents=True)

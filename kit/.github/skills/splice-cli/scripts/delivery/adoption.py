@@ -18,6 +18,19 @@ def supports(pin: str) -> bool:
     return common.version_key(common.release_version(pin)) >= common.version_key("0.40.0")
 
 
+def require_outgoing_gate(root: Path, config: dict[str, Any], target: str) -> None:
+    """Target install is also called by the old upgrader, whose queue owns the final recheck."""
+    if not supports(target):
+        return
+    default, _ = common.default_config(root, config)
+    for origin in (default, config):
+        if origin and origin.get("project") and not supports(origin.get(common.PIN_KEY, "")):
+            raise ValueError(
+                "A compatible outgoing queue must recheck unreserved Draft and Approved work through integration. "
+                "Upgrade the checking path before adopting Exploration."
+            )
+
+
 def inventory(gh: GitHub, target: bool, own: int | None = None) -> dict[str, Any]:
     """Include unreserved and unboarded contracts. A missing read must never mean an empty inventory."""
     from delivery.lifecycle import observe
@@ -76,7 +89,10 @@ def design_actions(root: Path, config: dict[str, Any], domain: str) -> list[dict
     old = f"{layout.root}/overview-specs/"
     if not (root / layout.root).exists():
         return []
-    if (root / old).exists() and (root / target.overview).exists():
+    if (root / old).is_symlink() or (root / target.overview).is_symlink():
+        raise ValueError("A spec tree cannot be converted through a symlink")
+    has_old = (root / old).is_dir() and any((root / old).iterdir())
+    if has_old and (root / target.overview).exists():
         raise ValueError(f"Competing trees or collision: {old} and {target.overview}")
     before = specs.git_files(root)
     drafts = [
@@ -86,17 +102,19 @@ def design_actions(root: Path, config: dict[str, Any], domain: str) -> list[dict
     ]
     if drafts:
         raise ValueError("Resolve drafts separately before conversion: " + ", ".join(drafts))
-    if not (root / old).exists():
+    if not has_old:
         return []
     files = dict(before)
     actions: list[dict[str, Any]] = []
     for path, text in before.items():
-        if common.owned(path) or (layout.research and path.startswith(layout.research + "/")):
+        if common.owned(path):
             continue
         moved = path.startswith(old)
         destination = target.overview + path[len(old) :] if moved else path
         if not moved and "overview-specs/" not in text and "overview alignment" not in text:
             continue
+        if layout.research and path.startswith(layout.research + "/"):
+            raise ValueError(f"Immutable research reference needs separate reconciliation: {path}")
         original = root / path
         if original.resolve() != original or not original.is_file():
             raise ValueError(f"Non-regular conversion input: {path}")

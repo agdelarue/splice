@@ -112,6 +112,7 @@ Use `mockup.html`, `.svg` or `.png`, `mockup-<variant>` for alternatives, `proto
 Never use trials as product tests or build inputs. Preserve findings, conditions, limits and exact scope
 on the board even if retired. Beside a choice of only part, verify an accessible link to that part at
 the reviewed commit before publication, refinement or removal. Neither branch nor whole-file link suffices.
+When retiring a trial remove its relative README shortcut, not the reason, evidence limits or fixed part link.
 For a chosen part use a same-repository `blob/<full-commit>/<artifact>#<part>` link beside the decision.
 Keep the finding even when nothing is built. For **any** useful result, not just a contradiction or
 decision, update Current thinking and all directly and indirectly affected designs with conditions and
@@ -158,6 +159,8 @@ Never combine an edit with product work. Compare to the agreed change and verify
 In **References** write one `Board source:` line per whole topic (replace every example value). Authority
 is the reviewed publication proof checkpoint on the source issue, not a chat link. List all designs even
 if only one is directly relevant. Name the decisions this work relies on and explain the design scope.
+Account for all other decision IDs in `independent`, a map from reference to the reason the work
+does not depend on it. An empty list of relied-on decisions alone does not establish independence.
 
 ```text
 Board source: {"issue":41,"pr":42,"commit":"0123456789abcdef0123456789abcdef01234567","board":"explorations/boards/delivery-attention/thinking.md","designs":["explorations/boards/delivery-attention/design-team.md"],"state":"merged","changes":"Only unrelated wording changed.","authority":"https://github.com/example/project/issues/41#issuecomment-123","decisions":["D3"]}
@@ -167,12 +170,19 @@ For a correction, replace the complete affected source and add `Retest: <origina
 References. For a **historical** accepted decision, use `Decision source: <original comment URL>` and
 the frozen acceptance reported by validation, never an edited comment.
 
-Use `status`'s `proof_template.exploration` on the committed head. Record the exact `excluded` work
+Use `status`'s `proof_template.exploration` on the committed head. Review the **entire** `commits`
+list with the person, including intermediate files and messages: a later deletion or squash cannot
+prevent a push from making them public. Do not push an unreviewed draft. Record the exact `excluded` work
 and, after the person confirms the entire comparison in chat, fill `confirmation` with the same ending,
-contract, topic, base, head, retained and excluded lists, `authority` set to `human` and a safe decision
+contract, topic, base, head, commits, retained and excluded lists, `authority` set to `human` and a safe decision
 `summary`. Never infer confirmation from the contract, choice, dispatch or another review. For a topic
 write sorted design paths in `designs`, every affected path in `affected`, decision references in
 `reopened` and `relied_on` and the combined checks, observations and remaining limits in `walkthrough`.
+Before either kind of topic publication, assess each design independently of which files changed.
+In `consistency.assessments` map every design path to `{"impact":"affected","evidence":"what changed and why"}`
+or `{"impact":"unaffected","evidence":"why the existing behavior still holds"}`. Record indirect effects.
+Use `consistency.verdict` of `pass` only after the full walkthrough succeeds. A conflict is not a pass:
+stop, reopen it and repeat the check. A necessary update outside an agreement requires amendment first.
 For a specification attach the independent review to its criterion; verify `sources` and record the
 fresh `retest` result when required. A stale source, changed exclusion or new head requires new proof.
 

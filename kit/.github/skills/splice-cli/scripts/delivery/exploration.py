@@ -27,6 +27,8 @@ ARTIFACT = (
 )
 SECTIONS = ("Goal", "Current thinking", "Open questions", "Decisions", "Research and evidence")
 LINK = re.compile(r"\[([^\]\n]+)\]\(([^)\n]+)\)")
+REFERENCE = re.compile(r"\[([^\]\n]+)\]\[([^\]\n]*)\]")
+DEFINITION = re.compile(r"(?m)^ {0,3}\[([^\]\n]+)\]:[ \t]+(\S+)")
 ENDINGS = {"publish", "keep-nothing"}
 
 
@@ -129,13 +131,16 @@ def scope(fields: Mapping[str, str], gates: Sequence[Gate]) -> Scope | None:
     seen = set()
     for source in sources:
         if (
-            set(source) != {"issue", "pr", "commit", "board", "designs", "state", "changes", "authority", "decisions"}
+            set(source) - {"independent"}
+            != {"issue", "pr", "commit", "board", "designs", "state", "changes", "authority", "decisions"}
             or not all(type(source[key]) is int and source[key] > 0 for key in ("issue", "pr"))
             or not all(_text(source[key]) for key in ("commit", "board", "state", "changes", "authority"))
             or not re.fullmatch(r"[0-9a-f]{40}", source["commit"])
             or source["state"] not in {"merged", "open", "closed"}
             or not _names(source["designs"])
             or not _names(source["decisions"])
+            or not isinstance(source.get("independent", {}), dict)
+            or not all(_text(reason) for reason in source.get("independent", {}).values())
             or not re.fullmatch(rf"explorations/boards/{NAME}/thinking\.md", source["board"])
             or source["board"] in seen
             or (topic and source["board"] != f"explorations/boards/{topic}/thinking.md")
@@ -188,6 +193,18 @@ def decision_ids(board: str) -> list[str]:
 def decision_blocks(board: str) -> dict[str, str]:
     entries = re.split(r"(?m)^(?:### |- )?(D[1-9]\d*)\b", sections(board).get("Decisions", ""))
     return {ref: text.strip() for ref, text in zip(entries[1::2], entries[2::2], strict=True)}
+
+
+def decision_preserved(original: str, current: str, topic: str) -> bool:
+    """The live README shortcut may disappear. Neither the choice nor its fixed part citation may disappear."""
+    shortcut = re.compile(rf"\.\./\.\./spikes/{re.escape(topic)}/{NAME}/README\.md(?:#[^\s]+)?")
+
+    def without_shortcuts(block: str) -> str:
+        kept = LINK.sub(lambda match: "" if shortcut.fullmatch(match[2]) else match[0], block)
+        return " ".join(kept.split())
+
+    prior = without_shortcuts(original)
+    return bool(prior) and without_shortcuts(current).startswith(prior)
 
 
 def historical_parts(gh: GitHub, repo: Repo, topic: str, board: str) -> None:
@@ -276,6 +293,10 @@ def check_sources(gh: GitHub, repo: Repo, scope: Scope, main: str) -> None:
         current = repo.files(main, paths)
         if scope.edits and files != current:
             raise ValueError(f"{board}: agreed edit is stale; reconcile with the person")
+        required = set(source["decisions"])
+        independent = set(source.get("independent", {}))
+        if required & independent or required | independent != set(decision_ids(files[board])):
+            raise ValueError(f"{board}: account for every decision relied on or explain its independence")
         for ref in source["decisions"]:
             if ref not in decision_ids(files[board]) or ref in reviewed.get("reopened", []):
                 raise ValueError(f"{board}: unavailable decision {ref}")
@@ -286,7 +307,7 @@ def check_sources(gh: GitHub, repo: Repo, scope: Scope, main: str) -> None:
                 if (
                     not later
                     or ref not in decision_ids(later)
-                    or not decision_blocks(later)[ref].startswith(decision_blocks(files[board])[ref])
+                    or not decision_preserved(decision_blocks(files[board])[ref], decision_blocks(later)[ref], topic)
                     or re.search(rf"\b(?:reopens?|reopened|supersedes?|superseded)\s+{ref}\b", later, re.I)
                 ):
                     raise ValueError(f"{board}: {ref} needs reconciliation")
@@ -305,15 +326,19 @@ def subject(contract: WorkContract, base: str, head: str, paths: list[str]) -> d
     }
 
 
-def review_template(contract: WorkContract, base: str, head: str, paths: list[str]) -> dict[str, Any]:
+def review_template(contract: WorkContract, base: str, head: str, paths: list[str], repo: Repo) -> dict[str, Any]:
     scope = contract.exploration
     assert scope
     review = subject(contract, base, head, paths)
+    if scope.topic:
+        review["commits"] = repo.publication_commits(base, head)
     review["excluded"] = []
     if scope.endings:
         review["confirmation"] = {**review, "authority": "", "summary": ""}
     if scope.topic:
         review.update(designs=[], reopened=[], relied_on=[], affected=[], walkthrough="")
+        if paths:
+            review["consistency"] = {"verdict": "", "assessments": {}}
     if scope.sources:
         review["sources"] = list(scope.sources)
     if scope.correction:
@@ -322,11 +347,19 @@ def review_template(contract: WorkContract, base: str, head: str, paths: list[st
 
 
 def verify_review(
-    contract: WorkContract, report: Any, base: str, head: str, paths: list[str], files: Mapping[str, str]
+    contract: WorkContract,
+    report: Any,
+    base: str,
+    head: str,
+    paths: list[str],
+    files: Mapping[str, str],
+    commits: list[str],
 ) -> None:
     scope = contract.exploration
     assert scope
     expected = subject(contract, base, head, paths)
+    if scope.topic:
+        expected["commits"] = commits
     if not isinstance(report, dict) or any(report.get(k) != v for k, v in expected.items()):
         raise ValueError("Review must bind the exact contract, ending, base, head and retained paths")
     if not _names(report.get("excluded")) or set(paths).intersection(report["excluded"]):
@@ -348,10 +381,26 @@ def verify_review(
             or not _text(report.get("walkthrough"))
             or not all(_names(report.get(k)) for k in ("reopened", "relied_on", "affected"))
             or set(report["reopened"]).intersection(report["relied_on"])
-            or set(report["affected"]) != set(paths)
+            or not set(report["affected"]).issubset(paths)
         ):
             raise ValueError("Check every affected design together; never rely on a reopened decision")
         if expected["ending"] != "keep-nothing":
+            check = report.get("consistency")
+            if not isinstance(check, dict) or check.get("verdict") != "pass":
+                raise ValueError("Resolve or reopen conflicts and repeat the whole-design consistency check")
+            assessed = check.get("assessments")
+            if not isinstance(assessed, dict) or set(assessed) != set(designs):
+                raise ValueError("Assess every design, including indirect effects and unaffected designs")
+            for path, assessment in assessed.items():
+                if (
+                    not isinstance(assessment, dict)
+                    or not _text(assessment.get("evidence"))
+                    or assessment.get("impact") not in {"affected", "unaffected"}
+                ):
+                    raise ValueError(f"{path}: missing assessment or unresolved conflict")
+                affected = assessment["impact"] == "affected"
+                if affected != (path in report["affected"]) or affected != (path in paths):
+                    raise ValueError(f"{path}: required update missing or outside agreement; amend before applying")
             board = files[scope.folder + "thinking.md"]
             ids = set(decision_ids(board))
             if not set(report["reopened"] + report["relied_on"]) <= ids:
@@ -363,6 +412,22 @@ def verify_review(
         raise ValueError("Review the complete fixed source set")
     if scope.correction and (report.get("case") != scope.correction or not _text(report.get("retest"))):
         raise ValueError("Retest the original failing case against the amended source")
+
+
+def check_history(repo: Repo, base: str, commits: list[str], paths: list[str], scope: Scope) -> None:
+    """A push exposes intermediate snapshots and commit messages, even when the PR will be squashed."""
+    facts = publication.local_facts(repo.toplevel())
+    for sha in commits:
+        changes = repo.changed_paths(base, sha)
+        if set(changes) - set(paths):
+            raise ValueError(f"{sha}: intermediate changes outside the reviewed publication")
+        contents = repo.files(sha, tuple(changes)) if changes else {}
+        text = [value for value in contents.values() if not value.startswith("\0binary-sha256:")]
+        findings = publication.findings([repo.commit_message(sha), *changes, *text], facts)
+        if findings:
+            raise ValueError(f"{sha}: unsafe-content ({findings[0]['category']}) in publication history")
+        if scope.edits and edit_errors(scope, contents, repo.files(base, scope.roots), changes):
+            raise ValueError(f"{sha}: intermediate content outside the exact agreed edit")
 
 
 def verify(
@@ -386,10 +451,34 @@ def verify(
     if scope.topic and not paths and base != head:
         raise ValueError("Keep nothing requires no assignment commits")
     if scope.topic and paths:
-        historical_parts(gh, repo, scope.topic, files[scope.folder + "thinking.md"])
+        board = scope.folder + "thinking.md"
+        earlier = before.get(board, "")
+        if set(decision_ids(files[board])) - set(decision_ids(earlier)) and (
+            sections(files[board])["Current thinking"].strip() == sections(earlier).get("Current thinking", "").strip()
+        ):
+            raise ValueError("A new decision must also update Current thinking")
+        historical_parts(gh, repo, scope.topic, files[board])
     if any(not isinstance(row, dict) or row.get("failed") != 0 for row in result.get("commands", [])):
         raise ValueError("Resolve failed required checks before confirming this ending")
-    verify_review(contract, result.get("exploration"), base, head, paths, files)
+    commits = repo.publication_commits(base, head) if scope.topic else []
+    if scope.topic:
+        check_history(repo, base, commits, paths, scope)
+    verify_review(contract, result.get("exploration"), base, head, paths, files, commits)
+
+
+def markdown(text: str) -> str:
+    from delivery.specs import unfenced
+
+    visible = unfenced(text)
+    definitions = {key.casefold(): value.strip("<>") for key, value in DEFINITION.findall(visible)}
+
+    def expand(match: re.Match[str]) -> str:
+        target = definitions.get((match[2] or match[1]).casefold())
+        if not target:
+            raise ValueError("Missing Markdown reference definition")
+        return f"[{match[1]}]({target})"
+
+    return REFERENCE.sub(expand, visible)
 
 
 def sections(text: str) -> dict[str, str]:
@@ -398,8 +487,6 @@ def sections(text: str) -> dict[str, str]:
 
 
 def topic_errors(topic: str, files: Mapping[str, str], before: Mapping[str, str], changed: list[str]) -> list[str]:
-    from delivery.specs import unfenced
-
     if not re.fullmatch(NAME, topic):
         return [f"Invalid exploration topic: {topic}"]
     folder = f"explorations/boards/{topic}/"
@@ -413,9 +500,20 @@ def topic_errors(topic: str, files: Mapping[str, str], before: Mapping[str, str]
         elif path in files and not files[path].startswith("\0binary-sha256:"):
             for finding in publication.findings(files[path], facts):
                 errors.append(f"{path}: unsafe-content ({finding['category']})")
+    if errors:
+        return errors
     if board not in files:
         return [*errors, f"{board}: missing board"]
-    text = unfenced(files[board])
+    try:
+        documents = {
+            path: markdown(content)
+            for path, content in files.items()
+            if path.startswith((folder, spikes)) and path.endswith(".md")
+        }
+        prior = markdown(before.get(board, ""))
+    except ValueError as error:
+        return [f"{board}: {error}"]
+    text = documents[board]
     titles = re.findall(r"(?m)^# (.*)$", text)
     if len(titles) != 1 or not re.fullmatch(r"\S.*: product thinking", titles[0]):
         errors.append(f"{board}: expected one title ending in ': product thinking'")
@@ -429,8 +527,8 @@ def topic_errors(topic: str, files: Mapping[str, str], before: Mapping[str, str]
     if len(decisions) != len(set(decisions)):
         errors.append(f"{board}: duplicate decision reference")
     current = decision_blocks(text)
-    for ref, original in decision_blocks(unfenced(before.get(board, ""))).items():
-        if ref not in decisions or not current[ref].startswith(original):
+    for ref, original in decision_blocks(prior).items():
+        if ref not in decisions or not decision_preserved(original, current[ref], topic):
             errors.append(f"{board}: preserve earlier decision {ref}")
     for ref, block in current.items():
         for replaced in re.findall(r"\bsupersedes\s+(D[1-9]\d*)\b", block, re.I):
@@ -438,15 +536,15 @@ def topic_errors(topic: str, files: Mapping[str, str], before: Mapping[str, str]
                 errors.append(f"{board}: {ref} cannot supersede {replaced}")
 
     trials = set()
-    for path, content in files.items():
+    for path in files:
         if path.startswith(folder) and path != board:
             name = path.removeprefix(folder)
             if not re.fullmatch(DESIGN, name):
                 errors.append(f"{path}: invalid design filename")
                 continue
-            if len(re.findall(r"(?m)^# \S.*$", unfenced(content))) != 1:
+            if len(re.findall(r"(?m)^# \S.*$", documents[path])) != 1:
                 errors.append(f"{path}: expected one design title")
-            if not re.search(r"\]\((?:\./)?thinking\.md(?:#[^)]+)?\)", unfenced(content)):
+            if not re.search(r"\]\((?:\./)?thinking\.md(?:#[^)]+)?\)", documents[path]):
                 errors.append(f"{path}: missing link to thinking.md")
             entries = [
                 line
@@ -462,7 +560,7 @@ def topic_errors(topic: str, files: Mapping[str, str], before: Mapping[str, str]
                 continue
             trials.add(spikes + experiment + "/")
         if path.startswith((folder, spikes)) and path.endswith(".md"):
-            errors.extend(link_errors(path, unfenced(content), files, folder, spikes))
+            errors.extend(link_errors(path, documents[path], files, folder, spikes))
 
     questions = parts.get("Open questions", "") + "\n" + parts.get("Decisions", "")
     for trial in sorted(trials):
@@ -498,7 +596,7 @@ def link_errors(path: str, text: str, files: Mapping[str, str], folder: str, spi
         try:
             url = urlsplit(href)
         except ValueError:
-            errors.append(f"{path}: invalid link {href}")
+            errors.append(f"{path}: invalid link")
             continue
         if url.scheme == "https" and url.hostname:
             continue

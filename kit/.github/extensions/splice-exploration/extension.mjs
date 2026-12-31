@@ -31,10 +31,18 @@ async function markdown(folder, name) {
 }
 
 async function snapshot(folder) {
-  const board = await markdown(folder, 'thinking.md');
+  const raw = await markdown(folder, 'thinking.md');
+  const definitions = new Map([...raw.matchAll(/^ {0,3}\[([^\]\n]+)\]:[ \t]+(\S+)/gm)]
+    .map(([, label, target]) => [label.toLowerCase(), target.replace(/^<|>$/g, '')]));
+  const board = raw.replace(/\[([^\]\n]+)\]\[([^\]\n]*)\]/g, (_, label, ref) => {
+    const href = definitions.get((ref || label).toLowerCase());
+    if (!href) throw new CanvasError('missing_link', 'Missing Markdown reference definition.');
+    return `[${label}](${href})`;
+  });
   const designs = {};
   const section = board.split(/^## Designs\s*$/m)[1]?.split(/^## /m)[0] ?? '';
   for (const [, name] of section.matchAll(/\[[^\]\n]+\]\((?:\.\/)?([^)]+)\)/g)) {
+    if (name.startsWith('https://') || name.startsWith('#') || name.startsWith('thinking.md#')) continue;
     if (!/^design-[a-z][a-z0-9]*(?:-[a-z0-9]+)*\.md$/.test(name)) {
       throw new CanvasError('invalid_design', 'Design links must name this topic’s Markdown files.');
     }

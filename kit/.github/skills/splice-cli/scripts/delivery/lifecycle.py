@@ -5180,8 +5180,24 @@ def amend(
         prior = observed.contract.exploration
         if not new.exploration or prior.topic != new.exploration.topic:
             raise RefusalError("invalid-contract", "An active assignment cannot change its topic or lose its sources")
-        if not prior.topic and prior.sources != new.exploration.sources and not new.exploration.correction:
-            raise RefusalError("invalid-contract", "Identify the original failing case with Retest: in References")
+        if not prior.topic:
+            previous_heads = {source["board"]: source["commit"] for source in prior.sources}
+            new_heads = {source["board"]: source["commit"] for source in new.exploration.sources}
+            correction = (
+                pause
+                and "budget" not in pause.data
+                and not legacy(pause)
+                and (observed.response(pause).data["answer"]["amendment"] == "required")
+            )
+            if correction or prior.sources != new.exploration.sources:
+                if (
+                    previous_heads.keys() - new_heads.keys()
+                    or not any(new_heads.get(path) != sha for path, sha in previous_heads.items())
+                    or not new.exploration.correction
+                ):
+                    raise RefusalError(
+                        "invalid-contract", "A corrected, reviewed source and original Retest: case are required"
+                    )
     _require_sources(ctx, new)
     kind = _classified(ctx, new)
     _mode(ctx, new, kind)
@@ -5360,7 +5376,7 @@ def status(ctx: Context) -> dict[str, Any]:
                 }
                 if observed.contract.exploration:
                     guidance["proof_template"]["exploration"] = exploration.review_template(
-                        observed.contract, base, tip, paths
+                        observed.contract, base, tip, paths, ctx.repo
                     )
     return result(
         "status",
