@@ -52,6 +52,17 @@ with its reason and decision summary, removing its Project item, never claiming 
 | 5 | Create one visible native Lead chat (`create_session` in the current session, `worktree: true`) with the prompt below, on the `model` dispatch printed when the repository configures execution profiles. Use exactly the `lead_chat_name` returned by `dispatch --assistant` as the created chat's name | None |
 | 6 | `dispatch --lead LEAD_LINK` with the chat link the host returned | Lead-chat record, by a private reference, that archiving targets; the route stays in private local state; the Lead never waits for it |
 
+### Milestone before reservation
+
+Before any Lead reservation (ordinary dispatch, a retry or an automatic pickup), use the next release already
+established in the current planning context. Read the selected issue's milestone on GitHub. If it is missing or
+mismatched, assign the selected issue to the exact next-release milestone with
+`gh issue edit ISSUE --milestone "NEXT RELEASE"`; leave an already-correct milestone unchanged. Before running
+`dispatch --assistant`, verify the exact milestone on GitHub with `gh issue view ISSUE --json milestone`. This applies
+to ordinary dispatches, retries and automatic pickup exceptions, without changing their existing authorization rules.
+If the established next release is unclear or GitHub cannot confirm the exact assignment, report the blocker and do
+not dispatch. Never guess the next release from related issues or change the milestone of an unselected issue.
+
 After reading the `validate` result, use its literal `contract` revision in the separate `approve` call. `--source`
 is `session` with `--summary TEXT`, the decision summary, for a go the human gave in this chat; for a contract you
 approve yourself, the same-repository link to the acceptance it traces to. `SCOPE` states the delegation's scope as
@@ -244,10 +255,16 @@ directly on SPLICE's repository (`repository` in `.github/skills/splice-cli/vers
 is sound, generic (useful to any SPLICE repository, not this project's need) and consistent with SPLICE's
 constitution. First check it yourself: SPLICE's latest default branch (the change is not already there), its open
 issues (no duplicate) and its [constitution](https://github.com/agdelarue/splice/blob/main/docs/constitution.md).
-Draft the issue: the problem, its evidence, the proposed change and the constitution principles it serves, with no
-project-specific names, data or private details. Show the draft; file it with `gh issue create --repo` only on the
-human's explicit go for it, then record its link on the learning (`learning-outcome --entry K --result reported
---source SPLICE-ISSUE-LINK`) so it stops reappearing. When it fails a criterion, say which and let the human reject it
+When a human flags suboptimal SPLICE behavior, discuss it in chat; never post a general note on an unrelated issue.
+Keep required records on the issues they concern; do not move or replace them to report the SPLICE behavior. Search
+SPLICE's issues for a matching ticket; link a match, or propose a dedicated issue if none matches.
+
+For a dedicated issue, follow the learning flow where applicable. Draft the issue: the problem, its evidence, the
+proposed change and the constitution principles it serves, with no project-specific names, data or private details.
+Show the draft; file it with `gh issue create --repo` only on the human's explicit go for it, then record its link on
+the learning (`learning-outcome --entry K --result reported --source SPLICE-ISSUE-LINK`) so it stops reappearing.
+Return its link to the human. Discussion alone is not approval to file. Discussion or approval to file the SPLICE
+issue never authorizes a Lead dispatch. When it fails a criterion, say which and let the human reject it
 (`--result rejected --source=REASON`) or keep it listed. An `afk-research` contract studies it first only when the
 human asks for deeper study.
 

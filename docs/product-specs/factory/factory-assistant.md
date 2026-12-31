@@ -377,6 +377,48 @@ Given a repository with execution profiles and a `critical` contract,
 When the human says go,
 Then the instructions tell it to create the Lead chat on the `critical` tier's model that dispatch printed and record its link, without setting reasoning effort.
 
+### ASSIST-DISPATCH-2: Assign the next-release milestone
+
+The system SHALL instruct the Factory Assistant, before any Lead reservation (ordinary dispatch, retry or automatic pickup), to assign the selected issue to the exact established next-release milestone when it is missing or mismatched and leave an already-correct milestone unchanged.
+
+#### Scenario: milestone already matches
+
+Given a selected issue already assigned to the exact established next-release milestone,
+When the Assistant prepares a Lead reservation,
+Then the instructions tell it to leave the milestone unchanged.
+
+#### Scenario: milestone is missing or mismatched
+
+Given a selected issue with no milestone or a different milestone,
+When the Assistant prepares a Lead reservation,
+Then the instructions tell it to assign the exact established next-release milestone to that issue.
+
+### ASSIST-DISPATCH-3: Verify the milestone before reservation
+
+The system SHALL instruct the Factory Assistant to verify on GitHub that the selected issue carries the exact established next-release milestone before it reserves a Lead.
+
+#### Scenario: ordinary, retry and pickup reservations
+
+Given an ordinary dispatch, a retry or an automatic pickup,
+When the Assistant is about to reserve a Lead,
+Then the instructions tell it to verify the selected issue's exact milestone on GitHub first.
+
+### ASSIST-DISPATCH-4: Block uncertain milestone assignments
+
+IF the established next release is unclear or GitHub cannot confirm the exact assignment, THEN the system SHALL instruct the Factory Assistant to report a blocker and not dispatch, without guessing from related issues or changing unselected issues.
+
+#### Scenario: next release is unclear
+
+Given the current planning context does not establish the next release,
+When the Assistant prepares a Lead reservation,
+Then the instructions tell it to report the blocker and not dispatch.
+
+#### Scenario: milestone cannot be confirmed
+
+Given GitHub cannot confirm that the selected issue carries the exact next-release milestone,
+When the Assistant prepares a Lead reservation,
+Then the instructions tell it to report the blocker and not dispatch or change another issue.
+
 ## Supervising Leads
 Status: implemented
 

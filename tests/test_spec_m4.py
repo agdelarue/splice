@@ -641,6 +641,37 @@ def test_the_assistant_creates_one_visible_lead_chat_and_records_it() -> None:
             assert "`lead_chat_name`" in guidance, path
 
 
+@pytest.mark.spec("ASSIST-DISPATCH-2")
+def test_dispatch_assigns_the_established_next_release_milestone_only_when_needed() -> None:
+    says(
+        (DISPATCH,),
+        "Before any Lead reservation (ordinary dispatch, a retry or an automatic pickup)",
+        "If it is missing or mismatched, assign the selected issue to the exact next-release milestone",
+        "leave an already-correct milestone unchanged",
+        '`gh issue edit ISSUE --milestone "NEXT RELEASE"`',
+    )
+
+
+@pytest.mark.spec("ASSIST-DISPATCH-3")
+def test_dispatch_verifies_the_exact_milestone_before_reserving_a_lead() -> None:
+    says(
+        (DISPATCH,),
+        "Before running `dispatch --assistant`, verify the exact milestone on GitHub",
+        "`gh issue view ISSUE --json milestone`",
+        "This applies to ordinary dispatches, retries and automatic pickup exceptions",
+    )
+
+
+@pytest.mark.spec("ASSIST-DISPATCH-4")
+def test_unclear_or_unverifiable_milestones_block_dispatch_without_guessing() -> None:
+    says(
+        (DISPATCH,),
+        "If the established next release is unclear or GitHub cannot confirm the exact assignment, report the blocker "
+        "and do not dispatch",
+        "Never guess the next release from related issues or change the milestone of an unselected issue",
+    )
+
+
 @pytest.mark.spec("ASSIST-SUPERVISE-1", "ASSIST-SUPERVISE-3")
 def test_the_assistant_chases_missing_reports_and_triages_runner_failures() -> None:
     says(

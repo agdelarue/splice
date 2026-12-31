@@ -401,6 +401,58 @@ Given a drafted SPLICE issue shown to the human,
 When the human gives an explicit go for it,
 Then the Assistant files it on SPLICE's repository and records its link with `learning-outcome --result reported`.
 
+### LEARN-CONTRIB-4: Reported behavior stays off unrelated issues
+
+WHEN a human flags suboptimal SPLICE behavior, the system SHALL instruct the Factory Assistant to discuss it in chat, never post a general note on an unrelated issue, and keep required records on the issues they concern.
+
+#### Scenario: behavior raised while discussing another issue
+
+Given a human flags SPLICE behavior while discussing a separate issue,
+When the Assistant responds,
+Then it keeps the discussion in chat, posts no general note on the separate issue and leaves required records on their own issues.
+
+### LEARN-CONTRIB-5: Link a match or propose a dedicated issue
+
+WHEN the Factory Assistant considers a report of suboptimal SPLICE behavior, the system SHALL instruct it to link a matching SPLICE issue or propose a dedicated issue there if no match exists.
+
+#### Scenario: a matching issue exists
+
+Given an existing SPLICE issue matches the reported behavior,
+When the Assistant responds,
+Then it links that issue rather than proposing a duplicate.
+
+#### Scenario: no matching issue exists
+
+Given no SPLICE issue matches the reported behavior,
+When the Assistant responds,
+Then it proposes a dedicated issue on SPLICE's repository.
+
+### LEARN-CONTRIB-6: Filing needs explicit approval
+
+IF the human has not explicitly approved filing a proposed SPLICE issue, THEN the system SHALL instruct the Factory Assistant not to file it, and after filing to return its link.
+
+#### Scenario: discussion without filing approval
+
+Given the human discusses the report but has not explicitly approved filing,
+When the Assistant considers creating the dedicated issue,
+Then it does not file it.
+
+#### Scenario: filing approved
+
+Given the human explicitly approves filing the proposed issue,
+When the Assistant creates it on SPLICE's repository,
+Then it returns the new issue's link.
+
+### LEARN-CONTRIB-7: Filing approval is not dispatch authority
+
+IF the human's only authorization is discussion of the report or approval to file its SPLICE issue, THEN the system SHALL instruct the Factory Assistant not to dispatch a Lead.
+
+#### Scenario: issue filing approved
+
+Given the human explicitly approves filing the SPLICE issue but gives no dispatch go,
+When the Assistant returns the issue link,
+Then it does not dispatch a Lead.
+
 ## Fixes that target SPLICE's files
 Status: implemented
 
