@@ -1,7 +1,7 @@
 ---
 type: overview-spec
 summary: "How the Factory Assistant and Workers use contracts and skills to carry choices from exploration into specifications and delivery."
-covers: ["docs/constitution.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/specs-and-research.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/lead-settings.md", "docs/product-specs/factory/budget-and-usage.md", "docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/spec-check.md", "docs/technical-specs/factory/ci-queue.md"]
+covers: ["docs/constitution.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/specs-and-research.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/lead-settings.md", "docs/product-specs/factory/budget-and-usage.md", "docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/spec-check.md", "docs/technical-specs/factory/ci-queue.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md"]
 ---
 
 # From idea to design
@@ -632,10 +632,9 @@ we can specify a new kind. Use `afk-spec` for agreed choices or `hitl-spec`
 to shape the wording together. Neither is a substitute for `hitl-explore`. Today only
 `hitl-decide` can finish without a PR, and it requires an accepted decision.
 
-The first Exploration spec contract includes renaming the activity from **Discovery**
-to **Exploration** in the [SPLICE constitution](../constitution.md#4-how-understanding-becomes-commitment)
-and updating references to that activity throughout SPLICE. The maintainer must
-authorize the constitutional amendment. Ordinary uses of *discover* stay unchanged.
+The [SPLICE constitution](../constitution.md#4-how-understanding-becomes-commitment) names the activity
+Exploration. [Exploration](../product-specs/factory/exploration.md) and
+[Exploration interfaces](../technical-specs/factory/exploration.md) describe the planned behavior and checks.
 
 The specs need to distinguish publication from acceptance. The document conventions,
 indexes, contract boundaries and checks must support the proposed paths before Workers

@@ -14,6 +14,9 @@ works under are in [Delivery lifecycle](lifecycle.md); what it may approve, disp
 what it never answers for them, is in
 [Human gates](human-gates.md) and [Contracts and kinds](contracts.md).
 
+[Exploration](exploration.md) adds conversational help without write authority and replaces the
+`hitl-decide` classification and dependency examples below for new assignments.
+
 ## Role
 Status: implemented
 

@@ -7,6 +7,9 @@ SPLICE is public, open-source software under the [MIT License](LICENSE).
 SPLICE aims to help you and AI discover what is worth building, deliver it and learn how well it works in use.
 You steer the product. Exploring an idea does not authorize work.
 
+**Planned:** [From idea to design](docs/overview-specs/idea-to-design.md) shows how to explore with a
+Worker, save competing designs without choosing one and return later without the original chat.
+
 For delivery, you talk to one **SPLICE Factory Assistant**. It writes each piece
 of work as a GitHub issue contract and, on your go, starts one **Delivery Lead** per issue, each in its own visible chat,
 Git worktree and branch. Leads work in parallel and on their own inside their contracts; a decision at a contract's

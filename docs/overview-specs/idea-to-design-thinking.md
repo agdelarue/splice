@@ -1,7 +1,7 @@
 ---
 type: overview-spec
 summary: "The reasoning, evidence and open questions behind the exploration phase and its relationship to product design."
-covers: ["docs/constitution.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/specs-and-research.md", "docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/installation.md", "docs/technical-specs/factory/spec-check.md"]
+covers: ["docs/constitution.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/specs-and-research.md", "docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/installation.md", "docs/technical-specs/factory/spec-check.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md"]
 ---
 
 # From idea to design: product thinking
@@ -17,8 +17,7 @@ how the change would affect the rest of the product. You may also find that the
 existing product already meets the need.
 
 The [SPLICE constitution](../constitution.md#4-how-understanding-becomes-commitment)
-calls this activity **Discovery**. We want one name throughout SPLICE: **Exploration**.
-The first Exploration spec contract will cover the constitutional rename.
+calls this activity **Exploration**. The workflow described here is planned, not installed.
 
 **Where the conversation starts.** Bring a problem, an idea or a feature request to
 the **Factory Assistant**. It helps you separate the outcome you want from the first
@@ -156,9 +155,8 @@ without a hint? Automated dependency detection can wait.
 
 - **Decided:** `D25` Call the activity **Exploration** throughout SPLICE, including in the constitution.
 
-The [SPLICE constitution](../constitution.md#4-how-understanding-becomes-commitment) calls
-it **Discovery** today. Include the rename in the first Exploration spec contract so people
-and agents have one name for the activity. Keep ordinary uses of the verb *discover*.
+One name lets people and agents recognize the same activity across conversations,
+contracts and specs. Keep ordinary uses of the verb *discover*.
 
 - **Decided:** `D11` Use Exploration to test ideas and challenge assumptions. The board records our thinking.
 

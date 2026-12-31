@@ -8,6 +8,9 @@ depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/technical-specs/fa
 
 # Command line
 
+For planned Exploration proof, completion and refusal conditions see [Exploration interfaces](exploration.md).
+The decision-record argument and its missing-record refusal are specific to legacy completion.
+
 `splice.py` is SPLICE's one command line, committed in each repository. The Factory Assistant, Delivery Leads,
 the per-clone Git hook and SPLICE's installed reusable workflows run it as
 `python3 .github/skills/splice-cli/scripts/splice.py <command> [arguments]`; no person runs it by hand. It

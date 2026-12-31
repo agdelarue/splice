@@ -6,6 +6,9 @@ covers: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/
 
 # Process
 
+The flow below uses today's decision contract. In the planned [From idea to design](idea-to-design.md)
+flow, saving an exploration uses the queue; keeping nothing needs verified completion without a PR.
+
 How work flows from a conversation to an accepted outcome. Every lane change happens through a lifecycle command
 of `splice.py`, SPLICE's one command line (skill `splice-cli`), which checks the facts before acting and refuses
 otherwise; the Factory Assistant and the Leads run it, never you. This page walks the flow; the rules are in the
