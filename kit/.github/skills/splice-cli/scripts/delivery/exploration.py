@@ -195,6 +195,13 @@ def decision_blocks(board: str) -> dict[str, str]:
     return {ref: text.strip() for ref, text in zip(entries[1::2], entries[2::2], strict=True)}
 
 
+def supersessions(board: str) -> dict[str, set[str]]:
+    return {
+        ref: set(re.findall(r"\bsupersedes\s+(D[1-9]\d*)\b", block, re.I))
+        for ref, block in decision_blocks(board).items()
+    }
+
+
 def decision_preserved(original: str, current: str, topic: str) -> bool:
     """The live README shortcut may disappear. Neither the choice nor its fixed part citation may disappear."""
     shortcut = re.compile(rf"\.\./\.\./spikes/{re.escape(topic)}/{NAME}/README\.md(?:#[^\s]+)?")
@@ -439,12 +446,14 @@ def verify_review(
                     raise ValueError(f"{path}: required update missing or outside agreement; amend before applying")
             board = files[scope.folder + "thinking.md"]
             ids = set(decision_ids(board))
+            replaced = set().union(*supersessions(board).values())
             states = report.get("decision_states")
             if (
                 not isinstance(states, dict)
                 or set(states) != ids
                 or not all(value in ("settled", "reopened", "superseded") for value in states.values())
                 or {ref for ref in ids if states[ref] == "reopened"} != set(report["reopened"])
+                or {ref for ref in ids if states[ref] == "superseded"} != replaced
                 or any(states.get(ref) != "settled" for ref in report["relied_on"])
             ):
                 raise ValueError("Review every decision state; rely only on settled decisions")
@@ -462,18 +471,16 @@ def check_history(repo: Repo, base: str, commits: list[str], paths: list[str], s
         if set(changes) - set(paths):
             raise ValueError(f"{sha}: intermediate changes outside the reviewed publication")
         contents = repo.files(sha, tuple(changes)) if changes else {}
-        if any(
-            value.startswith("\0binary-sha256:")
-            and (
-                path.startswith(scope.folder)
-                or path.lower().endswith((".md", ".html", ".svg", ".csv"))
-                or PurePosixPath(path).stem in {"prototype", "benchmark"}
-                or "/src/" in path
-            )
-            for path, value in contents.items()
-        ):
-            raise ValueError(f"{sha}: unreadable text in publication history; UTF-8 required")
-        text = [value for value in contents.values() if not value.startswith("\0binary-sha256:")]
+        text = []
+        for path, value in contents.items():
+            if value.startswith("\0binary-sha256:"):
+                raw = repo.blob(sha, path)
+                if not path.lower().endswith(".png") or not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+                    raise ValueError(f"{sha}: unreadable text in publication history; UTF-8 required")
+                # Include readable metadata even when Git's comparison represents the image by a digest.
+                text.extend(part.decode("ascii") for part in re.findall(rb"[\x20-\x7e]+", raw))
+            else:
+                text.append(value)
         findings = publication.findings([repo.commit_message(sha), *changes, *text], facts)
         if findings:
             raise ValueError(f"{sha}: unsafe-content ({findings[0]['category']}) in publication history")
@@ -581,8 +588,8 @@ def topic_errors(topic: str, files: Mapping[str, str], before: Mapping[str, str]
     for ref, original in decision_blocks(prior).items():
         if ref not in decisions or not decision_preserved(original, current[ref], topic):
             errors.append(f"{board}: preserve earlier decision {ref}")
-    for ref, block in current.items():
-        for replaced in re.findall(r"\bsupersedes\s+(D[1-9]\d*)\b", block, re.I):
+    for ref, replacements in supersessions(text).items():
+        for replaced in replacements:
             if replaced not in current or ref == replaced:
                 errors.append(f"{board}: {ref} cannot supersede {replaced}")
 

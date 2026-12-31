@@ -109,6 +109,8 @@ or decision and back to its heading. Use level-two headings Open or Run, Conditi
 relevant (always for a benchmark), Result and Limitations.
 Use `mockup.html`, `.svg` or `.png`, `mockup-<variant>` for alternatives, `prototype.<ext>` or
 `benchmark.<ext>` with the language extension, `results.csv`, and `src/`, `assets/` or `data/`.
+Keep all text in UTF-8, including supporting files and earlier commits. Review PNG contents and
+metadata separately; a file that cannot be screened is not safe to publish.
 Never use trials as product tests or build inputs. Preserve findings, conditions, limits and exact scope
 on the board even if retired. Beside a choice of only part, verify an accessible link to that part at
 the reviewed commit before publication, refinement or removal. Neither branch nor whole-file link suffices.

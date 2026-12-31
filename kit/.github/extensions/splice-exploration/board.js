@@ -53,10 +53,16 @@ function inline(node, text, article) {
   let start = 0;
   for (const match of text.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)) {
     const [, label, target] = match;
-    const name = target.replace(/^\.\//, '');
+    const [name, fragment] = target.replace(/^\.\//, '').split('#', 2);
     const link = document.createElement('button');
     if (article === board && Object.hasOwn(current.designs, name)) {
-      link.onclick = () => showDesign(name);
+      link.onclick = () => {
+        showDesign(name);
+        if (fragment) {
+          const section = [...design.querySelectorAll('[data-anchor]')].find(n => n.dataset.anchor === fragment);
+          section?.scrollIntoView();
+        }
+      };
     } else if (article === design && /^(?:\.\/)?thinking\.md(?:#.*)?$/.test(target)) {
       link.onclick = () => back.click();
     } else if (target.startsWith('#')) {

@@ -52,7 +52,10 @@ def provider(root: Path, label: str):
     )
     files[TEAM] += "[Costs](#costs)\n\n" + "Details.\n\n" * 30 + "## Costs\n\nOriginal finding\n"
     files[BOARD] = files[BOARD].replace("[Team](design-team.md)", "[Team][team-design]")
-    files[BOARD] += "[The goal](thinking.md) [Research](https://example.org/report)\n\n[team-design]: design-team.md\n"
+    files[BOARD] += (
+        "[The goal](thinking.md) [Research](https://example.org/report) "
+        "[Detail](design-team.md#costs)\n\n[team-design]: design-team.md\n"
+    )
     for name, text in files.items():
         path = root / name
         path.parent.mkdir(exist_ok=True, parents=True)
@@ -159,3 +162,5 @@ def test_live_board_preserves_place_and_frozen_design_until_show_latest(tmp_path
         element("#back").click()
         assert element("details").get_property("open")
         assert offset() == pytest.approx(opened_at, abs=1)
+        browser.find_element(By.XPATH, "//button[.='Detail']").click()
+        assert element("#design").get_property("scrollTop") > 0

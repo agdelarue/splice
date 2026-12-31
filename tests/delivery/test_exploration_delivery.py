@@ -141,20 +141,39 @@ def test_a_clean_tip_cannot_publish_an_unsafe_earlier_draft(world: World) -> Non
 
 
 @pytest.mark.spec("EXI-OUT-5")
-def test_real_git_rejects_unreadable_intermediate_board_even_with_a_clean_tip(repo) -> None:
+@pytest.mark.parametrize("path", [BOARD, SPIKE + "data/notes.txt", SPIKE + "assets/untyped"])
+def test_real_git_rejects_unreadable_intermediate_board_even_with_a_clean_tip(repo, path) -> None:
     base = run_git(repo, "rev-parse", "HEAD")
-    board = repo / BOARD
+    board = repo / path
     board.parent.mkdir(parents=True)
     board.write_bytes(b"# caf\xe9\nagent-host-session://example/private-topic\n")
-    run_git(repo, "add", BOARD)
+    run_git(repo, "add", path)
     run_git(repo, "commit", "-qm", "Draft")
     board.write_text(proposal()[BOARD])
     run_git(repo, "commit", "-qam", "Clean tip")
     checkout = GitRepo(str(repo))
     with pytest.raises(ValueError, match="unreadable text"):
         exploration.check_history(
-            checkout, base, checkout.publication_commits(base, "HEAD"), [BOARD], parse_contract(explore()).exploration
+            checkout, base, checkout.publication_commits(base, "HEAD"), [path], parse_contract(explore()).exploration
         )
+
+
+@pytest.mark.spec("EXI-SRC-2", "EXP-END-4", "EXI-FILE-4")
+def test_supersession_must_agree_with_assessed_state_and_reliance(world: World) -> None:
+    writer = world.lead(explore())
+    files = proposal()
+    files[BOARD] = files[BOARD].replace(
+        "## Research", "### D4 Forwarding supersedes D3\nChange authority.\n\n## Research"
+    )
+    writer.commit(**files)
+    report = results(writer)
+    review = report["exploration"]
+    review["relied_on"] = ["D3"]
+    assert not writer.run("proof", report)["ok"]
+    review["decision_states"]["D3"] = "superseded"
+    assert not writer.run("proof", report)["ok"]
+    review["relied_on"] = ["D4"]
+    writer.prove(report)
 
 
 @pytest.mark.spec("EXI-OUT-3", "EXP-END-2", "EXI-OUT-6")

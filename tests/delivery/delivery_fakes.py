@@ -219,6 +219,9 @@ class FakeRepo:
     def commit_message(self, sha: str) -> str:
         return "Synthetic publication"
 
+    def blob(self, sha: str, path: str) -> bytes:
+        return self.objects.files(sha)[path].encode()
+
     def last_change(self, sha: str, path: str) -> str:
         while self.parents(sha):
             parent = self.parents(sha)[0]

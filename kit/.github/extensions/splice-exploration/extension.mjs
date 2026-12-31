@@ -41,12 +41,11 @@ async function snapshot(folder) {
   });
   const designs = {};
   const section = board.split(/^## Designs\s*$/m)[1]?.split(/^## /m)[0] ?? '';
-  for (const [, name] of section.matchAll(/\[[^\]\n]+\]\((?:\.\/)?([^)]+)\)/g)) {
-    if (name.startsWith('https://') || name.startsWith('#') || /^thinking\.md(?:#.*)?$/.test(name)) continue;
-    if (!/^design-[a-z][a-z0-9]*(?:-[a-z0-9]+)*\.md$/.test(name)) {
-      throw new CanvasError('invalid_design', 'Design links must name this topic’s Markdown files.');
+  for (const [, href] of section.matchAll(/\[[^\]\n]+\]\((?:\.\/)?([^)]+)\)/g)) {
+    const name = href.split('#', 1)[0];
+    if (/^design-[a-z][a-z0-9]*(?:-[a-z0-9]+)*\.md$/.test(name)) {
+      designs[name] ??= await markdown(folder, name);
     }
-    designs[name] = await markdown(folder, name);
   }
   return { board, designs };
 }
