@@ -514,13 +514,19 @@ Then the Worker pauses and records the authorized scope decision, awaiting any a
 
 ### EXP-SPEC-10: Explain the impact of a scope change
 
-WHEN the person raises a possible scope change with the Assistant during delivery, the Assistant SHALL request a hold on the affected action first and explain the dependency and additional cost, identifying unknown costs as such, before seeking confirmation.
+WHEN the person raises a possible scope change with the Assistant during delivery, the Assistant SHALL first hold consequential action under GATE-GO-4 and ASSIST-SUPERVISE-5, asking a running Worker to hold but preserving a human wait without contact except for a human-requested hold, then explain the dependency and additional cost, identifying unknown costs as such, before seeking confirmation.
 
 #### Scenario: change raised elsewhere
 
-Given the person raises the conflict with the Assistant first,
+Given the Worker is running and the person raises the conflict with the Assistant first,
 When adding the team view would require new specs and delivery work,
 Then the Assistant first asks the Worker to hold the affected action, explains the prerequisite and extra cost and leaves the assignment unchanged unless confirmed and authorized through the proper owners.
+
+#### Scenario: a scope question during sign-off
+
+Given the Worker is waiting for a named reviewer's answer,
+When someone discusses adding the team view with the Assistant without requesting a hold,
+Then the Assistant holds its own consequential action and explains the dependency and cost without messaging the Worker, re-asking the sign-off question or treating the discussion as approval.
 
 ### EXP-SPEC-9: Return evidence from use
 

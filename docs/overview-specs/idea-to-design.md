@@ -600,9 +600,11 @@ You can keep the original scope or require that view before releasing the list.
 **If you need both views**, the delivery Worker pauses. On the delivery issue, it
 summarizes the scope change you authorized. An edit to the exploration board can't
 redirect work in progress.
-If you raise the change with the Assistant first, it asks the Worker to hold the affected
-action. The Assistant explains the dependency and extra cost. Only it can amend the
-contract, with your approval. The Worker waits for any required amendment.
+If you raise the change with the Assistant first, it asks a running Worker to hold the affected
+action. If the Worker is waiting for human input, the Assistant holds its own action and
+doesn't contact the Worker unless you request a hold. The Assistant explains the dependency
+and extra cost. Only it can amend the contract, with your approval. The Worker waits
+for any required amendment.
 
 The Assistant can propose separate work for the risk view. On the board, the
 Exploration Worker explains why the goal changed. It updates **Current thinking**
