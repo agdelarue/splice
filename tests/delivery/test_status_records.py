@@ -24,7 +24,7 @@ from delivery_fakes import (
     SETTINGS,
     SLOT_CONTEXT,
 )
-from delivery_world import ASSISTANT_LINK, DECIDE, RESULTS, World, contract_body
+from delivery_world import ASSISTANT_LINK, DISCARD, RESULTS, World, contract_body
 
 pytest_plugins = ["delivery_fixtures"]
 TRUSTED = SETTINGS.trusted_authors
@@ -173,9 +173,9 @@ def test_status_names_missing_pr_closing_reference_when_stamp_is_revoked(world: 
 
 
 def test_completed_consistent_and_open_issue_inconsistent(world: World) -> None:
-    lead = world.lead(DECIDE)
-    record = lead.decide()
-    lead.run("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)
+    lead = world.lead(DISCARD)
+    lead.prove_discard()
+    lead.run("complete", lifecycle.revision(world.gh.issues[lead.issue].body))
     assert lead.run("status")["consistent"]
     world.gh.issues[lead.issue].state = "open"
     outcome = lead.run("status")

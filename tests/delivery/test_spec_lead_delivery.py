@@ -9,7 +9,7 @@ import pytest
 
 from delivery import lifecycle
 from delivery_fakes import OWNER_LOGIN
-from delivery_world import ANSWER, ASSISTANT_LINK, DECIDE, DECISION, RESULTS
+from delivery_world import ANSWER, ASSISTANT_LINK, DISCARD, RESULTS
 
 if TYPE_CHECKING:
     from delivery_world import World
@@ -19,10 +19,11 @@ pytest_plugins = ["delivery_fixtures"]
 LEAD_ACCOUNT = "lead-bot"
 
 
-@pytest.mark.spec("LEAD-HITL-3", "LEAD-HITL-4")
-def test_only_the_named_humans_own_comment_accepts_a_decision_record(world: World) -> None:
-    lead = world.lead(DECIDE)
+@pytest.mark.spec("LEAD-HITL-3", "LEAD-HITL-4", "EXI-OUT-1")
+def test_only_the_named_humans_own_comment_passes_an_additional_gate(world: World) -> None:
+    lead = world.lead(DISCARD)
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
+    lead.prove(lead.discard_results())
     assert lead.run("pause", "Human review of AC-1", ASSISTANT_LINK, None, "AC-1")["ok"]
     with world.gh.acting(LEAD_ACCOUNT):
         record = world.gh.comment(lead.issue, "## Decision record\n\n1. Keep the fixture synthetic.\n").url
@@ -30,19 +31,17 @@ def test_only_the_named_humans_own_comment_accepts_a_decision_record(world: Worl
     assert lead.run("resume", revision, ANSWER)["ok"]
 
     def prove(*evidence: str) -> dict:
-        return lead.run(
-            "proof", {"criteria": [{"id": "AC-1", "verdict": "pass", "subject": DECISION, "evidence": list(evidence)}]}
-        )
+        return lead.run("proof", lead.discard_results(*evidence))
 
     for evidence in ((record,), (record, own), (record, "https://example.test/review/sub-agent")):
         refused = prove(*evidence)
         assert not refused["ok"] and f"@{OWNER_LOGIN}" in refused["refusal"]["reason"], evidence
-    assert "proof" not in [record["kind"] for record in world.gh.records(lead.issue)]  # no refused acceptance counts
-    assert lead.run("complete", revision, record)["refusal"]["code"] == "proof-missing"
+    assert [record["kind"] for record in world.gh.records(lead.issue)].count("proof") == 1
+    assert lead.run("complete", revision)["refusal"]["code"] == "proof-missing"
 
     accepted = world.gh.comment(lead.issue, "I accept this decision record.").url
     assert prove(record, accepted)["ok"]
-    completed = lead.run("complete", revision, record)
+    completed = lead.run("complete", revision)
     assert completed["ok"], completed
     assert world.gh.issues[lead.issue].lane == lifecycle.DONE
 

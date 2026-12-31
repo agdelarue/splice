@@ -17,7 +17,7 @@ how the change would affect the rest of the product. You may also find that the
 existing product already meets the need.
 
 The [SPLICE constitution](../constitution.md#4-how-understanding-becomes-commitment)
-calls this activity **Exploration**. The workflow described here is planned, not installed.
+calls this activity **Exploration**. The 0.40.0 kit provides it; this repository's 0.39.0 pin does not.
 
 **Where the conversation starts.** Bring a problem, an idea or a feature request to
 the **Factory Assistant**. It helps you separate the outcome you want from the first

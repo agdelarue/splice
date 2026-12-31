@@ -175,6 +175,9 @@ class FakeRepo:
     def dirty(self) -> bool:
         return self.is_dirty
 
+    def ignored(self, paths: tuple[str, ...]) -> bool:
+        return False
+
     def rev_parse(self, ref: str) -> str:
         if ref == "FETCH_HEAD":
             return self.fetched_head
@@ -529,6 +532,12 @@ class FakeGitHub:
 
     def pull_files(self, number: int) -> list[str]:
         return self.pull_paths(self.pulls[number])
+
+    def pull_commits(self, number: int) -> set[str]:
+        self.read("pull_commits")
+        pull = self.pull(number)
+        base = self.objects.commits[pull.merge_commit][0][0] if pull.merge_commit else self.main_sha()
+        return set(self.objects.ancestors(pull.head_sha)) - set(self.objects.ancestors(base))
 
     def statuses(self, sha: str) -> dict[str, Status]:
         self.read("statuses")

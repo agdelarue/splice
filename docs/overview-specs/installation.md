@@ -14,10 +14,10 @@ Assistant**, and everything else (every upgrade, every change) is a contract a D
 
 ## What lands in your repository
 
-The inventory below describes today's installation. With planned [Exploration](../product-specs/factory/exploration.md),
-the kit will also install the shared skill and workspace canvas extension. Only the canvas code
-will sit outside the CLI skill. Using it is optional; verifying both components is not.
-Upgrades and rollbacks will check compatibility through integration, even for newly filed work.
+The inventory below describes the installed 0.39.0 release. With [Exploration](../product-specs/factory/exploration.md) in 0.40.0,
+the kit also installs the shared skill and workspace canvas extension. Only the canvas code
+sits outside the CLI skill. Using it is optional; verifying both components is not.
+Upgrades and rollbacks must check compatibility through integration, even for newly filed work.
 Removing those components leaves your boards, experiments and unrelated extensions alone.
 
 SPLICE comes with every checkout: the agent, the skills, `splice.py` and SPLICE's reusable workflows are files of

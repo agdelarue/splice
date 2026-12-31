@@ -199,7 +199,7 @@ def test_a_kind_change_is_refused_at_approve_unless_amended(world: World) -> Non
     world.approve(edited)
     assert world.gh.records(edited)[-1]["classification"] == {"kind": "afk-fix"}
     assert world.assistant("shelve", edited, "The human decided to shelve this for now.")["ok"]
-    world.gh.edit_body(edited, contract_body(kind="hitl-decide"))
+    world.gh.edit_body(edited, contract_body(kind="hitl-explore"))
     assert world.assistant("validate", edited, None)["ok"]
     digest = lifecycle.revision(world.gh.issues[edited].body)
     refused = world.assistant("approve", edited, digest, APPROVAL, "human", None)
@@ -209,12 +209,12 @@ def test_a_kind_change_is_refused_at_approve_unless_amended(world: World) -> Non
     world.approve(amended)
     assert world.assistant("shelve", amended, "The human decided to shelve this for now.")["ok"]
     previous = lifecycle.revision(world.gh.issues[amended].body)
-    assert world.assistant("amend", amended, contract_body(kind="hitl-decide"), previous, APPROVAL)["ok"]
+    assert world.assistant("amend", amended, contract_body(kind="hitl-explore"), previous, APPROVAL)["ok"]
     digest = lifecycle.revision(world.gh.issues[amended].body)
     assert world.assistant("approve", amended, digest, APPROVAL, "human", None)["ok"]
 
 
-@pytest.mark.parametrize(("kind", "allowed"), [("afk-deliver", True), ("hitl-decide", False), ("hitl-spec", False)])
+@pytest.mark.parametrize(("kind", "allowed"), [("afk-deliver", True), ("hitl-explore", False), ("hitl-spec", False)])
 @pytest.mark.spec("CONTRACT-APPROVE-3")
 def test_the_assistant_approves_only_traced_kinds_itself(world: World, kind: str, allowed: bool) -> None:
     issue = world.issue(contract_body(kind=kind))
@@ -362,36 +362,56 @@ def test_other_kinds_record_no_restored_requirements(world: World) -> None:
 
 @pytest.mark.spec("CONTRACT-CHANGE-1")
 def test_a_decide_contract_cannot_queue_a_pr(world: World) -> None:
-    lead = world.lead(contract_body(kind="hitl-decide"))
-    lead.decide()
+    lead = world.lead(contract_body(kind="hitl-explore"))
+    lead.prove_discard()
     assert lead.run("queue")["refusal"]["code"] == "no-pr-kind"
 
 
-@pytest.mark.spec("GATE-DECIDE-1", "GATE-DECIDE-2")
-def test_a_decide_contract_completes_with_the_frozen_decision_record(world: World) -> None:
-    lead = world.lead(contract_body(kind="hitl-decide"))
-    record = lead.decide()
-    revision = lifecycle.revision(world.gh.issues[lead.issue].body)
-    assert lead.run("complete", revision)["refusal"]["code"] == "decision-record-missing"
-    other = world.gh.comment(lead.issue, "An unrelated note.").url
-    assert lead.run("complete", revision, other)["refusal"]["code"] == "decision-record-missing"
-    done = lead.run("complete", revision, record)
-    assert done["ok"], done
-    acceptance = world.gh.records(lead.issue)[-1]
-    assert acceptance["decision_record"]["url"] == record
-    assert acceptance["decision_record"]["text"].startswith("## Decision record")
+@pytest.mark.spec("GATE-DECIDE-1", "GATE-DECIDE-2", "EXI-PIN-3", "EXP-ADOPT-3")
+def test_historical_decision_keeps_frozen_acceptance_not_a_later_edit(world: World) -> None:
+    body = contract_body(
+        kind="hitl-decide", criteria=HEADER + "| AC-1 | Accept decision record | human: @alice | link |"
+    )
+    issue = world.issue(body, lane="Done")
+    decision = world.gh.comment(issue, "## Decision record\n\nKeep the fixture synthetic.")
+    acceptance = lifecycle.new_record(
+        "acceptance",
+        issue=issue,
+        actor="lead",
+        owner="legacy",
+        contract=lifecycle.revision(body),
+        source="Working",
+        target="Done",
+        operation=world.new_id(),
+        criteria=[],
+        decision_record={"url": decision.url, "text": decision.body},
+    )
+    world.gh.comment(issue, lifecycle.format_record(acceptance))
+    world.gh.close_issue(issue)
+    world.gh.comments_by_issue[issue].remove(decision)
+    assert lifecycle.observe(world.gh, issue).latest("acceptance").data["decision_record"]["text"] == decision.body
+    assert world.assistant("validate", world.issue(body), None)["refusal"]["code"] == "invalid-contract"
+    spec_body = contract_body(
+        kind="afk-spec",
+        criteria=HEADER + "| AC-1 | Spec matches the source | agentic: review | report |",
+        references="Decision source: " + decision.url,
+    )
+    result = world.assistant("validate", world.issue(spec_body), None)
+    assert result["validation"]["frozen_decisions"] == {decision.url: decision.body}
+    other = world.gh.comment(issue, "Unaccepted edit")
+    invalid = world.issue(spec_body.replace(decision.url, other.url))
+    assert world.assistant("validate", invalid, None)["refusal"]["code"] == "invalid-contract"
 
 
-def test_only_a_decide_contract_completes_with_a_decision_record(world: World) -> None:
+def test_legacy_evidence_still_completes_without_a_decision_record(world: World) -> None:
     lead = world.lead(legacy_body(outcome="evidence"), legacy=True)
     lead.prove(LEGACY_RESULTS)
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
-    assert lead.run("complete", revision, "https://example.test/c/1")["refusal"]["code"] == "invalid-plan"
     assert lead.run("complete", revision)["ok"]
 
 
-@pytest.mark.spec("CONTRACT-TIER-2")
+@pytest.mark.spec("CONTRACT-TIER-2", "EXI-KIND-2")
 def test_a_profiled_decide_contract_needs_tier_high(profiled: World) -> None:
-    refused = profiled.assistant("validate", profiled.issue(contract_body(kind="hitl-decide", profile=PROFILE)), None)
+    refused = profiled.assistant("validate", profiled.issue(contract_body(kind="hitl-explore", profile=PROFILE)), None)
     assert refused["refusal"]["code"] == "invalid-contract" and "Tier critical" in refused["refusal"]["reason"]
-    assert profiled.assistant("validate", profiled.issue(contract_body(kind="hitl-decide", profile=HIGH)), None)["ok"]
+    assert profiled.assistant("validate", profiled.issue(contract_body(kind="hitl-explore", profile=HIGH)), None)["ok"]

@@ -273,6 +273,7 @@ def json_lines(text: str) -> list[dict[str, Any]]:
 def owned(path: str) -> bool:
     return (
         path.startswith(".github/skills/splice-")
+        or path.startswith(".github/extensions/splice-exploration/")
         or re.fullmatch(r"\.github/workflows/splice-[\w-]+\.yml", path) is not None
         or path
         in {
@@ -1296,7 +1297,8 @@ def unchanged(init: Init) -> bool:
 def pr_body(init: Init) -> str:
     return (
         f"Installs SPLICE {init.state['version']} (commit {init.state['commit']}) with `/splice-init`: SPLICE's "
-        "skills, code and seed templates under `.github/skills/splice-*`, its reusable workflows "
+        "skills, code and seed templates under `.github/skills/splice-*`, the optional-use workspace canvas "
+        "under `.github/extensions/splice-exploration/`, its reusable workflows "
         "`.github/workflows/splice-*.yml`, the SPLICE Factory Assistant agent, "
         "`.github/instructions/splice.instructions.md`, the contract form, the project's thin workflows, spec and "
         "research indexes, PR template and Renovate configuration, and `.splice/config.json` pinning the release "

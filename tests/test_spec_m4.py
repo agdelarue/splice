@@ -141,7 +141,7 @@ def test_the_report_lists_an_unchanged_unproven_backlog_without_failing() -> Non
         "implemented, unproven",
         "unread markers",
         "legacy documents",
-        "overview alignment",
+        "design alignment",
         "changed implemented features",
         "changed unnumbered features",
         "errors",
@@ -169,7 +169,7 @@ def test_a_contract_check_reports_the_kind_and_changes_it_does_not_allow() -> No
     body = contract_body("afk-spec", "The spec matches its source", "agentic: review")
     report = specs.report(files, before, specs.Layout("docs", "acme"), body)
     assert report["classification"] == {"kind": "afk-spec"}
-    assert report["errors"] == ["afk-spec may change only docs/** and the root README overview entry: src/app.py"]
+    assert report["errors"] == ["afk-spec may change only docs/** and the root README design entry: src/app.py"]
 
 
 @pytest.mark.spec("CHECK-KIND-1")
@@ -414,7 +414,8 @@ def test_the_assistant_offers_a_constitution_with_the_human() -> None:
     says(
         (DISPATCH,),
         "When no constitution exists yet, offer to draft `docs/constitution.md` with the human",
-        "a `hitl-decide` on its content, then an `afk-spec` writing it, with an index line in `docs/README.md`",
+        "`afk-spec` from accepted intent, with an index line in `docs/README.md`; offer `hitl-explore` only for "
+        "unresolved questions needing their own conversation, or `hitl-spec` for live shaping.",
     )
 
 
@@ -502,9 +503,9 @@ def test_the_assistant_classifies_each_request_to_pick_the_kind() -> None:
         "**decision**",
         "a **defect** (something broken needing a narrow fix or small behavior correction, whether or not a "
         "requirement already covers it) or a **redesign or new feature**",
-        "spec text the human shapes is a `hitl-spec` (no `hitl-decide` first, even while something is undecided), "
-        "a decision a `hitl-decide`, a defect an `afk-fix`, a redesign or new feature an `afk-spec` (then "
-        "`afk-deliver`), or an "
+        "spec text the human shapes is a `hitl-spec` (no `hitl-explore` first, even while something is undecided), "
+        "a dedicated exploration a `hitl-explore`, a defect an `afk-fix`, a redesign or new feature an `afk-spec` "
+        "(then `afk-deliver`), or an "
         "`afk-deliver` when it touches no specified behavior; missing evidence first is an `afk-research`",
         "| Something broken needing a narrow fix or small behavior correction, with its reproduction and no undecided "
         "product choice | `afk-fix`, including requirements added and proven in the same pull request when the "
@@ -1145,18 +1146,18 @@ FORM = "kit/.github/ISSUE_TEMPLATE/splice-contract.yml"
 def test_spec_contracts_state_their_overview_part_in_boundaries() -> None:
     says(
         (ISSUES,),
-        "Every spec contract states its overview part in its existing Boundaries",
-        "or `none` when the human chooses no new overview material; it never adds a contract section or Kind",
+        "Every spec contract states its design part in its existing Boundaries",
+        "or `none` when the human chooses no new design material; it never adds a contract section or Kind",
     )
-    says((DISPATCH,), "State the contract's overview part in its existing Boundaries, `none` when the human chooses")
-    says((FORM,), "A spec contract states its overview part here")
+    says((DISPATCH,), "State the contract's design part in its existing Boundaries, `none` when the human chooses")
+    says((FORM,), "A spec contract states its design part here")
 
 
 @pytest.mark.spec("CONTRACT-OVERVIEW-2")
 def test_an_overview_part_of_none_never_waives_alignment() -> None:
     says(
         (ISSUES, SPEC_AUTHORING),
-        "`none` excludes new overview material but never waives updating or confirming pages already covering a "
+        "`none` excludes new design material but never waives updating or confirming pages already covering a "
         "changed product or technical spec",
     )
     says((FORM,), "none never waives aligning pages covering a changed spec")
@@ -1166,10 +1167,10 @@ def test_an_overview_part_of_none_never_waives_alignment() -> None:
 def test_the_lead_reviews_every_covering_page_in_proof() -> None:
     says(
         (LEAD_SPECS,),
-        "for any change touching product or technical specs, validate every covering overview page the spec check "
-        "lists under `overview alignment` (the root README entry page included)",
+        "for any change touching product or technical specs, validate every covering design page the spec check "
+        "lists under `design alignment` (the root README entry page included)",
         "update it in the same PR, or state in proof that it still holds, citing the page",
-        "a feature no overview page describes needs no new page",
+        "a feature no design page describes needs no new page",
     )
 
 
@@ -1177,10 +1178,10 @@ def test_the_lead_reviews_every_covering_page_in_proof() -> None:
 def test_the_assistant_discusses_the_overview_and_the_human_chooses_new_material() -> None:
     says(
         (DISPATCH,),
-        "When framing a `hitl-decide`, drafting an `afk-spec` or framing a `hitl-spec`, discuss with the human what, "
-        "if anything, belongs in the overview",
+        "When framing a `hitl-explore`, drafting an `afk-spec` or framing a `hitl-spec`, discuss with the human what, "
+        "if anything, belongs in the design",
         "generally only big changes do",
-        "Add a new feature to the overview only when the human chooses to include it",
+        "Add a new feature to the design only when the human chooses to include it",
     )
 
 
@@ -1205,14 +1206,14 @@ def test_the_human_shaping_spec_text_gets_a_hitl_spec_with_no_decide_first() -> 
     says(
         (DISPATCH,),
         "| Spec text the human wants to shape themselves, live with a Lead | `hitl-spec` (Tier `critical`), with no "
-        "`hitl-decide` first, then `afk-deliver` or `afk-fix` for the approved requirements it leaves |",
-        "Anything needing a new decision becomes a `hitl-decide` first, unless the human shapes the spec text "
-        "themselves in a `hitl-spec`.",
+        "`hitl-explore` first, then `afk-deliver` or `afk-fix` for the approved requirements it leaves |",
+        "Only unresolved exploration needing its own session becomes a `hitl-explore`, unless the human shapes the "
+        "spec text themselves in a `hitl-spec`.",
         "after a `hitl-spec`, `afk-deliver` or `afk-fix` contracts for the approved requirements it leaves",
     )
     says(
         (ISSUES,),
-        "When the human wants to shape the spec text themselves, file a `hitl-spec`, with no `hitl-decide` first, "
+        "When the human wants to shape the spec text themselves, file a `hitl-spec`, with no `hitl-explore` first, "
         "whatever is still undecided",
         "Its code follows in `afk-deliver` or `afk-fix` contracts for the approved requirements it leaves.",
     )
@@ -1224,7 +1225,7 @@ def test_the_spec_shaping_lead_edits_specs_as_the_human_directs() -> None:
     says(
         (LEAD_SPECS,),
         "`hitl-spec` work: edit the spec files in your worktree as the human directs in your chat, one topic at a "
-        "time, showing each result; their direction is the source, with no decision record or prior `hitl-decide`.",
+        "time, showing each result; their direction is the source, with no decision record or prior `hitl-explore`.",
     )
 
 
@@ -1242,7 +1243,7 @@ def test_shaped_features_are_approved_and_changed_built_features_follow_their_re
     says(
         (LEAD_SPECS,),
         "Author each new feature, and each changed feature that was not `implemented`, `approved`, the human's "
-        "acceptance being its approval, unless the human marks it `proposed`.",
+        "acceptance being its approval.",
         "A changed feature that was `implemented` stays `implemented` on a `mirrors` review verdict and returns to "
         "`approved` on a `differs` verdict: its code follows in an `afk-deliver` or `afk-fix` contract.",
     )
@@ -1252,7 +1253,7 @@ def test_shaped_features_are_approved_and_changed_built_features_follow_their_re
 def test_spec_contracts_keep_mirrored_features_implemented_and_set_differing_ones_approved() -> None:
     says(
         (LEAD_SPECS,),
-        "authored or changed features `proposed` or `approved`, except that a changed `implemented` feature stays "
+        "authored or changed features `approved`, except that a changed `implemented` feature stays "
         "`implemented` on a `mirrors` review verdict",
         "`mirrors` (the text still mirrors the code: the feature may stay `implemented`) or `differs` (it describes "
         "different behavior: it must not be `implemented`)",
@@ -1289,9 +1290,9 @@ def test_every_spec_touching_lead_including_spec_shaping_loads_the_spec_rules() 
 def test_a_spec_shaping_contract_states_its_overview_part() -> None:
     says(
         (DISPATCH,),
-        "When framing a `hitl-decide`, drafting an `afk-spec` or framing a `hitl-spec`, discuss with the human what, "
-        "if anything, belongs in the overview",
-        "State the contract's overview part in its existing Boundaries, `none` when the human chooses no new overview "
+        "When framing a `hitl-explore`, drafting an `afk-spec` or framing a `hitl-spec`, discuss with the human what, "
+        "if anything, belongs in the design",
+        "State the contract's design part in its existing Boundaries, `none` when the human chooses no new design "
         "material",
     )
 
@@ -1301,13 +1302,13 @@ def test_overview_authors_describe_today_and_correct_the_overview_in_the_same_pr
     says(
         (SPEC_AUTHORING,),
         "Describe how the software works today; label anything not yet built as planned, never as available.",
-        "keep each affected spec level consistent in the same pull request, correcting the overview where it "
+        "keep each affected spec level consistent in the same pull request, correcting the design where it "
         "disagrees with a product or technical spec",
     )
 
 
 @pytest.mark.spec("CONTRACT-CHANGE-3")
 def test_every_kind_table_allows_afk_spec_the_root_readme_entry() -> None:
-    says((ISSUES, LIFECYCLE_KINDS), "except the root README its overview index declares as the overview's entry page")
-    says((LEAD_SPECS,), "and the root README its overview index declares as the overview's entry page")
-    says((SPEC_AUTHORING,), "`afk-spec`: changes only the specs root and the root README overview entry")
+    says((ISSUES, LIFECYCLE_KINDS), "except the root README its design index declares as the design's entry page")
+    says((LEAD_SPECS,), "and the root README its design index declares as the design's entry page")
+    says((SPEC_AUTHORING,), "`afk-spec`: changes only the specs root and the root README design entry")

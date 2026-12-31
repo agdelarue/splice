@@ -64,6 +64,29 @@ def test_outcome():
 """
 
 
+@pytest.mark.spec("EXI-ISO-1")
+def test_spikes_never_supply_product_markers():
+    spike = "explorations/spikes/export/format/"
+    trial = {
+        spike + "src/test_export.py": python_test("RPT-EXAMPLE-1"),
+        spike + "src/export.test.ts": 'it("[spec:RPT-EXAMPLE-2]", () => {}); // [spec:bad]',
+        spike + "data/test_invalid.py": "not valid syntax",
+    }
+    product = {"tests/test_export.py": python_test("RPT-EXAMPLE-3")}
+    assert specs.test_markers(trial) == {}
+    assert specs.unread_test_markers(trial) == []
+    assert specs._marked_tests(trial) == specs._marked_ids(trial) == {}
+    assert specs.test_markers(product | trial) == specs.test_markers(product) == {"RPT-EXAMPLE-3": set(product)}
+
+
+@pytest.mark.spec("EXI-ISO-2")
+def test_mixed_delivery_cannot_hide_an_experiment():
+    path = "explorations/spikes/export/format/prototype.py"
+    for kind in ("afk-deliver", "afk-fix", "afk-spec"):
+        assert path in kind_errors(kind, {"service.py": "pass", path: "pass"}, {})[0]
+        assert path in kind_errors(kind, {}, {path: "pass"})[0]
+
+
 def changes(
     relation: str,
     subjects: tuple[str, ...],
@@ -88,7 +111,7 @@ def test_catalog_recognizes_product_and_technical_implementations() -> None:
     )
     assert result.errors == []
     assert set(result.requirements) == {"RPT-EXAMPLE-1", "RPT-TECH-1"}
-    assert result.counts() == {"approved": 2, "implemented": 0, "proposed": 0}
+    assert result.counts() == {"approved": 2, "implemented": 0}
 
 
 @pytest.mark.spec("SPEC-DOC-2", "CHECK-DOC-2", "SPEC-CONFIG-1")
@@ -180,7 +203,7 @@ def test_conversion_allows_relabelled_links() -> None:
     assert changes_on_conversion(old, spec(status="implemented", requirement=narrowed))
 
 
-def test_specifies_must_be_docs_only_and_proposed_or_approved() -> None:
+def test_specifies_must_be_docs_only_and_approved() -> None:
     subject = PRODUCT + "#reporting"
     files = {PRODUCT: spec()}
     assert changes("specifies", (subject,), files, {}) == []
@@ -188,7 +211,7 @@ def test_specifies_must_be_docs_only_and_proposed_or_approved() -> None:
     files[PRODUCT] = spec(status="implemented")
     errors = changes("specifies", (), files, {})
     assert "specifies may change only docs/**: src/changed.py" in errors
-    assert any("author proposed or approved" in error for error in errors)
+    assert any("author approved" in error for error in errors)
     assert any("absent from Spec references" in error for error in errors)
 
 
@@ -273,7 +296,7 @@ The exporter writes a header row and escapes delimiters in every value it writes
 
 def test_structure_only_may_add_headings_and_status_lines_to_an_old_spec() -> None:
     before = {TECHNICAL: OLD_SPEC}
-    added = {TECHNICAL: structured(OLD_SPEC) + "\n\n## Appendix\nStatus: proposed\n"}
+    added = {TECHNICAL: structured(OLD_SPEC) + "\n\n## Appendix\nStatus: approved\n"}
     assert added[TECHNICAL] != OLD_SPEC
     assert changes("no-spec", (), added, before, no_spec_reason="structure-only") == []
 
@@ -579,7 +602,7 @@ class TestOutcome:
 
 
 @pytest.mark.spec("SPEC-CONF-3", "CHECK-CONF-3")
-@pytest.mark.parametrize("status", ["implemented", "approved", "proposed"])
+@pytest.mark.parametrize("status", ["implemented", "approved"])
 def test_new_features_cannot_evade_proof_by_omitting_ids(status: str) -> None:
     files = {PRODUCT: spec(status=status, requirement="An unstructured new behavior.")}
     current = specs.catalog(files)
@@ -589,7 +612,7 @@ def test_new_features_cannot_evade_proof_by_omitting_ids(status: str) -> None:
 
 
 @pytest.mark.spec("SPEC-CONF-3", "CHECK-CONF-3", "SPEC-CONF-5", "CHECK-CONF-4")
-@pytest.mark.parametrize("status", ["implemented", "approved", "proposed"])
+@pytest.mark.parametrize("status", ["implemented", "approved"])
 @pytest.mark.parametrize(
     ("old", "new"),
     [
@@ -703,7 +726,7 @@ def test_seeded_indexes_pass_the_check() -> None:
         str(path.relative_to(TEMPLATE)): path.read_text().replace("{{SPEC_DOMAIN}}", "acme")
         for path in (TEMPLATE / "docs").rglob("*.md")
     }
-    assert len(files) == 4 and "docs/overview-specs/README.md" in files
+    assert len(files) == 4 and "docs/design-specs/README.md" in files
     report = specs.report(files, files, specs.Layout("docs", "acme"))
     assert report["errors"] == [] and report["legacy documents"] == []
 
@@ -759,7 +782,7 @@ def test_cli_checks_the_branch_against_its_base_and_a_contract(
         return code, json.loads(capsys.readouterr().out)
 
     code, output = check()
-    assert code == 0 and output["errors"] == [] and output["counts"] == {"approved": 1, "implemented": 0, "proposed": 0}
+    assert code == 0 and output["errors"] == [] and output["counts"] == {"approved": 1, "implemented": 0}
     commit(repo, {PRODUCT: spec(status="implemented")}, "deliver")
     code, output = check()
     assert code == 1 and output["errors"] == [
@@ -867,7 +890,7 @@ def test_cli_counts_only_changes_git_reports(
     assert specs.main(["--contract", str(body)]) == 1
     errors = json.loads(capsys.readouterr().out)["errors"]
     assert not any("CLAUDE.md" in error for error in errors)
-    assert errors == [f"{PRODUCT}#reporting: Spec references target must be an existing proposed/approved feature"]
+    assert errors == [f"{PRODUCT}#reporting: Spec references target must be an existing approved feature"]
 
 
 # Research and the contract-form kinds ---------------------------------------------------------------------------
@@ -924,7 +947,7 @@ def test_each_kind_changes_only_what_it_produces() -> None:
     code = {**before, "src/app.py": "a = 2\n"}
     assert kind_errors("hitl-decide", code, before) == ["hitl-decide produces no PR: src/app.py"]
     assert kind_errors("afk-spec", code, before) == [
-        "afk-spec may change only docs/** and the root README overview entry: src/app.py"
+        "afk-spec may change only docs/** and the root README design entry: src/app.py"
     ]
     assert kind_errors("afk-research", {**before, FOLDER + "report.md": "r\n"}, before) == []
     research_and_code = {**code, FOLDER + "report.md": "r\n"}
@@ -968,12 +991,12 @@ def test_splices_specs_require_splice_not_a_plugin() -> None:
     assert stale == []
 
 
-OVERVIEW_INDEX = "docs/overview-specs/README.md"
-DECK = "docs/overview-specs/deck.md"
+OVERVIEW_INDEX = "docs/design-specs/README.md"
+DECK = "docs/design-specs/deck.md"
 
 
 def overview_page(*covers: str, body: str = "# Reports\n\nHow reports work.\n") -> str:
-    return f'---\ntype: overview-spec\nsummary: "How reports work."\ncovers: {json.dumps(list(covers))}\n---\n\n{body}'
+    return f'---\ntype: design-spec\nsummary: "How reports work."\ncovers: {json.dumps(list(covers))}\n---\n\n{body}'
 
 
 def entry_line(*covers: str) -> str:
@@ -983,12 +1006,12 @@ def entry_line(*covers: str) -> str:
 
 def overview_repository(*, deck: str | None = None, readme_covers: tuple[str, ...] = (PRODUCT,)) -> dict[str, str]:
     """A schema-following repository: product and technical trees, an overview deck and the root README entry."""
-    slides = "# Reports\n\nHow reports work.\n\n---\n\n# Exports\n\n| Step | Result |\n|---|---|\n| run | file |\n"
+    slides = "# Reports\n\nHow reports work.\n\n---\n\n## Exports\n\n| Step | Result |\n|---|---|\n| run | file |\n"
     line = "- [Reports]({}): The documented behavior.\n"
     return {
         INDEX: index(
             body="\n"
-            + "".join(line.format(f"{tree}/README.md") for tree in ("overview-specs", "product-specs"))
+            + "".join(line.format(f"{tree}/README.md") for tree in ("design-specs", "product-specs"))
             + line.format("technical-specs/README.md")
         ),
         "docs/product-specs/README.md": index(body="\n" + line.format("export/README.md")),
@@ -997,9 +1020,9 @@ def overview_repository(*, deck: str | None = None, readme_covers: tuple[str, ..
         "docs/technical-specs/README.md": index(body="\n" + line.format("export/README.md")),
         "docs/technical-specs/export/README.md": index("export", "\n" + line.format("reports.md")),
         TECHNICAL: spec(kind="technical-spec", rid="RPT-TECH-1", implements=("RPT-EXAMPLE-1",)),
-        OVERVIEW_INDEX: index(body="\n" + entry_line(*readme_covers) + "- [Deck](deck.md): How reports work.\n"),
+        OVERVIEW_INDEX: index(body="\n" + entry_line(*readme_covers) + "- [Reports](deck.md): How reports work.\n"),
         DECK: deck if deck is not None else overview_page(PRODUCT, TECHNICAL, body=slides),
-        "README.md": "# App\n\nA summary. See [the deck](docs/overview-specs/deck.md) and the [LICENSE](LICENSE).\n",
+        "README.md": "# App\n\nA summary. See [the deck](docs/design-specs/deck.md) and the [LICENSE](LICENSE).\n",
         "LICENSE": "MIT\n",
     }
 
@@ -1015,31 +1038,114 @@ def test_overview_pages_are_freeform_with_three_required_frontmatter_keys() -> N
     assert catalog.documents[DECK].features == [] and report["counts"] == {
         "approved": 2,
         "implemented": 0,
-        "proposed": 0,
     }
-    no_covers = '---\ntype: overview-spec\nsummary: "How reports work."\n---\n\n# Reports\n'
+    no_covers = '---\ntype: design-spec\nsummary: "How reports work."\n---\n\n# Reports\n'
     errors = specs.catalog({DECK: no_covers}, changed=[DECK]).errors
     assert errors == [
-        f"{DECK}: overview frontmatter misses covers (needs type, summary, covers) (a changed document "
-        "follows the overview page schema)"
+        f"{DECK}: design frontmatter misses covers (needs type, summary, covers) (a changed document "
+        "follows the design page schema)"
     ]
     product_keys = overview_page(PRODUCT).replace("covers:", "domain: export\ncovers:")
     assert (
         "unknown, duplicate or malformed frontmatter key"
         in specs.catalog({DECK: product_keys}, changed=[DECK]).errors[0]
     )
-    wrong_type = overview_page(PRODUCT).replace("type: overview-spec", "type: product-spec")
-    assert "declare type: overview-spec" in specs.catalog({DECK: wrong_type}, changed=[DECK]).errors[0]
+    wrong_type = overview_page(PRODUCT).replace("type: design-spec", "type: product-spec")
+    assert "declare type: design-spec" in specs.catalog({DECK: wrong_type}, changed=[DECK]).errors[0]
     lifecycle = overview_page(PRODUCT, body="# Reports\n\n> Status: draft\n")
     assert "lifecycle headers" in specs.catalog({DECK: lifecycle}, changed=[DECK]).errors[0]
     elsewhere = {"docs/notes/tour.md": overview_page(PRODUCT), PRODUCT: spec()}
-    assert specs.catalog(elsewhere).documents["docs/notes/tour.md"].metadata.type == "overview-spec"
+    assert any("under design-specs/" in issue for issue in specs.catalog(elsewhere).errors)
+
+
+@pytest.mark.spec("EXI-DOC-1", "EXI-DOC-2", "EXP-ADOPT-1")
+def test_a_stable_journey_covers_mixed_readiness_but_never_declares_it() -> None:
+    files = overview_repository()
+    files[PRODUCT] = spec(status="implemented")
+    files["tests/test_export.py"] = python_test("RPT-EXAMPLE-1")
+    report = specs.report(files, {}, specs.Layout())
+    assert report["counts"] == {"approved": 1, "implemented": 1}
+    assert not report["errors"]
+    for invalid in ("# Another title", "Status: approved", "### RPT-9: Rule", "#### Scenario: example", "It SHALL."):
+        malformed = {**files, DECK: files[DECK] + "\n" + invalid}
+        assert specs.report(malformed, files, specs.Layout())["errors"]
+    files[PRODUCT] += "\n[Reports](../../design-specs/deck.md)\n"
+    assert any("link back" in e for e in specs.report(files, {}, specs.Layout())["errors"])
+
+
+@pytest.mark.spec("EXI-DOC-3", "EXI-DOC-4", "EXI-DOC-1", "EXP-ADOPT-1")
+def test_checked_design_conversion_preserves_markers_coverage_and_anchors(repo: Path) -> None:
+    from delivery import adoption, install
+
+    project = overview_repository()
+    project[PRODUCT] = spec(status="implemented")
+    project["tests/test_export.py"] = python_test("RPT-EXAMPLE-1")
+    project["README.md"] = project["README.md"].replace("deck.md)", "deck.md#exports)")
+    for path, value in project.items():
+        previous = repo / path.replace("design-spec", "overview-spec")
+        previous.parent.mkdir(parents=True, exist_ok=True)
+        previous.write_text(value.replace("design-spec", "overview-spec"))
+    before = specs.git_files(repo)
+    with pytest.raises(ValueError, match="Incompatible overview-spec checker"):
+        adoption.design_actions(repo, {"spliceVersion": "0.39.0"}, "project")
+    assert specs.git_files(repo) == before
+    actions = adoption.design_actions(repo, {}, "project")
+    assert {item["path"] for item in actions} >= {DECK, OVERVIEW_INDEX, INDEX, "README.md"}
+    install.apply_files(repo, actions)
+    after = specs.git_files(repo)
+    assert after == project
+    checked = specs.report(after, before, specs.Layout())
+    assert not checked["errors"] and not checked["implemented, unproven"]
+    assert checked["counts"] == {"approved": 1, "implemented": 1}
+    assert "exports" in specs.heading_anchors(after[DECK])
+
+
+@pytest.mark.spec("EXI-DOC-3", "EXI-DOC-4", "EXP-ADOPT-2")
+def test_conversion_never_decides_drafts_or_overwrites_other_designs(repo: Path) -> None:
+    from delivery import adoption
+
+    old = repo / "handbook/overview-specs"
+    old.mkdir(parents=True)
+    (old / "deck.md").write_text(overview_page(PRODUCT).replace("design-spec", "overview-spec"))
+    config = {"specs": {"root": "handbook"}}
+    draft = repo / "handbook/product-specs/export/reports.md"
+    draft.parent.mkdir(parents=True)
+    draft.write_text(spec(status="proposed"))
+    with pytest.raises(ValueError, match="drafts.*reports.md"):
+        adoption.design_actions(repo, config, "project")
+    assert draft.read_text() == spec(status="proposed")
+    draft.write_text(spec())
+    (repo / "tool.py").write_text('print("overview alignment")\n')
+    with pytest.raises(ValueError, match="coverage consumer"):
+        adoption.design_actions(repo, config, "project")
+    new = repo / "handbook/design-specs"
+    new.mkdir()
+    (new / "deck.md").write_text("Existing\n")
+    with pytest.raises(ValueError, match="collision"):
+        adoption.design_actions(repo, config, "project")
+    assert (new / "deck.md").read_text() == "Existing\n"
+
+
+@pytest.mark.spec("EXI-DOC-2", "EXP-ADOPT-2")
+@pytest.mark.parametrize("kind", ["hitl-spec", "afk-spec"])
+def test_drafts_are_not_authorized_by_either_spec_kind(kind: str) -> None:
+    files = overview_repository()
+    proposal = {**files, PRODUCT: spec(status="proposed")}
+    contract = (
+        f"## Goal\nShape specs.\n## Kind\n{kind}\n## Boundaries\nDecided\nIn scope\nOut of scope\n"
+        "## Acceptance criteria\n| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
+        "| AC-1 | Specs match the source | agentic: independent | verdict |\n"
+        "| AC-2 | Accept the final spec diff | human: @alice | comment |\n## References\nAccepted source.\n"
+    )
+    for baseline in (files, proposal):
+        errors = specs.report(proposal, baseline, specs.Layout(), contract)["errors"]
+        assert any("invalid feature status: proposed" in error for error in errors)
 
 
 @pytest.mark.spec("SPEC-OVERVIEW-1", "CHECK-OVERVIEW-1")
 def test_overview_pages_accept_optional_marp_true() -> None:
     files = overview_repository()
-    files[DECK] = files[DECK].replace("type: overview-spec", "type: overview-spec\nmarp: true")
+    files[DECK] = files[DECK].replace("type: design-spec", "type: design-spec\nmarp: true")
     report = specs.report(files, overview_repository(), specs.Layout())
     assert report["errors"] == [] and report["legacy documents"] == []
 
@@ -1063,7 +1169,7 @@ def test_overview_pages_accept_optional_marp_true() -> None:
 )
 def test_overview_pages_reject_other_extra_frontmatter(extra: str) -> None:
     files = overview_repository()
-    files[DECK] = files[DECK].replace("type: overview-spec", f"type: overview-spec\n{extra}")
+    files[DECK] = files[DECK].replace("type: design-spec", f"type: design-spec\n{extra}")
     errors = specs.report(files, overview_repository(), specs.Layout())["errors"]
     assert any(error.startswith(f"{DECK}:") for error in errors)
 
@@ -1085,12 +1191,11 @@ def test_covers_point_to_existing_detailed_specs_without_back_links() -> None:
     deleted = {path: text for path, text in files.items() if path != TECHNICAL}
     errors = specs.report(deleted, files, specs.Layout())["errors"]
     assert (
-        f"{DECK}: overview page covers {TECHNICAL}, which is not an existing product or technical spec document"
-        in errors
+        f"{DECK}: design page covers {TECHNICAL}, which is not an existing product or technical spec document" in errors
     )
     pointing = overview_repository(readme_covers=(DECK,))
     assert specs.report(pointing, pointing, specs.Layout())["errors"] == [
-        f"README.md: root README overview entry covers {DECK}, which is not an existing product or technical spec "
+        f"README.md: root README design entry covers {DECK}, which is not an existing product or technical spec "
         "document"
     ]
 
@@ -1104,20 +1209,20 @@ def test_the_root_readme_is_the_entry_page_registered_by_the_overview_index() ->
     assert specs.link_errors(specs.catalog(files), files) == []
     unregistered = {**files, OVERVIEW_INDEX: files[OVERVIEW_INDEX].replace(entry_line(PRODUCT), "")}
     assert "README.md" not in specs.catalog(unregistered).documents
-    unlisted = {**files, OVERVIEW_INDEX: files[OVERVIEW_INDEX].replace("- [Deck](deck.md): How reports work.\n", "")}
+    unlisted = {**files, OVERVIEW_INDEX: files[OVERVIEW_INDEX].replace("- [Reports](deck.md): How reports work.\n", "")}
     assert specs.link_errors(specs.catalog(unlisted), unlisted) == [f"{DECK}: missing index coverage"]
     no_overview_index = {path: text for path, text in files.items() if path != OVERVIEW_INDEX}
     no_overview_index[INDEX] = no_overview_index[INDEX].replace(
-        "- [Reports](overview-specs/README.md): The documented behavior.\n", ""
+        "- [Reports](design-specs/README.md): The documented behavior.\n", ""
     )
     errors = specs.link_errors(specs.catalog(no_overview_index), no_overview_index)
-    assert "docs/overview-specs/: missing tree index" in errors
+    assert "docs/design-specs/: missing tree index" in errors
 
 
 @pytest.mark.spec("CHECK-OVERVIEW-3")
 def test_the_report_lists_every_page_covering_a_changed_spec() -> None:
     before = overview_repository()
-    tour = "docs/overview-specs/tour.md"
+    tour = "docs/design-specs/tour.md"
     before[tour] = overview_page(TECHNICAL)
     before[OVERVIEW_INDEX] += "- [Reports](tour.md): How reports work.\n"
     changed = {
@@ -1125,7 +1230,7 @@ def test_the_report_lists_every_page_covering_a_changed_spec() -> None:
         PRODUCT: before[PRODUCT].replace("report its outcome", "report its outcome at once"),
         TECHNICAL: before[TECHNICAL].replace("report its outcome", "report its outcome at once"),
     }
-    alignment = specs.report(changed, before, specs.Layout())["overview alignment"]
+    alignment = specs.report(changed, before, specs.Layout())["design alignment"]
     assert alignment == [
         {"spec": PRODUCT, "covering pages": ["README.md", DECK]},
         {"spec": TECHNICAL, "covering pages": [DECK, tour]},
@@ -1135,13 +1240,13 @@ def test_the_report_lists_every_page_covering_a_changed_spec() -> None:
         DECK: overview_page(TECHNICAL),
         OVERVIEW_INDEX: before[OVERVIEW_INDEX].replace(entry_line(PRODUCT), entry_line(TECHNICAL)),
     }
-    alignment = specs.report(uncovered, before, specs.Layout())["overview alignment"]
+    alignment = specs.report(uncovered, before, specs.Layout())["design alignment"]
     assert alignment[0] == {"spec": PRODUCT, "covering pages": ["README.md", DECK]}
-    bare = {path: text for path, text in before.items() if not path.startswith("docs/overview-specs/")}
-    bare[INDEX] = bare[INDEX].replace("- [Reports](overview-specs/README.md): The documented behavior.\n", "")
+    bare = {path: text for path, text in before.items() if not path.startswith("docs/design-specs/")}
+    bare[INDEX] = bare[INDEX].replace("- [Reports](design-specs/README.md): The documented behavior.\n", "")
     edited = {**bare, PRODUCT: changed[PRODUCT]}
     report = specs.report(edited, bare, specs.Layout())
-    assert report["overview alignment"] == [{"spec": PRODUCT, "covering pages": []}]
+    assert report["design alignment"] == [{"spec": PRODUCT, "covering pages": []}]
     assert report["errors"] == []
 
 
@@ -1152,11 +1257,11 @@ def test_afk_spec_may_update_the_declared_root_readme_entry_only() -> None:
     assert kind_errors("afk-spec", readme, before) == []
     unrelated = {**readme, "Makefile": "all:\n"}
     assert kind_errors("afk-spec", unrelated, before) == [
-        "afk-spec may change only docs/** and the root README overview entry: Makefile"
+        "afk-spec may change only docs/** and the root README design entry: Makefile"
     ]
     undeclared = {path: text for path, text in before.items() if path != OVERVIEW_INDEX}
     assert kind_errors("afk-spec", {**undeclared, "README.md": "# App\n\nOther.\n"}, undeclared) == [
-        "afk-spec may change only docs/** and the root README overview entry: README.md"
+        "afk-spec may change only docs/** and the root README design entry: README.md"
     ]
 
 
@@ -1174,7 +1279,7 @@ def test_hitl_spec_changes_only_the_specs_root_and_the_declared_root_readme_entr
     before = {**overview_repository(), "src/app.py": "a = 1\n"}
     code = {**before, "src/app.py": "a = 2\n", PRODUCT: before[PRODUCT] + "\nShaped.\n"}
     errors = specs.report(code, before, specs.Layout(), HITL_SPEC_CONTRACT)["errors"]
-    assert errors == ["hitl-spec may change only docs/** and the root README overview entry: src/app.py"]
+    assert errors == ["hitl-spec may change only docs/** and the root README design entry: src/app.py"]
     constitution = "docs/constitution.md"
     shaped = {
         **before,
@@ -1190,18 +1295,18 @@ def test_hitl_spec_changes_only_the_specs_root_and_the_declared_root_readme_entr
     readme = {**before, "README.md": before["README.md"] + "\nShaped with the human.\n"}
     assert kind_errors("hitl-spec", readme, before) == []
     assert kind_errors("hitl-spec", {**readme, "Makefile": "all:\n"}, before) == [
-        "hitl-spec may change only docs/** and the root README overview entry: Makefile"
+        "hitl-spec may change only docs/** and the root README design entry: Makefile"
     ]
 
 
 @pytest.mark.spec("SPEC-CONFIG-1", "CHECK-DOC-2")
 def test_a_moved_specs_root_holds_the_overview_tree_with_the_root_domain() -> None:
     layout = specs.Layout("handbook", "my-app")
-    assert layout.spec_trees == ("handbook/overview-specs/", "handbook/product-specs/", "handbook/technical-specs/")
+    assert layout.spec_trees == ("handbook/design-specs/", "handbook/product-specs/", "handbook/technical-specs/")
     overview_index = index("other")
     errors = specs.catalog(
-        {"handbook/overview-specs/README.md": overview_index}, layout, changed=["handbook/overview-specs/README.md"]
+        {"handbook/design-specs/README.md": overview_index}, layout, changed=["handbook/design-specs/README.md"]
     ).errors
     assert errors and "root domain my-app" in errors[0]
     page = overview_page("handbook/product-specs/a/b.md")
-    assert specs.catalog({"handbook/overview-specs/tour.md": page}, layout).documents["handbook/overview-specs/tour.md"]
+    assert specs.catalog({"handbook/design-specs/tour.md": page}, layout).documents["handbook/design-specs/tour.md"]

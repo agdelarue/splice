@@ -6,8 +6,8 @@ covers: ["docs/product-specs/factory/contracts.md", "docs/product-specs/factory/
 
 # Work Contract
 
-These are today's contract types. [From idea to design](idea-to-design.md#six-contracts) describes
-the planned replacement of the decision contract and the separate proof for an agreed exploration edit.
+These tables describe the installed 0.39.0 contracts. [From idea to design](idea-to-design.md#six-contracts)
+describes the 0.40.0 replacement of the decision contract and separate proof for agreed exploration edits.
 Reopening a board question won't change a contract boundary or authorize a partial edit.
 Confirming what to publish won't replace any named reviewer's sign-off.
 
@@ -261,17 +261,22 @@ requirements.
 
 Kind `afk-research`: one new folder through a PR, presenting options without choosing between them.
 
-### Decision
+### Exploration
 
 ```markdown
 | AC | Criterion | Judged by | Evidence |
 |---|---|---|---|
-| AC-1 | The decision record on how CSV exports handle large reports is accepted | human: @alice | @alice's comment link |
+| AC-1 | Verify the confirmed ending for the large report comparison | hard: disposition | Exact revision, changes, exclusions, walkthrough and checks |
 ```
 
-Kind `hitl-decide`: the Lead decides with @alice in its chat, one topic at a time, cites
-`research/2026-11-20-export-benchmarks/` in References, and completes with
-`complete --contract REV --decision-record URL`. No PR.
+Kind `hitl-explore` in the 0.40.0 kit. Use this line in Boundaries:
+
+```text
+Exploration: {"topic":"large-reports","limits":"Synthetic examples","endings":["publish","keep-nothing"]}
+```
+
+The Worker explores with you, citing `research/2026-11-20-export-benchmarks/` in References.
+Confirm either the exact PR contents or the edits to discard. Only keeping nothing uses `complete --contract REV`.
 
 ### Spec
 

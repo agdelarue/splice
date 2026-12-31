@@ -617,10 +617,10 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "CONTRACT-APPROVE-2": (
         (ASSISTANT, CARD),
         (
-            "Approve `afk-research`, `hitl-decide` and `hitl-spec` contracts only on the human's go to their "
+            "Approve `afk-research`, `hitl-explore` and `hitl-spec` contracts only on the human's go to their "
             "[contract review card]",
-            "For `afk-research`, `hitl-decide` and `hitl-spec`, require the human's approving chat reply for the exact "
-            "validated revision.",
+            "For `afk-research`, `hitl-explore` and `hitl-spec`, require the human's approving chat reply for the "
+            "exact validated revision.",
             "the contract in summarized form, on one screen",
             "Chat output only, never an issue comment.",
             "On a go, `approve --contract REV --source session --summary TEXT --authority human`, `session` because "
@@ -659,7 +659,7 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "a merged `hitl-spec` to `afk-deliver` or `afk-fix` contracts for the approved requirements it leaves",
             "or code truth, when the human does not shape the spec text | `afk-spec`, citing that source",
             "A redesign or new feature goes `afk-spec` → `afk-deliver`, the `afk-spec` citing its accepted source in "
-            "References (the human's request, an approved PRD, an accepted research recommendation)",
+            "References (the human's request, an approved PRD, an accepted research recommendation, a reviewed board)",
         ),
     ),
     "CONTRACT-ROUTE-2": (
@@ -667,11 +667,12 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (
             "a **decision** (something about what the product should do is still undecided, with no spec text the "
             "human shapes)",
-            "with no spec text the human shapes | `hitl-decide` (Tier `critical`), then `afk-spec`, then "
-            "`afk-deliver` |",
-            "a decision a `hitl-decide`",
-            "a completed `hitl-decide` leads to the `afk-spec` contract writing its decision record into the specs",
-            "only something undecided goes `hitl-decide` first",
+            "with no spec text the human shapes | `hitl-explore` (Tier `critical`); publication does not authorize "
+            "specification or building |",
+            "a dedicated exploration a `hitl-explore`",
+            "a completed `hitl-explore` is not permission to specify or build; offer `afk-spec` only from "
+            "accepted sources",
+            "only unresolved exploration needing its own session goes `hitl-explore` first",
         ),
     ),
     "CONTRACT-ROUTE-3": (
@@ -702,8 +703,8 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (
             "A spec defect (wrong, missing or contradictory) whose correction expands the delivery contract: amend "
             "from the human answer recorded in the paused Lead's chat, so the authorized spec fix rides in that PR. "
-            "File a `hitl-decide` the work waits on (native blocked-by) only when the fix needs an undecided product "
-            "decision.",
+            "File a `hitl-explore` the work waits on (native blocked-by) only when the fix needs an undecided product "
+            "decision in its own session.",
             "The Assistant amends the contract from your recorded answer to cover the spec fix, then fix the spec in "
             "the same PR.",
         ),
@@ -887,9 +888,9 @@ def test_the_skills_carry_the_contract_rules(rid: str) -> None:
 
 
 def test_no_skill_files_a_decision_for_a_decided_spec_fix() -> None:
-    """A spec defect is an amendment of the paused contract; a `hitl-decide` comes first only when undecided."""
+    """A spec defect is an amendment of the paused contract; a `hitl-explore` comes first only when undecided."""
     text = skill(ISSUES, DISPATCH, LEAD_SPECS, LIFECYCLE)
-    assert "the Assistant files a `hitl-decide` contract the fix waits on." not in text
+    assert "the Assistant files a `hitl-explore` contract the fix waits on." not in text
 
 
 GATE_RULES = [

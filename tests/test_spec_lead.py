@@ -41,7 +41,7 @@ def test_a_hitl_lead_takes_every_decision_from_the_human_and_keeps_decided_close
         (LEAD, WORKING, LIFECYCLE),
         "every decision theirs, never reopening a Decided boundary unless they do",
         "Every decision comes from the human, never from your own answer or a sub-agent review: only the named "
-        "human's own comment accepts a decision record.",
+        "human's own comment passes a named human gate.",
         "Never reopen a Decided boundary unless the human does.",
         "never reopen a Decided boundary unless the human does.",
     )

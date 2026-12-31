@@ -6,7 +6,7 @@ covers: ["docs/constitution.md", "docs/product-specs/factory/factory-assistant.m
 
 # Guiding an exploration
 
-**Planned experience.** This example illustrates **Exploration** as described in the
+**SPLICE 0.40.0 kit.** This example illustrates **Exploration** as described in the
 [SPLICE constitution](../constitution.md#4-how-understanding-becomes-commitment).
 
 You want a dashboard because you keep opening every delivery chat to find out who needs you.

@@ -145,7 +145,7 @@ def test_file_final_readback_failure_preserves_created_issue_and_intake_recovery
     ("kind", "criterion", "judge"),
     [
         ("afk-research", "Findings in research/2026-12-08-fixture/", "hard: folder"),
-        ("hitl-decide", "Accept the decision record", "human: @alice"),
+        ("hitl-explore", "Verify the confirmed outcome", "hard: disposition"),
         ("afk-spec", "Specs match the accepted source", "agentic: review"),
         ("afk-deliver", "No specified behavior changes", "hard: tests"),
         ("afk-fix", "A regression test fails before the fix and passes after", "hard: tests"),

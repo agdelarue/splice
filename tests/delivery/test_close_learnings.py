@@ -12,7 +12,7 @@ import pytest
 from conftest import cli_module
 from delivery import learnings as closure
 from delivery import lifecycle
-from delivery_world import DECIDE, LEARNING, Lead, World
+from delivery_world import DISCARD, LEARNING, Lead, World
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -23,9 +23,9 @@ REPORT = {"summary": "Delivered."}
 
 
 def completed(world: World) -> Lead:
-    lead = world.lead(DECIDE)
-    record = lead.decide()
-    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)["ok"]
+    lead = world.lead(DISCARD)
+    lead.prove_discard()
+    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
     return lead
 
 

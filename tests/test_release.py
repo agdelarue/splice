@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,31 @@ from delivery.common import BlockedError
 from delivery.kit import kit_files, owned_files
 
 PIN_PATH = ".splice/config.json"
+
+
+@pytest.mark.spec("EXI-ISO-3", "EXP-ADOPT-5")
+def test_project_discovery_and_release_archives_exclude_spikes(repo: Path, tmp_path: Path) -> None:
+    for name in (".gitattributes", "pyproject.toml"):
+        shutil.copyfile(ROOT / name, repo / name)
+    tests = repo / "tests"
+    tests.mkdir()
+    (tests / "test_product.py").write_text("def test_product(): pass\n")
+    spike = repo / "explorations/spikes/export/format/src"
+    spike.mkdir(parents=True)
+    (spike / "test_trial.py").write_text("raise AssertionError('collected experiment')\n")
+    (spike / "generated.py").write_text("SENTINEL = 'derived trial output'\n")
+    with pytest.raises(install.InstallError, match="tests/test_product.py") as error:
+        install.detect_tests(repo)
+    assert "test_trial.py" not in str(error.value)
+    run_git(repo, "add", ".")
+    run_git(repo, "commit", "-qm", "Synthetic product and trial")
+    for args in ([], ["."]):
+        subprocess.run([sys.executable, "-m", "pytest", *args], cwd=repo, check=True, timeout=60)
+    archive = tmp_path / "release.tar"
+    run_git(repo, "archive", "--output", str(archive), "HEAD")
+    with tarfile.open(archive) as bundle:
+        assert "tests/test_product.py" in bundle.getnames()
+        assert not any(name.startswith("explorations/spikes") for name in bundle.getnames())
 
 
 def installed(repo: Path, commit: str = COMMIT, *, push: bool = True) -> None:
