@@ -28,8 +28,9 @@ from delivery_world import (
     APPROVAL,
     ASSISTANT_LINK,
     CRITERIA,
-    DECIDE,
     DECISION,
+    DISCARD,
+    DISPOSITION,
     LEGACY_RESULTS,
     NOTIFICATION,
     RESULTS,
@@ -118,13 +119,19 @@ def test_unnumbered_cleanup_passes_check_and_proof_without_status_assessment(
     subject = "A regression test fails before the fix and passes after; no specified behavior changes"
     lead = world.lead(contract_body(kind=kind, criteria=table(f"AC-1 | {subject} | hard: tests | run link")))
     lead.commit(**after)
-    assert specs.report(after, before, specs.LAYOUT)["errors"] == []
+    errors = specs.report(after, before, specs.LAYOUT)["errors"]
     results = {
         "criteria": [
             {"id": "AC-1", "verdict": "pass", "subject": subject, "evidence": ["https://example.test/log/cleanup"]}
         ],
         **({"requirements": "no-behavior-change"} if kind == "afk-fix" else {}),
     }
+    if status == "proposed":
+        assert any("invalid feature status: proposed" in error for error in errors)
+        refused = lead.run("proof", {**results, "spec_reviews": review("cleanup")})
+        assert not refused["ok"] and "proposed" in refused["refusal"]["reason"]
+        return
+    assert errors == []
     missing = lead.run("proof", results)
     assert missing["refusal"]["code"] == "spec-review-missing"
     for verdict in ("mirrors", "differs"):
@@ -569,34 +576,44 @@ def test_report_after_settling_pause_says_no_report_is_owed(world: World) -> Non
     assert outcome["refusal"]["reason"].startswith("No pause report is owed")
 
 
-@pytest.mark.spec("LIFE-CLOSE-1")
+@pytest.mark.spec("LIFE-CLOSE-1", "EXP-END-2", "EXI-OUT-3", "EXI-OUT-4")
 def test_complete_evidence_only_checkpoints_lane_then_closes(world: World) -> None:
-    lead = world.lead(DECIDE)
-    record = lead.decide()
+    lead = world.lead(DISCARD)
+    record = lead.prove_discard()
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     mark = len(world.gh.log)
-    outcome = lead.run("complete", revision, record)
+    outcome = lead.run("complete", revision)
     assert outcome["ok"] and outcome["state"] == "Done"
     assert writes(world, mark) == ["comment", "lane", "close"]
     acceptance = world.gh.records(lead.issue)[-1]
-    decided = [{"id": "AC-1", "verdict": "pass", "subject": DECISION, "evidence": [record]}]
+    decided = [
+        {"id": "AC-1", "verdict": "pass", "subject": DECISION, "evidence": [record]},
+        {
+            "id": "AC-2",
+            "verdict": "pass",
+            "subject": DISPOSITION,
+            "evidence": ["Clean checkout and disposition reviewed"],
+        },
+    ]
     assert acceptance["kind"] == "acceptance" and acceptance["criteria"] == decided
+    assert acceptance["exploration"]["ending"] == "keep-nothing"
+    assert "decision_record" not in acceptance and "published" not in acceptance
     assert acceptance["ci"] is None and not world.gh.pulls
 
 
 @pytest.mark.parametrize("merged", [False, True], ids=["closed", "merged"])
 def test_complete_ignores_a_historical_branch_pr_closing_another_issue(world: World, merged: bool) -> None:
-    lead = world.lead(DECIDE)
+    lead = world.lead(DISCARD)
     foreign = world.issue()
     pull = world.gh.create_pull(lead.repo.current_branch or "", "Historical delivery", f"Closes #{foreign}\n")
     historical = world.gh.pulls[pull.number]
     historical.state = "closed"
     historical.merge_commit = lead.repo.head if merged else None
     previous = copy.deepcopy(historical)
-    record = lead.decide()
+    lead.prove_discard()
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     mark = len(world.gh.log)
-    outcome = lead.run("complete", revision, record)
+    outcome = lead.run("complete", revision)
     assert outcome["ok"] and outcome["state"] == "Done"
     assert writes(world, mark) == ["comment", "lane", "close"]
     assert world.gh.issues[foreign].state == "open" and world.gh.pulls[pull.number] == previous
@@ -607,15 +624,15 @@ def test_complete_ignores_a_historical_branch_pr_closing_another_issue(world: Wo
 )
 @pytest.mark.spec("CONTRACT-CHANGE-2")
 def test_complete_refuses_an_open_branch_pr_or_one_closing_this_issue(world: World, closes: str, state: str) -> None:
-    lead = world.lead(DECIDE)
+    lead = world.lead(DISCARD)
     closing = lead.issue if closes == "own" else world.issue()
     pull = world.gh.create_pull(lead.repo.current_branch or "", "Delivery", f"Closes #{closing}\n")
     world.gh.pulls[pull.number].state = "open" if state == "open" else "closed"
     world.gh.pulls[pull.number].merge_commit = lead.repo.head if state == "merged" else None
-    record = lead.decide()
+    lead.prove_discard()
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     mark = len(world.gh.log)
-    assert refusal(lead.run("complete", revision, record)) == "not-evidence-only"
+    assert refusal(lead.run("complete", revision)) == "not-evidence-only"
     assert writes(world, mark) == [] and world.gh.issues[lead.issue].state == "open"
 
 
@@ -866,10 +883,10 @@ def _resume(world: World) -> Callable[[], dict[str, Any]]:
 
 
 def _complete(world: World) -> Callable[[], dict[str, Any]]:
-    lead = world.lead(DECIDE)
-    record = lead.decide()
+    lead = world.lead(DISCARD)
+    lead.prove_discard()
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
-    return lambda: lead.run("complete", revision, record)
+    return lambda: lead.run("complete", revision)
 
 
 def _shelve(world: World) -> Callable[[], dict[str, Any]]:
@@ -1093,16 +1110,16 @@ def test_queue_refuses_approval_missing(world: World) -> None:
 
 @pytest.mark.spec("LIFE-PAUSE-1", "LIFE-LANE-2")
 def test_pause_resume_and_complete_refusals(world: World) -> None:
-    lead = world.lead(DECIDE)
+    lead = world.lead(DISCARD)
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     assert refusal(lead.run("pause", " ", ASSISTANT_LINK)) == "reason-missing"
     assert refusal(lead.run("resume", revision, ANSWER)) == "illegal-transition"
     assert refusal(lead.run("complete", revision)) == "proof-missing"
     lead.run("proof", RESULTS)
     assert refusal(lead.run("complete", "sha256:" + "1" * 64)) == "revision-mismatch"
+    lead.prove_discard()
     lead.commit(src__c_py="c\n")
-    record = lead.decide()
-    assert refusal(lead.run("complete", revision, record)) == "not-evidence-only"
+    assert refusal(lead.run("complete", revision)) == "not-evidence-only"
     lead.run("pause", "q", ASSISTANT_LINK)
     assert refusal(lead.run("resume", revision, None)) == "invalid-report"
     assert lead.notify()["ok"]
@@ -1114,8 +1131,8 @@ def test_pause_resume_and_complete_refusals(world: World) -> None:
 
 
 def test_complete_refuses_unresolved_wait_and_stale_proof(world: World) -> None:
-    lead = world.lead(DECIDE)
-    record = lead.decide()
+    lead = world.lead(DISCARD)
+    lead.prove_discard()
     revision = lifecycle.revision(world.gh.issues[lead.issue].body)
     pause = lifecycle.new_record(
         "pause",
@@ -1131,12 +1148,12 @@ def test_complete_refuses_unresolved_wait_and_stale_proof(world: World) -> None:
         pending="release-then-pause",
     )
     world.gh.comment(lead.issue, lifecycle.format_record(pause))
-    assert refusal(lead.run("complete", revision, record)) == "unresolved-wait"
+    assert refusal(lead.run("complete", revision)) == "unresolved-wait"
     world.gh.comments_by_issue[lead.issue].pop()
     proof = world.gh.comments_by_issue[lead.issue][-1]
     stale = proof.body.replace(revision, "sha256:" + "3" * 64)
     world.gh.comments_by_issue[lead.issue][-1] = type(proof)(proof.id, proof.url, stale, proof.author, proof.created_at)
-    assert refusal(lead.run("complete", revision, record)) == "proof-stale"
+    assert refusal(lead.run("complete", revision)) == "proof-stale"
 
 
 @pytest.mark.spec("LIFE-PROOF-1")
@@ -1340,15 +1357,15 @@ def test_approve_refuses_a_kind_changed_outside_amend(world: World) -> None:
     issue = world.issue()
     world.approve(issue)
     assert world.assistant("shelve", issue, "The human decided to shelve this for now.")["ok"]
-    world.gh.issues[issue].body = DECIDE
+    world.gh.issues[issue].body = DISCARD
     mark = len(world.gh.log)
-    outcome = world.assistant("approve", issue, lifecycle.revision(DECIDE), APPROVAL, "human", None)
+    outcome = world.assistant("approve", issue, lifecycle.revision(DISCARD), APPROVAL, "human", None)
     assert refusal(outcome) == "kind-change"
-    assert "'hitl-decide'" in outcome["refusal"]["reason"] and writes(world, mark) == []
+    assert "'hitl-explore'" in outcome["refusal"]["reason"] and writes(world, mark) == []
     world.gh.issues[issue].body = contract_body()
-    amended = world.assistant("amend", issue, DECIDE, lifecycle.revision(contract_body()), APPROVAL)
-    assert amended["ok"] and world.gh.records(issue)[-1]["classification"] == {"kind": "hitl-decide"}
-    assert world.assistant("approve", issue, lifecycle.revision(DECIDE), APPROVAL, "human", None)["ok"]
+    amended = world.assistant("amend", issue, DISCARD, lifecycle.revision(contract_body()), APPROVAL)
+    assert amended["ok"] and world.gh.records(issue)[-1]["classification"] == {"kind": "hitl-explore"}
+    assert world.assistant("approve", issue, lifecycle.revision(DISCARD), APPROVAL, "human", None)["ok"]
 
 
 @pytest.mark.spec("GATE-HUMAN-4")

@@ -78,7 +78,7 @@ runner outage keeps the slot instead of failing the PR. The rules are in
 [CI and releases](../product-specs/factory/ci-and-releases.md#single-ci-lane); slot, order, promotion, settlement and
 outage handling in [CI queue](../technical-specs/factory/ci-queue.md).
 
-Planned exception: publishing under `hitl-explore` requires confirmation of the exact head,
+In the 0.40.0 kit, publishing under `hitl-explore` requires confirmation of the exact head,
 retained work and exclusions. Even a clean merge that changes that head sends the PR back
 for review and proof, freeing the lane rather than starting another run.
 

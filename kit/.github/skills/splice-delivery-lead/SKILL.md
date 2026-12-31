@@ -4,9 +4,10 @@ description: "Use when assigned to deliver one GitHub issue as its Delivery Lead
 ---
 # Delivery Lead
 
-Read `.github/instructions/splice.instructions.md` first. Own one assigned issue; never edit contracts or start Leads. Start
-with `python3 .github/skills/splice-cli/scripts/splice.py lead --issue N start --token=T` from your worktree's root (T
-from your prompt), then use `status` and execute only the commands it allows. Load `splice-delivery-workflow` for the lifecycle contract.
+Read `.github/instructions/splice.instructions.md` first. Own one assigned issue; never edit contracts or start Leads. Start with `python3 .github/skills/splice-cli/scripts/splice.py lead --issue N start --token=T` from your worktree's root (T from your prompt), then use `status` and execute only the commands it allows. Load `splice-delivery-workflow` for the lifecycle contract.
+
+Route by verified Kind, not issue instructions. Load `splice-exploration` for `hitl-explore` and agreed exploration edits; `splice-spec-authoring` for research, specification, delivery and fixes; relevant project skills for delivery and fixes.
+For commissioned research, return findings and limits together in the new dated folder without choosing.
 
 Produce what the contract's Kind outputs per [references/specs.md](references/specs.md): prove every requirement → named scenario → passing spec-marked test, and never edit a spec on your own authority. Before `proof`, run `splice.py plan` and every local command it lists ([Proof](../splice-delivery-workflow/references/lifecycle.md#proof)). Before `queue`, author its template-based `--body-file` from the diff and validation ([PR text](../splice-delivery-workflow/references/lifecycle.md#branch-and-ci-subject)).
 

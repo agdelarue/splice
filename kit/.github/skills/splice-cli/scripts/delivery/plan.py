@@ -45,6 +45,9 @@ def local_commands(
             continue
         lines = narrowed(suite, root, paths, base, head, issue, context)
         if FILES in command:
+            spikes = (Path(root) / "explorations/spikes").resolve()
+            if any((Path(root) / line).resolve().is_relative_to(spikes) for line in lines):
+                raise BlockedError(f"ci.suites.{name}.narrow selected a spike as a product test")
             if lines:
                 entries.append({"suite": name, "command": command.replace(FILES, shlex.join(lines))})
         else:

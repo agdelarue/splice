@@ -48,7 +48,7 @@
       "full": ["*"]
     },
     "areaRules": [
-      {"area": "full", "paths": [".github/", ".splice/"]},
+      {"area": "full", "paths": [".github/", ".splice/", "explorations/"]},
       {"area": "specs", "paths": ["docs/"]},
       {"area": "docs", "paths": ["research/", "*.md", "LICENSE"]}
     ]

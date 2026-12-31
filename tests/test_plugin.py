@@ -194,12 +194,15 @@ def test_work_contract_doc_examples_validate() -> None:
     assert specs.errors == []
     assert classification(validate_contract(full), specs).summary == {"kind": "afk-deliver"}
     criteria = re.search(r"### Acceptance criteria\n\n(.*?)\n\n### References", full, flags=re.DOTALL)[1]
-    kinds = {"Research": "afk-research", "Decision": "hitl-decide", "Spec": "afk-spec", "Fix": "afk-fix"}
-    tables = dict(re.findall(r"(?m)^### (Research|Decision|Spec|Fix)\n\n```markdown\n((?:\|.*\n)+)```", doc))
+    kinds = {"Research": "afk-research", "Exploration": "hitl-explore", "Spec": "afk-spec", "Fix": "afk-fix"}
+    tables = dict(re.findall(r"(?m)^### (Research|Exploration|Spec|Fix)\n\n```markdown\n((?:\|.*\n)+)```", doc))
     assert set(tables) == set(kinds)
     for name, table in tables.items():
         body = full.replace(criteria, table.strip()).replace("### Kind\n\nafk-deliver", f"### Kind\n\n{kinds[name]}")
         body = body.replace("medium, 600", "high, 600")
+        if name == "Exploration":
+            brief = re.search(r"(?m)^Exploration: .+$", doc)[0]
+            body = body.replace("**In scope**", "**In scope**\n" + brief)
         assert declared_kind(validate_contract(body)) == kinds[name]
 
 

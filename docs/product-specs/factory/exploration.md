@@ -13,7 +13,7 @@ not another role with wider permissions. A **board** holds the reasoning about o
 **exploration design** illustrates a possibility; a **design spec** explains how committed features fit
 together. A **spike** is a disposable experiment.
 
-These are planned replacements and extensions, not commands available today. With Exploration:
+These replacements and extensions apply to a pin supporting Exploration:
 
 | Existing rule | What changes |
 |---|---|
@@ -25,7 +25,7 @@ All other guarantees continue, including one writer per assignment, exact-revisi
 scoped delegation, spend limits, private chat routing, independent judgment, required checks and closure.
 
 ## Finding the question
-Status: approved
+Status: implemented
 
 ### EXP-TALK-1: Conversation before commitment
 
@@ -140,7 +140,7 @@ When the person shares only a timing limitation,
 Then the tentative benchmark policy stays in its own session and the limitation conveys no assignment authority.
 
 ## Keeping understanding current
-Status: approved
+Status: implemented
 
 ### EXP-BOARD-1: One account of the whole proposal
 
@@ -235,7 +235,7 @@ When reviewing the topic,
 Then the prior contract and specs still govern, no partial change is published and only independent authorized work can proceed after permitted resumption.
 
 ## Trials and research
-Status: approved
+Status: implemented
 
 ### EXP-TRY-1: Bounded trial
 
@@ -350,7 +350,7 @@ When the Assistant reports the outcome,
 Then the person knows the findings have not returned and why, and no other session receives them by default.
 
 ## An agreed edit
-Status: approved
+Status: implemented
 
 ### EXP-EDIT-1: Find the writer first
 
@@ -379,7 +379,7 @@ When checking Current thinking and all affected designs reveals a new choice,
 Then the Worker stops publication and brings the conflict to the person for resolution and any required amendment rather than shipping a partial edit.
 
 ## Finishing and returning
-Status: approved
+Status: implemented
 
 ### EXP-END-1: Review the disposition
 
@@ -460,7 +460,7 @@ When returning to the same live session,
 Then neither a new assignment nor a shared revision is needed to discuss them.
 
 ## From thinking to commitment
-Status: approved
+Status: implemented
 
 ### EXP-SPEC-1: Specify whole boards
 
@@ -581,7 +581,7 @@ When the Assistant receives that evidence,
 Then it explains the gap to the person and proposes checking what happened before assuming a brighter notice would help.
 
 ## Reading alongside chat
-Status: approved
+Status: implemented
 
 ### EXP-VIEW-1: Optional live board
 
@@ -656,7 +656,7 @@ When the first board changes in the background and the reader returns,
 Then only its own board refreshes, expansion does not set focus and closing it leaves it closed while the Worker continues updating Markdown.
 
 ## Adopting Exploration
-Status: approved
+Status: implemented
 
 ### EXP-ADOPT-1: One product description
 

@@ -13,7 +13,7 @@ These contracts implement [Exploration](../../product-specs/factory/exploration.
 as a coordinated target. An older pin continues to enforce its own interfaces.
 
 ## Guidance and assignment
-Status: approved
+Status: implemented
 
 ### EXI-ROLE-1: One source for exploration guidance
 
@@ -62,7 +62,7 @@ When the requesting Worker lacks a reference to the folder,
 Then the result goes to neither chat until the requester's recorded authority covers the folder and contact is allowed, and then only to the requester.
 
 ## Project files
-Status: approved
+Status: implemented
 
 Names for topics, designs, experiments and variants match `[a-z][a-z0-9]*(?:-[a-z0-9]+)*`.
 Topics name needs, not issues, sessions or solutions. Distinguish collisions with another word.
@@ -173,7 +173,7 @@ When the Worker compares the proposed result with the agreement,
 Then neither editing the extra file nor omitting its required update passes; an approved amendment must precede the expanded update and fresh check.
 
 ## Contracts and proof routes
-Status: approved
+Status: implemented
 
 The six sections and judges remain. The table defines the additional information within those sections;
 it does not prescribe a new section, a confirmation phrase or a serialization.
@@ -253,7 +253,7 @@ When its proof names `no-behavior-change`,
 Then the regression and existing spec and marked-test restrictions still apply and cannot authorize an exploration edit.
 
 ## Outcome and records
-Status: approved
+Status: implemented
 
 ### EXI-OUT-1: Evidence for one ending
 
@@ -366,7 +366,7 @@ When settlement requires a new head,
 Then the old run cannot authorize it, the exploration returns for review rather than automatic rerun and the next PR can take the slot without waiting for a person.
 
 ## Fixed sources
-Status: approved
+Status: implemented
 
 ### EXI-SRC-1: Verify identity
 
@@ -421,7 +421,7 @@ When the replacement source mixes revisions or omits the second design,
 Then it cannot satisfy the amendment and resumption requirements, and proof on the old case or source cannot pass.
 
 ## Product isolation
-Status: approved
+Status: implemented
 
 ### EXI-ISO-1: Separate discovery from selection
 
@@ -460,7 +460,7 @@ When checking the effective build inputs and representative artifacts,
 Then leakage or unverifiable exclusion blocks affected adoption or release until project configuration is separately corrected and reverified, not by changing build settings in exploration.
 
 ## Design format
-Status: approved
+Status: implemented
 
 ### EXI-DOC-1: One design tree
 
@@ -533,7 +533,7 @@ When preserving a draft requires that capability,
 Then the draft stays intact until a compatible pin supports the separate authorized preservation and removal work; no permission to move product material is inferred from a topic assignment.
 
 ## Workspace canvas
-Status: approved
+Status: implemented
 
 ### EXI-PANEL-1: Pinned provider
 
@@ -582,7 +582,7 @@ When the board changes and the reader later selects Show latest,
 Then the board already reflects its own edit and the design switches from the original directly to its latest version without losing board expansion or position.
 
 ## Release compatibility
-Status: approved
+Status: implemented
 
 ### EXI-PIN-1: Owned files
 

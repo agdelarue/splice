@@ -33,7 +33,7 @@ SPLICE never modifies `.github/copilot-instructions.md`, which belongs to the pr
 lists the installing person's `gh` login in `delivery.trustedAuthors`.
 
 ## Exploration installation
-Status: approved
+Status: implemented
 
 ### INSTALL-EXP-1: Included, not a personal prerequisite
 

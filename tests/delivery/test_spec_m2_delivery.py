@@ -19,7 +19,7 @@ from delivery_fakes import DEFAULT_BRANCH, QUEUE_LABEL, REPOSITORY, sample_confi
 from delivery_world import (
     ANSWER,
     ASSISTANT_LINK,
-    DECIDE,
+    DISCARD,
     PROFILES,
     RESULTS,
     SESSION,
@@ -39,10 +39,10 @@ def writes(world: World, start: int = 0) -> list[str]:
 
 
 def completed(world: World) -> Lead:
-    """A completed hitl-decide Lead that has not closed yet."""
-    lead = world.lead(DECIDE)
-    record = lead.decide()
-    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)["ok"]
+    """A completed hitl-explore Lead that has not closed yet."""
+    lead = world.lead(DISCARD)
+    lead.prove_discard()
+    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
     return lead
 
 
@@ -102,10 +102,10 @@ def test_proof_queue_and_complete_refuse_at_the_budget_naming_the_budget_pause(w
     for refused in (lead.run("proof", RESULTS), lead.run("queue")):
         assert refused["refusal"]["code"] == "budget-reached" and command in refused["refusal"]["reason"]
     world.session = SESSION
-    decider = world.lead(DECIDE)
-    record = decider.decide()
+    decider = world.lead(DISCARD)
+    decider.prove_discard()
     world.session = replace(SESSION, credits_used=500.0)
-    refused = decider.run("complete", lifecycle.revision(world.gh.issues[decider.issue].body), record)
+    refused = decider.run("complete", lifecycle.revision(world.gh.issues[decider.issue].body))
     assert refused["refusal"]["code"] == "budget-reached" and command in refused["refusal"]["reason"]
     assert world.gh.issues[decider.issue].lane == "Working"
 

@@ -12,7 +12,7 @@ import pytest
 from conftest import cli_module
 from delivery import lifecycle
 from delivery.github import UnavailableError
-from delivery_world import ANSWER, ASSISTANT_LINK, DECIDE, NOTIFICATION, Lead, World, legacy_pause_answered
+from delivery_world import ANSWER, ASSISTANT_LINK, DISCARD, NOTIFICATION, Lead, World, legacy_pause_answered
 
 pytest_plugins = ["delivery_fixtures"]
 
@@ -21,9 +21,9 @@ REPORT = "Paused on AC-2: which subject applies? Options: the own diff, or the m
 
 def completed(world: World) -> Lead:
     """A completed evidence-only Lead that has not yet closed."""
-    lead = world.lead(DECIDE)
-    record = lead.decide()
-    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)["ok"]
+    lead = world.lead(DISCARD)
+    lead.prove_discard()
+    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
     return lead
 
 
@@ -201,10 +201,10 @@ def test_the_same_report_text_for_a_later_pause_records_a_new_report(world: Worl
 
 def test_completion_does_not_silently_clear_a_previous_unreported_pause(world: World) -> None:
     """Only a legacy pause can stay unreported to completion: a direct-human pause resumes only after its report."""
-    lead = world.lead(DECIDE)
-    record = lead.decide()
+    lead = world.lead(DISCARD)
+    lead.prove_discard()
     legacy_pause_answered(world, lead, "human")
-    value = lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)
+    value = lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))
     assert value["flags"] == ["pause-unreported", "completion-unreported"]
     first = lead.cli("report", REPORT)
     assert first["flags"] == ["completion-unreported"]

@@ -26,8 +26,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from delivery import adoption, github_setup, publication, release
 from delivery import common as splice_common
-from delivery import github_setup, publication, release
 from delivery import kit as splice_kit
 from delivery.contract import DEFAULT_TIERS
 
@@ -114,7 +114,7 @@ exit "$status"
 # The spec indexes setup seeds under the configured docs root (`specs.root`, written here as `docs/`).
 SPEC_INDEXES = (
     Path("docs/README.md"),
-    Path("docs/overview-specs/README.md"),
+    Path("docs/design-specs/README.md"),
     Path("docs/product-specs/README.md"),
     Path("docs/technical-specs/README.md"),
 )
@@ -493,7 +493,11 @@ def detect_tests(target: Path, test_command: str | None = None) -> tuple[str, st
     tests = []
     for folder, directories, files in os.walk(target):
         directories[:] = [
-            name for name in directories if not name.startswith(".") and name not in {"node_modules", "vendor"}
+            name
+            for name in directories
+            if not name.startswith(".")
+            and name not in {"node_modules", "vendor"}
+            and Path(folder) / name != target / "explorations/spikes"
         ]
         tests += [
             str((Path(folder) / name).relative_to(target))
@@ -956,7 +960,10 @@ def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[
     files alone."""
     version, commit = values["SPLICE_VERSION"], values["SPLICE_COMMIT"]
     actions: list[dict[str, Any]] = []
+    check_exploration_ownership(root, kit)
     wanted, present = splice_kit.kit_files(kit), splice_kit.owned_files(root)
+    if adoption.supports(version):
+        actions.extend(adoption.design_actions(root, existing_config(root), values["SPEC_DOMAIN"]))
     for path, data in wanted.items():
         if present.get(path) == data:
             continue
@@ -982,6 +989,28 @@ def install_actions(root: Path, kit: Path, values: dict[str, str]) -> list[dict[
         actions.append({"path": str(CONFIG), "kind": "config", "action": "create", "content": content})
         return actions
     return actions + workflow_actions(root) + legacy_actions(root)
+
+
+def check_exploration_ownership(root: Path, kit: Path) -> None:
+    for component in (splice_kit.EXPLORATION_PANEL, splice_kit.EXPLORATION_SKILL):
+        folder = root / component
+        for path in (folder.parent.parent, folder.parent, folder):
+            if path.is_symlink() or (path.exists() and not path.is_dir()):
+                raise InstallError(f"Exploration ownership collision: {path.relative_to(root)}")
+        if folder.exists():
+            config = root / CONFIG if (root / CONFIG).is_file() else root / LEGACY_CONFIG
+            if not config.is_file() or not pinned(read(config)):
+                raise InstallError(f"Exploration ownership collision: {component}")
+            for path in folder.rglob("*"):
+                relative = path.relative_to(root).as_posix()
+                if path.is_symlink() or not path.is_file() or relative not in splice_kit.EXPLORATION_FILES:
+                    raise InstallError(f"Exploration ownership collision: {relative}")
+                expected = kit / relative
+                if expected.is_file() and path.read_bytes() == expected.read_bytes():
+                    continue
+                tracked = splice_kit.tree_owned_files(root, "HEAD")
+                if tracked.get(relative) != path.read_bytes() or not splice_kit.EXPLORATION_FILES <= tracked.keys():
+                    raise InstallError(f"Exploration ownership collision: {relative}")
 
 
 def workflow_actions(root: Path) -> list[dict[str, Any]]:
@@ -1106,6 +1135,13 @@ def apply_files(target: Path, actions: list[dict[str, Any]]) -> None:
                 shutil.rmtree(path)
             elif path.exists():
                 path.unlink()
+            if action["kind"] == "design":
+                for parent in path.parents:
+                    if parent == target or not parent.is_dir() or any(parent.iterdir()):
+                        break
+                    parent.rmdir()
+                    if parent.name == "overview-specs":
+                        break
             continue
         if action["action"] not in {"create", "update"}:
             continue
@@ -1259,7 +1295,10 @@ def install(
         root, branch=branch, test_command=test_command, profiles=execution_profiles(profiles_spec), seed_tests=fresh
     )
     values.update(SPLICE_VERSION=pin, SPLICE_COMMIT=commit)
+    adoption.require_outgoing_gate(root, existing_config(root), pin)
     actions = install_actions(root, kit, values)
+    if apply and preview is None and any(action["kind"] == "design" for action in actions):
+        raise InstallError("Adopting design specs requires the reviewed conversion preview")
     configuration = None
     unresolved: list[str] = []
     if fresh:
@@ -1325,6 +1364,7 @@ def check(target: Path, *, commit: str) -> int:
     own = splice_common.splice_version()
     text = read(root / CONFIG)
     pin = pinned(text)
+    adoption.require_outgoing_gate(root, existing_config(root), own)
     checks: list[tuple[str, bool, str]] = []
     problems = splice_kit.differences(root, kit) + splice_kit.tracked_bytecode(root)
     shown = ", ".join(problems[:8]) + (f" and {len(problems) - 8} more" if len(problems) > 8 else "")
@@ -1535,6 +1575,10 @@ def setup(
     if apply and unresolved:
         raise InstallError(f"resolve record keys before --apply: {', '.join(unresolved)}")
     templates = templates_of(root)
+    spec_root, _domain = spec_settings(root)
+    old_tree = root / spec_root / "overview-specs"
+    if old_tree.is_symlink() or (old_tree.is_dir() and any(old_tree.iterdir())):
+        raise InstallError("Convert the existing overview-specs tree through a reviewed installation or upgrade")
     values = config_values(root, branch=None, test_command=test_command, profiles=None)
     values.update(SPLICE_VERSION=str(config[PIN]), SPLICE_COMMIT=str(config.get(COMMIT) or ""))
     actions = setup_actions(root, templates, values)
@@ -1733,6 +1777,8 @@ def upgrade(target: Path, version: str, *, apply: bool, preview: str | None = No
     root = check_target(target)
     with release.release_checkout(version) as (source, sha):
         entry = source / splice_common.KIT / release.ENTRY_PATH
+        changes, outstanding = exploration_cutover(root, source / splice_common.KIT)
+        boundary = {"components": preview_plan(root, changes), "work": outstanding}
         command = [sys.executable, str(entry), "install", "--target", str(root), "--commit", sha]
         if prerelease is not None:
             command += ["--version", version]
@@ -1747,6 +1793,7 @@ def upgrade(target: Path, version: str, *, apply: bool, preview: str | None = No
             approved is not None
             and approved.get("upgrade") == version
             and approved.get("commit") == sha
+            and approved.get("exploration") == boundary
             and approved_usage_fields(approved.get("usage"), usage)
             and (approved.get("inner") or approved.get("fingerprint") == checkout_fingerprint(root))
         ):
@@ -1762,6 +1809,8 @@ def upgrade(target: Path, version: str, *, apply: bool, preview: str | None = No
                 for line in result.stdout.splitlines()
             )
             if not stale:
+                if not result.returncode:
+                    apply_files(root, changes)
                 return result.returncode or apply_upgrade_usage_fields(usage)
         shown = _relay(
             subprocess.run(command, env=environment, capture_output=True, text=True, timeout=600, check=False)
@@ -1777,9 +1826,12 @@ def upgrade(target: Path, version: str, *, apply: bool, preview: str | None = No
             "inner": inner or None,
             "fingerprint": None if inner else checkout_fingerprint(root),
             "usage": usage,
+            "exploration": boundary,
         }
         digest = record_preview(root, record)
         summary = {"upgrade": version, "spliceCommit": sha, "preview": digest}
+        if changes or outstanding:
+            report(changes, False, {"exploration": boundary, "preserve": "project explorations and other extensions"})
         if not apply:
             print(publication.dumps({**summary, "next": "rerun with --apply --preview DIGEST once approved"}))
             return 0
@@ -1792,6 +1844,36 @@ def upgrade(target: Path, version: str, *, apply: bool, preview: str | None = No
         )
         print(publication.dumps({**summary, "refusal": STALE, "reason": reason}))
         return 1
+
+
+def exploration_cutover(root: Path, target: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    from delivery.github import GhClient, UnavailableError, load_settings
+
+    config = existing_config(root)
+    incoming = (target / splice_kit.EXPLORATION_PANEL).is_dir()
+    outgoing = (root / splice_kit.EXPLORATION_PANEL).is_dir()
+    if incoming and not all((target / path).is_file() for path in splice_kit.EXPLORATION_FILES):
+        raise InstallError("Target has an incomplete Exploration capability")
+    if incoming == outgoing:
+        return [], {}
+    check_exploration_ownership(root, target)
+    work = {}
+    if config.get("project"):
+        try:
+            work = adoption.inventory(GhClient(load_settings(str(root), pinned=False)), incoming)
+        except (UnavailableError, ValueError) as error:
+            raise InstallError(f"Exploration cutover: {error}") from error
+    if incoming:
+        return [], work
+    spec_root, _domain = spec_settings(root)
+    if (root / spec_root / "design-specs").exists() or (root / "explorations/spikes").is_dir():
+        raise InstallError("Target cannot verify design specs or isolate spikes; reconcile before rollback")
+    changes = [
+        {"kind": "splice", "action": "remove", "path": path}
+        for path in sorted(splice_kit.EXPLORATION_FILES)
+        if (root / path).is_file()
+    ]
+    return changes, work
 
 
 def _relay(result: subprocess.CompletedProcess[str]) -> subprocess.CompletedProcess[str]:

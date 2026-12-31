@@ -7,8 +7,11 @@ SPLICE is public, open-source software under the [MIT License](LICENSE).
 SPLICE aims to help you and AI discover what is worth building, deliver it and learn how well it works in use.
 You steer the product. Exploring an idea does not authorize work.
 
-**Planned:** [From idea to design](docs/overview-specs/idea-to-design.md) shows how to explore with a
-Worker, save competing designs without choosing one and return later without the original chat.
+**Exploration in the 0.40.0 kit:** [From idea to design](docs/overview-specs/idea-to-design.md) shows how to
+explore with a Worker, save competing designs without choosing one and return later without the original chat.
+The canvas is optional. Chat and Markdown work throughout. Publication is not approval to build.
+This repository still runs its installed **0.39.0** factory and keeps its overview format until a
+compatible, separately approved upgrade. The older decision route below describes that pin.
 
 For delivery, you talk to one **SPLICE Factory Assistant**. It writes each piece
 of work as a GitHub issue contract and, on your go, starts one **Delivery Lead** per issue, each in its own visible chat,
@@ -162,7 +165,7 @@ Learn more:
 | In your repository | SPLICE's own files, byte for byte the pinned release's: the skills with all SPLICE code (`.github/skills/splice-*`), the reusable workflows (`.github/workflows/splice-*.yml`), the agent, `.github/instructions/splice.instructions.md` and the contract form `.github/ISSUE_TEMPLATE/splice-contract.yml`; `.splice/config.json` with the pin (`spliceVersion`, `spliceCommit`); thin workflows calling the installed reusable ones locally (PR Merge with its stable gate, Preview Release, Check, Promote, Learnings Digest, Dependency Dashboard) beside your own jobs; research folder rules and PR template. Your `.github/copilot-instructions.md` is never touched |
 | GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset and Dependabot alerts |
 
-The table and repository tree describe today's layout. The planned Exploration kit adds
+The table describes the installed pin. The 0.40.0 kit adds
 the shared skill and `.github/extensions/splice-exploration/` to the pinned installation.
 Only the canvas provider and renderer will contain SPLICE code outside the CLI skill.
 
@@ -301,7 +304,8 @@ the `canary` jobs that run the PR's own `kit/` scope, spec check and gate
 
 ```text
 kit/.github/                 # the product: exactly what a release installs into a repository's .github/
-  skills/splice-*/           #   the skills; splice-cli/scripts/ holds all SPLICE code, splice-cli/version.json the release,
+  extensions/splice-exploration/ # workspace canvas provider and renderer
+  skills/splice-*/           #   the skills; splice-cli/scripts/ holds the engine, splice-cli/version.json the release,
                              #   splice-cli/templates/ the project-owned files setup seeds (thin workflows, indexes, ...)
   workflows/splice-*.yml     #   SPLICE's reusable workflows, installed and called locally by each repository
   agents/, instructions/, ISSUE_TEMPLATE/
@@ -310,6 +314,10 @@ installer/                   # the plugin: plugin.json and the splice-init skill
 .github/skills/, .github/agents/, .github/instructions/, .splice/   # SPLICE installed in itself, at its pin
 docs/, research/, tests/
 ```
+
+The canvas tests use Node.js, Chrome or Chromium and a matching ChromeDriver on `PATH`. They run
+headlessly in disposable profiles. The test adapter supplies only the chat SDK callbacks; an actual
+installed chat launch is a separate check.
 
 ```bash
 make check     # ruff lint and format check, actionlint, pytest, and SPLICE's own spec check

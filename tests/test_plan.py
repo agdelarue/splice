@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from conftest import ENTRY, VERSION, run_git
+from conftest import ENTRY, ROOT, VERSION, run_git
 from delivery import plan
 from delivery.ci import CiConfig, aggregate, exact_suites, select_suites
 from delivery.common import DEFAULTS, BlockedError
@@ -38,6 +38,26 @@ def config(**ci: Any) -> dict[str, Any]:
     data["ci"].update({"suites": SUITES, "areas": AREAS, "areaRules": RULES, **ci})
     data["spliceVersion"] = VERSION
     return data
+
+
+@pytest.mark.spec("EXI-ISO-2")
+def test_spikes_preserve_project_checks_and_mixed_engine_gate() -> None:
+    ci = CiConfig(json.loads((ROOT / ".splice/config.json").read_text()))
+    trial = "explorations/spikes/export/format/src/test_example.py"
+    alone = select_suites([trial], ci)
+    assert alone["local"] == ["check"]
+    assert set(alone["suites"]) >= {"check", "specs"}
+    mixed = select_suites([trial, "kit/.github/skills/splice-cli/scripts/splice.py"], ci)
+    assert set(mixed["suites"]) >= {"check", "specs", "canary"}
+    assert mixed["local"] == ["check"]
+
+
+@pytest.mark.spec("EXI-ISO-1", "EXI-ISO-2")
+def test_narrowing_cannot_substitute_a_spike_for_a_selected_product_test(tmp_path: Path) -> None:
+    suites = copy.deepcopy(SUITES)
+    suites["browser"]["narrow"] = "echo ./explorations/spikes/notice/mock/src/sample.test.ts"
+    with pytest.raises(BlockedError, match="selected a spike"):
+        plan.local_commands(CiConfig(config(suites=suites)), str(tmp_path), ["web/app.ts"], "base", "head", None)
 
 
 @pytest.mark.spec("PLAN-SUITE-1", "PLAN-SELECT-2")

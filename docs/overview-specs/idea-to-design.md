@@ -6,7 +6,7 @@ covers: ["docs/constitution.md", "docs/product-specs/factory/factory-assistant.m
 
 # From idea to design
 
-**Planned experience.** Bring an idea to the **Factory Assistant**. It can question an
+**SPLICE 0.40.0 kit.** Bring an idea to the **Factory Assistant**. It can question an
 assumption, compare alternatives or recommend leaving the product alone. A conversation
 may be all you need.
 
@@ -132,11 +132,11 @@ checks the code and tests.
 The existing [Specs and research](../product-specs/factory/specs-and-research.md#spec-documents)
 convention also allows `proposed`. The first version of Exploration removes that status
 and renames *overview specs* to *design specs*. The exploration board, its canvas and
-the new file layout are planned.
+the new file layout ship together. They are not enabled by this repository's 0.39.0 pin.
 
 ## Six contracts
 
-Today [Contracts and kinds](../product-specs/factory/contracts.md#kinds) defines six kinds.
+In the installed 0.39.0 release [Contracts and kinds](../product-specs/factory/contracts.md#kinds) defines six kinds.
 `hitl-decide` ends with an accepted decision on an issue. `afk-fix` requires a defect
 and a regression test. In the first version of Exploration, **`hitl-explore` replaces
 `hitl-decide`** and **`afk-fix` also covers agreed edits to existing explorations**.
@@ -237,7 +237,7 @@ Today's specs already help a Worker trace those dependencies:
 
 ## Where the files live
 
-**Planned layout.** The project owns the explorations and documentation. This example
+**0.40.0 layout.** The project owns the explorations and documentation. This example
 uses `docs` and `research` as the configured roots. The `.github` entries show only the
 new files the SPLICE release would install.
 
@@ -650,7 +650,7 @@ to shape the wording together. Neither is a substitute for `hitl-explore`. Today
 
 The [SPLICE constitution](../constitution.md#4-how-understanding-becomes-commitment) names the activity
 Exploration. [Exploration](../product-specs/factory/exploration.md) and
-[Exploration interfaces](../technical-specs/factory/exploration.md) describe the planned behavior and checks.
+[Exploration interfaces](../technical-specs/factory/exploration.md) describe the 0.40.0 behavior and checks.
 
 The specs need to distinguish publication from acceptance. The document conventions,
 indexes, contract boundaries and checks must support the proposed paths before Workers
@@ -668,9 +668,12 @@ covers their ownership across installation, upgrades, rollback and removal.
 
 ### Trying the change in SPLICE itself
 
-Our factory runs the installed release, not the code under review. Once a preview passes
-validation, an authorized upgrade can install it here when no other assignment is reserved
-or active. We can then try Exploration in a new conversation before promoting the preview.
+Our factory runs the installed release, not the code under review. The 0.39.0 checker rejects
+direct conversion of the eleven overview pages to `design-spec`. Adoption here first needs
+a compatible outgoing checker and a queue that can recheck even unreserved work immediately before
+integration. The latter is needed even in projects with no overview pages. Once both
+checkers can validate the transition, a separately authorized upgrade can install the preview
+when no other assignment is reserved or active. We can then try Exploration in a new chat.
 See [CI and releases](../product-specs/factory/ci-and-releases.md#preview-releases-in-splices-own-factory),
 [Delivery lifecycle](../product-specs/factory/lifecycle.md#splice-upgrades-run-alone) and
 [Installation and doctor](../product-specs/factory/installation.md#upgrading-to-a-preview-release).

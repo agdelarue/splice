@@ -142,7 +142,7 @@ BOUNDARIES = "**Decided:**\n- None\n\n**In scope:**\n- docs/\n\n**Out of scope:*
 HEADER = "| AC | Criterion | Judged by | Evidence |\n|---|---|---|---|\n"
 KIND_CRITERIA = {
     "afk-research": "| AC-1 | The findings are in research/2026-11-20-export-benchmarks/ | agentic: review | folder |",
-    "hitl-decide": "| AC-1 | @alice accepts the decision record | human: @alice | acceptance comment |",
+    "hitl-explore": "| AC-1 | Confirm either ending | hard: disposition | reviewed change and exclusions |",
     "hitl-spec": "| AC-1 | @alice accepts the final spec diff on the proven head | human: @alice | comment |",
     "afk-spec": "| AC-1 | The spec matches the decision record | agentic: independent review | verdict |",
     "afk-deliver": "| AC-1 | RPT-EXPORT-1 holds | hard: spec-conformance RPT-EXPORT-1 | test output |",
@@ -154,7 +154,12 @@ def form(kind: str = "afk-deliver", criteria: str | None = None, **sections: str
     values = {
         "Goal": "Exports stay correct.",
         "Kind": kind,
-        "Boundaries": BOUNDARIES,
+        "Boundaries": BOUNDARIES
+        + (
+            '\nExploration: {"topic":"review","limits":"Synthetic","endings":["publish","keep-nothing"]}'
+            if kind == "hitl-explore"
+            else ""
+        ),
         "Acceptance criteria": HEADER + (criteria or KIND_CRITERIA[kind]),
         "References": "None.",
         **sections,
@@ -166,7 +171,7 @@ def form(kind: str = "afk-deliver", criteria: str | None = None, **sections: str
 def test_each_kind_validates_with_its_required_criterion(kind: str) -> None:
     contract = delivery.validate_contract(form(kind))
     assert delivery.declared_kind(contract) == kind and contract.form == "contract"
-    assert delivery.declared_outcome(contract) == ("evidence" if kind == "hitl-decide" else "pull-request")
+    assert delivery.declared_outcome(contract) == "pull-request"
     assert delivery.contract_mode(contract, None) == ("HITL" if kind.startswith("hitl-") else "AFK")
     assert all(gate.required for gate in contract.gates)
 
@@ -175,7 +180,7 @@ def test_each_kind_validates_with_its_required_criterion(kind: str) -> None:
     ("kind", "criteria", "reason"),
     [
         ("afk-research", "| AC-1 | Findings written | agentic: review | report |", "research/<date>-<slug>/"),
-        ("hitl-decide", "| AC-1 | The decision record is complete | agentic: review | verdict |", "decision record"),
+        ("hitl-explore", "| AC-1 | The design is complete | agentic: review | verdict |", "hard: disposition"),
         (
             "hitl-spec",
             "| AC-1 | The spec reads well | agentic: review | verdict |",
@@ -193,9 +198,12 @@ def test_each_kind_needs_its_criterion(kind: str, criteria: str, reason: str) ->
         delivery.validate_contract(form(kind, criteria))
 
 
-@pytest.mark.spec("CONTRACT-KIND-1")
+@pytest.mark.spec("CONTRACT-KIND-1", "EXI-KIND-1")
 def test_validation_knows_exactly_the_six_kinds_including_spec_shaping() -> None:
-    six = "afk-research, hitl-decide, hitl-spec, afk-spec, afk-deliver, afk-fix"
+    six = "afk-research, hitl-explore, hitl-spec, afk-spec, afk-deliver, afk-fix"
+    with pytest.raises(delivery.ContractError, match="Unknown Kind"):
+        delivery.validate_contract(form(Kind="hitl-decide"))
+    assert delivery.validate_contract(form("hitl-explore")).exploration.endings == ("publish", "keep-nothing")
     with pytest.raises(delivery.ContractError, match=re.escape(f"Unknown Kind 'investigate'; use one of {six}")):
         delivery.validate_contract(form(Kind="investigate"))
     contract = delivery.validate_contract(form("hitl-spec"))

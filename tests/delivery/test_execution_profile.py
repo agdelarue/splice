@@ -144,7 +144,7 @@ def test_without_execution_profiles_every_contract_still_declares_tier_and_budge
     ):
         refused = validated(world, contract_body(profile=declared))
         assert refused["refusal"]["code"] == "invalid-contract" and reason in refused["refusal"]["reason"]
-    decide = validated(world, contract_body(kind="hitl-decide", profile="standard, 500"))
+    decide = validated(world, contract_body(kind="hitl-explore", profile="standard, 500"))
     assert "needs Tier critical, not standard" in decide["refusal"]["reason"]
     for old, canonical, budget, span in (
         ("low", "routine", 120, (25, 200)),

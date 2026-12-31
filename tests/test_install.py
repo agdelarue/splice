@@ -29,6 +29,82 @@ INSTALL_ONLY = ("--execution-profiles", "--default-branch", "--status-prefix", "
 RECORD_KEYS = ["--status-prefix", "splice/delivery", "--issue-binding-key", "splice-issue"]
 
 
+@pytest.mark.spec("EXI-PANEL-1", "EXI-PIN-1", "PIN-EXP-1", "EXI-PIN-4")
+def test_exploration_panel_is_required_even_without_canvas_use(tmp_path: Path) -> None:
+    kit = tmp_path / "kit"
+    shutil.copytree(KIT, kit)
+    panel = ".github/extensions/splice-exploration"
+    files = kit_files(kit)
+    assert json.loads(files[f"{panel}/extension.json"])["canvases"][0]["id"] == "splice-exploration"
+    assert ".github/skills/splice-exploration/SKILL.md" in files
+    duplicate = kit / ".github/skills/splice-exploration/lifecycle.py"
+    duplicate.write_bytes((kit / ".github/skills/splice-cli/scripts/delivery/lifecycle.py").read_bytes())
+    with pytest.raises(ValueError, match="lifecycle.py"):
+        kit_files(kit)
+    duplicate.unlink()
+    (kit / panel / "board.js").unlink()
+    with pytest.raises(ValueError, match="board.js"):
+        kit_files(kit)
+
+
+@pytest.mark.spec("EXI-PIN-5", "INSTALL-EXP-2")
+def test_exploration_install_refuses_unowned_panel(repo: Path) -> None:
+    panel = repo / ".github/extensions/splice-exploration"
+    panel.mkdir(parents=True)
+    entry = panel / "extension.mjs"
+    entry.write_text("project content\n")
+    assert install.install_main(["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS]) != 0
+    assert entry.read_text() == "project content\n"
+    assert not (repo / CONFIG).exists()
+
+
+@pytest.mark.spec("EXI-DOC-3", "EXI-DOC-4", "EXI-PIN-2")
+def test_conversion_applies_then_setup_previews_cleanly(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from test_specs import overview_repository
+
+    for path, text in overview_repository().items():
+        previous = repo / path.replace("design-specs", "overview-specs")
+        previous.parent.mkdir(parents=True, exist_ok=True)
+        previous.write_text(text.replace("domain: project", "domain: origin").replace("design-spec", "overview-spec"))
+    note = repo / "research/notes.md"
+    note.parent.mkdir()
+    note.write_text("[Reports](../docs/overview-specs/deck.md)\n")
+    args = ["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS]
+    assert install.install_main(args) != 0
+    assert "research/notes.md" in capsys.readouterr().out
+    assert not (repo / "docs/design-specs").exists()
+    note.unlink()
+    assert approved(install.install_main, [*args, "--apply"]) == 0
+    assert not (repo / "docs/overview-specs").exists()
+    assert (repo / "docs/design-specs/deck.md").read_text().startswith("---\ntype: design-spec\n")
+    assert install.setup_main(["--target", str(repo)]) == 0
+    assert install.install_main(args) == 0
+
+
+@pytest.mark.spec("EXI-PIN-2", "EXI-DOC-4")
+def test_outgoing_queue_without_live_inventory_blocks_even_an_empty_project(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from test_upgrade_release import released, run_release
+
+    old, sha = released(tmp_path, "0.39.0")
+    result = run_release(old / "kit", repo, "install", "--commit", sha, *RECORD_KEYS, "--apply", env={})
+    assert result.returncode == 0
+    config = json.loads((repo / CONFIG).read_text())
+    config["project"] = {"id": "synthetic"}
+    (repo / CONFIG).write_text(json.dumps(config, indent=2) + "\n")
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-qm", "Configured older release")
+    run_git(repo, "push", "origin", "main")
+    assert not (repo / "docs").exists()
+    args = ["--target", str(repo), "--commit", COMMIT]
+    assert install.install_main(args) != 0
+    assert "compatible outgoing queue" in capsys.readouterr().out
+    assert run_git(repo, "status", "--porcelain") == ""
+    assert install.install_main([*args, "--check"]) != 0
+    assert "compatible outgoing queue" in capsys.readouterr().out
+
+
 def run(repo: Path, capsys: pytest.CaptureFixture[str], *extra: str, commit: str = COMMIT) -> list[dict]:
     """SPLICE's whole setup from its kit: install (SPLICE's files and the pinned configuration), then, once SPLICE is
     installed, setup (the seeded project files). Both print their JSON lines; install's come first."""
@@ -1816,14 +1892,14 @@ def test_setup_seeds_the_overview_index_once_and_keeps_an_existing_one(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     run(repo, capsys, "--apply")
-    overview = repo / "docs/overview-specs/README.md"
+    overview = repo / "docs/design-specs/README.md"
     assert "type: index\n" in overview.read_text() and "domain: origin\n" in overview.read_text()
-    assert "- [Overview specs](overview-specs/README.md): " in (repo / "docs/README.md").read_text()
+    assert "- [Design specs](design-specs/README.md): " in (repo / "docs/README.md").read_text()
     assert not (repo / "docs/constitution.md").exists()
     ours = overview.read_text() + "- [App](../../README.md): Entry. Covers: `docs/product-specs/app/a.md`.\n"
     overview.write_text(ours)
     records = run(repo, capsys, "--apply")
-    assert next(r for r in records if r.get("path") == "docs/overview-specs/README.md")["action"] == "keep"
+    assert next(r for r in records if r.get("path") == "docs/design-specs/README.md")["action"] == "keep"
     assert overview.read_text() == ours
 
 

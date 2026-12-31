@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT
 from delivery import digest, lifecycle
 from delivery.github import Comment
-from delivery_world import DECIDE, LEARNING, Lead, World
+from delivery_world import DISCARD, LEARNING, Lead, World
 
 pytest_plugins = ["delivery_fixtures"]
 
@@ -18,9 +18,9 @@ SPLICE_ENTRY = {**LEARNING, "category": "harness", "what": "The gate needed a ca
 
 
 def closed(world: World, entries: list[dict[str, str]]) -> Lead:
-    lead = world.lead(DECIDE)
-    record = lead.decide()
-    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)["ok"]
+    lead = world.lead(DISCARD)
+    lead.prove_discard()
+    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
     assert lead.close(entries)["ok"]
     return lead
 
@@ -49,9 +49,9 @@ def rendered(world: World, included: list[int]) -> str:
 @pytest.mark.spec("LEARN-SPLICE-1")
 @pytest.mark.parametrize("owner", ["SPLICE core", "SPLICE", "skills/splice-delivery-lead", "splice.py engine"])
 def test_close_refuses_splice_core_named_another_way(world: World, owner: str) -> None:
-    lead = world.lead(DECIDE)
-    record = lead.decide()
-    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)["ok"]
+    lead = world.lead(DISCARD)
+    lead.prove_discard()
+    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
     refused = lead.close([{**SPLICE_ENTRY, "fix_owner": owner}])
     assert refused["refusal"]["code"] == "invalid-learnings" and "exactly `splice`" in refused["refusal"]["reason"]
     assert not [r for r in world.gh.records(lead.issue) if r["kind"] == "learnings"]
@@ -210,9 +210,9 @@ def test_filing_approval_does_not_authorize_dispatch() -> None:
     ],
 )
 def test_close_refuses_a_fix_targeting_a_splice_owned_file_unless_owned_by_splice(world: World, fix: str) -> None:
-    lead = world.lead(DECIDE)
-    record = lead.decide()
-    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body), record)["ok"]
+    lead = world.lead(DISCARD)
+    lead.prove_discard()
+    assert lead.cli("complete", lifecycle.revision(world.gh.issues[lead.issue].body))["ok"]
     refused = lead.close([{**LEARNING, "fix": fix, "fix_owner": "project instructions"}])
     assert refused["refusal"]["code"] == "invalid-learnings"
     assert "which always equals the pinned release: name fix_owner exactly `splice`" in refused["refusal"]["reason"]

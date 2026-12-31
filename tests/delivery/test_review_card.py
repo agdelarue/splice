@@ -11,7 +11,7 @@ import pytest
 from conftest import ROOT
 from delivery import assistant_cli, lifecycle, queue_step
 from delivery.github import Comment
-from delivery_world import APPROVAL, ASSISTANT_LINK, DECIDE, LEARNING, World, contract_body
+from delivery_world import APPROVAL, ASSISTANT_LINK, DISCARD, LEARNING, World, contract_body
 
 pytest_plugins = ["delivery_fixtures"]
 
@@ -30,7 +30,7 @@ def test_card_reads_every_real_delivery_stage_without_side_effects(world: World,
             world.approve(issue)
             assert world.assistant("dispatch", issue)["ok"]
     else:
-        lead = world.lead(DECIDE if lane == "Done" else None)
+        lead = world.lead(DISCARD if lane == "Done" else None)
         issue = lead.issue
         if lane == "Input needed":
             assert lead.run("pause", "Need a decision", ASSISTANT_LINK)["ok"]
@@ -154,14 +154,14 @@ def test_history_survives_shelving_and_amendment_with_order_deduplication_and_to
 @pytest.mark.spec("LIFE-CARD-3", "REC-CARD-1", "REC-CARD-2")
 @pytest.mark.parametrize("entries", [[], [{**LEARNING, "fix_owner": "splice", "what": "Preserve pipes | and quotes"}]])
 def test_closure_rows_appear_only_when_recorded(world: World, entries: list[dict[str, str]]) -> None:
-    lead = world.lead(DECIDE)
-    decision = lead.decide()
+    lead = world.lead(DISCARD)
+    lead.prove_discard()
     card = read_card(world, lead.issue)["review_card"]
     for kind in ("approval", "dispatch", "acknowledgement", "proof", "pause"):
         assert f"| {kind} |" in card
     for kind in ("acceptance", "learnings", "usage"):
         assert f"| {kind} |" not in card
-    assert lead.run("complete", lifecycle.revision(world.gh.issue(lead.issue).body), decision)["ok"]
+    assert lead.run("complete", lifecycle.revision(world.gh.issue(lead.issue).body))["ok"]
     card = read_card(world, lead.issue)["review_card"]
     for kind in ("approval", "dispatch", "acknowledgement", "pause", "answer", "proof", "acceptance", "report"):
         assert f"| {kind} |" in card  # the only report so far is the pause notification

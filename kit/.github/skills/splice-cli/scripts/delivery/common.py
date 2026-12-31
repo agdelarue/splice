@@ -161,7 +161,8 @@ def running_version(pin: object, default: object = None) -> str:
 
 def owned(path: str) -> bool:
     """Whether a repository path is a SPLICE-owned file (the pinned release's kit/.github tree)."""
-    return path.startswith(OWNED_PREFIXES)
+    extension = ".github/extensions/splice-exploration"
+    return path.startswith(OWNED_PREFIXES) or path == extension or path.startswith(extension + "/")
 
 
 def default_config(root: Path, config: dict[str, Any] | None = None) -> tuple[dict[str, Any] | None, str]:
