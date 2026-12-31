@@ -10,8 +10,8 @@ completion. Settings, including the one SPLICE release this repository pins (`sp
 in `.splice/config.json`.
 
 SPLICE core is installed in this repository, byte for byte its pinned release: the `splice-*` skills under
-`.github/skills/` (all SPLICE code is `.github/skills/splice-cli/scripts/splice.py`, which SPLICE's reusable workflows
-also run), SPLICE's reusable workflows `.github/workflows/splice-*.yml`, which the project's workflows call locally,
+`.github/skills/` (the engine is `.github/skills/splice-cli/scripts/splice.py`, which SPLICE's reusable workflows
+also run), the optional-use workspace canvas in `.github/extensions/splice-exploration/` and SPLICE's reusable workflows `.github/workflows/splice-*.yml`, which the project's workflows call locally,
 the SPLICE Factory Assistant agent, this file and the contract form. They always equal the release the pin names: only
 an upgrade contract (`splice.py upgrade`) changes them, and doctor, CI, `lead proof`, `lead queue` and premerge refuse
 any other difference. Only `/splice-init` and the upgrade Lead reach SPLICE's repository. Improve the project instead: its own
@@ -32,6 +32,11 @@ skills, instructions, tools, tests, config and CI jobs.
   obsolete paths over adding flags, aliases or retries.
 
 ### Authority
+
+- Load `splice-exploration` for exploring an idea. A Worker is the assigned Delivery Lead. Only one writer
+  owns a topic. Exploration boards, designs and spikes are project files, not approved product behavior.
+  The person decides whether to publish or keep nothing; neither authorizes building. Never use a trial
+  as product proof or packaging input. Never edit the installed canvas in place.
 
 - The constitution and the product and technical specs under `docs/` are the source of desired behavior; code is
   implementation evidence. Do not make code "work" with heuristics or compatibility branches the governing document

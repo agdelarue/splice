@@ -5,7 +5,8 @@ description: "SPLICE's one command line, splice.py, and all SPLICE code: the lif
 
 # SPLICE command line
 
-All SPLICE code lives in this skill, installed in the repository with the rest of SPLICE. Run it from the checkout's
+The SPLICE engine lives in this skill. Only the pinned canvas provider and renderer live outside it, under
+`.github/extensions/splice-exploration/`. Run the engine from the checkout's
 root (the primary checkout, or a Lead's worktree) as:
 
 ```sh

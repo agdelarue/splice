@@ -122,12 +122,8 @@ def parser() -> argparse.ArgumentParser:
     close.add_argument(
         "--report", type=Path, required=True, help='File path to JSON: {"summary": "<completion report>"}'
     )
-    complete = commands.add_parser("complete", help="hitl-decide (no PR): Working to Done")
+    complete = commands.add_parser("complete", help="Confirmed keep-nothing exploration (no PR): Working to Done")
     complete.add_argument("--contract", required=True, help=REVISION_HELP)
-    complete.add_argument(
-        "--decision-record",
-        help="Literal URL of the decision record comment the human accepted; required for a hitl-decide contract",
-    )
     commands.add_parser("watch", help="In Merging: run queue steps until the PR is merged or released")
     return root
 
@@ -205,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         if args.command == "watch":
             return queue_step.watch(ctx)
-        return lifecycle.complete(ctx, args.contract, args.decision_record)
+        return lifecycle.complete(ctx, args.contract)
 
     if args.command == "close":
         from delivery import github_setup, lane_migration
