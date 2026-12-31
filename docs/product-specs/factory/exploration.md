@@ -57,9 +57,25 @@ Given a request for another dashboard,
 When the Assistant compares actionable and non-actionable delays,
 Then it tests whether the current notices already meet the need rather than assuming a new view is necessary.
 
+### EXP-TALK-9: Lead throughout
+
+WHILE a dedicated exploration is underway, the Worker SHALL lead the discussion from handoff through completion, identifying the question most likely to change the design as understanding evolves and leaving decisions to the person.
+
+#### Scenario: the initial brief is no longer enough
+
+Given the Worker opened with a useful comparison and the person has settled the layout,
+When the comparison reveals that two people expect to act on the same approval,
+Then the Worker brings up responsibility and why it matters without waiting for another prompt or assigning responsibility itself.
+
 ### EXP-TALK-5: Proportional next move
 
-WHEN leading the discussion, the exploring agent SHALL explain and recommend the smallest useful next step for the question most likely to change the design, moving freely between discussion, trials and design and skipping trials that cannot change the choice.
+WHEN exploring with the person, the Assistant or Worker SHALL explain and recommend the smallest useful next step for the question most likely to change the design, moving freely between discussion, trials and design and skipping trials that cannot change the choice.
+
+#### Scenario: before a dedicated session
+
+Given the person is unsure whether delays need attention or action,
+When the Assistant explores the idea in chat,
+Then it recommends comparing two delays only one of which the person can resolve and explains why, without starting work.
 
 #### Scenario: choose the least work that can answer
 
@@ -102,6 +118,16 @@ WHEN considering a choice, the Assistant or Worker SHALL test the strongest coun
 Given a single list works when recipient and approver coincide,
 When considering a recommendation,
 Then the agent first tests forwarding without reassignment and explains the risk of confusing notification with authority, leaving the decision to the person.
+
+### EXP-TALK-10: Recommend without deciding
+
+WHEN no material doubt remains after testing the strongest counterexample, the exploring Assistant or Worker SHALL recommend a specific choice with its reasons, trade-offs and remaining uncertainties, leaving acceptance to the person.
+
+#### Scenario: a comparison is not a recommendation
+
+Given forwarding an alert must not transfer approval rights and no remaining doubt would change the choice,
+When the Assistant in chat or the Worker in a dedicated session concludes the comparison,
+Then it recommends separating notification from reassignment, explains the extra action and the protection it buys, and leaves the layout open without treating the rule as agreed.
 
 ### EXP-TALK-8: Separate sessions
 
@@ -158,7 +184,7 @@ Then both views reflect the rule and its reason without another vote, while the 
 
 ### EXP-BOARD-4: Test the combination
 
-WHEN a choice, goal, source of evidence or assumption changes, the Worker SHALL repeat the walkthrough of all resulting designs together against the goal, previous decisions and assumptions, recording what changed and which evidence still applies.
+WHEN a choice, goal, source of evidence or assumption changes or a local trial yields a relevant finding, the Worker SHALL repeat the walkthrough of all resulting designs together against the goal, previous decisions and assumptions, recording what changed and which evidence still applies.
 
 #### Scenario: locally plausible views fail together
 
@@ -230,6 +256,22 @@ WHEN retaining, revising or retiring a spike, the Worker SHALL preserve the rele
 Given only the grouping of one reviewed variant was chosen,
 When the prototype changes and is later removed,
 Then the decision still identifies the grouping at its reviewed version, not colors, sort order or code, and explains the limits without needing the mockup.
+
+### EXP-TRY-10: Apply local evidence
+
+WHEN a local trial yields a relevant finding, the Worker SHALL reflect the finding, conditions and limits in the board's Current thinking and every directly or indirectly affected design within authority, even without a contradiction or new decision, without treating evidence as a choice or permission.
+
+#### Scenario: useful evidence without a decision
+
+Given an open choice of signals across personal and team views and no conflict with prior decisions,
+When a reader notices a reassignment in a quiet mockup but interruptions were not tested,
+Then the Worker updates Current thinking and both designs with that limited result, walks all designs through together again and leaves the signal open.
+
+#### Scenario: the next trial needs permission
+
+Given the trial covered synthetic examples only,
+When its results suggest checking real approvals outside the assignment,
+Then the Worker carries that limitation into the board and affected designs and stops before the wider trial or any dependent change requiring new authority.
 
 ### EXP-TRY-8: Disposable experiments
 

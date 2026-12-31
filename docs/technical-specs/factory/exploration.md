@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "Topic files, contract checks, evidence, isolation and release boundaries for Exploration."
-implements: ["EXP-TALK-1", "EXP-TALK-2", "EXP-TALK-3", "EXP-TALK-4", "EXP-TALK-5", "EXP-TALK-6", "EXP-TALK-7", "EXP-TALK-8", "EXP-BOARD-1", "EXP-BOARD-2", "EXP-BOARD-3", "EXP-BOARD-4", "EXP-BOARD-5", "EXP-BOARD-6", "EXP-BOARD-7", "EXP-BOARD-8", "EXP-TRY-1", "EXP-TRY-2", "EXP-TRY-3", "EXP-TRY-4", "EXP-TRY-5", "EXP-TRY-6", "EXP-TRY-7", "EXP-TRY-8", "EXP-TRY-9", "EXP-EDIT-1", "EXP-EDIT-2", "EXP-END-1", "EXP-END-2", "EXP-END-3", "EXP-END-4", "EXP-END-5", "EXP-END-6", "EXP-SPEC-1", "EXP-SPEC-2", "EXP-SPEC-3", "EXP-SPEC-4", "EXP-SPEC-5", "EXP-SPEC-6", "EXP-SPEC-7", "EXP-SPEC-8", "EXP-SPEC-9", "EXP-SPEC-10", "EXP-VIEW-1", "EXP-VIEW-2", "EXP-VIEW-3", "EXP-VIEW-4", "EXP-VIEW-5", "EXP-VIEW-6", "EXP-ADOPT-1", "EXP-ADOPT-2", "EXP-ADOPT-3", "EXP-ADOPT-4", "EXP-ADOPT-5"]
+implements: ["EXP-TALK-1", "EXP-TALK-2", "EXP-TALK-3", "EXP-TALK-4", "EXP-TALK-5", "EXP-TALK-6", "EXP-TALK-7", "EXP-TALK-8", "EXP-TALK-9", "EXP-TALK-10", "EXP-BOARD-1", "EXP-BOARD-2", "EXP-BOARD-3", "EXP-BOARD-4", "EXP-BOARD-5", "EXP-BOARD-6", "EXP-BOARD-7", "EXP-BOARD-8", "EXP-TRY-1", "EXP-TRY-2", "EXP-TRY-3", "EXP-TRY-4", "EXP-TRY-5", "EXP-TRY-6", "EXP-TRY-7", "EXP-TRY-8", "EXP-TRY-9", "EXP-TRY-10", "EXP-EDIT-1", "EXP-EDIT-2", "EXP-END-1", "EXP-END-2", "EXP-END-3", "EXP-END-4", "EXP-END-5", "EXP-END-6", "EXP-SPEC-1", "EXP-SPEC-2", "EXP-SPEC-3", "EXP-SPEC-4", "EXP-SPEC-5", "EXP-SPEC-6", "EXP-SPEC-7", "EXP-SPEC-8", "EXP-SPEC-9", "EXP-SPEC-10", "EXP-VIEW-1", "EXP-VIEW-2", "EXP-VIEW-3", "EXP-VIEW-4", "EXP-VIEW-5", "EXP-VIEW-6", "EXP-ADOPT-1", "EXP-ADOPT-2", "EXP-ADOPT-3", "EXP-ADOPT-4", "EXP-ADOPT-5"]
 depends_on: ["docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/spec-check.md", "docs/technical-specs/factory/delivery-records.md", "docs/technical-specs/factory/command-line.md", "docs/technical-specs/factory/pinned-execution.md", "docs/technical-specs/factory/ci-queue.md"]
 ---
 
@@ -102,7 +102,13 @@ Then both are in focus independent of expansion, and subsequent removal of both 
 
 ### EXI-FILE-3: Complete design set
 
-WHEN validating the topic, the checker SHALL require a relative link and scope sentence in Designs for every titled `design-<name>.md` in the same directory, with each design linking back to the relevant thinking and no missing targets.
+WHEN validating the topic, the checker SHALL require every `design-<name>.md` in the board's directory to have its own title, a link back to the relevant thinking and an entry in the board's Designs section with a relative link and a sentence describing its scope, with no missing targets.
+
+#### Scenario: linked but untitled
+
+Given Designs describes and links to both alternatives and both link back to the relevant thinking,
+When all links resolve but the second file has no title of its own,
+Then validation rejects the topic and identifies the untitled file even though its board entry names it.
 
 #### Scenario: omitted competitor
 

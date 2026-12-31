@@ -116,7 +116,7 @@ style: |
 <div class="needs">
 <div><strong>Bounded work</strong>Every change agreed up front: scope, boundaries, what done means, a budget. Written for you, not by you.<em>kills drift</em></div>
 <div><strong>Verifiable work</strong>Done means proven per criterion, by something other than the builder's word.<em>kills fake "done"</em></div>
-<div><strong>Docs that stay true</strong>Specs match the code at every merge; agents work from what the system is and should be.<em>kills docs rot, polluted context</em></div>
+<div><strong>Intent and implementation</strong>Approved features may be unbuilt. Delivery proves implemented behavior with passing marked tests.<em>helps spot drift</em></div>
 <div><strong>No collisions</strong>An isolated workspace per change, and one integration line that keeps <code>main</code> green.<em>kills collisions</em></div>
 <div><strong>Human time for decisions only</strong>Shape the what, decide at the edges. No babysitting, no re-reading diffs.<em>kills the review bottleneck, babysitting</em></div>
 <div><strong>A record and a loop</strong>Every delivery recorded and measured; the factory improves from evidence.<em>kills lost lessons</em></div>
@@ -179,7 +179,7 @@ style: |
 </ul>
 <div class="tag">Current state only. What agents read.</div>
 </div>
-<div class="link"><b>⇄</b>a contract names requirement IDs; its proof is their marked tests passing</div>
+<div class="link"><b>⇄</b>delivery links each requirement it builds to passing marked tests</div>
 <div class="box how">
 <h3>GitHub issues: the delivery</h3>
 <div class="sub">How one change was agreed and delivered</div>
@@ -227,7 +227,7 @@ style: |
 
 <div class="chain">
 <div>You focus on the verifiable what</div><span>→</span>
-<div>Every contract provably implemented</div><span>→</span>
+<div>Every completed contract proven against its criteria</div><span>→</span>
 <div>A codebase you trust, kept current</div><span>→</span>
 <div>Confidence to run many Leads at once</div>
 </div>
@@ -270,7 +270,7 @@ style: |
 
 <style scoped>img[alt~="diagram"] { max-height: 128px; margin: 0 auto 4px; } table { font-size: 14.5px; } td:first-child { width: 15%; white-space: nowrap; } .why { font-size: 16.5px; padding: 6px 20px; }</style>
 
-## Specs say what to build. Tests prove it was built.
+## Specs describe intent. Delivery proves what was built.
 
 ![diagram](deck/diagrams/13-specs.svg)
 
@@ -280,12 +280,12 @@ style: |
 | `hitl-decide` | A decision record agreed with you; no PR | Your acceptance of the record |
 | `hitl-spec` | Spec changes you shape with a Lead in its chat | Your acceptance of the final spec diff on the proven head |
 | `afk-spec` | Spec changes only, from an accepted source or code truth | An independent review: the spec matches its source |
-| `afk-deliver` | Code for approved requirement IDs, or no specified change | Each scenario's marked test passes: `spec-conformance` |
+| `afk-deliver` | Code for approved requirement IDs, or no specified change | Passing marked tests for every scenario delivered, or proof no specified behavior changes |
 | `afk-fix` | A narrow fix, its missing requirements and a regression test | Fails before, passes after; restored or added IDs named |
 
 <div class="why">
 
-**Why it matters**: the specs record **the what**, in the repository; the issue records **its contractual delivery**. The Kind's prefix is the mode: `hitl-` works with you, `afk-` works alone. "Done" is a passing test per requirement, checked in the Lead's proof and in CI.
+**Why it matters**: `hitl-` works with you; `afk-` works alone. Completing a spec contract can leave approved requirements unbuilt. Delivery must prove each requirement it implements, scenario by scenario.
 
 </div>
 
@@ -355,7 +355,7 @@ Then the name field reads "Doe, Jane" in quotes.
   .why { font-size: 18.5px; margin-top: 16px; }
 </style>
 
-## Docs that never rot: keeping specs true is part of the proof
+## Checking for drift between intent and implementation
 
 <div class="rot">
 <div><strong>Every behavior change carries its spec</strong><ul><li>Specified, then built: <code>afk-spec</code> or <code>hitl-spec</code> → <code>afk-deliver</code>, after <code>hitl-decide</code> only when something is undecided</li><li>A spec contract touches only the specs and the README entry page</li><li>A feature turns <code>implemented</code> only with its marked tests passing</li><li>Leads resolve or record any drift in the area they touch</li></ul></div>
@@ -365,7 +365,7 @@ Then the name field reads "Doe, Jane" in quotes.
 
 <div class="why">
 
-**Why it matters**: on most AI-driven projects, docs rot is the default: agents change code faster than anyone updates the docs, and the next agent trusts the stale docs. In SPLICE it is built in, not a chore you remember.
+**Why it matters**: the spec check looks for test markers on new or changed implemented features. The Lead must show passing runs for delivered behavior. Unchanged older features can still lack proof.
 
 </div>
 
@@ -438,7 +438,7 @@ Then the name field reads "Doe, Jane" in quotes.
 <div class="sub">One per issue · own chat, worktree and branch</div>
 <ul>
 <li>Starts with <code>splice.py lead start</code>; runs only what <code>status</code> allows</li>
-<li>Proves every requirement with its marked, passing test</li>
+<li>Proves each requirement it implements with passing marked tests</li>
 <li>Never edits a contract or a spec on its own authority</li>
 <li><code>hitl-</code>: works with you in plain chat, one topic at a time. <code>afk-</code>: works alone</li>
 <li>Asks you only in five cases: changed intent, wider boundaries, no convergence, more Budget, a <code>human:</code> sign-off</li>
@@ -734,7 +734,7 @@ Each command prints **one JSON result**: exit 0 done, 2 **refused with a reason 
 | When | Machinery | What it guarantees |
 |---|---|---|
 | Every command | Lifecycle CLI | No step out of order; every step recorded on the issue |
-| Every PR | `CI gate`, the required check | Nothing reaches `main` unproven; one PR in CI at a time |
+| Every PR | `CI gate`, the required check | Only proven contracts enter the queue; one PR in CI at a time |
 | Every push, hourly | Full runs | Every suite on `main`; green commits become previews; red files a fix contract |
 | Daily | Learnings Digest | What each delivery taught, gathered for you to pick fixes |
 | Daily | Dependency Dashboard | Upgrades filed as Draft contracts; **SPLICE's own releases** listed for your go |
