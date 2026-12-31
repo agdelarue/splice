@@ -30,7 +30,7 @@ not an Assistant-authored proposal. Filing is neither approval nor dispatch; app
   applicable lifecycle checkpoint or an issue decision comment stating the decision with its authority and a
   decision summary (what the human decided, its effect and the reason given, in your words, never theirs): the issue
   never quotes the reply or names the chat, and no copy of the reply is kept in private local state either.
-- For `afk-research`, `hitl-explore` and `hitl-spec`, require the human's approving chat reply for the exact validated revision.
+- For `afk-research`, `hitl-decide` and `hitl-spec`, require the human's approving chat reply for the exact validated revision.
   On a go, `approve --contract REV --source session --summary TEXT --authority human`, `session` because the human
   decided in this chat and TEXT the approval's decision summary.
   Approval alone never authorizes dispatch; require an explicit go for that issue in the current conversation.
@@ -69,11 +69,11 @@ not an Assistant-authored proposal. Filing is neither approval nor dispatch; app
 |---|---|
 | Issue | [#57](https://github.com/example/reports/issues/57) Decide how CSV exports handle large reports · milestone 2.4 |
 | Goal | Agree what a user gets when a report is too large to export at once, so large customers stop hitting timeouts |
-| Kind | `hitl-explore`: the Lead compares alternatives with you in its own chat; every decision is yours. Publish the comparison in a PR or keep nothing |
+| Kind | `hitl-decide`: the Lead decides this with you in its own chat, one topic at a time; every decision is yours. No PR: the output is a decision record on the issue |
 | Decided | CSV stays the only export format (#41 decision record). No export may drop rows silently (constitution) |
 | In scope | The export behavior users see for large reports: limits, waiting, delivery, messages |
 | Out of scope | Implementation and storage choices; other formats; spec or code changes (follow-on contracts) |
-| Acceptance criteria | AC-1: verify the exact ending you confirmed, what stays and what is excluded (hard: disposition) |
+| Acceptance criteria | AC-1: you accept the decision record (human: @alice) |
 | References | `research/2026-11-20-export-benchmarks/` (export times by report size); `docs/product-specs/reports/export.md#csv-export` |
 | Tier and Budget | critical (<strong model>), 400 credits: one focused discussion; comparable decisions used 250–380 |
 

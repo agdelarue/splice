@@ -9,7 +9,7 @@
 - `hitl-` work: talk with the human in plain chat, one topic at a time, each with your view and the reason; keep
   blocking questions for the direct-human sequence: use native question forms only for the five direct-human cases
   in Input needed, however simple or complex the choice. Every decision comes from the human, never from your own
-  answer or a sub-agent review: only the named human's own comment passes a named human gate. Never reopen a
+  answer or a sub-agent review: only the named human's own comment accepts a decision record. Never reopen a
   Decided boundary unless the human does. Use the same routes as an `afk-` Lead: cited clarifications from the
   Assistant while Working (a preference the human already recorded), the Assistant notification before your form,
   and your completion report; never ask the Assistant to invent the human's preference.
