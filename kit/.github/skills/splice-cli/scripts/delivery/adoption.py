@@ -12,7 +12,7 @@ from delivery.contract import (
     ContractError,
     declared_kind,
     declared_outcome,
-    is_contract_form,
+    is_work_form,
     parse_contract,
     splice_upgrade,
 )
@@ -59,7 +59,7 @@ def inventory(gh: GitHub, target: bool, own: int | None = None) -> dict[str, Any
             if prior.malformed or any("exploration" in record.data for record in prior.records):
                 raise ValueError(f"Target cannot verify earlier delivery records on #{number}")
     for number, body in gh.open_issue_bodies():
-        if number == own or not (is_contract_form(body) or re.search(r"(?m)^#{2,3} Outcome$", body)):
+        if number == own or not is_work_form(body):
             continue
         current = observe(gh, number, [])
         if current.issue.body != body or current.malformed or current.contract is None:

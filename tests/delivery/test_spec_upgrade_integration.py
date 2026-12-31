@@ -407,6 +407,43 @@ def test_new_unreserved_work_stops_an_already_proven_format_transition(world: Wo
 
 
 @pytest.mark.spec("EXI-PIN-2")
+@pytest.mark.parametrize("change", ["legacy", "revision", "proof"])
+def test_cutover_rechecks_its_authority_after_premerge(world: World, change: str) -> None:
+    from delivery_world import legacy_body
+
+    body = upgrade_body().replace("1.4.0", "0.39.1-preview.1")
+    lead = upgrade_lead(world, body)
+    adapt(lead)
+    reviews = MIRRORS + interface_only(f"{PRODUCT}#reporting", f"{TECHNICAL}#reporting")
+    lead.prove(results(body, reviews, upgrade_review()))
+    assert lead.run("queue")["ok"]
+    world.step()
+    main = world.gh.main_sha()
+
+    def after_premerge(gh: Any) -> None:
+        if gh.log[-1] != ("status", (lead.repo.head, gh.settings.premerge_context, "success")):
+            return
+        gh.after_write.remove(after_premerge)
+        if change == "legacy":
+            legacy = legacy_body(outcome="evidence").replace(" Outcome", "  Outcome ##").replace("\n", "\r\n")
+            assert contract.declared_outcome(contract.parse_contract(legacy, DEFAULT_BRANCH)) == "evidence"
+            world.issue(legacy)
+        elif change == "revision":
+            gh.issues[lead.issue].body = body.replace("## Goal\n", "## Goal\n\nChanged goal.\n")
+            assert gh.issues[lead.issue].body != body
+        else:
+            comments = gh.comments_by_issue[lead.issue]
+            comments.remove(next(c for c in comments if '"kind":"proof"' in c.body))
+
+    world.gh.after_write.append(after_premerge)
+    world.gh.finish(lead.pr)
+    world.step()
+    assert after_premerge not in world.gh.after_write
+    assert world.gh.main_sha() == main
+    assert world.gh.pull(lead.pr).draft and world.gh.issue(lead.issue).lane == "Working"
+
+
+@pytest.mark.spec("EXI-PIN-2")
 def test_inventory_rechecks_dependencies_and_legacy_work(world: World) -> None:
     from delivery import adoption
     from delivery.github import UnavailableError

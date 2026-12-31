@@ -351,6 +351,11 @@ def is_contract_form(body: str) -> bool:
     return bool(set(_headings(body)) & {"Goal", "Kind", "Acceptance criteria", "Tier and Budget"})
 
 
+def is_work_form(body: str) -> bool:
+    """Recognize both generations of outstanding work, including incomplete contracts."""
+    return is_contract_form(body) or "Outcome" in _headings(body)
+
+
 def _form_sections(body: str) -> dict[str, str]:
     """The contract-form sections, in order; any other section at their level is refused."""
     keys = {label: key for key, label in FORM_SECTIONS}
