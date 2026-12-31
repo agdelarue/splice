@@ -179,6 +179,34 @@ def test_supersession_must_agree_with_assessed_state_and_reliance(world: World) 
     writer.prove(report)
 
 
+@pytest.mark.spec("EXI-FILE-8", "EXI-SRC-2", "EXP-END-4")
+@pytest.mark.parametrize("example", ["```markdown\n## Decisions\n### D3 Example\n```", "~~~\n## Decisions\n~~~"])
+def test_fenced_examples_cannot_replace_visible_decisions_in_proof_or_handoff(world: World, example: str) -> None:
+    writer = world.lead(explore())
+    files = proposal()
+    files[BOARD] = files[BOARD].replace(
+        "## Research", "### D4 Forwarding supersedes D3\nOnly explicit assignments change authority.\n\n## Research"
+    )
+    files[BOARD] += "\n" + example + "\n"
+    writer.commit(**files)
+    report = results(writer)
+    review = report["exploration"]
+    assert set(review["decision_states"]) == {"D3", "D4"}
+    assert not writer.run("proof", report)["ok"]
+    review["decision_states"]["D3"] = "superseded"
+    writer.prove(report)
+    assert writer.run("queue")["ok"]
+    world.step()
+    world.gh.finish(writer.pr)
+    world.step()
+    pin = source(writer)
+    for decisions in ([], ["D3"], ["D3", "D4"]):
+        denied = world.issue(specification(pin | {"decisions": decisions}))
+        assert not world.assistant("validate", denied, None)["ok"]
+    valid = specification(pin | {"decisions": ["D4"], "independent": {"D3": "Replaced by D4."}})
+    assert world.assistant("validate", world.issue(valid), None)["ok"]
+
+
 @pytest.mark.spec("EXI-FILE-6", "EXI-OUT-5")
 def test_png_pixels_do_not_become_paths_but_text_metadata_is_screened(repo) -> None:
     def chunk(kind: bytes, value: bytes) -> bytes:

@@ -599,7 +599,8 @@ def markdown(text: str) -> str:
 
 
 def sections(text: str) -> dict[str, str]:
-    parts = re.split(r"(?m)^## ([^\n]+)$", text)
+    # Proof templates, retained decisions and downstream source checks also read raw Git blobs.
+    parts = re.split(r"(?m)^## ([^\n]+)$", markdown(text))
     return dict(zip(parts[1::2], parts[2::2], strict=True))
 
 
@@ -689,7 +690,7 @@ def topic_errors(topic: str, files: Mapping[str, str], before: Mapping[str, str]
             errors.append(f"{readme}: missing trial instructions")
             continue
         backlink = posixpath.relpath(board, trial) + "#"
-        if not any(target.startswith(backlink) for _, target in LINK.findall(files[readme])):
+        if not any(target.startswith(backlink) for _, target in LINK.findall(documents[readme])):
             errors.append(f"{readme}: link back to the question or decision required")
         required = ["Conditions", "Result", "Limitations"]
         if any(path.startswith(trial + "benchmark.") for path in files):

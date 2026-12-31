@@ -122,12 +122,24 @@ def test_a_finding_is_neither_a_choice_nor_permission_for_a_wider_trial() -> Non
     )
 
 
-@pytest.mark.spec("EXP-END-1", "EXP-END-3", "EXP-END-4", "EXP-END-6", "EXP-EDIT-1", "EXP-SPEC-1")
-def test_authority_does_not_flow_from_publication_or_a_closed_blocker() -> None:
+@pytest.mark.spec("EXP-EDIT-1")
+def test_preview_the_edit_and_direct_the_person_to_the_active_or_paused_owner() -> None:
     says(
         (GUIDE,),
         "first locate the topic writer",
+        "Show the proposed change in chat beside the surrounding board or design text, without editing files",
+        "direct the person to that Worker's conversation, whether the Worker is active or paused for input",
+        "Do not contact or steer the Worker",
         "Do not dispatch a competing writer or pass an edit as an instruction",
+        "Only for an unowned topic, propose an exploration-only `afk-fix`",
+        "Adding a question does not authorize answering it",
+    )
+
+
+@pytest.mark.spec("EXP-END-1", "EXP-END-3", "EXP-END-4", "EXP-END-6", "EXP-SPEC-1")
+def test_authority_does_not_flow_from_publication_or_a_closed_blocker() -> None:
+    says(
+        (GUIDE,),
         "including on another supported device, continue from current files without a new assignment or PR",
         "Even a negative result can be worth publishing",
         "Publication is not approval to build",

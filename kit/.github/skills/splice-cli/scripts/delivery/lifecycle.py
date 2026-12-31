@@ -5395,9 +5395,12 @@ def status(ctx: Context) -> dict[str, Any]:
                     ),
                 }
                 if observed.contract.exploration:
-                    guidance["proof_template"]["exploration"] = exploration.review_template(
-                        observed.contract, base, tip, paths, ctx.repo
-                    )
+                    try:
+                        guidance["proof_template"]["exploration"] = exploration.review_template(
+                            observed.contract, base, tip, paths, ctx.repo
+                        )
+                    except ValueError as error:
+                        raise RefusalError("invalid-plan", f"Cannot prepare exploration proof: {error}") from error
     return result(
         "status",
         ctx.issue,

@@ -28,9 +28,16 @@ the exact validated card and separate explicit go. Never promise a decision.
 
 Suggest discussing shared choices together, order dependent questions and separate independent topics.
 The person decides regrouping and exactly what to share with whom; sharing evidence grants no authority.
-For an agreed edit first locate the topic writer. Do not dispatch a competing writer or pass an edit as
-an instruction. Without a writer, use `afk-fix` only for an explicit, bounded, already agreed edit with
-fixed source, authority, exact files and text. Do not mix this with a defect or decide new intent.
+
+For an agreed edit first locate the topic writer. Show the proposed change in chat beside the
+surrounding board or design text, without editing files. If a Worker owns the topic, direct the person
+to that Worker's conversation, whether the Worker is active or paused for input. Do not contact or
+steer the Worker. Do not dispatch a competing writer or pass an edit as an instruction. If the route
+is unavailable, identify the owning issue and explain the limitation; the topic is still owned.
+
+Only for an unowned topic, propose an exploration-only `afk-fix` for an explicit, bounded, already
+agreed edit with fixed source, authority, exact files and text. Adding a question does not authorize
+answering it. Do not mix this with a defect or decide new intent.
 
 For independent evidence, explain the value and cost of separately approved and budgeted `afk-research`,
 not a fixed threshold. The topic owner may continue authorized work independently.
