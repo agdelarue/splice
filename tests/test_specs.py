@@ -1114,8 +1114,14 @@ def test_conversion_never_decides_drafts_or_overwrites_other_designs(repo: Path)
     with pytest.raises(ValueError, match="drafts.*reports.md"):
         adoption.design_actions(repo, config, "project")
     assert draft.read_text() == spec(status="proposed")
+    undecided = draft.with_name("undecided.md")
+    undecided.write_text(spec(status="proposed"))
     draft.write_text(spec())
-    (repo / "tool.py").write_text('print("overview alignment")\n')
+    with pytest.raises(ValueError, match="drafts.*undecided.md"):
+        adoption.design_actions(repo, config, "project")
+    assert undecided.read_text() == spec(status="proposed") and draft.read_text() == spec()
+    undecided.unlink()
+    (repo / "tool.py").write_text(f'print("{specs.OVERVIEW.removesuffix("-spec")} alignment")\n')
     with pytest.raises(ValueError, match="coverage consumer"):
         adoption.design_actions(repo, config, "project")
     new = repo / "handbook/design-specs"

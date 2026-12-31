@@ -53,10 +53,13 @@ style: |
   .ben { display: flex; justify-content: space-between; margin-top: 40px; }
   .ben div { white-space: nowrap; font-size: 21px; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 10px; }
   .ben b { flex: none; display: inline-block; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,0.16); border: 1.5px solid rgba(255,255,255,0.55); color: #ffffff; text-align: center; line-height: 38px; font-size: 21px; }
-  h1 img[alt="strands"] { height: 100px; width: auto; vertical-align: -6px; margin-left: 14px; opacity: 0.6; }
+  h1 + p { position: absolute; top: 70px; left: 72%; margin: 0; }
+  img[alt="strands"] { height: 100px; width: auto; opacity: 0.6; }
 </style>
 
-# SPLICE ![strands](deck/diagrams/splice-strands.svg)
+# SPLICE
+
+![strands](deck/diagrams/splice-strands.svg)
 
 The delivery examples use the installed 0.39.0 pin. In the 0.40.0 kit, [Exploration](idea-to-design.md)
 replaces decision-only work: publish a reviewed comparison or keep nothing, without authorizing a build.
@@ -338,7 +341,7 @@ Then the name field reads "Doe, Jane" in quotes.
 
 <div class="why">
 
-**The format**: a stable ID heading, exactly one `SHALL` sentence in an EARS form, and named Given/When/Then scenarios. Tests carry the ID: `@pytest.mark.spec("REPORT-EXPORT-1")`.
+**The format**: a stable ID heading, exactly one mandatory statement in an EARS form as shown above, and named Given/When/Then scenarios. Tests carry the ID: `@pytest.mark.spec("REPORT-EXPORT-1")`.
 
 **Detailed specs win**: where an overview page disagrees with a product or technical spec, it is corrected in the same PR; the spec check lists every page covering a changed spec.
 

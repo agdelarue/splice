@@ -432,7 +432,7 @@ class QueueStep:
         self.fetch_head(view.pull)
         if self.repo.is_ancestor(main, head):
             return head
-        if view.queue and "review" in view.queue.data:
+        if view.queue and ("review" in view.queue.data or "cutover" in view.queue.data):
             self.release(view, "proof-stale", "Updating this head requires renewed review and proof")
             return None
         try:
@@ -540,8 +540,14 @@ class QueueStep:
             return
         current = self.gh.pull(number)
         main = self.gh.main_sha()
-        if ("review" in queue.data or "cutover" in queue.data) and not self.review_current(
-            View(current, latest.statuses, latest, self.settings), main
+        refreshed = View(current, latest.statuses, latest, self.settings)
+        if ("review" in queue.data or "cutover" in queue.data) and (
+            not self.current(refreshed)
+            or refreshed.queue != queue
+            or latest.proof is None
+            or latest.proof != observed.proof
+            or latest.proof.url != queue.data["proof"]
+            or not self.review_current(refreshed, main)
         ):
             self.release(view, "proof-stale", "Renew the review and confirmation of this exact publication")
             return

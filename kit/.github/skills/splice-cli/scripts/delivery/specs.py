@@ -20,7 +20,7 @@ import posixpath
 import re
 import subprocess
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlsplit
@@ -1150,7 +1150,11 @@ def interface_candidates(
     their features it changes. Each needs the upgrade's independent `interface-only` review."""
     candidates: list[str] = []
     for path in changed_paths(files, before):
-        if not path.startswith(layout.trees):
+        if not path.startswith(layout.trees) and not (
+            path.startswith((f"{layout.root}/overview-specs/", f"{layout.root}/design-specs/"))
+            or path == layout.index
+            or (path == ROOT_README and (path in current.documents or path in previous.documents))
+        ):
             continue
         doc, old_doc = current.documents.get(path), previous.documents.get(path)
         if doc is None or old_doc is None or path not in files or path not in before:
@@ -1478,6 +1482,18 @@ def candidate_files(root: Path, base: str) -> dict[str, str]:
     }
 
 
+def transition_layouts(files: Mapping[str, str], before: Mapping[str, str], layout: Layout) -> tuple[Layout, Layout]:
+    from delivery import adoption, common
+
+    def pin(tree: Mapping[str, str]) -> str:
+        data = json.loads(tree.get(str(common.CONFIG_PATH), "{}"))
+        return data.get(common.PIN_KEY, "") if isinstance(data, dict) else ""
+
+    if adoption.bridge(pin(before)) and adoption.supports(pin(files)):
+        return replace(layout, page_type=DESIGN), replace(layout, page_type=OVERVIEW)
+    return layout, layout
+
+
 def report(
     files: Mapping[str, str],
     before: Mapping[str, str],
@@ -1486,8 +1502,9 @@ def report(
     default_branch: str | None = None,
 ) -> dict[str, Any]:
     """The check of the candidate `files` against the baseline `before`, and against `contract` when given."""
+    layout, prior = transition_layouts(files, before, layout)
     current = catalog(files, layout, changed=changed_paths(files, before))
-    previous = catalog(before, layout)
+    previous = catalog(before, prior)
     kind = None
     upgrade = None
     if contract is not None:
@@ -1511,6 +1528,11 @@ def report(
         *conformance_errors(current, previous, files, before, structure_only=structure_only),
         *research_errors(files, before, layout),
     ]
+    if prior != layout:
+        from delivery import adoption
+
+        errors.extend(previous.errors)
+        errors.extend(adoption.conversion_errors(files, before, prior, layout))
     topics: dict[str, list[str]] = {}
     for path in changed_paths(files, before):
         if not kind and path.startswith(exploration.ROOTS):

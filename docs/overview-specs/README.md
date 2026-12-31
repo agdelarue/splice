@@ -23,4 +23,4 @@ disagrees with them. The repository's root README is the overview's entry page, 
 - [Dependency Upkeep](dependencies.md): How dependency upkeep keeps every dependency supported and free of known high and critical vulnerabilities, SPLICE itself included.
 - [Specs](specs.md): How a repository states its desired behavior in a constitution, product, technical and overview specs, proven by spec-marked tests.
 - [Publishing SPLICE](publishing.md): How SPLICE itself is published: its repository, versions, previews and blessed releases.
-- [Presentation deck](deck.md): The whole SPLICE solution as Marp presentation slides.
+- [SPLICE](deck.md): The whole SPLICE solution as Marp presentation slides.

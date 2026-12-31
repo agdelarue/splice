@@ -114,7 +114,11 @@ exit "$status"
 # The spec indexes setup seeds under the configured docs root (`specs.root`, written here as `docs/`).
 SPEC_INDEXES = (
     Path("docs/README.md"),
-    Path("docs/design-specs/README.md"),
+    Path(
+        "docs/overview-specs/README.md"
+        if adoption.bridge(splice_common.splice_version())
+        else "docs/design-specs/README.md"
+    ),
     Path("docs/product-specs/README.md"),
     Path("docs/technical-specs/README.md"),
 )
@@ -1577,7 +1581,9 @@ def setup(
     templates = templates_of(root)
     spec_root, _domain = spec_settings(root)
     old_tree = root / spec_root / "overview-specs"
-    if old_tree.is_symlink() or (old_tree.is_dir() and any(old_tree.iterdir())):
+    if not adoption.bridge(splice_common.splice_version()) and (
+        old_tree.is_symlink() or (old_tree.is_dir() and any(old_tree.iterdir()))
+    ):
         raise InstallError("Convert the existing overview-specs tree through a reviewed installation or upgrade")
     values = config_values(root, branch=None, test_command=test_command, profiles=None)
     values.update(SPLICE_VERSION=str(config[PIN]), SPLICE_COMMIT=str(config.get(COMMIT) or ""))
@@ -1763,6 +1769,31 @@ def apply_upgrade_usage_fields(current: dict[str, Any] | None) -> int:
     return 0
 
 
+def cutover_receipt(root: Path) -> Path:
+    return Path(git(root, "rev-parse", "--absolute-git-dir")) / "splice-cutover"
+
+
+def upgrade_issue(root: Path, key: str) -> int | None:
+    branch = git(root, "branch", "--show-current")
+    binding = git(root, "config", "--get-all", f"branch.{branch}.{key}", check=False)
+    if binding and not re.fullmatch("[1-9][0-9]*", binding):
+        raise InstallError("Ambiguous upgrade issue binding")
+    return int(binding) if binding else None
+
+
+def verify_cutover(root: Path, inventory: str, target: str, commit: str, issue: int) -> None:
+    receipt = cutover_receipt(root)
+    plan = approved_plan(root, receipt.read_text().strip()) if receipt.is_file() else None
+    if (
+        not plan
+        or plan.get("upgrade") != target
+        or plan.get("commit") != commit
+        or plan.get("exploration", {}).get("issue") != issue
+        or adoption.exploration.digest(plan["exploration"]["work"]) != inventory
+    ):
+        raise InstallError("Review and apply a fresh upgrade preview for this release and outstanding work")
+
+
 def upgrade(target: Path, version: str, *, apply: bool, preview: str | None = None) -> int:
     """Move this checkout to SPLICE `version`, a release or a preview release: run that release's install on it,
     fetched from its tag. The one command that runs another release; every other command keeps running the default
@@ -1775,10 +1806,15 @@ def upgrade(target: Path, version: str, *, apply: bool, preview: str | None = No
             "<major>.<minor>.<patch>-preview.<n> (no branch, commit or other tag)"
         )
     root = check_target(target)
+    crossing = adoption.bridge(splice_common.splice_version()) and adoption.supports(version)
     with release.release_checkout(version) as (source, sha):
         entry = source / splice_common.KIT / release.ENTRY_PATH
         changes, outstanding = exploration_cutover(root, source / splice_common.KIT)
         boundary = {"components": preview_plan(root, changes), "work": outstanding}
+        if crossing:
+            boundary["issue"] = upgrade_issue(
+                root, splice_common.merged_config(existing_config(root))["issueBindingKey"]
+            )
         command = [sys.executable, str(entry), "install", "--target", str(root), "--commit", sha]
         if prerelease is not None:
             command += ["--version", version]
@@ -1811,7 +1847,10 @@ def upgrade(target: Path, version: str, *, apply: bool, preview: str | None = No
             if not stale:
                 if not result.returncode:
                     apply_files(root, changes)
-                return result.returncode or apply_upgrade_usage_fields(usage)
+                code = result.returncode or apply_upgrade_usage_fields(usage)
+                if not code and preview and crossing:
+                    cutover_receipt(root).write_text(preview + "\n")
+                return code
         shown = _relay(
             subprocess.run(command, env=environment, capture_output=True, text=True, timeout=600, check=False)
         )
@@ -1852,6 +1891,8 @@ def exploration_cutover(root: Path, target: Path) -> tuple[list[dict[str, Any]],
     config = existing_config(root)
     incoming = (target / splice_kit.EXPLORATION_PANEL).is_dir()
     outgoing = (root / splice_kit.EXPLORATION_PANEL).is_dir()
+    if adoption.bridge(splice_common.splice_version()):
+        outgoing = False
     if incoming and not all((target / path).is_file() for path in splice_kit.EXPLORATION_FILES):
         raise InstallError("Target has an incomplete Exploration capability")
     if incoming == outgoing:
@@ -1860,7 +1901,8 @@ def exploration_cutover(root: Path, target: Path) -> tuple[list[dict[str, Any]],
     work = {}
     if config.get("project"):
         try:
-            work = adoption.inventory(GhClient(load_settings(str(root), pinned=False)), incoming)
+            settings = load_settings(str(root), pinned=False)
+            work = adoption.inventory(GhClient(settings), incoming, upgrade_issue(root, settings.binding_key))
         except (UnavailableError, ValueError) as error:
             raise InstallError(f"Exploration cutover: {error}") from error
     if incoming:

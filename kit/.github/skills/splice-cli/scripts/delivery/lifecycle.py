@@ -2423,9 +2423,32 @@ def _cutover(ctx: Context, observed: Observed) -> dict[str, str]:
     return {"cutover": current} if current else {}
 
 
+def _verified_cutover(ctx: Context, observed: Observed, base: str, tip: str) -> dict[str, str]:
+    from pathlib import Path
+
+    from delivery import common, install, kit
+
+    checked = _cutover(ctx, observed)
+    if not adoption.bridge(common.splice_version()):
+        return checked
+    path = str(common.CONFIG_PATH)
+    old, new = (json.loads(ctx.repo.files(ref, (path,)).get(path, "{}")) for ref in (base, tip))
+    if not common.moves_pin(new, old) or not adoption.supports(new.get(common.PIN_KEY, "")):
+        return checked
+    target, commit = kit.pin_of(new)
+    upgrade = splice_upgrade(observed.contract)
+    if not upgrade or not checked or upgrade.target != target or upgrade.pinned != old.get(common.PIN_KEY):
+        raise RefusalError("invalid-contract", "The cutover requires its exact labelled whole-release upgrade")
+    try:
+        install.verify_cutover(Path(ctx.repo.toplevel()), checked["cutover"], target, commit, ctx.issue)
+    except (install.InstallError, OSError) as error:
+        raise RefusalError("proof-stale", str(error)) from error
+    return checked
+
+
 def _require_topic(ctx: Context, observed: Observed, busy: list[int]) -> None:
     contract = observed.contract
-    if declared_kind(contract) == "hitl-decide":
+    if declared_kind(contract) == "hitl-decide" and "hitl-decide" not in CONTRACT_KINDS:
         raise RefusalError("invalid-contract", "Earlier discussions are historical; reframe and approve new work")
     if contract is None or not contract.exploration:
         return
@@ -2801,7 +2824,7 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
         criteria=results["criteria"],
         commands=commands,
         proof={"base": base, "tip": tip, "diff": diff},
-        **_cutover(ctx, observed),
+        **_verified_cutover(ctx, observed, base, tip),
         **({"exploration": results["exploration"]} if contract.exploration else {}),
         **({"requirements": restored} if restored is not None else {}),
     )
@@ -2829,11 +2852,19 @@ def _main_catalog(ctx: Context) -> Catalog:
 
 def _spec_catalogs(ctx: Context, base: str, tip: str) -> tuple[Catalog, Catalog]:
     """The spec catalogs of the proven tip and its proof base."""
-    root = (ctx.settings.specs.root,)
-    candidate = catalog(ctx.repo.files(tip, root), ctx.settings.specs)
+    from delivery import common, specs
+
+    root = (ctx.settings.specs.root, specs.ROOT_README, str(common.CONFIG_PATH))
+    files, before = ctx.repo.files(tip, root), ctx.repo.files(base, root)
+    layout, prior = specs.transition_layouts(files, before, ctx.settings.specs)
+    candidate = catalog(files, layout)
+    if layout != prior:
+        errors = adoption.conversion_errors(files, before, prior, layout)
+        if errors:
+            raise RefusalError("invalid-plan", "; ".join(errors))
     if candidate.errors:
         raise RefusalError("invalid-plan", "; ".join(candidate.errors))
-    return candidate, catalog(ctx.repo.files(base, root), ctx.settings.specs)
+    return candidate, catalog(before, prior)
 
 
 def _whole_release_upgrade(ctx: Context, observed: Observed, contract: WorkContract) -> SpliceUpgrade | bool:
@@ -2946,7 +2977,7 @@ def _require_spec_reviews(
         unnumbered = changed_unnumbered_features(candidate, previous)
         adapted: list[str] = []
         if upgrade:
-            root = (ctx.settings.specs.root,)
+            root = (ctx.settings.specs.root, "README.md")
             adapted = interface_candidates(
                 candidate, previous, ctx.repo.files(tip, root), ctx.repo.files(base, root), ctx.settings.specs
             )
@@ -3213,6 +3244,8 @@ def queue(ctx: Context, body: str | None = None) -> dict[str, Any]:
     def fresh(holder: list[Record]) -> tuple[dict[str, Any], list[Step]]:
         _require_lane(observed, WORKING, command="queue")
         contract = _require_acknowledged(observed)
+        if declared_kind(contract) == "hitl-decide":
+            raise RefusalError("no-pr-kind", "A hitl-decide contract completes with its decision record")
         if contract.exploration and contract.exploration.endings:
             if (current_proof(observed, contract).data.get("exploration") or {}).get("ending") != "publish":
                 raise RefusalError("no-pr-kind", "Queue requires a confirmed publication, not keep-nothing")

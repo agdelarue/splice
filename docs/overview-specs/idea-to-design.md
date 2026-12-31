@@ -671,9 +671,28 @@ covers their ownership across installation, upgrades, rollback and removal.
 Our factory runs the installed release, not the code under review. The 0.39.0 checker rejects
 direct conversion of the eleven overview pages to `design-spec`. Adoption here first needs
 a compatible outgoing checker and a queue that can recheck even unreserved work immediately before
-integration. The latter is needed even in projects with no overview pages. Once both
-checkers can validate the transition, a separately authorized upgrade can install the preview
-when no other assignment is reserved or active. We can then try Exploration in a new chat.
+integration. The latter is needed even in projects with no overview pages.
+
+These are prerequisites, not published releases or permission to upgrade:
+
+1. From the clean, merged correction with full history, run `python3 tools/compatibility_preview.py`
+   with a new temporary destination. A separate release PR replaces `kit/` with the generated kit
+   and includes both generated plugin manifests and `tools/compatibility-source`. It keeps the
+   decision workflow and overview format. Its checks reproduce the kit from the recorded source,
+   run legacy delivery tests against it and run the full suite on the paired source, including both upgrades.
+   Wait for an untargeted full run to tag that main commit as a 0.39.1 preview. Do not promote it.
+2. In another queued PR restore the complete 0.40.0 kit and both manifests from that recorded
+   revision, removing `tools/compatibility-source`. Wait for its own green full run and distinct
+   preview tag. Never guess either preview number or substitute a version edit.
+3. Choose the exact compatibility preview first. After its exclusive upgrade merges, finish the
+   handoff, pull and start fresh. Resolve drafts separately. For each outstanding decision, check
+   dependencies and finish it under the old rules or obtain authority to shelve and reframe it.
+   New work needs fresh validation, approval and go. Keep frozen evidence intact.
+4. Separately authorize the corrected preview with no other reservation or active assignment.
+   Review the complete conversion and inventory, approve the exact digest and verify the applied
+   result independently. Changes require reconciliation and fresh review, not a manual move.
+   Only after merge and handoff can we try Exploration in a new chat. Promotion is separate.
+
 See [CI and releases](../product-specs/factory/ci-and-releases.md#preview-releases-in-splices-own-factory),
 [Delivery lifecycle](../product-specs/factory/lifecycle.md#splice-upgrades-run-alone) and
 [Installation and doctor](../product-specs/factory/installation.md#upgrading-to-a-preview-release).

@@ -68,7 +68,8 @@ def test_conversion_applies_then_setup_previews_cleanly(repo: Path, capsys: pyte
         previous.write_text(text.replace("domain: project", "domain: origin").replace("design-spec", "overview-spec"))
     note = repo / "research/notes.md"
     note.parent.mkdir()
-    note.write_text("[Reports](../docs/overview-specs/deck.md)\n")
+    old_deck = Path("docs/overview-specs") / "deck.md"
+    note.write_text(f"[Reports](../{old_deck})\n")
     args = ["--target", str(repo), "--commit", COMMIT, *RECORD_KEYS]
     assert install.install_main(args) != 0
     assert "research/notes.md" in capsys.readouterr().out

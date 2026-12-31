@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
-from delivery import exploration
+from delivery import common, exploration
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -52,7 +52,8 @@ FORM_SECTIONS = (
 )
 FORM_NAME = "the contract form: " + ", ".join(label for _key, label in FORM_SECTIONS)
 # The Kind's prefix is the mode: `hitl-` works with the human in the Lead's chat, `afk-` works alone.
-KINDS = ("afk-research", "hitl-explore", "hitl-spec", "afk-spec", "afk-deliver", "afk-fix")
+DISCUSSION = "hitl-decide" if common.splice_version() == "0.39.1" else "hitl-explore"
+KINDS = ("afk-research", DISCUSSION, "hitl-spec", "afk-spec", "afk-deliver", "afk-fix")
 # Kinds whose contract traces to something the human already accepted: the Factory Assistant approves them itself.
 TRACED_KINDS = frozenset({"afk-spec", "afk-deliver", "afk-fix"})
 BOUNDARY_PARTS = ("Decided", "In scope", "Out of scope")
@@ -350,6 +351,11 @@ def is_contract_form(body: str) -> bool:
     return bool(set(_headings(body)) & {"Goal", "Kind", "Acceptance criteria", "Tier and Budget"})
 
 
+def is_work_form(body: str) -> bool:
+    """Recognize both generations of outstanding work, including incomplete contracts."""
+    return is_contract_form(body) or "Outcome" in _headings(body)
+
+
 def _form_sections(body: str) -> dict[str, str]:
     """The contract-form sections, in order; any other section at their level is refused."""
     keys = {label: key for key, label in FORM_SECTIONS}
@@ -510,6 +516,8 @@ def _form_contract(body: str, research_root: str | None, *, history: bool = Fals
         scope = exploration.scope(fields, gates)
     except ValueError as error:
         raise ContractError(str(error)) from error
+    if scope and DISCUSSION == "hitl-decide":
+        raise ContractError("Exploration requires the Exploration release")
     problems = [] if scope and scope.edits else _kind_problems(kind, gates, research_root)
     if problems:
         raise ContractError("; ".join(problems))

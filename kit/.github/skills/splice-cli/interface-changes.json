@@ -100,6 +100,41 @@
       "old": "overview alignment",
       "new": "design alignment",
       "adaptation": "Read the new alignment report key and two-status counts; verify the same detailed coverage and review all covering pages."
+    },
+    {
+      "old": "template docs/design-specs/README.md",
+      "new": "template docs/overview-specs/README.md in the 0.39.1 compatibility preview only",
+      "adaptation": "Keep the overview tree on 0.39.1. Convert it through the separately approved upgrade to 0.40.0, not by rolling an Exploration project back to the compatibility preview."
+    },
+    {
+      "old": "skill splice-exploration",
+      "new": "0.39.1 retains the decision workflow; 0.40.0 supplies the Exploration skill",
+      "adaptation": "Finish or reconcile incompatible work first. Do not start Exploration on the compatibility preview."
+    },
+    {
+      "old": "extension splice-exploration/extension.json",
+      "new": "Canvas registration only in 0.40.0",
+      "adaptation": "No canvas on the 0.39.1 compatibility preview. Do not install individual files."
+    },
+    {
+      "old": "extension splice-exploration/extension.mjs",
+      "new": "Canvas provider only in 0.40.0",
+      "adaptation": "Use the complete 0.40.0 kit after the compatibility preview."
+    },
+    {
+      "old": "extension splice-exploration/board.html",
+      "new": "Canvas view only in 0.40.0",
+      "adaptation": "Use the complete 0.40.0 kit after the compatibility preview."
+    },
+    {
+      "old": "extension splice-exploration/board.js",
+      "new": "Canvas renderer only in 0.40.0",
+      "adaptation": "Use the complete 0.40.0 kit after the compatibility preview."
+    },
+    {
+      "old": "extension splice-exploration/board.css",
+      "new": "Canvas styles only in 0.40.0",
+      "adaptation": "Use the complete 0.40.0 kit after the compatibility preview."
     }
   ]
 }

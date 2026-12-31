@@ -7,10 +7,19 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from delivery import common, exploration, specs
-from delivery.contract import ContractError, declared_kind, is_contract_form, parse_contract, splice_upgrade
+from delivery import common, exploration, interfaces, kit, specs
+from delivery.contract import (
+    ContractError,
+    declared_kind,
+    declared_outcome,
+    is_work_form,
+    parse_contract,
+    splice_upgrade,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from delivery.github import GitHub
 
 
@@ -18,13 +27,21 @@ def supports(pin: str) -> bool:
     return common.version_key(common.release_version(pin)) >= common.version_key("0.40.0")
 
 
+def bridge(pin: str) -> bool:
+    return common.release_version(pin) == "0.39.1"
+
+
 def require_outgoing_gate(root: Path, config: dict[str, Any], target: str) -> None:
     """Target install is also called by the old upgrader, whose queue owns the final recheck."""
     if not supports(target):
         return
-    default, _ = common.default_config(root, config)
+    default, branch = common.default_config(root, config)
     for origin in (default, config):
         if origin and origin.get("project") and not supports(origin.get(common.PIN_KEY, "")):
+            if bridge(origin.get(common.PIN_KEY, "")) and default and bridge(default.get(common.PIN_KEY, "")):
+                files = kit.tree_owned_files(root, f"origin/{branch}")
+                if ".github/skills/splice-cli/scripts/delivery/adoption.py" in files:
+                    continue
             raise ValueError(
                 "A compatible outgoing queue must recheck unreserved Draft and Approved work through integration. "
                 "Upgrade the checking path before adopting Exploration."
@@ -42,20 +59,23 @@ def inventory(gh: GitHub, target: bool, own: int | None = None) -> dict[str, Any
             if prior.malformed or any("exploration" in record.data for record in prior.records):
                 raise ValueError(f"Target cannot verify earlier delivery records on #{number}")
     for number, body in gh.open_issue_bodies():
-        if number == own or not (is_contract_form(body) or re.search(r"(?m)^#{2,3} Outcome$", body)):
+        if number == own or not is_work_form(body):
             continue
         current = observe(gh, number, [])
         if current.issue.body != body or current.malformed or current.contract is None:
             raise ValueError(f"Cannot verify outstanding contract #{number}")
-        if own is None and gh.settings.upgrade_label in current.issue.labels and splice_upgrade(current.contract):
-            continue
         kind = declared_kind(current.contract)
-        if current.reservation or current.owner or current.issue.lane in {"Working", "Merging", "Input needed"}:
+        if (
+            current.reservation
+            or current.owner
+            or gh.settings.taken_label in current.issue.labels
+            or current.issue.lane in {"Working", "Merging", "Input needed"}
+        ):
             raise ValueError(f"Wait for active assignment #{number} before cutover")
         if target:
             incompatible = (
                 kind == "hitl-decide"
-                or (current.contract.form == "legacy" and current.contract.fields.get("outcome") == "evidence")
+                or declared_outcome(current.contract) == "evidence"
                 or "overview-specs/" in body
                 or "Status: proposed" in body
             )
@@ -66,7 +86,7 @@ def inventory(gh: GitHub, target: bool, own: int | None = None) -> dict[str, Any
         work[str(number)] = {
             "lane": current.issue.lane,
             "revision": current.revision,
-            "dependencies": list(current.issue.blocked_by),
+            "dependencies": sorted(current.issue.blocked_by),
             "records": exploration.digest([record.data for record in current.records]),
         }
     return work
@@ -80,6 +100,28 @@ def upgrade_inventory(gh: GitHub, body: str, own: int) -> str | None:
     if not upgrade or supports(upgrade.pinned) == supports(upgrade.target):
         return None
     return exploration.digest(inventory(gh, supports(upgrade.target), own))
+
+
+def converted_text(text: str, moved: bool) -> str:
+    text = text.replace("overview-specs/", "design-specs/").replace("overview alignment", "design alignment")
+    if moved:
+        text = re.sub(r"(?m)^type: (['\"]?)overview-spec\1$", "type: design-spec", text, count=1)
+    return text
+
+
+def conversion_errors(
+    files: Mapping[str, str], before: Mapping[str, str], prior: specs.Layout, target: specs.Layout
+) -> list[str]:
+    errors = []
+    for path, text in before.items():
+        if path.startswith(prior.overview):
+            destination = path.replace(prior.overview, target.overview, 1)
+            expected = converted_text(text, True) if path.endswith(".md") else text
+            if files.get(destination) != expected or path in files:
+                errors.append(f"Incomplete conversion of {path} to {destination}")
+    if specs.overview_entry(before, prior) != specs.overview_entry(files, target):
+        errors.append("Conversion changed entry page coverage")
+    return errors
 
 
 def design_actions(root: Path, config: dict[str, Any], domain: str) -> list[dict[str, Any]]:
@@ -105,9 +147,13 @@ def design_actions(root: Path, config: dict[str, Any], domain: str) -> list[dict
     if not has_old:
         return []
     files = dict(before)
+    self_hosted = interfaces.splice_source(before)
     actions: list[dict[str, Any]] = []
     for path, text in before.items():
         if common.owned(path):
+            continue
+        if self_hosted and path.startswith("kit/"):
+            # A release's own migration code, templates and interface history are not installed consumers.
             continue
         moved = path.startswith(old)
         destination = target.overview + path[len(old) :] if moved else path
@@ -118,16 +164,21 @@ def design_actions(root: Path, config: dict[str, Any], domain: str) -> list[dict
         original = root / path
         if original.resolve() != original or not original.is_file():
             raise ValueError(f"Non-regular conversion input: {path}")
+        consumer = self_hosted and path in {"Makefile", "tests/test_plugin.py"}
         if (
             not path.endswith(".md")
+            and not consumer
             and not text.startswith("\0binary-sha256:")
             and ("overview-specs/" in text or "overview alignment" in text)
         ):
             raise ValueError(f"Review inbound reference or coverage consumer before conversion: {path}")
-        if path.endswith(".md"):
-            text = text.replace("overview-specs/", "design-specs/").replace("overview alignment", "design alignment")
-            if moved:
-                text = re.sub(r"(?m)^type: (['\"]?)overview-spec\1$", "type: design-spec", text, count=1)
+        if path.endswith(".md") or consumer:
+            if self_hosted and path.startswith(layout.trees):
+                # Detailed requirements describe both interfaces, including the one being replaced.
+                if re.search(r"\]\([^)]*overview-specs/", text):
+                    raise ValueError(f"Detailed spec links back to the overview: {path}")
+                continue
+            text = converted_text(text, moved)
             data = text.encode("utf-8")
         else:
             data = original.read_bytes()
@@ -145,7 +196,12 @@ def design_actions(root: Path, config: dict[str, Any], domain: str) -> list[dict
             }
         )
     actions.extend({"path": path, "kind": "design", "action": "remove"} for path in before if path.startswith(old))
-    for selected in [layout, target] if config.get("spliceVersion") else [target]:
+    pin = config.get(common.PIN_KEY)
+    if pin and bridge(pin):
+        previous = specs.report(before, before, layout)
+        if previous["errors"]:
+            raise ValueError("Incompatible outgoing tree: " + "; ".join(previous["errors"]))
+    for selected in [layout, target] if pin and not bridge(pin) else [target]:
         checked = specs.report(files, before, selected)
         if checked["errors"]:
             raise ValueError(f"Incompatible {selected.page_type} checker: " + "; ".join(checked["errors"]))
