@@ -2,13 +2,13 @@
 type: technical-spec
 domain: factory
 summary: "How a repository runs one SPLICE, the release its default branch pins: the SPLICE files in each checkout, the version check, install and upgrade, CI identity, doctor's pin checks, the per-clone hook and SPLICE installed in itself."
-implements: ["INSTALL-INIT-1", "INSTALL-INIT-2", "INSTALL-INIT-3", "INSTALL-INIT-4", "INSTALL-INIT-5", "INSTALL-FILES-1", "INSTALL-FILES-2", "INSTALL-FILES-3", "INSTALL-FILES-4", "INSTALL-FILES-5", "INSTALL-FILES-6", "INSTALL-FILES-7", "INSTALL-SETUP-1", "INSTALL-DOCTOR-3", "INSTALL-DOCTOR-4", "INSTALL-DOCTOR-6", "INSTALL-DOCTOR-12", "INSTALL-DOCTOR-17", "INSTALL-DOCTOR-18", "INSTALL-HOOK-1", "INSTALL-HOOK-2", "INSTALL-HOOK-3", "INSTALL-HOOK-5", "INSTALL-TEAM-1", "INSTALL-TEAM-3", "INSTALL-UPGRADE-2", "INSTALL-UPGRADE-3", "INSTALL-UPGRADE-10", "INSTALL-UPGRADE-11", "INSTALL-UPGRADE-12", "INSTALL-UPGRADE-13", "INSTALL-UPGRADE-14", "INSTALL-UPGRADE-15", "INSTALL-UPGRADE-16", "INSTALL-UPGRADE-17", "INSTALL-UPGRADE-18", "INSTALL-UPGRADE-19", "INSTALL-UPGRADE-20", "INSTALL-DOCTOR-20", "INSTALL-FILES-8", "INSTALL-FILES-9", "INSTALL-LOCAL-2", "INSTALL-LOCAL-3", "INSTALL-REMOVE-1", "INSTALL-PLATFORM-1", "LIFE-CLEAN-1", "INSTALL-COMPLETE-1", "INSTALL-COMPLETE-2", "INSTALL-COMPLETE-3", "ASSIST-UPGRADE-12"]
+implements: ["INSTALL-EXP-1", "INSTALL-EXP-2", "INSTALL-INIT-1", "INSTALL-INIT-2", "INSTALL-INIT-3", "INSTALL-INIT-4", "INSTALL-INIT-5", "INSTALL-FILES-1", "INSTALL-FILES-2", "INSTALL-FILES-3", "INSTALL-FILES-4", "INSTALL-FILES-5", "INSTALL-FILES-6", "INSTALL-FILES-7", "INSTALL-SETUP-1", "INSTALL-DOCTOR-3", "INSTALL-DOCTOR-4", "INSTALL-DOCTOR-6", "INSTALL-DOCTOR-12", "INSTALL-DOCTOR-17", "INSTALL-DOCTOR-18", "INSTALL-HOOK-1", "INSTALL-HOOK-2", "INSTALL-HOOK-3", "INSTALL-HOOK-5", "INSTALL-TEAM-1", "INSTALL-TEAM-3", "INSTALL-UPGRADE-2", "INSTALL-UPGRADE-3", "INSTALL-UPGRADE-10", "INSTALL-UPGRADE-11", "INSTALL-UPGRADE-12", "INSTALL-UPGRADE-13", "INSTALL-UPGRADE-14", "INSTALL-UPGRADE-15", "INSTALL-UPGRADE-16", "INSTALL-UPGRADE-17", "INSTALL-UPGRADE-18", "INSTALL-UPGRADE-19", "INSTALL-UPGRADE-20", "INSTALL-DOCTOR-20", "INSTALL-FILES-8", "INSTALL-FILES-9", "INSTALL-LOCAL-2", "INSTALL-LOCAL-3", "INSTALL-REMOVE-1", "INSTALL-PLATFORM-1", "LIFE-CLEAN-1", "INSTALL-COMPLETE-1", "INSTALL-COMPLETE-2", "INSTALL-COMPLETE-3", "ASSIST-UPGRADE-12"]
 depends_on: ["docs/product-specs/factory/installation.md", "docs/product-specs/factory/factory-assistant.md", "docs/technical-specs/factory/configuration.md"]
 ---
 
 # One SPLICE per repository
 
-SPLICE is installed in the repository. Its SPLICE-owned files are byte for byte the pinned release's `kit/.github/`
+SPLICE is installed in the repository. In the current layout its SPLICE-owned files are byte for byte the pinned release's `kit/.github/`
 tree: the skills `.github/skills/splice-*/`, the reusable workflows `.github/workflows/splice-*.yml`, the agent
 `.github/agents/splice-factory-assistant.agent.md`, the instructions `.github/instructions/splice.instructions.md`
 and the contract form `.github/ISSUE_TEMPLATE/splice-contract.yml`. All SPLICE code is in
@@ -502,6 +502,32 @@ Then setup reports the preserving chain and doctor keeps the hook at `post-check
 Given a foreign worktree-sweeping `post-checkout` hook and an existing `post-checkout.legacy`,
 When doctor inspects and chains the hook,
 Then the original hook's contents and permissions and `post-checkout.legacy` are preserved, with any unsafe file collision failing explicitly instead of overwriting either.
+
+## Exploration layout
+Status: approved
+
+For pins shipping [Exploration interfaces](exploration.md), the following rule qualifies the inventory
+throughout this document (including self-installation) and replaces PIN-LAYOUT-4 only as to canvas code.
+
+### PIN-EXP-1: Sole code-location exception
+
+WHEN the pin ships Exploration, SPLICE SHALL keep all installed SPLICE code in `.github/skills/splice-cli/scripts/` except the pinned kit's canvas provider and rendering code in `.github/extensions/splice-exploration/`, keeping `.splice/` configuration-only.
+
+#### Scenario: extra engine copy
+
+Given the exact kit extension and a second copy of lifecycle code outside the CLI skill,
+When verifying the layout,
+Then only the kit canvas exception applies and the additional engine copy remains forbidden.
+
+### PIN-EXP-2: One release inventory
+
+WHEN the target includes Exploration, SPLICE SHALL install and verify its shared skill and complete workspace extension byte for byte as part of the same kit, including in SPLICE's own installed factory.
+
+#### Scenario: candidate differs from installed pin
+
+Given a new renderer under development in the kit,
+When checking a PR that keeps the installed pin,
+Then the installed renderer must still match the default branch and only a verified upgrade can install the new one.
 
 ## Repository contents
 Status: implemented

@@ -1,7 +1,7 @@
 ---
 type: overview-spec
 summary: "How to install SPLICE into a repository, add teammates, upgrade, roll back and uninstall it."
-covers: ["docs/product-specs/factory/installation.md", "docs/technical-specs/factory/pinned-execution.md", "docs/technical-specs/factory/configuration.md"]
+covers: ["docs/product-specs/factory/installation.md", "docs/technical-specs/factory/pinned-execution.md", "docs/technical-specs/factory/configuration.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md"]
 ---
 
 # Installation
@@ -13,6 +13,12 @@ Assistant**, and everything else (every upgrade, every change) is a contract a D
 [Installation and doctor](../product-specs/factory/installation.md); this page shows how to go through them.
 
 ## What lands in your repository
+
+The inventory below describes today's installation. With planned [Exploration](../product-specs/factory/exploration.md),
+the kit will also install the shared skill and workspace canvas extension. Only the canvas code
+will sit outside the CLI skill. Using it is optional; verifying both components is not.
+Upgrades and rollbacks will check compatibility through integration, even for newly filed work.
+Removing those components leaves your boards, experiments and unrelated extensions alone.
 
 SPLICE comes with every checkout: the agent, the skills, `splice.py` and SPLICE's reusable workflows are files of
 your repository, pinned to one release. There is no plugin to keep in sync, no per-machine cache and no download at

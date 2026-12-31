@@ -1,7 +1,7 @@
 ---
 type: overview-spec
 summary: "How the Factory Assistant and Workers use contracts and skills to carry choices from exploration into specifications and delivery."
-covers: ["docs/constitution.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/specs-and-research.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/lead-settings.md", "docs/product-specs/factory/budget-and-usage.md", "docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/spec-check.md", "docs/technical-specs/factory/ci-queue.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md"]
+covers: ["docs/constitution.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/specs-and-research.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/lead-settings.md", "docs/product-specs/factory/budget-and-usage.md", "docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/spec-check.md", "docs/technical-specs/factory/ci-queue.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md", "docs/technical-specs/factory/pinned-execution.md", "docs/technical-specs/factory/delivery-records.md"]
 ---
 
 # From idea to design
@@ -103,11 +103,13 @@ the agreed sources don't settle it, the `afk-spec` Worker pauses and asks you di
 in its own chat. It shows the failing case, the trade-off and its recommendation.
 You don't have to explain the problem again to the Assistant.
 
-If your answer clarifies the existing design, the Worker records it and resumes.
+If existing authority can answer a question, the Worker uses it or asks the Assistant
+for a cited clarification while Working. If your answer after a pause clarifies the
+existing design without changing the contract, the Worker records it and resumes.
 If it changes the design, the Worker can't edit the exploration under `afk-spec`.
 The [existing owner or a separately authorized Worker](#updating-an-existing-exploration)
 updates **Current thinking** and the affected designs and [checks them together](#after-every-decision).
-The Assistant amends the contract with your approval to cite the corrected revision.
+You review the complete correction. The Assistant amends the contract with your approval to cite that revision.
 The same `afk-spec` Worker resumes against that revision and rechecks the case.
 
 ### Feature status
@@ -215,6 +217,9 @@ before handing the board to another Worker:
 If a trial or a change of goal later exposes a faulty assumption, the Worker follows
 the same process. It records what changed and which earlier evidence still applies.
 Reopening a question in exploration doesn't amend existing specs or delivery contracts.
+Only you can reopen a fixed contract decision. If a change needs different authority
+or more files, the Worker stops dependent work for your decision and the necessary
+amendment before updating and rechecking the whole change. It doesn't publish a subset.
 
 Explain dependencies beside the links. For example, a personal list depends on who can
 approve, while a release view depends on what still blocks the release. Both refer to
@@ -430,7 +435,9 @@ again. Publishing a board and asking to specify it are separate actions.
 **With a PR**, the Worker checks the paths, links and evidence. A benchmark needs its
 workload, conditions and limitations. A spike doesn't need a production test suite and
 can't prove the product works. You review a fixed version before the Worker submits it
-to the queue. Changing that version requires a new review.
+to the queue. Changing that version, what you keep or what you exclude requires fresh
+review and confirmation. Even a clean queue merge that changes the head sends the work
+back for review and proof, freeing the lane.
 
 **Without a PR**, the Worker shows which edits would be lost and confirms there's
 nothing to keep. It verifies that no changes or PR remain for this assignment. It can't
@@ -484,6 +491,9 @@ where you left it. A canvas you closed stays closed.
 **When you switch devices.** A secondary goal is to follow the same live chat and board
 from a laptop without starting a server or configuring ports or tunnels. If the connection
 doesn't support the canvas, chat and Markdown still work.
+If an intact canvas fails to open, the Worker explains why it couldn't open when known
+and continues through decisions, linked updates, checks and final review without it.
+This doesn't excuse missing or modified installation files.
 
 ### What the Worker writes
 
@@ -557,7 +567,10 @@ the question while you continue exploring.
 
 Findings go back to the conversation that requested them. Today a Worker can read a
 research folder only if its contract names it. The Assistant adds the reference with
-your approval if an amendment is needed.
+your approval if an amendment is needed. It returns the findings to the requesting
+topic once authorized, explaining any blocked return to you without interrupting a
+Worker waiting for human input. If research is disabled, it explains that limit instead
+of offering a research contract.
 
 The Exploration Worker checks whether the result still answers your question. A study
 of how quickly people resume a discussion can't tell you whether they recognize the
@@ -587,9 +600,11 @@ You can keep the original scope or require that view before releasing the list.
 **If you need both views**, the delivery Worker pauses. On the delivery issue, it
 summarizes the scope change you authorized. An edit to the exploration board can't
 redirect work in progress.
-If you raise the change with the Assistant first, it asks the Worker to hold the affected
-action. The Assistant explains the dependency and extra cost. Only it can amend the
-contract, with your approval. The Worker waits for any required amendment.
+If you raise the change with the Assistant first, it asks a running Worker to hold the affected
+action. If the Worker is waiting for human input, the Assistant holds its own action and
+doesn't contact the Worker unless you request a hold. The Assistant explains the dependency
+and extra cost. Only it can amend the contract, with your approval. The Worker waits
+for any required amendment.
 
 The Assistant can propose separate work for the risk view. On the board, the
 Exploration Worker explains why the goal changed. It updates **Current thinking**
@@ -639,15 +654,16 @@ Exploration. [Exploration](../product-specs/factory/exploration.md) and
 The specs need to distinguish publication from acceptance. The document conventions,
 indexes, contract boundaries and checks must support the proposed paths before Workers
 can use them. Check that replacing `hitl-decide` keeps old decisions readable and
-accounts for approved work that hasn't started.
+accounts for Draft and Approved work through integration, including work added after
+preview. Incompatible work blocks an upgrade or rollback even without a reservation.
 
 Retire `proposed` in the spec format, authoring instructions, review rules and spec
 check together. Removing the status doesn't turn an existing draft into an approved
 feature.
 
-The pinned release would install the canvas with the repository. Today the installer
-plugin only installs SPLICE. [Installation and doctor](../product-specs/factory/installation.md#installing-splice)
-needs to cover installation, ownership, verification, upgrades and removal of the extension.
+The Exploration kit will install both the shared skill and the workspace extension.
+Only using the canvas is optional. [Installation and doctor](../product-specs/factory/installation.md#exploration-installation)
+covers their ownership across installation, upgrades, rollback and removal.
 
 ### Trying the change in SPLICE itself
 

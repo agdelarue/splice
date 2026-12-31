@@ -130,12 +130,14 @@ flowchart LR
 Learn more:
 
 - [Specs index](docs/README.md): SPLICE's own product and technical specs, the authoritative statement of its
-  behavior, each requirement proven by a marked test. The overview pages below explain and link to them.
+  behavior. Delivery proves implemented behavior with marked tests; approved features may still be unbuilt.
+- [From idea to design](docs/overview-specs/idea-to-design.md): planned Exploration with a Markdown board,
+  linked designs and a kit-supplied canvas you can choose to use. This isn't installed yet.
 - [Constitution](docs/constitution.md): what SPLICE is and is not, and what belongs in it.
 - [Installation](docs/overview-specs/installation.md): requirements, `/splice-init` step by step, teammates, upgrading, uninstalling.
 - [Process](docs/overview-specs/process.md): lanes and commands, intake, dispatch, delivery, the queue step, cleanup and rework.
 - [Specs](docs/overview-specs/specs.md): product and technical specs, requirement IDs and spec-marked tests.
-- [Work Contract](docs/overview-specs/work-contract.md): the six sections, the five Kinds, acceptance criteria and the optional execution profile.
+- [Work Contract](docs/overview-specs/work-contract.md): the six sections, the six Kinds, acceptance criteria and the optional execution profile.
 - [CI](docs/overview-specs/ci.md): the PR fast gate, full runs with previews, promote releases and failure contracts.
 - [Dependency upkeep](docs/overview-specs/dependencies.md): security and upgrade tracks as ordinary contracts, SPLICE itself included.
 - [Presentation deck](docs/overview-specs/deck.md): the whole solution as Marp slides (`make deck` exports HTML;
@@ -153,6 +155,10 @@ Learn more:
 | Reusable workflows | `.github/workflows/splice-*.yml` in this repository: the CI scope and gate, spec check, full-run selection, preview tags, promote, failure reports, learnings digest and dependency dashboard, each running `splice.py` at a release tag |
 | In your repository | SPLICE's own files, byte for byte the pinned release's: the skills with all SPLICE code (`.github/skills/splice-*`), the reusable workflows (`.github/workflows/splice-*.yml`), the agent, `.github/instructions/splice.instructions.md` and the contract form `.github/ISSUE_TEMPLATE/splice-contract.yml`; `.splice/config.json` with the pin (`spliceVersion`, `spliceCommit`); thin workflows calling the installed reusable ones locally (PR Merge with its stable gate, Preview Release, Check, Promote, Learnings Digest, Dependency Dashboard) beside your own jobs; research folder rules and PR template. Your `.github/copilot-instructions.md` is never touched |
 | GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset and Dependabot alerts |
+
+The table and repository tree describe today's layout. The planned Exploration kit adds
+the shared skill and `.github/extensions/splice-exploration/` to the pinned installation.
+Only the canvas provider and renderer will contain SPLICE code outside the CLI skill.
 
 ## How it's built
 

@@ -1,13 +1,15 @@
 ---
 type: overview-spec
 summary: "How a repository states its desired behavior in a constitution, product, technical and overview specs, proven by spec-marked tests."
-covers: ["docs/product-specs/factory/specs-and-research.md", "docs/technical-specs/factory/spec-check.md"]
+covers: ["docs/product-specs/factory/specs-and-research.md", "docs/technical-specs/factory/spec-check.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md"]
 ---
 
 # Specs
 
 This page uses today's format. [From idea to design](idea-to-design.md#feature-status) describes the
 planned move from overview to design specs. Drafts won't become approved by changing the format.
+Specifying a board will use Current thinking and every linked design at the reviewed revision.
+Changing the design requires a corrected, rechecked and reviewed source and an approved amendment.
 
 Intent has a home ([SPLICE constitution](../constitution.md#5-core-beliefs)): the repository's constitution and specs are
 the single source of the **current desired behavior**; code is implementation evidence; issues and pull requests own

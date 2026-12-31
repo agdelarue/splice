@@ -13,6 +13,10 @@ workflows installed in the repository with the release it pins, beside the proje
 other: the PR fast gate decides whether one pull request may merge, and the full run decides whether a default-branch
 commit becomes a preview that can be released. Which suites run where is the [Test plan](test-plan.md).
 
+For planned `hitl-explore` publication only, [Exploration](exploration.md) qualifies CI-LANE-4:
+a changed head requires release for review instead of automatic promotion or rerun. The same gate,
+release safeguards and ordering apply.
+
 ## PR fast gate
 Status: implemented
 

@@ -9,7 +9,9 @@ depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/fact
 # Delivery records
 
 [Exploration interfaces](exploration.md) extends acceptance with reviewed publication or a clean
-no-PR outcome instead of a new decision-record copy.
+no-PR outcome instead of a new decision-record copy. For `hitl-explore` publication only,
+EXI-OUT-7 replaces REC-PROOF-3's clean-merge allowance: proof and confirmation cover only
+the exact reviewed head, retained work and exclusions. Ordinary proof transport is unchanged.
 
 The lifecycle keeps no state of its own. Every transition and fact a later command relies on is a delivery record:
 an issue comment written through the human's `gh`. Together with the issue's Project lane, its PR, the commit

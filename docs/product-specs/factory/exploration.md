@@ -49,7 +49,17 @@ Then the Worker creates or resumes the board and brings a new case without askin
 
 ### EXP-TALK-3: Shared judgment
 
-WHEN helping explore, the Assistant and Worker SHALL recommend the next move most likely to change the design, explaining why and challenging their own assumptions as well as the person's.
+WHEN helping explore, the Assistant and Worker SHALL challenge their own and the person's assumptions about the intended outcome with credible alternatives, including leaving the product alone.
+
+#### Scenario: challenge the solution
+
+Given a request for another dashboard,
+When the Assistant compares actionable and non-actionable delays,
+Then it tests whether the current notices already meet the need rather than assuming a new view is necessary.
+
+### EXP-TALK-5: Proportional next move
+
+WHEN leading the discussion, the exploring agent SHALL explain and recommend the smallest useful next step for the question most likely to change the design, moving freely between discussion, trials and design and skipping trials that cannot change the choice.
 
 #### Scenario: choose the least work that can answer
 
@@ -65,13 +75,43 @@ Then it explains trade-offs, credible alternatives and remaining uncertainties w
 
 ### EXP-TALK-4: Coordinate without steering
 
-WHEN topics overlap, the Assistant SHALL propose a grouping or order based on dependencies while leaving regrouping and sharing findings to the person.
+WHEN topics overlap, the Assistant SHALL recommend exploring a decision shared by both topics together, otherwise suggesting an order for dependent questions, while leaving regrouping and sharing findings to the person.
 
 #### Scenario: independent conversations
 
 Given two independent sessions and a tentative choice in one,
 When a shared assumption comes to light,
 Then the Assistant suggests exploring the common question together without passing the choice to the other Worker as an instruction.
+
+### EXP-TALK-6: Continue rather than restart
+
+WHEN starting a dedicated session, the Worker SHALL continue from the corrected brief and any verified shared revision without requiring repetition, creating or resuming the board and bringing a new case that tests inherited assumptions against the current need.
+
+#### Scenario: yesterday's answer damages shared work
+
+Given undo restored a whole document safely for a single author,
+When the new brief introduces collaboration,
+Then the Worker shows how restoring it now could erase a colleague's edit and identifies the changed assumption without asking for the old chat.
+
+### EXP-TALK-7: Try to overturn the recommendation
+
+WHEN considering a choice, the Assistant or Worker SHALL test the strongest counterexample across competing goals before recommending it and explain the trade-off, reasons and remaining uncertainties, proposing how to resolve material doubt instead of assuming it away.
+
+#### Scenario: the easy example misleads
+
+Given a single list works when recipient and approver coincide,
+When considering a recommendation,
+Then the agent first tests forwarding without reassignment and explains the risk of confusing notification with authority, leaving the decision to the person.
+
+### EXP-TALK-8: Separate sessions
+
+WHEN organizing independent topics, the Assistant SHALL propose separate sessions with no exchange of findings unless the person chooses what to share and with whom.
+
+#### Scenario: regroup later
+
+Given separate benchmark and handoff discussions,
+When the person shares only a timing limitation,
+Then the tentative benchmark policy stays in its own session and the limitation conveys no assignment authority.
 
 ## Keeping understanding current
 Status: approved
@@ -88,7 +128,17 @@ Then Current thinking explains who acts, who sees the risk, why both matter and 
 
 ### EXP-BOARD-2: Trace the reasoning
 
-WHEN updating the board, the Worker SHALL connect each question to its alternatives, assumptions, evidence, limitations, dependent designs and decisions with their reasons.
+WHEN updating the board, the Worker SHALL explain dependencies beside links, connecting each question to alternatives, assumptions, evidence, limitations, dependent designs and decisions with their goals and reasons.
+
+#### Scenario: two designs serve one goal
+
+Given two competing layouts and a complementary team view,
+When the Worker lists the designs,
+Then a sentence beside each link explains its scope and relationship, including which views depend on the same approval rule, without implying selection.
+
+### EXP-BOARD-6: Evidence worth revisiting
+
+WHEN consulting a source, the Worker SHALL record in Research and evidence why it was consulted, findings, limits, design implications and a concrete reason to revisit it, linked to the relevant question or decision.
 
 #### Scenario: evidence ages
 
@@ -98,7 +148,7 @@ Then the board explains why the source was consulted, what it showed, what still
 
 ### EXP-BOARD-3: Apply a choice immediately
 
-WHEN the person chooses, the Worker SHALL treat that choice as approved at that moment by recording it beside the question and immediately revising Current thinking and every directly or indirectly affected design.
+WHEN the person chooses within the assignment, the Worker SHALL apply that immediately approved choice as one complete update within authority: record it and its reason beside the question and immediately revise Current thinking and every directly or indirectly affected design.
 
 #### Scenario: suggestion then decision
 
@@ -108,7 +158,7 @@ Then both views reflect the rule and its reason without another vote, while the 
 
 ### EXP-BOARD-4: Test the combination
 
-WHEN a choice, goal, source of evidence or assumption changes, the Worker SHALL walk the resulting designs together against the goal, previous decisions and their assumptions.
+WHEN a choice, goal, source of evidence or assumption changes, the Worker SHALL repeat the walkthrough of all resulting designs together against the goal, previous decisions and assumptions, recording what changed and which evidence still applies.
 
 #### Scenario: locally plausible views fail together
 
@@ -118,7 +168,7 @@ Then the walkthrough exposes the lost team warning even though each view follows
 
 ### EXP-BOARD-5: Reopen rather than repair by inference
 
-IF the check exposes a conflict, THEN the Worker SHALL reopen the question visibly in chat, Open questions, Current thinking and affected designs with the failing case, alternatives and recommendation.
+IF the check exposes a conflict within scope, THEN the Worker SHALL reopen the board question with the person in chat, Open questions, Current thinking and affected designs with the failing case, alternatives and recommendation, withholding reliance on the previous answer for dependent work until resolved and rechecked.
 
 #### Scenario: leave it open
 
@@ -131,6 +181,32 @@ Then the previous answer is visibly unsafe for new dependent work but unrelated 
 Given the person replaces the one-view rule with one action and shared visibility,
 When the Worker applies the replacement and repeats the walkthrough,
 Then both designs preserve the warning through reassignment and a remaining build failure after approval, with the earlier choice identifiable as superseded.
+
+### EXP-BOARD-7: Focus is not a workflow
+
+WHEN a question is in focus, the Worker SHALL summarize the issue and next step with alternatives, findings and limits available in detail, allowing any number of open questions in focus independently of reader expansion.
+
+#### Scenario: two live questions
+
+Given two focused questions about ownership and visibility,
+When the reader expands a third,
+Then both summaries and next steps remain in focus and the third does not join them; later the Worker can leave none in focus.
+
+### EXP-BOARD-8: Authority before application
+
+IF a proposed or reopened choice conflicts with Decided points or requires authority beyond the assignment, THEN the Worker SHALL stop dependent action before applying it and follow the direct-human Input needed route for the decision and any required approved Assistant amendment, never reopening a Decided boundary unless the person does.
+
+#### Scenario: another file and a fixed boundary
+
+Given the person reopens a Decided visibility rule and the change reaches an excluded design,
+When checking the consequences,
+Then the Worker explains the conflict without changing the boundary, editing excluded files or publishing a subset; only after recorded authority, amendment and resume does the Worker apply the choice across all affected files and repeat the check.
+
+#### Scenario: no expansion
+
+Given the person declines the needed expansion,
+When reviewing the topic,
+Then the prior contract and specs still govern, no partial change is published and only independent authorized work can proceed after permitted resumption.
 
 ## Trials and research
 Status: approved
@@ -155,9 +231,19 @@ Given only the grouping of one reviewed variant was chosen,
 When the prototype changes and is later removed,
 Then the decision still identifies the grouping at its reviewed version, not colors, sort order or code, and explains the limits without needing the mockup.
 
+### EXP-TRY-8: Disposable experiments
+
+WHILE exploring within authority, the Worker SHALL allow the person to keep a spike with the topic in a PR, refine it or retire it later without changing published research or making the spike a product commitment.
+
+#### Scenario: the comparison outlives the prototype
+
+Given a published prototype and a dated report,
+When a later authorized exploration replaces and then removes the prototype,
+Then the report is unchanged and the board explains the result and what it cannot establish.
+
 ### EXP-TRY-3: Independent investigation
 
-WHEN independent evidence would help, the Assistant SHALL offer separately authorized and budgeted `afk-research` while the original exploration can continue.
+WHEN independent evidence would help and research is enabled, the Assistant SHALL offer separately authorized and budgeted `afk-research` while the original exploration can continue.
 
 #### Scenario: a cheap test informs a costly choice
 
@@ -165,15 +251,61 @@ Given a consequential question with no fixed threshold for separate research,
 When research is commissioned,
 Then its Worker returns findings and limitations in a new dated folder without choosing a design or replacing the topic owner.
 
+### EXP-TRY-9: Report the limits with the result
+
+WHEN delivering commissioned research, the research Worker SHALL report the findings and their limitations together in the new dated research folder, leaving the choice to the person.
+
+#### Scenario: repeat visits only
+
+Given a benchmark excluded first visits,
+When the research Worker publishes the report,
+Then the folder itself explains what was measured and why the result cannot establish first-visit performance, without selecting a design.
+
 ### EXP-TRY-4: Reconcile returning evidence
 
-WHEN findings return to the requesting conversation, the Exploration Worker SHALL reassess them against the current question before using them.
+WHEN authorized findings return to the requesting conversation, the Exploration Worker SHALL reassess their applicability and limits against the current goal and question before use, updating the board and affected designs under the same decision and consistency rules.
 
 #### Scenario: the question moved on
 
 Given an investigation measured resumption speed and the new concern is recognizing a revision,
 When the Assistant obtains approval for any needed amendment naming the research folder before the Worker reads it,
 Then the board explains why the measurement does not settle recognition and what could test it, leaving published research unchanged.
+
+### EXP-TRY-5: Disabled research
+
+WHERE research is disabled, the Assistant SHALL explain why a separate research contract is unavailable rather than offering one or substituting an unauthorized investigation.
+
+#### Scenario: no research root
+
+Given research is set to null,
+When independent evidence would help,
+Then the person hears the configuration limit and can continue within the existing brief without treating a local trial as independent evidence.
+
+### EXP-TRY-6: Return to the requester
+
+WHEN commissioned research finishes, the Assistant SHALL return its findings and limits to the requesting topic's conversation only when contact and access are permitted, first obtaining any necessary approved contract amendment naming the folder before the Worker reads it.
+
+#### Scenario: missing reference
+
+Given the requesting contract does not name the returned folder,
+When the result is ready,
+Then the Assistant arranges the required amendment through the existing intervention rules without sending the contents as a shortcut, and returns the findings to that Worker once authorized.
+
+### EXP-TRY-7: Visible blocked return
+
+IF routing, permission or a human wait prevents return, THEN the Assistant SHALL tell the person what blocked it and what is needed for safe return without messaging a waiting Worker, rerouting the result or claiming delivery.
+
+#### Scenario: waiting for the person
+
+Given a requesting Worker waiting for human input,
+When research finishes,
+Then the Assistant reports the delay outside the waiting chat, does not answer or interrupt it and returns the result only once the wait and any reference gap are resolved.
+
+#### Scenario: lost route
+
+Given the requester is no longer reachable or the amendment is refused,
+When the Assistant reports the outcome,
+Then the person knows the findings have not returned and why, and no other session receives them by default.
 
 ## An agreed edit
 Status: approved
@@ -190,7 +322,7 @@ Then the Assistant directs them to that conversation without writing, steering o
 
 ### EXP-EDIT-2: Publish only the agreement
 
-WHEN dispatched on the agreed edit, the Worker SHALL publish only the authorized change through a PR after checking the exact agreement, links and decision references.
+WHEN dispatched on the agreed edit, the Worker SHALL publish only the complete authorized change through a PR after checking the exact agreement, links, decision references and, for a decision, the full update and consistency loop, stopping on conflict or missing authority.
 
 #### Scenario: preserve a question
 
@@ -209,7 +341,7 @@ Status: approved
 
 ### EXP-END-1: Review the disposition
 
-WHEN finishing `hitl-explore`, the Worker SHALL show the person the actual changes to keep and lose, decisions, evidence limits and unresolved questions for confirmation of an allowed ending.
+WHEN finishing `hitl-explore`, the Worker SHALL show the person the exact revision, actual changes to keep and lose, decisions, evidence limits and unresolved questions for confirmation of an allowed ending, without reopening decisions, settling options or authorizing further work.
 
 #### Scenario: publish unfinished alternatives
 
@@ -257,13 +389,33 @@ Then the Assistant explains what is missing rather than reconstructing the board
 
 ### EXP-END-4: Distinguish closure from readiness
 
-WHEN considering dependent work, the Assistant SHALL verify the needed choice remains settled independently of the native issue blocker.
+WHEN considering dependent work, the Assistant SHALL verify the needed choice remains settled independently of the native issue blocker, withholding dependent work and offering available independent work instead if the answer is open.
 
 #### Scenario: closed with no answer
 
 Given a completed exploration saved two options or discarded the session,
 When a fix depends on choosing one,
 Then closing the blocker does not start the fix and the Assistant offers independent work while the choice waits.
+
+### EXP-END-5: Publish the reviewed whole
+
+WHEN publishing `hitl-explore`, the Worker SHALL submit all retained work together in one PR with fresh human review and confirmation whenever the head, retained work or exclusions change before integration.
+
+#### Scenario: only the base changed
+
+Given an approved disposition and a clean queue merge producing a different head,
+When the queue would run the new head,
+Then the PR returns to draft and the issue to Working with the reason, freeing the slot for other work until the new review and proof permit resubmission.
+
+### EXP-END-6: Stay in the same conversation
+
+WHEN returning to the same live chat, the person SHALL be able to continue from its current board without a PR, including on another supported device.
+
+#### Scenario: unfinished local comparison
+
+Given two local alternatives and no publication,
+When returning to the same live session,
+Then neither a new assignment nor a shared revision is needed to discuss them.
 
 ## From thinking to commitment
 Status: approved
@@ -290,13 +442,49 @@ Then the journey explains both events, observable scenarios distinguish them and
 
 ### EXP-SPEC-3: Resolve a gap at its source
 
-IF agreed sources cannot settle a consequential choice, THEN the specification Worker SHALL pause and ask the person directly in the same chat with the failing case, trade-off and recommendation.
+IF a consequential choice needs human judgment, THEN the specification Worker SHALL use the existing direct-human Input needed sequence in the same chat with the failing case, trade-off and recommendation, never asking the Assistant to decide.
 
 #### Scenario: an existing rule suffices
 
 Given an apparent ambiguity about who can act,
 When the governing rule already names the reviewer,
-Then the Worker cites it without reopening the choice; a recorded clarification that preserves the design allows resumption.
+Then the Worker cites it without reopening the choice or pausing.
+
+#### Scenario: no rule settles shared approval
+
+Given two releases that might share a decision and no agreed answer,
+When resolving the case requires new intent,
+Then the Worker pauses, notifies and records notification before asking the person directly whether one approval should clear both, explaining the risk and recommending separate approval.
+
+### EXP-SPEC-6: Clarify without changing the design
+
+WHEN resolving an apparent gap, the specification Worker SHALL first use the agreed sources and seek any agent-answerable clarification from the Assistant with citations while Working, distinguishing it from a human decision.
+
+#### Scenario: the authority is already recorded
+
+Given a question the Assistant can settle from an existing rule,
+When the Assistant identifies that rule,
+Then the Worker checks the failing case against it without a pause, changed design or new source.
+
+#### Scenario: human answer clarifies
+
+Given a human-only question raised through Input needed,
+When the person's answer clarifies the existing design without changing authority,
+Then the same Worker records the decision summary and resumes under the existing notification and answer checks without repinning.
+
+### EXP-SPEC-7: Repair the design outside specification
+
+WHEN the recorded answer changes the design, the authorized topic owner or a separately authorized exploration writer SHALL correct Current thinking and all affected designs and repeat the whole-design check before the person reviews the corrected revision.
+
+#### Scenario: a second conflict
+
+Given the first correction breaks a linked journey,
+When the writer rechecks the designs,
+Then the writer reopens the conflict and repeats the update and check after resolution; the paused specification Worker edits neither the board nor its designs.
+
+### EXP-SPEC-8: Resume on corrected authority
+
+WHEN the design changes during specification, the same specification Worker SHALL resume only after the person reviews the complete corrected revision and the Assistant amends the source with approval, then retest the failing case against that revision before relying on it.
 
 #### Scenario: two releases share a change
 
@@ -316,7 +504,7 @@ Then missing team visibility fails review even if the design page mentions it an
 
 ### EXP-SPEC-5: Keep authorization separate
 
-WHEN evidence challenges an assignment during delivery, the Worker SHALL surface the failing goal and trade-off under the existing contract boundary rather than taking direction from an edited board.
+WHEN evidence challenges an assignment during delivery, the Worker SHALL bring the failing goal, trade-off and recommendation to the person under the existing intervention rules, awaiting recorded authority, any required amendment, approved requirements and separate authorization for additional delivery rather than taking direction from an edited board.
 
 #### Scenario: a correct list still misses a risk
 
@@ -324,24 +512,80 @@ Given a substitute receives notice but has no authority to approve,
 When the person now requires a team view before release,
 Then the Worker pauses and records the authorized scope decision, awaiting any amendment, updated specs and separate authority to build the addition.
 
+### EXP-SPEC-10: Explain the impact of a scope change
+
+WHEN the person raises a possible scope change with the Assistant during delivery, the Assistant SHALL first hold consequential action under GATE-GO-4 and ASSIST-SUPERVISE-5, asking a running Worker to hold but preserving a human wait without contact except for a human-requested hold, then explain the dependency and additional cost, identifying unknown costs as such, before seeking confirmation.
+
 #### Scenario: change raised elsewhere
 
-Given the person raises the conflict with the Assistant first,
-When it requests a hold on affected action and explains dependency and cost,
-Then only confirmed changes proceed through the proper owners; delivery still proves all authorized scenarios and reports unknown effects in use.
+Given the Worker is running and the person raises the conflict with the Assistant first,
+When adding the team view would require new specs and delivery work,
+Then the Assistant first asks the Worker to hold the affected action, explains the prerequisite and extra cost and leaves the assignment unchanged unless confirmed and authorized through the proper owners.
+
+#### Scenario: a scope question during sign-off
+
+Given the Worker is waiting for a named reviewer's answer,
+When someone discusses adding the team view with the Assistant without requesting a hold,
+Then the Assistant holds its own consequential action and explains the dependency and cost without messaging the Worker, re-asking the sign-off question or treating the discussion as approval.
+
+### EXP-SPEC-9: Return evidence from use
+
+WHEN evidence from use contradicts the intended outcome, the Assistant SHALL bring the finding and its limits back to the person against the goal without assuming a remedy or redirecting delivery.
+
+#### Scenario: releases still stall
+
+Given the handoff passed its scenarios but a reviewer missed the new assignment in use,
+When the Assistant receives that evidence,
+Then it explains the gap to the person and proposes checking what happened before assuming a brighter notice would help.
 
 ## Reading alongside chat
 Status: approved
 
 ### EXP-VIEW-1: Optional live board
 
-WHEN requested in a supported chat, the Worker SHALL open a read-only canvas following that chat's Markdown board immediately as it changes.
+WHEN requested in a supported chat with a working provider, the Worker SHALL open a read-only canvas following that chat's Markdown board immediately as it changes without disturbing reading position or expansion.
+
+#### Scenario: live edit
+
+Given an expanded question halfway down the board,
+When the Worker inserts a decision above it,
+Then the reader immediately sees the updated board at the same question with its detail still open.
+
+### EXP-VIEW-4: Complete exploration without the panel
+
+IF the canvas is declined, unsupported or fails to launch despite an intact installation, THEN the Worker SHALL support the entire exploration in chat and Markdown alone, explaining any failure without requiring personal installation, a browser command, server, ports or tunnels.
 
 #### Scenario: no panel
 
 Given the host cannot launch the canvas or the connection lacks support,
 When a person wants to compare designs or make a decision,
 Then the Worker explains the limitation and offers the same reasoning, files, choices and review in chat and Markdown without requiring a server, browser command or personal install.
+
+#### Scenario: listed but cannot launch
+
+Given the installed files verify but opening the listed canvas fails,
+When the person chooses a single approval action with shared risk visibility in chat,
+Then the Worker explains the failure, updates Current thinking and both Markdown designs, checks reassignment and remaining blockers together and shows the exact retained and excluded changes for final review and confirmation without the panel.
+
+### EXP-VIEW-5: Notice only the displayed change
+
+WHEN a newer version of the displayed design is available, the canvas SHALL offer Show latest only for that design until refreshed or closed, preserving the reader's place through saves.
+
+#### Scenario: another design changes first
+
+Given the reader opens the personal view from an expanded question,
+When the team view changes and then the personal view changes,
+Then only the second save prompts Show latest and Back to board returns to the expanded question without carrying over the notice.
+
+### EXP-VIEW-6: Return to the board
+
+WHEN the reader chooses Back to board, the canvas SHALL restore the reading position and expanded questions on the current board.
+
+#### Scenario: board updated behind the design
+
+Given an expanded comparison and a design open over it,
+When an earlier board section grows and the reader returns,
+Then the same comparison is in view and expanded on the updated board.
 
 ### EXP-VIEW-2: Keep reading
 

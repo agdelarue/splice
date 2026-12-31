@@ -13,7 +13,7 @@ the SPLICE installer plugin, and runs `/splice-init` in a repository: the instal
 request to a working factory, ready for the SPLICE Factory Assistant. From then on SPLICE comes with every checkout,
 and later repository changes, including every SPLICE upgrade, are contracts delivered by Leads.
 
-A repository holds two kinds of SPLICE files:
+In the current layout a repository holds two kinds of SPLICE files:
 
 - **SPLICE-owned files**, byte for byte the pinned release's `kit/.github/` tree: every SPLICE skill under
   `.github/skills/splice-*/` (all SPLICE code is in `.github/skills/splice-cli/scripts/`, its release manifest in
@@ -31,6 +31,29 @@ a repository with SPLICE installed needs to function, on workstations and in CI,
 
 SPLICE never modifies `.github/copilot-instructions.md`, which belongs to the project's authors. A new configuration
 lists the installing person's `gh` login in `delivery.trustedAuthors`.
+
+## Exploration installation
+Status: approved
+
+### INSTALL-EXP-1: Included, not a personal prerequisite
+
+WHEN installing a release supporting [Exploration](exploration.md), the installer SHALL include both the shared exploration skill and workspace canvas extension as pinned SPLICE-owned files, with use of the canvas optional.
+
+#### Scenario: Markdown-only project
+
+Given a project that uses only Markdown,
+When the project installs Exploration,
+Then every checkout includes both components without individual extension installation and doctor reports a missing component as an integrity failure.
+
+### INSTALL-EXP-2: Safe changes of ownership
+
+WHEN previewing an upgrade, rollback or removal, SPLICE SHALL identify changes to both components separately from retained project content and unrelated extensions, refusing unsafe collisions.
+
+#### Scenario: return to a release without Exploration
+
+Given a compatible rollback removing the shared skill and workspace provider,
+When the reviewed change is applied,
+Then only their release-owned files leave the installation, not the project boards, designs, experiments, research or neighboring extensions.
 
 ## Installing SPLICE
 Status: implemented

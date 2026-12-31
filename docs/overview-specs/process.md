@@ -1,13 +1,15 @@
 ---
 type: overview-spec
 summary: "How work flows from a conversation to an accepted outcome: lanes, commands, intake, dispatch, delivery, the queue step, cleanup and rework."
-covers: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/learnings.md", "docs/technical-specs/factory/ci-queue.md", "docs/technical-specs/factory/cleanup-sweep.md", "docs/technical-specs/factory/command-line.md"]
+covers: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/learnings.md", "docs/technical-specs/factory/ci-queue.md", "docs/technical-specs/factory/cleanup-sweep.md", "docs/technical-specs/factory/command-line.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md", "docs/technical-specs/factory/delivery-records.md"]
 ---
 
 # Process
 
 The flow below uses today's decision contract. In the planned [From idea to design](idea-to-design.md)
 flow, saving an exploration uses the queue; keeping nothing needs verified completion without a PR.
+You review the exact version, what stays and what's excluded. A change to any of them returns
+publication to the Worker for fresh review and proof without holding the CI lane.
 
 How work flows from a conversation to an accepted outcome. Every lane change happens through a lifecycle command
 of `splice.py`, SPLICE's one command line (skill `splice-cli`), which checks the facts before acting and refuses

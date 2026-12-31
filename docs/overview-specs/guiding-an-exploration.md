@@ -1,7 +1,7 @@
 ---
 type: overview-spec
 summary: "How a Worker applies a decision to two designs, spots a conflict and works through it with you."
-covers: ["docs/constitution.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md"]
+covers: ["docs/constitution.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md", "docs/product-specs/factory/installation.md", "docs/technical-specs/factory/pinned-execution.md"]
 ---
 
 # Guiding an exploration
@@ -103,6 +103,10 @@ for who does what.
 Open either design from **Designs**. If the Worker saves a new draft while you read,
 the canvas keeps your version open. Select **Show latest** to switch. **Back to board**
 returns you to your place.
+
+If the installed canvas can't launch, the Worker can still walk through the handoff
+in chat, revise both Markdown designs, repeat the five checks and show you the final
+changes. Missing or altered release files still fail installation checks.
 
 ## How you finish
 

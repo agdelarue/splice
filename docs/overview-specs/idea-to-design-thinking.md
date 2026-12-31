@@ -79,8 +79,9 @@ The decisions and their reasons stay on the board. The issue records what you
 authorized and links to the decisions and designs at the exact revision you reviewed.
 A new Worker can resume from that version without the old chat.
 
-If there's nothing to keep, finish without a pull request. We still need to settle
-how to show what would be left out. You don't have to approve the decisions again.
+If there's nothing to keep, finish without a pull request. Review the exact version,
+what stays and what would be lost. A change to any of these requires fresh review,
+not another vote on the decisions. The confirmation mechanism is still open.
 
 **What “spec this board” means.** The source is **Current thinking and every linked
 exploration design**, together. They describe the result of your decisions. You
@@ -115,9 +116,9 @@ A board edit alone can't change the assignment.
 
 ### Finishing an exploration
 
-- **Focus:** How should the Worker show what you'll keep or lose when you finish?
+- **Focus:** How should you confirm what you'll keep or lose when you finish?
 
-We propose showing the exact changes together, including anything you'd leave out.
+The Worker shows the exact changes together, including anything you'd leave out.
 The review concerns publication. Decisions are already approved, and open questions
 stay open even if you publish the board.
 

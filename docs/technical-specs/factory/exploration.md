@@ -2,7 +2,7 @@
 type: technical-spec
 domain: factory
 summary: "Topic files, contract checks, evidence, isolation and release boundaries for Exploration."
-implements: ["EXP-TALK-1", "EXP-TALK-2", "EXP-TALK-3", "EXP-TALK-4", "EXP-BOARD-1", "EXP-BOARD-2", "EXP-BOARD-3", "EXP-BOARD-4", "EXP-BOARD-5", "EXP-TRY-1", "EXP-TRY-2", "EXP-TRY-3", "EXP-TRY-4", "EXP-EDIT-1", "EXP-EDIT-2", "EXP-END-1", "EXP-END-2", "EXP-END-3", "EXP-END-4", "EXP-SPEC-1", "EXP-SPEC-2", "EXP-SPEC-3", "EXP-SPEC-4", "EXP-SPEC-5", "EXP-VIEW-1", "EXP-VIEW-2", "EXP-VIEW-3", "EXP-ADOPT-1", "EXP-ADOPT-2", "EXP-ADOPT-3", "EXP-ADOPT-4", "EXP-ADOPT-5"]
+implements: ["EXP-TALK-1", "EXP-TALK-2", "EXP-TALK-3", "EXP-TALK-4", "EXP-TALK-5", "EXP-TALK-6", "EXP-TALK-7", "EXP-TALK-8", "EXP-BOARD-1", "EXP-BOARD-2", "EXP-BOARD-3", "EXP-BOARD-4", "EXP-BOARD-5", "EXP-BOARD-6", "EXP-BOARD-7", "EXP-BOARD-8", "EXP-TRY-1", "EXP-TRY-2", "EXP-TRY-3", "EXP-TRY-4", "EXP-TRY-5", "EXP-TRY-6", "EXP-TRY-7", "EXP-TRY-8", "EXP-TRY-9", "EXP-EDIT-1", "EXP-EDIT-2", "EXP-END-1", "EXP-END-2", "EXP-END-3", "EXP-END-4", "EXP-END-5", "EXP-END-6", "EXP-SPEC-1", "EXP-SPEC-2", "EXP-SPEC-3", "EXP-SPEC-4", "EXP-SPEC-5", "EXP-SPEC-6", "EXP-SPEC-7", "EXP-SPEC-8", "EXP-SPEC-9", "EXP-SPEC-10", "EXP-VIEW-1", "EXP-VIEW-2", "EXP-VIEW-3", "EXP-VIEW-4", "EXP-VIEW-5", "EXP-VIEW-6", "EXP-ADOPT-1", "EXP-ADOPT-2", "EXP-ADOPT-3", "EXP-ADOPT-4", "EXP-ADOPT-5"]
 depends_on: ["docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/spec-check.md", "docs/technical-specs/factory/delivery-records.md", "docs/technical-specs/factory/command-line.md", "docs/technical-specs/factory/pinned-execution.md", "docs/technical-specs/factory/ci-queue.md"]
 ---
 
@@ -27,7 +27,7 @@ Then it can recommend the next question without starting an unsupported assignme
 
 ### EXI-ROLE-2: Route by verified Kind
 
-WHEN the Worker verifies its assignment, `splice-delivery-lead` SHALL select additional guidance by the following mapping rather than expecting instructions in the issue.
+WHEN the Worker verifies its assignment, `splice-delivery-lead` SHALL load `splice-exploration` for `hitl-explore` and exploration edits, `splice-spec-authoring` for research, specification, delivery and fixes, and relevant project skills for delivery and fixes, without depending on issue instructions.
 
 #### Scenario: distinguish two fixes
 
@@ -51,6 +51,16 @@ Given both proposals observed an unowned topic,
 When dispatches race,
 Then only one can reserve it, including through Input needed and Merging, and an unavailable ownership check cannot grant the second writer access.
 
+### EXI-ROLE-4: Commissioned evidence
+
+WHEN coordinating independent research, the Assistant SHALL keep the requesting topic, question and assignment associated with the commissioned result through return, respecting private routing, the human wait and named-folder access rules.
+
+#### Scenario: the same question in two chats
+
+Given two topics studying the same interaction and only one authorized requester,
+When the requesting Worker lacks a reference to the folder,
+Then the result goes to neither chat until the requester's recorded authority covers the folder and contact is allowed, and then only to the requester.
+
 ## Project files
 Status: approved
 
@@ -60,7 +70,7 @@ Git, not filenames, identifies versions.
 
 ### EXI-FILE-1: Stable scope
 
-WHEN checking an exploration change, the contract-aware check SHALL admit only the assigned topic's regular board and design files in `explorations/boards/<topic>/` and experiments in `explorations/spikes/<topic>/<experiment>/` under the naming rules.
+WHEN checking an exploration change, the contract-aware check SHALL admit only authorized regular board and design files in `explorations/boards/<topic>/` and, for `hitl-explore` only, experiments in `explorations/spikes/<topic>/<experiment>/` under the naming rules, retaining the same need-based topic name across sessions and title changes.
 
 #### Scenario: a rename crosses the boundary
 
@@ -92,7 +102,7 @@ Then both are in focus independent of expansion, and subsequent removal of both 
 
 ### EXI-FILE-3: Complete design set
 
-WHEN validating the topic, the checker SHALL require a complete two-way relationship between Designs and every titled `design-<name>.md` in the same directory.
+WHEN validating the topic, the checker SHALL require a relative link and scope sentence in Designs for every titled `design-<name>.md` in the same directory, with each design linking back to the relevant thinking and no missing targets.
 
 #### Scenario: omitted competitor
 
@@ -125,6 +135,36 @@ Then `mockup.html`, `mockup.svg` or `mockup.png` and `mockup-<variant>` with tho
 Given a choice references a part of a reviewed experiment,
 When the experiment is deleted,
 Then review requires a working historical revision and part reference beside the surviving reasoning instead of a dangling current link.
+
+### EXI-FILE-6: Recognizable artifacts
+
+WHEN keeping experiment artifacts, the Worker SHALL use `mockup.html`, `mockup.svg` or `mockup.png` for a single mockup, `mockup-<variant>` with those extensions for alternatives, `prototype.<ext>` or `benchmark.<ext>` with the language extension for runnable work, `results.csv` for measurements and `src/`, `assets/` or `data/` for supporting files.
+
+#### Scenario: two alternatives
+
+Given two HTML layouts and a timing comparison,
+When preparing publication,
+Then `mockup-owner.html`, `mockup-status.html` and `results.csv` distinguish the alternatives and measurements; a versioned `mockup_2.html` needs correction.
+
+### EXI-FILE-7: Durable selection
+
+WHEN a choice refers to part of a spike, the Worker SHALL preserve beside the decision an accessible reference to that exact part at the reviewed revision through publication, refinement and removal, verifying the historical link and self-contained reasoning before replacing or removing the artifact.
+
+#### Scenario: retired grouping
+
+Given only the grouping in a mockup was chosen,
+When the current artifact is replaced and later deleted,
+Then the board retains the original grouping reference, reason and evidence limits; a branch link, inaccessible revision or reference to the whole mockup cannot pass.
+
+### EXI-FILE-8: No partial decision
+
+WHEN proving a board decision update under either exploration route, proof SHALL require the entire authorized update and repeated consistency check against the current contract, refusing a partial application or reliance on a reopened answer.
+
+#### Scenario: second design excluded
+
+Given the agreed edit names only the board but recording a choice requires another file,
+When the Worker compares the proposed result with the agreement,
+Then neither editing the extra file nor omitting its required update passes; an approved amendment must precede the expanded update and fresh check.
 
 ## Contracts and proof routes
 Status: approved
@@ -279,13 +319,45 @@ Then unsafe content blocks publication until replaced with a safe account of aut
 
 ### EXI-OUT-6: Confirmation is not inferred
 
-WHEN checking either ending, proof SHALL require attributable human confirmation covering that disposition and exact review subject independently of any product choices.
+WHEN checking either `hitl-explore` ending, proof SHALL require attributable human confirmation bound to the exact contract revision, disposition, reviewed revision, retained work and exclusions independently of product choices and any named human gate.
 
 #### Scenario: all choices settled
 
 Given contract approval, dispatch go and a decision for every question but no confirmation of what to publish or discard,
 When a Worker tries to finish,
 Then neither ending is available until the person confirms the disposition; a changed exclusion invalidates that confirmation even at the same head.
+
+### EXI-OUT-7: No transported publication confirmation
+
+WHEN checking `hitl-explore` publication at submission, promotion, settlement and immediately before integration, the lifecycle SHALL require current proof and confirmation for the exact PR head and disposition, never transporting them across a head change even by a clean default-branch merge.
+
+#### Scenario: behind at promotion
+
+Given the waiting PR would need a clean merge to bring it current,
+When promotion would produce a head the person has not reviewed,
+Then the queue cannot stamp or run that head on the old proof; fresh review, confirmation and proof of the current candidate are needed before resubmission.
+
+#### Scenario: unchanged head but new exclusion
+
+Given the head still matches the reviewed commit,
+When a changed exclusion is discovered at premerge,
+Then the old confirmation cannot authorize integration.
+
+#### Scenario: ordinary transport
+
+Given an ordinary delivery with transportable proof,
+When the queue cleanly merges the default branch,
+Then the existing transported proof rule still applies without an exploration review.
+
+### EXI-OUT-8: Release stale work
+
+IF publication review is stale or unverifiable, THEN the lifecycle SHALL refuse submission or release the queued PR to draft and Working with evidence for renewed review, relinquishing queue authorization and the slot under the ordinary safe release sequence and considering the next eligible PR in the same step.
+
+#### Scenario: base advances during a green run
+
+Given a green exploration holder and another eligible PR,
+When settlement requires a new head,
+Then the old run cannot authorize it, the exploration returns for review rather than automatic rerun and the next PR can take the slot without waiting for a person.
 
 ## Fixed sources
 Status: approved
@@ -332,6 +404,16 @@ Given an open question about noticing an assignment,
 When the authority rule is settled independently,
 Then the rule can be specified while the trial remains in exploration and no claim of attention enters the specs.
 
+### EXI-SRC-4: Verify recovery
+
+WHEN a human answer changes the design, the lifecycle SHALL require the recorded answer and approved source amendment naming the complete reviewed correction before the same specification Worker resumes, with fresh proof covering the original failing case against the amended source.
+
+#### Scenario: only one link updated
+
+Given two affected designs and a human answer recorded while paused,
+When the replacement source mixes revisions or omits the second design,
+Then it cannot satisfy the amendment and resumption requirements, and proof on the old case or source cannot pass.
+
 ## Product isolation
 Status: approved
 
@@ -376,7 +458,13 @@ Status: approved
 
 ### EXI-DOC-1: One design tree
 
-WHEN using the Exploration format, setup, authors and checks SHALL use `design-specs/` under the configured root and `type: design-spec` in place of `overview-specs/` and `type: overview-spec`.
+WHEN using the Exploration format, setup, authors and checks SHALL use `design-specs/` under the configured root and `type: design-spec` in place of `overview-specs/` and `type: overview-spec`, naming design pages for stable journeys or capabilities.
+
+#### Scenario: a second assignment changes the handoff
+
+Given an existing design page for approval handoffs,
+When a later assignment changes that journey,
+Then the page remains named for the handoff rather than the assignment, without requiring a new page.
 
 #### Scenario: journey and slides
 
@@ -430,7 +518,7 @@ WHEN crossing incompatible formats, the upgrade SHALL require a compatible check
 
 Given the target requires design pages and the active checker cannot validate that transition,
 When evaluating the upgrade,
-Then a compatible intermediate release must support the authorized conversion before cutover, not bypass the gate or run the incoming factory early.
+Then cutover is blocked until an authorized conversion can satisfy both sets of checks without bypassing a gate or running the incoming factory early.
 
 #### Scenario: a draft has nowhere to go yet
 
@@ -444,6 +532,16 @@ Status: approved
 ### EXI-PANEL-1: Pinned provider
 
 The release SHALL supply `.github/skills/splice-exploration/SKILL.md` and `.github/extensions/splice-exploration/` with `extension.json`, `extension.mjs`, `board.html`, `board.css` and `board.js` from its kit.
+
+#### Scenario: optional use, not optional files
+
+Given a release supporting Exploration,
+When its kit contains the guidance but omits the extension,
+Then it cannot pass release verification even for a project intending to use only Markdown.
+
+### EXI-PANEL-4: Launch the installed provider
+
+WHEN verifying canvas support, the Worker SHALL demonstrate `splice-exploration` opening with the requested topic in a fresh supported chat from the installed manifest, entry module and board assets without personal setup.
 
 #### Scenario: fresh supported host
 
@@ -469,7 +567,7 @@ Then the same workspace supplies the board without user-managed ports or tunnels
 
 ### EXI-PANEL-3: Independent versions
 
-WHEN processing saves, the provider SHALL track the live board separately from the open design snapshot and its latest available version.
+WHEN processing saves, the provider SHALL isolate per-chat board and design reading state, keeping the live board separate from the open design snapshot and offering Show latest only for a newer version of that displayed design.
 
 #### Scenario: repeated changes
 
@@ -482,13 +580,34 @@ Status: approved
 
 ### EXI-PIN-1: Owned files
 
-WHEN installing or changing pins, SPLICE SHALL apply the existing preview, exact release ownership, doctor, proof, queue and premerge integrity rules to the shared skill and workspace extension.
+WHEN installing or changing pins, SPLICE SHALL include the shared skill and workspace extension in the exact reviewed kit inventory under the same integrity rules as other owned files at install verification, doctor, CI, proof, queue and premerge independently of canvas use.
+
+The unchanged-pin comparisons and moving-pin division of responsibility in
+[One SPLICE per repository](pinned-execution.md) still apply. On an upgrade, the target's
+own verification in proof and queue covers the bytes; scope checks the version and premerge
+checks carried proof, not a second interpretation of the new inventory by the old engine.
 
 #### Scenario: modified extension
 
 Given a missing or altered renderer under an unchanged pin,
 When checking readiness or integration,
 Then the mismatch is reported and cannot pass integrity checks even though ordinary conversation needs no canvas.
+
+#### Scenario: upgrade the renderer
+
+Given an upgrade changes the renderer and shared guidance,
+When applying the approved preview and verifying the new pin,
+Then both match the verified target release and a missing skill or stale renderer fails verification even if chat works.
+
+### EXI-PIN-5: Preserve other owners
+
+WHEN installing, upgrading, rolling back or uninstalling, SPLICE SHALL change or remove only verified release-owned exploration components according to the reviewed operation, blocking ownership collisions and preserving project materials and unrelated extensions.
+
+#### Scenario: fresh path collision
+
+Given an unrelated extension already occupies the planned location,
+When installation previews the kit,
+Then it identifies the conflict and cannot overwrite the extension or report a complete installation.
 
 #### Scenario: uninstall
 
@@ -498,7 +617,19 @@ Then only verified SPLICE-owned components are removed, preserving project mater
 
 ### EXI-PIN-2: Compatible work at cutover
 
-WHEN previewing upgrade or rollback, the lifecycle SHALL block incompatible outstanding assignments, unreadable records or unsafe project formats until resolved under authorized work on a compatible pin.
+WHEN previewing upgrade or rollback and through integration, the lifecycle SHALL keep compatibility current for all outstanding work including unreserved Draft and Approved contracts, dependencies, records, project formats and safeguards, blocking cutover on incompatibility or unverifiable state until resolved under authorized work.
+
+#### Scenario: late Draft after approval
+
+Given a compatible upgrade preview and no active assignment besides the upgrade,
+When a new unreserved Draft needs the outgoing decision Kind after preview,
+Then absence of reservations cannot authorize the change; the upgrade stops for reconciliation and a current reviewed transition without promoting the Draft.
+
+#### Scenario: late Approved work on rollback
+
+Given rollback passed local verification,
+When an incompatible exploration edit becomes Approved without reservation before integration,
+Then rollback cannot merge on the earlier inventory; unreadable late work likewise blocks, and changed adaptations need fresh approval and verification.
 
 #### Scenario: approved but unstarted
 

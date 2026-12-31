@@ -1,7 +1,7 @@
 ---
 type: overview-spec
 summary: "How SPLICE itself is published: its repository, versions, previews and blessed releases."
-covers: ["docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/reusable-workflows.md"]
+covers: ["docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/reusable-workflows.md", "docs/product-specs/factory/installation.md", "docs/technical-specs/factory/pinned-execution.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md"]
 ---
 
 # Publishing SPLICE
@@ -10,6 +10,11 @@ SPLICE is public, open-source software under the MIT License (`LICENSE` at the r
 layout, release process and release protections.
 
 ## Repository layout
+
+The table describes today's layout. The planned Exploration kit adds the shared skill and
+`extensions/splice-exploration/` under `kit/.github/`. Only the canvas provider and renderer
+may contain SPLICE code outside the CLI skill. As with other releases, the factory in this
+repository uses the installed copies only when its pin includes them.
 
 | Path | What it is |
 |---|---|
