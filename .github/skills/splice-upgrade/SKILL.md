@@ -10,6 +10,14 @@ Assistant with their request; do not file, edit or start anything. No installer 
 release without this skill, ask its Assistant for the ordinary upgrade; pull after merge and start a
 fresh chat to discover the new skills. Never copy skills from another pin.
 
+Configured 0.39.0 projects cannot move directly to Exploration. Explain the separate 0.39.1
+compatibility preview first, even without overview pages. Wait for its exact tag, explicit choice,
+exclusive upgrade, handoff and fresh chat before proposing a corrected 0.40.0 preview. Keep the
+decision workflow until that second upgrade merges. Check dependencies and finish outstanding
+decisions or obtain authority to shelve and reframe them with fresh validation, approval and go.
+Resolve proposed features separately. Reconcile changed work and review a fresh preview before
+retrying. Never roll back over unreadable records, retained experiments or incompatible formats.
+
 ## Resolve the request
 
 Read `.splice/config.json` and show `spliceVersion` and `spliceCommit`. Stop on a missing pin or a

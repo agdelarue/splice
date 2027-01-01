@@ -70,6 +70,71 @@
       "old": "Profiled dispatch --assistant LINK using only the repository tier model",
       "new": "Profiled dispatch --assistant LINK --verified-model=ID binding the verified effective model in the one-time token",
       "adaptation": "Refresh signed-in access to the effective ID from splice.py preferences immediately before reserving. Pass the entire returned token unchanged. Unused unbound reservations with profiles require fresh authorized dispatch; unprofiled dispatch needs no model."
+    },
+    {
+      "old": "hitl-decide",
+      "new": "hitl-explore",
+      "adaptation": "Keep accepted frozen decision records. Finish incompatible work first or obtain authority to shelve and reframe it with a stable topic, permitted endings, new validation, approval and dispatch."
+    },
+    {
+      "old": "splice.py lead --decision-record",
+      "new": "splice.py lead complete --contract REV",
+      "adaptation": "Remove decision-record arguments. Confirm the exact disposition and exclusions in proof. Complete only a verified keep-nothing exploration; queue reviewed publications."
+    },
+    {
+      "old": "template docs/overview-specs/README.md",
+      "new": "template docs/design-specs/README.md",
+      "adaptation": "Convert the managed overview-specs/ tree under the configured root to design-specs/ with its index and every incoming link, only when both factories can check the change."
+    },
+    {
+      "old": "type: overview-spec",
+      "new": "type: design-spec",
+      "adaptation": "Preserve one page per journey or capability, its title, summary, anchors and covers including the registered root README."
+    },
+    {
+      "old": "Status: proposed",
+      "new": "Status: approved or Status: implemented",
+      "adaptation": "Resolve every draft through separate authorized work before conversion. Preserve unresolved thinking outside committed specs and reserve its IDs. Never auto-approve a draft."
+    },
+    {
+      "old": "overview alignment",
+      "new": "design alignment",
+      "adaptation": "Read the new alignment report key and two-status counts; verify the same detailed coverage and review all covering pages."
+    },
+    {
+      "old": "template docs/design-specs/README.md",
+      "new": "template docs/overview-specs/README.md in the 0.39.1 compatibility preview only",
+      "adaptation": "Keep the overview tree on 0.39.1. Convert it through the separately approved upgrade to 0.40.0, not by rolling an Exploration project back to the compatibility preview."
+    },
+    {
+      "old": "skill splice-exploration",
+      "new": "0.39.1 retains the decision workflow; 0.40.0 supplies the Exploration skill",
+      "adaptation": "Finish or reconcile incompatible work first. Do not start Exploration on the compatibility preview."
+    },
+    {
+      "old": "extension splice-exploration/extension.json",
+      "new": "Canvas registration only in 0.40.0",
+      "adaptation": "No canvas on the 0.39.1 compatibility preview. Do not install individual files."
+    },
+    {
+      "old": "extension splice-exploration/extension.mjs",
+      "new": "Canvas provider only in 0.40.0",
+      "adaptation": "Use the complete 0.40.0 kit after the compatibility preview."
+    },
+    {
+      "old": "extension splice-exploration/board.html",
+      "new": "Canvas view only in 0.40.0",
+      "adaptation": "Use the complete 0.40.0 kit after the compatibility preview."
+    },
+    {
+      "old": "extension splice-exploration/board.js",
+      "new": "Canvas renderer only in 0.40.0",
+      "adaptation": "Use the complete 0.40.0 kit after the compatibility preview."
+    },
+    {
+      "old": "extension splice-exploration/board.css",
+      "new": "Canvas styles only in 0.40.0",
+      "adaptation": "Use the complete 0.40.0 kit after the compatibility preview."
     }
   ]
 }

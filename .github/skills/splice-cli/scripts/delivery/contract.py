@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
+from delivery import common, exploration
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
@@ -50,7 +52,8 @@ FORM_SECTIONS = (
 )
 FORM_NAME = "the contract form: " + ", ".join(label for _key, label in FORM_SECTIONS)
 # The Kind's prefix is the mode: `hitl-` works with the human in the Lead's chat, `afk-` works alone.
-KINDS = ("afk-research", "hitl-decide", "hitl-spec", "afk-spec", "afk-deliver", "afk-fix")
+DISCUSSION = "hitl-decide" if common.splice_version() == "0.39.1" else "hitl-explore"
+KINDS = ("afk-research", DISCUSSION, "hitl-spec", "afk-spec", "afk-deliver", "afk-fix")
 # Kinds whose contract traces to something the human already accepted: the Factory Assistant approves them itself.
 TRACED_KINDS = frozenset({"afk-spec", "afk-deliver", "afk-fix"})
 BOUNDARY_PARTS = ("Decided", "In scope", "Out of scope")
@@ -136,6 +139,7 @@ class WorkContract:
     gates: tuple[Gate, ...]
     # `contract` for the contract form, `legacy` for a contract approved in the legacy work form.
     form: str = "legacy"
+    exploration: exploration.Scope | None = None
 
 
 @dataclass(frozen=True)
@@ -347,6 +351,11 @@ def is_contract_form(body: str) -> bool:
     return bool(set(_headings(body)) & {"Goal", "Kind", "Acceptance criteria", "Tier and Budget"})
 
 
+def is_work_form(body: str) -> bool:
+    """Recognize both generations of outstanding work, including incomplete contracts."""
+    return is_contract_form(body) or "Outcome" in _headings(body)
+
+
 def _form_sections(body: str) -> dict[str, str]:
     """The contract-form sections, in order; any other section at their level is refused."""
     keys = {label: key for key, label in FORM_SECTIONS}
@@ -489,10 +498,10 @@ def _kind_problems(kind: str, gates: Sequence[Gate], research_root: str | None) 
     return []
 
 
-def _form_contract(body: str, research_root: str | None) -> WorkContract:
+def _form_contract(body: str, research_root: str | None, *, history: bool = False) -> WorkContract:
     fields = _form_sections(body)
     kind = _enum(fields["kind"]) or ""
-    if kind not in KINDS:
+    if kind not in KINDS and not (history and kind == "hitl-decide"):
         raise ContractError(f"Unknown Kind {kind!r}; use one of {', '.join(KINDS)}")
     absent = [
         part
@@ -502,10 +511,17 @@ def _form_contract(body: str, research_root: str | None) -> WorkContract:
     if absent:
         raise ContractError("Boundaries need Decided, In scope and Out of scope parts; missing: " + ", ".join(absent))
     gates = _criteria(fields["criteria"])
-    problems = _kind_problems(kind, gates, research_root)
+    fields["kind"] = kind
+    try:
+        scope = exploration.scope(fields, gates)
+    except ValueError as error:
+        raise ContractError(str(error)) from error
+    if scope and DISCUSSION == "hitl-decide":
+        raise ContractError("Exploration requires the Exploration release")
+    problems = [] if scope and scope.edits else _kind_problems(kind, gates, research_root)
     if problems:
         raise ContractError("; ".join(problems))
-    return WorkContract(revision(body), MappingProxyType({**fields, "kind": kind}), gates, "contract")
+    return WorkContract(revision(body), MappingProxyType(fields), gates, "contract", scope)
 
 
 def parse_contract(
@@ -514,7 +530,7 @@ def parse_contract(
     """Either form: contracts approved in the legacy work form keep moving through status, proof, queue, complete
     and shelve."""
     if is_contract_form(body):
-        return _form_contract(body, research_root)
+        return _form_contract(body, research_root, history=True)
     return _legacy_contract(body, default_branch)
 
 
@@ -664,7 +680,7 @@ def classification(
         if ids:
             owned = catalog() if callable(catalog) else catalog
             if owned is None or owned.errors:
-                raise ContractError("The default branch's spec catalog is unavailable or invalid")
+                raise ContractError(f"The default branch's spec catalog is unavailable or invalid for {', '.join(ids)}")
             for rid in ids:
                 definition = owned.requirements.get(rid)
                 if (
@@ -709,7 +725,10 @@ def classification(
         if callable(catalog):
             catalog = catalog()
         if catalog is None or catalog.errors:
-            raise ContractError("The default branch's spec catalog is unavailable or invalid")
+            raise ContractError(
+                "The default branch's spec catalog is unavailable or invalid; "
+                "delivery requires approved or implemented features"
+            )
         for rid in ids:
             definition = catalog.requirements.get(rid)
             if definition is None or definition[0].legacy or definition[1].status not in {"approved", "implemented"}:

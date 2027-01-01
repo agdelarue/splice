@@ -16,9 +16,9 @@ from pathlib import PurePath
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qsl, urlsplit
 
+from delivery import adoption, exploration, publication, tier_guide
 from delivery import learnings as closure
 from delivery import private_state as pstate
-from delivery import publication, tier_guide
 from delivery import usage as session_usage
 from delivery.contract import (
     DEFAULT_TIERS,
@@ -386,7 +386,7 @@ def _check_extension(data: dict[str, Any]) -> None:
         typed = data["classification"]
         _require(isinstance(typed, dict) and set(typed) in ({"outcome", "relation"}, {"kind"}))
         if "kind" in typed:
-            _require(typed["kind"] in CONTRACT_KINDS)
+            _require(typed["kind"] in (*CONTRACT_KINDS, "hitl-decide"))
         else:
             _require(typed["outcome"] in OUTCOMES and typed["relation"] in RELATIONS[typed["outcome"]])
     if kind == "acknowledgement":
@@ -2377,18 +2377,112 @@ def _busy_issues(ctx: Context, own: int) -> list[int]:
     return sorted(busy - {own})
 
 
+def _require_sources(ctx: Context, contract: WorkContract) -> dict[str, str]:
+    frozen: dict[str, str] = {}
+    if declared_kind(contract) == "afk-spec":
+        for url in re.findall(r"(?m)^Decision source: (.+)$", contract.fields["references"]):
+            match = re.fullmatch(
+                rf"https://github\.com/{re.escape(ctx.settings.repository)}/issues/(\d+)#issuecomment-\d+", url
+            )
+            if not match:
+                raise RefusalError("invalid-contract", "Decision source needs a same-repository decision comment")
+            source = observe(ctx.gh, int(match[1]), [])
+            accepted = source.latest("acceptance")
+            decision = accepted.data.get("decision_record") if accepted else None
+            if (
+                source.malformed
+                or source.issue.lane != DONE
+                or source.issue.state != "closed"
+                or not decision
+                or decision["url"] != url
+                or declared_kind(source.contract) != "hitl-decide"
+            ):
+                raise RefusalError("invalid-contract", "Decision source lacks accepted frozen text")
+            ctx.check(decision, "decision_record")
+            frozen[url] = decision["text"]
+    scope = contract.exploration
+    if scope is None:
+        return frozen
+    try:
+        main = current_main(ctx)
+        if scope.topic and not scope.sources and ctx.repo.files(main, scope.roots):
+            raise ValueError("Existing topic: name the exact reviewed Board source")
+        exploration.check_sources(ctx.gh, ctx.repo, scope, main)
+    except ValueError as error:
+        raise RefusalError("invalid-contract", str(error)) from error
+    return frozen
+
+
+def _cutover(ctx: Context, observed: Observed) -> dict[str, str]:
+    if ctx.settings.upgrade_label not in observed.issue.labels:
+        return {}
+    try:
+        current = adoption.upgrade_inventory(ctx.gh, observed.issue.body, observed.issue.number)
+    except ValueError as error:
+        raise RefusalError("invalid-contract", str(error)) from error
+    return {"cutover": current} if current else {}
+
+
+def _verified_cutover(ctx: Context, observed: Observed, base: str, tip: str) -> dict[str, str]:
+    from pathlib import Path
+
+    from delivery import common, install, kit
+
+    checked = _cutover(ctx, observed)
+    if not adoption.bridge(common.splice_version()):
+        return checked
+    path = str(common.CONFIG_PATH)
+    old, new = (json.loads(ctx.repo.files(ref, (path,)).get(path, "{}")) for ref in (base, tip))
+    if not common.moves_pin(new, old) or not adoption.supports(new.get(common.PIN_KEY, "")):
+        return checked
+    target, commit = kit.pin_of(new)
+    upgrade = splice_upgrade(observed.contract)
+    if not upgrade or not checked or upgrade.target != target or upgrade.pinned != old.get(common.PIN_KEY):
+        raise RefusalError("invalid-contract", "The cutover requires its exact labelled whole-release upgrade")
+    try:
+        install.verify_cutover(Path(ctx.repo.toplevel()), checked["cutover"], target, commit, ctx.issue)
+    except (install.InstallError, OSError) as error:
+        raise RefusalError("proof-stale", str(error)) from error
+    return checked
+
+
+def _require_topic(ctx: Context, observed: Observed, busy: list[int]) -> None:
+    contract = observed.contract
+    if declared_kind(contract) == "hitl-decide" and "hitl-decide" not in CONTRACT_KINDS:
+        raise RefusalError("invalid-contract", "Earlier discussions are historical; reframe and approve new work")
+    if contract is None or not contract.exploration:
+        return
+    _require_sources(ctx, contract)
+    topic = contract.exploration.topic
+    if not topic:
+        return
+    # A reservation checkpoint can precede its taken label if the writer was interrupted.
+    for number in (set(busy) | set(ctx.gh.lane_issues(APPROVED))) - {ctx.issue}:
+        other = observe(ctx.gh, number, [])
+        if other.malformed or other.contract is None:
+            raise RefusalError("state-unavailable", f"Cannot verify topic ownership for #{number}")
+        if number not in busy and not other.reservation:
+            continue
+        if other.reservation and other.reservation.data["dispatch"].get("topic") == topic:
+            raise RefusalError("owner-conflict", f"Topic {topic} is reserved by #{number}")
+        if other.contract.exploration and other.contract.exploration.topic == topic:
+            raise RefusalError("owner-conflict", f"Topic {topic} already has a writer: #{number}")
+
+
 def _require_upgrade_window(ctx: Context, observed: Observed) -> None:
     """K2: a SPLICE upgrade runs alone. Its contract dispatches (and its Lead starts) only when no other issue is
     reserved, Working, Input needed or Merging; while an upgrade is reserved or active, no other issue dispatches or
     starts."""
     label = ctx.settings.upgrade_label
     busy = _busy_issues(ctx, observed.issue.number)
+    _require_topic(ctx, observed, busy)
     if label in observed.issue.labels:
         if busy:
             raise RefusalError(
                 "upgrade-not-idle",
                 f"A SPLICE upgrade runs only when no other issue is reserved, Working, Input needed or Merging: {busy}",
             )
+        _cutover(ctx, observed)
         return
     upgrading = [number for number in busy if label in ctx.gh.issue(number).labels]
     if upgrading:
@@ -2671,6 +2765,16 @@ def _require_splice_core(ctx: Context) -> None:
         )
 
 
+def _review_exploration(ctx: Context, contract: WorkContract, results: dict[str, Any], base: str, head: str) -> None:
+    scope = contract.exploration
+    if scope and scope.topic and (ctx.repo.dirty() or ctx.repo.ignored(scope.roots)):
+        raise RefusalError("dirty-worktree", "Review staged, unstaged, untracked and ignored topic changes")
+    try:
+        exploration.verify(ctx.gh, ctx.repo, contract, results, base, head, current_main(ctx) if scope else base)
+    except ValueError as error:
+        raise RefusalError("invalid-plan", str(error)) from error
+
+
 def proof(ctx: Context, results: object) -> dict[str, Any]:
     """Check the results against the contract's Gates table (exact criterion ids and Subject/inputs text) and any
     enforced local-proof commands, then record them as one proof checkpoint for this worktree's own diff."""
@@ -2684,11 +2788,12 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
         "requirements",
         "spec_reviews",
         "upgrade_review",
+        "exploration",
     }:
         raise RefusalError(
             "invalid-plan",
             "The results file must be a JSON object with criteria, commands, requirements, spec_reviews and "
-            "upgrade_review only",
+            "upgrade_review and exploration only",
         )
     ctx.check(results)
     problems = [p for p in proof_problems(contract, results) if not _verdict_problem(p, contract)]
@@ -2703,6 +2808,9 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
     problems = _command_problems(ctx, commands, base, tip)
     if problems:
         raise RefusalError("invalid-plan", "; ".join(problems))
+    _review_exploration(ctx, contract, results, base, tip)
+    if declared_kind(contract) == "afk-spec":
+        _require_sources(ctx, contract)
     restored = _restored_requirements(ctx, contract, results, base, tip)
     _require_spec_reviews(ctx, results, base, tip, _whole_release_upgrade(ctx, observed, contract))
     data = _record(
@@ -2716,6 +2824,8 @@ def proof(ctx: Context, results: object) -> dict[str, Any]:
         criteria=results["criteria"],
         commands=commands,
         proof={"base": base, "tip": tip, "diff": diff},
+        **_verified_cutover(ctx, observed, base, tip),
+        **({"exploration": results["exploration"]} if contract.exploration else {}),
         **({"requirements": restored} if restored is not None else {}),
     )
     holder: list[Record] = []
@@ -2742,10 +2852,19 @@ def _main_catalog(ctx: Context) -> Catalog:
 
 def _spec_catalogs(ctx: Context, base: str, tip: str) -> tuple[Catalog, Catalog]:
     """The spec catalogs of the proven tip and its proof base."""
-    root = (ctx.settings.specs.root,)
-    return catalog(ctx.repo.files(tip, root), ctx.settings.specs), catalog(
-        ctx.repo.files(base, root), ctx.settings.specs
-    )
+    from delivery import common, specs
+
+    root = (ctx.settings.specs.root, specs.ROOT_README, str(common.CONFIG_PATH))
+    files, before = ctx.repo.files(tip, root), ctx.repo.files(base, root)
+    layout, prior = specs.transition_layouts(files, before, ctx.settings.specs)
+    candidate = catalog(files, layout)
+    if layout != prior:
+        errors = adoption.conversion_errors(files, before, prior, layout)
+        if errors:
+            raise RefusalError("invalid-plan", "; ".join(errors))
+    if candidate.errors:
+        raise RefusalError("invalid-plan", "; ".join(candidate.errors))
+    return candidate, catalog(before, prior)
 
 
 def _whole_release_upgrade(ctx: Context, observed: Observed, contract: WorkContract) -> SpliceUpgrade | bool:
@@ -2858,7 +2977,7 @@ def _require_spec_reviews(
         unnumbered = changed_unnumbered_features(candidate, previous)
         adapted: list[str] = []
         if upgrade:
-            root = (ctx.settings.specs.root,)
+            root = (ctx.settings.specs.root, "README.md")
             adapted = interface_candidates(
                 candidate, previous, ctx.repo.files(tip, root), ctx.repo.files(base, root), ctx.settings.specs
             )
@@ -2926,6 +3045,10 @@ def _restored_requirements(
     instead record `no-behavior-change`, which its own diff must keep: no spec text beyond structure and no
     spec-marked test.
     Other contracts record none."""
+    if contract.exploration and contract.exploration.edits:
+        if "requirements" in results:
+            raise RefusalError("invalid-plan", "An agreed edit cannot be mixed with defect proof")
+        return None
     fix = declared_kind(contract) == "afk-fix"
     if declared_relation(contract) != "fixes" and not fix:
         return None
@@ -3122,9 +3245,10 @@ def queue(ctx: Context, body: str | None = None) -> dict[str, Any]:
         _require_lane(observed, WORKING, command="queue")
         contract = _require_acknowledged(observed)
         if declared_kind(contract) == "hitl-decide":
-            raise RefusalError(
-                "no-pr-kind", "A hitl-decide contract produces no PR; complete it with its decision record"
-            )
+            raise RefusalError("no-pr-kind", "A hitl-decide contract completes with its decision record")
+        if contract.exploration and contract.exploration.endings:
+            if (current_proof(observed, contract).data.get("exploration") or {}).get("ending") != "publish":
+                raise RefusalError("no-pr-kind", "Queue requires a confirmed publication, not keep-nothing")
         if declared_outcome(contract) == "evidence":
             raise RefusalError("evidence-outcome", "An evidence contract produces no PR; complete it with its proof")
         _require_budget(ctx, observed, owner)
@@ -3161,10 +3285,16 @@ def queue(ctx: Context, body: str | None = None) -> dict[str, Any]:
                     "invalid-pr", "Fill the repository's pull request template and supply queue --body-file FILE"
                 )
         proof = current_proof(observed, contract)
+        if proof.data.get("cutover") != _cutover(ctx, observed).get("cutover"):
+            raise RefusalError("proof-stale", "Outstanding work changed; review the transition and prove it again")
         base, tip, diff = (proof.data["proof"][key] for key in ("base", "tip", "diff"))
         if not (base and tip and diff):
             raise RefusalError("proof-missing", "The proof records no own diff to queue")
         main = current_main(ctx)
+        if contract.exploration:
+            if head != tip:
+                raise RefusalError("proof-stale", "The head changed; review this revision and prove it again")
+            _review_exploration(ctx, contract, proof.data, base, head)
         if ctx.repo.diff_digest(base, tip) != diff or not transported(ctx.repo, tip, head, main):
             raise RefusalError("proof-stale", "The PR's own diff changed since its proof; prove the affected criteria")
         _check_tier_delivery(ctx, observed.issue.body, base, tip, main)
@@ -3208,6 +3338,8 @@ def queue(ctx: Context, body: str | None = None) -> dict[str, Any]:
             pr=pr.number,
             queued_at=ctx.now(),
             proof=proof.url,
+            **({"cutover": proof.data["cutover"]} if "cutover" in proof.data else {}),
+            **({"review": exploration.digest(proof.data)} if contract.exploration else {}),
         )
         return data, [
             status_step(gh, head, settings.queue_context, "success", stamp_value(issue, lambda: holder[0]), settle),
@@ -3612,6 +3744,7 @@ def resume(ctx: Context, contract: str | None, answer: dict[str, Any] | None = N
                 "The recorded answer requires an amendment: send it to the Assistant, then resume on the amended "
                 "revision",
             )
+        _require_sources(ctx, observed.contract)
         data = _record(
             ctx,
             observed,
@@ -4265,7 +4398,10 @@ def _checked_contract(ctx: Context, text: str) -> tuple[WorkContract, dict[str, 
     if workflow:
         raise RefusalError("invalid-contract", f"Required criteria assign workflow-owned gates: {', '.join(workflow)}")
     kind = _classified(ctx, contract)
+    frozen = _require_sources(ctx, contract)
     validation = {"revision": contract.revision, "classification": kind.summary, "mode": _mode(ctx, contract, kind)}
+    if frozen:
+        validation["frozen_decisions"] = frozen
     profile = _profile_validation(ctx, contract, kind.relation)
     return contract, {**validation, **({"profile": profile} if profile is not None else {})}, kind
 
@@ -4441,7 +4577,7 @@ def _review_card(issue: Issue, contract: WorkContract, profile: dict[str, Any], 
         "shelve": ("shelve",),
         "queue": ("pr", "queued_at", "proof"),
         "release": ("pr", "refusal"),
-        "acceptance": ("criteria", "pr", "ci", "premerge", "integration", "decision_record"),
+        "acceptance": ("criteria", "pr", "ci", "premerge", "integration", "decision_record", "exploration"),
         "report": ("report", "usage_recorded"),
         "ack": ("ack",),
         "learnings": ("learnings",),
@@ -4700,10 +4836,19 @@ def approve(
 
 
 def dispatch(ctx: Context, assistant: str | None = None, lead: str | None = None) -> dict[str, Any]:
+    from delivery.queue_step import repository_lock
+
+    assistant_checkout(ctx)
+    if lead is None:
+        with repository_lock(ctx):
+            return _dispatch(ctx, assistant, lead)
+    return _dispatch(ctx, assistant, lead)
+
+
+def _dispatch(ctx: Context, assistant: str | None, lead: str | None) -> dict[str, Any]:
     """With `--assistant`: reserve the Approved issue with a new single-use start token and print it once (only its
     digest is recorded); a reserved issue no Lead started gets a new reservation and token, voiding the earlier one.
     With `--lead`: record the created Lead's chat link, which archiving targets, without changing the lane."""
-    assistant_checkout(ctx)
     observed = observe(ctx.gh, ctx.issue)
     gh, issue = ctx.gh, ctx.issue
     holder: list[Record] = []
@@ -4770,6 +4915,11 @@ def dispatch(ctx: Context, assistant: str | None = None, lead: str | None = None
             "assistant": reference,
             "token": token_digest(token),
             "supersedes": reservation.url if reservation is not None else None,
+            **(
+                {"topic": observed.contract.exploration.topic}
+                if observed.contract and observed.contract.exploration and observed.contract.exploration.topic
+                else {}
+            ),
         },
     )
 
@@ -5080,6 +5230,49 @@ def amend(
                 "A started delivery's contract changes only from the human answer its Lead recorded in Input needed: "
                 f"cite that answer record{f' ({response.url})' if response else ''}; a clarification is no approval",
             )
+    if observed.owner and observed.contract and observed.contract.exploration:
+        prior = observed.contract.exploration
+        if not new.exploration or prior.topic != new.exploration.topic:
+            raise RefusalError("invalid-contract", "An active assignment cannot change its topic or lose its sources")
+        if not prior.topic:
+            previous_heads = {source["board"]: source["commit"] for source in prior.sources}
+            new_heads = {source["board"]: source["commit"] for source in new.exploration.sources}
+            correction = (
+                pause
+                and "budget" not in pause.data
+                and not legacy(pause)
+                and (observed.response(pause).data["answer"]["amendment"] == "required")
+            )
+            if correction or prior.sources != new.exploration.sources:
+                if (
+                    previous_heads.keys() - new_heads.keys()
+                    or not any(new_heads.get(path) != sha for path, sha in previous_heads.items())
+                    or not new.exploration.correction
+                ):
+                    raise RefusalError(
+                        "invalid-contract", "A corrected, reviewed source and original Retest: case are required"
+                    )
+                if not pause or legacy(pause) or not (answer := observed.response(pause)):
+                    raise RefusalError("answer-missing", "Correction requires the recorded human answer")
+                for source in new.exploration.sources:
+                    if previous_heads.get(source["board"]) == source["commit"]:
+                        continue
+                    records, malformed = read_records(
+                        ctx.gh.comments(source["issue"]), source["issue"], ctx.settings.trusted_authors
+                    )
+                    proof = next((r for r in records if r.kind == "proof" and r.url == source["authority"]), None)
+                    if (
+                        malformed
+                        or not proof
+                        or not proof.created_at
+                        or not answer.created_at
+                        or (proof.created_at, proof.id) <= (answer.created_at, answer.id)
+                        or proof.data.get("exploration", {}).get("corrects") != answer.url
+                    ):
+                        raise RefusalError(
+                            "invalid-contract", "The revised board must be reviewed after and cite this answer"
+                        )
+    _require_sources(ctx, new)
     kind = _classified(ctx, new)
     _mode(ctx, new, kind)
     why = budget_reason(_profile_validation(ctx, new, kind.relation), reason)
@@ -5251,10 +5444,17 @@ def status(ctx: Context) -> dict[str, Any]:
                     **(
                         {"requirements": []}
                         if declared_relation(observed.contract) == "fixes"
-                        or declared_kind(observed.contract) == "afk-fix"
+                        or (declared_kind(observed.contract) == "afk-fix" and not observed.contract.exploration)
                         else {}
                     ),
                 }
+                if observed.contract.exploration:
+                    try:
+                        guidance["proof_template"]["exploration"] = exploration.review_template(
+                            observed.contract, base, tip, paths, ctx.repo
+                        )
+                    except ValueError as error:
+                        raise RefusalError("invalid-plan", f"Cannot prepare exploration proof: {error}") from error
     return result(
         "status",
         ctx.issue,
