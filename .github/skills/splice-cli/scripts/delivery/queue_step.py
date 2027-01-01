@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from delivery import private_state, publication, tier_guide
+from delivery import adoption, exploration, private_state, publication, tier_guide
 from delivery.common import CONFIG_PATH, owned
 from delivery.contract import proof_problems
 from delivery.github import (
@@ -195,10 +195,46 @@ class QueueStep:
         if fetched != expected:
             raise UnavailableError(f"PR #{pull.number} {ref} fetched {fetched}, expected head {expected}")
 
+    def review_current(self, view: View, main: str) -> bool:
+        observed, queue = view.observed, view.queue
+        if observed is None or queue is None:
+            return False
+        contract, proof = observed.contract, observed.proof
+        if self.settings.upgrade_label in observed.issue.labels or "cutover" in queue.data:
+            try:
+                checked = adoption.upgrade_inventory(self.gh, observed.issue.body, observed.issue.number)
+            except (ValueError, UnavailableError):
+                return False
+            if checked != queue.data.get("cutover") or (proof and proof.data.get("cutover") != checked):
+                return False
+        if not contract or not contract.exploration:
+            return "review" not in queue.data
+        head = view.pull.head_sha
+        if (
+            not self.current(view)
+            or not proof
+            or proof.contract != observed.revision
+            or proof.url != queue.data["proof"]
+            or exploration.digest(proof.data) != queue.data.get("review")
+            or proof.data["proof"]["tip"] != head
+            or queue.data["subject"]["head"] != head
+            or proof_problems(contract, proof.data)
+            or (proof.data.get("exploration") or {}).get("ending") == "keep-nothing"
+        ):
+            return False
+        try:
+            self.fetch_head(view.pull)
+            exploration.verify(self.gh, self.repo, contract, proof.data, proof.data["proof"]["base"], head, main)
+        except (ValueError, UnavailableError):
+            return False
+        return True
+
     def authorized(self, view: View, main: str) -> bool:
         """A validated current-head stamp, refreshed onto main-only merges of the stamped head."""
         observed = view.observed
         if observed is None or observed.issue.lane != MERGING or view.queue is None:
+            return False
+        if not self.review_current(view, main):
             return False
         if stamp_record(observed) is not None:
             return True
@@ -396,6 +432,9 @@ class QueueStep:
         self.fetch_head(view.pull)
         if self.repo.is_ancestor(main, head):
             return head
+        if view.queue and ("review" in view.queue.data or "cutover" in view.queue.data):
+            self.release(view, "proof-stale", "Updating this head requires renewed review and proof")
+            return None
         try:
             new = self.gh.update_branch(view.number, head)
         except MergeConflictError as error:
@@ -463,7 +502,9 @@ class QueueStep:
             or proof.url != queue.data["proof"]
         ):
             return "proof-stale"
-        if not transported(self.repo, str(proof.data["proof"]["tip"]), head, main):
+        if not self.review_current(view, main) or not transported(
+            self.repo, str(proof.data["proof"]["tip"]), head, main
+        ):
             return "proof-stale"
         try:
             tier_guide.check_delivery(self.repo, observed.issue.body, main, head, main)
@@ -493,11 +534,23 @@ class QueueStep:
         evidence = compact({"v": 1, "pr": number, "record": queue.id})
         premerge = self.settings.premerge_context
         run_steps([status_step(self.gh, head, premerge, "success", lambda: (evidence, run.url))])
-        if observe(self.gh, issue).pause_request is not None:
+        latest = observe(self.gh, issue)
+        if latest.pause_request is not None:
             self.release(view, "pause-requested", "the Lead requested a pause before merge")
             return
         current = self.gh.pull(number)
         main = self.gh.main_sha()
+        refreshed = View(current, latest.statuses, latest, self.settings)
+        if ("review" in queue.data or "cutover" in queue.data) and (
+            not self.current(refreshed)
+            or refreshed.queue != queue
+            or latest.proof is None
+            or latest.proof != observed.proof
+            or latest.proof.url != queue.data["proof"]
+            or not self.review_current(refreshed, main)
+        ):
+            self.release(view, "proof-stale", "Renew the review and confirmation of this exact publication")
+            return
         subject = self.run_subject(view, run)
         if current.head_sha != head or current.head_ref != view.pull.head_ref or subject is None or subject[1] != main:
             branch = self.settings.default_branch
@@ -527,6 +580,14 @@ class QueueStep:
         proof = observed.proof
         slot = compact({"v": 1, "pr": pull.number, "record": queue.id})
         integration = f"https://github.com/{self.settings.repository}/commit/{pull.merge_commit}"
+        retained = {}
+        if proof and "exploration" in proof.data:
+            review = proof.data["exploration"]
+            retained["exploration"] = review
+            if review["topic"]:
+                root = f"https://github.com/{self.settings.repository}/blob/{pull.head_sha}/"
+                board = f"explorations/boards/{review['topic']}/thinking.md"
+                retained["published"] = [root + board, *(root + name for name in review["designs"])]
         run_steps(
             [
                 self.checkpoint(
@@ -548,6 +609,7 @@ class QueueStep:
                     ci=run.url if run else None,
                     premerge=run.url if run else queue.url,
                     integration=integration,
+                    **retained,
                 ),
                 label_step(self.gh, pull.number, self.settings.queue_label, False, pull=True),
                 lane_step(self.gh, issue, DONE),
@@ -826,21 +888,21 @@ def reported_step(outcome: dict[str, Any]) -> dict[str, Any]:
     return outcome
 
 
+def repository_lock(ctx: Context):
+    if ctx.queue_lock is not None:
+        return ctx.queue_lock()
+    lease = private_state.new_lease()
+    store = ctx.store
+    ctx.remember(lambda private: private.remember_lease(lease) or lease)
+    return github_lease(ctx.gh, lease, owns=store.owns_lease)
+
+
 def local_step(ctx: Context) -> dict[str, Any]:
     """Exactly one queue step in this checkout with the human's `gh`, under the repository's queue lease. It never
     raises: a refused or unavailable step is reported, and the next step reconciles whatever it left."""
     try:
         queue_context(ctx.repo, ctx.gh)
-        if ctx.queue_lock is not None:
-            lock = ctx.queue_lock()
-        else:
-            # A fresh random lease ID per step, recorded privately before the lease names it (PRIV-ASSIGN-6); no
-            # login, host or process identifier is published.
-            lease = private_state.new_lease()
-            store = ctx.store
-            ctx.remember(lambda private: private.remember_lease(lease) or lease)
-            lock = github_lease(ctx.gh, lease, owns=store.owns_lease)
-        with lock:
+        with repository_lock(ctx):
             return QueueStep(ctx.gh, ctx.repo, new_id=ctx.new_id, now=ctx.now).step()
     except RefusalError as refusal:
         return failed_step(refusal.code, refusal.reason)

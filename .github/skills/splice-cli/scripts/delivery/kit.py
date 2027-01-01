@@ -22,8 +22,23 @@ from delivery.common import COMMIT_KEY, CONFIG_PATH, PIN_KEY, owned
 
 GITHUB = ".github"
 WORKFLOWS = ".github/workflows"
-# Folders whose `splice*` entries SPLICE owns (directories for skills, files for the rest).
-OWNED_FOLDERS = (".github/skills", ".github/agents", ".github/instructions", ".github/ISSUE_TEMPLATE", WORKFLOWS)
+OWNED_FOLDERS = (
+    ".github/skills",
+    ".github/extensions",
+    ".github/agents",
+    ".github/instructions",
+    ".github/ISSUE_TEMPLATE",
+    WORKFLOWS,
+)
+EXPLORATION_SKILL = ".github/skills/splice-exploration"
+EXPLORATION_PANEL = ".github/extensions/splice-exploration"
+EXPLORATION_FILES = {
+    f"{EXPLORATION_SKILL}/SKILL.md",
+    *(
+        f"{EXPLORATION_PANEL}/{name}"
+        for name in ("extension.json", "extension.mjs", "board.html", "board.css", "board.js")
+    ),
+}
 # A `uses:` calling one of SPLICE's reusable workflows: local (`./.github/workflows/splice-<name>.yml`) or remote
 # (`<owner>/<repo>/.github/workflows/splice-<name>.yml@<ref>`, before SPLICE's workflows were installed).
 CALL = re.compile(
@@ -48,10 +63,29 @@ def _walk(base: Path, folder: Path) -> dict[str, bytes]:
 
 def kit_files(kit: Path) -> dict[str, bytes]:
     """A kit's SPLICE-owned files, keyed by their repository path (`.github/...`)."""
+    from delivery.adoption import supports
+
     files = _walk(kit, kit / GITHUB) if (kit / GITHUB).is_dir() else {}
     stray = sorted(path for path in files if not owned(path))
     if stray:
         raise ValueError(f"the kit holds files outside SPLICE's owned paths: {', '.join(stray)}")
+    missing = EXPLORATION_FILES - files.keys()
+    version = json.loads(files[".github/skills/splice-cli/version.json"])["version"]
+    if missing and supports(version):
+        raise ValueError("missing Exploration components: " + ", ".join(sorted(missing)))
+    unexpected = [
+        path
+        for path in files
+        if (path.startswith(EXPLORATION_PANEL + "/") and path not in EXPLORATION_FILES)
+        or (
+            path.endswith((".py", ".js", ".mjs"))
+            and path not in EXPLORATION_FILES
+            and not path.startswith(".github/skills/splice-cli/scripts/")
+        )
+        or (kit / path).is_symlink()
+    ]
+    if unexpected:
+        raise ValueError("unexpected kit code or link: " + ", ".join(unexpected))
     return files
 
 
