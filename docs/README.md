@@ -17,7 +17,7 @@ diagrams and presentation pages, entered through the repository's root README. P
 precedence where descriptions disagree.
 
 - [SPLICE constitution](constitution.md): What SPLICE is, who it serves and the principles that guide its decisions.
-- [Design specs](design-specs/README.md): SPLICE explained for people in freeform pages, diagrams and slides, entered through the repository's root README.
+- [Overview specs](design-specs/README.md): SPLICE explained for people in freeform pages, diagrams and slides, entered through the repository's root README.
 - [Product specs](product-specs/README.md): Observable behavior of the SPLICE factory and its installer, one directory per domain.
 - [Technical specs](technical-specs/README.md): Contracts, data and invariants that realize the product specs, one directory per domain.
 
@@ -25,8 +25,7 @@ precedence where descriptions disagree.
 
 The eleven pages preserve the original examples. References there to an installed 0.39.0 factory,
 including the decision-only flow in the deck, process and contract examples, describe the earlier
-release. For the current rules, apply [Exploration](product-specs/factory/exploration.md) and its
-[technical requirements](technical-specs/factory/exploration.md) to those examples:
+release. Apply the Exploration rules in the product and technical specs to those examples:
 
 - Use `hitl-explore` for new discussions. Confirm the exact outcome: queue the reviewed board and
   designs for publication, or use `complete` only after verifying there is nothing to keep.
@@ -35,3 +34,4 @@ release. For the current rules, apply [Exploration](product-specs/factory/explor
   Check `design alignment` for affected pages. Committed features are `approved` or `implemented`;
   unresolved proposals stay outside the specs.
 - The installed release includes the shared exploration skill and the optional canvas interface.
+  For the test plan referenced by setup, use `docs/design-specs/ci.md`, section `Test plan`.

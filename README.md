@@ -142,8 +142,8 @@ Learn more:
 
 - [Specs index](docs/README.md): SPLICE's own product and technical specs, the authoritative statement of its
   behavior. Delivery proves implemented behavior with marked tests; approved features may still be unbuilt.
-- [From idea to design](docs/design-specs/idea-to-design.md): planned Exploration with a Markdown board,
-  linked designs and a kit-supplied canvas you can choose to use. This isn't installed yet.
+- [From idea to design](docs/design-specs/idea-to-design.md): Exploration with a Markdown board,
+  linked designs and an optional canvas, all installed with this preview.
 - [Constitution](docs/constitution.md): what SPLICE is and is not, and what belongs in it.
 - [Installation](docs/design-specs/installation.md): requirements, `/splice-init` step by step, teammates, upgrading, uninstalling.
 - [Process](docs/design-specs/process.md): lanes and commands, intake, dispatch, delivery, the queue step, cleanup and rework.
