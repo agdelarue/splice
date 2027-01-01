@@ -78,6 +78,10 @@ runner outage keeps the slot instead of failing the PR. The rules are in
 [CI and releases](../product-specs/factory/ci-and-releases.md#single-ci-lane); slot, order, promotion, settlement and
 outage handling in [CI queue](../technical-specs/factory/ci-queue.md).
 
+**Planned delivery hold:** the queue skips a held entry and blocks merge even on green. An authorized check
+already running keeps the slot until it finishes. Release then leaves the draft and evidence with the same
+Lead in Input needed.
+
 In the 0.40.0 kit, publishing under `hitl-explore` requires confirmation of the exact head,
 retained work and exclusions. Even a clean merge that changes that head sends the PR back
 for review and proof, freeing the lane rather than starting another run.

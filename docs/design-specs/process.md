@@ -198,7 +198,15 @@ flowchart TD
     R --> W
 ```
 
-For both `hitl-` and `afk-` [Kinds](work-contract.md#kinds), **Input needed** is for changed intent, wider boundaries,
+**Planned: delivery holds.** If you or the originating Assistant ask a running Lead to hold, it stops consequential
+work and its own watches, leaving work and remote checks intact. Once applied, the board and chat both say
+**Input needed**. In Merging the queue blocks promotion and merge first and finishes release before the rename.
+Status explains why and who can release the hold. No question or form is implied. Only you or the originating
+Assistant within its authority can explicitly release that particular hold. The same Lead resumes only when
+other gates are satisfied. If you decide to stop instead, the Assistant can shelve safely without losing the work
+or calling it done. See [Delivery lifecycle](../product-specs/factory/lifecycle.md#delivery-holds).
+
+For both `hitl-` and `afk-` [Kinds](work-contract.md#kinds), **direct human input** is for changed intent, wider boundaries,
 no solution after different approaches, Budget beyond delegation or a `human:` sign-off. Only you can choose
 between or change Decided points. The Lead skips clarification, pauses, notifies the Assistant with just the
 issue and chat link, records that notification and asks you directly in its own chat's question form with options

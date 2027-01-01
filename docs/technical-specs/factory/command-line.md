@@ -66,7 +66,7 @@ When `splice.py lead --issue 4 status` runs,
 Then it prints `{"command": "lead", "error": "origin/main holds no SPLICE (.github/skills/splice-cli): pull main and retry"}` and exits 3.
 
 ## Lifecycle results
-Status: implemented
+Status: approved
 
 `lead`, `assistant` and `status` print one JSON object with sorted keys. Every result carries `schema` (1), `ok`,
 `command`, `issue`, `operation` (the recorded operation id or null), `state` (the lane, `Closed, not delivered`, or
@@ -85,12 +85,79 @@ Lane-valued result fields, discrepancy details and refusal reasons use only `Dra
 |---|---|
 | Successful `start` or `resume` | `Working #N <title>` |
 | `report` of an applied pause into Input needed | `Input needed #N <title>` |
+| Owner observes an applied delivery hold, including after queue release | `Input needed #N <title>` |
 | Successful `queue` into Merging | `Merging #N <title>` |
 | The Lead observes its own queue release back to Working | `Working #N <title>` |
 | Successful `close`, only after its closure checkpoints | `Done #N <title>` |
 
-These are actions for the owning Lead, never authority to rename another Lead's chat. A pending Merging pause
+These are actions for the owning Lead, never authority to rename another Lead's chat. A pending direct-human Merging pause
 does not offer the Input needed rename before the existing report point; a queue release that applies the pause follows that rule.
+
+### CLI-HOLD-1: Separate hold and intervention paths
+
+WHEN a bound Lead submits a delivery hold through `pause`, the CLI SHALL validate a distinct hold mode with a nonempty reason and permitted resume authorities instead of a direct-human case, rejecting incomplete or mixed requests before writing.
+
+Hold mode applies from Working, requests queue release from Merging, or adds a hold to an existing human
+wait in Input needed. Conversely a new direct-human case during a hold uses ordinary intervention validation
+without first returning to Working. `resume` resolves only the specified event: a hold requires its own
+authorization, not an answer file. Only resolution of the last obligation offers the Working rename.
+
+#### Scenario: hold without an intervention
+
+Given a valid hold request in Working,
+When the CLI applies it and both roles read status,
+Then the Project and result agree on Input needed, the owner gets the exact rename and neither role sees `pause-unreported`, an answer or report action, a form instruction or permission to queue.
+
+#### Scenario: missing or conflicting fields
+
+Given an empty reason, missing authority or a hold combined with a review, Budget or intervention case,
+When the owner submits the request,
+Then the command refuses without a checkpoint, lane change or rename.
+
+### CLI-HOLD-2: Enforce the wait on writes
+
+WHILE a hold is outstanding, the CLI SHALL enforce the same restrictions on direct command invocation that status gives each role, allowing only observation, hold resolution, applicable direct-human obligations and authorized shelving.
+
+#### Scenario: bypassing status guidance
+
+Given an applied hold without a human intervention,
+When the Lead directly attempts proof, queue, completion or an intervention answer,
+Then each command refuses without changing the held state or writing a proof, acceptance or answer.
+
+#### Scenario: resume after a later hold
+
+Given a successful hold resume followed by a new hold for the same assignment and revision,
+When `resume` receives the old authorization,
+Then it refuses without a new resolution record or Working rename and status still names the newer hold.
+
+### CLI-HOLD-3: Executable agreement with guidance
+
+The regression suite SHALL map every named delivery hold scenario, including authorized and refused stand-down, to a passing requirement-marked command test comparing actual state and host actions with the Lead, Assistant and lifecycle instructions.
+
+The command fixtures below define the required observations for those tests. Each row exercises both roles'
+status after the action and checks the Project, trusted history and offered chat action against the guidance.
+
+| Requirements | Scenario inputs | Expected readback |
+|---|---|---|
+| GATE-GO-4, LEAD-EDGE-1, LIFE-HOLD-1 | Re-discussion before dispatch, while Working and during a watch | Unstarted lane unchanged; running Lead stops consequential work and owned watches, keeps remote checks and does not ask a human question |
+| LIFE-HOLD-2, CLI-HOLD-1, REC-HOLD-2 | Idle acknowledgment, fresh session, missing or mixed fields | Valid hold persists in Input needed with reason, authorities, same owner and exact rename, no report or form; invalid requests leave Working untouched |
+| LIFE-HOLD-2, QUEUE-HOLD-1 | Waiting draft and active green check | Merging until safe release, no promotion or merge of held entry, then draft, free slot and Input needed rename |
+| LIFE-HOLD-3, REC-HOLD-1 | Human and authorized originating Assistant releases | One linked resolution and same-owner Working rename without redispatch |
+| LIFE-HOLD-3, CLI-HOLD-2, REC-HOLD-1 | Wrong actor, missing scope, stale or replayed instruction, passive events and direct write attempts | No resolution, mutation or Working rename; current hold still visible |
+| LIFE-HOLD-4, LIFE-PAUSE-5, REC-HOLD-1 | Hold released before sign-off; expansion answered and amended first | Input needed until both obligations clear; neither substitutes for the other |
+| LIFE-HOLD-5, CLI-HOLD-3 | Premature and safe stand-down | Refusal while queued or active; authorized shelving to Draft preserves evidence without acceptance |
+
+#### Scenario: regression proof crosses the command boundary
+
+Given the installed role and lifecycle guidance and a disposable lifecycle with an acknowledged hold,
+When regression tests exercise the named delivery hold scenarios through commands and re-read trusted records, Project state, allowed commands and host actions,
+Then the observed transitions and refusals match the instructions, including rejected proof, queue, completion and fabricated answers, without relying on wording checks alone.
+
+#### Scenario: stand-down proof checks preservation
+
+Given the stand-down scenarios and a disposable held issue with recorded evidence,
+When tests invoke shelving before and after safe release on human authority,
+Then they verify refusal followed by Draft, preserved branch, pull request and proof, invalidated assignment and approval, and no acceptance or Done action.
 
 ### CLI-RESULT-1: Exit codes
 

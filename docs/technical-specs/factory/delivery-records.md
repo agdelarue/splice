@@ -21,7 +21,7 @@ GitHub is the system of record: SPLICE keeps no shadow ledger, no local task dat
 Labels and Project fields only reflect the recorded state; they are never authority of their own.
 
 ## Record format
-Status: implemented
+Status: approved
 
 A record comment is exactly:
 
@@ -56,6 +56,8 @@ Its JSON object is compact with sorted keys. Every record carries exactly these 
 | `amendment` | `previous_contract`, `approval: {new, previous, budget_reason?}`, `affected` (criterion ids) |
 | `proof` | `criteria`, `commands`, `proof: {base, tip, diff}`, `requirements?` |
 | `pause` | `reason`, `next_actor`, `intervention: {case, notification_required: true}`, `review?: {criterion, login}`, `budget?: {spent, session_spent, budget, completion_pct, remaining_credits}`, `pending?` |
+| `hold` | Nonempty `reason`, `resume_by` (nonempty distinct subset of `human`, `originating-assistant` including `human`), `pending` true only for a Merging request |
+| `hold-release` | `event` (hold checkpoint URL), `authority` (one of its `resume_by`), `source` (authority evidence), `summary` (decision summary) |
 | `answer` | `answer: {revision, source: "session", summary, event, response?, amendment?, budget?: {limit, authority, delegation}}`, `affected`; `summary` is the decision summary of the human's answer or the delegated authorization; `response` links the earlier human answer on resume; an intervention answer records the human response without resuming, stating `amendment: required` or `none`, or resolves an already-recorded response on resume; a delegated extension preserves Working and its `delegation` states the delegation's scope |
 | `shelve` | `shelve: {source, ...}` |
 | `queue` | `pr`, `queued_at`, `proof` |
@@ -77,6 +79,22 @@ question, reply, message or delegation, a `binding.worktree`, and usage schema 2
 stay well-formed legacy records; readers use them for state, ownership, Budget, usage measurements and closure,
 report a schema 2 record's other measurements as missing, and never copy a path, chat link, question or quote into a
 new record or output.
+
+### REC-HOLD-1: Bound authorization
+
+WHEN validating a `hold-release`, the lifecycle SHALL require the owning assignment, issue, current contract revision and outstanding applied hold to match fresh explicit authorization verified against its source, including the original dispatch binding and cited existing scope for Assistant authority.
+
+#### Scenario: self-asserted authority
+
+Given a release naming the originating Assistant but only a role string or an unrelated delegation as evidence,
+When the lifecycle validates it,
+Then it refuses resolution and preserves the hold, without publishing private routes or verbatim messages.
+
+#### Scenario: independent hold resolution
+
+Given valid authority for the current hold with a separate unanswered human pause,
+When the Lead records the release,
+Then the record links that hold from Input needed to Input needed with the decision summary, without an intervention answer or any change to the pending human decision.
 
 ### REC-FORMAT-1: Exact record comment
 
@@ -449,7 +467,7 @@ When it considers dispatching that work,
 Then those records supply context but not the fresh go required in the successor's conversation.
 
 ## Review-card projection
-Status: implemented
+Status: approved
 
 The review card in [Command line](command-line.md#review-card-output) is a read-only projection of the current
 filed contract and these existing records, not another record kind or a second lifecycle store.
@@ -473,6 +491,8 @@ measurements appear as recorded.
 | `amendment` | Previous and new contract approval and affected criteria |
 | `proof` | Criterion verdicts and evidence, command results, base/tip/diff and requirement or spec-review evidence if present |
 | `pause` | Reason, next actor, intervention case, human review or Budget details, and pending request if present |
+| `hold` | Reason, permitted resume authorities and pending request if present |
+| `hold-release` | Hold checkpoint, authority, source and decision summary |
 | `answer` | Answered event, decision summary, revision, affected criteria, amendment need, prior response or delegated Budget extension if present |
 | `shelve` | Shelving source and recorded shelving details |
 | `queue` | PR, queue time and proof |
@@ -799,7 +819,7 @@ When the next queue step releases the same PR at the same head,
 Then no second release record is written.
 
 ## State derivation
-Status: implemented
+Status: approved
 
 `status` joins the issue's lane, open or closed state, records, the associated open default-branch PR (one closing
 the issue), its draft bit and queue label, the commit statuses of its head and its CI runs. The lane is the declared
@@ -856,12 +876,22 @@ Given a pause followed by a human response recorded Input needed to Input needed
 When `status` runs,
 Then that pause is still unresolved and its human response is available for amendment.
 
+### REC-HOLD-2: Independent hold state
+
+WHEN deriving status, the lifecycle SHALL retain a hold independently of human pauses until its matching authorized release or shelving, treating a pending hold as a queue pause request and an applied hold as sufficient for Input needed.
+
+#### Scenario: reconstruct after a turn
+
+Given a hold recorded by the owner with no intervention and no release,
+When a new session reads the trusted history,
+Then both roles see the same reason, authorities and hold checkpoint, not an unanswered human intervention or a missing pause.
+
 ### REC-STATE-5: Lane consistency
 
 WHEN `status` derives state, it SHALL report the issue inconsistent with a named discrepancy whenever its
 observations contradict its lane: queue label, queue authorization, slot reservation, active run or non-draft PR
 outside Merging; no owner in Working, Input needed or Merging; an owner in Draft; no approval of the current
-revision in Approved; no unresolved pause in Input needed; no acceptance in Done; or a closed issue outside
+revision in Approved; neither unresolved pause nor applied hold in Input needed; no acceptance in Done; or a closed issue outside
 Done.
 
 #### Scenario: run outside Merging
