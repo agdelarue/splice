@@ -30,7 +30,10 @@ in [Dependency upkeep](../product-specs/factory/dependency-upkeep.md#splice-upgr
 **Informed upgrade path:** the seven-day dashboard hold and its existing exception
 stay unchanged. For a young release you specifically request, its age and early-adoption consequence accompany the
 validated card, alongside notes or their unavailability. One reply can approve and authorize starting that exact
-upgrade when idle (`assistant authorize` records the go); current work finishes first, with mandatory repair and
+upgrade when idle (`assistant authorize` records the go). Approval with precise tier and budget edits applies to
+the verified, validated amended revision for that same disclosed target; its updated card is a receipt, not a
+second question. Other changes or a different target need fresh informed review, and a separate hold still applies.
+Contract approval grants no installation-preview approval or human sign-off. Current work finishes first, with mandatory repair and
 security exceptions preserved while waiting. Missing notes waive no upgrade proof. Completion and the switch to the
 new Factory Assistant are described in [Installation](installation.md#upgrading-splice).
 

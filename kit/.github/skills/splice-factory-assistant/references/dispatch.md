@@ -131,7 +131,7 @@ The human never writes a contract; you write every one.
 
 | Kind | Approval |
 |---|---|
-| `afk-research`, `hitl-explore`, `hitl-spec` | Show the human the one-screen [contract review card](contract-review-card.md) in chat and approve only on their go: `approve --contract REV --source session --summary TEXT --authority human`, TEXT the approval's decision summary. A requested change means fixing the contract, validating again and showing the card again |
+| `afk-research`, `hitl-explore`, `hitl-spec` | Show the human the one-screen [contract review card](contract-review-card.md) in chat and approve only on their go: `approve --contract REV --source session --summary TEXT --authority human`, TEXT the approval's decision summary. A requested change means fixing the contract, validating again and showing the card again; approval with specified edits and go follows the card's rule, with the updated card a receipt rather than another question |
 | `afk-spec`, `afk-deliver`, `afk-fix` | Present the generated issue-linked card in plain chat too. The contract traces to something the human already accepted (their request, an approved PRD, an accepted research recommendation, a decision record, approved requirements, a reproduced symptom): approve the contract yourself with `approve --contract REV --authority assistant --source URL`, URL being that traced acceptance's same-repository link, or `--source session --summary TEXT` when the acceptance was given in this chat (their request), TEXT stating it. `approve` refuses `--authority assistant` for `afk-research`, `hitl-explore` and `hitl-spec` (`approval-missing`) |
 
 Only unresolved exploration needing its own session becomes a `hitl-explore`, unless the human shapes the spec text themselves in a

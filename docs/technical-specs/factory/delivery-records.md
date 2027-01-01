@@ -420,6 +420,12 @@ Given sourced authorization for one issue, revision and target,
 When the revision or target changes before dispatch,
 Then those records cannot authorize the changed proposal.
 
+#### Scenario: rebind explicitly approved amendments
+
+Given a reviewed upgrade target and a human reply approving specified edits with dispatch go,
+When the Assistant verifies only those edits and validates the amended contract,
+Then it records new approval and authorization bound to that exact revision and the same disclosed target, rather than carrying old records over.
+
 #### Scenario: approval alone
 
 Given only a sourced approval decision,

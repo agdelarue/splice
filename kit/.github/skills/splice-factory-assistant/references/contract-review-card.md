@@ -36,8 +36,21 @@ not an Assistant-authored proposal. Filing is neither approval nor dispatch; app
   Approval alone never authorizes dispatch; require an explicit go for that issue in the current conversation.
 - A requested change means fixing the contract, validating again and showing the card again: record the request
   and its decision summary, use `amend` on the same issue under the existing amendment safeguards, then validate the revised
-  exact body and present its updated generated card with `assistant --issue N card`. Keep its issue number and link; an earlier reply does not
-  approve a revised contract.
+  exact body and present its updated generated card with `assistant --issue N card`. Keep its issue number and link;
+  an earlier reply does not approve a revised contract unless it explicitly approves those specified edits as below.
+- **Approval with specified edits and go:** after reviewing a filed contract, the human may give an explicit
+  amend-and-dispatch instruction, or approval with edits to an approve-and-start offer. For an unstarted issue,
+  amend the same issue under the existing safeguards, verify all and only the specified edits against the reviewed
+  body, validate the result, then record approval and dispatch go against that exact validated revision with the
+  human's authority and decision summaries. Show its generated updated card as a receipt, not another approval
+  question. Dispatch as soon as eligible without another human turn; for the same disclosed upgrade target,
+  record `authorize` on the amended revision and start when idle. For example, after an upgrade card offering
+  approve-and-start, "Approved, use standard and 250 credits" approves those tier and budget edits and start.
+  Edits alone or approval alone grant no dispatch. Stop if the requested result or consent is ambiguous, missing,
+  extra, stale or invalid; a Budget outside the repository range still needs its sourced exception reason.
+  A separate hold still applies, as do re-discussion holds and started-delivery amendment rules.
+  A different upgrade target requires fresh informed review.
+  Contract approval never authorizes applying an installation preview or passing a human sign-off.
 - A hold keeps a newly filed proposal in Draft, without approval or dispatch; record the hold and its decision
   summary.
 - A rejection closes that same issue as not planned with the reason and its decision summary and

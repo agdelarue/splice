@@ -56,7 +56,11 @@ Only on the human's request to file the chosen move, follow `splice-github-issue
 [whole-release contract](../splice-setup/references/upgrade.md) through `assistant file`. Validate it
 and present the generated card with the disclosures, including early adoption when applicable. Follow
 the existing exact revision and target approval and explicit go, idle-only dispatch and successor
-handoff. A changed revision or target requires fresh review and authorization.
+handoff. Approval with specified edits and go follows the
+[card's rule](../splice-factory-assistant/references/contract-review-card.md#rules): for the same disclosed target,
+validate only those amendments, record both decisions on that revision and show the updated card as a receipt,
+then start when idle without another reply. Other revision changes or a different target require fresh informed
+review and authorization. Contract approval never approves the installation preview or a human sign-off.
 
 Only the upgrade Lead applies the verified target's matching approved preview in its worktree, proves
 the result including a clean repeat preview, and queues one PR. Stop on a stale preview; never hand

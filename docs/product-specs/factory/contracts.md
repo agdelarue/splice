@@ -526,7 +526,7 @@ Then `approve` refuses with `revision-mismatch`, naming the current revision.
 
 ### CONTRACT-APPROVE-2: The human approves research, decisions and spec shaping
 
-WHEN the Assistant would approve an `afk-research`, `hitl-decide` or `hitl-spec` contract, the Factory Assistant skill SHALL require a human chat reply approving the exact validated revision shown on its issue-linked review card as the source for `--authority human`.
+WHEN the Assistant would approve an `afk-research`, `hitl-decide` or `hitl-spec` contract, the Factory Assistant skill SHALL require a human chat reply approving the exact validated revision, either shown on its issue-linked review card or produced by all and only the precise edits that reply approves to the reviewed contract, as the source for `--authority human`.
 
 #### Scenario: decide contract drafted
 
@@ -539,6 +539,12 @@ Then it records the session as the source with a summary of the approval without
 Given a filed `hitl-spec` contract whose CLI-generated review card has been shown in plain chat,
 When the Assistant would approve it,
 Then it records the session as the source with a summary of the human's approval rather than approving it as the Assistant.
+
+#### Scenario: precise edits approved for dispatch
+
+Given an unstarted reviewed spec-shaping contract and a reply approving specified edits and explicit dispatch go,
+When the Assistant verifies only those edits and validates the amended revision,
+Then that reply sources human approval of the exact amended revision without a second reply.
 
 ### CONTRACT-APPROVE-3: Self-approval only for traced Kinds
 

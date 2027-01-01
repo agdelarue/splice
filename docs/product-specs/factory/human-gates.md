@@ -257,6 +257,12 @@ Given an approved contract in Approved and a delegation to approve dependency up
 When the human has not said go for that issue in this conversation,
 Then the Assistant does not run `dispatch` and proposes the issue for the human's go.
 
+#### Scenario: one instruction approves edits and dispatch
+
+Given an unstarted reviewed contract and explicit go approving specified edits, directly or in reply to an approve-and-start offer,
+When the Assistant verifies only those edits and validates and records approval against the amended revision,
+Then that same instruction authorizes dispatch of the amended revision without another human turn, unless a separate hold applies.
+
 ### GATE-GO-2: Pickup exceptions
 
 WHEN the Factory Assistant picks up a `ci-full-failure` contract, or a malware or actively exploited (KEV) security contract in a repository with dependency upkeep, its instructions SHALL require it to dispatch the contract without a per-issue go and report each such dispatch to the human.

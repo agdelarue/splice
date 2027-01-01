@@ -600,7 +600,7 @@ def test_contract_replies_preserve_sources_issue_identity_and_separate_dispatch_
         "validate the revised exact body",
         "present its updated generated card",
         "Keep its issue number and link",
-        "an earlier reply does not approve a revised contract",
+        "an earlier reply does not approve a revised contract unless it explicitly approves those specified edits",
         "A hold keeps a newly filed proposal in Draft, without approval or dispatch; record the hold and its decision "
         "summary.",
         "A rejection closes that same issue as not planned with the reason and its decision summary",
