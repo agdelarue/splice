@@ -1,5 +1,5 @@
 ---
-type: overview-spec
+type: design-spec
 summary: "How a repository states its desired behavior in a constitution, product, technical and overview specs, proven by spec-marked tests."
 covers: ["docs/product-specs/factory/specs-and-research.md", "docs/technical-specs/factory/spec-check.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md"]
 ---

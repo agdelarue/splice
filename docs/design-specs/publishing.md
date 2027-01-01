@@ -1,5 +1,5 @@
 ---
-type: overview-spec
+type: design-spec
 summary: "How SPLICE itself is published: its repository, versions, previews and blessed releases."
 covers: ["docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/reusable-workflows.md", "docs/product-specs/factory/installation.md", "docs/technical-specs/factory/pinned-execution.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md"]
 ---

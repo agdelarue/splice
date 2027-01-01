@@ -1,5 +1,5 @@
 ---
-type: overview-spec
+type: design-spec
 summary: "How dependency upkeep keeps every dependency supported and free of known high and critical vulnerabilities, SPLICE itself included."
 covers: ["docs/product-specs/factory/dependency-upkeep.md"]
 ---

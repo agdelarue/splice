@@ -1,5 +1,5 @@
 ---
-type: overview-spec
+type: design-spec
 summary: "How SPLICE runs CI on GitHub Actions: the PR fast gate, full runs with previews, promoted releases and failure contracts."
 covers: ["docs/product-specs/factory/ci-and-releases.md", "docs/product-specs/factory/test-plan.md", "docs/technical-specs/factory/ci-queue.md", "docs/technical-specs/factory/reusable-workflows.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md", "docs/technical-specs/factory/delivery-records.md"]
 ---

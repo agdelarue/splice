@@ -7,13 +7,13 @@ SPLICE is public, open-source software under the [MIT License](LICENSE).
 SPLICE aims to help you and AI discover what is worth building, deliver it and learn how well it works in use.
 You steer the product. Exploring an idea does not authorize work.
 
-**Exploration in the 0.40.0 kit:** [From idea to design](docs/overview-specs/idea-to-design.md) shows how to
+**Exploration in the 0.40.0 kit:** [From idea to design](docs/design-specs/idea-to-design.md) shows how to
 explore with a Worker, save competing designs without choosing one and return later without the original chat.
 The canvas is optional. Chat and Markdown work throughout. Publication is not approval to build.
-This repository still runs its installed **0.39.0** factory. Configured projects need
-[two separately approved upgrades](docs/overview-specs/idea-to-design.md#trying-the-change-in-splice-itself):
-first the 0.39.1 compatibility preview, then the corrected 0.40.0 preview, once produced.
-The older decision route below describes the installed pin.
+This repository pins **0.40.0-preview.5**. Projects still on 0.39.0 need
+[two separately approved upgrades](docs/design-specs/idea-to-design.md#trying-the-change-in-splice-itself):
+first the 0.39.1 compatibility preview, then the corrected 0.40.0 preview.
+The [design spec reading guide](docs/README.md) explains which examples describe the earlier factory.
 
 For delivery, you talk to one **SPLICE Factory Assistant**. It writes each piece
 of work as a GitHub issue contract and, on your go, starts one **Delivery Lead** per issue, each in its own visible chat,
@@ -34,7 +34,7 @@ uses no sub-agents, so it is always available to you.
 
 | | Property | Meaning |
 |---|---|---|
-| **S** | Supervised | Your bandwidth is the scarce resource: you decide what the product does, approve research and decision contracts on one screen, then step in only where a decision is yours. Nothing starts without your go. |
+| **S** | Supervised | Your bandwidth is the scarce resource: you decide what the product does, approve research and exploration contracts on one screen, then step in only where a decision is yours. Nothing starts without your go. |
 | **P** | Parallel | One Lead per issue, as many at once as the work allows; each has its own chat, worktree and branch, so parallel work never collides. |
 | **L** | Learning | Every closure records learnings and usage; a daily digest proposes fixes you pick; SPLICE upgrades arrive like any dependency. |
 | **I** | Inspectable | Every contract, approval, decision, proof, closure and learning is recorded on the GitHub issue; the board shows where all work stands. |
@@ -49,15 +49,14 @@ product specs for observable behavior and technical specs for contracts and inva
 desired behavior, not a snapshot of the code. Approved features may still be unbuilt. A behavior change goes
 `afk-spec` (the spec is written from what you accepted:
 your request, an approved PRD, an accepted research recommendation) → `afk-deliver` (the approved requirement IDs are
-built), with a `hitl-decide` first only when something is undecided (you decide the what with a Lead, in a decision
-record).
+built). If something is undecided, use `hitl-explore` to compare options, or `hitl-spec` to shape the spec directly.
 For each requirement delivered, the Lead must show a passing test marked with its ID for every named scenario.
 `splice.py specs` checks the markers, not whether tests pass. In an existing project, new specs
 follow the templates and older documents are converted chunk by chunk, the first time a change touches them
-("touch it, convert it"). See [Specs](docs/overview-specs/specs.md).
+("touch it, convert it"). See [Specs](docs/design-specs/specs.md).
 
 Software is the factory's main product. The same line also delivers research (a dated `research/` folder, an input,
-never authority) and decisions (a decision record on the issue, with no pull request).
+never authority) and explorations (a reviewed board and its designs, or nothing kept).
 
 ## What SPLICE is, and is not
 
@@ -77,14 +76,14 @@ The full definition, including what belongs in SPLICE and what does not: [Consti
    agdelarue/splice`, then `copilot plugin install splice@splice`; or in VS Code use [this marketplace install
    link](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dagdelarue%252Fsplice%26plugin%3Dsplice)
    and confirm the marketplace and plugin.
-   ([details](docs/overview-specs/installation.md#1-install-the-installer-plugin-once-per-machine)).
+   ([details](docs/design-specs/installation.md#1-install-the-installer-plugin-once-per-machine)).
 2. **Run `/splice-init`** in your repository. For fresh setup it verifies the installer, tools and repository,
    guides your optional shared Lead model and budget choices on supporting releases, installs the
    latest SPLICE release on a setup branch, sets up labels, the delivery Project and security settings, and on your
    approval opens and merges the setup PR, requires the gate and runs doctor, showing every numbered step.
 3. **Chat with the SPLICE Factory Assistant** in a new chat and ask for your first change.
 
-Step by step, with requirements and what gets installed: **[Installation](docs/overview-specs/installation.md)**.
+Step by step, with requirements and what gets installed: **[Installation](docs/design-specs/installation.md)**.
 
 ## What it solves
 
@@ -113,12 +112,13 @@ flowchart LR
     A -->|"dispatch<br/>on your go"| L1["Agent skilled as<br/>Delivery Lead #1"]
     A -->|"dispatch<br/>on your go"| L2["Agent skilled as<br/>Delivery Lead #2"]
     L1 -->|"prove, queue"| Q["Single CI lane<br/>CI gate, premerge, merge"]
-    L2 -->|"decide, complete"| E2["decision record"]
+    L2 -->|"publish reviewed exploration"| Q
+    L2 -->|"keep nothing, complete"| E2["verified clean outcome"]
     Q & E2 -->|"recorded report"| A
 ```
 
 1. You describe an outcome to the **SPLICE Factory Assistant**. It frames it, writes the contract and validates it.
-   You approve research and decision contracts on a one-screen review card; the Assistant approves `afk-spec`,
+   You approve research, exploration and spec shaping contracts on a one-screen review card; the Assistant approves `afk-spec`,
    `afk-deliver` and `afk-fix` contracts itself, because they trace to something you already accepted. Every approval is recorded against
    the contract's exact revision.
 2. On your explicit go for that issue, it dispatches an **agent skilled as Delivery Lead** in a new chat with its
@@ -127,7 +127,7 @@ flowchart LR
    complete and current.
 4. The queue step, run inside the CLIs, takes one PR at a time through the fast-gate CI and premerge against the
    current default branch, merges it and closes the issue. A red run releases it back to the same Lead.
-   A `hitl-decide` ends with its decision record instead of a PR.
+   A `hitl-explore` ends without a PR only when you confirm there is nothing to keep and the Lead proves it.
 5. Clarifications from existing authority stay **Working**: the Assistant cites the source. For your decision
    the Lead goes straight to **Input needed**, notifies the Assistant with just the issue and chat link, records
    that notification and asks you in its own chat. The Assistant points you there, never relays the question.
@@ -142,17 +142,17 @@ Learn more:
 
 - [Specs index](docs/README.md): SPLICE's own product and technical specs, the authoritative statement of its
   behavior. Delivery proves implemented behavior with marked tests; approved features may still be unbuilt.
-- [From idea to design](docs/overview-specs/idea-to-design.md): planned Exploration with a Markdown board,
+- [From idea to design](docs/design-specs/idea-to-design.md): planned Exploration with a Markdown board,
   linked designs and a kit-supplied canvas you can choose to use. This isn't installed yet.
 - [Constitution](docs/constitution.md): what SPLICE is and is not, and what belongs in it.
-- [Installation](docs/overview-specs/installation.md): requirements, `/splice-init` step by step, teammates, upgrading, uninstalling.
-- [Process](docs/overview-specs/process.md): lanes and commands, intake, dispatch, delivery, the queue step, cleanup and rework.
-- [Specs](docs/overview-specs/specs.md): product and technical specs, requirement IDs and spec-marked tests.
-- [Work Contract](docs/overview-specs/work-contract.md): the six sections, the six Kinds, acceptance criteria and the optional execution profile.
-- [CI](docs/overview-specs/ci.md): the PR fast gate, full runs with previews, promote releases and failure contracts.
-- [Dependency upkeep](docs/overview-specs/dependencies.md): security and upgrade tracks as ordinary contracts, SPLICE itself included.
-- [Presentation deck](docs/overview-specs/deck.md): the whole solution as Marp slides (`make deck` exports HTML;
-  diagram sources live in `docs/overview-specs/deck/diagrams/`, re-rendered with `make deck-diagrams`).
+- [Installation](docs/design-specs/installation.md): requirements, `/splice-init` step by step, teammates, upgrading, uninstalling.
+- [Process](docs/design-specs/process.md): lanes and commands, intake, dispatch, delivery, the queue step, cleanup and rework.
+- [Specs](docs/design-specs/specs.md): product and technical specs, requirement IDs and spec-marked tests.
+- [Work Contract](docs/design-specs/work-contract.md): the six sections, the six Kinds, acceptance criteria and the optional execution profile.
+- [CI](docs/design-specs/ci.md): the PR fast gate, full runs with previews, promote releases and failure contracts.
+- [Dependency upkeep](docs/design-specs/dependencies.md): security and upgrade tracks as ordinary contracts, SPLICE itself included.
+- [Presentation deck](docs/design-specs/deck.md): the whole solution as Marp slides (`make deck` exports HTML;
+  diagram sources live in `docs/design-specs/deck/diagrams/`, re-rendered with `make deck-diagrams`).
 
 ## What you get
 
@@ -162,14 +162,14 @@ Learn more:
 | Agent | `SPLICE Factory Assistant` (`.github/agents/splice-factory-assistant.agent.md`); every new chat starts with a readiness check |
 | Role | **Delivery Lead**: a standard agent session that loads the `splice-delivery-lead` skill |
 | Skills | Roles: `splice-factory-assistant`, `splice-delivery-lead`, `splice-delivery-workflow` (shared lifecycle). Contracts and specs: `splice-github-issues`, `splice-spec-authoring`. Setup: `splice-setup`. Code: `splice-cli` (all under `.github/skills/`) |
-| `splice.py` | All SPLICE code, in the `splice-cli` skill, Python standard library only: the lifecycle commands (`lead`, `assistant`, `status`) and their `delivery/` engine, CI scope and gate, the spec check, the cleanup sweep, the learnings digest, the one-time history repair, `doctor`, `setup`, `upgrade`, `install` and `github-setup`; every lane change goes through it |
+| `splice.py` | All SPLICE command-line code, in the `splice-cli` skill, Python standard library only: the lifecycle commands (`lead`, `assistant`, `status`) and their `delivery/` engine, CI scope and gate, the spec check, the cleanup sweep, the learnings digest, the one-time history repair, `doctor`, `setup`, `upgrade`, `install` and `github-setup`; every lane change goes through it |
 | Reusable workflows | `.github/workflows/splice-*.yml` in this repository: the CI scope and gate, spec check, full-run selection, preview tags, promote, failure reports, learnings digest and dependency dashboard, each running `splice.py` at a release tag |
-| In your repository | SPLICE's own files, byte for byte the pinned release's: the skills with all SPLICE code (`.github/skills/splice-*`), the reusable workflows (`.github/workflows/splice-*.yml`), the agent, `.github/instructions/splice.instructions.md` and the contract form `.github/ISSUE_TEMPLATE/splice-contract.yml`; `.splice/config.json` with the pin (`spliceVersion`, `spliceCommit`); thin workflows calling the installed reusable ones locally (PR Merge with its stable gate, Preview Release, Check, Promote, Learnings Digest, Dependency Dashboard) beside your own jobs; research folder rules and PR template. Your `.github/copilot-instructions.md` is never touched |
+| In your repository | SPLICE's own files, byte for byte the pinned release's: the skills with the lifecycle engine (`.github/skills/splice-*`), the reusable workflows (`.github/workflows/splice-*.yml`), the agent, `.github/instructions/splice.instructions.md` and the contract form `.github/ISSUE_TEMPLATE/splice-contract.yml`; `.splice/config.json` with the pin (`spliceVersion`, `spliceCommit`); thin workflows calling the installed reusable ones locally (PR Merge with its stable gate, Preview Release, Check, Promote, Learnings Digest, Dependency Dashboard) beside your own jobs; research folder rules and PR template. Your `.github/copilot-instructions.md` is never touched |
 | GitHub setup | Agent labels, a Project with six delivery lanes, a default-branch ruleset and Dependabot alerts |
 
-The table describes the installed pin. The 0.40.0 kit adds
-the shared skill and `.github/extensions/splice-exploration/` to the pinned installation.
-Only the canvas provider and renderer will contain SPLICE code outside the CLI skill.
+The pinned installation also includes the shared `splice-exploration` skill and
+`.github/extensions/splice-exploration/`. The canvas provider and renderer are the only SPLICE code
+outside the CLI skill.
 
 ## How it's built
 
@@ -270,7 +270,7 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
   included, and the pin. For a release you name, one informed reply can approve and authorize starting the exact
   upgrade when idle. Completion safely fast-forwards a clean primary checkout, or preserves unsafe work with recovery
   guidance, and hands over to the actual new Factory Assistant. Held ordinary work needs your fresh go there; see
-  [Installation](docs/overview-specs/installation.md#upgrading-splice).
+  [Installation](docs/design-specs/installation.md#upgrading-splice).
 - **A core you take as a dependency, a project layer you grow.** The repository never edits SPLICE core (the
   `splice-*` skills and agent, `splice.py`, the reusable workflows, SPLICE's instructions file); doctor and CI refuse
   any edit to its files. Learnings
@@ -295,11 +295,11 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 
 Report bugs, request features or discuss a contribution in
 [GitHub issues](https://github.com/agdelarue/splice/issues). Contributions are welcome: use the layout and checks
-below, and follow the [delivery process](docs/overview-specs/process.md). Pull requests from outside contributors are adopted on
+below, and follow the [delivery process](docs/design-specs/process.md). Pull requests from outside contributors are adopted on
 a Delivery Lead's branch and proven through the same queue.
 
 SPLICE is delivered by SPLICE, installed in itself like any repository: the root `.github/skills/splice-*`, agent,
-instructions and contract form are `kit/.github/` at the release `.splice/config.json` pins, and run its factory.
+canvas extension, instructions and contract form are `kit/.github/` at the release `.splice/config.json` pins, and run its factory.
 The product under development lives apart, and each PR's code is proven by the `check` suite and, for engine changes,
 the `canary` jobs that run the PR's own `kit/` scope, spec check and gate
 ([SPLICE's own repository](docs/product-specs/factory/ci-and-releases.md#splices-own-repository)).
@@ -330,7 +330,7 @@ skills and agents only in the root `.github/`. A release is a promoted preview: 
 (`kit/.github/skills/splice-cli/version.json`, `installer/plugin.json` and both versions in
 `.github/plugin/marketplace.json`) in a PR, let a full run tag a preview of the merged commit, then promote it
 (`preview-release-manual-promote.yml`); moving the factory to it is an upgrade contract
-([Publishing SPLICE](docs/overview-specs/publishing.md)). Tests also guard manifest validity, skill references, link integrity and
+([Publishing SPLICE](docs/design-specs/publishing.md)). Tests also guard manifest validity, skill references, link integrity and
 the absence of forbidden identifiers.
 
 `/splice-init` and upgrades fetch SPLICE's releases by their `v*` tags, so those must never move. SPLICE's public repository

@@ -1,5 +1,5 @@
 ---
-type: overview-spec
+type: design-spec
 summary: "How to install SPLICE into a repository, add teammates, upgrade, roll back and uninstall it."
 covers: ["docs/product-specs/factory/installation.md", "docs/technical-specs/factory/pinned-execution.md", "docs/technical-specs/factory/configuration.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md"]
 ---

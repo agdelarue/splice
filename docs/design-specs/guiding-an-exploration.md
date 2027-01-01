@@ -1,5 +1,5 @@
 ---
-type: overview-spec
+type: design-spec
 summary: "How a Worker applies a decision to two designs, spots a conflict and works through it with you."
 covers: ["docs/constitution.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md", "docs/product-specs/factory/installation.md", "docs/technical-specs/factory/pinned-execution.md"]
 ---
