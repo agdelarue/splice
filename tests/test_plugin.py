@@ -65,8 +65,8 @@ def test_the_installer_plugin_holds_only_its_manifest_and_the_init_skill() -> No
 def test_installation_docs_do_not_use_the_deprecated_direct_install_form() -> None:
     docs = (
         ROOT / "README.md",
-        ROOT / "docs/overview-specs/installation.md",
-        ROOT / "docs/overview-specs/deck.md",
+        ROOT / "docs/design-specs/installation.md",
+        ROOT / "docs/design-specs/deck.md",
     )
     for path in docs:
         if path.is_file():
@@ -181,12 +181,12 @@ def test_work_contract_doc_examples_validate() -> None:
     from delivery.contract import classification, declared_kind, validate_contract
     from delivery.specs import catalog
 
-    doc = (ROOT / "docs/overview-specs/work-contract.md").read_text()
+    doc = (ROOT / "docs/design-specs/work-contract.md").read_text()
     full = re.search(r"### A feature, in full\n\n```markdown\n(.*?)```", doc, flags=re.DOTALL)[1]
     assert len(validate_contract(full).gates) == 5
     feature = re.search(
         r"```markdown\n(## CSV export\n.*?)```",
-        (ROOT / "docs/overview-specs/specs.md").read_text(),
+        (ROOT / "docs/design-specs/specs.md").read_text(),
         re.DOTALL,
     )[1]
     header = 'type: product-spec\ndomain: reports\nsummary: "Report export."\nimplements: []\ndepends_on: []'
@@ -249,7 +249,7 @@ def test_every_splice_command_named_in_skills_and_docs_exists() -> None:
         path.read_text()
         for path in (
             *ROOT.glob("docs/*.md"),
-            *ROOT.glob("docs/overview-specs/*.md"),
+            *ROOT.glob("docs/design-specs/*.md"),
             ROOT / "README.md",
         )
     ]

@@ -1,5 +1,5 @@
 ---
-type: overview-spec
+type: design-spec
 summary: "The issue contract: its six sections, the Kinds, acceptance criteria and their judges, tier and budget."
 covers: ["docs/product-specs/factory/contracts.md", "docs/product-specs/factory/budget-and-usage.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/lead-settings.md", "docs/technical-specs/factory/configuration.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md"]
 ---

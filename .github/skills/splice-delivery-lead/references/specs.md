@@ -23,19 +23,19 @@ marked test and any code or spec misalignment found (or explicitly none).
 | Kind | Your change | Your proof |
 |---|---|---|
 | `afk-research` | One new folder `research/<date>-<slug>/` and nothing else; it never chooses between options | The criterion naming the folder; the spec check with `--contract` |
-| `hitl-decide` | No repository change: the decision record, one comment on the issue | The `human:` criterion accepting the record, then `complete --contract REV --decision-record URL` (no PR) |
-| `hitl-spec` | Only the specs root (`docs/`) and the root README its overview index declares as the overview's entry page, shaped with the human in your chat, their direction being the source; new features, and changed features that were not `implemented`, `approved` unless the human marks them `proposed`; a changed `implemented` feature stays `implemented` on a `mirrors` review verdict, else `approved` | The other criteria and the spec check with `--contract` on a committed head, then the `human:` criterion accepting the final spec diff on that proven head |
-| `afk-spec` | Only the specs root (`docs/`) and the root README its overview index declares as the overview's entry page, from the source named in References (one the human accepted: their request, an approved PRD, an accepted research recommendation or a decision record; or code truth); authored or changed features `proposed` or `approved`, except that a changed `implemented` feature stays `implemented` on a `mirrors` review verdict | The `agentic:` criterion that the spec matches its source; the spec check with `--contract` |
+| `hitl-explore` | One Markdown topic and optional experiments, or nothing kept | `hard: disposition` with separate exact human confirmation; `queue` publication or `complete --contract REV` for keep nothing |
+| `hitl-spec` | Only the specs root (`docs/`) and the root README its design index declares as the design's entry page, shaped with the human in your chat, their direction being the source; new features, and changed features that were not `implemented`, `approved`; a changed `implemented` feature stays `implemented` on a `mirrors` review verdict, else `approved` | The other criteria and the spec check with `--contract` on a committed head, then the `human:` criterion accepting the final spec diff on that proven head |
+| `afk-spec` | Only the specs root (`docs/`) and the root README its design index declares as the design's entry page, from the source named in References (one the human accepted: their request, an approved PRD, an accepted research recommendation or a decision record; or code truth); authored or changed features `approved`, except that a changed `implemented` feature stays `implemented` on a `mirrors` review verdict | The `agentic:` criterion that the spec matches its source; the spec check with `--contract` |
 | `afk-deliver` | Code for the named requirement IDs; their features flip to `implemented`. When its criterion states no specified behavior changes: no spec text or spec-marked test changes beyond structure-only conversion (headings, status lines, frontmatter) and rewording features that stay `implemented` on a `mirrors` review verdict | The `hard: spec-conformance` criterion: every requirement → named scenario → passing marked test; otherwise the spec check with `--contract` |
 | `afk-fix` | A narrow fix or small behavior correction with no undecided product choice, its missing requirements when authorized by the contract, and a regression test that fails before the fix and passes after | `requirements` in the proof results: restored IDs approved or implemented on the default branch, or IDs added by the fix's own PR, each mapped through every named scenario to a passing spec-marked test this fix adds or changes; or `"no-behavior-change"` for a fix of tests, CI or tooling, whose own diff changes no spec-marked test and no spec text beyond structure and rewording features that stay `implemented` on a `mirrors` review verdict. Otherwise `proof` refuses with `fix-requirements-missing` |
 
 - Run `python3 .github/skills/splice-cli/scripts/splice.py specs --contract FILE` (FILE: the exact issue body) before proof
   and cite its output: it checks the spec schema, links, conformance, the research rules and your change against
   the Kind.
-- Overview alignment: for any change touching product or technical specs, validate every covering overview page the
-  spec check lists under `overview alignment` (the root README entry page included): update it in the same PR, or
-  state in proof that it still holds, citing the page. A contract's overview part of `none` never waives this; a
-  feature no overview page describes needs no new page.
+- Design alignment: for any change touching product or technical specs, validate every covering design page the
+  spec check lists under `design alignment` (the root README entry page included): update it in the same PR, or
+  state in proof that it still holds, citing the page. A contract's design part of `none` never waives this; a
+  feature no design page describes needs no new page.
 - For an `afk-fix`, `requirements` stays a list of restored or added IDs. Put each requirement → named scenario →
   passing spec-marked test mapping in the criterion's `evidence`, citing the contract-aware spec check and test
   run. No structured scenario field is added. Added IDs must exist in approved or implemented candidate features,
@@ -81,20 +81,19 @@ marked test and any code or spec misalignment found (or explicitly none).
   on your own authority.
 - Resolve or explicitly record drift in the area you touch; unaddressed drift blocks completion.
 - `hitl-spec` work: edit the spec files in your worktree as the human directs in your chat, one topic at a time,
-  showing each result; their direction is the source, with no decision record or prior `hitl-decide`. Follow the
+  showing each result; their direction is the source, with no decision record or prior `hitl-explore`. Follow the
   `splice-spec-authoring` conventions.
   - The contract's area bounds the edits: if the human's direction reaches specs outside the area it states, leave
     them unchanged and use the direct-human Input needed sequence so the Assistant amends the contract first.
   - Author each new feature, and each changed feature that was not `implemented`, `approved`, the human's
-    acceptance being its approval, unless the human marks it `proposed`. A changed feature that was `implemented`
+    acceptance being its approval. A changed feature that was `implemented`
     stays `implemented` on a `mirrors` review verdict and returns to `approved` on a `differs` verdict: its code
     follows in an `afk-deliver` or `afk-fix` contract.
   - When the human ends the shaping, commit the spec changes, prove every other criterion on that head (the spec
     check with `--contract` included), then ask the account the `human:` criterion names to accept the final spec
     diff on that proven head, citing the commit. Queue only once proof cites that account's own acceptance of
     that head; a spec change after it needs a new acceptance.
-- `hitl-decide` work: shape the decision with the human in your chat, one topic at a time, every decision theirs.
-  Write it as a decision record ([Kinds](../../splice-delivery-workflow/references/lifecycle.md#kinds-and-working-modes)).
-  Its `human:` criterion comes once every other criterion passes: ask the named person directly
-  ([Pausing](../../splice-delivery-workflow/references/lifecycle.md#pausing-and-escalation)). A pass cites the link
-  to their own comment on the issue; a rejection means rework and a new review.
+- `hitl-explore`, agreed exploration-only `afk-fix` and board-based `afk-spec`: use
+  [Exploration](../../splice-exploration/SKILL.md) for sources and proof. Only the exact agreed edit replaces
+  defect reproduction, regression and `requirements` with an agreement comparison; it cannot touch product files.
+  For a board-based spec, require independent read-only review across the complete sources and the existing product.

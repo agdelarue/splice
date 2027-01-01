@@ -1,6 +1,6 @@
 ---
 marp: true
-type: overview-spec
+type: design-spec
 summary: "The whole SPLICE solution as Marp presentation slides."
 covers: ["docs/constitution.md", "docs/product-specs/factory/budget-and-usage.md", "docs/product-specs/factory/ci-and-releases.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/dependency-upkeep.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/installation.md", "docs/product-specs/factory/learnings.md", "docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/specs-and-research.md", "docs/product-specs/factory/test-plan.md", "docs/technical-specs/factory/ci-queue.md", "docs/technical-specs/factory/cleanup-sweep.md", "docs/technical-specs/factory/command-line.md", "docs/technical-specs/factory/delivery-records.md"]
 ---
@@ -317,7 +317,7 @@ replaces decision-only work: publish a reviewed comparison or keep nothing, with
 ## A spec level for each reader, one format the spec check enforces
 
 <div class="lvl">
-<div class="ov"><strong>Overview</strong><div class="sub"><code>docs/overview-specs/</code> · the level people read</div>Freeform prose, diagrams, examples and slides, like this deck. Each page lists in <code>covers</code> the specs it describes; it holds no requirements, describes today and labels the rest planned.<em>Why: people need the whole picture, not hundreds of requirements.</em></div>
+<div class="ov"><strong>Overview</strong><div class="sub"><code>docs/design-specs/</code> · the level people read</div>Freeform prose, diagrams, examples and slides, like this deck. Each page lists in <code>covers</code> the specs it describes; it holds no requirements, describes today and labels the rest planned.<em>Why: people need the whole picture, not hundreds of requirements.</em></div>
 <div><strong>Product specs</strong><div class="sub"><code>docs/product-specs/&lt;domain&gt;/</code> · what a user observes</div>Features with a status (<code>proposed</code>, <code>approved</code>, <code>implemented</code>), each grouping requirements with stable IDs. The detailed, mechanical level contracts deliver.<em>Why: the agreed what, precise enough to test.</em></div>
 <div class="tech"><strong>Technical specs</strong><div class="sub"><code>docs/technical-specs/&lt;domain&gt;/</code> · contracts, data, invariants</div>The same format for what users never see; each lists in <code>implements</code> the product requirement IDs it realizes.<em>Why: what must stay true beneath the surface when the code changes.</em></div>
 </div>

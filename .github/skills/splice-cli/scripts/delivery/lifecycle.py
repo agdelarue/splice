@@ -4241,34 +4241,8 @@ def close(ctx: Context, learnings_body: object, report_body: object) -> dict[str
     return finish(ctx, "close", operation, changed, evidence=evidence, skipped_project_fields=skipped)
 
 
-def _decision_record(ctx: Context, observed: Observed, proof: Record, url: str | None) -> dict[str, str] | None:
-    """A hitl-decide completion freezes the full text of the decision record the human accepted: a comment on this
-    issue, not a checkpoint, that a passing human-judged criterion cites as evidence."""
-    if declared_kind(observed.contract) != "hitl-decide":
-        if url is not None:
-            raise RefusalError("invalid-plan", "Only a hitl-decide contract completes with a decision record")
-        return None
-    if not url:
-        raise RefusalError("decision-record-missing", "Complete a hitl-decide contract with --decision-record URL")
-    assert observed.contract is not None
-    human = {gate.criterion for gate in observed.contract.gates if human_handle(gate)}
-    cited = any(
-        entry["id"] in human and entry["verdict"] == "pass" and any(url in str(item) for item in entry["evidence"])
-        for entry in proof.data["criteria"]
-    )
-    if not cited:
-        raise RefusalError("decision-record-missing", f"No passing human-judged criterion cites {url} as evidence")
-    records = {record.url for record in observed.records}
-    comment = next(
-        (c for c in ctx.gh.comments(ctx.issue) if c.url == url and c.url not in records and c.body.strip()), None
-    )
-    if comment is None:
-        raise RefusalError("decision-record-missing", f"{url} is not a decision record comment on this issue")
-    return {"url": url, "text": comment.body}
-
-
-def complete(ctx: Context, contract: str | None, decision_record: str | None = None) -> dict[str, Any]:
-    """Evidence-only completion (`hitl-decide`, or a legacy evidence Outcome): Working to Done with no delivery
+def complete(ctx: Context, contract: str | None) -> dict[str, Any]:
+    """Evidence-only completion (keep nothing, or a legacy evidence Outcome): Working to Done with no delivery
     PR, own diff, wait or integration."""
     observed, owner, branch = lead_observe(ctx)
     steps_after = [lane_step(ctx.gh, ctx.issue, DONE), close_step(ctx.gh, ctx.issue)]
@@ -4276,7 +4250,9 @@ def complete(ctx: Context, contract: str | None, decision_record: str | None = N
     def fresh(_holder: list[Record]) -> tuple[dict[str, Any], list[Step]]:
         _require_lane(observed, WORKING, command="complete")
         work = _require_acknowledged(observed)
-        if declared_outcome(work) != "evidence":
+        if declared_kind(work) != "hitl-explore" and not (
+            work.form == "legacy" and declared_outcome(work) == "evidence"
+        ):
             raise RefusalError("not-evidence-only", "This contract merges a pull request; queue its PR instead")
         _require_budget(ctx, observed, owner)
         if contract != observed.revision:
@@ -4299,7 +4275,10 @@ def complete(ctx: Context, contract: str | None, decision_record: str | None = N
         problems = _human_gate_problems(ctx, work, proof.data, observed)
         if problems:
             raise RefusalError("proof-stale", "; ".join(problems))
-        record = _decision_record(ctx, observed, proof, decision_record)
+        if work.exploration:
+            if (proof.data.get("exploration") or {}).get("ending") != "keep-nothing":
+                raise RefusalError("not-evidence-only", "Only a confirmed keep-nothing exploration can complete")
+            _review_exploration(ctx, work, proof.data, base, tip)
         data = _record(
             ctx,
             observed,
@@ -4307,12 +4286,12 @@ def complete(ctx: Context, contract: str | None, decision_record: str | None = N
             owner,
             WORKING,
             DONE,
-            evidence=[proof.url, *([record["url"]] if record else [])],
+            evidence=[proof.url],
             criteria=proof.data["criteria"],
             ci=None,
             premerge=None,
             integration=None,
-            **({"decision_record": record} if record else {}),
+            **({"exploration": proof.data["exploration"]} if work.exploration else {}),
         )
         return data, steps_after
 

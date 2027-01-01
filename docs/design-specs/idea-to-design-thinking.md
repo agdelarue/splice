@@ -1,5 +1,5 @@
 ---
-type: overview-spec
+type: design-spec
 summary: "The reasoning, evidence and open questions behind the exploration phase and its relationship to product design."
 covers: ["docs/constitution.md", "docs/product-specs/factory/contracts.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/specs-and-research.md", "docs/product-specs/factory/test-plan.md", "docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/installation.md", "docs/technical-specs/factory/spec-check.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md"]
 ---

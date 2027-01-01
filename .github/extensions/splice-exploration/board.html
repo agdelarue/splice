@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SPLICE Exploration</title>
+  <link rel="stylesheet" href="/board.css">
+  <script type="module" src="/board.js"></script>
+</head>
+<body>
+  <header>
+    <strong>Exploration</strong>
+    <button id="back" hidden>Back to board</button>
+    <button id="latest" hidden>Show latest</button>
+    <span role="status" id="status">Loading board...</span>
+  </header>
+  <main>
+    <article id="board" aria-label="Live board"></article>
+    <article id="design" aria-label="Design snapshot" hidden></article>
+  </main>
+</body>
+</html>

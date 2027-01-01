@@ -1,5 +1,5 @@
 ---
-type: overview-spec
+type: design-spec
 summary: "How work flows from a conversation to an accepted outcome: lanes, commands, intake, dispatch, delivery, the queue step, cleanup and rework."
 covers: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/factory/factory-assistant.md", "docs/product-specs/factory/delivery-lead.md", "docs/product-specs/factory/human-gates.md", "docs/product-specs/factory/learnings.md", "docs/product-specs/factory/ci-and-releases.md", "docs/technical-specs/factory/ci-queue.md", "docs/technical-specs/factory/cleanup-sweep.md", "docs/technical-specs/factory/command-line.md", "docs/product-specs/factory/exploration.md", "docs/technical-specs/factory/exploration.md", "docs/technical-specs/factory/delivery-records.md"]
 ---
