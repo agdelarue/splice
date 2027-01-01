@@ -102,9 +102,13 @@ SPLICE's own repository are unchanged.
 In that message, explicitly offer one reply approving this issue's exact revision and target release and
 authorizing its start when idle. An affirmative reply supplies both decisions: record each with that reply as its
 source, stated by a decision summary, `approve --contract REV --source session --summary TEXT --authority human`,
-then `authorize --source TEXT --assistant ASSISTANT_LINK`, each TEXT that decision's summary. Naming a release before review, or a reply approving alone, authorizes no start. A changed revision
-or target returns through validation and review; the earlier go never carries over (`status` shows
-`upgrade_go.authorized: false`). When the human discusses the upgrade again before it starts, hold it under the
+then `authorize --source TEXT --assistant ASSISTANT_LINK`, each TEXT that decision's summary. Naming a release before review, or a reply approving alone, authorizes no start.
+Approval with specified edits and go follows the [card's rule](contract-review-card.md#rules): for the same disclosed
+target, verify only those edits, validate and record both decisions on the amended revision, show the card as a
+receipt and start when idle without another reply. A changed revision or target otherwise returns through validation
+and review; the earlier go never carries over (`status` shows `upgrade_go.authorized: false`).
+Contract approval grants neither installation-preview approval nor a human sign-off.
+When the human discusses the upgrade again before it starts, hold it under the
 re-discussion rule ([Confirmation](dispatch.md#confirmation)) instead of dispatching on the earlier reply.
 
 ### While work finishes

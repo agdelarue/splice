@@ -273,8 +273,11 @@ adaptation. The single owning rule is in
 with release notes since your pin, highlighting breaking changes, or a notice that the notes are unavailable. A
 requested release inside the seven-day dashboard hold shows its age; approval includes early adoption, not a
 second waiver. The dashboard hold and its existing exception remain. One explicit reply may approve that issue,
-revision and target **and start it when idle**; naming a release or approval alone is not go. A changed proposal or
-renewed discussion returns to ordinary review and hold rules.
+revision and target **and start it when idle**; naming a release or approval alone is not go. If you approve with
+specified edits to that offer, the Assistant verifies only those edits, validates and records both decisions on
+the amended revision for the same disclosed target, then shows a receipt and starts when idle without another
+reply. Other changes, a different target or renewed discussion retain ordinary review and hold rules.
+Contract approval is not approval of the installation preview or a human sign-off.
 
 The Assistant lets reserved and active work finish, names blockers and flags one needing you once. It holds new
 ordinary starts but preserves full-run repair and urgent-security exceptions while waiting. It rechecks on normal

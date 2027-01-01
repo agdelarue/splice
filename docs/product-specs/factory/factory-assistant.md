@@ -272,15 +272,33 @@ Given the human describes the change they want,
 When the Assistant prepares the contract,
 Then the instructions tell it to draft the body and run `validate` on it, the human writing no contract text.
 
-### ASSIST-CONTRACT-2: Requested changes restart the card
+### ASSIST-CONTRACT-2: Validate precisely approved amendments without asking twice
 
-The system SHALL instruct the Factory Assistant, when the human asks for a change to a contract shown on a review card, to revise that same issue through the existing amendment safeguards, validate the revised exact body and show its updated issue-linked card again before approving.
+WHEN the human requests changes to a filed contract shown on a review card, the system SHALL instruct the Factory Assistant to amend that same issue through the existing safeguards, verify all and only the specified edits, validate the exact result and present its updated card, honoring approval and explicit dispatch go given for those edits without another human turn.
 
 #### Scenario: narrower scope requested
 
 Given a filed contract's review card the human answers with "drop the mobile part",
 When the Assistant revises the contract,
 Then the instructions tell it to record the requested change with its chat source, keep the same issue number and link, validate the amended revision and show its updated card instead of treating the earlier reply as approval of the new revision.
+
+#### Scenario: explicit amend and dispatch
+
+Given an unstarted reviewed contract and a human instruction approving precise amendments and dispatch,
+When the Assistant verifies only those amendments and validates the result,
+Then it records approval and go for that exact revision, shows the updated card as a receipt and dispatches when eligible without another reply.
+
+#### Scenario: approval with edits to an approve and start offer
+
+Given an unstarted reviewed contract with an explicit approve-and-start offer,
+When the human approves with specified edits and the Assistant verifies and validates only those edits,
+Then both decisions apply to the amended revision and the updated card is a receipt, not another approval question.
+
+#### Scenario: insufficient or mismatched consent
+
+Given edits alone, approval alone, ambiguous or missing consent, extra or stale edits, an invalid result or a separate hold,
+When the Assistant considers dispatch,
+Then it stops rather than assuming consent or overriding the hold, including any required Budget exception reason.
 
 ### ASSIST-CONTRACT-3: Present the generated card conversationally
 
@@ -713,8 +731,14 @@ Then neither is treated as authorization to start the upgrade.
 #### Scenario: proposal changes
 
 Given an affirmative reply for one upgrade revision and target,
-When the proposed revision or target changes,
+When the proposed revision changes beyond explicitly approved edits or the target changes,
 Then the changed proposal returns through ordinary validation and review rather than inheriting the earlier go.
+
+#### Scenario: tier and budget edits with approval and go
+
+Given a validated upgrade card with disclosed target and release information offering approve-and-start,
+When the human approves with specified tier and budget edits and the Assistant verifies and validates only those edits,
+Then it records approval and authorization against the amended revision and same target, shows a receipt and starts when idle without another reply, granting neither installation-preview approval nor a human sign-off.
 
 #### Scenario: renewed discussion
 

@@ -28,6 +28,7 @@ UPGRADE_LABEL = "splice-upgrade"
 TEMPLATE = ROOT / "kit/.github/skills/splice-setup/references/upgrade.md"
 DEPENDENCIES = "kit/.github/skills/splice-factory-assistant/references/dependencies.md"
 DISPATCH = "kit/.github/skills/splice-factory-assistant/references/dispatch.md"
+CARD = "kit/.github/skills/splice-factory-assistant/references/contract-review-card.md"
 AGENT = "kit/.github/agents/splice-factory-assistant.agent.md"
 LEAD_SPECS = "kit/.github/skills/splice-delivery-lead/references/specs.md"
 NOTES = "https://example.test/splice/releases/v1.5.0"
@@ -642,6 +643,82 @@ def authorize(world: World, issue: int, source: str = GO) -> dict[str, Any]:
     return lifecycle.execute(ctx, "authorize", lambda: lifecycle.authorize(ctx, source, ASSISTANT_LINK))
 
 
+@pytest.mark.spec("ASSIST-CONTRACT-2", "ASSIST-UPGRADE-7", "CONTRACT-APPROVE-2", "GATE-GO-1", "REC-UPGRADE-2")
+@pytest.mark.parametrize("upgrade", [False, True], ids=["ordinary-contract", "tier-and-budget-upgrade"])
+@pytest.mark.parametrize(
+    "instruction", ["explicit amend-and-dispatch", "approval with edits to an approve-and-start offer"]
+)
+def test_precise_amendment_and_go_need_no_second_human_turn(world: World, upgrade: bool, instruction: str) -> None:
+    from test_spec_m4 import says
+
+    says(
+        (CARD,),
+        instruction,
+        "verify all and only the specified edits",
+        "record approval and dispatch go against that exact validated revision",
+        "receipt, not another approval question",
+        "Dispatch as soon as eligible without another human turn",
+    )
+    body = upgrade_body().replace("standard, 400", "critical, 400") if upgrade else contract_body(kind="hitl-spec")
+    issue = world.issue(body, labels={UPGRADE_LABEL} if upgrade else set())
+    old = lifecycle.revision(body)
+    revised = body.replace("high, 500", "high, 450").replace("critical, 400", "standard, 250")
+    assert revised != body
+    assert world.assistant("amend", issue, revised, old, APPROVAL)["ok"]
+    validated = world.assistant("validate", issue, None)
+    assert validated["ok"]
+    revision = validated["validation"]["revision"]
+    assert revision == lifecycle.revision(revised) != old
+    summary = f"The human approved the specified edits and dispatch through {instruction}."
+    assert world.assistant("approve", issue, revision, APPROVAL, "human", None, None, summary)["ok"]
+    if upgrade:
+        assert authorize(world, issue, summary)["ok"]
+    assert world.assistant("dispatch", issue)["ok"]
+    records = world.gh.records(issue)
+    approval = next(r for r in records if r["kind"] == "approval")
+    reservation = next(r for r in records if r.get("dispatch", {}).get("phase") == "reservation")
+    assert approval["contract"] == reservation["contract"] == revision
+    assert approval["approval"]["summary"] == summary
+    if upgrade:
+        go = next(r["dispatch"] for r in records if r.get("dispatch", {}).get("phase") == "authorization")
+        assert go["revision"] == revision and go["target"] == "1.5.0" and go["source"] == summary
+
+
+@pytest.mark.spec("ASSIST-CONTRACT-2", "ASSIST-UPGRADE-7", "GATE-GO-1")
+@pytest.mark.parametrize(
+    "safeguard",
+    [
+        "Edits alone or approval alone grant no dispatch",
+        "ambiguous, missing, extra, stale or invalid",
+        "A separate hold still applies",
+        "A different upgrade target requires fresh informed review",
+        "Contract approval never authorizes applying an installation preview or passing a human sign-off",
+    ],
+)
+def test_amend_and_dispatch_guidance_preserves_consent_boundaries(safeguard: str) -> None:
+    from test_spec_m4 import says
+
+    says((CARD,), safeguard)
+
+
+@pytest.mark.spec("ASSIST-CONTRACT-2", "ASSIST-UPGRADE-7", "GATE-GO-1")
+def test_precise_amendments_do_not_reuse_stale_or_invalid_approval(world: World) -> None:
+    issue = approved_upgrade(world)
+    old = lifecycle.revision(world.gh.issues[issue].body)
+    assert world.assistant("shelve", issue, "The human requested precise tier and budget edits.")["ok"]
+    invalid = upgrade_body().replace("standard, 400", "standard, invalid")
+    assert refusal(world.assistant("amend", issue, invalid, old, APPROVAL)) == "invalid-contract"
+    assert lifecycle.revision(world.gh.issues[issue].body) == old
+    revised = upgrade_body().replace("standard, 400", "standard, 250")
+    assert world.assistant("amend", issue, revised, old, APPROVAL)["ok"]
+    assert refusal(world.assistant("approve", issue, old, APPROVAL, "human", None)) == "revision-mismatch"
+    assert refusal(world.assistant("dispatch", issue)) == "illegal-transition"
+    revision = lifecycle.revision(revised)
+    assert world.assistant("approve", issue, revision, APPROVAL, "human", None)["ok"]
+    assert world.assistant("status", issue)["upgrade_go"]["authorized"] is False
+    assert not any(r.get("dispatch", {}).get("phase") == "reservation" for r in world.gh.records(issue))
+
+
 @pytest.mark.spec("UPGRADE-GUIDE-1", "UPGRADE-GUIDE-2", "UPGRADE-GUIDE-3")
 @pytest.mark.parametrize("target", ["1.5.0-preview.2", "1.3.0"])
 def test_guided_request_and_repeat(world: World, target: str) -> None:
@@ -1053,7 +1130,8 @@ def test_one_reply_may_approve_and_authorize_starting() -> None:
         "start when idle",
         "record each with that reply as its source",
         "Naming a release before review, or a reply approving alone, authorizes no start.",
-        "A changed revision or target returns through validation and review; the earlier go never carries over",
+        "A changed revision or target otherwise returns through validation and review; "
+        "the earlier go never carries over",
         "hold it under the re-discussion rule",
     )
     says((DISPATCH,), "A SPLICE upgrade's go may be given ahead, in the reply approving it")

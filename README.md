@@ -245,6 +245,9 @@ Copilot harness and in GitHub. SPLICE assembles those capabilities and adds only
 
 - **You decide what starts.** Approval says the contract is right; your go says spend agent time on it now. Keeping
   them apart lets you approve a backlog without launching it, and makes parallel Leads a choice, not a side effect.
+  One reply may approve specified edits and give explicit go for a reviewed, unstarted contract: the Assistant
+  verifies only those edits, validates and records both decisions on the amended revision, then shows the updated
+  card as a receipt and dispatches when eligible without asking again. Approval alone grants no go; holds still apply.
   Questions are answered, never acted on.
 - **Visible sessions, not hidden sub-agents.** Leads stay Working for cited Assistant clarifications. When only
   you can decide, they pause, notify the Assistant and ask you directly in their own visible chats. The Assistant
