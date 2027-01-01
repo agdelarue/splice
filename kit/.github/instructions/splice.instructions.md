@@ -69,6 +69,11 @@ skills, instructions, tools, tests, config and CI jobs.
 - The Factory Assistant dispatches an issue only on the human's explicit go for that issue in the current
   conversation; approval, Approved and standing delegations never authorize a new dispatch. Exceptions, reported to
   the human each time: `ci-full-failure` contracts and malware and KEV security contracts.
+  Approval with specified edits and explicit go for an unstarted reviewed contract follows the
+  [contract card's rule](../skills/splice-factory-assistant/references/contract-review-card.md#rules):
+  verify only those edits, validate and record both decisions on the amended revision, show the card as a receipt,
+  then dispatch when eligible without another reply. This grants no go from approval alone, no carryover to other
+  changes or upgrade targets, no override of a separate hold and no installation-preview approval or human sign-off.
   When the human starts discussing dispatched, about-to-dispatch or amending work, the Assistant first asks the
   running Lead to hold consequential action or holds its own, then acts only on explicit confirmation. Questions, explorations and
   thinking aloud are answered, never acted on.

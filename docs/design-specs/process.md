@@ -102,7 +102,10 @@ counted as completion.
    unfiled proposal. You discuss it and give approval, changes, hold, rejection or dispatch go in your own words;
    your decisions are recorded on that same issue, each with its authority and a short summary of what you decided,
    never your words, and no copy of the reply is kept. Changes produce a validated revision and
-   updated card on the same issue; hold keeps a new proposal in Draft; rejection closes it as not planned
+   updated card on the same issue. Approval with specified edits and explicit go, directly or in reply to an
+   approve-and-start offer, applies to the verified, validated amended revision: the updated card is a receipt,
+   not another question, and dispatch follows when eligible. Edits alone or approval alone grant no dispatch;
+   a separate hold still applies. Hold keeps a new proposal in Draft; rejection closes it as not planned
    with the reason and removes its Project item, never counting as delivery.
 6. `approve` moves the issue to **Approved**. Research, decision and spec shaping contracts require your approval;
    the others trace to something you already accepted and the Assistant approves them itself

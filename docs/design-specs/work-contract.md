@@ -84,7 +84,11 @@ reply in your own words; approval, changes, hold, rejection and dispatch go are 
 decision with its authority and a short summary of what you decided, never your words, and no copy of the reply is
 kept.
 
-A requested change means revising and validating the same issue and showing its updated card; holding a new
+A requested change means revising and validating the same issue and showing its updated card. If you approve
+specified edits and give explicit go, directly or in reply to an approve-and-start offer, the Assistant verifies
+only those edits and records both decisions on the exact validated revision. The updated card is a receipt,
+not another question; dispatch follows when eligible. Edits alone or approval alone grant no dispatch, and a
+separate hold still applies. Holding a new
 proposal leaves it in Draft; rejection closes it as not planned with the reason and removes its Project item,
 never counting as delivery. Research, decision and spec shaping contracts require your approval. Spec, deliver and
 fix contracts trace to something you already accepted (a decision record, approved requirements, a reproduced
@@ -97,7 +101,9 @@ See [Contracts and kinds](../product-specs/factory/contracts.md#contract-proposa
 card may explicitly approve that issue, revision and target and authorize starting it when idle. Both decisions
 retain their reply source on the issue. Release notes or their unavailability, and a young release's age and
 early-adoption consequence, appear before that reply. Naming a release or approving alone grants no start; a
-changed proposal or renewed discussion retains ordinary review and hold rules. See
+changed proposal beyond precisely approved edits, a different target or renewed discussion retains ordinary
+review and hold rules. The same disclosed target can start on the amended revision when idle; contract approval
+never approves an installation preview or passes a human sign-off. See
 [Factory Assistant](../product-specs/factory/factory-assistant.md#informed-upgrade-review).
 
 ### From the work form
