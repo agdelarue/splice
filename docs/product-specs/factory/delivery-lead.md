@@ -9,7 +9,7 @@ depends_on: ["docs/product-specs/factory/lifecycle.md", "docs/product-specs/fact
 # Delivery Lead
 
 A Delivery Lead owns one assigned issue, in its own chat and worktree, from start to closure. It decides everything
-its contract already decides and stops only at the contract's edge. These rules reach every Lead through the
+its contract already decides and stops at the contract's edge or on a delivery hold. These rules reach every Lead through the
 `splice-delivery-lead` skill and SPLICE's always-on instructions, `.github/instructions/splice.instructions.md`,
 which it reads first, both installed in the repository; the commands it runs
 are in [Delivery lifecycle](lifecycle.md).
@@ -279,11 +279,14 @@ When the watch reports,
 Then the instructions tell the Lead to stay paused until it can run `resume` with the answer.
 
 ## At the contract's edge
-Status: implemented
+Status: approved
 
 ### LEAD-EDGE-1: Five direct-human cases
 
-The system SHALL instruct a Lead in either mode to enter Input needed only for a clear need to change intent, a boundary needing expansion, inability to converge on a solution after trials, Budget beyond any existing delegation, or a `human:` sign-off.
+The system SHALL instruct a Lead in either mode to use the direct-human sequence in Input needed only for a clear need to change intent, a boundary needing expansion, inability to converge on a solution after trials, Budget beyond any existing delegation, or a `human:` sign-off.
+
+An acknowledged delivery hold also uses Input needed, but is not a sixth human case. See
+[Delivery lifecycle](lifecycle.md#delivery-holds).
 
 #### Scenario: design choice in an afk contract
 

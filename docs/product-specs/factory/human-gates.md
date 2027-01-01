@@ -243,7 +243,7 @@ When it posts the decision record,
 Then the comment lists the three numbered decisions with reasons, the rejected options, the open points, the cited facts, the affected specs and any superseded record.
 
 ## Explicit go
-Status: implemented
+Status: approved
 
 Approving a contract and deciding to spend agent time on it now are different decisions.
 
@@ -285,7 +285,7 @@ Then it asks the human and amends only on their go.
 
 ### GATE-GO-4: Re-discussion holds consequential action
 
-WHEN the human starts discussing an issue that is running, about to be dispatched or being amended, the Factory Assistant's instructions SHALL require it to hold consequential action by asking the running Lead to hold that action, or holding dispatch or amendment, without using Input needed unless one of the five direct-human cases applies.
+WHEN the human starts discussing an issue that is running, about to be dispatched or being amended, the Factory Assistant's instructions SHALL require it to ask the running Lead to hold consequential action or to hold its own dispatch or amendment, distinguishing the Lead's acknowledged hold in Input needed from a human question.
 
 #### Scenario: second thoughts on a running issue
 
@@ -297,7 +297,13 @@ Then the Assistant asks the Lead to hold any consequential action, answers the e
 
 Given a human question about a Working issue whose contract already decides the behavior,
 When the Assistant cites the existing decision,
-Then the Lead remains Working without a native human form or changed intent, and no new action is authorized by the question.
+Then the acknowledged hold remains in Input needed without a native human form or changed intent, and neither the question nor the citation authorizes resume.
+
+#### Scenario: discussion before dispatch
+
+Given an unstarted Approved issue,
+When the human reopens discussion before dispatch,
+Then the Assistant withholds dispatch without creating a Lead hold or changing the lane.
 
 ### GATE-GO-5: Questions are not decisions
 

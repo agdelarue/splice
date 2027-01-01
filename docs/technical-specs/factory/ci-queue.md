@@ -271,7 +271,7 @@ When a queue step runs with the slot free,
 Then the PR stays a waiting draft and the step reports `frozen`.
 
 ## Promotion and settlement
-Status: implemented
+Status: approved
 
 ### QUEUE-PROMOTE-1: Promotion
 
@@ -375,6 +375,26 @@ Given a queued PR whose head branch received a commit its proof does not cover,
 When a queue step runs,
 Then the PR is not merged and is released with `stamp-invalid`.
 
+### QUEUE-HOLD-1: Preserve authorized checks before release
+
+WHILE a delivery hold request is pending, the queue step SHALL block promotion and merge of that entry, deferring its ordinary `pause-requested` release until any authorized current-head checks finish without cancelling them for the hold.
+
+This takes precedence over normal settlement, including retry, base refresh and release for a failed run.
+The queue still enforces slot ownership and cancels unauthorized runs. An ordinary direct-human pause
+without a hold retains immediate release.
+
+#### Scenario: active check finishes green under hold
+
+Given a hold arrives while the current head owns the slot,
+When the queue observes a running check and later its success,
+Then it keeps the slot while running, rechecks the request before merge and releases to draft and Input needed with evidence intact, freeing the slot without accepting the head.
+
+#### Scenario: waiting entry held before promotion
+
+Given a queued draft with no run,
+When the queue observes the hold,
+Then it releases the entry to Input needed without starting CI or impeding the next eligible entry.
+
 ### QUEUE-RELEASE-1: Release sequence
 
 WHEN the queue step releases a PR, it SHALL, in order, set the queue status to `failure`, cancel the PR's unfinished
@@ -390,7 +410,8 @@ Then the PR is released with `pause-requested`, the issue ends in Input needed, 
 The lifecycle CLI offers `Merging #N <title>` when the Lead's `queue` enters Merging and
 `Working #N <title>` when that Lead observes a release ending in Working, as defined in
 [Delivery lifecycle](../../product-specs/factory/lifecycle.md#proof-and-queue).
-A release that applies a pending pause ends in Input needed and keeps the existing Input-needed-at-report rule.
+A release that applies a direct-human pause keeps the Input-needed-at-report rule. For a delivery hold the
+owner gets the Input needed rename on observing application, without a report.
 These host actions do not alter the queue's lane transitions, ownership or promotion order.
 
 ## Runner outage

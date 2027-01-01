@@ -611,10 +611,99 @@ Given a pull request body closing an issue other than or in addition to the assi
 When the Lead queues it,
 Then the command refuses with `invalid-pr` and does not stamp or enqueue the pull request.
 
-## Pause, report and resume
-Status: implemented
+## Delivery holds
+Status: approved
 
-Input needed is a rare, direct-human wait, paired with the waiting Lead chat's native input-needed badge when the host leaves a form open. Agent
+### LIFE-HOLD-1: Stop on request
+
+WHEN the human or originating Factory Assistant requests a delivery hold, the role instructions SHALL direct the owning Lead to stop consequential action and its own watches immediately, record the hold through the lifecycle and end the turn preserving work, evidence and remote checks.
+
+#### Scenario: hold during a watch
+
+Given a Lead watching CI with a branch, proof and a pull request,
+When the Assistant relays a hold,
+Then the Lead stops its watch without pushing, queueing, cancelling CI or discarding anything, records the request and ends the turn without a question or form.
+
+### LIFE-HOLD-2: Visible acknowledgment
+
+WHEN the owner's hold takes effect, the lifecycle SHALL show Input needed on the Project and offer the owning Lead `Input needed #N <title>` with the full title, reporting the reason and permitted resume authorities without creating a human intervention.
+
+#### Scenario: idle Working Lead
+
+Given Working issue 900 titled "Fix quotes" with no active run, pull request or queue entry,
+When the Lead acknowledges a hold and performs the offered rename,
+Then both roles read consistent Input needed with the same owner, reason and resume authorities, the chat reads `Input needed #900 Fix quotes` and there is no question, notification obligation, report, answer, form or claim of a native badge.
+
+#### Scenario: queued hold
+
+Given a Merging issue waiting for promotion or holding the CI slot,
+When the owner records a hold,
+Then the request blocks promotion and merge immediately, reports Merging while release is pending and offers the Input needed rename on observing queue-applied Input needed, never an intermediate Working rename.
+
+### LIFE-HOLD-3: Current authority only
+
+WHILE a hold is active, the lifecycle and both roles' instructions SHALL permit only the same Lead to restore Working on verified explicit authorization for that outstanding hold from the human or the originating Factory Assistant acting within existing authority, subject to all independent gates.
+
+#### Scenario: human releases the hold
+
+Given a sole hold and the human's explicit instruction to continue that hold's work,
+When its owner resumes,
+Then status reads Working for the same assignment and contract with preserved evidence and the Lead restores `Working #N <title>` without automatic push, queue or dispatch.
+
+#### Scenario: originating Assistant releases within authority
+
+Given the originating Assistant has recorded authority covering continuation on the unchanged contract,
+When it explicitly authorizes resume of the current hold and the owner resumes,
+Then the hold clears to Working with the same owner and full Working chat title, without a human answer record.
+
+#### Scenario: wrong actor or stale instruction
+
+Given a current hold,
+When another Lead attempts resume or the instruction is absent, unverifiable, from another Assistant, outside authority, for another issue, assignment, revision or hold, or already consumed,
+Then the lifecycle refuses without changing the hold, owner, evidence, lane or title.
+
+#### Scenario: passive events never resume
+
+Given an acknowledged hold,
+When a turn ends or starts, a notification or clarification arrives, checks finish or an earlier approval is repeated,
+Then status still shows the same hold in Input needed and no watch, proof, push, queue, completion or other consequential work restarts.
+
+### LIFE-HOLD-4: Independent human decisions
+
+WHILE both a hold and a direct-human obligation apply, the lifecycle SHALL keep Input needed until each is independently satisfied under its own rules.
+
+#### Scenario: hold during sign-off
+
+Given the human requests a hold during a named review,
+When the hold is released first,
+Then the original review, notification and answer requirements remain and only the named account's qualifying comment can pass the gate.
+
+#### Scenario: expansion during a hold
+
+Given re-discussion reveals a boundary expansion requiring the normal direct-human sequence,
+When the human answer and required amendment are recorded first,
+Then the hold remains in Input needed and resumption also needs fresh explicit authorization for the current revision.
+
+### LIFE-HOLD-5: Stand down without delivery
+
+WHEN the human authorizes standing down a held delivery, the Assistant SHALL use ordinary shelving with its source and all queue safeguards, preserving work and evidence without recording completion.
+
+#### Scenario: safe stand-down
+
+Given a held issue with a branch, draft pull request and proof,
+When the Assistant shelves it on that authority after queue release and terminal checks,
+Then status reads Draft without owner, reservation or valid approval, the branch, pull request and evidence remain, and there is no acceptance, Done rename or reusable resume authority.
+
+#### Scenario: premature stand-down
+
+Given a pending release, queue entry or active run,
+When the Assistant attempts shelving,
+Then shelving refuses without removing the request, owner, work or evidence.
+
+## Pause, report and resume
+Status: approved
+
+Apart from delivery holds, Input needed is a direct-human wait, paired with the waiting Lead chat's native input-needed badge when the host leaves a form open. Agent
 clarifications remain Working; they are neither pauses nor human questions. The applicable cases and question
 content are defined in [Delivery Lead](delivery-lead.md#at-the-contracts-edge). A successful pause precedes the
 Assistant notification, which precedes the native form; a record never claims an action not yet performed.
@@ -673,7 +762,7 @@ Then report refuses with `invalid-report` and `pause-unreported` remains raised.
 
 ### LIFE-PAUSE-5: Resume needs the answer
 
-WHEN the same Lead runs `resume` on an Input needed issue, the Lead CLI SHALL require the verified prior Assistant-notification report, the recorded human answer with its decision summary plus the approved contract or Budget amendment that answer requires (`amendment: required`, or a budget pause) before moving the issue to Working and returning `Working #<issue> <title>`, refusing with `answer-missing` for a missing answer.
+WHEN the same Lead runs `resume` for a direct-human pause, the Lead CLI SHALL require the verified prior Assistant-notification report, the recorded human answer with its decision summary plus the approved contract or Budget amendment that answer requires (`amendment: required`, or a budget pause) before moving the issue to Working and returning `Working #<issue> <title>` if no hold remains, refusing with `answer-missing` for a missing answer.
 
 #### Scenario: resumed after input
 
