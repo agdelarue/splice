@@ -861,7 +861,8 @@ def test_the_lead_knows_its_runtime_limits() -> None:
         "`general-purpose` sub-agents inherit your model; `explore` and `task` sub-agents don't, so pass them your "
         "model or do the work yourself.",
         "Credentials, real data and host capacity are not isolated between parallel Leads.",
-        "A watcher or observer finishing is not permission to resume a paused delivery; only the recorded answer is.",
+        "A watcher or observer finishing never authorizes resume. Human waits need their recorded answer; a delivery "
+        "hold separately needs explicit authorization for that hold and current revision.",
     )
 
 
@@ -869,7 +870,8 @@ def test_the_lead_knows_its_runtime_limits() -> None:
 def test_the_lead_pauses_only_at_its_contracts_edge_and_reports_in_the_users_terms() -> None:
     says(
         (LIFECYCLE, LEAD),
-        "In either mode, enter Input needed only for one of five direct-human cases: a clear need to change intent "
+        "In either mode, use the direct-human sequence only for one of five direct-human cases: a clear need to "
+        "change intent "
         "(`intent-change`), a boundary needing expansion (`boundary-expansion`), inability to converge on a solution "
         "after trials (`cannot-converge`), Budget beyond any existing delegation (`budget-beyond-delegation`) or a "
         "`human:` sign-off (`human-signoff`).",

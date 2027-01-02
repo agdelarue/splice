@@ -198,7 +198,7 @@ flowchart TD
     R --> W
 ```
 
-**Planned: delivery holds.** If you or the originating Assistant ask a running Lead to hold, it stops consequential
+**Delivery holds.** If you or the originating Assistant ask a running Lead to hold, it stops consequential
 work and its own watches, leaving work and remote checks intact. Once applied, the board and chat both say
 **Input needed**. In Merging the queue blocks promotion and merge first and finishes release before the rename.
 Status explains why and who can release the hold. No question or form is implied. Only you or the originating

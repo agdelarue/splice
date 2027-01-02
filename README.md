@@ -98,7 +98,7 @@ Step by step, with requirements and what gets installed: **[Installation](docs/d
 | The process itself rots: dependencies age, the tooling falls behind | A daily dashboard lists upgrades, SPLICE's own included; each becomes a contract you choose |
 | CI is optional, runs overlap and merges race | A single CI lane run by code: one PR in CI at a time, a stable `CI gate`, premerge against the current default branch |
 | Agents guess when the brief runs out, or stall waiting | A Lead stays Working for a cited Assistant clarification. For your decision it pauses, notifies the Assistant and asks you in its own chat |
-| You chase agents for status, and reports get lost | Chat names mirror the board (`Working #N`, `Input needed #N`, `Merging #N`, `Done #N`, each with the title); every pause and completion is flagged until its report is recorded |
+| You chase agents for status, and reports get lost | Chat names mirror the board (`Working #N`, `Input needed #N`, `Merging #N`, `Done #N`, each with the title). Human questions and completions are flagged until reported. A delivery hold shows Input needed without a question or report |
 | The same mistakes repeat across tasks | Every closure records learnings; a daily digest turns them into fixes you choose |
 | An offline CI machine reads as a code failure | The queue keeps the PR's turn, reruns when runners return and files one notification issue |
 | Stale branches, worktrees and chats pile up | A guarded sweep removes finished work; finished Lead chats are archived into Done for you to delete |

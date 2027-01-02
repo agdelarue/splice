@@ -70,7 +70,8 @@ copy the `private` section into a public record, message or PR.
 
 | Result | `final_action` |
 |---|---|
-| `start`, `resume`; observing your own queue release to Working | `{"rename_chat": "Working #N <title>"}` |
+| `start`, `resume` to Working; observing your own queue release to Working | `{"rename_chat": "Working #N <title>"}` |
+| Applied delivery hold, including after queue release | `{"rename_chat": "Input needed #N <title>"}`; a hold alone never opens a form |
 | `queue` into Merging | `{"rename_chat": "Merging #N <title>"}` |
 | `report` of a pause, or `status`, in Input needed before the human's answer is recorded | `{"rename_chat": "Input needed #N <title>", "open_form": {chat, case, reason, record}}` (`chat` a private reference, `reason` the pause's public reason): rename, then open the native question form in your own chat, asking the full question you prepared there; it is not open yet |
 | Done, not closed | `close`: the command, a learnings template with its `categories`, and the report shape |
@@ -264,7 +265,7 @@ contract declares a rewording, and the Assistant never asks the human about it.
 | Mode | How you work |
 |---|---|
 | `hitl-` | In plain chat: a conversation, one topic at a time, each with your view and reason. Every decision comes from the human, never from your own answer or a sub-agent review; never reopen a Decided boundary unless the human does. Use native question forms only for the five direct-human cases in Input needed, whatever the choice's complexity. Decisions land on the board (`hitl-explore`) or the shaped specs (`hitl-spec`), not in issue comments. Clarifications, notifications and your completion report reach the Assistant as for `afk-` |
-| `afk-` | Alone. Ask the Assistant clarifications while Working; enter Input needed only for the five direct-human cases ([Pausing](#pausing-and-escalation)) |
+| `afk-` | Alone. Ask the Assistant clarifications while Working; Input needed for [delivery holds](#delivery-holds) and the five direct-human cases ([Pausing](#pausing-and-escalation)) |
 
 Both modes ask the person a `human:` criterion names directly (below) and report completion to the Assistant.
 `complete` is for keep-nothing `hitl-explore` only; `hitl-spec` and every `afk-` kind merge a PR through the queue.
@@ -291,7 +292,7 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   answer never amends the contract; work inside the contract with it.
   A question only the human can decide, including a choice between or a change of Decided points, goes straight to
   the direct-human sequence, never first to the Assistant as a clarification.
-- **Input needed, only for the human.** In either mode, enter Input needed only for one of five direct-human cases:
+- **Direct human input.** In either mode, use the direct-human sequence only for one of five direct-human cases:
   a clear need to change intent (`intent-change`), a boundary needing expansion (`boundary-expansion`), inability to
   converge on a solution after trials (`cannot-converge`), Budget beyond any existing delegation
   (`budget-beyond-delegation`) or a `human:` sign-off (`human-signoff`). Repeated failures with another defensible
@@ -366,11 +367,34 @@ Contracts approved in the old work form keep moving (`status`, `proof`, `queue`,
   estimates,
   then the direct-human sequence; resume only on an approved amended Budget above the spend. Unreadable usage stays
   null; never estimate spend.
-- A hold request (the human re-discussing your issue, relayed by the Assistant): hold the consequential actions it
-  names (such as `queue` or pushes), stop your owned watch commands, keep Working and end the turn; resume them only
-  on the human's relayed decision. Enter Input needed only when one of the five cases applies (stopping or changing
-  the work is an intent change). Source and remote CI are kept.
 - An ended turn never resets owned work to Approved.
+
+## Delivery holds
+
+Before start, withhold dispatch without changing the lane. On a request from the human or originating Assistant,
+the owning Lead immediately stops consequential work and owned watches, preserving work, proof, PR and remote CI.
+Run `pause --hold --reason=SUMMARY --resume-by human` with a public reason. Add `--resume-by originating-assistant`
+only within existing authority. Never mix with intervention fields. End the turn without a question, notification,
+report, answer, form or badge claim for the hold. In Merging the queue skips promotion and merge, lets authorized
+checks finish, then releases to draft and Input needed. While pending, observe only. On application perform the
+offered `Input needed #N <title>` rename, including on a later `status`. Both roles see `facts.hold`.
+
+Only the same Lead runs `resume --contract REV --hold EVENT --source URL --summary TEXT`. Use the current
+`facts.contract`, `facts.hold.event`, decision comment URL and public decision summary. Verify a fresh explicit
+authorization on this issue after the hold and any amendment:
+
+- The human posts the decision directive `/splice-resume EVENT OWNER REV human` from a trusted human account,
+  using `facts.owner`. Never post it for them or copy a reply.
+- Only the originating Assistant may run `authorize --hold EVENT --assistant LINK --source APPROVAL_URL` in
+  the primary checkout and supply the resulting decision URL. This checks the original chat and dispatch and
+  cites a prior delegated approval with the explicit scope `Resume delivery holds on this unchanged contract`.
+  Never infer or broaden that scope. Without it use human authorization.
+
+Discussion, citations, prior approvals, session changes and finished checks never restart work. A human pause
+can coexist with a hold in either order. Follow the normal intervention sequence and its separate `resume`
+without `--hold` for that pause. Only the last resolution restores Working and its rename. On explicit human
+stand-down the Assistant uses `shelve --source TEXT` only after release and terminal checks, keeping work and
+evidence in Draft without acceptance.
 
 ## Execution Profile
 

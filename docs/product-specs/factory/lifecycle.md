@@ -612,7 +612,7 @@ When the Lead queues it,
 Then the command refuses with `invalid-pr` and does not stamp or enqueue the pull request.
 
 ## Delivery holds
-Status: approved
+Status: implemented
 
 ### LIFE-HOLD-1: Stop on request
 
@@ -701,7 +701,7 @@ When the Assistant attempts shelving,
 Then shelving refuses without removing the request, owner, work or evidence.
 
 ## Pause, report and resume
-Status: approved
+Status: implemented
 
 Apart from delivery holds, Input needed is a direct-human wait, paired with the waiting Lead chat's native input-needed badge when the host leaves a form open. Agent
 clarifications remain Working; they are neither pauses nor human questions. The applicable cases and question

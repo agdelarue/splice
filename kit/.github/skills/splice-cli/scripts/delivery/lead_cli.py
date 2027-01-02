@@ -57,7 +57,14 @@ def parser() -> argparse.ArgumentParser:
         "required when creating a PR with a template. Include Closes #N as the sole closing reference.",
     )
     pause = commands.add_parser(
-        "pause", help="Direct-human wait: Working to Input needed, or a durable pause request in Merging"
+        "pause", help="Record a delivery hold or direct-human wait, requesting release in Merging"
+    )
+    pause.add_argument("--hold", action="store_true", help="Stop delivery without a human intervention")
+    pause.add_argument(
+        "--resume-by",
+        action="append",
+        choices=lifecycle.RESUME_BY,
+        help="Repeat for each permitted hold authority, including human",
     )
     pause.add_argument(
         "--reason",
@@ -97,6 +104,9 @@ def parser() -> argparse.ArgumentParser:
     )
     resume = commands.add_parser("resume", help="Input needed to Working on the recorded answer and exact revision")
     resume.add_argument("--contract", required=True, help=REVISION_HELP)
+    resume.add_argument("--hold", help="Outstanding hold checkpoint URL")
+    resume.add_argument("--source", help="Trusted issue decision authorizing release of this hold")
+    resume.add_argument("--summary", help="Public decision summary for hold release")
     resume.add_argument(
         "--answer", type=Path, help="File path to JSON: the recorded answer {summary, amendment}, to confirm it"
     )
@@ -172,6 +182,8 @@ def main(argv: list[str] | None = None) -> int:
             return lifecycle.queue(ctx, body)
         if args.command == "pause":
             estimate = {"completion_pct": args.completion, "remaining_credits": args.remaining_credits}
+            if args.hold and any(value is not None for value in estimate.values()):
+                raise lifecycle.RefusalError("reason-missing", "Hold mode cannot include Budget estimates")
             return lifecycle.pause(
                 ctx,
                 args.reason,
@@ -179,6 +191,8 @@ def main(argv: list[str] | None = None) -> int:
                 estimate if args.budget else None,
                 args.review,
                 args.case,
+                hold=args.hold,
+                resume_by=args.resume_by,
             )
         if args.command == "answer":
             return lifecycle.answer(ctx, lifecycle.answer_body(read_json(args.answer, "answer-missing")))
@@ -186,7 +200,9 @@ def main(argv: list[str] | None = None) -> int:
             answer = None
             if args.answer is not None:
                 answer = lifecycle.answer_body(read_json(args.answer, "answer-missing"))
-            return lifecycle.resume(ctx, args.contract, answer)
+            return lifecycle.resume(
+                ctx, args.contract, answer, hold=args.hold, source=args.source, summary=args.summary
+            )
         if args.command == "report":
             try:
                 text = args.body.read_text(encoding="utf-8")
@@ -218,4 +234,5 @@ def main(argv: list[str] | None = None) -> int:
             )
         except (lifecycle.RefusalError, UnavailableError) as error:
             return lifecycle.emit(lifecycle.cli_failure(args.command, args.issue, error))
-    return lifecycle.emit(queue_step.run_command(ctx, args.command, run))
+    holding = args.command == "pause" and (args.hold or args.resume_by is not None)
+    return lifecycle.emit(queue_step.run_command(ctx, args.command, run, holding=holding))

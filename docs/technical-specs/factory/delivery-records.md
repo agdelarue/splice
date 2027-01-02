@@ -21,7 +21,7 @@ GitHub is the system of record: SPLICE keeps no shadow ledger, no local task dat
 Labels and Project fields only reflect the recorded state; they are never authority of their own.
 
 ## Record format
-Status: approved
+Status: implemented
 
 A record comment is exactly:
 
@@ -467,7 +467,7 @@ When it considers dispatching that work,
 Then those records supply context but not the fresh go required in the successor's conversation.
 
 ## Review-card projection
-Status: approved
+Status: implemented
 
 The review card in [Command line](command-line.md#review-card-output) is a read-only projection of the current
 filed contract and these existing records, not another record kind or a second lifecycle store.
@@ -819,7 +819,7 @@ When the next queue step releases the same PR at the same head,
 Then no second release record is written.
 
 ## State derivation
-Status: approved
+Status: implemented
 
 `status` joins the issue's lane, open or closed state, records, the associated open default-branch PR (one closing
 the issue), its draft bit and queue label, the commit statuses of its head and its CI runs. The lane is the declared

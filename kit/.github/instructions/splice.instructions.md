@@ -78,7 +78,7 @@ skills, instructions, tools, tests, config and CI jobs.
   running Lead to hold consequential action or holds its own, then acts only on explicit confirmation. Questions, explorations and
   thinking aloud are answered, never acted on.
 - A Lead works autonomously inside its contract. A question another agent can answer from existing authority is a
-  cited clarification from the Assistant while Working. Input needed is only for the human: a needed intent change,
+  cited clarification from the Assistant while Working. Apart from delivery holds, Input needed is for the human: a needed intent change,
   a boundary expansion, no convergence after trials, Budget beyond any existing delegation, or a `human:` sign-off.
   A question only the human can decide, including a choice between or a change of Decided points, goes straight to
   the direct-human sequence, never first to the Assistant as a clarification.
@@ -112,8 +112,10 @@ skills, instructions, tools, tests, config and CI jobs.
   short chat note (what failed, the new framing, the new approach); escalate only when no approach fits the
   contract's boundaries. Failures alone never justify stopping or asking the human. New tools, sessions or
   sub-agents don't reset the count. A safety conflict stops the work immediately.
-- On a hold request, hold the consequential actions it names, stop owned watch commands and end the turn, preserving
-  source and remote CI; pause only when one of the five direct-human cases applies.
+- On a hold request from the human or originating Assistant, immediately stop consequential work and owned watches.
+  Preserve source, evidence and remote CI. Record `pause --hold` as the Delivery Workflow describes, perform the
+  offered Input needed rename and end the turn. No form or notification is due for a hold. Only the same Lead may
+  resume on fresh explicit authority for that hold, independently of any direct-human wait.
 
 ### Pull requests and CI
 

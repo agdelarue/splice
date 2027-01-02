@@ -117,7 +117,7 @@ def spy(monkeypatch: pytest.MonkeyPatch, ctx: lifecycle.Context, function: str, 
         events.append("step")
         return {"schema": 1, "ok": True, "command": "queue-step", "state": "idle", "actions": []}
 
-    def action(*_args: Any) -> dict[str, Any]:
+    def action(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
         events.append(command)
         return lifecycle.result(command, ctx.issue)
 

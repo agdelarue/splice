@@ -714,7 +714,7 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (
             "Boundaries are also the escalation rule: anything outside them, or a goal the Lead can't reach within "
             "them, pauses it",
-            "In either mode, enter Input needed only for one of five direct-human cases",
+            "In either mode, use the direct-human sequence only for one of five direct-human cases",
             "a boundary needing expansion (`boundary-expansion`), inability to converge on a solution after trials "
             "(`cannot-converge`)",
         ),
@@ -801,8 +801,8 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "first ask its running Lead to hold consequential action (a request, not steering) or hold the dispatch "
             "or amendment; then ask, and act only on explicit confirmation",
             "Answer the exploration without changing the contract; a confirmed need for expansion goes to that Lead's "
-            "direct-human question. Never put a Lead in Input needed for it unless one of the five direct-human cases "
-            "applies",
+            "direct-human question. An acknowledged hold stays in Input needed without a question; a citation never "
+            "authorizes resume",
         ),
     ),
     "GATE-GO-5": (

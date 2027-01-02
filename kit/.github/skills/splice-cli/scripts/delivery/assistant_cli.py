@@ -79,6 +79,9 @@ def parser() -> argparse.ArgumentParser:
         "words or a chat link",
     )
     authorize.add_argument("--assistant", required=True, help="Literal link of this Assistant chat")
+    authorize.add_argument(
+        "--hold", help="Authorize the owner to resume this hold, citing its scoped approval with --source"
+    )
     complete = commands.add_parser(
         "complete-upgrade",
         help="Finish a merged SPLICE upgrade from an older primary checkout: safe fast-forward, archive, handoff",
@@ -170,6 +173,8 @@ def main(argv: list[str] | None = None) -> int:
             ctx.verify_model = lambda model: model == args.verified_model
             return lifecycle.dispatch(ctx, args.assistant, args.lead)
         if args.command == "authorize":
+            if args.hold is not None:
+                return lifecycle.authorize_hold(ctx, args.hold, args.source, args.assistant)
             return lifecycle.authorize(ctx, args.source, args.assistant)
         if args.command == "amend":
             return lifecycle.amend(ctx, body(args.body), args.contract, args.approval, args.budget_reason)
