@@ -697,7 +697,7 @@ def test_amend_invalidates_old_acknowledgement_and_resume_reacknowledges(world: 
     new_body = contract_body("Amended work.")
     assert world.assistant("amend", lead.issue, new_body, old, response)["ok"]
     status = lead.run("status")
-    assert status["state"] == "Input needed" and status["allowed_commands"] == ["status", "answer", "resume"]
+    assert status["state"] == "Input needed" and status["allowed_commands"] == ["status", "answer", "resume", "pause"]
     outcome = lead.run("resume", lifecycle.revision(new_body))
     assert outcome["ok"]
     assert world.gh.records(lead.issue)[-1]["affected"] == ["AC-1"]

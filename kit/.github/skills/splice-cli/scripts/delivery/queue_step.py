@@ -49,6 +49,7 @@ from delivery.lifecycle import (
     cli_failure,
     close_step,
     compact,
+    derive,
     draft_step,
     execute,
     find_operation,
@@ -157,6 +158,7 @@ class QueueStep:
     core_edits: list[str] = field(default_factory=list)
     holder: dict[str, int | None] | None = None
     waiting: dict[str, Any] | None = None
+    holding: int | None = None
 
     @property
     def settings(self) -> Settings:
@@ -389,7 +391,7 @@ class QueueStep:
         if view.slot_pending:
             slot = compact({"v": 1, "pr": number, "record": queue.id})
             steps.append(status_step(self.gh, head, settings.slot_context, "success", lambda: (slot, queue.url)))
-        if observed.pause is not None and observed.pause.source == MERGING:
+        if observed.pause_request is not None:
             steps.append(lane_step(self.gh, issue, INPUT_NEEDED))
         run_steps(steps)
         self.actions.append(f"release PR #{number}: {code}")
@@ -536,6 +538,7 @@ class QueueStep:
         run_steps([status_step(self.gh, head, premerge, "success", lambda: (evidence, run.url))])
         latest = observe(self.gh, issue)
         if latest.pause_request is not None:
+            view.observed = latest
             self.release(view, "pause-requested", "the Lead requested a pause before merge")
             return
         current = self.gh.pull(number)
@@ -625,6 +628,13 @@ class QueueStep:
         if observed is None or view.queue is None:
             self.revoke(view)
             return False
+        if observed.issue.number == self.holding or observed.hold is not None:
+            run = self.ci_run(view)
+            if observed.issue.number == self.holding or (
+                run is not None and run.status != "completed" and stamp_record(observed) is not None
+            ):
+                self.holder = {"pr": view.number, "run": run.id if run else None}
+                return True
         if observed.pause_request is not None:
             self.release(view, "pause-requested", "the Lead requested a pause")
             return False
@@ -689,6 +699,8 @@ class QueueStep:
         holders = [view for view in views if view.slot_pending and not view.pull.draft]
         for view in views:
             if view in holders:
+                continue
+            if view.observed and view.observed.issue.number == self.holding:
                 continue
             authorized = self.authorized(view, main)
             observed = view.observed
@@ -759,6 +771,7 @@ class QueueStep:
             if view.pull.draft
             and self.settings.queue_label in view.pull.labels
             and view.observed is not None
+            and view.observed.issue.number != self.holding
             and view.observed.pause_request is None
             and self.current(view)
             and self.authorized(view, main)
@@ -917,6 +930,8 @@ def run_command(
     command: str,
     body: Callable[[], dict[str, Any]],
     step: Callable[[Context], dict[str, Any]] | None = None,
+    *,
+    holding: bool = False,
 ) -> dict[str, Any]:
     """Role CLI entry: `status`, `validate` and `card` are read-only and `watch` runs its own steps; every
     other command proves its role context, runs exactly one queue step, then performs its action and reports the
@@ -931,7 +946,19 @@ def run_command(
         reduce_private(ctx, report=False)
         role_context(ctx, command)
         if ctx.role == "lead" and command != "start":
-            lead_observe(ctx)
+            observed, _, _ = lead_observe(ctx)
+        else:
+            observed = observe(ctx.gh, ctx.issue) if ctx.issue else None
+        if observed and observed.hold and command not in derive(observed, ctx.role)["allowed_commands"]:
+            raise RefusalError("illegal-transition", "Delivery is on hold")
+        if holding and observed and observed.issue.lane == MERGING:
+            # Keep this entry out of settlement and promotion until its request is durable.
+            queue_context(ctx.repo, ctx.gh)
+            with repository_lock(ctx):
+                outcome = QueueStep(ctx.gh, ctx.repo, new_id=ctx.new_id, now=ctx.now, holding=ctx.issue).step()
+                return {**execute(ctx, command, body), "queue_step": reported_step(outcome)}
+    except PartialWriteError as error:
+        return failed_step("state-unavailable", error.reason, remaining=error.remaining)
     except (RefusalError, UnavailableError) as error:
         return cli_failure(command, ctx.issue, error)
     outcome = (step or local_step)(ctx)
@@ -963,6 +990,8 @@ def watch(
     input), or a merge freeze holds it, or it holds the slot while the runner host is offline (`ci-host-offline`),
     waiting between steps on the holder's exact CI run with bounded polls."""
     observed, _owner, _branch = lead_observe(ctx)
+    if observed.hold:
+        raise RefusalError("illegal-transition", "Stop watching a held delivery")
     if observed.issue.lane != MERGING:
         raise RefusalError("illegal-transition", f"watch requires Merging; observed {observed.issue.lane}")
     pr = None if observed.pr is None else observed.pr.number
@@ -977,8 +1006,8 @@ def watch(
         if not outcome["ok"] and (outcome["refusal"]["code"] != "state-unavailable" or failures >= FAILED_STEPS):
             value = result("watch", ctx.issue, ok=False, changed=changed, refusal=outcome["refusal"])
             return {**value, "queue_step": reported_step(outcome), "queue_steps": steps}
-        lane = observe(ctx.gh, ctx.issue).issue.lane
-        if lane != MERGING or (outcome["ok"] and outcome["state"] == "frozen"):
+        current = observe(ctx.gh, ctx.issue)
+        if current.hold or current.issue.lane != MERGING or (outcome["ok"] and outcome["state"] == "frozen"):
             return {**finish(ctx, "watch", None, changed), "queue_step": outcome, "queue_steps": steps}
         if outcome["ok"] and outcome.get("waiting") and (outcome.get("holder") or {}).get("pr") == pr:
             # Runner host outage: the slot is kept and the rerun starts when the host returns; no Lead command applies.

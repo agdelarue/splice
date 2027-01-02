@@ -102,6 +102,8 @@ KINDS = frozenset(
         "amendment",
         "proof",
         "pause",
+        "hold",
+        "hold-release",
         "answer",
         "shelve",
         "queue",
@@ -148,6 +150,7 @@ INTERVENTION_CASES = (
     "budget-beyond-delegation",
     "human-signoff",
 )
+RESUME_BY = ("human", "originating-assistant")
 # A delegated Budget extension recorded while Working: only an existing scoped human delegation authorizes it.
 BUDGET_AUTHORITIES = frozenset({"delegated-assistant"})
 # A legacy answer's budget extension, written before human Budget changes went through amendments.
@@ -201,6 +204,8 @@ COMMAND_KIND = {
     "approval": "approve",
     "queue": "queue",
     "pause": "pause",
+    "hold": "pause",
+    "hold-release": "resume",
     "answer": "resume",
     "shelve": "shelve",
     "release": "release",
@@ -380,6 +385,15 @@ def _check_legacy_answer(answer: dict[str, Any]) -> None:
     _require((answer["source"] is None) == (answer["quote"] is None))
 
 
+def valid_authorities(values: object) -> bool:
+    return (
+        isinstance(values, list)
+        and "human" in values
+        and all(value in RESUME_BY for value in values)
+        and len(set(values)) == len(values)
+    )
+
+
 def _check_extension(data: dict[str, Any]) -> None:
     kind = data["kind"]
     if "classification" in data:
@@ -420,6 +434,15 @@ def _check_extension(data: dict[str, Any]) -> None:
         _require(isinstance(data["criteria"], list) and isinstance(data["commands"], list))
         proof = data["proof"]
         _require(isinstance(proof, dict) and set(proof) == {"base", "tip", "diff"})
+    elif kind == "hold":
+        _require(data["actor"] == "lead" and _strings(data["owner"]) and _strings(data["reason"]))
+        _require(data["from"] in (WORKING, INPUT_NEEDED, MERGING) and data["to"] == INPUT_NEEDED)
+        _require(valid_authorities(data["resume_by"]) and data["pending"] is (data["from"] == MERGING))
+        _require(not {"review", "budget", "intervention", "next_actor"}.intersection(data))
+    elif kind == "hold-release":
+        _require(data["actor"] == "lead" and _strings(data["owner"]) and data["authority"] in RESUME_BY)
+        _require(data["from"] == INPUT_NEEDED and data["to"] in (INPUT_NEEDED, WORKING))
+        _require(all(_strings(data[key]) for key in ("event", "source", "summary")))
     elif kind == "pause":
         _require(_strings(data["reason"]) and _strings(data["next_actor"]))
         # A legacy pause (written before direct-human intervention records) carries no `intervention`.
@@ -481,9 +504,9 @@ def _check_extension(data: dict[str, Any]) -> None:
             _require(_reference(answer["source"]))
         lanes = (data["from"], data["to"])
         # A human response (Input needed kept), a resume resolving it, or a delegated extension (Working kept).
-        if lanes == (INPUT_NEEDED, INPUT_NEEDED):
+        if lanes == (INPUT_NEEDED, INPUT_NEEDED) and "response" not in answer:
             _require(answer.get("amendment") in AMENDMENT_NEEDS and "response" not in answer and "budget" not in answer)
-        elif lanes == (INPUT_NEEDED, WORKING):
+        elif lanes in ((INPUT_NEEDED, WORKING), (INPUT_NEEDED, INPUT_NEEDED)):
             _require(_strings(answer.get("response")) and "amendment" not in answer and "budget" not in answer)
         else:
             _require(lanes == (WORKING, WORKING) and "response" not in answer and "amendment" not in answer)
@@ -641,6 +664,7 @@ def new_record(
     subject: dict[str, Any] | None = None,
     evidence: list[str] | None = None,
     reason: str | None = None,
+    authority_source: str | None = None,
     **extension: Any,
 ) -> dict[str, Any]:
     data: dict[str, Any] = {
@@ -658,6 +682,8 @@ def new_record(
         "reason": reason,
         **extension,
     }
+    if authority_source is not None:
+        data["source"] = authority_source
     return check_record(data, issue)
 
 
@@ -893,7 +919,7 @@ class Observed:
                 if r.kind == "answer"
                 and r.data["owner"] == start.data["owner"]
                 and r.source == INPUT_NEEDED
-                and r.target == WORKING
+                and (r.target == WORKING or "response" in r.data["answer"])
             ),
             start,
         )
@@ -931,12 +957,46 @@ class Observed:
     def notification(self, pause: Record) -> Record | None:
         return notification_report(self.records, pause)
 
+    @property
+    def hold(self) -> Record | None:
+        start = self.start
+        if start is None:
+            return None
+        current = None
+        for record in self.since(start):
+            if record.data["owner"] != start.data["owner"]:
+                continue
+            if record.kind == "hold":
+                current = record
+            elif (
+                current is not None
+                and record.kind == "hold-release"
+                and record.data["event"] == current.url
+                and record.data["authority"] in current.data["resume_by"]
+            ):
+                current = None
+        return current
+
+    def hold_facts(self) -> dict[str, Any] | None:
+        hold = self.hold
+        if hold is None:
+            return None
+        return {
+            "event": hold.url,
+            "reason": withheld_copy(hold.data["reason"], hold.url),
+            "resume_by": hold.data["resume_by"],
+            "pending": self.issue.lane != INPUT_NEEDED,
+        }
+
     def response(self, pause: Record) -> Record | None:
         return human_response(self.records, pause)
 
     @property
     def pause_request(self) -> Record | None:
         """A Merging pause the workflow has not yet applied by releasing the PR."""
+        hold = self.hold
+        if hold is not None and hold.source == MERGING and self.issue.lane != INPUT_NEEDED:
+            return hold
         pause = self.pause
         if pause is None or pause.source != MERGING:
             return None
@@ -1097,6 +1157,7 @@ def human_response(records: list[Record], pause: Record) -> Record | None:
         and record.kind == "answer"
         and not legacy(record)
         and record.source == record.target == INPUT_NEEDED
+        and "response" not in record.data["answer"]
         and record.data["owner"] == pause.data["owner"]
         and record.data["answer"]["event"] == pause.url
     ]
@@ -1118,7 +1179,7 @@ def resolves(records: list[Record], record: Record, pause: Record) -> bool:
     return (
         not legacy(record)
         and record.source == INPUT_NEEDED
-        and record.target == WORKING
+        and (record.target == WORKING or "response" in record.data["answer"])
         and record.data["answer"]["event"] == pause.url
         and record.data["owner"] == pause.data["owner"]
         and report is not None
@@ -1237,6 +1298,26 @@ def observe(gh: GitHub, number: int, pulls: list[Pull] | None = None) -> Observe
     associated = associated_pulls(gh.open_pulls() if pulls is None else pulls, number, settings.default_branch)
     pr = associated[0] if len(associated) == 1 else None
     observed = Observed(settings, issue, records, malformed, revision(issue.body), contract, associated, pr)
+    if any(record.kind == "hold-release" for record in records):
+        # Validate against the assignment, revision and decision in force at the release, not today's.
+        observed.records = []
+        for record in records:
+            if record.kind == "hold-release":
+                approval = observed.latest("approval", "amendment")
+                history = dataclasses.replace(observed, revision=record.contract)
+                hold = history.hold
+                if (
+                    not hold
+                    or record.ext("event") != hold.url
+                    or record.ext("owner") != history.owner
+                    or not approval
+                    or approval.contract != record.contract
+                    or record.ext("authority")
+                    != hold_authority(history, hold, record.ext("source"), [c for c in comments if c.id < record.id])
+                ):
+                    malformed.append(f"Invalid hold release at {record.url}")
+                    continue
+            observed.records.append(record)
     observed.attestations = read_attestations(comments, number, settings.trusted_authors)
     queue = observed.queue
     if pr is None and not pulls and queue is not None:
@@ -1359,9 +1440,9 @@ def incomplete(observed: Observed) -> tuple[str, Record] | None:
         return None
     if latest.kind == "amendment":
         return ("amend", latest) if observed.revision != latest.contract else None
-    if latest.kind == "pause" and latest.source == MERGING:
+    if latest.kind in ("pause", "hold") and latest.source == MERGING:
         return None
-    if latest.kind == "release" and lane == INPUT_NEEDED and observed.pause is not None:
+    if latest.kind == "release" and lane == INPUT_NEEDED and (observed.pause or observed.hold):
         return None
     if latest.kind == "release" and lane == WORKING and observed.pause_request is not None:
         return "release", latest  # the recorded pause is not yet applied
@@ -1446,7 +1527,7 @@ def derive(observed: Observed, role: str) -> dict[str, Any]:
         problems.append("active-owner: Draft has no active owner")
     if lane == APPROVED and observed.approved(observed.revision) is None:
         problems.append("approval-missing: Approved needs an approval of the current contract")
-    if lane == INPUT_NEEDED and observed.pause is None:
+    if lane == INPUT_NEEDED and observed.pause is None and observed.hold is None:
         problems.append("pause-missing: Input needed needs an unresolved pause checkpoint")
     problems += [
         f"answer-out-of-order: {record.url} has no earlier verified notification report for its pause"
@@ -1521,6 +1602,15 @@ def derive(observed: Observed, role: str) -> dict[str, Any]:
         and not issue.sub_issues
     ):
         allowed.append("authorize")
+    if consistent and lane == INPUT_NEEDED and role == "lead" and not observed.hold:
+        allowed.append("pause")
+    if consistent and observed.hold:
+        if lane != INPUT_NEEDED:
+            allowed = ["status"]
+        elif observed.pause is None:
+            allowed = ["status", "pause", "resume"] if role == "lead" else ["status", "shelve"]
+        if lane == INPUT_NEEDED and role == "assistant" and assistant_scope(observed, observed.hold):
+            allowed.append("authorize")
     if role == "assistant":
         allowed.append("card")
     return {
@@ -1580,6 +1670,7 @@ def _facts(observed: Observed) -> dict[str, Any]:
         "slot": None if slot is None else slot.state,
         "active_runs": [run.url for run in active_runs(observed)],
         "pause": None if observed.pause is None else observed.pause.url,
+        "hold": observed.hold_facts(),
         "assistant": shown_chat(observed.assistant_for()),
         "lead_chat": shown_chat(observed.lead_chat),
     }
@@ -1742,6 +1833,8 @@ def reporting(observed: Observed, role: str, store: pstate.PrivateState | None =
             action["unavailable"] = "Dispatch has no Assistant destination; notify the Assistant for ack --source"
     archive = archive_action(observed, store) if role == "assistant" else None
     form = form_action(observed) if role == "lead" else None
+    if role == "lead" and observed.issue.lane == INPUT_NEEDED and observed.hold and form is None:
+        form = {"rename_chat": f"Input needed #{issue} {observed.issue.title}"}
     acceptance = observed.latest("acceptance")
     closing: dict[str, Any] = {}
     if (
@@ -2079,14 +2172,15 @@ def finish(ctx: Context, command: str, operation: str | None, changed: bool, **e
     observed = observe(ctx.gh, ctx.issue)
     derived = derive(observed, ctx.role)
     actions = reporting(observed, ctx.role, readable_store(ctx))
-    if ctx.role == "lead" and derived["state"] != DONE and command in ("start", "resume"):
+    if ctx.role == "lead" and derived["state"] == WORKING and command in ("start", "resume"):
         actions["final_action"] = {"rename_chat": f"Working #{ctx.issue} {observed.issue.title}"}
     if ctx.role == "lead" and (
         command == "queue"
         and derived["state"] == MERGING
         or derived["state"] == WORKING
         and observed.latest("release") is not None
-        and observed.latest("release", "queue", "answer", "acknowledgement").kind == "release"
+        and not observed.hold
+        and observed.latest("release", "queue", "answer", "hold-release", "acknowledgement").kind == "release"
     ):
         prefix = "Merging" if derived["state"] == MERGING else "Working"
         actions["final_action"] = {"rename_chat": f"{prefix} #{ctx.issue} {observed.issue.title}"}
@@ -2098,6 +2192,7 @@ def finish(ctx: Context, command: str, operation: str | None, changed: bool, **e
         phase=derived["phase"],
         changed=changed,
         allowed=derived["allowed_commands"],
+        **({"hold": observed.hold_facts()} if observed.hold else {}),
         **actions,
         **extra,
     )
@@ -2337,6 +2432,7 @@ def _transition(
         pending is None
         and latest is not None
         and latest.kind != "amendment"
+        and latest.kind not in ("hold", "hold-release")
         and _command(latest) == command
         and latest.target == observed.issue.lane
         and latest.data["actor"] == ctx.role
@@ -3425,6 +3521,9 @@ def pause(
     budget: dict[str, Any] | None = None,
     review: str | None = None,
     case: str | None = None,
+    *,
+    hold: bool = False,
+    resume_by: list[str] | None = None,
 ) -> dict[str, Any]:
     """A direct-human wait. Working: checkpoint then Input needed. Merging: a durable request the workflow applies
     after release. The pause names one of the five direct-human cases and a reason stating the decision needed that
@@ -3434,6 +3533,46 @@ def pause(
     reference); the record names that Assistant's private reference. `review` names the `human: @login` criterion a
     `human-signoff` pause waits for; only a later comment by @login can pass it."""
     observed, owner, _branch = lead_observe(ctx)
+    if hold or resume_by is not None:
+        if (
+            not hold
+            or not valid_authorities(resume_by)
+            or not _strings(reason)
+            or any(item is not None for item in (next_actor, budget, review, case))
+        ):
+            raise RefusalError(
+                "reason-missing",
+                "Use --hold with a reason and distinct --resume-by values including human, without intervention fields",
+            )
+        lane = observed.issue.lane
+        _require_lane(observed, WORKING, MERGING, INPUT_NEEDED, command="pause")
+        if lane == INPUT_NEEDED and not observed.pause:
+            raise RefusalError("illegal-transition", "Only a human wait can receive an additional hold")
+        current = observed.hold
+        if current:
+            if current.ext("reason") != reason or current.ext("resume_by") != resume_by:
+                raise RefusalError("illegal-transition", "A different hold is outstanding")
+            steps = [] if lane == MERGING else [lane_step(ctx.gh, ctx.issue, INPUT_NEEDED)]
+            return finish(ctx, "pause", current.operation, run_steps(steps), evidence=[current.url])
+        assert lane is not None
+        data = _record(
+            ctx,
+            observed,
+            "hold",
+            owner,
+            lane,
+            INPUT_NEEDED,
+            reason=reason,
+            resume_by=resume_by,
+            pending=lane == MERGING,
+            evidence=_work_refs(observed),
+        )
+        held: list[Record] = []
+        steps = [record_step(ctx.gh, ctx.issue, data, held)]
+        if lane == WORKING:
+            steps.append(lane_step(ctx.gh, ctx.issue, INPUT_NEEDED))
+        changed = run_steps(steps)
+        return finish(ctx, "pause", data["operation"], changed, evidence=[held[0].url])
     if not (_strings(reason) and case in INTERVENTION_CASES):
         raise RefusalError(
             "reason-missing",
@@ -3501,13 +3640,16 @@ def pause(
         return finish(ctx, "pause", request.operation, changed, evidence=[request.url], pending="release-then-pause")
 
     def fresh(_holder: list[Record]) -> tuple[dict[str, Any], list[Step]]:
-        _require_lane(observed, WORKING, MERGING, command="pause")
+        lane = observed.issue.lane
+        if not (lane == INPUT_NEEDED and observed.hold and not observed.pause):
+            _require_lane(observed, WORKING, command="pause")
+        assert lane is not None
         data = _record(
             ctx,
             observed,
             "pause",
             owner,
-            WORKING,
+            lane,
             INPUT_NEEDED,
             reason=reason,
             next_actor=next_actor,
@@ -3687,7 +3829,140 @@ def _delegated_extension(ctx: Context, observed: Observed, owner: str, body: dic
     return finish(ctx, "answer", data["operation"], changed, evidence=[holder[0].url])
 
 
-def resume(ctx: Context, contract: str | None, answer: dict[str, Any] | None = None) -> dict[str, Any]:
+def assistant_scope(observed: Observed, hold: Record) -> Record | None:
+    approval = observed.approved(observed.revision)
+    reservation = observed.reservation
+    if (
+        reservation
+        and approval
+        and approval.kind == "approval"
+        and approval.id < reservation.id
+        and "originating-assistant" in hold.data["resume_by"]
+        and reservation.contract == hold.contract == observed.revision
+        and approval.data["approval"]["authority"] == "delegated-assistant"
+        and approval.data["approval"].get("delegation") == "Resume delivery holds on this unchanged contract"
+    ):
+        return approval
+    return None
+
+
+def resume_directive(observed: Observed, hold: Record, scope: Record | None = None) -> str:
+    prefix = f"/splice-resume {hold.url} {observed.owner} {observed.revision}"
+    if scope is None:
+        return f"{prefix} human"
+    reservation = observed.reservation
+    assert reservation is not None
+    return f"{prefix} originating-assistant {reservation.url} {scope.url}"
+
+
+def hold_authority(observed: Observed, hold: Record, source: str | None, comments: list[Comment]) -> str | None:
+    approval = observed.approved(observed.revision)
+    if approval is None:
+        return None
+    applied = observed.latest("release", after=hold.id) if hold.source == MERGING else hold
+    if applied is None:
+        return None
+    decision = next(
+        (
+            c
+            for c in comments
+            if c.url == source
+            and c.id > max(applied.id, approval.id)
+            and c.author in observed.settings.trusted_authors
+            and not c.author.endswith("[bot]")
+        ),
+        None,
+    )
+    if decision is None:
+        return None
+    if decision.body.strip() == resume_directive(observed, hold):
+        return "human"
+    scope = assistant_scope(observed, hold)
+    reservation = observed.reservation
+    if (
+        scope
+        and reservation
+        and decision.author == reservation.author
+        and decision.body.strip() == resume_directive(observed, hold, scope)
+    ):
+        return "originating-assistant"
+    return None
+
+
+def authorize_hold(ctx: Context, event: str, source: str, assistant: str) -> dict[str, Any]:
+    assistant_checkout(ctx)
+    observed = observe(ctx.gh, ctx.issue)
+    _require_lane(observed, INPUT_NEEDED, command="authorize")
+    hold = observed.hold
+    scope = assistant_scope(observed, hold) if hold else None
+    if not hold or event != hold.url or not scope or scope.url != source:
+        raise RefusalError("approval-missing", "Cite the existing delegation for this hold and unchanged contract")
+    ref = observed.assistant_for()
+    route = ctx.store.route(ref, ctx.issue, "assistant") if ref else None
+    if not route or not _same_chat(assistant, route):
+        raise RefusalError("wrong-context", "Only the dispatch Assistant may authorize this release")
+    body = resume_directive(observed, hold, scope)
+    ctx.check(body)
+    decision = ctx.gh.comment(ctx.issue, body)
+    if hold_authority(observed, hold, decision.url, ctx.gh.comments(ctx.issue)) != "originating-assistant":
+        raise UnavailableError("Cannot verify the Assistant authorization")
+    return finish(ctx, "authorize", None, True, evidence=[decision.url])
+
+
+def release_hold(
+    ctx: Context,
+    observed: Observed,
+    owner: str,
+    contract: str | None,
+    event: str,
+    source: str | None,
+    summary: str | None,
+) -> dict[str, Any]:
+    _require_lane(observed, INPUT_NEEDED, command="resume")
+    hold = observed.hold
+    if not hold or event != hold.url or not _strings(summary):
+        raise RefusalError("approval-missing", "Name the current hold checkpoint and a decision summary")
+    if observed.contract is None or contract != observed.revision or not observed.approved(observed.revision):
+        raise RefusalError("revision-mismatch", "Resume only the current approved revision")
+    authority = hold_authority(observed, hold, source, ctx.gh.comments(ctx.issue))
+    if not authority or not source:
+        raise RefusalError(
+            "approval-missing", "Cite a fresh trusted resume decision for this hold, assignment and revision"
+        )
+    _require_sources(ctx, observed.contract)
+    target = INPUT_NEEDED if observed.pause else WORKING
+    if target == WORKING:
+        _require_acknowledged(observed)
+    data = _record(
+        ctx,
+        observed,
+        "hold-release",
+        owner,
+        INPUT_NEEDED,
+        target,
+        event=event,
+        authority=authority,
+        authority_source=source,
+        summary=summary,
+        evidence=[event, source],
+    )
+    holder: list[Record] = []
+    steps = [record_step(ctx.gh, ctx.issue, data, holder)]
+    if target == WORKING:
+        steps.append(lane_step(ctx.gh, ctx.issue, WORKING))
+    changed = run_steps(steps)
+    return finish(ctx, "resume", data["operation"], changed, evidence=[holder[0].url])
+
+
+def resume(
+    ctx: Context,
+    contract: str | None,
+    answer: dict[str, Any] | None = None,
+    *,
+    hold: str | None = None,
+    source: str | None = None,
+    summary: str | None = None,
+) -> dict[str, Any]:
     """Input needed to Working for the same Lead, resolving the pause with the human response it recorded after its
     verified notification report. A response stating `amendment: required`, and any budget pause, resume only on an
     approved amendment citing that response; an amended Budget must exceed the recorded spend. `--answer`, when
@@ -3695,6 +3970,26 @@ def resume(ctx: Context, contract: str | None, answer: dict[str, Any] | None = N
     reference an earlier release recorded for the answer is never resolved (PRIV-ROUTE-6). The result restores the
     Lead chat name `Working #<issue> <title>`."""
     observed, owner, _branch = lead_observe(ctx)
+    pending = incomplete(observed)
+    if pending and pending[1].kind == "hold-release":
+        release = pending[1]
+        if (
+            (hold, source, summary) != (release.ext("event"), release.ext("source"), release.ext("summary"))
+            or contract != observed.revision
+            or release.contract != contract
+            or answer is not None
+        ):
+            raise RefusalError("approval-missing", "Retry the exact recorded hold release")
+        changed = run_steps([lane_step(ctx.gh, ctx.issue, WORKING)])
+        return finish(ctx, "resume", release.operation, changed, evidence=[release.url])
+    if any(value is not None for value in (hold, source, summary)):
+        if not hold or answer is not None:
+            raise RefusalError(
+                "approval-missing", "Hold resolution needs --hold, --source and --summary, not an answer"
+            )
+        return release_hold(ctx, observed, owner, contract, hold, source, summary)
+    if observed.hold and not observed.pause:
+        raise RefusalError("approval-missing", "A hold requires explicit resume authorization")
 
     def fresh(_holder: list[Record]) -> tuple[dict[str, Any], list[Step]]:
         _require_lane(observed, INPUT_NEEDED, command="resume")
@@ -3745,13 +4040,14 @@ def resume(ctx: Context, contract: str | None, answer: dict[str, Any] | None = N
                 "revision",
             )
         _require_sources(ctx, observed.contract)
+        target = INPUT_NEEDED if observed.hold else WORKING
         data = _record(
             ctx,
             observed,
             "answer",
             owner,
             INPUT_NEEDED,
-            WORKING,
+            target,
             evidence=[pause.url, response.url],
             answer={
                 "revision": observed.revision,
@@ -3764,7 +4060,7 @@ def resume(ctx: Context, contract: str | None, answer: dict[str, Any] | None = N
             },
             affected=list(required_criteria(observed.contract)) if amended else [],
         )
-        return data, [lane_step(ctx.gh, ctx.issue, WORKING)]
+        return data, [lane_step(ctx.gh, ctx.issue, WORKING)] if target == WORKING else []
 
     return _transition(ctx, "resume", observed, fresh, lambda _r: [lane_step(ctx.gh, ctx.issue, WORKING)])
 
@@ -4552,6 +4848,8 @@ def _review_card(issue: Issue, contract: WorkContract, profile: dict[str, Any], 
         "amendment": ("previous_contract", "approval", "affected", "classification"),
         "proof": ("criteria", "commands", "proof", "requirements", "spec_reviews"),
         "pause": ("next_actor", "intervention", "review", "budget", "pending"),
+        "hold": ("resume_by", "pending"),
+        "hold-release": ("event", "authority", "source", "summary"),
         "answer": ("answer", "affected"),
         "shelve": ("shelve",),
         "queue": ("pr", "queued_at", "proof"),
@@ -5201,6 +5499,8 @@ def amend(
     if not (approval and approval.strip()):
         raise RefusalError("approval-missing", "Record the explicit approval source of the proposed digest")
     pause = observed.pause
+    if observed.hold and not pause:
+        raise RefusalError("approval-missing", "A hold alone cannot authorize amendment")
     if observed.issue.lane == INPUT_NEEDED and pause is not None and not legacy(pause):
         response = observed.response(pause)
         if response is None or approval.strip() != response.url:
@@ -5301,7 +5601,7 @@ def shelve(ctx: Context, source: str | None) -> dict[str, Any]:
             raise RefusalError("approval-missing", "Record the human shelving decision source")
         if lane == APPROVED and observed.start is not None:
             raise RefusalError("owner-conflict", "A Lead started this issue; pause it before shelving")
-        if lane == INPUT_NEEDED and (observed.pause is None or observed.pause_request is not None):
+        if lane == INPUT_NEEDED and not (observed.pause or observed.hold):
             raise RefusalError("unresolved-wait", "The pause is not settled in Input needed")
         pr = observed.pr
         if (
@@ -5350,7 +5650,19 @@ def status(ctx: Context) -> dict[str, Any]:
         if unbound and observed.issue.lane != APPROVED:
             raise RefusalError("wrong-context", f"This worktree is not bound to issue {ctx.issue}")
         try:
-            if not unbound and observed.binding != {"branch": branch, "assignment": observed.owner}:
+            # The former owner can observe stand-down, never act on the voided assignment.
+            shelf = observed.latest("shelve")
+            held = observed.latest("hold", "hold-release")
+            stood_down = (
+                observed.issue.lane == DRAFT
+                and shelf
+                and held
+                and held.kind == "hold"
+                and held.ext("owner") == shelf.ext("owner")
+                and shelf.ext("shelve").get("branch") == branch
+                and shelf.ext("owner") in ctx.assignments(ctx.repo.git_dir(), branch)
+            )
+            if not unbound and not stood_down and observed.binding != {"branch": branch, "assignment": observed.owner}:
                 lead_assignment(ctx, observed, branch, top)
             elif observed.start is not None:
                 missing_owner = ctx.public_only or observed.owner not in ctx.assignments(ctx.repo.git_dir(), branch)
@@ -5375,8 +5687,8 @@ def status(ctx: Context) -> dict[str, Any]:
     if not lead and (go := upgrade_go(ctx, observed)) is not None:
         guidance["upgrade_go"] = go
     if lead:
-        latest = observed.latest("release", "queue", "answer", "acknowledgement")
-        if derived["state"] == WORKING and latest is not None and latest.kind == "release":
+        latest = observed.latest("release", "queue", "answer", "hold-release", "acknowledgement")
+        if derived["state"] == WORKING and not observed.hold and latest is not None and latest.kind == "release":
             guidance["final_action"] = {"rename_chat": f"Working #{ctx.issue} {observed.issue.title}"}
         if observed.pr is not None:
             # Once queued, the PR's head is the remote branch named after the issue, which the local branch tracks.
@@ -5434,6 +5746,9 @@ def status(ctx: Context) -> dict[str, Any]:
                         )
                     except ValueError as error:
                         raise RefusalError("invalid-plan", f"Cannot prepare exploration proof: {error}") from error
+    reported = reporting(observed, ctx.role, readable_store(ctx))
+    if missing_owner and observed.hold:
+        reported.pop("final_action", None)
     return result(
         "status",
         ctx.issue,
@@ -5446,7 +5761,7 @@ def status(ctx: Context) -> dict[str, Any]:
         waiting=waiting,
         **budget,
         **guidance,
-        **_with_usage_fields(ctx, reporting(observed, ctx.role, readable_store(ctx))),
+        **_with_usage_fields(ctx, reported),
     )
 
 

@@ -503,8 +503,8 @@ Then the name field reads "Doe, Jane" in quotes.
 | `proof` | Records each criterion's evidence |
 | `queue` | Submits the proven, pushed head: Merging |
 | `watch` | Runs the lane until merged or released |
-| `pause` · `report` | To Input needed; records the note sent to the Assistant |
-| `answer` · `resume` | Records your answer by a summary of what you decided; back to Working |
+| `pause` · `report` | Input needed for a hold or human decision; report only the latter |
+| `answer` · `resume` | Summarize your decision; back to Working once all waits clear, each hold explicitly released |
 | `complete` | `hitl-decide`: freezes the decision record you accepted |
 | `close` | Learnings, usage and the final report |
 

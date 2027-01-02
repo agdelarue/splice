@@ -168,7 +168,7 @@ missing Board, which it repairs itself through the previewed `github-setup proje
    something you already accepted, and the Assistant approves them itself. Then give explicit dispatch go.
 3. A Delivery Lead opens in its own chat and worktree. It proves every criterion, and its PR goes through the
    single CI lane into `main`.
-4. Follow along on the Project board, or by chat name: `Working #N <title>` working, `Input needed #N <title>` waiting on a decision (also planned for delivery holds),
+4. Follow along on the Project board, or by chat name: `Working #N <title>` working, `Input needed #N <title>` waiting on a decision or held,
    `Merging #N <title>` in the queue, `Done #N <title>` finished after closure.
 
 From then on every repository change is a contract. Every new chat starts with the same silent `doctor`; when

@@ -243,7 +243,7 @@ When it posts the decision record,
 Then the comment lists the three numbered decisions with reasons, the rejected options, the open points, the cited facts, the affected specs and any superseded record.
 
 ## Explicit go
-Status: approved
+Status: implemented
 
 Approving a contract and deciding to spend agent time on it now are different decisions.
 
